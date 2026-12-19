@@ -1,3 +1,4 @@
+import { createApiStudioStore } from '../examples/plugins/api-studio/src/client/store.js';
 /**
  * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
  * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、JSONPath 提取与断言、OpenAPI 响应契约校验、敏感信息脱敏、SSRF 云元数据拦截、Apifox 同步器与本地 Mock Server 路由编译。
@@ -118,7 +119,8 @@ import {
   REDACTED_VALUE,
   createEmptyEndpoint,
 } from '../examples/plugins/api-studio/src/shared/types.js';
-import { executeHttpRequest, fetchRemoteSpecSafely } from '../examples/plugins/api-studio/src/worker/http-executor.js';
+import { buildHistoryEntry,
+  executeHttpRequest, fetchRemoteSpecSafely } from '../examples/plugins/api-studio/src/worker/http-executor.js';
 import { syncApifoxProject } from '../examples/plugins/api-studio/src/worker/apifox-sync.js';
 import { createLocalMockServer } from '../examples/plugins/api-studio/src/worker/mock-server.js';
 
@@ -5077,4 +5079,294 @@ test('Sprint 3 (P3-02): Multi-case CRUD, deep-clone isolation, materialization &
   const afterDel = deleteEndpointCase(cases, 'case-ok');
   assert.equal(afterDel.length, 1);
   assert.equal(afterDel[0]?.id, 'case-bad');
+});
+
+test('Hardening Pass: literal body secret redaction in redactedCurl, history, and form-urlencoded', () => {
+  const ep = createEmptyEndpoint({
+    id: 'ep-redact-hardening',
+    name: 'Auth Login',
+    method: 'POST',
+    url: 'https://api.example.com/oauth/token',
+    body: {
+      mode: 'json',
+      content: JSON.stringify({ username: 'alice', password: 'literal-secret-password', api_key: 'sk-live-999' }),
+    },
+  });
+  const curl = buildRedactedCurl(ep, ep.url, []);
+  assert.ok(!curl.includes('literal-secret-password'), 'redactedCurl must scrub literal JSON password');
+  assert.ok(!curl.includes('sk-live-999'), 'redactedCurl must scrub literal JSON api_key');
+
+  const hist = buildHistoryEntry(
+    ep,
+    {
+      status: 200,
+      statusText: 'OK',
+      ok: true,
+      durationMs: 12,
+      sizeBytes: 2,
+      headers: {},
+      body: '{}',
+      resolvedUrl: ep.url,
+      redactedCurl: curl,
+      assertions: [],
+      extractedVariables: [],
+      timestamp: new Date().toISOString(),
+    },
+    [],
+  );
+  assert.ok(!hist.requestSnapshot.body.content.includes('literal-secret-password'), 'history snapshot must scrub literal JSON password');
+  assert.ok(!hist.requestSnapshot.body.content.includes('sk-live-999'), 'history snapshot must scrub literal JSON api_key');
+
+  const formEp = createEmptyEndpoint({
+    id: 'ep-form-redact',
+    name: 'OAuth Token',
+    method: 'POST',
+    url: 'https://api.example.com/oauth/token',
+    body: {
+      mode: 'form-urlencoded',
+      content: '',
+      formRows: [
+        { id: 'r1', key: 'grant_type', value: 'client_credentials', enabled: true },
+        { id: 'r2', key: 'client_secret', value: 'cs-top-secret-1234', enabled: true },
+        { id: 'r3', key: 'refresh_token', value: 'rt-top-secret-5678', enabled: true },
+      ],
+    },
+  });
+  const formCurl = buildRedactedCurl(formEp, formEp.url, []);
+  assert.ok(!formCurl.includes('cs-top-secret-1234'), 'form-urlencoded curl must redact client_secret');
+  assert.ok(!formCurl.includes('rt-top-secret-5678'), 'form-urlencoded curl must redact refresh_token');
+
+  const actualReq = buildRedactedActualRequest({
+    method: 'POST',
+    url: formEp.url,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=client_credentials&client_secret=cs-top-secret-1234&refresh_token=rt-top-secret-5678',
+    secretValues: [],
+  });
+  assert.ok(!(actualReq.body ?? '').includes('cs-top-secret-1234'), 'actualRequest form body must redact client_secret');
+  assert.ok(!(actualReq.body ?? '').includes('rt-top-secret-5678'), 'actualRequest form body must redact refresh_token');
+});
+
+test('Hardening Pass: executeHttpRequest fails closed on DNS error and isolates cookies across 2-hop cross-origin redirects', async () => {
+  const ep = createEmptyEndpoint({
+    id: 'ep-dns-fail',
+    name: 'DNS Fail',
+    method: 'GET',
+    url: 'https://unresolved.example.test/api',
+  });
+  const dnsFailRes = await executeHttpRequest({
+    endpoint: ep,
+    env: null,
+    secrets: { getEnvSecret: async () => null },
+    blockCloudMetadata: true,
+    dnsLookup: async () => {
+      throw new Error('ENOTFOUND');
+    },
+    fetchImpl: async () => {
+      throw new Error('fetch should not be called when DNS fails closed');
+    },
+  });
+  assert.equal(dnsFailRes.response.ok, false);
+  assert.match(dnsFailRes.response.error ?? '', /DNS|Blocked/i);
+
+  // 2-hop cross-origin redirect: origin-a.test -> origin-b.test/step1 -> origin-b.test/step2
+  const seenRequests: Array<{ url: string; method: string; headers: Record<string, string> }> = [];
+  const redirectEp = createEmptyEndpoint({
+    id: 'ep-2hop',
+    name: '2-Hop Redirect',
+    method: 'POST',
+    url: 'https://origin-a.test/start',
+    headers: [{ id: 'h1', key: 'Cookie', value: 'manual_a=secret-a', enabled: true }],
+    cookies: [{ id: 'c1', key: 'ep_a', value: 'ep-secret-a', enabled: true }],
+    body: { mode: 'json', content: '{"hello":"world"}' },
+  });
+  const redirectRes = await executeHttpRequest({
+    endpoint: redirectEp,
+    env: null,
+    secrets: { getEnvSecret: async () => null },
+    blockCloudMetadata: true,
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async (url, init) => {
+      const hdrs = (init?.headers ?? {}) as Record<string, string>;
+      seenRequests.push({ url: String(url), method: String(init?.method ?? 'GET'), headers: { ...hdrs } });
+      if (String(url).includes('origin-a.test/start')) {
+        return new Response(null, { status: 302, headers: { Location: 'https://origin-b.test/step1' } });
+      }
+      if (String(url).includes('origin-b.test/step1')) {
+        return new Response(null, { status: 302, headers: { Location: 'https://origin-b.test/step2' } });
+      }
+      return new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  assert.equal(redirectRes.response.status, 200);
+  assert.equal(seenRequests.length, 3);
+  assert.ok((seenRequests[0]?.headers.Cookie ?? '').includes('ep_a=ep-secret-a'));
+  assert.ok(!(seenRequests[1]?.headers.Cookie ?? '').includes('ep_a'), 'hop 1 cross-origin must drop origin-a cookies');
+  assert.ok(!(seenRequests[2]?.headers.Cookie ?? '').includes('ep_a'), 'hop 2 on origin-b must NOT re-attach origin-a cookies');
+  assert.ok(!(seenRequests[2]?.headers.Cookie ?? '').includes('manual_a'), 'hop 2 on origin-b must NOT re-attach origin-a manual Cookie');
+  assert.equal(seenRequests[1]?.method, 'GET', '302 POST->GET downgrade');
+  assert.equal(seenRequests[1]?.headers['Content-Type'], undefined, 'POST->GET downgrade strips Content-Type');
+});
+
+test('Hardening Pass: Cookie Jar rejects single-label Domain=com and clamps overflowing Max-Age', () => {
+  const parsed = parseSetCookiesForUrl(
+    [
+      'bad_tld=1; Domain=com; Path=/',
+      'huge_age=ok; Max-Age=9999999999999999; Path=/',
+    ],
+    'https://api.example.com/v1/items',
+  );
+  assert.equal(parsed.some((p) => p.entry.name === 'bad_tld'), false, 'single-label TLD Domain must be rejected');
+  const huge = parsed.find((p) => p.entry.name === 'huge_age');
+  assert.ok(huge, 'huge Max-Age should be clamped without throwing RangeError');
+  assert.ok(typeof huge.entry.expires === 'string' && !Number.isNaN(Date.parse(huge.entry.expires)));
+});
+
+test('Hardening Pass: Schema Validator edge cases (additionalProperties without properties, multipleOf, uniqueItems, unbounded {m,}, cyclic oneOf)', () => {
+  // additionalProperties: false without properties
+  const noPropsRes = validateResponseAgainstSchema(
+    { extra: 1 },
+    { type: 'object', additionalProperties: false },
+  );
+  assert.equal(noPropsRes.valid, false, 'additionalProperties:false without properties must reject extra keys');
+
+  // multipleOf precision
+  assert.equal(
+    validateResponseAgainstSchema(5e-10, { type: 'number', multipleOf: 1 }).valid,
+    false,
+    '5e-10 must not pass multipleOf:1',
+  );
+  assert.equal(
+    validateResponseAgainstSchema(0.3, { type: 'number', multipleOf: 0.1 }).valid,
+    true,
+    '0.3 must pass multipleOf:0.1',
+  );
+
+  // uniqueItems canonical key order & >100 items
+  const reorderedRes = validateResponseAgainstSchema(
+    [{ a: 1, b: 2 }, { b: 2, a: 1 }],
+    { type: 'array', uniqueItems: true },
+  );
+  assert.equal(reorderedRes.valid, false, 'key-reordered equal objects must fail uniqueItems');
+  const largeArr = Array.from({ length: 120 }, (_, i) => i);
+  largeArr[119] = 42;
+  assert.equal(
+    validateResponseAgainstSchema(largeArr, { type: 'array', uniqueItems: true }).valid,
+    false,
+    'duplicate at index 119 must fail uniqueItems',
+  );
+
+  // unbounded {m,} ReDoS guard
+  const unboundedBraceRes = validateResponseAgainstSchema(
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!',
+    { type: 'string', pattern: '^\\w{1,}\\w{1,}\\w{1,}\\w{1,}!$' },
+  );
+  assert.equal(unboundedBraceRes.valid, true, 'unsafe 4x {1,} pattern should be skipped safely');
+
+  // deeply nested cyclic oneOf hitting depth cap must not fail with spurious matchCount > 1
+  const deepDoc = {
+    components: {
+      schemas: {
+        Node: {
+          oneOf: [
+            { type: 'object', properties: { next: { $ref: '#/components/schemas/Node' } } },
+            { type: 'string' },
+          ],
+        },
+      },
+    },
+  };
+  let deepVal: Record<string, unknown> = { next: 'leaf' };
+  for (let i = 0; i < 12; i++) deepVal = { next: deepVal };
+  const deepRes = validateResponseAgainstSchema(
+    deepVal,
+    { $ref: '#/components/schemas/Node' },
+    deepDoc,
+  );
+  assert.equal(deepRes.valid, true, 'deeply nested cyclic oneOf hitting depth cap must not emit false failure');
+});
+
+test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoint tab pruning', async () => {
+  const storage = new Map<string, unknown>();
+  const baseEp = createEmptyEndpoint({
+    id: 'ep-store-1',
+    name: 'List Orders',
+    method: 'GET',
+    url: 'https://shop.test/orders',
+  });
+  const col = {
+    id: 'col-1',
+    name: 'Shop',
+    folders: [],
+    endpoints: [baseEp],
+    updatedAt: new Date().toISOString(),
+  };
+  const fakeSdk = {
+    context: {
+      projectId: 'proj-1',
+      locale: 'en' as const,
+      getActiveProjectId: () => 'proj-1',
+      getLocale: () => 'en' as const,
+      onProjectChange: () => () => undefined,
+      onLocaleChange: () => () => undefined,
+      onThemeChange: () => () => undefined,
+    },
+    storage: {
+      async get(k: string) { return storage.get(k) ?? null; },
+      async put(k: string, v: unknown) { storage.set(k, v); },
+    },
+    worker: {
+      async call(method: string, params: Record<string, unknown>) {
+        if (method === 'state.sync') {
+          return {
+            collections: params.collections ?? [col],
+            environments: [],
+            activeEnvId: null,
+            history: [],
+            cookies: [],
+            apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+            mock: { running: false, port: 0, url: '', routeCount: 0 },
+            cliTools: [],
+          };
+        }
+        return { ok: true };
+      },
+      async onEvent() { return () => undefined; },
+    },
+    ui: { toast() {} },
+    capabilities: {},
+  };
+
+  const { actions, getState } = createApiStudioStore(fakeSdk as never);
+  actions.openEndpointTab('col-1', baseEp);
+  assert.equal(getState().activeTabId, 'tab-ep-store-1');
+
+  await actions.saveActiveAsCase('Happy Path');
+  const afterSave = getState();
+  const activeCaseTab = afterSave.tabs.find((t) => t.tabId === afterSave.activeTabId);
+  assert.ok(activeCaseTab?.activeCaseId, 'tab should now point to saved case');
+  assert.equal(
+    activeCaseTab.tabId,
+    `tab-ep-store-1::case::${activeCaseTab.activeCaseId}`,
+    'saveActiveAsCase must update tabId to case key invariant',
+  );
+
+  // Opening base endpoint must not produce duplicate React keys
+  actions.openEndpointTab('col-1', baseEp);
+  const tabIds = getState().tabs.map((t) => t.tabId);
+  assert.equal(new Set(tabIds).size, tabIds.length, 'all open tabIds must be unique');
+
+  // Exiting active case when base tab already exists deduplicates cleanly
+  actions.selectTab(activeCaseTab.tabId);
+  actions.exitActiveCase();
+  assert.equal(getState().activeTabId, 'tab-ep-store-1');
+  assert.equal(getState().tabs.filter((t) => t.tabId === 'tab-ep-store-1').length, 1);
+
+  // Deleting endpoint prunes open tabs for that endpoint
+  await actions.deleteEndpoint('col-1', 'ep-store-1');
+  assert.equal(
+    getState().tabs.some((t) => t.endpoint.id === 'ep-store-1'),
+    false,
+    'deleteEndpoint must prune all open tabs for the deleted endpoint',
+  );
 });

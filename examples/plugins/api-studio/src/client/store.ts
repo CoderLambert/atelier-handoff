@@ -457,13 +457,36 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
       next?.collections ?? state.collections,
     );
+    const failedSecretEndpoints = new Set<string>();
     for (const item of extractedSecrets) {
-      await sdk.worker
-        .call('secrets.setEndpointAuth', { endpointId: item.endpointId, value: item.value }, { projectId: state.projectId })
-        .catch(() => undefined);
+      try {
+        await sdk.worker.call(
+          'secrets.setEndpointAuth',
+          { endpointId: item.endpointId, value: item.value },
+          { projectId: state.projectId },
+        );
+      } catch (err) {
+        failedSecretEndpoints.add(item.endpointId);
+        const msg = err instanceof Error ? err.message : String(err);
+        sdk.ui.toast({
+          message: `API Studio secret save failed: ${msg}`,
+          tone: 'error',
+        });
+      }
     }
+    const finalCollections =
+      failedSecretEndpoints.size === 0
+        ? safeCollections
+        : safeCollections.map((c) => ({
+            ...c,
+            endpoints: c.endpoints.map((ep) =>
+              failedSecretEndpoints.has(ep.id) && ep.auth.type !== 'none'
+                ? { ...ep, auth: { ...ep.auth, hasStoredSecret: false } }
+                : ep,
+            ),
+          }));
     const payload: PersistedPluginState = {
-      collections: safeCollections,
+      collections: finalCollections,
       environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
       activeEnvId: next?.activeEnvId !== undefined ? next.activeEnvId : state.activeEnvId,
       apifox: next?.apifox ?? state.apifox,
@@ -483,13 +506,18 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     }
   }
 
-  function applySnapshot(snapshot: WorkspaceSnapshot): void {
+  let collectionsVersion = 0;
+
+  function applySnapshot(
+    snapshot: WorkspaceSnapshot,
+    options?: { preserveCollections?: boolean },
+  ): void {
     const envs =
       snapshot.environments && snapshot.environments.length > 0
         ? snapshot.environments
         : [createDefaultEnvironment()];
     setState({
-      collections: snapshot.collections ?? [],
+      ...(options?.preserveCollections ? {} : { collections: snapshot.collections ?? [] }),
       environments: envs,
       activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
       history: snapshot.history ?? [],
@@ -664,6 +692,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     nextActiveEnvId = state.activeEnvId,
     nextHistory = state.history,
   ): Promise<void> {
+    collectionsVersion += 1;
     await persistState(
       { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
       nextHistory,
@@ -994,10 +1023,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         });
       }
 
-      const nextTabs = state.tabs.map((t) =>
+      const nextTabId = `tab-${tab.endpoint.id}::case::${newCase.id}`;
+      const filteredTabs = state.tabs.filter((t) => t.tabId !== nextTabId || t.tabId === tab.tabId);
+      const nextTabs = filteredTabs.map((t) =>
         t.tabId === tab.tabId
           ? {
               ...t,
+              tabId: nextTabId,
               collectionId: targetColId,
               activeCaseId: newCase.id,
               activeCaseName: newCase.name,
@@ -1005,7 +1037,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             }
           : t,
       );
-      setState({ tabs: nextTabs, collections: nextCollections });
+      collectionsVersion += 1;
+      setState({ tabs: nextTabs, activeTabId: nextTabId, collections: nextCollections });
       await syncToWorker(nextCollections);
       sdk.ui.toast({
         message: `${state.locale === 'zh' ? '已保存用例' : 'Saved test case'}: ${newCase.name}`,
@@ -1030,18 +1063,31 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const baseEp = nextCollections
         .find((c) => c.id === collectionId)
         ?.endpoints.find((e) => e.id === endpointId);
-      const nextTabs = state.tabs.map((t) =>
-        t.endpoint.id === endpointId && t.activeCaseId === caseId
-          ? {
-              ...t,
-              endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
-              activeCaseId: null,
-              activeCaseName: null,
-              dirty: false,
-            }
-          : t,
-      );
-      setState({ collections: nextCollections, tabs: nextTabs });
+      const baseTabId = `tab-${endpointId}`;
+      const hasExistingBaseTab = state.tabs.some((t) => t.tabId === baseTabId && !t.activeCaseId);
+      let nextActiveTabId = state.activeTabId;
+      const nextTabs: typeof state.tabs = [];
+      for (const t of state.tabs) {
+        if (t.endpoint.id === endpointId && t.activeCaseId === caseId) {
+          if (hasExistingBaseTab) {
+            if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+            continue;
+          }
+          if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+          nextTabs.push({
+            ...t,
+            tabId: baseTabId,
+            endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+            activeCaseId: null,
+            activeCaseName: null,
+            dirty: false,
+          });
+        } else {
+          nextTabs.push(t);
+        }
+      }
+      collectionsVersion += 1;
+      setState({ collections: nextCollections, tabs: nextTabs, activeTabId: nextActiveTabId });
       await syncToWorker(nextCollections);
       sdk.ui.toast({
         message: state.locale === 'zh' ? '已删除用例' : 'Deleted test case',
@@ -1055,18 +1101,25 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const baseEp = state.collections
         .find((c) => c.id === tab.collectionId)
         ?.endpoints.find((e) => e.id === tab.endpoint.id);
-      const nextTabs = state.tabs.map((t) =>
-        t.tabId === tab.tabId
-          ? {
-              ...t,
-              endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
-              activeCaseId: null,
-              activeCaseName: null,
-              dirty: false,
-            }
-          : t,
+      const baseTabId = `tab-${tab.endpoint.id}`;
+      const hasExistingBaseTab = state.tabs.some(
+        (t) => t.tabId === baseTabId && t.tabId !== tab.tabId && !t.activeCaseId,
       );
-      setState({ tabs: nextTabs });
+      const nextTabs = hasExistingBaseTab
+        ? state.tabs.filter((t) => t.tabId !== tab.tabId)
+        : state.tabs.map((t) =>
+            t.tabId === tab.tabId
+              ? {
+                  ...t,
+                  tabId: baseTabId,
+                  endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+                  activeCaseId: null,
+                  activeCaseName: null,
+                  dirty: false,
+                }
+              : t,
+          );
+      setState({ tabs: nextTabs, activeTabId: baseTabId });
     },
     async upsertCookie(entry) {
       const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
@@ -1150,13 +1203,22 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) }
           : c,
       );
-      setState({ collections: next });
+      const remainingTabs = state.tabs.filter((t) => t.endpoint.id !== endpointId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
+      collectionsVersion += 1;
+      setState({
+        collections: next,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0]!.tabId,
+      });
       await syncToWorker(next);
     },
     async sendActiveRequest() {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab || tab.sending) return;
       const tabId = tab.tabId;
+      const startCollectionsVersion = collectionsVersion;
 
       setState({
         error: null,
@@ -1180,13 +1242,19 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           { projectId: state.projectId },
         );
 
-        applySnapshot(res.snapshot);
+        const collectionsChanged = collectionsVersion !== startCollectionsVersion;
+        applySnapshot(res.snapshot, { preserveCollections: collectionsChanged });
         setState({
           tabs: state.tabs.map((t) =>
             t.tabId === tabId ? { ...t, sending: false, response: res.response } : t,
           ),
         });
-        await persistState(res.snapshot, res.snapshot.history);
+        await persistState(
+          collectionsChanged
+            ? { ...res.snapshot, collections: state.collections }
+            : res.snapshot,
+          res.snapshot.history,
+        );
 
         if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
           const names = [

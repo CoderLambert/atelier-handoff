@@ -552,6 +552,7 @@ export function RequestEditor({
               <input
                 type="text"
                 className="as-design-cell-input"
+                aria-label={t('saveAsCasePlaceholder')}
                 autoFocus
                 value={caseNameDraft}
                 placeholder={t('saveAsCasePlaceholder')}
@@ -562,7 +563,10 @@ export function RequestEditor({
                   type="button"
                   variant="outline"
                   size="xs"
-                  onClick={() => setSaveCasePromptOpen(false)}
+                  onClick={() => {
+                    setSaveCasePromptOpen(false);
+                    saveCaretRef.current?.focus();
+                  }}
                 >
                   {t('cancel')}
                 </Button>

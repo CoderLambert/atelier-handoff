@@ -20,6 +20,7 @@ import {
   isSensitiveEnvKey,
   isSensitiveQueryKey,
   isSensitiveHeaderName,
+  redactBodyContent,
   redactExecutionResponse,
   redactHeadersRecord,
   redactKeyValueRows,
@@ -545,7 +546,7 @@ export async function executeHttpRequest(
     return makeBlockedResult(urlCheck.reason || 'Invalid or blocked request URL.', resolvedUrl);
   }
   if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup);
+    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup, true);
     if (!dnsCheck.allowed) {
       return makeBlockedResult(dnsCheck.reason || 'Blocked SSRF DNS target.', resolvedUrl);
     }
@@ -670,6 +671,7 @@ export async function executeHttpRequest(
   try {
     let currentUrl = resolvedUrl;
     let currentOrigin = targetUrl.origin;
+    let isInitialOrigin = true;
     let currentMethod = endpoint.method;
     let currentHeaders = headers;
     let currentBody = bodyPayload;
@@ -706,6 +708,12 @@ export async function executeHttpRequest(
           throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
         }
         const nextUrlObj = new URL(location, currentUrl);
+        if (nextUrlObj.protocol !== 'http:' && nextUrlObj.protocol !== 'https:') {
+          return makeBlockedResult(
+            `Blocked unsupported redirect protocol "${nextUrlObj.protocol}".`,
+            nextUrlObj.toString(),
+          );
+        }
         if (blockCloudMetadata) {
           const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
           if (!hopCheck.allowed || !hopCheck.parsed) {
@@ -714,7 +722,7 @@ export async function executeHttpRequest(
               nextUrlObj.toString(),
             );
           }
-          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
+          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup, true);
           if (!hopDnsCheck.allowed) {
             return makeBlockedResult(
               hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
@@ -724,6 +732,7 @@ export async function executeHttpRequest(
         }
         const isSameOrigin = nextUrlObj.origin === currentOrigin;
         if (!isSameOrigin) {
+          isInitialOrigin = false;
           currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
           currentOrigin = nextUrlObj.origin;
         }
@@ -732,7 +741,7 @@ export async function executeHttpRequest(
           const ckKey = getManualCookieHeaderKey(currentHeaders);
           if (ckKey) delete currentHeaders[ckKey];
           const nextMerged = buildMergedCookieHeader(
-            isSameOrigin
+            isInitialOrigin
               ? {
                   jarCookies: nextJarMatches,
                   endpointCookies: endpoint.cookies,
@@ -751,6 +760,13 @@ export async function executeHttpRequest(
         if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST')) {
           currentMethod = 'GET';
           currentBody = undefined;
+          const cleanedHeaders: Record<string, string> = {};
+          for (const [k, v] of Object.entries(currentHeaders)) {
+            const lower = k.toLowerCase();
+            if (lower === 'content-type' || lower === 'content-length') continue;
+            cleanedHeaders[k] = v;
+          }
+          currentHeaders = cleanedHeaders;
         }
         currentUrl = nextUrlObj.toString();
       }
@@ -938,7 +954,7 @@ export async function executeHttpRequest(
   }
 }
 
-function buildHistoryEntry(
+export function buildHistoryEntry(
   endpoint: ApiEndpoint,
   response: HttpResponseRecord,
   secretValues: readonly string[],
@@ -964,7 +980,13 @@ function buildHistoryEntry(
       params: redactKeyValueRows(endpoint.params, 'query', secretValues),
       body: {
         ...endpoint.body,
-        content: redactSecretsInString(endpoint.body.content, secretValues).slice(0, 2048),
+        content: redactBodyContent(
+          endpoint.body.content,
+          endpoint.body.mode === 'form-urlencoded'
+            ? 'application/x-www-form-urlencoded'
+            : endpoint.body.contentType,
+          secretValues,
+        ).slice(0, 2048),
         formRows: endpoint.body.formRows
           ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
           : undefined,

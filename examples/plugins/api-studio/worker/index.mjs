@@ -11251,16 +11251,18 @@ function parseSetCookiesForUrl(rawSetCookieValues, requestUrl, nowMs = Date.now(
         sameSite = attrVal;
       }
     }
-    if (!hostOnly && !domainMatchesCookie(domain, requestHost, false)) {
+    if (!hostOnly && (!domain.includes(".") || !domainMatchesCookie(domain, requestHost, false))) {
       continue;
     }
+    const MAX_COOKIE_MAX_AGE_SECONDS = 31536e4;
     let deleted = false;
     if (maxAgeSeconds !== void 0) {
       if (maxAgeSeconds <= 0) {
         deleted = true;
         expires = new Date(nowMs - 1e3).toISOString();
       } else {
-        expires = new Date(nowMs + maxAgeSeconds * 1e3).toISOString();
+        const clampedMaxAge = Math.min(maxAgeSeconds, MAX_COOKIE_MAX_AGE_SECONDS);
+        expires = new Date(nowMs + clampedMaxAge * 1e3).toISOString();
       }
     } else if (expires && isCookieExpired({ expires }, nowMs)) {
       deleted = true;
@@ -11509,7 +11511,8 @@ function redactSecretsInString(text, secretValues) {
   }
   return clean;
 }
-function redactKeyValuePairs(segment) {
+function redactKeyValuePairs(segment, useBodyKeyRules = false) {
+  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
   return segment.split("&").map((part) => {
     const eq = part.indexOf("=");
     if (eq <= 0) return part;
@@ -11521,7 +11524,7 @@ function redactKeyValuePairs(segment) {
       decodedKey = decodeURIComponent(k);
     } catch {
     }
-    if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+    if (checkSensitive(decodedKey) || checkSensitive(k)) {
       return `${k}=${REDACTED_VALUE}`;
     }
     return part;
@@ -11659,7 +11662,11 @@ function redactEndpointForExternal(endpoint, secretValues = []) {
     auth,
     body: {
       ...endpoint.body,
-      content: redactSecretsInString(endpoint.body.content, secretValues),
+      content: redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
+        secretValues
+      ),
       formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
       graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
     }
@@ -11701,7 +11708,11 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
       if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
         parts.push("-H", shellQuote("Content-Type: application/json"));
       }
-      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      const safeBody = redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
+        secretValues
+      );
       parts.push("--data-raw", shellQuote(safeBody));
     }
   } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
@@ -11709,7 +11720,7 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
     if (enabled.length > 0) {
       const encoded = enabled.map(
         (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
-          isSensitiveQueryKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
         )}`
       ).join("&");
       parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
@@ -11754,11 +11765,15 @@ function redactOutboundJsonValue(value, depth = 0) {
   }
   return out;
 }
+function redactBodyContent(body, contentType, secretValues = []) {
+  if (!body) return "";
+  return redactActualRequestBody(body, contentType, secretValues).body ?? "";
+}
 function redactActualRequestBody(body, contentType, secretValues) {
   if (body === void 0) return {};
   let safe = redactSecretsInString(body, secretValues);
   if (contentType && contentType.toLowerCase().includes("application/x-www-form-urlencoded")) {
-    safe = redactKeyValuePairs(safe);
+    safe = redactKeyValuePairs(safe, true);
   } else {
     const trimmed = safe.trim();
     let parsedOk = false;
@@ -12305,7 +12320,7 @@ function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) 
     const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
     let cursor = rootDoc;
     for (const part of parts) {
-      if (cursor && typeof cursor === "object" && !Array.isArray(cursor)) {
+      if (cursor && typeof cursor === "object" && !Array.isArray(cursor) && Object.prototype.hasOwnProperty.call(cursor, part)) {
         cursor = cursor[part];
       } else {
         cursor = void 0;
@@ -12501,7 +12516,7 @@ function isSafeRegexPattern(pattern) {
       if (prevCh === "+" || prevCh === "*" || prevCh === "?" || prevCh === "}") {
         return false;
       }
-      if (ch === "+" || ch === "*") {
+      if (ch === "+" || ch === "*" || ch === "{" && /^\{\d+,\s*\}/u.test(pattern.slice(i))) {
         unboundedCount += 1;
         if (unboundedCount >= 4) return false;
       }
@@ -12558,12 +12573,12 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
       return;
     }
     const matchesSubSchema = (sub, nextDepth) => {
-      if (nextDepth > 10) return true;
       const subViolations = [];
       walkInto(val, sub, path, nextDepth, subViolations);
       return subViolations.length === 0;
     };
     if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+      if (depth >= 10) return;
       const anyMatch = schema.anyOf.some((sub) => matchesSubSchema(sub, depth + 1));
       if (!anyMatch) {
         outViolations.push({
@@ -12577,6 +12592,7 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
       return;
     }
     if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+      if (depth >= 10) return;
       const matchCount = schema.oneOf.filter((sub) => matchesSubSchema(sub, depth + 1)).length;
       if (matchCount !== 1) {
         outViolations.push({
@@ -12706,7 +12722,10 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
       }
       if (typeof schema.multipleOf === "number" && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
         const quotient = val / schema.multipleOf;
-        if (Math.abs(quotient - Math.round(quotient)) > 1e-9) {
+        const remainder = Math.abs(val - Math.round(quotient) * schema.multipleOf);
+        const tolerance = Math.max(1e-9 * Math.abs(schema.multipleOf), 1e-12);
+        const isTooSmallNonZero = val !== 0 && Math.abs(val) < schema.multipleOf - tolerance;
+        if (isTooSmallNonZero || remainder > tolerance) {
           outViolations.push({
             path,
             kind: "constraint-mismatch",
@@ -12752,10 +12771,10 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
       }
       const props = asSchemaObject(schema.properties);
       const disallowExtra = schema.additionalProperties === false || strictAdditional && schema.additionalProperties !== true && props !== null;
-      if (disallowExtra && props) {
+      if (disallowExtra) {
         for (const k of ownKeys) {
           if (outViolations.length >= MAX_VIOLATIONS) break;
-          if (!Object.prototype.hasOwnProperty.call(props, k)) {
+          if (!props || !Object.prototype.hasOwnProperty.call(props, k)) {
             outViolations.push({
               path: `${path}.${k}`,
               kind: "additional-property",
@@ -12792,10 +12811,20 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
           message: `Array has ${val.length} items (maximum ${schema.maxItems})`
         });
       }
-      if (schema.uniqueItems === true && val.length <= 100) {
+      if (schema.uniqueItems === true && val.length <= 500) {
+        const canonicalSerialize = (item, d = 0) => {
+          if (d > 8) return '"[DepthCap]"';
+          if (item === null || typeof item !== "object") return JSON.stringify(item);
+          if (Array.isArray(item)) {
+            return `[${item.map((el) => canonicalSerialize(el, d + 1)).join(",")}]`;
+          }
+          const rec = item;
+          const sortedKeys = Object.keys(rec).sort();
+          return `{${sortedKeys.map((k) => `${JSON.stringify(k)}:${canonicalSerialize(rec[k], d + 1)}`).join(",")}}`;
+        };
         const seen = /* @__PURE__ */ new Set();
         for (let i = 0; i < val.length; i++) {
-          const serialized = JSON.stringify(val[i]);
+          const serialized = canonicalSerialize(val[i]);
           if (seen.has(serialized)) {
             outViolations.push({
               path: `${path}[${i}]`,
@@ -15158,7 +15187,7 @@ async function executeHttpRequest(options) {
     return makeBlockedResult(urlCheck.reason || "Invalid or blocked request URL.", resolvedUrl);
   }
   if (blockCloudMetadata) {
-    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup);
+    const dnsCheck = await checkResolvedDnsSafety(urlCheck.parsed, dnsLookup, true);
     if (!dnsCheck.allowed) {
       return makeBlockedResult(dnsCheck.reason || "Blocked SSRF DNS target.", resolvedUrl);
     }
@@ -15266,6 +15295,7 @@ async function executeHttpRequest(options) {
   try {
     let currentUrl = resolvedUrl;
     let currentOrigin = targetUrl.origin;
+    let isInitialOrigin = true;
     let currentMethod = endpoint.method;
     let currentHeaders = headers;
     let currentBody = bodyPayload;
@@ -15301,6 +15331,12 @@ async function executeHttpRequest(options) {
           throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
         }
         const nextUrlObj = new URL(location, currentUrl);
+        if (nextUrlObj.protocol !== "http:" && nextUrlObj.protocol !== "https:") {
+          return makeBlockedResult(
+            `Blocked unsupported redirect protocol "${nextUrlObj.protocol}".`,
+            nextUrlObj.toString()
+          );
+        }
         if (blockCloudMetadata) {
           const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
           if (!hopCheck.allowed || !hopCheck.parsed) {
@@ -15309,7 +15345,7 @@ async function executeHttpRequest(options) {
               nextUrlObj.toString()
             );
           }
-          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
+          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup, true);
           if (!hopDnsCheck.allowed) {
             return makeBlockedResult(
               hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
@@ -15319,6 +15355,7 @@ async function executeHttpRequest(options) {
         }
         const isSameOrigin = nextUrlObj.origin === currentOrigin;
         if (!isSameOrigin) {
+          isInitialOrigin = false;
           currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
           currentOrigin = nextUrlObj.origin;
         }
@@ -15327,7 +15364,7 @@ async function executeHttpRequest(options) {
           const ckKey = getManualCookieHeaderKey(currentHeaders);
           if (ckKey) delete currentHeaders[ckKey];
           const nextMerged = buildMergedCookieHeader(
-            isSameOrigin ? {
+            isInitialOrigin ? {
               jarCookies: nextJarMatches,
               endpointCookies: endpoint.cookies,
               manualCookieHeader,
@@ -15344,6 +15381,13 @@ async function executeHttpRequest(options) {
         if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
           currentMethod = "GET";
           currentBody = void 0;
+          const cleanedHeaders = {};
+          for (const [k, v] of Object.entries(currentHeaders)) {
+            const lower = k.toLowerCase();
+            if (lower === "content-type" || lower === "content-length") continue;
+            cleanedHeaders[k] = v;
+          }
+          currentHeaders = cleanedHeaders;
         }
         currentUrl = nextUrlObj.toString();
       }
@@ -15524,7 +15568,11 @@ function buildHistoryEntry(endpoint, response, secretValues) {
       params: redactKeyValueRows(endpoint.params, "query", secretValues),
       body: {
         ...endpoint.body,
-        content: redactSecretsInString(endpoint.body.content, secretValues).slice(0, 2048),
+        content: redactBodyContent(
+          endpoint.body.content,
+          endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
+          secretValues
+        ).slice(0, 2048),
         formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
         graphql: endpoint.body.graphql ? (() => {
           const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
@@ -18182,6 +18230,18 @@ async function handleRpc(method, rawParams) {
         mockServer.updateRoutes(collections);
       }
       return await buildSafeSnapshot();
+    }
+    case "secrets.setEndpointAuth": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      const value = String(input.value ?? "");
+      if (!endpointId) throw new Error("endpointId is required.");
+      const credKey = endpointAuthCredentialKey(PROJECT_ID, endpointId);
+      if (value) {
+        await bridge.hostCall("credentials", "set", { key: credKey, value });
+      } else {
+        await bridge.hostCall("credentials", "delete", { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
     }
     case "env.setSecret": {
       const envId = String(input.envId ?? "").trim();

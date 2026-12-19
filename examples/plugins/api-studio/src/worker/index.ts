@@ -562,6 +562,19 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       return await buildSafeSnapshot();
     }
 
+    case 'secrets.setEndpointAuth': {
+      const endpointId = String(input.endpointId ?? '').trim();
+      const value = String(input.value ?? '');
+      if (!endpointId) throw new Error('endpointId is required.');
+      const credKey = endpointAuthCredentialKey(PROJECT_ID, endpointId);
+      if (value) {
+        await bridge.hostCall('credentials', 'set', { key: credKey, value });
+      } else {
+        await bridge.hostCall('credentials', 'delete', { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
+    }
+
     case 'env.setSecret': {
       const envId = String(input.envId ?? '').trim();
       const key = String(input.key ?? '').trim();

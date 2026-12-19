@@ -249,6 +249,7 @@ function SchemaFieldEditor({
     JSON.stringify(schema ?? { type: 'object', properties: {} }, null, 2),
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [rawApplied, setRawApplied] = useState(false);
 
   const schemaSignature = useMemo(() => JSON.stringify(schema ?? null), [schema]);
   const lastCommittedSigRef = useRef<string | null>(null);
@@ -341,6 +342,7 @@ function SchemaFieldEditor({
         return;
       }
       setJsonError(null);
+      setRawApplied(true);
       onChangeSchema(parsed as Record<string, unknown>);
     } catch {
       setJsonError(t('designInvalidJson'));
@@ -650,12 +652,21 @@ function SchemaFieldEditor({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <textarea
             className="as-design-raw-textarea font-mono"
+            aria-label={t('designRawJsonMode')}
             rows={10}
             value={rawJson}
             spellCheck={false}
-            onChange={(e) => setRawJson(e.target.value)}
+            onChange={(e) => {
+              setRawJson(e.target.value);
+              if (rawApplied) setRawApplied(false);
+            }}
           />
           {jsonError && <div className="as-design-error">{jsonError}</div>}
+          {rawApplied && !jsonError && (
+            <div className="as-muted-note" role="status">
+              {t('designApplyJson')} ✓
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -813,6 +824,27 @@ export function DesignView({
     setNewStatusDraft('');
   };
 
+  const handleDeleteStatusCode = (code: string) => {
+    if (responses.length <= 1) return;
+    const nextList = responses.filter((r) => r.statusCode !== code);
+    const fallback = nextList[0];
+    if (!fallback) return;
+    actions.updateActiveEndpoint((cur) => {
+      const curMeta = cur.docMeta ?? {};
+      const nextPrimary2xx =
+        nextList.find((r) => r.statusCode === '200') ??
+        nextList.find((r) => /^2\d\d$/u.test(r.statusCode));
+      return {
+        ...cur,
+        docMeta: { ...curMeta, responses: nextList },
+        ...(nextPrimary2xx ? { responseSchema: nextPrimary2xx.schema } : {}),
+      };
+    });
+    if (selectedStatus === code) {
+      setSelectedStatus(fallback.statusCode);
+    }
+  };
+
   const handleSaveDesign = async () => {
     await actions.saveActiveEndpoint();
     sdk.ui.toast({ message: t('designSavedToast'), tone: 'success', durationMs: 2000 });
@@ -832,6 +864,21 @@ export function DesignView({
             <span>{t('designSaveBtn')}</span>
           </Button>
         </div>
+
+        {activeTab.activeCaseId && (
+          <div className="as-case-banner" role="status">
+            <span>
+              <strong>{t('caseBannerLabel')}:</strong> {activeTab.activeCaseName}
+            </span>
+            <button
+              type="button"
+              className="as-link-btn"
+              onClick={() => actions.exitActiveCase()}
+            >
+              {t('caseExitBtn')}
+            </button>
+          </div>
+        )}
 
         {/* 1. Basic Info Section */}
         <section className="as-design-card" aria-label={t('designBasicInfo')}>
@@ -1094,16 +1141,28 @@ export function DesignView({
             <h3 className="as-design-h3">{t('designResponsesTitle')}</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               {responses.map((resp) => (
-                <button
-                  key={resp.statusCode}
-                  type="button"
-                  className="as-doc-resp-pill"
-                  data-active={resp.statusCode === activeResp.statusCode}
-                  aria-pressed={resp.statusCode === activeResp.statusCode}
-                  onClick={() => setSelectedStatus(resp.statusCode)}
-                >
-                  <span className="as-tabular">{resp.statusCode}</span>
-                </button>
+                <span key={resp.statusCode} className="as-doc-resp-pill-wrap">
+                  <button
+                    type="button"
+                    className="as-doc-resp-pill"
+                    data-active={resp.statusCode === activeResp.statusCode}
+                    aria-pressed={resp.statusCode === activeResp.statusCode}
+                    onClick={() => setSelectedStatus(resp.statusCode)}
+                  >
+                    <span className="as-tabular">{resp.statusCode}</span>
+                  </button>
+                  {responses.length > 1 && (
+                    <button
+                      type="button"
+                      className="as-doc-resp-del"
+                      aria-label={`${t('delete')} ${resp.statusCode}`}
+                      title={`${t('delete')} ${resp.statusCode}`}
+                      onClick={() => handleDeleteStatusCode(resp.statusCode)}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
               ))}
               {addingStatus ? (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -1111,8 +1170,10 @@ export function DesignView({
                     type="text"
                     className="as-design-mini-input font-mono"
                     style={{ width: 64 }}
+                    aria-label={t('designAddStatus')}
                     value={newStatusDraft}
                     placeholder="201"
+                    spellCheck={false}
                     autoFocus
                     onChange={(e) => setNewStatusDraft(e.target.value)}
                     onKeyDown={(e) => {
@@ -1120,7 +1181,13 @@ export function DesignView({
                       else if (e.key === 'Escape') setAddingStatus(false);
                     }}
                   />
-                  <Button type="button" variant="outline" size="xs" onClick={handleAddStatusCode}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label={t('designAddStatus')}
+                    onClick={handleAddStatusCode}
+                  >
                     <Check size={11} aria-hidden="true" />
                   </Button>
                 </div>
@@ -1135,6 +1202,7 @@ export function DesignView({
 
           <div className="as-design-resp-meta">
             <Input
+              aria-label={t('designStatusDescPlaceholder')}
               value={activeResp.description ?? ''}
               placeholder={t('designStatusDescPlaceholder')}
               className="flex-1"
@@ -1146,6 +1214,8 @@ export function DesignView({
               }
             />
             <Input
+              aria-label="Content-Type"
+              spellCheck={false}
               value={activeResp.contentType ?? 'application/json'}
               className="font-mono"
               onChange={(e) =>

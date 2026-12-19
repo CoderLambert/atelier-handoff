@@ -452,6 +452,7 @@ export function JsonTreeViewer({
                   type="button"
                   className="as-jtv-btn"
                   data-active={viewMode === 'pretty'}
+                  aria-pressed={viewMode === 'pretty'}
                   onClick={() => setViewMode('pretty')}
                 >
                   {t('jsonPrettyToggle')}
@@ -460,6 +461,7 @@ export function JsonTreeViewer({
                   type="button"
                   className="as-jtv-btn"
                   data-active={viewMode === 'raw'}
+                  aria-pressed={viewMode === 'raw'}
                   onClick={() => setViewMode('raw')}
                 >
                   {t('jsonRawToggle')}
@@ -494,6 +496,7 @@ export function JsonTreeViewer({
             type="button"
             className="as-jtv-icon-btn"
             data-active={searchOpen}
+            aria-expanded={searchOpen}
             onClick={() => (searchOpen ? closeSearch() : openSearch())}
             title={`${t('jsonSearchPlaceholder')} (Ctrl+F)`}
             aria-label={t('jsonSearchPlaceholder')}

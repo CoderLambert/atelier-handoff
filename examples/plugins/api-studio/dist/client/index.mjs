@@ -2228,7 +2228,8 @@ function redactSecretsInString(text, secretValues) {
   }
   return clean;
 }
-function redactKeyValuePairs(segment) {
+function redactKeyValuePairs(segment, useBodyKeyRules = false) {
+  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
   return segment.split("&").map((part) => {
     const eq = part.indexOf("=");
     if (eq <= 0) return part;
@@ -2240,7 +2241,7 @@ function redactKeyValuePairs(segment) {
       decodedKey = decodeURIComponent(k);
     } catch {
     }
-    if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+    if (checkSensitive(decodedKey) || checkSensitive(k)) {
       return `${k}=${REDACTED_VALUE}`;
     }
     return part;
@@ -2384,7 +2385,11 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
       if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
         parts.push("-H", shellQuote("Content-Type: application/json"));
       }
-      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      const safeBody = redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
+        secretValues
+      );
       parts.push("--data-raw", shellQuote(safeBody));
     }
   } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
@@ -2392,7 +2397,7 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
     if (enabled.length > 0) {
       const encoded = enabled.map(
         (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
-          isSensitiveQueryKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
         )}`
       ).join("&");
       parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
@@ -2408,7 +2413,11 @@ function buildAskAiDiagnosticPrompt(input) {
   const safeUrl = redactUrl(safeResp.resolvedUrl || input.endpoint.url, secrets);
   const safeHeaders = safeResp.headers;
   const safeBody = safeResp.body.slice(0, 4e3);
-  const safeReqBody = (input.endpoint.body.mode === "graphql" ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets) : redactSecretsInString(input.endpoint.body.content || "", secrets)).slice(0, 2e3);
+  const safeReqBody = (input.endpoint.body.mode === "graphql" ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets) : redactBodyContent(
+    input.endpoint.body.content || "",
+    input.endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : input.endpoint.body.contentType,
+    secrets
+  )).slice(0, 2e3);
   const lines = [
     isEn ? `Please help diagnose the following API request issue (sensitive credentials redacted as ${REDACTED_VALUE}):` : `\u8BF7\u5E2E\u6211\u6392\u67E5\u4EE5\u4E0B API \u8BF7\u6C42\u5F02\u5E38\uFF08\u654F\u611F\u51ED\u636E\u5DF2\u81EA\u52A8\u8131\u654F\u4E3A ${REDACTED_VALUE}\uFF09\uFF1A`,
     "",
@@ -2493,11 +2502,15 @@ function redactOutboundJsonValue(value, depth = 0) {
   }
   return out;
 }
+function redactBodyContent(body, contentType, secretValues = []) {
+  if (!body) return "";
+  return redactActualRequestBody(body, contentType, secretValues).body ?? "";
+}
 function redactActualRequestBody(body, contentType, secretValues) {
   if (body === void 0) return {};
   let safe = redactSecretsInString(body, secretValues);
   if (contentType && contentType.toLowerCase().includes("application/x-www-form-urlencoded")) {
-    safe = redactKeyValuePairs(safe);
+    safe = redactKeyValuePairs(safe, true);
   } else {
     const trimmed = safe.trim();
     let parsedOk = false;
@@ -3005,7 +3018,7 @@ function redactJsonValue(value, depth = 0) {
   }
   return out;
 }
-function redactBodyContent(raw, ep) {
+function redactBodyContent2(raw, ep) {
   let clean = redactSecretsInString(raw, collectEndpointSecrets(ep));
   try {
     const parsed = JSON.parse(clean);
@@ -3211,7 +3224,7 @@ function exportEndpointAsMarkdown(ep, locale = "zh") {
     lines.push(`## ${isZh ? "\u8BF7\u6C42\u4F53" : "Request Body"}`);
     lines.push("");
     lines.push(`\`\`\`${ep.body.mode === "json" ? "json" : "text"}`);
-    lines.push(redactBodyContent((ep.body.content ?? "").trim(), ep));
+    lines.push(redactBodyContent2((ep.body.content ?? "").trim(), ep));
     lines.push("```");
   }
   const responses = getEffectiveResponses(ep);
@@ -3339,7 +3352,7 @@ function exportEndpointAsOpenApiSnippet(ep) {
 function redactEndpointBodyConfig(ep) {
   if (!ep.body || ep.body.mode === "none") return ep.body;
   const secrets = collectEndpointSecrets(ep);
-  const safeContent = (ep.body.content ?? "").trim() ? redactBodyContent(ep.body.content, ep) : ep.body.content;
+  const safeContent = (ep.body.content ?? "").trim() ? redactBodyContent2(ep.body.content, ep) : ep.body.content;
   const safeFormRows = Array.isArray(ep.body.formRows) ? ep.body.formRows.map((row) => ({
     ...row,
     value: isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secrets)
@@ -3573,7 +3586,7 @@ function buildRedactedSampleBody(ep) {
     }
     return pairs2.join("&");
   }
-  return (ep.body.content ?? "").trim() ? redactBodyContent(ep.body.content.trim(), ep) : "";
+  return (ep.body.content ?? "").trim() ? redactBodyContent2(ep.body.content.trim(), ep) : "";
 }
 function buildEndpointCodeSample(ep, lang) {
   const url = buildSampleRequestUrl(ep);
@@ -3905,7 +3918,7 @@ function exportCollectionAsOpenApiJson(collection) {
         }
       };
     } else if (ep.body.mode === "json" && ep.body.content.trim()) {
-      const safeBody = redactBodyContent(ep.body.content, ep);
+      const safeBody = redactBodyContent2(ep.body.content, ep);
       let exampleVal = safeBody;
       try {
         exampleVal = JSON.parse(safeBody);
@@ -4678,6 +4691,7 @@ function SchemaFieldEditor({
     () => JSON.stringify(schema4 ?? { type: "object", properties: {} }, null, 2)
   );
   const [jsonError2, setJsonError] = useState(null);
+  const [rawApplied, setRawApplied] = useState(false);
   const schemaSignature = useMemo2(() => JSON.stringify(schema4 ?? null), [schema4]);
   const lastCommittedSigRef = useRef(null);
   useEffect(() => {
@@ -4750,6 +4764,7 @@ function SchemaFieldEditor({
         return;
       }
       setJsonError(null);
+      setRawApplied(true);
       onChangeSchema(parsed);
     } catch {
       setJsonError(t("designInvalidJson"));
@@ -5046,13 +5061,21 @@ function SchemaFieldEditor({
         "textarea",
         {
           className: "as-design-raw-textarea font-mono",
+          "aria-label": t("designRawJsonMode"),
           rows: 10,
           value: rawJson,
           spellCheck: false,
-          onChange: (e) => setRawJson(e.target.value)
+          onChange: (e) => {
+            setRawJson(e.target.value);
+            if (rawApplied) setRawApplied(false);
+          }
         }
       ),
-      jsonError2 && /* @__PURE__ */ jsx2("div", { className: "as-design-error", children: jsonError2 })
+      jsonError2 && /* @__PURE__ */ jsx2("div", { className: "as-design-error", children: jsonError2 }),
+      rawApplied && !jsonError2 && /* @__PURE__ */ jsxs2("div", { className: "as-muted-note", role: "status", children: [
+        t("designApplyJson"),
+        " \u2713"
+      ] })
     ] })
   ] });
 }
@@ -5185,6 +5208,24 @@ function DesignView({
     setAddingStatus(false);
     setNewStatusDraft("");
   };
+  const handleDeleteStatusCode = (code) => {
+    if (responses.length <= 1) return;
+    const nextList = responses.filter((r) => r.statusCode !== code);
+    const fallback = nextList[0];
+    if (!fallback) return;
+    actions.updateActiveEndpoint((cur) => {
+      const curMeta = cur.docMeta ?? {};
+      const nextPrimary2xx = nextList.find((r) => r.statusCode === "200") ?? nextList.find((r) => /^2\d\d$/u.test(r.statusCode));
+      return {
+        ...cur,
+        docMeta: { ...curMeta, responses: nextList },
+        ...nextPrimary2xx ? { responseSchema: nextPrimary2xx.schema } : {}
+      };
+    });
+    if (selectedStatus === code) {
+      setSelectedStatus(fallback.statusCode);
+    }
+  };
   const handleSaveDesign = async () => {
     await actions.saveActiveEndpoint();
     sdk.ui.toast({ message: t("designSavedToast"), tone: "success", durationMs: 2e3 });
@@ -5199,6 +5240,25 @@ function DesignView({
         /* @__PURE__ */ jsx2(Save, { size: 13, "aria-hidden": "true" }),
         /* @__PURE__ */ jsx2("span", { children: t("designSaveBtn") })
       ] })
+    ] }),
+    activeTab.activeCaseId && /* @__PURE__ */ jsxs2("div", { className: "as-case-banner", role: "status", children: [
+      /* @__PURE__ */ jsxs2("span", { children: [
+        /* @__PURE__ */ jsxs2("strong", { children: [
+          t("caseBannerLabel"),
+          ":"
+        ] }),
+        " ",
+        activeTab.activeCaseName
+      ] }),
+      /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          className: "as-link-btn",
+          onClick: () => actions.exitActiveCase(),
+          children: t("caseExitBtn")
+        }
+      )
     ] }),
     /* @__PURE__ */ jsxs2("section", { className: "as-design-card", "aria-label": t("designBasicInfo"), children: [
       /* @__PURE__ */ jsxs2("div", { className: "as-design-url-row", children: [
@@ -5436,18 +5496,30 @@ function DesignView({
       /* @__PURE__ */ jsxs2("div", { className: "as-design-sec-head", children: [
         /* @__PURE__ */ jsx2("h3", { className: "as-design-h3", children: t("designResponsesTitle") }),
         /* @__PURE__ */ jsxs2("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-          responses.map((resp) => /* @__PURE__ */ jsx2(
-            "button",
-            {
-              type: "button",
-              className: "as-doc-resp-pill",
-              "data-active": resp.statusCode === activeResp.statusCode,
-              "aria-pressed": resp.statusCode === activeResp.statusCode,
-              onClick: () => setSelectedStatus(resp.statusCode),
-              children: /* @__PURE__ */ jsx2("span", { className: "as-tabular", children: resp.statusCode })
-            },
-            resp.statusCode
-          )),
+          responses.map((resp) => /* @__PURE__ */ jsxs2("span", { className: "as-doc-resp-pill-wrap", children: [
+            /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                className: "as-doc-resp-pill",
+                "data-active": resp.statusCode === activeResp.statusCode,
+                "aria-pressed": resp.statusCode === activeResp.statusCode,
+                onClick: () => setSelectedStatus(resp.statusCode),
+                children: /* @__PURE__ */ jsx2("span", { className: "as-tabular", children: resp.statusCode })
+              }
+            ),
+            responses.length > 1 && /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                className: "as-doc-resp-del",
+                "aria-label": `${t("delete")} ${resp.statusCode}`,
+                title: `${t("delete")} ${resp.statusCode}`,
+                onClick: () => handleDeleteStatusCode(resp.statusCode),
+                children: /* @__PURE__ */ jsx2(X, { size: 11, "aria-hidden": "true" })
+              }
+            )
+          ] }, resp.statusCode)),
           addingStatus ? /* @__PURE__ */ jsxs2("div", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
             /* @__PURE__ */ jsx2(
               "input",
@@ -5455,8 +5527,10 @@ function DesignView({
                 type: "text",
                 className: "as-design-mini-input font-mono",
                 style: { width: 64 },
+                "aria-label": t("designAddStatus"),
                 value: newStatusDraft,
                 placeholder: "201",
+                spellCheck: false,
                 autoFocus: true,
                 onChange: (e) => setNewStatusDraft(e.target.value),
                 onKeyDown: (e) => {
@@ -5465,7 +5539,17 @@ function DesignView({
                 }
               }
             ),
-            /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddStatusCode, children: /* @__PURE__ */ jsx2(Check, { size: 11, "aria-hidden": "true" }) })
+            /* @__PURE__ */ jsx2(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                size: "xs",
+                "aria-label": t("designAddStatus"),
+                onClick: handleAddStatusCode,
+                children: /* @__PURE__ */ jsx2(Check, { size: 11, "aria-hidden": "true" })
+              }
+            )
           ] }) : /* @__PURE__ */ jsxs2(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setAddingStatus(true), children: [
             /* @__PURE__ */ jsx2(Plus, { size: 11, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx2("span", { children: t("designAddStatus") })
@@ -5476,6 +5560,7 @@ function DesignView({
         /* @__PURE__ */ jsx2(
           Input,
           {
+            "aria-label": t("designStatusDescPlaceholder"),
             value: activeResp.description ?? "",
             placeholder: t("designStatusDescPlaceholder"),
             className: "flex-1",
@@ -5488,6 +5573,8 @@ function DesignView({
         /* @__PURE__ */ jsx2(
           Input,
           {
+            "aria-label": "Content-Type",
+            spellCheck: false,
             value: activeResp.contentType ?? "application/json",
             className: "font-mono",
             onChange: (e) => updateResponseEntry(activeResp.statusCode, (r) => ({
@@ -5528,7 +5615,7 @@ function resolveSchemaRef(schema4, rootDoc, visited = /* @__PURE__ */ new Set())
     const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
     let cursor = rootDoc;
     for (const part of parts) {
-      if (cursor && typeof cursor === "object" && !Array.isArray(cursor)) {
+      if (cursor && typeof cursor === "object" && !Array.isArray(cursor) && Object.prototype.hasOwnProperty.call(cursor, part)) {
         cursor = cursor[part];
       } else {
         cursor = void 0;
@@ -10023,7 +10110,7 @@ function parseEnvironmentImport(rawText) {
 
 // examples/plugins/api-studio/src/client/components/CookieManagerModal.tsx
 import { useEffect as useEffect3, useMemo as useMemo5, useRef as useRef3, useState as useState4 } from "react";
-import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { Fragment as Fragment3, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 function CookieManagerModal({
   cookies,
   actions,
@@ -10203,11 +10290,23 @@ function CookieManagerModal({
                 /* @__PURE__ */ jsx5(
                   Input,
                   {
+                    "aria-label": t("cookieSearchPlaceholder"),
                     value: search,
                     onChange: (e) => setSearch(e.target.value),
                     placeholder: t("cookieSearchPlaceholder"),
                     className: "flex-1",
                     spellCheck: false
+                  }
+                ),
+                search.trim() !== "" && /* @__PURE__ */ jsx5(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "outline",
+                    size: "xs",
+                    "aria-label": t("clearSearch"),
+                    onClick: () => setSearch(""),
+                    children: /* @__PURE__ */ jsx5(X, { size: 12, "aria-hidden": "true" })
                   }
                 ),
                 cookies.length > 0 && /* @__PURE__ */ jsxs5(
@@ -10224,7 +10323,19 @@ function CookieManagerModal({
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsx5("div", { className: "as-cookie-groups", children: groupedByDomain.length === 0 ? /* @__PURE__ */ jsx5("div", { className: "as-empty", style: { padding: "20px 12px" }, children: /* @__PURE__ */ jsx5("p", { children: t("cookieJarEmpty") }) }) : groupedByDomain.map(([dom, list]) => /* @__PURE__ */ jsxs5("div", { className: "as-cookie-domain-group", children: [
+              /* @__PURE__ */ jsx5("div", { className: "as-cookie-groups", children: groupedByDomain.length === 0 ? /* @__PURE__ */ jsx5("div", { className: "as-empty", style: { padding: "20px 12px" }, children: cookies.length > 0 && search.trim() !== "" ? /* @__PURE__ */ jsxs5(Fragment3, { children: [
+                /* @__PURE__ */ jsx5("p", { children: t("noMatchingEndpoints") }),
+                /* @__PURE__ */ jsx5(
+                  Button,
+                  {
+                    type: "button",
+                    variant: "outline",
+                    size: "xs",
+                    onClick: () => setSearch(""),
+                    children: t("clearSearch")
+                  }
+                )
+              ] }) : /* @__PURE__ */ jsx5("p", { children: t("cookieJarEmpty") }) }) : groupedByDomain.map(([dom, list]) => /* @__PURE__ */ jsxs5("div", { className: "as-cookie-domain-group", children: [
                 /* @__PURE__ */ jsxs5("div", { className: "as-cookie-domain-head", children: [
                   /* @__PURE__ */ jsxs5("span", { className: "as-cookie-domain-title", children: [
                     dom,
@@ -10359,7 +10470,7 @@ function buildSseDiagnosticPrompt(state, locale = "zh") {
 }
 
 // examples/plugins/api-studio/src/client/components/SseModal.tsx
-import { Fragment as Fragment3, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { Fragment as Fragment4, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -10786,7 +10897,7 @@ function SseModalContent({
         tab.id
       )) }),
       /* @__PURE__ */ jsxs6("div", { className: "as-sse-toolbar-actions", children: [
-        viewTab === "events" && /* @__PURE__ */ jsxs6(Fragment3, { children: [
+        viewTab === "events" && /* @__PURE__ */ jsxs6(Fragment4, { children: [
           /* @__PURE__ */ jsx6(
             "button",
             {
@@ -10869,7 +10980,7 @@ function SseModalContent({
         )
       ] }),
       /* @__PURE__ */ jsxs6("div", { className: "as-sse-event-list", role: "log", "aria-live": "polite", children: [
-        filteredEvents.length === 0 ? /* @__PURE__ */ jsx6("div", { className: "as-sse-empty", children: sse.events.length === 0 ? /* @__PURE__ */ jsx6("span", { children: t("sseEmptyEvents") }) : /* @__PURE__ */ jsxs6(Fragment3, { children: [
+        filteredEvents.length === 0 ? /* @__PURE__ */ jsx6("div", { className: "as-sse-empty", children: sse.events.length === 0 ? /* @__PURE__ */ jsx6("span", { children: t("sseEmptyEvents") }) : /* @__PURE__ */ jsxs6(Fragment4, { children: [
           /* @__PURE__ */ jsx6("span", { children: t("sseEmptyFiltered") }),
           /* @__PURE__ */ jsx6(
             "button",
@@ -10913,7 +11024,7 @@ function SseModalContent({
         /* @__PURE__ */ jsx6("div", { ref: listEndRef })
       ] })
     ] }),
-    viewTab === "ai-preview" && /* @__PURE__ */ jsx6("div", { id: "as-sse-panel-ai-preview", className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-ai-preview", children: !hasAiText ? /* @__PURE__ */ jsx6("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs6(Fragment3, { children: [
+    viewTab === "ai-preview" && /* @__PURE__ */ jsx6("div", { id: "as-sse-panel-ai-preview", className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-ai-preview", children: !hasAiText ? /* @__PURE__ */ jsx6("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs6(Fragment4, { children: [
       sse.aggregatedReasoning && /* @__PURE__ */ jsxs6("div", { className: "as-sse-reasoning-box", children: [
         /* @__PURE__ */ jsxs6(
           "button",
@@ -11988,7 +12099,7 @@ function WebSocketModalContent({
 }
 
 // examples/plugins/api-studio/src/client/components/Modals.tsx
-import { Fragment as Fragment4, jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
+import { Fragment as Fragment5, jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
 function StudioModals({ store, actions, sdk, ui, t }) {
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState7("");
@@ -12280,7 +12391,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     return renderModalShell(
       t("envModalTitle"),
-      /* @__PURE__ */ jsxs8(Fragment4, { children: [
+      /* @__PURE__ */ jsxs8(Fragment5, { children: [
         /* @__PURE__ */ jsxs8("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
           store.environments.map((env) => /* @__PURE__ */ jsx8(
             "button",
@@ -12459,7 +12570,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   }))
                 }
               ),
-              v.secret ? /* @__PURE__ */ jsxs8(Fragment4, { children: [
+              v.secret ? /* @__PURE__ */ jsxs8(Fragment5, { children: [
                 /* @__PURE__ */ jsx8(
                   Input,
                   {
@@ -12718,7 +12829,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       };
       return renderModalShell(
         t("diffPreviewTitle"),
-        /* @__PURE__ */ jsxs8(Fragment4, { children: [
+        /* @__PURE__ */ jsxs8(Fragment5, { children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-diff-banner", children: [
             /* @__PURE__ */ jsxs8("div", { className: "as-diff-banner-target", children: [
               /* @__PURE__ */ jsxs8("span", { className: "as-diff-banner-label", children: [
@@ -12883,8 +12994,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     }
     return renderModalShell(
       isCurl ? t("importCurl") : t("importModalTitle"),
-      /* @__PURE__ */ jsxs8(Fragment4, { children: [
-        !isCurl && /* @__PURE__ */ jsxs8(Fragment4, { children: [
+      /* @__PURE__ */ jsxs8(Fragment5, { children: [
+        !isCurl && /* @__PURE__ */ jsxs8(Fragment5, { children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-import-url-box", children: [
             /* @__PURE__ */ jsxs8("label", { className: "as-import-url-label", htmlFor: "as-import-remote-url", children: [
               /* @__PURE__ */ jsx8(Globe, { size: 12, "aria-hidden": "true" }),
@@ -13031,7 +13142,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     return renderModalShell(
       t("hubModalTitle"),
-      /* @__PURE__ */ jsxs8(Fragment4, { children: [
+      /* @__PURE__ */ jsxs8(Fragment5, { children: [
         /* @__PURE__ */ jsxs8("div", { className: "as-hub-toolbar", children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-hub-search", children: [
             /* @__PURE__ */ jsx8(Search, { size: 12, "aria-hidden": "true" }),
@@ -13196,7 +13307,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       !exportCollectionTarget ? /* @__PURE__ */ jsxs8("div", { className: "as-empty", children: [
         /* @__PURE__ */ jsx8("p", { children: t("exportCollectionEmpty") }),
         /* @__PURE__ */ jsx8(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") })
-      ] }) : /* @__PURE__ */ jsxs8(Fragment4, { children: [
+      ] }) : /* @__PURE__ */ jsxs8(Fragment5, { children: [
         /* @__PURE__ */ jsxs8("div", { className: "as-export-head", children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-export-meta", children: [
             /* @__PURE__ */ jsx8("strong", { children: exportCollectionTarget.name }),
@@ -13303,7 +13414,7 @@ ${toolsDesc}
     };
     return renderModalShell(
       t("mockModalTitle"),
-      /* @__PURE__ */ jsxs8(Fragment4, { children: [
+      /* @__PURE__ */ jsxs8(Fragment5, { children: [
         /* @__PURE__ */ jsxs8(
           "div",
           {
@@ -13513,7 +13624,7 @@ ${toolsDesc}
   }
   return renderModalShell(
     t("settingsModalTitle"),
-    /* @__PURE__ */ jsxs8(Fragment4, { children: [
+    /* @__PURE__ */ jsxs8(Fragment5, { children: [
       /* @__PURE__ */ jsxs8("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
         /* @__PURE__ */ jsx8("span", { style: { fontWeight: 500 }, children: t("languageLabel") }),
         /* @__PURE__ */ jsxs8(
@@ -13682,7 +13793,7 @@ import { useEffect as useEffect9, useMemo as useMemo11, useRef as useRef9, useSt
 
 // examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx
 import { useMemo as useMemo9, useRef as useRef7, useState as useState8 } from "react";
-import { Fragment as Fragment5, jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
+import { Fragment as Fragment6, jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
 var EXPLORER_TABS = ["queries", "mutations", "subscriptions", "types"];
 function GraphqlSchemaExplorer({
   ui,
@@ -13921,7 +14032,7 @@ function GraphqlSchemaExplorer({
           ) })
         ] }),
         error && /* @__PURE__ */ jsx9("div", { className: "as-ws-inline-error", role: "alert", style: { margin: "6px 10px" }, children: error }),
-        !schema4 ? /* @__PURE__ */ jsx9("div", { className: "as-gql-explorer-empty", children: /* @__PURE__ */ jsx9("span", { children: t("gqlExplorerEmpty") }) }) : /* @__PURE__ */ jsxs9(Fragment5, { children: [
+        !schema4 ? /* @__PURE__ */ jsx9("div", { className: "as-gql-explorer-empty", children: /* @__PURE__ */ jsx9("span", { children: t("gqlExplorerEmpty") }) }) : /* @__PURE__ */ jsxs9(Fragment6, { children: [
           /* @__PURE__ */ jsxs9("div", { className: "as-gql-explorer-controls", children: [
             /* @__PURE__ */ jsxs9("div", { className: "as-gql-explorer-search", children: [
               /* @__PURE__ */ jsx9(Search, { size: 12, className: "as-gql-search-icon" }),
@@ -15557,6 +15668,7 @@ function RequestEditor({
                 {
                   type: "text",
                   className: "as-design-cell-input",
+                  "aria-label": t("saveAsCasePlaceholder"),
                   autoFocus: true,
                   value: caseNameDraft,
                   placeholder: t("saveAsCasePlaceholder"),
@@ -15570,7 +15682,10 @@ function RequestEditor({
                     type: "button",
                     variant: "outline",
                     size: "xs",
-                    onClick: () => setSaveCasePromptOpen(false),
+                    onClick: () => {
+                      setSaveCasePromptOpen(false);
+                      saveCaretRef.current?.focus();
+                    },
                     children: t("cancel")
                   }
                 ),
@@ -16414,7 +16529,7 @@ import { useEffect as useEffect11, useRef as useRef11, useState as useState13 } 
 
 // examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx
 import { useCallback, useEffect as useEffect10, useMemo as useMemo12, useRef as useRef10, useState as useState12 } from "react";
-import { Fragment as Fragment6, jsx as jsx13, jsxs as jsxs13 } from "react/jsx-runtime";
+import { Fragment as Fragment7, jsx as jsx13, jsxs as jsxs13 } from "react/jsx-runtime";
 function collectCollapsiblePaths(val, path = "$", out = /* @__PURE__ */ new Set(), depth = 0) {
   if (depth > 20 || val === null || typeof val !== "object") return out;
   if (Array.isArray(val)) {
@@ -16772,7 +16887,7 @@ function JsonTreeViewer({
       children: [
         /* @__PURE__ */ jsxs13("div", { className: "as-jtv-toolbar", children: [
           /* @__PURE__ */ jsxs13("div", { className: "as-jtv-toolbar-left", children: [
-            parsedJson.ok && /* @__PURE__ */ jsxs13(Fragment6, { children: [
+            parsedJson.ok && /* @__PURE__ */ jsxs13(Fragment7, { children: [
               /* @__PURE__ */ jsxs13("div", { className: "as-jtv-mode-group", role: "group", "aria-label": "View mode", children: [
                 /* @__PURE__ */ jsx13(
                   "button",
@@ -16780,6 +16895,7 @@ function JsonTreeViewer({
                     type: "button",
                     className: "as-jtv-btn",
                     "data-active": viewMode === "pretty",
+                    "aria-pressed": viewMode === "pretty",
                     onClick: () => setViewMode("pretty"),
                     children: t("jsonPrettyToggle")
                   }
@@ -16790,12 +16906,13 @@ function JsonTreeViewer({
                     type: "button",
                     className: "as-jtv-btn",
                     "data-active": viewMode === "raw",
+                    "aria-pressed": viewMode === "raw",
                     onClick: () => setViewMode("raw"),
                     children: t("jsonRawToggle")
                   }
                 )
               ] }),
-              viewMode === "pretty" && /* @__PURE__ */ jsxs13(Fragment6, { children: [
+              viewMode === "pretty" && /* @__PURE__ */ jsxs13(Fragment7, { children: [
                 /* @__PURE__ */ jsx13(
                   "button",
                   {
@@ -16827,6 +16944,7 @@ function JsonTreeViewer({
                 type: "button",
                 className: "as-jtv-icon-btn",
                 "data-active": searchOpen,
+                "aria-expanded": searchOpen,
                 onClick: () => searchOpen ? closeSearch() : openSearch(),
                 title: `${t("jsonSearchPlaceholder")} (Ctrl+F)`,
                 "aria-label": t("jsonSearchPlaceholder"),
@@ -16923,7 +17041,7 @@ function JsonTreeViewer({
                       className: "as-jtv-code",
                       style: { paddingLeft: line.indent * 16 },
                       children: [
-                        line.keyName !== void 0 && /* @__PURE__ */ jsxs13(Fragment6, { children: [
+                        line.keyName !== void 0 && /* @__PURE__ */ jsxs13(Fragment7, { children: [
                           /* @__PURE__ */ jsxs13("span", { className: "as-jtv-key", children: [
                             '"',
                             renderHighlightedText(line.keyName, trimmedQuery),
@@ -16949,7 +17067,7 @@ function JsonTreeViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/ResponseViewer.tsx
-import { Fragment as Fragment7, jsx as jsx14, jsxs as jsxs14 } from "react/jsx-runtime";
+import { Fragment as Fragment8, jsx as jsx14, jsxs as jsxs14 } from "react/jsx-runtime";
 function formatBytes3(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
@@ -17077,7 +17195,7 @@ function ResponseViewer({
           run.running ? /* @__PURE__ */ jsxs14(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
             /* @__PURE__ */ jsx14(Square, { size: 11, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx14("span", { children: t("stopRun") })
-          ] }) : /* @__PURE__ */ jsxs14(Fragment7, { children: [
+          ] }) : /* @__PURE__ */ jsxs14(Fragment8, { children: [
             /* @__PURE__ */ jsxs14(
               Button,
               {
@@ -17108,7 +17226,7 @@ function ResponseViewer({
                 ]
               }
             ),
-            run.items.length > 0 && /* @__PURE__ */ jsxs14(Fragment7, { children: [
+            run.items.length > 0 && /* @__PURE__ */ jsxs14(Fragment8, { children: [
               /* @__PURE__ */ jsxs14(
                 Button,
                 {
@@ -18453,38 +18571,57 @@ function Sidebar({
         ))
       ] });
     })() }),
-    /* @__PURE__ */ jsx15("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs15("div", { className: "as-segmented", role: "tablist", "aria-label": "Sidebar View", children: [
-      /* @__PURE__ */ jsxs15(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          "aria-selected": store.sidebarMode === "collections",
-          className: "as-segmented-btn",
-          "data-active": store.sidebarMode === "collections",
-          onClick: () => actions.setSidebarMode("collections"),
-          children: [
-            /* @__PURE__ */ jsx15(Layers, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx15("span", { children: t("collections") })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxs15(
-        "button",
-        {
-          type: "button",
-          role: "tab",
-          "aria-selected": store.sidebarMode === "history",
-          className: "as-segmented-btn",
-          "data-active": store.sidebarMode === "history",
-          onClick: () => actions.setSidebarMode("history"),
-          children: [
-            /* @__PURE__ */ jsx15(Clock, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx15("span", { children: t("history") })
-          ]
-        }
-      )
-    ] }) })
+    /* @__PURE__ */ jsx15("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs15(
+      "div",
+      {
+        className: "as-segmented",
+        role: "tablist",
+        "aria-label": "Sidebar View",
+        onKeyDown: (e) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
+            e.preventDefault();
+            const nextMode = e.key === "Home" ? "collections" : e.key === "End" ? "history" : store.sidebarMode === "collections" ? "history" : "collections";
+            actions.setSidebarMode(nextMode);
+            const tabs = e.currentTarget.querySelectorAll('[role="tab"]');
+            tabs[nextMode === "collections" ? 0 : 1]?.focus();
+          }
+        },
+        children: [
+          /* @__PURE__ */ jsxs15(
+            "button",
+            {
+              type: "button",
+              role: "tab",
+              tabIndex: store.sidebarMode === "collections" ? 0 : -1,
+              "aria-selected": store.sidebarMode === "collections",
+              className: "as-segmented-btn",
+              "data-active": store.sidebarMode === "collections",
+              onClick: () => actions.setSidebarMode("collections"),
+              children: [
+                /* @__PURE__ */ jsx15(Layers, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("collections") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs15(
+            "button",
+            {
+              type: "button",
+              role: "tab",
+              tabIndex: store.sidebarMode === "history" ? 0 : -1,
+              "aria-selected": store.sidebarMode === "history",
+              className: "as-segmented-btn",
+              "data-active": store.sidebarMode === "history",
+              onClick: () => actions.setSidebarMode("history"),
+              children: [
+                /* @__PURE__ */ jsx15(Clock, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("history") })
+              ]
+            }
+          )
+        ]
+      }
+    ) })
   ] });
 }
 
@@ -18738,7 +18875,7 @@ function TopBar({
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
 import { useEffect as useEffect14, useMemo as useMemo13, useRef as useRef14, useState as useState16 } from "react";
-import { Fragment as Fragment8, jsx as jsx17, jsxs as jsxs17 } from "react/jsx-runtime";
+import { Fragment as Fragment9, jsx as jsx17, jsxs as jsxs17 } from "react/jsx-runtime";
 function makeRowId3(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -19635,7 +19772,7 @@ function TryItDrawer({
           role: "tabpanel",
           "aria-labelledby": `as-tryit-tab-${respTab}-${ep.id}`,
           className: "as-tryit-resp-body",
-          children: !resp ? /* @__PURE__ */ jsx17("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs17(Fragment8, { children: [
+          children: !resp ? /* @__PURE__ */ jsx17("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs17(Fragment9, { children: [
             (resp.error || !resp.ok) && /* @__PURE__ */ jsxs17("div", { className: "as-tryit-err-strip", role: "alert", children: [
               /* @__PURE__ */ jsx17("span", { className: "as-tryit-err-text", children: resp.error || `HTTP ${resp.status ?? ""} ${resp.statusText}` }),
               /* @__PURE__ */ jsxs17(
@@ -20999,11 +21136,31 @@ function createApiStudioStore(sdk) {
     const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
       next?.collections ?? state.collections
     );
+    const failedSecretEndpoints = /* @__PURE__ */ new Set();
     for (const item of extractedSecrets) {
-      await sdk.worker.call("secrets.setEndpointAuth", { endpointId: item.endpointId, value: item.value }, { projectId: state.projectId }).catch(() => void 0);
+      try {
+        await sdk.worker.call(
+          "secrets.setEndpointAuth",
+          { endpointId: item.endpointId, value: item.value },
+          { projectId: state.projectId }
+        );
+      } catch (err) {
+        failedSecretEndpoints.add(item.endpointId);
+        const msg = err instanceof Error ? err.message : String(err);
+        sdk.ui.toast({
+          message: `API Studio secret save failed: ${msg}`,
+          tone: "error"
+        });
+      }
     }
+    const finalCollections = failedSecretEndpoints.size === 0 ? safeCollections : safeCollections.map((c) => ({
+      ...c,
+      endpoints: c.endpoints.map(
+        (ep) => failedSecretEndpoints.has(ep.id) && ep.auth.type !== "none" ? { ...ep, auth: { ...ep.auth, hasStoredSecret: false } } : ep
+      )
+    }));
     const payload = {
-      collections: safeCollections,
+      collections: finalCollections,
       environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
       activeEnvId: next?.activeEnvId !== void 0 ? next.activeEnvId : state.activeEnvId,
       apifox: next?.apifox ?? state.apifox,
@@ -21022,10 +21179,11 @@ function createApiStudioStore(sdk) {
       });
     }
   }
-  function applySnapshot(snapshot) {
+  let collectionsVersion = 0;
+  function applySnapshot(snapshot, options) {
     const envs = snapshot.environments && snapshot.environments.length > 0 ? snapshot.environments : [createDefaultEnvironment()];
     setState({
-      collections: snapshot.collections ?? [],
+      ...options?.preserveCollections ? {} : { collections: snapshot.collections ?? [] },
       environments: envs,
       activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
       history: snapshot.history ?? [],
@@ -21168,6 +21326,7 @@ function createApiStudioStore(sdk) {
     }
   }
   async function syncToWorker(nextCollections = state.collections, nextEnvs = state.environments, nextActiveEnvId = state.activeEnvId, nextHistory = state.history) {
+    collectionsVersion += 1;
     await persistState(
       { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
       nextHistory
@@ -21462,16 +21621,20 @@ function createApiStudioStore(sdk) {
           };
         });
       }
-      const nextTabs = state.tabs.map(
+      const nextTabId = `tab-${tab.endpoint.id}::case::${newCase.id}`;
+      const filteredTabs = state.tabs.filter((t) => t.tabId !== nextTabId || t.tabId === tab.tabId);
+      const nextTabs = filteredTabs.map(
         (t) => t.tabId === tab.tabId ? {
           ...t,
+          tabId: nextTabId,
           collectionId: targetColId,
           activeCaseId: newCase.id,
           activeCaseName: newCase.name,
           dirty: false
         } : t
       );
-      setState({ tabs: nextTabs, collections: nextCollections });
+      collectionsVersion += 1;
+      setState({ tabs: nextTabs, activeTabId: nextTabId, collections: nextCollections });
       await syncToWorker(nextCollections);
       sdk.ui.toast({
         message: `${state.locale === "zh" ? "\u5DF2\u4FDD\u5B58\u7528\u4F8B" : "Saved test case"}: ${newCase.name}`,
@@ -21492,16 +21655,31 @@ function createApiStudioStore(sdk) {
         };
       });
       const baseEp = nextCollections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId);
-      const nextTabs = state.tabs.map(
-        (t) => t.endpoint.id === endpointId && t.activeCaseId === caseId ? {
-          ...t,
-          endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
-          activeCaseId: null,
-          activeCaseName: null,
-          dirty: false
-        } : t
-      );
-      setState({ collections: nextCollections, tabs: nextTabs });
+      const baseTabId = `tab-${endpointId}`;
+      const hasExistingBaseTab = state.tabs.some((t) => t.tabId === baseTabId && !t.activeCaseId);
+      let nextActiveTabId = state.activeTabId;
+      const nextTabs = [];
+      for (const t of state.tabs) {
+        if (t.endpoint.id === endpointId && t.activeCaseId === caseId) {
+          if (hasExistingBaseTab) {
+            if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+            continue;
+          }
+          if (nextActiveTabId === t.tabId) nextActiveTabId = baseTabId;
+          nextTabs.push({
+            ...t,
+            tabId: baseTabId,
+            endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+            activeCaseId: null,
+            activeCaseName: null,
+            dirty: false
+          });
+        } else {
+          nextTabs.push(t);
+        }
+      }
+      collectionsVersion += 1;
+      setState({ collections: nextCollections, tabs: nextTabs, activeTabId: nextActiveTabId });
       await syncToWorker(nextCollections);
       sdk.ui.toast({
         message: state.locale === "zh" ? "\u5DF2\u5220\u9664\u7528\u4F8B" : "Deleted test case",
@@ -21513,16 +21691,21 @@ function createApiStudioStore(sdk) {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab || !tab.activeCaseId) return;
       const baseEp = state.collections.find((c) => c.id === tab.collectionId)?.endpoints.find((e) => e.id === tab.endpoint.id);
-      const nextTabs = state.tabs.map(
+      const baseTabId = `tab-${tab.endpoint.id}`;
+      const hasExistingBaseTab = state.tabs.some(
+        (t) => t.tabId === baseTabId && t.tabId !== tab.tabId && !t.activeCaseId
+      );
+      const nextTabs = hasExistingBaseTab ? state.tabs.filter((t) => t.tabId !== tab.tabId) : state.tabs.map(
         (t) => t.tabId === tab.tabId ? {
           ...t,
+          tabId: baseTabId,
           endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
           activeCaseId: null,
           activeCaseName: null,
           dirty: false
         } : t
       );
-      setState({ tabs: nextTabs });
+      setState({ tabs: nextTabs, activeTabId: baseTabId });
     },
     async upsertCookie(entry) {
       const snapshot = await sdk.worker.call(
@@ -21600,13 +21783,22 @@ function createApiStudioStore(sdk) {
       const next = state.collections.map(
         (c) => c.id === collectionId ? { ...c, endpoints: c.endpoints.filter((e) => e.id !== endpointId) } : c
       );
-      setState({ collections: next });
+      const remainingTabs = state.tabs.filter((t) => t.endpoint.id !== endpointId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
+      collectionsVersion += 1;
+      setState({
+        collections: next,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0].tabId
+      });
       await syncToWorker(next);
     },
     async sendActiveRequest() {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab || tab.sending) return;
       const tabId = tab.tabId;
+      const startCollectionsVersion = collectionsVersion;
       setState({
         error: null,
         batchRun: null,
@@ -21621,13 +21813,17 @@ function createApiStudioStore(sdk) {
           },
           { projectId: state.projectId }
         );
-        applySnapshot(res.snapshot);
+        const collectionsChanged = collectionsVersion !== startCollectionsVersion;
+        applySnapshot(res.snapshot, { preserveCollections: collectionsChanged });
         setState({
           tabs: state.tabs.map(
             (t) => t.tabId === tabId ? { ...t, sending: false, response: res.response } : t
           )
         });
-        await persistState(res.snapshot, res.snapshot.history);
+        await persistState(
+          collectionsChanged ? { ...res.snapshot, collections: state.collections } : res.snapshot,
+          res.snapshot.history
+        );
         if (res.extractedNonSecrets.length > 0 || res.extractedSecrets.length > 0) {
           const names = [
             ...res.extractedNonSecrets.map((x) => x.key),
@@ -26217,7 +26413,7 @@ var styles_default = `/**
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--ui-muted-foreground);
   margin-bottom: 2px;
 }
 
@@ -26226,8 +26422,9 @@ var styles_default = `/**
   font-weight: 600;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--bg-tertiary);
-  color: var(--text-muted);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .as-path-param-key {
@@ -26239,9 +26436,9 @@ var styles_default = `/**
   height: 28px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
   font-size: 12.5px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -26256,7 +26453,7 @@ var styles_default = `/**
 }
 
 .as-path-param-req {
-  color: var(--danger-color, #ef4444);
+  color: var(--ui-destructive, #dc2626);
   font-weight: 700;
 }
 
@@ -28343,6 +28540,113 @@ var styles_default = `/**
 .as-scope .as-design-error {
   font-size: 12px;
   color: var(--ui-destructive, #dc2626);
+}
+
+/* \u2500\u2500 Hardening Pass: Missing Sprint 2-3 classes, focus-visible & reduced-motion \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+[data-plugin-id="community.api-studio"] .as-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--ui-primary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-link-btn:hover {
+  text-decoration: underline;
+}
+
+[data-plugin-id="community.api-studio"] .as-muted-note {
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground);
+  line-height: 1.45;
+}
+
+[data-plugin-id="community.api-studio"] .as-modal-lg {
+  width: min(860px, 94vw);
+  max-width: 860px;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-domain-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-foreground);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-del:hover {
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);
+  color: var(--ui-destructive, #dc2626);
+}
+
+[data-plugin-id="community.api-studio"] .as-select:focus-visible,
+[data-plugin-id="community.api-studio"] .as-link-btn:focus-visible,
+[data-plugin-id="community.api-studio"] .as-doc-resp-del:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-cell-select:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-cell-input:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-mini-input:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-desc-input:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-raw-textarea:focus-visible,
+[data-plugin-id="community.api-studio"] .as-design-tag-rm:focus-visible,
+[data-plugin-id="community.api-studio"] .as-split-save-caret:focus-visible,
+[data-plugin-id="community.api-studio"] .as-case-toggle-pill:focus-visible,
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill:focus-visible {
+  outline: 2px solid var(--ui-ring, var(--ui-primary));
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-design-tags-wrap:focus-within,
+[data-plugin-id="community.api-studio"] .as-jtv-searchbar:focus-within {
+  outline: 2px solid var(--ui-ring, var(--ui-primary));
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] .as-design-select,
+  [data-plugin-id="community.api-studio"] .as-doc-resp-pill,
+  [data-plugin-id="community.api-studio"] .as-doc-resp-del,
+  [data-plugin-id="community.api-studio"] .as-split-save-caret,
+  [data-plugin-id="community.api-studio"] .as-case-toggle-pill,
+  [data-plugin-id="community.api-studio"] .as-jtv-btn,
+  [data-plugin-id="community.api-studio"] .as-tryit-chip {
+    transition: none !important;
+  }
 }
 `;
 

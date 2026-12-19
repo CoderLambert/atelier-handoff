@@ -186,12 +186,24 @@ export function CookieManagerModal({
           {/* Search & Clear All */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Input
+              aria-label={t('cookieSearchPlaceholder')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('cookieSearchPlaceholder')}
               className="flex-1"
               spellCheck={false}
             />
+            {search.trim() !== '' && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-label={t('clearSearch')}
+                onClick={() => setSearch('')}
+              >
+                <X size={12} aria-hidden="true" />
+              </Button>
+            )}
             {cookies.length > 0 && (
               <Button
                 type="button"
@@ -209,7 +221,21 @@ export function CookieManagerModal({
           <div className="as-cookie-groups">
             {groupedByDomain.length === 0 ? (
               <div className="as-empty" style={{ padding: '20px 12px' }}>
-                <p>{t('cookieJarEmpty')}</p>
+                {cookies.length > 0 && search.trim() !== '' ? (
+                  <>
+                    <p>{t('noMatchingEndpoints')}</p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => setSearch('')}
+                    >
+                      {t('clearSearch')}
+                    </Button>
+                  </>
+                ) : (
+                  <p>{t('cookieJarEmpty')}</p>
+                )}
               </div>
             ) : (
               groupedByDomain.map(([dom, list]) => (

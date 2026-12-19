@@ -76,7 +76,8 @@ export function redactSecretsInString(text: string, secretValues: readonly strin
   return clean;
 }
 
-function redactKeyValuePairs(segment: string): string {
+function redactKeyValuePairs(segment: string, useBodyKeyRules = false): string {
+  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
   return segment
     .split('&')
     .map((part) => {
@@ -91,7 +92,7 @@ function redactKeyValuePairs(segment: string): string {
       } catch {
         /* keep raw key */
       }
-      if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+      if (checkSensitive(decodedKey) || checkSensitive(k)) {
         return `${k}=${REDACTED_VALUE}`;
       }
       return part;
@@ -274,7 +275,13 @@ export function redactEndpointForExternal(
     auth,
     body: {
       ...endpoint.body,
-      content: redactSecretsInString(endpoint.body.content, secretValues),
+      content: redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === 'form-urlencoded'
+          ? 'application/x-www-form-urlencoded'
+          : endpoint.body.contentType,
+        secretValues,
+      ),
       formRows: endpoint.body.formRows
         ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
         : undefined,
@@ -335,7 +342,11 @@ export function buildRedactedCurl(
       ) {
         parts.push('-H', shellQuote('Content-Type: application/json'));
       }
-      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      const safeBody = redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === 'json' ? 'application/json' : endpoint.body.contentType,
+        secretValues,
+      );
       parts.push('--data-raw', shellQuote(safeBody));
     }
   } else if (endpoint.body.mode === 'form-urlencoded' && endpoint.body.formRows?.length) {
@@ -345,7 +356,7 @@ export function buildRedactedCurl(
         .map(
           (r) =>
             `${encodeURIComponent(r.key)}=${encodeURIComponent(
-              isSensitiveQueryKey(r.key)
+              isSensitiveBodyKey(r.key)
                 ? REDACTED_VALUE
                 : redactSecretsInString(r.value, secretValues),
             )}`,
@@ -374,7 +385,13 @@ export function buildAskAiDiagnosticPrompt(input: {
   const safeReqBody = (
     input.endpoint.body.mode === 'graphql'
       ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets)
-      : redactSecretsInString(input.endpoint.body.content || '', secrets)
+      : redactBodyContent(
+          input.endpoint.body.content || '',
+          input.endpoint.body.mode === 'form-urlencoded'
+            ? 'application/x-www-form-urlencoded'
+            : input.endpoint.body.contentType,
+          secrets,
+        )
   ).slice(0, 2000);
 
   const lines: string[] = [
@@ -503,6 +520,15 @@ function redactOutboundJsonValue(value: unknown, depth = 0): unknown {
   return out;
 }
 
+export function redactBodyContent(
+  body: string | undefined,
+  contentType: string | undefined,
+  secretValues: readonly string[] = [],
+): string {
+  if (!body) return '';
+  return redactActualRequestBody(body, contentType, secretValues).body ?? '';
+}
+
 function redactActualRequestBody(
   body: string | undefined,
   contentType: string | undefined,
@@ -511,7 +537,7 @@ function redactActualRequestBody(
   if (body === undefined) return {};
   let safe = redactSecretsInString(body, secretValues);
   if (contentType && contentType.toLowerCase().includes('application/x-www-form-urlencoded')) {
-    safe = redactKeyValuePairs(safe);
+    safe = redactKeyValuePairs(safe, true);
   } else {
     const trimmed = safe.trim();
     let parsedOk = false;

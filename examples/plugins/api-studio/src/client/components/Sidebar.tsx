@@ -768,10 +768,31 @@ export function Sidebar({
       </div>
 
       <div className="as-sidebar-footer">
-        <div className="as-segmented" role="tablist" aria-label="Sidebar View">
+        <div
+          className="as-segmented"
+          role="tablist"
+          aria-label="Sidebar View"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+              e.preventDefault();
+              const nextMode =
+                e.key === 'Home'
+                  ? 'collections'
+                  : e.key === 'End'
+                    ? 'history'
+                    : store.sidebarMode === 'collections'
+                      ? 'history'
+                      : 'collections';
+              actions.setSidebarMode(nextMode);
+              const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+              tabs[nextMode === 'collections' ? 0 : 1]?.focus();
+            }
+          }}
+        >
           <button
             type="button"
             role="tab"
+            tabIndex={store.sidebarMode === 'collections' ? 0 : -1}
             aria-selected={store.sidebarMode === 'collections'}
             className="as-segmented-btn"
             data-active={store.sidebarMode === 'collections'}
@@ -783,6 +804,7 @@ export function Sidebar({
           <button
             type="button"
             role="tab"
+            tabIndex={store.sidebarMode === 'history' ? 0 : -1}
             aria-selected={store.sidebarMode === 'history'}
             className="as-segmented-btn"
             data-active={store.sidebarMode === 'history'}

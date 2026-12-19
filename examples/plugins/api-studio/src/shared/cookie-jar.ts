@@ -193,19 +193,21 @@ export function parseSetCookiesForUrl(
       }
     }
 
-    // Security: reject cross-domain cookie setting (Domain must match requestHost)
-    if (!hostOnly && !domainMatchesCookie(domain, requestHost, false)) {
+    // Security: reject public-suffix/single-label Domain (e.g. Domain=com) and cross-domain cookies
+    if (!hostOnly && (!domain.includes('.') || !domainMatchesCookie(domain, requestHost, false))) {
       continue;
     }
 
-    // Max-Age takes precedence over Expires per RFC 6265
+    // Max-Age takes precedence over Expires per RFC 6265 (clamp to 10 years to prevent Date RangeError)
+    const MAX_COOKIE_MAX_AGE_SECONDS = 315_360_000;
     let deleted = false;
     if (maxAgeSeconds !== undefined) {
       if (maxAgeSeconds <= 0) {
         deleted = true;
         expires = new Date(nowMs - 1000).toISOString();
       } else {
-        expires = new Date(nowMs + maxAgeSeconds * 1000).toISOString();
+        const clampedMaxAge = Math.min(maxAgeSeconds, MAX_COOKIE_MAX_AGE_SECONDS);
+        expires = new Date(nowMs + clampedMaxAge * 1000).toISOString();
       }
     } else if (expires && isCookieExpired({ expires }, nowMs)) {
       deleted = true;

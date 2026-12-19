@@ -30,7 +30,12 @@ export function resolveSchemaRef(
       .map((p) => p.replace(/~1/gu, '/').replace(/~0/gu, '~'));
     let cursor: unknown = rootDoc;
     for (const part of parts) {
-      if (cursor && typeof cursor === 'object' && !Array.isArray(cursor)) {
+      if (
+        cursor &&
+        typeof cursor === 'object' &&
+        !Array.isArray(cursor) &&
+        Object.prototype.hasOwnProperty.call(cursor, part)
+      ) {
         cursor = (cursor as Record<string, unknown>)[part];
       } else {
         cursor = undefined;
@@ -267,7 +272,7 @@ function isSafeRegexPattern(pattern: string): boolean {
       if (prevCh === '+' || prevCh === '*' || prevCh === '?' || prevCh === '}') {
         return false;
       }
-      if (ch === '+' || ch === '*') {
+      if (ch === '+' || ch === '*' || (ch === '{' && /^\{\d+,\s*\}/u.test(pattern.slice(i)))) {
         unboundedCount += 1;
         if (unboundedCount >= 4) return false;
       }
@@ -343,13 +348,13 @@ export function validateResponseAgainstSchema(
     }
 
     const matchesSubSchema = (sub: unknown, nextDepth: number): boolean => {
-      if (nextDepth > 10) return true;
       const subViolations: SchemaViolation[] = [];
       walkInto(val, sub, path, nextDepth, subViolations);
       return subViolations.length === 0;
     };
 
     if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+      if (depth >= 10) return;
       const anyMatch = schema.anyOf.some((sub) => matchesSubSchema(sub, depth + 1));
       if (!anyMatch) {
         outViolations.push({
@@ -364,6 +369,7 @@ export function validateResponseAgainstSchema(
     }
 
     if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+      if (depth >= 10) return;
       const matchCount = schema.oneOf.filter((sub) => matchesSubSchema(sub, depth + 1)).length;
       if (matchCount !== 1) {
         outViolations.push({
@@ -509,7 +515,10 @@ export function validateResponseAgainstSchema(
       }
       if (typeof schema.multipleOf === 'number' && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
         const quotient = val / schema.multipleOf;
-        if (Math.abs(quotient - Math.round(quotient)) > 1e-9) {
+        const remainder = Math.abs(val - Math.round(quotient) * schema.multipleOf);
+        const tolerance = Math.max(1e-9 * Math.abs(schema.multipleOf), 1e-12);
+        const isTooSmallNonZero = val !== 0 && Math.abs(val) < schema.multipleOf - tolerance;
+        if (isTooSmallNonZero || remainder > tolerance) {
           outViolations.push({
             path,
             kind: 'constraint-mismatch',
@@ -563,10 +572,10 @@ export function validateResponseAgainstSchema(
       const disallowExtra =
         schema.additionalProperties === false ||
         (strictAdditional && schema.additionalProperties !== true && props !== null);
-      if (disallowExtra && props) {
+      if (disallowExtra) {
         for (const k of ownKeys) {
           if (outViolations.length >= MAX_VIOLATIONS) break;
-          if (!Object.prototype.hasOwnProperty.call(props, k)) {
+          if (!props || !Object.prototype.hasOwnProperty.call(props, k)) {
             outViolations.push({
               path: `${path}.${k}`,
               kind: 'additional-property',
@@ -604,10 +613,20 @@ export function validateResponseAgainstSchema(
           message: `Array has ${val.length} items (maximum ${schema.maxItems})`,
         });
       }
-      if (schema.uniqueItems === true && val.length <= 100) {
+      if (schema.uniqueItems === true && val.length <= 500) {
+        const canonicalSerialize = (item: unknown, d = 0): string => {
+          if (d > 8) return '"[DepthCap]"';
+          if (item === null || typeof item !== 'object') return JSON.stringify(item);
+          if (Array.isArray(item)) {
+            return `[${item.map((el) => canonicalSerialize(el, d + 1)).join(',')}]`;
+          }
+          const rec = item as Record<string, unknown>;
+          const sortedKeys = Object.keys(rec).sort();
+          return `{${sortedKeys.map((k) => `${JSON.stringify(k)}:${canonicalSerialize(rec[k], d + 1)}`).join(',')}}`;
+        };
         const seen = new Set<string>();
         for (let i = 0; i < val.length; i++) {
-          const serialized = JSON.stringify(val[i]);
+          const serialized = canonicalSerialize(val[i]);
           if (seen.has(serialized)) {
             outViolations.push({
               path: `${path}[${i}]`,
