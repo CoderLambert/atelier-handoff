@@ -4,6 +4,7 @@
  * @updated 2026-12-19T01:43:00-08:00
  */
 import { randomUUID } from 'node:crypto';
+import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
 import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
 import { redactAssertions, redactEndpointForExternal, redactSchemaViolations, redactSecretsInString, redactUrl } from '../shared/redaction.js';
 import {
@@ -760,6 +761,67 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         extractedNonSecrets: result.extractedNonSecrets,
         extractedSecrets: result.extractedSecrets,
         snapshot,
+      };
+    }
+
+    case 'graphql.introspect': {
+      const endpoint = input.endpoint as ApiEndpoint | undefined;
+      if (!endpoint || typeof endpoint !== 'object' || !String(endpoint.url ?? '').trim()) {
+        throw new Error('endpoint object with a non-empty url is required.');
+      }
+      const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
+      const env = resolveActiveEnvironment(envId);
+      const introspectEndpoint: ApiEndpoint = {
+        ...endpoint,
+        method: 'POST',
+        body: {
+          mode: 'graphql',
+          content: '',
+          graphql: {
+            query: GRAPHQL_INTROSPECTION_QUERY,
+            operationName: 'IntrospectionQuery',
+            variables: '',
+          },
+        },
+        assertions: [],
+        extractions: [],
+      };
+      const result = await executeHttpRequest({
+        endpoint: introspectEndpoint,
+        environment: env,
+        secrets: secretResolver,
+        timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : 15_000,
+        blockCloudMetadata: true,
+      });
+      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url);
+      if (result.response.error) {
+        return {
+          ok: false,
+          error: redactSecretsInString(result.response.error, result.secretValues),
+          status: result.response.status,
+          sourceUrl,
+        };
+      }
+      const parsed = parseGraphqlIntrospection(result.response.body);
+      if (!parsed.ok) {
+        const statusPrefix =
+          (result.response.status ?? 0) >= 400
+            ? `HTTP ${result.response.status} ${result.response.statusText}: `
+            : '';
+        return {
+          ok: false,
+          error: redactSecretsInString(`${statusPrefix}${parsed.error}`, result.secretValues),
+          status: result.response.status,
+          sourceUrl,
+        };
+      }
+      return {
+        ok: true,
+        schema: parsed.schema,
+        durationMs: result.response.durationMs,
+        status: result.response.status,
+        sourceUrl,
+        fetchedAt: new Date().toISOString(),
       };
     }
 

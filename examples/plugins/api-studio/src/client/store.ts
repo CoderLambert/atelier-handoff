@@ -39,6 +39,7 @@ import {
   type WsFrameRecord,
   type WsSessionState,
 } from '../shared/types.js';
+import { parseGraphqlIntrospection, type GraphqlSchemaModel } from '../shared/graphql.js';
 import type { CollectionMergeDiffSummary } from '../shared/importers.js';
 import { detectDefaultLocale, type StudioLocale } from './i18n.js';
 
@@ -94,6 +95,13 @@ export interface SseDraftConfig {
   nonce: number;
 }
 
+export interface GraphqlSchemaCacheEntry {
+  schema: GraphqlSchemaModel;
+  fetchedAt: string;
+  sourceUrl: string;
+  durationMs?: number;
+}
+
 export interface ApiStudioStoreState {
   projectId: string | null;
   loading: boolean;
@@ -115,6 +123,9 @@ export interface ApiStudioStoreState {
   ws: WsSessionState;
   sse: SseSessionState;
   sseDraft: SseDraftConfig | null;
+  graphqlSchemas: Record<string, GraphqlSchemaCacheEntry>;
+  graphqlIntrospectingTabId: string | null;
+  graphqlSchemaError: string | null;
   cliTools: WorkspaceCliTool[];
   tabs: RequestTabState[];
   activeTabId: string | null;
@@ -266,6 +277,9 @@ export interface ApiStudioStoreController {
     }): Promise<SseSessionState>;
     sseStop(): Promise<SseSessionState>;
     sseClear(): Promise<SseSessionState>;
+    introspectActiveGraphql(): Promise<{ ok: boolean; error?: string }>;
+    loadGraphqlSchemaFromText(raw: string, sourceLabel?: string): { ok: boolean; error?: string };
+    clearActiveGraphqlSchema(): void;
     clearHistory(): Promise<void>;
   };
 }
@@ -322,6 +336,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       events: [],
     },
     sseDraft: null,
+    graphqlSchemas: {},
+    graphqlIntrospectingTabId: null,
+    graphqlSchemaError: null,
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -460,6 +477,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         events: [],
       },
       sseDraft: null,
+      graphqlSchemas: {},
+      graphqlIntrospectingTabId: null,
+      graphqlSchemaError: null,
     });
     const scope = scopeForProject(projectId);
 
@@ -681,17 +701,19 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     closeTab(tabId) {
       const idx = state.tabs.findIndex((t) => t.tabId === tabId);
       if (idx === -1) return;
+      const nextSchemas = { ...state.graphqlSchemas };
+      delete nextSchemas[tabId];
       const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
       if (nextTabs.length === 0) {
         const scratch = createScratchTab();
-        setState({ tabs: [scratch], activeTabId: scratch.tabId });
+        setState({ tabs: [scratch], activeTabId: scratch.tabId, graphqlSchemas: nextSchemas });
         return;
       }
       const nextActive =
         state.activeTabId === tabId
           ? (nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0]!.tabId)
           : state.activeTabId;
-      setState({ tabs: nextTabs, activeTabId: nextActive });
+      setState({ tabs: nextTabs, activeTabId: nextActive, graphqlSchemas: nextSchemas });
     },
     updateActiveEndpoint(updater) {
       if (!state.activeTabId) return;
@@ -1307,6 +1329,109 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         setState({ sse: next });
       }
       return next;
+    },
+    async introspectActiveGraphql() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return { ok: false, error: 'No active request tab.' };
+      if (!tab.endpoint.url.trim()) {
+        const error = 'Please enter a GraphQL endpoint URL first.';
+        setState({ graphqlSchemaError: error });
+        return { ok: false, error };
+      }
+      const targetTabId = tab.tabId;
+      const startHydrateSeq = hydrateSeq;
+      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaError: null });
+      try {
+        const res = await sdk.worker.call<
+          | {
+              ok: true;
+              schema: GraphqlSchemaModel;
+              durationMs?: number;
+              status?: number;
+              sourceUrl: string;
+              fetchedAt: string;
+            }
+          | {
+              ok: false;
+              error: string;
+              status?: number;
+              sourceUrl?: string;
+            }
+        >(
+          'graphql.introspect',
+          {
+            endpoint: tab.endpoint,
+            envId: state.activeEnvId,
+          },
+          { projectId: state.projectId },
+        );
+        if (disposed || startHydrateSeq !== hydrateSeq) {
+          return { ok: false, error: 'Project switched during introspection.' };
+        }
+        if (!res || !res.ok) {
+          const errMsg = res?.error || 'Failed to fetch GraphQL schema.';
+          setState({
+            graphqlIntrospectingTabId:
+              state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+            graphqlSchemaError: errMsg,
+          });
+          return { ok: false, error: errMsg };
+        }
+        setState({
+          graphqlIntrospectingTabId:
+            state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+          graphqlSchemaError: null,
+          graphqlSchemas: {
+            ...state.graphqlSchemas,
+            [targetTabId]: {
+              schema: res.schema,
+              fetchedAt: res.fetchedAt,
+              sourceUrl: res.sourceUrl,
+              durationMs: res.durationMs,
+            },
+          },
+        });
+        return { ok: true };
+      } catch (err) {
+        if (disposed || startHydrateSeq !== hydrateSeq) {
+          return { ok: false, error: 'Project switched during introspection.' };
+        }
+        const errMsg = err instanceof Error ? err.message : String(err);
+        setState({
+          graphqlIntrospectingTabId:
+            state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+          graphqlSchemaError: errMsg,
+        });
+        return { ok: false, error: errMsg };
+      }
+    },
+    loadGraphqlSchemaFromText(raw, sourceLabel = 'manual') {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return { ok: false, error: 'No active request tab.' };
+      const parsed = parseGraphqlIntrospection(raw);
+      if (!parsed.ok) {
+        setState({ graphqlSchemaError: parsed.error });
+        return { ok: false, error: parsed.error };
+      }
+      setState({
+        graphqlSchemaError: null,
+        graphqlSchemas: {
+          ...state.graphqlSchemas,
+          [tab.tabId]: {
+            schema: parsed.schema,
+            fetchedAt: new Date().toISOString(),
+            sourceUrl: sourceLabel,
+          },
+        },
+      });
+      return { ok: true };
+    },
+    clearActiveGraphqlSchema() {
+      const tabId = state.activeTabId;
+      if (!tabId) return;
+      const next = { ...state.graphqlSchemas };
+      delete next[tabId];
+      setState({ graphqlSchemas: next, graphqlSchemaError: null });
     },
     async clearHistory() {
       setState({ history: [] });

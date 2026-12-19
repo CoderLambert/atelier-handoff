@@ -1,7 +1,7 @@
 // Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
 
 // examples/plugins/api-studio/src/client/index.tsx
-import { useCallback, useState as useState11 } from "react";
+import { useCallback, useState as useState12 } from "react";
 
 // node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
@@ -494,8 +494,35 @@ var __iconData19 = {
 __iconData19.node;
 var Eye = createLucideIcon(__iconData19);
 
-// node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+// node_modules/lucide-react/dist/esm/icons/file-braces.mjs
 var __iconData20 = {
+  name: "file-braces",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        key: "1oefj6"
+      }
+    ],
+    ["path", { d: "M14 2v5a1 1 0 0 0 1 1h5", key: "wfsgrz" }],
+    [
+      "path",
+      { d: "M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1", key: "1oajmo" }
+    ],
+    [
+      "path",
+      { d: "M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1", key: "mpwhp6" }
+    ]
+  ],
+  aliases: ["file-json"]
+};
+__iconData20.node;
+var FileBraces = createLucideIcon(__iconData20);
+
+// node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+var __iconData21 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -512,11 +539,11 @@ var __iconData20 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData20.node;
-var FileCodeCorner = createLucideIcon(__iconData20);
+__iconData21.node;
+var FileCodeCorner = createLucideIcon(__iconData21);
 
 // node_modules/lucide-react/dist/esm/icons/file-text.mjs
-var __iconData21 = {
+var __iconData22 = {
   name: "file-text",
   size: 24,
   node: [
@@ -533,11 +560,11 @@ var __iconData21 = {
     ["path", { d: "M16 17H8", key: "z1uh3a" }]
   ]
 };
-__iconData21.node;
-var FileText = createLucideIcon(__iconData21);
+__iconData22.node;
+var FileText = createLucideIcon(__iconData22);
 
 // node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData22 = {
+var __iconData23 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -550,11 +577,11 @@ var __iconData22 = {
     ]
   ]
 };
-__iconData22.node;
-var FolderOpen = createLucideIcon(__iconData22);
+__iconData23.node;
+var FolderOpen = createLucideIcon(__iconData23);
 
 // node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData23 = {
+var __iconData24 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -569,11 +596,11 @@ var __iconData23 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData23.node;
-var FolderSearch = createLucideIcon(__iconData23);
+__iconData24.node;
+var FolderSearch = createLucideIcon(__iconData24);
 
 // node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData24 = {
+var __iconData25 = {
   name: "folder",
   size: 24,
   node: [
@@ -586,11 +613,11 @@ var __iconData24 = {
     ]
   ]
 };
-__iconData24.node;
-var Folder = createLucideIcon(__iconData24);
+__iconData25.node;
+var Folder = createLucideIcon(__iconData25);
 
 // node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData25 = {
+var __iconData26 = {
   name: "globe",
   size: 24,
   node: [
@@ -599,11 +626,11 @@ var __iconData25 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData25.node;
-var Globe = createLucideIcon(__iconData25);
+__iconData26.node;
+var Globe = createLucideIcon(__iconData26);
 
 // node_modules/lucide-react/dist/esm/icons/info.mjs
-var __iconData26 = {
+var __iconData27 = {
   name: "info",
   size: 24,
   node: [
@@ -612,11 +639,11 @@ var __iconData26 = {
     ["path", { d: "M12 8h.01", key: "e9boi3" }]
   ]
 };
-__iconData26.node;
-var Info = createLucideIcon(__iconData26);
+__iconData27.node;
+var Info = createLucideIcon(__iconData27);
 
 // node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData27 = {
+var __iconData28 = {
   name: "layers",
   size: 24,
   node: [
@@ -644,11 +671,11 @@ var __iconData27 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData27.node;
-var Layers = createLucideIcon(__iconData27);
+__iconData28.node;
+var Layers = createLucideIcon(__iconData28);
 
 // node_modules/lucide-react/dist/esm/icons/library.mjs
-var __iconData28 = {
+var __iconData29 = {
   name: "library",
   size: 24,
   node: [
@@ -658,21 +685,21 @@ var __iconData28 = {
     ["path", { d: "M4 4v16", key: "6qkkli" }]
   ]
 };
-__iconData28.node;
-var Library = createLucideIcon(__iconData28);
+__iconData29.node;
+var Library = createLucideIcon(__iconData29);
 
 // node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
-var __iconData29 = {
+var __iconData30 = {
   name: "loader-circle",
   size: 24,
   node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
   aliases: ["loader-2"]
 };
-__iconData29.node;
-var LoaderCircle = createLucideIcon(__iconData29);
+__iconData30.node;
+var LoaderCircle = createLucideIcon(__iconData30);
 
 // node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData30 = {
+var __iconData31 = {
   name: "lock",
   size: 24,
   node: [
@@ -680,11 +707,11 @@ var __iconData30 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData30.node;
-var Lock = createLucideIcon(__iconData30);
+__iconData31.node;
+var Lock = createLucideIcon(__iconData31);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
-var __iconData31 = {
+var __iconData32 = {
   name: "panel-left-close",
   size: 24,
   node: [
@@ -694,11 +721,11 @@ var __iconData31 = {
   ],
   aliases: ["sidebar-close"]
 };
-__iconData31.node;
-var PanelLeftClose = createLucideIcon(__iconData31);
+__iconData32.node;
+var PanelLeftClose = createLucideIcon(__iconData32);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
-var __iconData32 = {
+var __iconData33 = {
   name: "panel-left-open",
   size: 24,
   node: [
@@ -708,11 +735,11 @@ var __iconData32 = {
   ],
   aliases: ["sidebar-open"]
 };
-__iconData32.node;
-var PanelLeftOpen = createLucideIcon(__iconData32);
+__iconData33.node;
+var PanelLeftOpen = createLucideIcon(__iconData33);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs
-var __iconData33 = {
+var __iconData34 = {
   name: "panel-right-close",
   size: 24,
   node: [
@@ -721,11 +748,11 @@ var __iconData33 = {
     ["path", { d: "m8 9 3 3-3 3", key: "12hl5m" }]
   ]
 };
-__iconData33.node;
-var PanelRightClose = createLucideIcon(__iconData33);
+__iconData34.node;
+var PanelRightClose = createLucideIcon(__iconData34);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-open.mjs
-var __iconData34 = {
+var __iconData35 = {
   name: "panel-right-open",
   size: 24,
   node: [
@@ -734,11 +761,11 @@ var __iconData34 = {
     ["path", { d: "m10 15-3-3 3-3", key: "1pgupc" }]
   ]
 };
-__iconData34.node;
-var PanelRightOpen = createLucideIcon(__iconData34);
+__iconData35.node;
+var PanelRightOpen = createLucideIcon(__iconData35);
 
 // node_modules/lucide-react/dist/esm/icons/pause.mjs
-var __iconData35 = {
+var __iconData36 = {
   name: "pause",
   size: 24,
   node: [
@@ -746,11 +773,11 @@ var __iconData35 = {
     ["rect", { x: "5", y: "3", width: "5", height: "18", rx: "1", key: "1wsw3u" }]
   ]
 };
-__iconData35.node;
-var Pause = createLucideIcon(__iconData35);
+__iconData36.node;
+var Pause = createLucideIcon(__iconData36);
 
 // node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData36 = {
+var __iconData37 = {
   name: "play",
   size: 24,
   node: [
@@ -763,11 +790,11 @@ var __iconData36 = {
     ]
   ]
 };
-__iconData36.node;
-var Play = createLucideIcon(__iconData36);
+__iconData37.node;
+var Play = createLucideIcon(__iconData37);
 
 // node_modules/lucide-react/dist/esm/icons/plug-zap.mjs
-var __iconData37 = {
+var __iconData38 = {
   name: "plug-zap",
   size: 24,
   node: [
@@ -782,11 +809,11 @@ var __iconData37 = {
   ],
   aliases: ["plug-zap-2"]
 };
-__iconData37.node;
-var PlugZap = createLucideIcon(__iconData37);
+__iconData38.node;
+var PlugZap = createLucideIcon(__iconData38);
 
 // node_modules/lucide-react/dist/esm/icons/plug.mjs
-var __iconData38 = {
+var __iconData39 = {
   name: "plug",
   size: 24,
   node: [
@@ -799,11 +826,11 @@ var __iconData38 = {
     ["path", { d: "M9 8V2", key: "14iosj" }]
   ]
 };
-__iconData38.node;
-var Plug = createLucideIcon(__iconData38);
+__iconData39.node;
+var Plug = createLucideIcon(__iconData39);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData39 = {
+var __iconData40 = {
   name: "plus",
   size: 24,
   node: [
@@ -811,11 +838,11 @@ var __iconData39 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData39.node;
-var Plus = createLucideIcon(__iconData39);
+__iconData40.node;
+var Plus = createLucideIcon(__iconData40);
 
 // node_modules/lucide-react/dist/esm/icons/radio.mjs
-var __iconData40 = {
+var __iconData41 = {
   name: "radio",
   size: 24,
   node: [
@@ -826,11 +853,11 @@ var __iconData40 = {
     ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
   ]
 };
-__iconData40.node;
-var Radio = createLucideIcon(__iconData40);
+__iconData41.node;
+var Radio = createLucideIcon(__iconData41);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData41 = {
+var __iconData42 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -840,11 +867,11 @@ var __iconData41 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData41.node;
-var RefreshCw = createLucideIcon(__iconData41);
+__iconData42.node;
+var RefreshCw = createLucideIcon(__iconData42);
 
 // node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
-var __iconData42 = {
+var __iconData43 = {
   name: "rotate-ccw",
   size: 24,
   node: [
@@ -852,11 +879,11 @@ var __iconData42 = {
     ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
   ]
 };
-__iconData42.node;
-var RotateCcw = createLucideIcon(__iconData42);
+__iconData43.node;
+var RotateCcw = createLucideIcon(__iconData43);
 
 // node_modules/lucide-react/dist/esm/icons/rows-2.mjs
-var __iconData43 = {
+var __iconData44 = {
   name: "rows-2",
   size: 24,
   node: [
@@ -865,11 +892,11 @@ var __iconData43 = {
   ],
   aliases: ["rows"]
 };
-__iconData43.node;
-var Rows2 = createLucideIcon(__iconData43);
+__iconData44.node;
+var Rows2 = createLucideIcon(__iconData44);
 
 // node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData44 = {
+var __iconData45 = {
   name: "save",
   size: 24,
   node: [
@@ -884,11 +911,11 @@ var __iconData44 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData44.node;
-var Save = createLucideIcon(__iconData44);
+__iconData45.node;
+var Save = createLucideIcon(__iconData45);
 
 // node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData45 = {
+var __iconData46 = {
   name: "search",
   size: 24,
   node: [
@@ -896,11 +923,11 @@ var __iconData45 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData45.node;
-var Search = createLucideIcon(__iconData45);
+__iconData46.node;
+var Search = createLucideIcon(__iconData46);
 
 // node_modules/lucide-react/dist/esm/icons/send.mjs
-var __iconData46 = {
+var __iconData47 = {
   name: "send",
   size: 24,
   node: [
@@ -914,11 +941,11 @@ var __iconData46 = {
     ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
   ]
 };
-__iconData46.node;
-var Send = createLucideIcon(__iconData46);
+__iconData47.node;
+var Send = createLucideIcon(__iconData47);
 
 // node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData47 = {
+var __iconData48 = {
   name: "settings",
   size: 24,
   node: [
@@ -932,11 +959,11 @@ var __iconData47 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData47.node;
-var Settings = createLucideIcon(__iconData47);
+__iconData48.node;
+var Settings = createLucideIcon(__iconData48);
 
 // node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData48 = {
+var __iconData49 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -950,11 +977,11 @@ var __iconData48 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData48.node;
-var ShieldCheck = createLucideIcon(__iconData48);
+__iconData49.node;
+var ShieldCheck = createLucideIcon(__iconData49);
 
 // node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData49 = {
+var __iconData50 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -970,11 +997,11 @@ var __iconData49 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData49.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData49);
+__iconData50.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData50);
 
 // node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData50 = {
+var __iconData51 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -991,20 +1018,20 @@ var __iconData50 = {
   ],
   aliases: ["stars"]
 };
-__iconData50.node;
-var Sparkles = createLucideIcon(__iconData50);
+__iconData51.node;
+var Sparkles = createLucideIcon(__iconData51);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData51 = {
+var __iconData52 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData51.node;
-var Square = createLucideIcon(__iconData51);
+__iconData52.node;
+var Square = createLucideIcon(__iconData52);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData52 = {
+var __iconData53 = {
   name: "terminal",
   size: 24,
   node: [
@@ -1012,11 +1039,11 @@ var __iconData52 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData52.node;
-var Terminal = createLucideIcon(__iconData52);
+__iconData53.node;
+var Terminal = createLucideIcon(__iconData53);
 
 // node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData53 = {
+var __iconData54 = {
   name: "trash",
   size: 24,
   node: [
@@ -1028,11 +1055,11 @@ var __iconData53 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData53.node;
-var Trash = createLucideIcon(__iconData53);
+__iconData54.node;
+var Trash = createLucideIcon(__iconData54);
 
 // node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData54 = {
+var __iconData55 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -1048,11 +1075,11 @@ var __iconData54 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData54.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData54);
+__iconData55.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData55);
 
 // node_modules/lucide-react/dist/esm/icons/upload.mjs
-var __iconData55 = {
+var __iconData56 = {
   name: "upload",
   size: 24,
   node: [
@@ -1061,11 +1088,11 @@ var __iconData55 = {
     ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
   ]
 };
-__iconData55.node;
-var Upload = createLucideIcon(__iconData55);
+__iconData56.node;
+var Upload = createLucideIcon(__iconData56);
 
 // node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData56 = {
+var __iconData57 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -1086,11 +1113,11 @@ var __iconData56 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData56.node;
-var WandSparkles = createLucideIcon(__iconData56);
+__iconData57.node;
+var WandSparkles = createLucideIcon(__iconData57);
 
 // node_modules/lucide-react/dist/esm/icons/webhook.mjs
-var __iconData57 = {
+var __iconData58 = {
   name: "webhook",
   size: 24,
   node: [
@@ -1105,11 +1132,11 @@ var __iconData57 = {
     ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
   ]
 };
-__iconData57.node;
-var Webhook = createLucideIcon(__iconData57);
+__iconData58.node;
+var Webhook = createLucideIcon(__iconData58);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData58 = {
+var __iconData59 = {
   name: "x",
   size: 24,
   node: [
@@ -1117,8 +1144,8 @@ var __iconData58 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData58.node;
-var X = createLucideIcon(__iconData58);
+__iconData59.node;
+var X = createLucideIcon(__iconData59);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -1178,20 +1205,61 @@ var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
       fields(includeDeprecated: true) {
         name
         description
+        isDeprecated
+        deprecationReason
         args {
           name
           description
-          type {
-            kind
-            name
-            ofType { kind name }
-          }
+          type { ...TypeRef }
           defaultValue
         }
-        type {
+        type { ...TypeRef }
+      }
+      inputFields {
+        name
+        description
+        type { ...TypeRef }
+        defaultValue
+      }
+      interfaces { ...TypeRef }
+      enumValues(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+      }
+      possibleTypes { ...TypeRef }
+    }
+  }
+}
+
+fragment TypeRef on __Type {
+  kind
+  name
+  ofType {
+    kind
+    name
+    ofType {
+      kind
+      name
+      ofType {
+        kind
+        name
+        ofType {
           kind
           name
-          ofType { kind name }
+          ofType {
+            kind
+            name
+            ofType {
+              kind
+              name
+              ofType {
+                kind
+                name
+              }
+            }
+          }
         }
       }
     }
@@ -1318,6 +1386,513 @@ function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues 
     payload.operationName = safeOpName;
   }
   return JSON.stringify(payload);
+}
+var MAX_SCHEMA_TYPES = 2e3;
+var MAX_FIELDS_PER_TYPE = 500;
+var MAX_ARGS_PER_FIELD = 100;
+var MAX_TYPE_REF_DEPTH = 8;
+var MAX_GENERATED_NODES = 80;
+var VALID_NAMED_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT"
+]);
+var VALID_ALL_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT",
+  "LIST",
+  "NON_NULL"
+]);
+function normalizeTypeRef(raw, depth = 0) {
+  if (depth >= MAX_TYPE_REF_DEPTH || !raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+  if (!VALID_ALL_KINDS.has(rawKind)) return null;
+  const kind = rawKind;
+  const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
+  const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
+  if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
+    return { kind: "SCALAR", name: "String" };
+  }
+  return { kind, name, ...ofType ? { ofType } : {} };
+}
+function normalizeInputValue(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const defaultValue = typeof obj.defaultValue === "string" ? obj.defaultValue : obj.defaultValue === null ? null : void 0;
+  return {
+    name,
+    type,
+    ...description ? { description } : {},
+    ...defaultValue !== void 0 ? { defaultValue } : {}
+  };
+}
+function normalizeField(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const rawArgs = Array.isArray(obj.args) ? obj.args.slice(0, MAX_ARGS_PER_FIELD) : [];
+  const args = [];
+  for (const a of rawArgs) {
+    const parsed = normalizeInputValue(a);
+    if (parsed) args.push(parsed);
+  }
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const isDeprecated = Boolean(obj.isDeprecated);
+  const deprecationReason = isDeprecated && typeof obj.deprecationReason === "string" && obj.deprecationReason.trim() ? obj.deprecationReason.trim() : void 0;
+  return {
+    name,
+    type,
+    args,
+    ...description ? { description } : {},
+    ...isDeprecated ? { isDeprecated: true } : {},
+    ...deprecationReason ? { deprecationReason } : {}
+  };
+}
+function formatGraphqlTypeRef(ref, depth = 0) {
+  if (!ref || depth >= MAX_TYPE_REF_DEPTH) return "Unknown";
+  if (ref.kind === "NON_NULL") {
+    return `${formatGraphqlTypeRef(ref.ofType, depth + 1)}!`;
+  }
+  if (ref.kind === "LIST") {
+    return `[${formatGraphqlTypeRef(ref.ofType, depth + 1)}]`;
+  }
+  return ref.name ?? "Unknown";
+}
+function unwrapGraphqlTypeRef(ref, depth = 0) {
+  if (!ref || depth >= MAX_TYPE_REF_DEPTH) {
+    return { name: "Unknown", kind: "SCALAR", isList: false, isNonNull: false };
+  }
+  if (ref.kind === "NON_NULL") {
+    const inner = unwrapGraphqlTypeRef(ref.ofType, depth + 1);
+    return { ...inner, isNonNull: depth === 0 ? true : inner.isNonNull };
+  }
+  if (ref.kind === "LIST") {
+    const inner = unwrapGraphqlTypeRef(ref.ofType, depth + 1);
+    return { ...inner, isList: true };
+  }
+  return {
+    name: ref.name ?? "Unknown",
+    kind: ref.kind,
+    isList: false,
+    isNonNull: false
+  };
+}
+function hasGraphqlIntrospectionSchema(raw) {
+  if (!raw) return false;
+  let obj = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed.startsWith("{") || !trimmed.includes("__schema")) return false;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return false;
+    }
+  }
+  if (!obj || typeof obj !== "object") return false;
+  const rec = obj;
+  const data = rec.data && typeof rec.data === "object" ? rec.data : rec;
+  const schema4 = data.__schema;
+  return Boolean(schema4 && typeof schema4 === "object" && Array.isArray(schema4.types));
+}
+function parseGraphqlIntrospection(input) {
+  let root = input;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return { ok: false, error: "Empty GraphQL introspection response." };
+    }
+    try {
+      root = JSON.parse(trimmed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `Invalid introspection JSON: ${msg}` };
+    }
+  }
+  if (!root || typeof root !== "object") {
+    return { ok: false, error: "Introspection payload must be a JSON object." };
+  }
+  const record = root;
+  const dataObj = record.data && typeof record.data === "object" ? record.data : record;
+  const rawSchema = dataObj.__schema;
+  if (!rawSchema || typeof rawSchema !== "object") {
+    if (Array.isArray(record.errors) && record.errors.length > 0) {
+      const firstErr = record.errors[0];
+      const msg = typeof firstErr?.message === "string" ? firstErr.message : "Introspection query returned errors.";
+      return { ok: false, error: `GraphQL introspection error: ${msg}` };
+    }
+    return {
+      ok: false,
+      error: 'Response does not contain a GraphQL "__schema" object (introspection may be disabled on this endpoint).'
+    };
+  }
+  const schemaObj = rawSchema;
+  if (!Array.isArray(schemaObj.types)) {
+    return { ok: false, error: 'Invalid GraphQL "__schema": missing "types" array.' };
+  }
+  const extractNamed = (val) => {
+    if (!val || typeof val !== "object") return null;
+    const n = val.name;
+    return typeof n === "string" && n.trim() ? n.trim() : null;
+  };
+  const queryTypeName = extractNamed(schemaObj.queryType);
+  const mutationTypeName = extractNamed(schemaObj.mutationType);
+  const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
+  let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
+  const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
+  const typeMap = {};
+  const userTypes = [];
+  for (const rt of rawTypes) {
+    if (!rt || typeof rt !== "object") continue;
+    const obj = rt;
+    const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    if (!name || !VALID_NAMED_KINDS.has(rawKind)) {
+      continue;
+    }
+    const kind = rawKind;
+    const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+    const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
+    if (rawFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const fields = [];
+    for (const f of rawFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeField(f);
+      if (parsed) fields.push(parsed);
+    }
+    const rawInputFields = Array.isArray(obj.inputFields) ? obj.inputFields : [];
+    if (rawInputFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const inputFields = [];
+    for (const f of rawInputFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeInputValue(f);
+      if (parsed) inputFields.push(parsed);
+    }
+    const rawEnumValues = Array.isArray(obj.enumValues) ? obj.enumValues : [];
+    const enumValues = [];
+    for (const ev of rawEnumValues.slice(0, MAX_FIELDS_PER_TYPE)) {
+      if (!ev || typeof ev !== "object") continue;
+      const eObj = ev;
+      const eName = typeof eObj.name === "string" ? eObj.name.trim() : "";
+      if (!eName) continue;
+      const eDesc = typeof eObj.description === "string" && eObj.description.trim() ? eObj.description.trim() : void 0;
+      const eDep = Boolean(eObj.isDeprecated);
+      const eReason = eDep && typeof eObj.deprecationReason === "string" && eObj.deprecationReason.trim() ? eObj.deprecationReason.trim() : void 0;
+      enumValues.push({
+        name: eName,
+        ...eDesc ? { description: eDesc } : {},
+        ...eDep ? { isDeprecated: true } : {},
+        ...eReason ? { deprecationReason: eReason } : {}
+      });
+    }
+    const collectNamedRefs = (arr) => {
+      if (!Array.isArray(arr)) return [];
+      const names = [];
+      for (const item of arr.slice(0, MAX_ARGS_PER_FIELD)) {
+        const n = extractNamed(item);
+        if (n) names.push(n);
+      }
+      return names;
+    };
+    const parsedType = {
+      kind,
+      name,
+      ...description ? { description } : {},
+      fields,
+      inputFields,
+      enumValues,
+      interfaces: collectNamedRefs(obj.interfaces),
+      possibleTypes: collectNamedRefs(obj.possibleTypes)
+    };
+    typeMap[name] = parsedType;
+    if (!name.startsWith("__")) {
+      userTypes.push(parsedType);
+    }
+  }
+  userTypes.sort((a, b) => a.name.localeCompare(b.name));
+  const queries = queryTypeName ? [...typeMap[queryTypeName]?.fields ?? []] : [];
+  const mutations = mutationTypeName ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
+  const subscriptions = subscriptionTypeName ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
+  const stats = {
+    totalTypes: userTypes.length,
+    queries: queries.length,
+    mutations: mutations.length,
+    subscriptions: subscriptions.length,
+    objects: userTypes.filter((t) => t.kind === "OBJECT").length,
+    inputs: userTypes.filter((t) => t.kind === "INPUT_OBJECT").length,
+    enums: userTypes.filter((t) => t.kind === "ENUM").length,
+    interfaces: userTypes.filter((t) => t.kind === "INTERFACE").length,
+    unions: userTypes.filter((t) => t.kind === "UNION").length,
+    scalars: userTypes.filter((t) => t.kind === "SCALAR").length
+  };
+  return {
+    ok: true,
+    schema: {
+      queryTypeName,
+      mutationTypeName,
+      subscriptionTypeName,
+      queries,
+      mutations,
+      subscriptions,
+      types: userTypes,
+      typeMap,
+      stats,
+      ...truncated ? { truncated: true } : {}
+    }
+  };
+}
+function toPascalCase2(name) {
+  const parts = name.split(/[^A-Za-z0-9]+/u).filter(Boolean);
+  if (parts.length === 0) return "Operation";
+  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join("");
+}
+function buildSampleValueForTypeRef(schema4, ref, visitedInputs, depth = 0) {
+  if (depth > 4) return null;
+  if (ref.kind === "NON_NULL") {
+    return ref.ofType ? buildSampleValueForTypeRef(schema4, ref.ofType, visitedInputs, depth) : null;
+  }
+  if (ref.kind === "LIST") {
+    const inner = ref.ofType ? buildSampleValueForTypeRef(schema4, ref.ofType, visitedInputs, depth + 1) : "";
+    return [inner];
+  }
+  const typeName = ref.name ?? "";
+  if (ref.kind === "SCALAR" || !schema4.typeMap[typeName]) {
+    switch (typeName) {
+      case "Int":
+        return 0;
+      case "Float":
+        return 0;
+      case "Boolean":
+        return false;
+      case "ID":
+        return "1";
+      case "String":
+        return "";
+      default:
+        return "";
+    }
+  }
+  const namedType = schema4.typeMap[typeName];
+  if (namedType.kind === "ENUM") {
+    return namedType.enumValues[0]?.name ?? "";
+  }
+  if (namedType.kind === "INPUT_OBJECT") {
+    if (visitedInputs.has(typeName) || depth >= 3) {
+      return {};
+    }
+    const nextVisited = new Set(visitedInputs);
+    nextVisited.add(typeName);
+    const obj = {};
+    for (const field of namedType.inputFields.slice(0, 20)) {
+      obj[field.name] = parseDefaultOrSample(schema4, field, nextVisited, depth + 1);
+    }
+    return obj;
+  }
+  return "";
+}
+function parseDefaultOrSample(schema4, inputVal, visitedInputs, depth = 0) {
+  if (typeof inputVal.defaultValue === "string" && inputVal.defaultValue.trim()) {
+    const raw = inputVal.defaultValue.trim();
+    try {
+      return JSON.parse(raw);
+    } catch {
+      const unwrapped = unwrapGraphqlTypeRef(inputVal.type);
+      const named = schema4.typeMap[unwrapped.name];
+      if (named?.kind === "ENUM" && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(raw)) {
+        return raw;
+      }
+    }
+  }
+  return buildSampleValueForTypeRef(schema4, inputVal.type, visitedInputs, depth);
+}
+function buildSelectionSetLines(schema4, typeName, indentLevel, maxDepth, visitedTypes, budget) {
+  const named = schema4.typeMap[typeName];
+  if (!named) return [];
+  if (named.kind === "SCALAR" || named.kind === "ENUM") return [];
+  const pad = "  ".repeat(indentLevel);
+  if (named.kind === "UNION") {
+    const lines2 = [`${pad}__typename`];
+    for (const possibleName of named.possibleTypes.slice(0, 4)) {
+      if (budget.remaining <= 0) break;
+      if (visitedTypes.has(possibleName)) continue;
+      const nextVisited = new Set(visitedTypes);
+      nextVisited.add(possibleName);
+      const subLines = buildSelectionSetLines(
+        schema4,
+        possibleName,
+        indentLevel + 1,
+        maxDepth,
+        nextVisited,
+        budget
+      );
+      if (subLines.length > 0) {
+        budget.remaining -= 1;
+        lines2.push(`${pad}... on ${possibleName} {`);
+        lines2.push(...subLines);
+        lines2.push(`${pad}}`);
+      }
+    }
+    return lines2;
+  }
+  if (named.kind !== "OBJECT" && named.kind !== "INTERFACE") return [];
+  const scalarFields = [];
+  const compositeFields = [];
+  for (const field of named.fields) {
+    const leaf = unwrapGraphqlTypeRef(field.type);
+    const target = schema4.typeMap[leaf.name];
+    if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
+      scalarFields.push(field);
+    } else if (field.args.length === 0) {
+      compositeFields.push(field);
+    }
+  }
+  const lines = [];
+  for (const sf of scalarFields.slice(0, 14)) {
+    if (budget.remaining <= 0) break;
+    budget.remaining -= 1;
+    lines.push(`${pad}${sf.name}`);
+  }
+  if (indentLevel - 1 < maxDepth) {
+    for (const cf of compositeFields.slice(0, 5)) {
+      if (budget.remaining <= 0) break;
+      const leaf = unwrapGraphqlTypeRef(cf.type);
+      if (visitedTypes.has(leaf.name)) continue;
+      const nextVisited = new Set(visitedTypes);
+      nextVisited.add(leaf.name);
+      const subLines = buildSelectionSetLines(
+        schema4,
+        leaf.name,
+        indentLevel + 1,
+        maxDepth,
+        nextVisited,
+        budget
+      );
+      if (subLines.length > 0) {
+        budget.remaining -= 1;
+        lines.push(`${pad}${cf.name} {`);
+        lines.push(...subLines);
+        lines.push(`${pad}}`);
+      }
+    }
+  }
+  if (lines.length === 0) {
+    lines.push(`${pad}__typename`);
+  }
+  return lines;
+}
+function generateGraphqlFieldSnippet(schema4, field, options) {
+  const maxDepth = Math.min(Math.max(options?.maxDepth ?? 2, 1), 4);
+  const argsList = field.args.length > 0 ? `(${field.args.map((a) => `${a.name}: $${a.name}`).join(", ")})` : "";
+  const leaf = unwrapGraphqlTypeRef(field.type);
+  const target = schema4.typeMap[leaf.name];
+  if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
+    return `${field.name}${argsList}`;
+  }
+  const budget = { remaining: MAX_GENERATED_NODES };
+  const visited = /* @__PURE__ */ new Set([leaf.name]);
+  const subLines = buildSelectionSetLines(schema4, leaf.name, 1, maxDepth, visited, budget);
+  return `${field.name}${argsList} {
+${subLines.join("\n")}
+}`;
+}
+function generateGraphqlOperation(schema4, rootKind, fieldName, options) {
+  const list = rootKind === "query" ? schema4.queries : rootKind === "mutation" ? schema4.mutations : schema4.subscriptions;
+  const field = list.find((f) => f.name === fieldName);
+  if (!field) return null;
+  const maxDepth = Math.min(Math.max(options?.maxDepth ?? 2, 1), 4);
+  const operationName = toPascalCase2(field.name);
+  const varDecls = [];
+  const argBindings = [];
+  const sampleVars = {};
+  for (const arg of field.args) {
+    varDecls.push(`$${arg.name}: ${formatGraphqlTypeRef(arg.type)}`);
+    argBindings.push(`${arg.name}: $${arg.name}`);
+    sampleVars[arg.name] = parseDefaultOrSample(schema4, arg, /* @__PURE__ */ new Set(), 0);
+  }
+  const headerVars = varDecls.length > 0 ? `(${varDecls.join(", ")})` : "";
+  const callArgs = argBindings.length > 0 ? `(${argBindings.join(", ")})` : "";
+  const leaf = unwrapGraphqlTypeRef(field.type);
+  const target = schema4.typeMap[leaf.name];
+  let query;
+  if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
+    query = `${rootKind} ${operationName}${headerVars} {
+  ${field.name}${callArgs}
+}`;
+  } else {
+    const budget = { remaining: MAX_GENERATED_NODES };
+    const visited = /* @__PURE__ */ new Set([leaf.name]);
+    const subLines = buildSelectionSetLines(schema4, leaf.name, 2, maxDepth, visited, budget);
+    query = `${rootKind} ${operationName}${headerVars} {
+  ${field.name}${callArgs} {
+${subLines.join("\n")}
+  }
+}`;
+  }
+  const variables = Object.keys(sampleVars).length > 0 ? JSON.stringify(sampleVars, null, 2) : "";
+  return { operationName, query, variables };
+}
+function searchGraphqlSchema(schema4, rawQuery, limit = 60) {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return [];
+  const hits = [];
+  const matchText = (...parts) => parts.some((p) => Boolean(p && p.toLowerCase().includes(q)));
+  const pushRootFields = (category, fields) => {
+    for (const f of fields) {
+      if (hits.length >= limit) return;
+      if (matchText(f.name, f.description, formatGraphqlTypeRef(f.type))) {
+        hits.push({
+          category,
+          name: f.name,
+          signature: `${f.name}(${f.args.map((a) => `${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(", ")}): ${formatGraphqlTypeRef(f.type)}`,
+          ...f.description ? { description: f.description } : {}
+        });
+      }
+    }
+  };
+  pushRootFields("query", schema4.queries);
+  pushRootFields("mutation", schema4.mutations);
+  pushRootFields("subscription", schema4.subscriptions);
+  for (const t of schema4.types) {
+    if (hits.length >= limit) break;
+    if (matchText(t.name, t.description)) {
+      hits.push({
+        category: "type",
+        name: t.name,
+        kind: t.kind,
+        signature: `${t.kind} ${t.name}`,
+        ...t.description ? { description: t.description } : {}
+      });
+    }
+    if (t.name !== schema4.queryTypeName && t.name !== schema4.mutationTypeName && t.name !== schema4.subscriptionTypeName) {
+      for (const f of t.fields) {
+        if (hits.length >= limit) break;
+        if (matchText(f.name, f.description)) {
+          hits.push({
+            category: "field",
+            name: f.name,
+            parentType: t.name,
+            signature: `${t.name}.${f.name}: ${formatGraphqlTypeRef(f.type)}`,
+            ...f.description ? { description: f.description } : {}
+          });
+        }
+      }
+    }
+  }
+  return hits;
 }
 
 // examples/plugins/api-studio/src/shared/redaction.ts
@@ -10111,7 +10686,7 @@ ${toolsDesc}
 }
 
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
-import { useMemo as useMemo6, useState as useState5 } from "react";
+import { useMemo as useMemo7, useState as useState6 } from "react";
 
 // examples/plugins/api-studio/src/shared/template.ts
 var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
@@ -10204,8 +10779,535 @@ function extractTemplateTokens(input, ctx) {
   return tokens;
 }
 
+// examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx
+import { useMemo as useMemo6, useRef as useRef5, useState as useState5 } from "react";
+import { Fragment as Fragment4, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+var EXPLORER_TABS = ["queries", "mutations", "subscriptions", "types"];
+function GraphqlSchemaExplorer({
+  ui,
+  t,
+  schemaEntry,
+  introspecting,
+  error,
+  responseBodyText,
+  onFetchSchema,
+  onLoadSchemaText,
+  onClearSchema,
+  onApplyOperation,
+  onInsertSnippet,
+  onClose
+}) {
+  const { Input } = ui;
+  const [activeTab, setActiveTab] = useState5("queries");
+  const [searchQuery, setSearchQuery] = useState5("");
+  const [selected, setSelected] = useState5(null);
+  const [navStack, setNavStack] = useState5([]);
+  const [pasteOpen, setPasteOpen] = useState5(false);
+  const [pasteText, setPasteText] = useState5("");
+  const tabRefs = useRef5({});
+  const schema4 = schemaEntry?.schema ?? null;
+  const responseHasSchema = useMemo6(
+    () => Boolean(responseBodyText && hasGraphqlIntrospectionSchema(responseBodyText)),
+    [responseBodyText]
+  );
+  const searchHits = useMemo6(() => {
+    if (!schema4 || !searchQuery.trim()) return [];
+    return searchGraphqlSchema(schema4, searchQuery, 60);
+  }, [schema4, searchQuery]);
+  const effectiveTab = useMemo6(() => {
+    if (!schema4) return activeTab;
+    if (activeTab === "queries" && schema4.queries.length === 0) {
+      if (schema4.mutations.length > 0) return "mutations";
+      if (schema4.types.length > 0) return "types";
+    }
+    return activeTab;
+  }, [schema4, activeTab]);
+  const selectWithHistory = (next) => {
+    if (selected && (selected.kind !== next.kind || selected.name !== next.name)) {
+      setNavStack((prev) => [...prev.slice(-15), selected]);
+    }
+    setSelected(next);
+  };
+  const handleJumpToType = (typeName) => {
+    if (!schema4 || !schema4.typeMap[typeName]) return;
+    setActiveTab("types");
+    selectWithHistory({ kind: "type", name: typeName });
+  };
+  const handleBack = () => {
+    if (navStack.length === 0) return;
+    const prev = navStack[navStack.length - 1];
+    setNavStack((s) => s.slice(0, -1));
+    setSelected(prev);
+    if (prev.kind === "query") setActiveTab("queries");
+    else if (prev.kind === "mutation") setActiveTab("mutations");
+    else if (prev.kind === "subscription") setActiveTab("subscriptions");
+    else setActiveTab("types");
+  };
+  const handleTabKeyDown = (e, current) => {
+    const idx = EXPLORER_TABS.indexOf(current);
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % EXPLORER_TABS.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + EXPLORER_TABS.length) % EXPLORER_TABS.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = EXPLORER_TABS.length - 1;
+    if (nextIdx >= 0) {
+      e.preventDefault();
+      const target = EXPLORER_TABS[nextIdx];
+      setActiveTab(target);
+      tabRefs.current[target]?.focus();
+    }
+  };
+  const activeField = useMemo6(() => {
+    if (!schema4 || !selected || selected.kind === "type") return null;
+    const list = selected.kind === "query" ? schema4.queries : selected.kind === "mutation" ? schema4.mutations : schema4.subscriptions;
+    const field = list.find((f) => f.name === selected.name);
+    return field ? { rootKind: selected.kind, field } : null;
+  }, [schema4, selected]);
+  const activeType = useMemo6(() => {
+    if (!schema4 || !selected || selected.kind !== "type") return null;
+    return schema4.typeMap[selected.name] ?? null;
+  }, [schema4, selected]);
+  const handleApplyGenerated = (rootKind, fieldName) => {
+    if (!schema4) return;
+    const generated = generateGraphqlOperation(schema4, rootKind, fieldName, { maxDepth: 2 });
+    if (!generated) return;
+    onApplyOperation(generated);
+  };
+  const handleInsertField = (field) => {
+    if (!schema4) return;
+    const snippet = generateGraphqlFieldSnippet(schema4, field, { maxDepth: 2 });
+    onInsertSnippet(snippet);
+  };
+  const renderTypeLink = (refTypeName, formatted) => {
+    const clickable = Boolean(schema4?.typeMap[refTypeName]);
+    if (!clickable) {
+      return /* @__PURE__ */ jsx5("span", { className: "as-gql-type-token", children: formatted });
+    }
+    return /* @__PURE__ */ jsx5(
+      "button",
+      {
+        type: "button",
+        className: "as-gql-type-link",
+        onClick: () => handleJumpToType(refTypeName),
+        children: formatted
+      }
+    );
+  };
+  const tabCounts = {
+    queries: schema4?.stats.queries ?? 0,
+    mutations: schema4?.stats.mutations ?? 0,
+    subscriptions: schema4?.stats.subscriptions ?? 0,
+    types: schema4?.stats.totalTypes ?? 0
+  };
+  const tabLabels = {
+    queries: t("gqlExplorerTabQueries"),
+    mutations: t("gqlExplorerTabMutations"),
+    subscriptions: t("gqlExplorerTabSubscriptions"),
+    types: t("gqlExplorerTabTypes")
+  };
+  return /* @__PURE__ */ jsxs5(
+    "section",
+    {
+      className: "as-gql-explorer",
+      "aria-label": t("gqlExplorerTitle"),
+      children: [
+        /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-header", children: [
+          /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-title", children: [
+            /* @__PURE__ */ jsx5(BookOpen, { size: 13 }),
+            /* @__PURE__ */ jsx5("span", { children: t("gqlExplorerTitle") }),
+            schema4 && /* @__PURE__ */ jsxs5("span", { className: "as-gql-explorer-stats as-tabular", children: [
+              schema4.stats.queries,
+              " Q \xB7 ",
+              schema4.stats.mutations,
+              " M \xB7 ",
+              schema4.stats.totalTypes,
+              " ",
+              t("gqlExplorerTabTypes")
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-actions", children: [
+            /* @__PURE__ */ jsxs5(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                disabled: introspecting,
+                onClick: () => void onFetchSchema(),
+                title: t("gqlFetchSchemaTooltip"),
+                children: [
+                  /* @__PURE__ */ jsx5(RefreshCw, { size: 11, className: introspecting ? "as-spin" : void 0 }),
+                  /* @__PURE__ */ jsx5("span", { children: introspecting ? t("gqlFetchingSchema") : t("gqlFetchSchemaBtn") })
+                ]
+              }
+            ),
+            responseHasSchema && responseBodyText && /* @__PURE__ */ jsxs5(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                onClick: () => onLoadSchemaText(responseBodyText, "response"),
+                children: [
+                  /* @__PURE__ */ jsx5(FileBraces, { size: 11 }),
+                  /* @__PURE__ */ jsx5("span", { children: t("gqlLoadFromResponseBtn") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx5(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                onClick: () => setPasteOpen((v) => !v),
+                children: /* @__PURE__ */ jsx5("span", { children: t("gqlPasteSchemaBtn") })
+              }
+            ),
+            schema4 && /* @__PURE__ */ jsx5(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                title: t("gqlClearSchemaBtn"),
+                "aria-label": t("gqlClearSchemaBtn"),
+                onClick: () => {
+                  onClearSchema();
+                  setSelected(null);
+                  setNavStack([]);
+                },
+                children: /* @__PURE__ */ jsx5(Trash, { size: 11 })
+              }
+            ),
+            /* @__PURE__ */ jsx5(
+              "button",
+              {
+                type: "button",
+                className: "as-icon-btn",
+                "aria-label": t("close"),
+                title: t("close"),
+                onClick: onClose,
+                children: /* @__PURE__ */ jsx5(X, { size: 12 })
+              }
+            )
+          ] })
+        ] }),
+        pasteOpen && /* @__PURE__ */ jsxs5("div", { className: "as-gql-paste-box", children: [
+          /* @__PURE__ */ jsx5(
+            "textarea",
+            {
+              className: "as-textarea as-gql-paste-textarea",
+              spellCheck: false,
+              "aria-label": t("gqlPasteSchemaPlaceholder"),
+              placeholder: t("gqlPasteSchemaPlaceholder"),
+              value: pasteText,
+              onChange: (e) => setPasteText(e.target.value)
+            }
+          ),
+          /* @__PURE__ */ jsx5("div", { className: "as-gql-paste-actions", children: /* @__PURE__ */ jsx5(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              disabled: !pasteText.trim(),
+              onClick: () => {
+                const res = onLoadSchemaText(pasteText, "pasted-json");
+                if (res.ok) {
+                  setPasteOpen(false);
+                  setPasteText("");
+                }
+              },
+              children: /* @__PURE__ */ jsx5("span", { children: t("gqlParseSchemaBtn") })
+            }
+          ) })
+        ] }),
+        error && /* @__PURE__ */ jsx5("div", { className: "as-ws-inline-error", role: "alert", style: { margin: "6px 10px" }, children: error }),
+        !schema4 ? /* @__PURE__ */ jsx5("div", { className: "as-gql-explorer-empty", children: /* @__PURE__ */ jsx5("span", { children: t("gqlExplorerEmpty") }) }) : /* @__PURE__ */ jsxs5(Fragment4, { children: [
+          /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-controls", children: [
+            /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-search", children: [
+              /* @__PURE__ */ jsx5(Search, { size: 12, className: "as-gql-search-icon" }),
+              /* @__PURE__ */ jsx5(
+                Input,
+                {
+                  value: searchQuery,
+                  onChange: (e) => setSearchQuery(e.target.value),
+                  placeholder: t("gqlExplorerSearchPlaceholder"),
+                  "aria-label": t("gqlExplorerSearchPlaceholder"),
+                  className: "h-7 flex-1 text-xs"
+                }
+              ),
+              searchQuery && /* @__PURE__ */ jsx5(
+                "button",
+                {
+                  type: "button",
+                  className: "as-icon-btn",
+                  "aria-label": t("gqlClearSearch"),
+                  onClick: () => setSearchQuery(""),
+                  children: /* @__PURE__ */ jsx5(X, { size: 11 })
+                }
+              )
+            ] }),
+            !searchQuery.trim() && /* @__PURE__ */ jsx5(
+              "div",
+              {
+                className: "as-gql-explorer-tabs",
+                role: "tablist",
+                "aria-label": t("gqlExplorerTitle"),
+                children: EXPLORER_TABS.map((tab) => {
+                  const isActive = effectiveTab === tab;
+                  return /* @__PURE__ */ jsxs5(
+                    "button",
+                    {
+                      ref: (el) => {
+                        tabRefs.current[tab] = el;
+                      },
+                      id: `as-gql-tab-${tab}`,
+                      type: "button",
+                      role: "tab",
+                      "aria-selected": isActive,
+                      "aria-controls": `as-gql-panel-${tab}`,
+                      tabIndex: isActive ? 0 : -1,
+                      className: `as-gql-explorer-tab ${isActive ? "active" : ""}`,
+                      onClick: () => setActiveTab(tab),
+                      onKeyDown: (e) => handleTabKeyDown(e, tab),
+                      children: [
+                        /* @__PURE__ */ jsx5("span", { children: tabLabels[tab] }),
+                        /* @__PURE__ */ jsx5("span", { className: "as-gql-tab-count as-tabular", children: tabCounts[tab] })
+                      ]
+                    },
+                    tab
+                  );
+                })
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs5(
+            "div",
+            {
+              id: `as-gql-panel-${effectiveTab}`,
+              role: "tabpanel",
+              "aria-labelledby": searchQuery.trim() ? void 0 : `as-gql-tab-${effectiveTab}`,
+              className: "as-gql-explorer-body",
+              children: [
+                /* @__PURE__ */ jsx5("div", { className: "as-gql-explorer-list", children: searchQuery.trim() ? searchHits.length === 0 ? /* @__PURE__ */ jsx5("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoMatches") }) : searchHits.map((hit, i) => /* @__PURE__ */ jsxs5(
+                  "button",
+                  {
+                    type: "button",
+                    className: "as-gql-list-item",
+                    onClick: () => {
+                      if (hit.category === "query" || hit.category === "mutation" || hit.category === "subscription") {
+                        selectWithHistory({ kind: hit.category, name: hit.name });
+                      } else if (hit.category === "type") {
+                        selectWithHistory({ kind: "type", name: hit.name });
+                      } else if (hit.parentType) {
+                        selectWithHistory({ kind: "type", name: hit.parentType });
+                      }
+                    },
+                    children: [
+                      /* @__PURE__ */ jsxs5("span", { className: "as-gql-item-main", children: [
+                        /* @__PURE__ */ jsx5("span", { className: `as-gql-kind-badge kind-${hit.category}`, children: hit.kind ?? hit.category.toUpperCase() }),
+                        /* @__PURE__ */ jsx5("span", { className: "as-gql-item-name", children: hit.parentType ? `${hit.parentType}.${hit.name}` : hit.name })
+                      ] }),
+                      /* @__PURE__ */ jsx5("span", { className: "as-gql-item-sig", children: hit.signature })
+                    ]
+                  },
+                  `${hit.category}-${hit.parentType ?? ""}-${hit.name}-${i}`
+                )) : effectiveTab === "types" ? schema4.types.length === 0 ? /* @__PURE__ */ jsx5("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") }) : schema4.types.map((tp) => {
+                  const isSelected = selected?.kind === "type" && selected.name === tp.name;
+                  return /* @__PURE__ */ jsx5(
+                    "button",
+                    {
+                      type: "button",
+                      className: `as-gql-list-item ${isSelected ? "active" : ""}`,
+                      "aria-current": isSelected ? "true" : void 0,
+                      onClick: () => selectWithHistory({ kind: "type", name: tp.name }),
+                      children: /* @__PURE__ */ jsxs5("span", { className: "as-gql-item-main", children: [
+                        /* @__PURE__ */ jsx5("span", { className: `as-gql-kind-badge kind-${tp.kind.toLowerCase()}`, children: tp.kind === "INPUT_OBJECT" ? "INPUT" : tp.kind }),
+                        /* @__PURE__ */ jsx5("span", { className: "as-gql-item-name", children: tp.name })
+                      ] })
+                    },
+                    tp.name
+                  );
+                }) : (() => {
+                  const rootKind = effectiveTab === "queries" ? "query" : effectiveTab === "mutations" ? "mutation" : "subscription";
+                  const list = rootKind === "query" ? schema4.queries : rootKind === "mutation" ? schema4.mutations : schema4.subscriptions;
+                  if (list.length === 0) {
+                    return /* @__PURE__ */ jsx5("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") });
+                  }
+                  return list.map((f) => {
+                    const isSelected = selected?.kind === rootKind && selected.name === f.name;
+                    return /* @__PURE__ */ jsxs5(
+                      "button",
+                      {
+                        type: "button",
+                        className: `as-gql-list-item ${isSelected ? "active" : ""}`,
+                        "aria-current": isSelected ? "true" : void 0,
+                        onClick: () => selectWithHistory({ kind: rootKind, name: f.name }),
+                        children: [
+                          /* @__PURE__ */ jsxs5("span", { className: "as-gql-item-main", children: [
+                            /* @__PURE__ */ jsx5("span", { className: "as-gql-item-name", children: f.name }),
+                            f.isDeprecated && /* @__PURE__ */ jsx5("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                          ] }),
+                          /* @__PURE__ */ jsx5("span", { className: "as-gql-item-sig", children: formatGraphqlTypeRef(f.type) })
+                        ]
+                      },
+                      f.name
+                    );
+                  });
+                })() }),
+                /* @__PURE__ */ jsxs5("div", { className: "as-gql-explorer-detail", children: [
+                  navStack.length > 0 && /* @__PURE__ */ jsx5("div", { className: "as-gql-detail-nav", children: /* @__PURE__ */ jsxs5("button", { type: "button", className: "as-icon-btn", onClick: handleBack, children: [
+                    /* @__PURE__ */ jsx5(ArrowLeft, { size: 11 }),
+                    /* @__PURE__ */ jsx5("span", { children: t("gqlBackBtn") })
+                  ] }) }),
+                  activeField ? /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-content", children: [
+                    /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-head", children: [
+                      /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-title", children: [
+                        /* @__PURE__ */ jsx5("span", { className: `as-gql-kind-badge kind-${activeField.rootKind}`, children: activeField.rootKind.toUpperCase() }),
+                        /* @__PURE__ */ jsx5("strong", { children: activeField.field.name }),
+                        /* @__PURE__ */ jsx5("span", { className: "as-gql-detail-colon", children: ":" }),
+                        renderTypeLink(
+                          unwrapGraphqlTypeRef(activeField.field.type).name,
+                          formatGraphqlTypeRef(activeField.field.type)
+                        )
+                      ] }),
+                      /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-btns", children: [
+                        /* @__PURE__ */ jsxs5(
+                          "button",
+                          {
+                            type: "button",
+                            className: "as-icon-btn as-gql-primary-btn",
+                            onClick: () => handleApplyGenerated(activeField.rootKind, activeField.field.name),
+                            children: [
+                              /* @__PURE__ */ jsx5(Sparkles, { size: 11 }),
+                              /* @__PURE__ */ jsx5("span", { children: t("gqlGenerateOpBtn") })
+                            ]
+                          }
+                        ),
+                        /* @__PURE__ */ jsxs5(
+                          "button",
+                          {
+                            type: "button",
+                            className: "as-icon-btn",
+                            onClick: () => handleInsertField(activeField.field),
+                            children: [
+                              /* @__PURE__ */ jsx5(Plus, { size: 11 }),
+                              /* @__PURE__ */ jsx5("span", { children: t("gqlInsertFieldBtn") })
+                            ]
+                          }
+                        )
+                      ] })
+                    ] }),
+                    activeField.field.isDeprecated && /* @__PURE__ */ jsxs5("div", { className: "as-gql-deprecation-note", children: [
+                      t("gqlDeprecated"),
+                      activeField.field.deprecationReason ? `: ${activeField.field.deprecationReason}` : ""
+                    ] }),
+                    activeField.field.description && /* @__PURE__ */ jsx5("p", { className: "as-gql-detail-desc", children: activeField.field.description }),
+                    activeField.field.args.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx5("div", { className: "as-gql-section-title", children: t("gqlArgumentsTitle") }),
+                      /* @__PURE__ */ jsx5("ul", { className: "as-gql-field-list", children: activeField.field.args.map((arg) => /* @__PURE__ */ jsxs5("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs5("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx5("span", { className: "as-gql-arg-name", children: arg.name }),
+                          /* @__PURE__ */ jsx5("span", { children: ": " }),
+                          renderTypeLink(
+                            unwrapGraphqlTypeRef(arg.type).name,
+                            formatGraphqlTypeRef(arg.type)
+                          ),
+                          arg.defaultValue !== void 0 && arg.defaultValue !== null && /* @__PURE__ */ jsxs5("span", { className: "as-gql-default-val", children: [
+                            " = ",
+                            arg.defaultValue
+                          ] })
+                        ] }),
+                        arg.description && /* @__PURE__ */ jsx5("div", { className: "as-gql-field-desc", children: arg.description })
+                      ] }, arg.name)) })
+                    ] })
+                  ] }) : activeType ? /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-content", children: [
+                    /* @__PURE__ */ jsx5("div", { className: "as-gql-detail-head", children: /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-title", children: [
+                      /* @__PURE__ */ jsx5("span", { className: `as-gql-kind-badge kind-${activeType.kind.toLowerCase()}`, children: activeType.kind }),
+                      /* @__PURE__ */ jsx5("strong", { children: activeType.name })
+                    ] }) }),
+                    activeType.description && /* @__PURE__ */ jsx5("p", { className: "as-gql-detail-desc", children: activeType.description }),
+                    activeType.interfaces.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx5("div", { className: "as-gql-section-title", children: t("gqlImplementsTitle") }),
+                      /* @__PURE__ */ jsx5("div", { className: "as-gql-chip-row", children: activeType.interfaces.map((iface) => /* @__PURE__ */ jsx5("span", { children: renderTypeLink(iface, iface) }, iface)) })
+                    ] }),
+                    activeType.possibleTypes.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx5("div", { className: "as-gql-section-title", children: t("gqlPossibleTypesTitle") }),
+                      /* @__PURE__ */ jsx5("div", { className: "as-gql-chip-row", children: activeType.possibleTypes.map((pt) => /* @__PURE__ */ jsx5("span", { children: renderTypeLink(pt, pt) }, pt)) })
+                    ] }),
+                    activeType.fields.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs5("div", { className: "as-gql-section-title as-tabular", children: [
+                        t("gqlFieldsTitle"),
+                        " (",
+                        activeType.fields.length,
+                        ")"
+                      ] }),
+                      /* @__PURE__ */ jsx5("ul", { className: "as-gql-field-list", children: activeType.fields.map((f) => /* @__PURE__ */ jsxs5("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs5("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx5("span", { className: "as-gql-arg-name", children: f.name }),
+                          f.args.length > 0 && /* @__PURE__ */ jsxs5("span", { className: "as-gql-arg-summary", children: [
+                            "(",
+                            f.args.map((a) => `${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(", "),
+                            ")"
+                          ] }),
+                          /* @__PURE__ */ jsx5("span", { children: ": " }),
+                          renderTypeLink(
+                            unwrapGraphqlTypeRef(f.type).name,
+                            formatGraphqlTypeRef(f.type)
+                          ),
+                          f.isDeprecated && /* @__PURE__ */ jsx5("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                        ] }),
+                        f.description && /* @__PURE__ */ jsx5("div", { className: "as-gql-field-desc", children: f.description })
+                      ] }, f.name)) })
+                    ] }),
+                    activeType.inputFields.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs5("div", { className: "as-gql-section-title as-tabular", children: [
+                        t("gqlInputFieldsTitle"),
+                        " (",
+                        activeType.inputFields.length,
+                        ")"
+                      ] }),
+                      /* @__PURE__ */ jsx5("ul", { className: "as-gql-field-list", children: activeType.inputFields.map((f) => /* @__PURE__ */ jsxs5("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs5("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx5("span", { className: "as-gql-arg-name", children: f.name }),
+                          /* @__PURE__ */ jsx5("span", { children: ": " }),
+                          renderTypeLink(
+                            unwrapGraphqlTypeRef(f.type).name,
+                            formatGraphqlTypeRef(f.type)
+                          ),
+                          f.defaultValue !== void 0 && f.defaultValue !== null && /* @__PURE__ */ jsxs5("span", { className: "as-gql-default-val", children: [
+                            " = ",
+                            f.defaultValue
+                          ] })
+                        ] }),
+                        f.description && /* @__PURE__ */ jsx5("div", { className: "as-gql-field-desc", children: f.description })
+                      ] }, f.name)) })
+                    ] }),
+                    activeType.enumValues.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs5("div", { className: "as-gql-section-title as-tabular", children: [
+                        t("gqlEnumValuesTitle"),
+                        " (",
+                        activeType.enumValues.length,
+                        ")"
+                      ] }),
+                      /* @__PURE__ */ jsx5("ul", { className: "as-gql-field-list", children: activeType.enumValues.map((ev) => /* @__PURE__ */ jsxs5("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs5("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx5("span", { className: "as-gql-enum-val", children: ev.name }),
+                          ev.isDeprecated && /* @__PURE__ */ jsx5("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                        ] }),
+                        ev.description && /* @__PURE__ */ jsx5("div", { className: "as-gql-field-desc", children: ev.description })
+                      ] }, ev.name)) })
+                    ] })
+                  ] }) : /* @__PURE__ */ jsx5("div", { className: "as-gql-detail-empty", children: t("gqlExplorerSelectHint") })
+                ] })
+              ]
+            }
+          )
+        ] })
+      ]
+    }
+  );
+}
+
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
-import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function makeRowId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -10217,10 +11319,11 @@ function RequestEditor({
   t
 }) {
   const { Button, Input } = ui;
-  const [subTab, setSubTab] = useState5("params");
+  const [subTab, setSubTab] = useState6("params");
+  const [gqlExplorerOpen, setGqlExplorerOpen] = useState6(false);
   const ep = activeTab.endpoint;
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
-  const templateTokens = useMemo6(() => {
+  const templateTokens = useMemo7(() => {
     const vars = {};
     const secretKeys = /* @__PURE__ */ new Set();
     if (activeEnv) {
@@ -10255,9 +11358,9 @@ function RequestEditor({
       body: { ...cur.body, mode: "json", content: JSON.stringify(example, null, 2) }
     }));
   };
-  const renderKvEditor = (rows, field) => /* @__PURE__ */ jsxs5("div", { className: "as-kv-grid", children: [
-    rows.map((row) => /* @__PURE__ */ jsxs5("div", { className: "as-kv-row", children: [
-      /* @__PURE__ */ jsx5(
+  const renderKvEditor = (rows, field) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-grid", children: [
+    rows.map((row) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-row", children: [
+      /* @__PURE__ */ jsx6(
         "input",
         {
           type: "checkbox",
@@ -10268,7 +11371,7 @@ function RequestEditor({
           )
         }
       ),
-      /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsx6(
         Input,
         {
           value: row.key,
@@ -10280,7 +11383,7 @@ function RequestEditor({
           )
         }
       ),
-      /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsx6(
         Input,
         {
           value: row.value,
@@ -10292,7 +11395,7 @@ function RequestEditor({
           )
         }
       ),
-      /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsx6(
         "button",
         {
           type: "button",
@@ -10300,11 +11403,11 @@ function RequestEditor({
           "aria-label": t("tryItRemoveRow"),
           title: t("tryItRemoveRow"),
           onClick: () => updateRows(field, (list) => list.filter((r) => r.id !== row.id)),
-          children: /* @__PURE__ */ jsx5(Trash, { size: 11, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx6(Trash, { size: 11, "aria-hidden": "true" })
         }
       )
     ] }, row.id)),
-    /* @__PURE__ */ jsx5("div", { children: /* @__PURE__ */ jsxs5(
+    /* @__PURE__ */ jsx6("div", { children: /* @__PURE__ */ jsxs6(
       "button",
       {
         type: "button",
@@ -10314,15 +11417,15 @@ function RequestEditor({
           { id: makeRowId(field), key: "", value: "", enabled: true }
         ]),
         children: [
-          /* @__PURE__ */ jsx5(Plus, { size: 11 }),
-          /* @__PURE__ */ jsx5("span", { children: "Add Row" })
+          /* @__PURE__ */ jsx6(Plus, { size: 11 }),
+          /* @__PURE__ */ jsx6("span", { children: "Add Row" })
         ]
       }
     ) })
   ] });
-  return /* @__PURE__ */ jsxs5("section", { className: "as-pane", "aria-label": "Request Editor", children: [
-    /* @__PURE__ */ jsxs5("div", { className: "as-tabbar", role: "tablist", "aria-label": "Open Requests", children: [
-      store.tabs.map((tab) => /* @__PURE__ */ jsxs5(
+  return /* @__PURE__ */ jsxs6("section", { className: "as-pane", "aria-label": "Request Editor", children: [
+    /* @__PURE__ */ jsxs6("div", { className: "as-tabbar", role: "tablist", "aria-label": "Open Requests", children: [
+      store.tabs.map((tab) => /* @__PURE__ */ jsxs6(
         "div",
         {
           role: "tab",
@@ -10331,10 +11434,10 @@ function RequestEditor({
           "data-active": tab.tabId === store.activeTabId,
           onClick: () => actions.selectTab(tab.tabId),
           children: [
-            /* @__PURE__ */ jsx5("span", { className: "as-method", "data-method": tab.endpoint.method, children: tab.endpoint.method }),
-            /* @__PURE__ */ jsx5("span", { className: "as-tree-label", children: tab.endpoint.name || t("unsavedRequest") }),
-            tab.dirty && /* @__PURE__ */ jsx5("span", { className: "as-dirty-dot", title: "Unsaved changes" }),
-            /* @__PURE__ */ jsx5(
+            /* @__PURE__ */ jsx6("span", { className: "as-method", "data-method": tab.endpoint.method, children: tab.endpoint.method }),
+            /* @__PURE__ */ jsx6("span", { className: "as-tree-label", children: tab.endpoint.name || t("unsavedRequest") }),
+            tab.dirty && /* @__PURE__ */ jsx6("span", { className: "as-dirty-dot", title: "Unsaved changes" }),
+            /* @__PURE__ */ jsx6(
               "button",
               {
                 type: "button",
@@ -10351,14 +11454,14 @@ function RequestEditor({
                   e.stopPropagation();
                   actions.closeTab(tab.tabId);
                 },
-                children: /* @__PURE__ */ jsx5(X, { size: 11 })
+                children: /* @__PURE__ */ jsx6(X, { size: 11 })
               }
             )
           ]
         },
         tab.tabId
       )),
-      /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsx6(
         "button",
         {
           type: "button",
@@ -10367,12 +11470,12 @@ function RequestEditor({
           title: "New Scratch Request",
           "aria-label": "New Scratch Request",
           onClick: () => actions.openScratchTab({ name: t("unsavedRequest") }),
-          children: /* @__PURE__ */ jsx5(Plus, { size: 12 })
+          children: /* @__PURE__ */ jsx6(Plus, { size: 12 })
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs5("div", { className: "as-url-bar", children: [
-      /* @__PURE__ */ jsx5(
+    /* @__PURE__ */ jsxs6("div", { className: "as-url-bar", children: [
+      /* @__PURE__ */ jsx6(
         "select",
         {
           "aria-label": "HTTP Method",
@@ -10382,10 +11485,10 @@ function RequestEditor({
             ...cur,
             method: e.target.value
           })),
-          children: HTTP_METHODS.map((m) => /* @__PURE__ */ jsx5("option", { value: m, children: m }, m))
+          children: HTTP_METHODS.map((m) => /* @__PURE__ */ jsx6("option", { value: m, children: m }, m))
         }
       ),
-      /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsx6(
         Input,
         {
           value: ep.url,
@@ -10402,7 +11505,7 @@ function RequestEditor({
           }
         }
       ),
-      /* @__PURE__ */ jsxs5(
+      /* @__PURE__ */ jsxs6(
         Button,
         {
           type: "button",
@@ -10411,12 +11514,12 @@ function RequestEditor({
           disabled: activeTab.sending || !ep.url.trim(),
           onClick: () => void actions.sendActiveRequest(),
           children: [
-            activeTab.sending ? /* @__PURE__ */ jsx5(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx5(Send, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx5("span", { children: activeTab.sending ? t("sending") : t("send") })
+            activeTab.sending ? /* @__PURE__ */ jsx6(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx6(Send, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx6("span", { children: activeTab.sending ? t("sending") : t("send") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs5(
+      /* @__PURE__ */ jsxs6(
         Button,
         {
           type: "button",
@@ -10427,12 +11530,12 @@ function RequestEditor({
           "aria-label": t("sseStreamCurrent"),
           onClick: () => actions.openSseFromEndpoint(ep),
           children: [
-            /* @__PURE__ */ jsx5(Activity, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx5("span", { children: t("sseBtn") })
+            /* @__PURE__ */ jsx6(Activity, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx6("span", { children: t("sseBtn") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs5(
+      /* @__PURE__ */ jsxs6(
         Button,
         {
           type: "button",
@@ -10440,22 +11543,22 @@ function RequestEditor({
           size: "sm",
           onClick: () => void actions.saveActiveEndpoint(),
           children: [
-            /* @__PURE__ */ jsx5(Save, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx5("span", { children: t("save") })
+            /* @__PURE__ */ jsx6(Save, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx6("span", { children: t("save") })
           ]
         }
       )
     ] }),
-    templateTokens.length > 0 && /* @__PURE__ */ jsx5("div", { className: "as-var-chips", "aria-label": "Template Variables", children: templateTokens.map((tok) => /* @__PURE__ */ jsxs5(
+    templateTokens.length > 0 && /* @__PURE__ */ jsx6("div", { className: "as-var-chips", "aria-label": "Template Variables", children: templateTokens.map((tok) => /* @__PURE__ */ jsxs6(
       "span",
       {
         className: "as-var-chip",
         "data-resolved": tok.resolved,
         title: `${tok.raw} \u2192 ${tok.preview}`,
         children: [
-          tok.isSecret && /* @__PURE__ */ jsx5(Lock, { size: 9, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx5("span", { children: tok.raw }),
-          /* @__PURE__ */ jsxs5("span", { style: { opacity: 0.75 }, children: [
+          tok.isSecret && /* @__PURE__ */ jsx6(Lock, { size: 9, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx6("span", { children: tok.raw }),
+          /* @__PURE__ */ jsxs6("span", { style: { opacity: 0.75 }, children: [
             "\u2192 ",
             tok.preview.slice(0, 32)
           ] })
@@ -10463,14 +11566,14 @@ function RequestEditor({
       },
       tok.name
     )) }),
-    /* @__PURE__ */ jsxs5("div", { className: "as-subtabs", children: [
-      /* @__PURE__ */ jsx5("div", { className: "as-subtabs-left", role: "tablist", children: [
+    /* @__PURE__ */ jsxs6("div", { className: "as-subtabs", children: [
+      /* @__PURE__ */ jsx6("div", { className: "as-subtabs-left", role: "tablist", children: [
         ["params", `${t("tabParams")} (${ep.params.filter((p) => p.enabled && p.key).length})`],
         ["headers", `${t("tabHeaders")} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
         ["auth", `${t("tabAuth")}${ep.auth.type !== "none" ? ` \xB7 ${ep.auth.type}` : ""}`],
         ["body", t("tabBody")],
         ["rules", `${t("tabRules")} (${activeExtractionCount + activeAssertionCount})`]
-      ].map(([id, label]) => /* @__PURE__ */ jsx5(
+      ].map(([id, label]) => /* @__PURE__ */ jsx6(
         "button",
         {
           type: "button",
@@ -10483,22 +11586,22 @@ function RequestEditor({
         },
         id
       )) }),
-      subTab === "body" && ep.body.mode !== "graphql" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
-        /* @__PURE__ */ jsxs5("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
-          /* @__PURE__ */ jsx5(WandSparkles, { size: 11 }),
-          /* @__PURE__ */ jsx5("span", { children: t("format") })
+      subTab === "body" && ep.body.mode !== "graphql" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
+        /* @__PURE__ */ jsxs6("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
+          /* @__PURE__ */ jsx6(WandSparkles, { size: 11 }),
+          /* @__PURE__ */ jsx6("span", { children: t("format") })
         ] }),
-        /* @__PURE__ */ jsxs5("button", { type: "button", className: "as-icon-btn", onClick: handleGenerateExample, children: [
-          /* @__PURE__ */ jsx5(Sparkles, { size: 11 }),
-          /* @__PURE__ */ jsx5("span", { children: t("generateExample") })
+        /* @__PURE__ */ jsxs6("button", { type: "button", className: "as-icon-btn", onClick: handleGenerateExample, children: [
+          /* @__PURE__ */ jsx6(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx6("span", { children: t("generateExample") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs5("div", { className: "as-pane-scroll", children: [
+    /* @__PURE__ */ jsxs6("div", { className: "as-pane-scroll", children: [
       subTab === "params" && renderKvEditor(ep.params, "params"),
       subTab === "headers" && renderKvEditor(ep.headers, "headers"),
-      subTab === "auth" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }, children: [
-        /* @__PURE__ */ jsxs5(
+      subTab === "auth" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }, children: [
+        /* @__PURE__ */ jsxs6(
           "select",
           {
             "aria-label": "Auth Type",
@@ -10513,14 +11616,14 @@ function RequestEditor({
               }));
             },
             children: [
-              /* @__PURE__ */ jsx5("option", { value: "none", children: "No Auth" }),
-              /* @__PURE__ */ jsx5("option", { value: "bearer", children: "Bearer Token" }),
-              /* @__PURE__ */ jsx5("option", { value: "basic", children: "Basic Auth" }),
-              /* @__PURE__ */ jsx5("option", { value: "apikey", children: "API Key" })
+              /* @__PURE__ */ jsx6("option", { value: "none", children: "No Auth" }),
+              /* @__PURE__ */ jsx6("option", { value: "bearer", children: "Bearer Token" }),
+              /* @__PURE__ */ jsx6("option", { value: "basic", children: "Basic Auth" }),
+              /* @__PURE__ */ jsx6("option", { value: "apikey", children: "API Key" })
             ]
           }
         ),
-        ep.auth.type === "bearer" && /* @__PURE__ */ jsx5(
+        ep.auth.type === "bearer" && /* @__PURE__ */ jsx6(
           Input,
           {
             value: ep.auth.token,
@@ -10532,8 +11635,8 @@ function RequestEditor({
             }))
           }
         ),
-        ep.auth.type === "basic" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", gap: 6 }, children: [
-          /* @__PURE__ */ jsx5(
+        ep.auth.type === "basic" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", gap: 6 }, children: [
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: ep.auth.username,
@@ -10545,7 +11648,7 @@ function RequestEditor({
               }))
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             Input,
             {
               type: "password",
@@ -10559,8 +11662,8 @@ function RequestEditor({
             }
           )
         ] }),
-        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", gap: 6 }, children: [
-          /* @__PURE__ */ jsx5(
+        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", gap: 6 }, children: [
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: ep.auth.key,
@@ -10572,7 +11675,7 @@ function RequestEditor({
               }))
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: ep.auth.value,
@@ -10584,7 +11687,7 @@ function RequestEditor({
               }))
             }
           ),
-          /* @__PURE__ */ jsxs5(
+          /* @__PURE__ */ jsxs6(
             "select",
             {
               className: "as-env-select",
@@ -10594,16 +11697,16 @@ function RequestEditor({
                 auth: cur.auth.type === "apikey" ? { ...cur.auth, in: e.target.value === "query" ? "query" : "header" } : { type: "apikey", key: "X-API-Key", value: "", in: "header" }
               })),
               children: [
-                /* @__PURE__ */ jsx5("option", { value: "header", children: "Header" }),
-                /* @__PURE__ */ jsx5("option", { value: "query", children: "Query" })
+                /* @__PURE__ */ jsx6("option", { value: "header", children: "Header" }),
+                /* @__PURE__ */ jsx6("option", { value: "query", children: "Query" })
               ]
             }
           )
         ] })
       ] }),
-      subTab === "body" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
-        /* @__PURE__ */ jsx5("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: ["none", "json", "graphql", "text", "form-urlencoded"].map((mode) => /* @__PURE__ */ jsxs5("label", { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }, children: [
-          /* @__PURE__ */ jsx5(
+      subTab === "body" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
+        /* @__PURE__ */ jsx6("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: ["none", "json", "graphql", "text", "form-urlencoded"].map((mode) => /* @__PURE__ */ jsxs6("label", { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }, children: [
+          /* @__PURE__ */ jsx6(
             "input",
             {
               type: "radio",
@@ -10620,7 +11723,7 @@ function RequestEditor({
               }))
             }
           ),
-          /* @__PURE__ */ jsx5("span", { children: mode === "graphql" ? "GraphQL" : mode })
+          /* @__PURE__ */ jsx6("span", { children: mode === "graphql" ? "GraphQL" : mode })
         ] }, mode)) }),
         ep.body.mode === "graphql" ? (() => {
           const gql = ep.body.graphql ?? { query: "", variables: "", operationName: "" };
@@ -10635,9 +11738,9 @@ function RequestEditor({
               varsError = err instanceof Error ? err.message : t("gqlVariablesInvalidJson");
             }
           }
-          return /* @__PURE__ */ jsxs5("div", { className: "as-gql-editor", children: [
-            /* @__PURE__ */ jsxs5("div", { className: "as-gql-toolbar", children: [
-              /* @__PURE__ */ jsx5(
+          return /* @__PURE__ */ jsxs6("div", { className: "as-gql-editor", children: [
+            /* @__PURE__ */ jsxs6("div", { className: "as-gql-toolbar", children: [
+              /* @__PURE__ */ jsx6(
                 Input,
                 {
                   value: gql.operationName ?? "",
@@ -10658,7 +11761,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   type: "button",
@@ -10677,10 +11780,24 @@ function RequestEditor({
                       }
                     }
                   })),
-                  children: /* @__PURE__ */ jsx5("span", { children: t("gqlIntrospectBtn") })
+                  children: /* @__PURE__ */ jsx6("span", { children: t("gqlIntrospectBtn") })
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsxs6(
+                "button",
+                {
+                  type: "button",
+                  className: `as-icon-btn ${gqlExplorerOpen ? "as-gql-schema-btn-active" : ""}`,
+                  "aria-expanded": gqlExplorerOpen,
+                  onClick: () => setGqlExplorerOpen((v) => !v),
+                  children: [
+                    /* @__PURE__ */ jsx6(BookOpen, { size: 11 }),
+                    /* @__PURE__ */ jsx6("span", { children: t("gqlSchemaBtn") }),
+                    store.graphqlSchemas[activeTab.tabId] && /* @__PURE__ */ jsx6("span", { className: "as-gql-schema-count as-tabular", children: store.graphqlSchemas[activeTab.tabId].schema.stats.totalTypes })
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   type: "button",
@@ -10704,14 +11821,62 @@ function RequestEditor({
                     } catch {
                     }
                   },
-                  children: /* @__PURE__ */ jsx5("span", { children: t("gqlFormatVarsBtn") })
+                  children: /* @__PURE__ */ jsx6("span", { children: t("gqlFormatVarsBtn") })
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs5("div", { className: "as-gql-split", children: [
-              /* @__PURE__ */ jsxs5("div", { className: "as-gql-pane", children: [
-                /* @__PURE__ */ jsx5("div", { className: "as-gql-pane-label", children: t("gqlQueryLabel") }),
-                /* @__PURE__ */ jsx5(
+            gqlExplorerOpen && /* @__PURE__ */ jsx6(
+              GraphqlSchemaExplorer,
+              {
+                ui,
+                t,
+                schemaEntry: store.graphqlSchemas[activeTab.tabId] ?? null,
+                introspecting: store.graphqlIntrospectingTabId === activeTab.tabId,
+                error: store.graphqlSchemaError,
+                responseBodyText: activeTab.response?.body ?? null,
+                onFetchSchema: actions.introspectActiveGraphql,
+                onLoadSchemaText: actions.loadGraphqlSchemaFromText,
+                onClearSchema: actions.clearActiveGraphqlSchema,
+                onApplyOperation: (generated) => actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  method: cur.method === "GET" ? "POST" : cur.method,
+                  body: {
+                    ...cur.body,
+                    mode: "graphql",
+                    graphql: {
+                      query: generated.query,
+                      variables: generated.variables,
+                      operationName: generated.operationName
+                    }
+                  }
+                })),
+                onInsertSnippet: (snippet) => actions.updateActiveEndpoint((cur) => {
+                  const existing = cur.body.graphql?.query ?? "";
+                  const nextQuery = existing.trim() ? `${existing.trimEnd()}
+
+${snippet}` : `query {
+  ${snippet.replace(/\n/gu, "\n  ")}
+}`;
+                  return {
+                    ...cur,
+                    body: {
+                      ...cur.body,
+                      mode: "graphql",
+                      graphql: {
+                        query: nextQuery,
+                        variables: cur.body.graphql?.variables ?? "",
+                        operationName: cur.body.graphql?.operationName
+                      }
+                    }
+                  };
+                }),
+                onClose: () => setGqlExplorerOpen(false)
+              }
+            ),
+            /* @__PURE__ */ jsxs6("div", { className: "as-gql-split", children: [
+              /* @__PURE__ */ jsxs6("div", { className: "as-gql-pane", children: [
+                /* @__PURE__ */ jsx6("div", { className: "as-gql-pane-label", children: t("gqlQueryLabel") }),
+                /* @__PURE__ */ jsx6(
                   "textarea",
                   {
                     className: "as-textarea as-gql-textarea",
@@ -10734,9 +11899,9 @@ function RequestEditor({
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs5("div", { className: "as-gql-pane", children: [
-                /* @__PURE__ */ jsx5("div", { className: "as-gql-pane-label", children: t("gqlVariablesLabel") }),
-                /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsxs6("div", { className: "as-gql-pane", children: [
+                /* @__PURE__ */ jsx6("div", { className: "as-gql-pane-label", children: t("gqlVariablesLabel") }),
+                /* @__PURE__ */ jsx6(
                   "textarea",
                   {
                     className: "as-textarea as-gql-textarea",
@@ -10758,11 +11923,11 @@ function RequestEditor({
                     }))
                   }
                 ),
-                varsError && /* @__PURE__ */ jsx5("div", { className: "as-ws-inline-error", role: "alert", children: varsError })
+                varsError && /* @__PURE__ */ jsx6("div", { className: "as-ws-inline-error", role: "alert", children: varsError })
               ] })
             ] })
           ] });
-        })() : ep.body.mode === "json" || ep.body.mode === "text" || ep.body.mode === "raw" ? /* @__PURE__ */ jsx5(
+        })() : ep.body.mode === "json" || ep.body.mode === "text" || ep.body.mode === "raw" ? /* @__PURE__ */ jsx6(
           "textarea",
           {
             className: "as-textarea",
@@ -10774,9 +11939,9 @@ function RequestEditor({
               body: { ...cur.body, content: e.target.value }
             }))
           }
-        ) : ep.body.mode === "form-urlencoded" ? /* @__PURE__ */ jsxs5("div", { className: "as-kv-grid", children: [
-          (ep.body.formRows ?? []).map((row) => /* @__PURE__ */ jsxs5("div", { className: "as-kv-row", children: [
-            /* @__PURE__ */ jsx5(
+        ) : ep.body.mode === "form-urlencoded" ? /* @__PURE__ */ jsxs6("div", { className: "as-kv-grid", children: [
+          (ep.body.formRows ?? []).map((row) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-row", children: [
+            /* @__PURE__ */ jsx6(
               "input",
               {
                 type: "checkbox",
@@ -10792,7 +11957,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx5(
+            /* @__PURE__ */ jsx6(
               Input,
               {
                 value: row.key,
@@ -10809,7 +11974,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx5(
+            /* @__PURE__ */ jsx6(
               Input,
               {
                 value: row.value,
@@ -10827,7 +11992,7 @@ function RequestEditor({
               }
             )
           ] }, row.id)),
-          /* @__PURE__ */ jsx5("div", { children: /* @__PURE__ */ jsxs5(
+          /* @__PURE__ */ jsx6("div", { children: /* @__PURE__ */ jsxs6(
             "button",
             {
               type: "button",
@@ -10843,19 +12008,19 @@ function RequestEditor({
                 }
               })),
               children: [
-                /* @__PURE__ */ jsx5(Plus, { size: 11 }),
-                /* @__PURE__ */ jsx5("span", { children: "Add Field" })
+                /* @__PURE__ */ jsx6(Plus, { size: 11 }),
+                /* @__PURE__ */ jsx6("span", { children: "Add Field" })
               ]
             }
           ) })
-        ] }) : /* @__PURE__ */ jsx5("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: "This request does not have a body." })
+        ] }) : /* @__PURE__ */ jsx6("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: "This request does not have a body." })
       ] }),
-      subTab === "rules" && /* @__PURE__ */ jsxs5("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-        /* @__PURE__ */ jsxs5("div", { children: [
-          /* @__PURE__ */ jsx5("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
-          /* @__PURE__ */ jsxs5("div", { className: "as-kv-grid", children: [
-            ep.extractions.map((rule) => /* @__PURE__ */ jsxs5("div", { className: "as-kv-row", children: [
-              /* @__PURE__ */ jsx5(
+      subTab === "rules" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+        /* @__PURE__ */ jsxs6("div", { children: [
+          /* @__PURE__ */ jsx6("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
+          /* @__PURE__ */ jsxs6("div", { className: "as-kv-grid", children: [
+            ep.extractions.map((rule) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx6(
                 "input",
                 {
                   type: "checkbox",
@@ -10868,7 +12033,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsxs5(
+              /* @__PURE__ */ jsxs6(
                 "select",
                 {
                   className: "as-env-select",
@@ -10880,13 +12045,13 @@ function RequestEditor({
                     )
                   })),
                   children: [
-                    /* @__PURE__ */ jsx5("option", { value: "jsonpath", children: "JSONPath" }),
-                    /* @__PURE__ */ jsx5("option", { value: "header", children: "Header" }),
-                    /* @__PURE__ */ jsx5("option", { value: "status", children: "Status" })
+                    /* @__PURE__ */ jsx6("option", { value: "jsonpath", children: "JSONPath" }),
+                    /* @__PURE__ */ jsx6("option", { value: "header", children: "Header" }),
+                    /* @__PURE__ */ jsx6("option", { value: "status", children: "Status" })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 Input,
                 {
                   value: rule.expression,
@@ -10900,7 +12065,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 Input,
                 {
                   value: rule.targetVar,
@@ -10914,8 +12079,8 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsxs5("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11 }, children: [
-                /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsxs6("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11 }, children: [
+                /* @__PURE__ */ jsx6(
                   "input",
                   {
                     type: "checkbox",
@@ -10928,9 +12093,9 @@ function RequestEditor({
                     }))
                   }
                 ),
-                /* @__PURE__ */ jsx5("span", { children: "Secret" })
+                /* @__PURE__ */ jsx6("span", { children: "Secret" })
               ] }),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   type: "button",
@@ -10941,11 +12106,11 @@ function RequestEditor({
                     ...cur,
                     extractions: cur.extractions.filter((r) => r.id !== rule.id)
                   })),
-                  children: /* @__PURE__ */ jsx5(Trash, { size: 11, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx6(Trash, { size: 11, "aria-hidden": "true" })
                 }
               )
             ] }, rule.id)),
-            /* @__PURE__ */ jsx5("div", { children: /* @__PURE__ */ jsxs5(
+            /* @__PURE__ */ jsx6("div", { children: /* @__PURE__ */ jsxs6(
               "button",
               {
                 type: "button",
@@ -10965,18 +12130,18 @@ function RequestEditor({
                   ]
                 })),
                 children: [
-                  /* @__PURE__ */ jsx5(Plus, { size: 11 }),
-                  /* @__PURE__ */ jsx5("span", { children: "Add Extraction" })
+                  /* @__PURE__ */ jsx6(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx6("span", { children: "Add Extraction" })
                 ]
               }
             ) })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs5("div", { children: [
-          /* @__PURE__ */ jsx5("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Assertions" }),
-          /* @__PURE__ */ jsxs5("div", { className: "as-kv-grid", children: [
-            ep.assertions.map((rule) => /* @__PURE__ */ jsxs5("div", { className: "as-kv-row", children: [
-              /* @__PURE__ */ jsx5(
+        /* @__PURE__ */ jsxs6("div", { children: [
+          /* @__PURE__ */ jsx6("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Assertions" }),
+          /* @__PURE__ */ jsxs6("div", { className: "as-kv-grid", children: [
+            ep.assertions.map((rule) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx6(
                 "input",
                 {
                   type: "checkbox",
@@ -10989,7 +12154,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsxs5(
+              /* @__PURE__ */ jsxs6(
                 "select",
                 {
                   className: "as-env-select",
@@ -11001,15 +12166,15 @@ function RequestEditor({
                     )
                   })),
                   children: [
-                    /* @__PURE__ */ jsx5("option", { value: "status", children: "Status ==" }),
-                    /* @__PURE__ */ jsx5("option", { value: "jsonpath-exists", children: "JSONPath Exists" }),
-                    /* @__PURE__ */ jsx5("option", { value: "jsonpath-equals", children: "JSONPath ==" }),
-                    /* @__PURE__ */ jsx5("option", { value: "jsonpath-contains", children: "JSONPath Contains" }),
-                    /* @__PURE__ */ jsx5("option", { value: "latency-lt", children: "Latency < (ms)" })
+                    /* @__PURE__ */ jsx6("option", { value: "status", children: "Status ==" }),
+                    /* @__PURE__ */ jsx6("option", { value: "jsonpath-exists", children: "JSONPath Exists" }),
+                    /* @__PURE__ */ jsx6("option", { value: "jsonpath-equals", children: "JSONPath ==" }),
+                    /* @__PURE__ */ jsx6("option", { value: "jsonpath-contains", children: "JSONPath Contains" }),
+                    /* @__PURE__ */ jsx6("option", { value: "latency-lt", children: "Latency < (ms)" })
                   ]
                 }
               ),
-              rule.type.startsWith("jsonpath") && /* @__PURE__ */ jsx5(
+              rule.type.startsWith("jsonpath") && /* @__PURE__ */ jsx6(
                 Input,
                 {
                   value: rule.expression ?? "",
@@ -11023,7 +12188,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              rule.type !== "jsonpath-exists" && /* @__PURE__ */ jsx5(
+              rule.type !== "jsonpath-exists" && /* @__PURE__ */ jsx6(
                 Input,
                 {
                   value: rule.expected,
@@ -11037,7 +12202,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx5(
+              /* @__PURE__ */ jsx6(
                 "button",
                 {
                   type: "button",
@@ -11048,11 +12213,11 @@ function RequestEditor({
                     ...cur,
                     assertions: cur.assertions.filter((r) => r.id !== rule.id)
                   })),
-                  children: /* @__PURE__ */ jsx5(Trash, { size: 11, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx6(Trash, { size: 11, "aria-hidden": "true" })
                 }
               )
             ] }, rule.id)),
-            /* @__PURE__ */ jsx5("div", { children: /* @__PURE__ */ jsxs5(
+            /* @__PURE__ */ jsx6("div", { children: /* @__PURE__ */ jsxs6(
               "button",
               {
                 type: "button",
@@ -11065,8 +12230,8 @@ function RequestEditor({
                   ]
                 })),
                 children: [
-                  /* @__PURE__ */ jsx5(Plus, { size: 11 }),
-                  /* @__PURE__ */ jsx5("span", { children: "Add Assertion" })
+                  /* @__PURE__ */ jsx6(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx6("span", { children: "Add Assertion" })
                 ]
               }
             ) })
@@ -11074,16 +12239,16 @@ function RequestEditor({
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs5("div", { className: "as-rules-bar", children: [
-      /* @__PURE__ */ jsx5("span", { children: activeExtractionCount === 0 && activeAssertionCount === 0 ? t("rulesSummaryEmpty") : `Extractions: ${activeExtractionCount} \xB7 Assertions: ${activeAssertionCount}${ep.extractions.filter((r) => r.enabled && r.targetVar).slice(0, 2).map((r) => ` | ${r.expression}\u2192{{${r.targetVar}}}`).join("")}` }),
-      ep.responseSchema && /* @__PURE__ */ jsx5("span", { style: { fontSize: 10.5, color: "var(--ui-primary, #2563eb)" }, children: "OpenAPI Schema Linked" })
+    /* @__PURE__ */ jsxs6("div", { className: "as-rules-bar", children: [
+      /* @__PURE__ */ jsx6("span", { children: activeExtractionCount === 0 && activeAssertionCount === 0 ? t("rulesSummaryEmpty") : `Extractions: ${activeExtractionCount} \xB7 Assertions: ${activeAssertionCount}${ep.extractions.filter((r) => r.enabled && r.targetVar).slice(0, 2).map((r) => ` | ${r.expression}\u2192{{${r.targetVar}}}`).join("")}` }),
+      ep.responseSchema && /* @__PURE__ */ jsx6("span", { style: { fontSize: 10.5, color: "var(--ui-primary, #2563eb)" }, children: "OpenAPI Schema Linked" })
     ] })
   ] });
 }
 
 // examples/plugins/api-studio/src/client/components/ResponseViewer.tsx
-import { useEffect as useEffect5, useRef as useRef5, useState as useState6 } from "react";
-import { Fragment as Fragment4, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { useEffect as useEffect5, useRef as useRef6, useState as useState7 } from "react";
+import { Fragment as Fragment5, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function formatBytes3(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
@@ -11109,9 +12274,9 @@ function ResponseViewer({
   t
 }) {
   const { Button, Badge, CodeViewer, SchemaViewer } = ui;
-  const [subTab, setSubTab] = useState6("body");
-  const [runnerFilter, setRunnerFilter] = useState6("all");
-  const subTabRefs = useRef5({});
+  const [subTab, setSubTab] = useState7("body");
+  const [runnerFilter, setRunnerFilter] = useState7("all");
+  const subTabRefs = useRef6({});
   useEffect5(() => {
     setRunnerFilter("all");
   }, [store.batchRun?.runId]);
@@ -11187,32 +12352,32 @@ function ResponseViewer({
         }
       }
     };
-    return /* @__PURE__ */ jsxs6("section", { className: "as-pane", "aria-label": "Collection Runner Output", children: [
-      /* @__PURE__ */ jsxs6("div", { className: "as-resp-meta", children: [
-        /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-          run.running && /* @__PURE__ */ jsx6(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }),
-          /* @__PURE__ */ jsxs6("strong", { children: [
+    return /* @__PURE__ */ jsxs7("section", { className: "as-pane", "aria-label": "Collection Runner Output", children: [
+      /* @__PURE__ */ jsxs7("div", { className: "as-resp-meta", children: [
+        /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+          run.running && /* @__PURE__ */ jsx7(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }),
+          /* @__PURE__ */ jsxs7("strong", { children: [
             run.collectionName,
             run.folderName ? ` / ${run.folderName}` : ""
           ] }),
-          /* @__PURE__ */ jsxs6(Badge, { variant: "secondary", className: "as-tabular", children: [
+          /* @__PURE__ */ jsxs7(Badge, { variant: "secondary", className: "as-tabular", children: [
             run.items.length,
             "/",
             run.total || run.items.length
           ] }),
-          /* @__PURE__ */ jsxs6(Badge, { variant: failed > 0 ? "destructive" : "default", className: "as-tabular", children: [
+          /* @__PURE__ */ jsxs7(Badge, { variant: failed > 0 ? "destructive" : "default", className: "as-tabular", children: [
             passed,
             " Pass / ",
             failed,
             " Fail"
           ] })
         ] }),
-        /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
-          run.running ? /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
-            /* @__PURE__ */ jsx6(Square, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx6("span", { children: t("stopRun") })
-          ] }) : /* @__PURE__ */ jsxs6(Fragment4, { children: [
-            /* @__PURE__ */ jsxs6(
+        /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
+          run.running ? /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
+            /* @__PURE__ */ jsx7(Square, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx7("span", { children: t("stopRun") })
+          ] }) : /* @__PURE__ */ jsxs7(Fragment5, { children: [
+            /* @__PURE__ */ jsxs7(
               Button,
               {
                 type: "button",
@@ -11220,12 +12385,12 @@ function ResponseViewer({
                 size: "xs",
                 onClick: () => void actions.runCollectionStream(run.collectionId, run.folderId),
                 children: [
-                  /* @__PURE__ */ jsx6(RotateCcw, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx6("span", { children: t("runnerRerunAll") })
+                  /* @__PURE__ */ jsx7(RotateCcw, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx7("span", { children: t("runnerRerunAll") })
                 ]
               }
             ),
-            failedEndpointIds.length > 0 && /* @__PURE__ */ jsxs6(
+            failedEndpointIds.length > 0 && /* @__PURE__ */ jsxs7(
               Button,
               {
                 type: "button",
@@ -11237,13 +12402,13 @@ function ResponseViewer({
                   failedEndpointIds
                 ),
                 children: [
-                  /* @__PURE__ */ jsx6(RotateCcw, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx6("span", { children: t("runnerRerunFailed") })
+                  /* @__PURE__ */ jsx7(RotateCcw, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx7("span", { children: t("runnerRerunFailed") })
                 ]
               }
             ),
-            run.items.length > 0 && /* @__PURE__ */ jsxs6(Fragment4, { children: [
-              /* @__PURE__ */ jsxs6(
+            run.items.length > 0 && /* @__PURE__ */ jsxs7(Fragment5, { children: [
+              /* @__PURE__ */ jsxs7(
                 Button,
                 {
                   type: "button",
@@ -11251,12 +12416,12 @@ function ResponseViewer({
                   size: "xs",
                   onClick: () => handleDownloadRunReport("markdown"),
                   children: [
-                    /* @__PURE__ */ jsx6(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx6("span", { children: t("runnerExportMd") })
+                    /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx7("span", { children: t("runnerExportMd") })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs6(
+              /* @__PURE__ */ jsxs7(
                 Button,
                 {
                   type: "button",
@@ -11264,23 +12429,23 @@ function ResponseViewer({
                   size: "xs",
                   onClick: () => handleDownloadRunReport("json"),
                   children: [
-                    /* @__PURE__ */ jsx6(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx6("span", { children: t("runnerExportJson") })
+                    /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx7("span", { children: t("runnerExportJson") })
                   ]
                 }
               )
             ] }),
-            failed > 0 && /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleSendFailuresToAi(), children: [
-              /* @__PURE__ */ jsx6(Sparkles, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx6("span", { children: t("sendFailedToAi") })
+            failed > 0 && /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleSendFailuresToAi(), children: [
+              /* @__PURE__ */ jsx7(Sparkles, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx7("span", { children: t("sendFailedToAi") })
             ] })
           ] }),
-          /* @__PURE__ */ jsx6("button", { type: "button", className: "as-icon-btn", onClick: actions.clearBatchRun, "aria-label": "Close Batch Run", children: /* @__PURE__ */ jsx6(X, { size: 12, "aria-hidden": "true" }) })
+          /* @__PURE__ */ jsx7("button", { type: "button", className: "as-icon-btn", onClick: actions.clearBatchRun, "aria-label": "Close Batch Run", children: /* @__PURE__ */ jsx7(X, { size: 12, "aria-hidden": "true" }) })
         ] })
       ] }),
-      /* @__PURE__ */ jsx6("div", { className: "as-runner-toolbar", children: /* @__PURE__ */ jsx6("div", { className: "as-export-tabs", role: "tablist", "aria-label": "Filter run results", children: filterOptions.map((opt, idx) => {
+      /* @__PURE__ */ jsx7("div", { className: "as-runner-toolbar", children: /* @__PURE__ */ jsx7("div", { className: "as-export-tabs", role: "tablist", "aria-label": "Filter run results", children: filterOptions.map((opt, idx) => {
         const selected = runnerFilter === opt.id;
-        return /* @__PURE__ */ jsxs6(
+        return /* @__PURE__ */ jsxs7(
           "button",
           {
             id: `as-runner-filter-${opt.id}`,
@@ -11303,18 +12468,18 @@ function ResponseViewer({
           opt.id
         );
       }) }) }),
-      run.error && /* @__PURE__ */ jsx6("div", { className: "as-diag-banner", children: run.error }),
-      /* @__PURE__ */ jsx6(
+      run.error && /* @__PURE__ */ jsx7("div", { className: "as-diag-banner", children: run.error }),
+      /* @__PURE__ */ jsx7(
         "div",
         {
           id: "as-runner-results-panel",
           role: "tabpanel",
           "aria-labelledby": `as-runner-filter-${runnerFilter}`,
           className: "as-pane-scroll",
-          children: filteredItems.length === 0 && run.items.length > 0 ? /* @__PURE__ */ jsxs6("div", { className: "as-empty", children: [
-            /* @__PURE__ */ jsx6("p", { children: t("runnerEmptyFilter") }),
-            /* @__PURE__ */ jsx6(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setRunnerFilter("all"), children: t("runnerFilterAll") })
-          ] }) : /* @__PURE__ */ jsx6("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: filteredItems.map((item) => /* @__PURE__ */ jsxs6(
+          children: filteredItems.length === 0 && run.items.length > 0 ? /* @__PURE__ */ jsxs7("div", { className: "as-empty", children: [
+            /* @__PURE__ */ jsx7("p", { children: t("runnerEmptyFilter") }),
+            /* @__PURE__ */ jsx7(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setRunnerFilter("all"), children: t("runnerFilterAll") })
+          ] }) : /* @__PURE__ */ jsx7("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: filteredItems.map((item) => /* @__PURE__ */ jsxs7(
             "button",
             {
               type: "button",
@@ -11327,24 +12492,24 @@ function ResponseViewer({
                 if (col && ep) actions.openEndpointTab(col.id, ep);
               },
               children: [
-                /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
-                  item.passed ? /* @__PURE__ */ jsx6(CircleCheck, { size: 13, className: "as-runner-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx6(CircleX, { size: 13, className: "as-runner-icon-fail", "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx6("span", { className: "as-method", "data-method": item.method, children: item.method }),
-                  /* @__PURE__ */ jsx6("span", { className: "as-tree-label", style: { fontWeight: 500 }, children: item.endpointName }),
-                  /* @__PURE__ */ jsx6("span", { className: "as-tree-label", style: { color: "var(--ui-muted-foreground)" }, children: item.url })
+                /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+                  item.passed ? /* @__PURE__ */ jsx7(CircleCheck, { size: 13, className: "as-runner-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx7(CircleX, { size: 13, className: "as-runner-icon-fail", "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx7("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                  /* @__PURE__ */ jsx7("span", { className: "as-tree-label", style: { fontWeight: 500 }, children: item.endpointName }),
+                  /* @__PURE__ */ jsx7("span", { className: "as-tree-label", style: { color: "var(--ui-muted-foreground)" }, children: item.url })
                 ] }),
-                /* @__PURE__ */ jsxs6("div", { className: "as-runner-metrics", children: [
-                  /* @__PURE__ */ jsx6("span", { children: item.status !== null ? `HTTP ${item.status}` : "ERR" }),
-                  /* @__PURE__ */ jsxs6("span", { children: [
+                /* @__PURE__ */ jsxs7("div", { className: "as-runner-metrics", children: [
+                  /* @__PURE__ */ jsx7("span", { children: item.status !== null ? `HTTP ${item.status}` : "ERR" }),
+                  /* @__PURE__ */ jsxs7("span", { children: [
                     item.durationMs,
                     "ms"
                   ] }),
-                  item.assertionsTotal > 0 && /* @__PURE__ */ jsxs6(Badge, { variant: item.assertionsPassed === item.assertionsTotal ? "secondary" : "destructive", children: [
+                  item.assertionsTotal > 0 && /* @__PURE__ */ jsxs7(Badge, { variant: item.assertionsPassed === item.assertionsTotal ? "secondary" : "destructive", children: [
                     item.assertionsPassed,
                     "/",
                     item.assertionsTotal
                   ] }),
-                  item.schemaValid === false && /* @__PURE__ */ jsxs6(Badge, { variant: "destructive", children: [
+                  item.schemaValid === false && /* @__PURE__ */ jsxs7(Badge, { variant: "destructive", children: [
                     "Schema (",
                     item.schemaViolations?.length ?? 0,
                     ")"
@@ -11405,7 +12570,7 @@ function ResponseViewer({
     }
   };
   if (!resp) {
-    return /* @__PURE__ */ jsx6("section", { className: "as-pane", "aria-label": "Response Viewer", children: /* @__PURE__ */ jsxs6(
+    return /* @__PURE__ */ jsx7("section", { className: "as-pane", "aria-label": "Response Viewer", children: /* @__PURE__ */ jsxs7(
       "div",
       {
         style: {
@@ -11420,10 +12585,10 @@ function ResponseViewer({
           textAlign: "center"
         },
         children: [
-          /* @__PURE__ */ jsx6("div", { children: t("noResponseYet") }),
-          /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-            /* @__PURE__ */ jsx6(Copy, { size: 11 }),
-            /* @__PURE__ */ jsx6("span", { children: t("copyCurl") })
+          /* @__PURE__ */ jsx7("div", { children: t("noResponseYet") }),
+          /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+            /* @__PURE__ */ jsx7(Copy, { size: 11 }),
+            /* @__PURE__ */ jsx7("span", { children: t("copyCurl") })
           ] })
         ]
       }
@@ -11435,18 +12600,18 @@ function ResponseViewer({
   const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
   const headersText = Object.entries(resp.headers).map(([k, v]) => `${k}: ${v}`).join("\n");
   const parsedCookies = parseSetCookieHeaders(resp.headers);
-  return /* @__PURE__ */ jsxs6("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
-    isAnomaly && /* @__PURE__ */ jsxs6("div", { className: "as-diag-banner", role: "alert", children: [
-      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
-        /* @__PURE__ */ jsx6(TriangleExclamationPoint, { size: 14, style: { flexShrink: 0 } }),
-        /* @__PURE__ */ jsx6("span", { className: "as-tree-label", children: resp.error ? resp.error : resp.status !== null && resp.status >= 400 ? `HTTP ${resp.status} ${resp.statusText}` : failedAssertions.length > 0 ? `${failedAssertions.length} assertion(s) failed` : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)` })
+  return /* @__PURE__ */ jsxs7("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
+    isAnomaly && /* @__PURE__ */ jsxs7("div", { className: "as-diag-banner", role: "alert", children: [
+      /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx7(TriangleExclamationPoint, { size: 14, style: { flexShrink: 0 } }),
+        /* @__PURE__ */ jsx7("span", { className: "as-tree-label", children: resp.error ? resp.error : resp.status !== null && resp.status >= 400 ? `HTTP ${resp.status} ${resp.statusText}` : failedAssertions.length > 0 ? `${failedAssertions.length} assertion(s) failed` : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)` })
       ] }),
-      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }, children: [
-        /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleAskAi(), children: [
-          /* @__PURE__ */ jsx6(Sparkles, { size: 11 }),
-          /* @__PURE__ */ jsx6("span", { children: t("askAi") })
+      /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }, children: [
+        /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx7(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx7("span", { children: t("askAi") })
         ] }),
-        /* @__PURE__ */ jsxs6(
+        /* @__PURE__ */ jsxs7(
           Button,
           {
             type: "button",
@@ -11455,38 +12620,38 @@ function ResponseViewer({
             onClick: handleDownloadBody,
             title: t("respDownload"),
             children: [
-              /* @__PURE__ */ jsx6(Download, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx6("span", { children: t("respDownload") })
+              /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx7("span", { children: t("respDownload") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx6(Copy, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx6("span", { children: t("copyCurl") })
+        /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx7(Copy, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx7("span", { children: t("copyCurl") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs6("div", { className: "as-resp-meta", children: [
-      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ jsx6(Badge, { variant: resp.ok ? "default" : "destructive", children: resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || "Error" }),
-        /* @__PURE__ */ jsxs6("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
+    /* @__PURE__ */ jsxs7("div", { className: "as-resp-meta", children: [
+      /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ jsx7(Badge, { variant: resp.ok ? "default" : "destructive", children: resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || "Error" }),
+        /* @__PURE__ */ jsxs7("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
           resp.durationMs,
           "ms \xB7 ",
           formatBytes3(resp.sizeBytes),
           resp.truncated ? " (truncated 512KB)" : ""
         ] }),
-        resp.assertions.length > 0 && /* @__PURE__ */ jsxs6(Badge, { variant: failedAssertions.length === 0 ? "secondary" : "destructive", children: [
+        resp.assertions.length > 0 && /* @__PURE__ */ jsxs7(Badge, { variant: failedAssertions.length === 0 ? "secondary" : "destructive", children: [
           resp.assertions.length - failedAssertions.length,
           "/",
           resp.assertions.length,
           " Assertions"
         ] }),
-        resp.schemaValidation?.checked && /* @__PURE__ */ jsx6(Badge, { variant: resp.schemaValidation.valid ? "secondary" : "destructive", children: resp.schemaValidation.valid ? /* @__PURE__ */ jsxs6("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
-          /* @__PURE__ */ jsx6(ShieldCheck, { size: 11 }),
+        resp.schemaValidation?.checked && /* @__PURE__ */ jsx7(Badge, { variant: resp.schemaValidation.valid ? "secondary" : "destructive", children: resp.schemaValidation.valid ? /* @__PURE__ */ jsxs7("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx7(ShieldCheck, { size: 11 }),
           " ",
           t("schemaOk")
-        ] }) : /* @__PURE__ */ jsxs6("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
-          /* @__PURE__ */ jsx6(ShieldExclamationPoint, { size: 11 }),
+        ] }) : /* @__PURE__ */ jsxs7("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx7(ShieldExclamationPoint, { size: 11 }),
           " ",
           t("schemaFail"),
           " (",
@@ -11494,8 +12659,8 @@ function ResponseViewer({
           ")"
         ] }) })
       ] }),
-      !isAnomaly && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
-        /* @__PURE__ */ jsxs6(
+      !isAnomaly && /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+        /* @__PURE__ */ jsxs7(
           Button,
           {
             type: "button",
@@ -11504,22 +12669,22 @@ function ResponseViewer({
             onClick: handleDownloadBody,
             title: t("respDownload"),
             children: [
-              /* @__PURE__ */ jsx6(Download, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx6("span", { children: t("respDownload") })
+              /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx7("span", { children: t("respDownload") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx6(Copy, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx6("span", { children: t("copyCurl") })
+        /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx7(Copy, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx7("span", { children: t("copyCurl") })
         ] }),
-        /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
-          /* @__PURE__ */ jsx6(Sparkles, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx6("span", { children: t("askAi") })
+        /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx7(Sparkles, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx7("span", { children: t("askAi") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsx6("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx6(
+    /* @__PURE__ */ jsx7("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx7(
       "div",
       {
         className: "as-subtabs-left",
@@ -11558,7 +12723,7 @@ function ResponseViewer({
             "schema",
             `${t("respSchema")}${resp.schemaValidation?.violations.length ? ` (${resp.schemaValidation.violations.length})` : ""}`
           ]
-        ].map(([id, label]) => /* @__PURE__ */ jsx6(
+        ].map(([id, label]) => /* @__PURE__ */ jsx7(
           "button",
           {
             ref: (el) => {
@@ -11577,8 +12742,8 @@ function ResponseViewer({
         ))
       }
     ) }),
-    /* @__PURE__ */ jsxs6("div", { className: "as-pane-scroll", children: [
-      subTab === "body" && /* @__PURE__ */ jsx6(
+    /* @__PURE__ */ jsxs7("div", { className: "as-pane-scroll", children: [
+      subTab === "body" && /* @__PURE__ */ jsx7(
         CodeViewer,
         {
           code: formattedBody.code || (resp.error ? `Error: ${resp.error}` : "(empty body)"),
@@ -11588,36 +12753,36 @@ function ResponseViewer({
           maxHeightClassName: "max-h-96"
         }
       ),
-      subTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx6("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("respNoCookies") }) : /* @__PURE__ */ jsx6("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs6("table", { className: "as-cookie-table", children: [
-        /* @__PURE__ */ jsx6("thead", { children: /* @__PURE__ */ jsxs6("tr", { children: [
-          /* @__PURE__ */ jsx6("th", { children: t("cookieName") }),
-          /* @__PURE__ */ jsx6("th", { children: t("cookieValue") }),
-          /* @__PURE__ */ jsx6("th", { children: t("cookiePath") }),
-          /* @__PURE__ */ jsx6("th", { children: t("cookieFlags") })
+      subTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx7("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("respNoCookies") }) : /* @__PURE__ */ jsx7("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs7("table", { className: "as-cookie-table", children: [
+        /* @__PURE__ */ jsx7("thead", { children: /* @__PURE__ */ jsxs7("tr", { children: [
+          /* @__PURE__ */ jsx7("th", { children: t("cookieName") }),
+          /* @__PURE__ */ jsx7("th", { children: t("cookieValue") }),
+          /* @__PURE__ */ jsx7("th", { children: t("cookiePath") }),
+          /* @__PURE__ */ jsx7("th", { children: t("cookieFlags") })
         ] }) }),
-        /* @__PURE__ */ jsx6("tbody", { children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs6("tr", { children: [
-          /* @__PURE__ */ jsx6("td", { children: /* @__PURE__ */ jsx6("code", { children: c.name }) }),
-          /* @__PURE__ */ jsx6("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx6("code", { children: c.value }) }),
-          /* @__PURE__ */ jsx6("td", { children: [c.domain, c.path].filter(Boolean).join("") || "/" }),
-          /* @__PURE__ */ jsx6("td", { children: /* @__PURE__ */ jsxs6("div", { className: "as-cookie-flags", children: [
-            c.httpOnly && /* @__PURE__ */ jsx6("span", { className: "as-doc-meta-chip", children: "HttpOnly" }),
-            c.secure && /* @__PURE__ */ jsx6("span", { className: "as-doc-meta-chip", children: "Secure" }),
-            c.sameSite && /* @__PURE__ */ jsxs6("span", { className: "as-doc-meta-chip", children: [
+        /* @__PURE__ */ jsx7("tbody", { children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs7("tr", { children: [
+          /* @__PURE__ */ jsx7("td", { children: /* @__PURE__ */ jsx7("code", { children: c.name }) }),
+          /* @__PURE__ */ jsx7("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx7("code", { children: c.value }) }),
+          /* @__PURE__ */ jsx7("td", { children: [c.domain, c.path].filter(Boolean).join("") || "/" }),
+          /* @__PURE__ */ jsx7("td", { children: /* @__PURE__ */ jsxs7("div", { className: "as-cookie-flags", children: [
+            c.httpOnly && /* @__PURE__ */ jsx7("span", { className: "as-doc-meta-chip", children: "HttpOnly" }),
+            c.secure && /* @__PURE__ */ jsx7("span", { className: "as-doc-meta-chip", children: "Secure" }),
+            c.sameSite && /* @__PURE__ */ jsxs7("span", { className: "as-doc-meta-chip", children: [
               "SameSite=",
               c.sameSite
             ] }),
-            c.maxAge && /* @__PURE__ */ jsxs6("span", { className: "as-doc-meta-chip", children: [
+            c.maxAge && /* @__PURE__ */ jsxs7("span", { className: "as-doc-meta-chip", children: [
               "Max-Age=",
               c.maxAge
             ] }),
-            c.expires && /* @__PURE__ */ jsxs6("span", { className: "as-doc-meta-chip", children: [
+            c.expires && /* @__PURE__ */ jsxs7("span", { className: "as-doc-meta-chip", children: [
               "Expires=",
               c.expires
             ] })
           ] }) })
         ] }, `${c.name}-${idx}`)) })
       ] }) })),
-      subTab === "headers" && /* @__PURE__ */ jsx6(
+      subTab === "headers" && /* @__PURE__ */ jsx7(
         CodeViewer,
         {
           code: headersText || "(no response headers)",
@@ -11627,8 +12792,8 @@ function ResponseViewer({
           maxHeightClassName: "max-h-96"
         }
       ),
-      subTab === "assertions" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        resp.assertions.length === 0 ? /* @__PURE__ */ jsx6("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No assertions configured." }) : resp.assertions.map((a) => /* @__PURE__ */ jsxs6(
+      subTab === "assertions" && /* @__PURE__ */ jsxs7("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        resp.assertions.length === 0 ? /* @__PURE__ */ jsx7("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No assertions configured." }) : resp.assertions.map((a) => /* @__PURE__ */ jsxs7(
           "div",
           {
             style: {
@@ -11640,26 +12805,26 @@ function ResponseViewer({
               border: "1px solid var(--ui-border, #e4e5e9)"
             },
             children: [
-              a.passed ? /* @__PURE__ */ jsx6(CircleCheck, { size: 13, style: { color: "#16a34a" } }) : /* @__PURE__ */ jsx6(CircleX, { size: 13, style: { color: "#dc2626" } }),
-              /* @__PURE__ */ jsx6("span", { children: a.message })
+              a.passed ? /* @__PURE__ */ jsx7(CircleCheck, { size: 13, style: { color: "#16a34a" } }) : /* @__PURE__ */ jsx7(CircleX, { size: 13, style: { color: "#dc2626" } }),
+              /* @__PURE__ */ jsx7("span", { children: a.message })
             ]
           },
           a.ruleId
         )),
-        resp.extractions.length > 0 && /* @__PURE__ */ jsxs6("div", { children: [
-          /* @__PURE__ */ jsx6("div", { style: { fontWeight: 600, marginBottom: 4 }, children: "Post-Response Extractions" }),
-          resp.extractions.map((ex) => /* @__PURE__ */ jsxs6("div", { style: { fontSize: 11.5, padding: "2px 0" }, children: [
+        resp.extractions.length > 0 && /* @__PURE__ */ jsxs7("div", { children: [
+          /* @__PURE__ */ jsx7("div", { style: { fontWeight: 600, marginBottom: 4 }, children: "Post-Response Extractions" }),
+          resp.extractions.map((ex) => /* @__PURE__ */ jsxs7("div", { style: { fontSize: 11.5, padding: "2px 0" }, children: [
             ex.ok ? "\u2713" : "\u2717",
             " ",
-            /* @__PURE__ */ jsx6("code", { children: `{{${ex.targetVar}}}` }),
+            /* @__PURE__ */ jsx7("code", { children: `{{${ex.targetVar}}}` }),
             " =",
             " ",
-            /* @__PURE__ */ jsx6("code", { children: ex.ok ? ex.valuePreview : ex.error })
+            /* @__PURE__ */ jsx7("code", { children: ex.ok ? ex.valuePreview : ex.error })
           ] }, ex.ruleId))
         ] })
       ] }),
-      subTab === "schema" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx6("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs6(
+      subTab === "schema" && /* @__PURE__ */ jsxs7("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx7("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs7(
           "div",
           {
             style: {
@@ -11670,7 +12835,7 @@ function ResponseViewer({
               fontSize: 11.5
             },
             children: [
-              /* @__PURE__ */ jsx6("code", { children: v.path }),
+              /* @__PURE__ */ jsx7("code", { children: v.path }),
               " (",
               v.kind,
               "): ",
@@ -11678,8 +12843,8 @@ function ResponseViewer({
             ]
           },
           `${v.path}-${idx}`
-        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx6("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : !activeTab.endpoint.responseSchema ? /* @__PURE__ */ jsx6("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }) : null,
-        activeTab.endpoint.responseSchema && /* @__PURE__ */ jsx6(
+        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx7("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : !activeTab.endpoint.responseSchema ? /* @__PURE__ */ jsx7("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }) : null,
+        activeTab.endpoint.responseSchema && /* @__PURE__ */ jsx7(
           SchemaViewer,
           {
             schema: activeTab.endpoint.responseSchema,
@@ -11694,8 +12859,8 @@ function ResponseViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/Sidebar.tsx
-import { useEffect as useEffect6, useRef as useRef6, useState as useState7 } from "react";
-import { jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
+import { useEffect as useEffect6, useRef as useRef7, useState as useState8 } from "react";
+import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
 function isMacPlatform() {
   if (typeof navigator === "undefined") return false;
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
@@ -11708,11 +12873,11 @@ function Sidebar({
   focusSearchSeq = 0
 }) {
   const { Button } = ui;
-  const [search, setSearch] = useState7("");
-  const [collapsedCols, setCollapsedCols] = useState7({});
-  const [collapsedFolders, setCollapsedFolders] = useState7({});
-  const searchInputRef = useRef6(null);
-  const lastHandledSeqRef = useRef6(0);
+  const [search, setSearch] = useState8("");
+  const [collapsedCols, setCollapsedCols] = useState8({});
+  const [collapsedFolders, setCollapsedFolders] = useState8({});
+  const searchInputRef = useRef7(null);
+  const lastHandledSeqRef = useRef7(0);
   useEffect6(() => {
     if (focusSearchSeq > 0 && focusSearchSeq !== lastHandledSeqRef.current && !store.sidebarCollapsed) {
       lastHandledSeqRef.current = focusSearchSeq;
@@ -11735,11 +12900,11 @@ function Sidebar({
       actions.openScratchTab({ name: t("unsavedRequest") });
     }
   };
-  return /* @__PURE__ */ jsxs7("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
-    /* @__PURE__ */ jsxs7("div", { className: "as-sidebar-search", children: [
-      /* @__PURE__ */ jsxs7("div", { className: "as-sidebar-search-wrap", children: [
-        /* @__PURE__ */ jsx7(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx7(
+  return /* @__PURE__ */ jsxs8("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
+    /* @__PURE__ */ jsxs8("div", { className: "as-sidebar-search", children: [
+      /* @__PURE__ */ jsxs8("div", { className: "as-sidebar-search-wrap", children: [
+        /* @__PURE__ */ jsx8(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx8(
           "input",
           {
             ref: searchInputRef,
@@ -11758,7 +12923,7 @@ function Sidebar({
             }
           }
         ),
-        search ? /* @__PURE__ */ jsx7(
+        search ? /* @__PURE__ */ jsx8(
           "button",
           {
             type: "button",
@@ -11769,11 +12934,11 @@ function Sidebar({
               setSearch("");
               searchInputRef.current?.focus();
             },
-            children: /* @__PURE__ */ jsx7(X, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx8(X, { size: 11, "aria-hidden": "true" })
           }
-        ) : /* @__PURE__ */ jsx7("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
+        ) : /* @__PURE__ */ jsx8("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
       ] }),
-      /* @__PURE__ */ jsxs7(
+      /* @__PURE__ */ jsxs8(
         Button,
         {
           type: "button",
@@ -11782,15 +12947,15 @@ function Sidebar({
           onClick: handleQuickNew,
           title: t("newBtn"),
           children: [
-            /* @__PURE__ */ jsx7(Plus, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx7("span", { children: t("newBtn") })
+            /* @__PURE__ */ jsx8(Plus, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx8("span", { children: t("newBtn") })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsx7("div", { className: "as-sidebar-list", children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs7("div", { className: "as-sidebar-empty", children: [
-      /* @__PURE__ */ jsx7("p", { className: "as-sidebar-empty-text", children: t("emptyCollections") }),
-      /* @__PURE__ */ jsxs7(
+    /* @__PURE__ */ jsx8("div", { className: "as-sidebar-list", children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs8("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx8("p", { className: "as-sidebar-empty-text", children: t("emptyCollections") }),
+      /* @__PURE__ */ jsxs8(
         Button,
         {
           type: "button",
@@ -11798,14 +12963,14 @@ function Sidebar({
           size: "xs",
           onClick: () => actions.setActiveModal("import-spec"),
           children: [
-            /* @__PURE__ */ jsx7(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx7("span", { children: t("importBtn") })
+            /* @__PURE__ */ jsx8(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx8("span", { children: t("importBtn") })
           ]
         }
       )
-    ] }) : keyword && !store.collections.some((c) => c.endpoints.some(matchesSearch)) ? /* @__PURE__ */ jsxs7("div", { className: "as-sidebar-empty", children: [
-      /* @__PURE__ */ jsx7("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
-      /* @__PURE__ */ jsx7(
+    ] }) : keyword && !store.collections.some((c) => c.endpoints.some(matchesSearch)) ? /* @__PURE__ */ jsxs8("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx8("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
+      /* @__PURE__ */ jsx8(
         Button,
         {
           type: "button",
@@ -11815,7 +12980,7 @@ function Sidebar({
             setSearch("");
             searchInputRef.current?.focus();
           },
-          children: /* @__PURE__ */ jsx7("span", { children: t("clearSearch") })
+          children: /* @__PURE__ */ jsx8("span", { children: t("clearSearch") })
         }
       )
     ] }) : store.collections.map((col) => {
@@ -11823,9 +12988,9 @@ function Sidebar({
       const visibleEndpoints = col.endpoints.filter(matchesSearch);
       if (keyword && visibleEndpoints.length === 0) return null;
       const rootEndpoints = visibleEndpoints.filter((ep) => !ep.folderId);
-      return /* @__PURE__ */ jsxs7("div", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
-        /* @__PURE__ */ jsxs7("div", { className: "as-tree-row", children: [
-          /* @__PURE__ */ jsxs7(
+      return /* @__PURE__ */ jsxs8("div", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
+        /* @__PURE__ */ jsxs8("div", { className: "as-tree-row", children: [
+          /* @__PURE__ */ jsxs8(
             "button",
             {
               type: "button",
@@ -11833,9 +12998,9 @@ function Sidebar({
               "aria-expanded": !colCollapsed,
               onClick: () => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] })),
               children: [
-                colCollapsed ? /* @__PURE__ */ jsx7(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx7(ChevronDown, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx7("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
-                /* @__PURE__ */ jsxs7("span", { style: { fontSize: 10, color: "var(--ui-muted-foreground)" }, children: [
+                colCollapsed ? /* @__PURE__ */ jsx8(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(ChevronDown, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx8("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
+                /* @__PURE__ */ jsxs8("span", { style: { fontSize: 10, color: "var(--ui-muted-foreground)" }, children: [
                   "(",
                   col.endpoints.length,
                   ")"
@@ -11843,7 +13008,7 @@ function Sidebar({
               ]
             }
           ),
-          /* @__PURE__ */ jsx7(
+          /* @__PURE__ */ jsx8(
             "button",
             {
               type: "button",
@@ -11853,10 +13018,10 @@ function Sidebar({
               onClick: () => {
                 actions.openExportCollectionModal(col.id);
               },
-              children: /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx8(Download, { size: 11, "aria-hidden": "true" })
             }
           ),
-          /* @__PURE__ */ jsx7(
+          /* @__PURE__ */ jsx8(
             "button",
             {
               type: "button",
@@ -11866,20 +13031,20 @@ function Sidebar({
               onClick: () => {
                 void actions.runCollectionStream(col.id, null);
               },
-              children: /* @__PURE__ */ jsx7(Play, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx8(Play, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }),
-        !colCollapsed && /* @__PURE__ */ jsxs7("div", { style: { paddingLeft: 10, display: "flex", flexDirection: "column", gap: 1 }, children: [
+        !colCollapsed && /* @__PURE__ */ jsxs8("div", { style: { paddingLeft: 10, display: "flex", flexDirection: "column", gap: 1 }, children: [
           col.folders.map((folder) => {
             const folderEndpoints = visibleEndpoints.filter(
               (ep) => ep.folderId === folder.id
             );
             if (keyword && folderEndpoints.length === 0) return null;
             const fldCollapsed = Boolean(collapsedFolders[folder.id]);
-            return /* @__PURE__ */ jsxs7("div", { children: [
-              /* @__PURE__ */ jsxs7("div", { className: "as-tree-row", children: [
-                /* @__PURE__ */ jsxs7(
+            return /* @__PURE__ */ jsxs8("div", { children: [
+              /* @__PURE__ */ jsxs8("div", { className: "as-tree-row", children: [
+                /* @__PURE__ */ jsxs8(
                   "button",
                   {
                     type: "button",
@@ -11890,12 +13055,12 @@ function Sidebar({
                       [folder.id]: !prev[folder.id]
                     })),
                     children: [
-                      fldCollapsed ? /* @__PURE__ */ jsx7(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx7(FolderOpen, { size: 12, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx7("span", { className: "as-tree-label", children: folder.name })
+                      fldCollapsed ? /* @__PURE__ */ jsx8(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(FolderOpen, { size: 12, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx8("span", { className: "as-tree-label", children: folder.name })
                     ]
                   }
                 ),
-                /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsx8(
                   "button",
                   {
                     type: "button",
@@ -11905,50 +13070,50 @@ function Sidebar({
                     onClick: () => {
                       void actions.runCollectionStream(col.id, folder.id);
                     },
-                    children: /* @__PURE__ */ jsx7(Play, { size: 11, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx8(Play, { size: 11, "aria-hidden": "true" })
                   }
                 )
               ] }),
-              !fldCollapsed && /* @__PURE__ */ jsx7("div", { style: { paddingLeft: 12 }, children: folderEndpoints.map((ep) => /* @__PURE__ */ jsx7(
+              !fldCollapsed && /* @__PURE__ */ jsx8("div", { style: { paddingLeft: 12 }, children: folderEndpoints.map((ep) => /* @__PURE__ */ jsx8(
                 "button",
                 {
                   type: "button",
                   className: "as-tree-row as-tree-item-btn",
                   "data-active": ep.id === activeEndpointId,
                   onClick: () => actions.openEndpointTab(col.id, ep),
-                  children: /* @__PURE__ */ jsxs7("span", { className: "as-tree-main", children: [
-                    /* @__PURE__ */ jsx7("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-                    /* @__PURE__ */ jsx7("span", { className: "as-tree-label", title: ep.url, children: ep.name })
+                  children: /* @__PURE__ */ jsxs8("span", { className: "as-tree-main", children: [
+                    /* @__PURE__ */ jsx8("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+                    /* @__PURE__ */ jsx8("span", { className: "as-tree-label", title: ep.url, children: ep.name })
                   ] })
                 },
                 ep.id
               )) })
             ] }, folder.id);
           }),
-          rootEndpoints.map((ep) => /* @__PURE__ */ jsx7(
+          rootEndpoints.map((ep) => /* @__PURE__ */ jsx8(
             "button",
             {
               type: "button",
               className: "as-tree-row as-tree-item-btn",
               "data-active": ep.id === activeEndpointId,
               onClick: () => actions.openEndpointTab(col.id, ep),
-              children: /* @__PURE__ */ jsxs7("span", { className: "as-tree-main", children: [
-                /* @__PURE__ */ jsx7("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-                /* @__PURE__ */ jsx7("span", { className: "as-tree-label", title: ep.url, children: ep.name })
+              children: /* @__PURE__ */ jsxs8("span", { className: "as-tree-main", children: [
+                /* @__PURE__ */ jsx8("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+                /* @__PURE__ */ jsx8("span", { className: "as-tree-label", title: ep.url, children: ep.name })
               ] })
             },
             ep.id
           ))
         ] })
       ] }, col.id);
-    }) : store.history.length === 0 ? /* @__PURE__ */ jsx7("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
+    }) : store.history.length === 0 ? /* @__PURE__ */ jsx8("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
       const filteredHistory = store.history.filter(
         (h) => !keyword || h.url.toLowerCase().includes(keyword) || (h.endpointName ?? "").toLowerCase().includes(keyword)
       );
       if (keyword && filteredHistory.length === 0) {
-        return /* @__PURE__ */ jsxs7("div", { className: "as-sidebar-empty", children: [
-          /* @__PURE__ */ jsx7("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
-          /* @__PURE__ */ jsx7(
+        return /* @__PURE__ */ jsxs8("div", { className: "as-sidebar-empty", children: [
+          /* @__PURE__ */ jsx8("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
+          /* @__PURE__ */ jsx8(
             Button,
             {
               type: "button",
@@ -11958,13 +13123,13 @@ function Sidebar({
                 setSearch("");
                 searchInputRef.current?.focus();
               },
-              children: /* @__PURE__ */ jsx7("span", { children: t("clearSearch") })
+              children: /* @__PURE__ */ jsx8("span", { children: t("clearSearch") })
             }
           )
         ] });
       }
-      return /* @__PURE__ */ jsxs7("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
-        /* @__PURE__ */ jsx7("div", { style: { display: "flex", justifyContent: "flex-end", paddingBottom: 2 }, children: /* @__PURE__ */ jsxs7(
+      return /* @__PURE__ */ jsxs8("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+        /* @__PURE__ */ jsx8("div", { style: { display: "flex", justifyContent: "flex-end", paddingBottom: 2 }, children: /* @__PURE__ */ jsxs8(
           "button",
           {
             type: "button",
@@ -11972,12 +13137,12 @@ function Sidebar({
             onClick: () => void actions.clearHistory(),
             title: t("clearHistory"),
             children: [
-              /* @__PURE__ */ jsx7(Trash, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx7("span", { children: t("clearHistory") })
+              /* @__PURE__ */ jsx8(Trash, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx8("span", { children: t("clearHistory") })
             ]
           }
         ) }),
-        filteredHistory.map((item) => /* @__PURE__ */ jsxs7(
+        filteredHistory.map((item) => /* @__PURE__ */ jsxs8(
           "button",
           {
             type: "button",
@@ -11991,11 +13156,11 @@ function Sidebar({
               body: item.requestSnapshot.body
             }),
             children: [
-              /* @__PURE__ */ jsxs7("span", { className: "as-tree-main", children: [
-                /* @__PURE__ */ jsx7("span", { className: "as-method", "data-method": item.method, children: item.method }),
-                /* @__PURE__ */ jsx7("span", { className: "as-tree-label", title: item.url, children: item.endpointName || item.url })
+              /* @__PURE__ */ jsxs8("span", { className: "as-tree-main", children: [
+                /* @__PURE__ */ jsx8("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                /* @__PURE__ */ jsx8("span", { className: "as-tree-label", title: item.url, children: item.endpointName || item.url })
               ] }),
-              /* @__PURE__ */ jsx7(
+              /* @__PURE__ */ jsx8(
                 "span",
                 {
                   style: {
@@ -12014,8 +13179,8 @@ function Sidebar({
         ))
       ] });
     })() }),
-    /* @__PURE__ */ jsx7("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs7("div", { className: "as-segmented", role: "tablist", "aria-label": "Sidebar View", children: [
-      /* @__PURE__ */ jsxs7(
+    /* @__PURE__ */ jsx8("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs8("div", { className: "as-segmented", role: "tablist", "aria-label": "Sidebar View", children: [
+      /* @__PURE__ */ jsxs8(
         "button",
         {
           type: "button",
@@ -12025,12 +13190,12 @@ function Sidebar({
           "data-active": store.sidebarMode === "collections",
           onClick: () => actions.setSidebarMode("collections"),
           children: [
-            /* @__PURE__ */ jsx7(Layers, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx7("span", { children: t("collections") })
+            /* @__PURE__ */ jsx8(Layers, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx8("span", { children: t("collections") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs7(
+      /* @__PURE__ */ jsxs8(
         "button",
         {
           type: "button",
@@ -12040,8 +13205,8 @@ function Sidebar({
           "data-active": store.sidebarMode === "history",
           onClick: () => actions.setSidebarMode("history"),
           children: [
-            /* @__PURE__ */ jsx7(Clock, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx7("span", { children: t("history") })
+            /* @__PURE__ */ jsx8(Clock, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx8("span", { children: t("history") })
           ]
         }
       )
@@ -12050,13 +13215,13 @@ function Sidebar({
 }
 
 // examples/plugins/api-studio/src/client/components/TopBar.tsx
-import { useEffect as useEffect7, useRef as useRef7, useState as useState8 } from "react";
-import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
+import { useEffect as useEffect7, useRef as useRef8, useState as useState9 } from "react";
+import { jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
 function TopBar({ store, actions, sdk, t }) {
-  const [importOpen, setImportOpen] = useState8(false);
-  const [busyAction, setBusyAction] = useState8(false);
-  const menuRef = useRef7(null);
-  const importTriggerRef = useRef7(null);
+  const [importOpen, setImportOpen] = useState9(false);
+  const [busyAction, setBusyAction] = useState9(false);
+  const menuRef = useRef8(null);
+  const importTriggerRef = useRef8(null);
   useEffect7(() => {
     if (!importOpen) return;
     const onDocClick = (e) => {
@@ -12117,9 +13282,9 @@ function TopBar({ store, actions, sdk, t }) {
       setBusyAction(false);
     }
   };
-  return /* @__PURE__ */ jsxs8("header", { className: "as-topbar", children: [
-    /* @__PURE__ */ jsxs8("div", { className: "as-topbar-group", children: [
-      /* @__PURE__ */ jsx8(
+  return /* @__PURE__ */ jsxs9("header", { className: "as-topbar", children: [
+    /* @__PURE__ */ jsxs9("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsx9(
         "button",
         {
           type: "button",
@@ -12127,15 +13292,15 @@ function TopBar({ store, actions, sdk, t }) {
           onClick: actions.toggleSidebar,
           title: store.sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar",
           "aria-label": "Toggle Sidebar",
-          children: store.sidebarCollapsed ? /* @__PURE__ */ jsx8(PanelLeftOpen, { size: 13 }) : /* @__PURE__ */ jsx8(PanelLeftClose, { size: 13 })
+          children: store.sidebarCollapsed ? /* @__PURE__ */ jsx9(PanelLeftOpen, { size: 13 }) : /* @__PURE__ */ jsx9(PanelLeftClose, { size: 13 })
         }
       ),
-      /* @__PURE__ */ jsxs8("span", { className: "as-brand", children: [
-        /* @__PURE__ */ jsx8(Globe, { size: 14, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx8("span", { children: t("appTitle") })
+      /* @__PURE__ */ jsxs9("span", { className: "as-brand", children: [
+        /* @__PURE__ */ jsx9(Globe, { size: 14, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx9("span", { children: t("appTitle") })
       ] }),
-      /* @__PURE__ */ jsxs8("div", { className: "as-mode-switch", role: "group", "aria-label": t("workspaceModeLabel"), children: [
-        /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9("div", { className: "as-mode-switch", role: "group", "aria-label": t("workspaceModeLabel"), children: [
+        /* @__PURE__ */ jsxs9(
           "button",
           {
             type: "button",
@@ -12144,12 +13309,12 @@ function TopBar({ store, actions, sdk, t }) {
             "aria-pressed": store.viewMode === "doc",
             onClick: () => actions.setViewMode("doc"),
             children: [
-              /* @__PURE__ */ jsx8(BookOpen, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx8("span", { children: t("modeDoc") })
+              /* @__PURE__ */ jsx9(BookOpen, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { children: t("modeDoc") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs8(
+        /* @__PURE__ */ jsxs9(
           "button",
           {
             type: "button",
@@ -12158,15 +13323,15 @@ function TopBar({ store, actions, sdk, t }) {
             "aria-pressed": store.viewMode === "debug",
             onClick: () => actions.setViewMode("debug"),
             children: [
-              /* @__PURE__ */ jsx8(Play, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx8("span", { children: t("modeDebug") })
+              /* @__PURE__ */ jsx9(Play, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { children: t("modeDebug") })
             ]
           }
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs8("div", { className: "as-topbar-group", children: [
-      /* @__PURE__ */ jsx8(
+    /* @__PURE__ */ jsxs9("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsx9(
         "button",
         {
           type: "button",
@@ -12175,10 +13340,10 @@ function TopBar({ store, actions, sdk, t }) {
           title: t("manageEnvs"),
           "aria-label": t("manageEnvs"),
           "data-active": hasSecrets,
-          children: /* @__PURE__ */ jsx8(Lock, { size: 12, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx9(Lock, { size: 12, "aria-hidden": "true" })
         }
       ),
-      /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9(
         "select",
         {
           "aria-label": "Active Environment",
@@ -12192,14 +13357,14 @@ function TopBar({ store, actions, sdk, t }) {
             void actions.setActiveEnv(e.target.value || null);
           },
           children: [
-            /* @__PURE__ */ jsx8("option", { value: "", children: t("noEnv") }),
-            store.environments.map((env) => /* @__PURE__ */ jsx8("option", { value: env.id, children: env.name }, env.id)),
-            /* @__PURE__ */ jsx8("option", { value: "__manage__", children: t("manageEnvs") })
+            /* @__PURE__ */ jsx9("option", { value: "", children: t("noEnv") }),
+            store.environments.map((env) => /* @__PURE__ */ jsx9("option", { value: env.id, children: env.name }, env.id)),
+            /* @__PURE__ */ jsx9("option", { value: "__manage__", children: t("manageEnvs") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs8("div", { className: "as-dropdown-wrap", ref: menuRef, children: [
-        /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9("div", { className: "as-dropdown-wrap", ref: menuRef, children: [
+        /* @__PURE__ */ jsxs9(
           "button",
           {
             ref: importTriggerRef,
@@ -12210,14 +13375,14 @@ function TopBar({ store, actions, sdk, t }) {
             "aria-expanded": importOpen,
             "aria-haspopup": "menu",
             children: [
-              /* @__PURE__ */ jsx8(Plus, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx8("span", { children: t("importBtn") }),
-              /* @__PURE__ */ jsx8(ChevronDown, { size: 11, "aria-hidden": "true" })
+              /* @__PURE__ */ jsx9(Plus, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx9("span", { children: t("importBtn") }),
+              /* @__PURE__ */ jsx9(ChevronDown, { size: 11, "aria-hidden": "true" })
             ]
           }
         ),
-        importOpen && /* @__PURE__ */ jsxs8("div", { className: "as-dropdown-menu", role: "menu", children: [
-          /* @__PURE__ */ jsxs8(
+        importOpen && /* @__PURE__ */ jsxs9("div", { className: "as-dropdown-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs9(
             "button",
             {
               type: "button",
@@ -12229,12 +13394,12 @@ function TopBar({ store, actions, sdk, t }) {
                 actions.setActiveModal("import-curl");
               },
               children: [
-                /* @__PURE__ */ jsx8(Terminal, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx8("span", { children: t("importCurl") })
+                /* @__PURE__ */ jsx9(Terminal, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { children: t("importCurl") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs8(
+          /* @__PURE__ */ jsxs9(
             "button",
             {
               type: "button",
@@ -12246,12 +13411,12 @@ function TopBar({ store, actions, sdk, t }) {
                 actions.setActiveModal("import-spec");
               },
               children: [
-                /* @__PURE__ */ jsx8(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx8("span", { children: t("importSpec") })
+                /* @__PURE__ */ jsx9(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { children: t("importSpec") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs8(
+          /* @__PURE__ */ jsxs9(
             "button",
             {
               type: "button",
@@ -12263,12 +13428,12 @@ function TopBar({ store, actions, sdk, t }) {
                 actions.setActiveModal("import-hub");
               },
               children: [
-                /* @__PURE__ */ jsx8(Library, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx8("span", { children: t("importHub") })
+                /* @__PURE__ */ jsx9(Library, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { children: t("importHub") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs8(
+          /* @__PURE__ */ jsxs9(
             "button",
             {
               type: "button",
@@ -12276,12 +13441,12 @@ function TopBar({ store, actions, sdk, t }) {
               className: "as-dropdown-item",
               onClick: () => void handleScanWorkspace(),
               children: [
-                /* @__PURE__ */ jsx8(FolderSearch, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx8("span", { children: t("scanWorkspace") })
+                /* @__PURE__ */ jsx9(FolderSearch, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { children: t("scanWorkspace") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs8(
+          /* @__PURE__ */ jsxs9(
             "button",
             {
               type: "button",
@@ -12289,14 +13454,14 @@ function TopBar({ store, actions, sdk, t }) {
               className: "as-dropdown-item",
               onClick: () => void handleSyncApifox(),
               children: [
-                /* @__PURE__ */ jsx8(CloudDownload, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx8("span", { children: t("syncApifox") })
+                /* @__PURE__ */ jsx9(CloudDownload, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx9("span", { children: t("syncApifox") })
               ]
             }
           )
         ] })
       ] }),
-      store.viewMode === "doc" ? /* @__PURE__ */ jsxs8(
+      store.viewMode === "doc" ? /* @__PURE__ */ jsxs9(
         "button",
         {
           type: "button",
@@ -12307,11 +13472,11 @@ function TopBar({ store, actions, sdk, t }) {
           "aria-label": t("tryItOut"),
           "aria-pressed": store.tryItDrawerOpen,
           children: [
-            store.tryItDrawerOpen ? /* @__PURE__ */ jsx8(PanelRightClose, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(PanelRightOpen, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx8("span", { children: t("tryItOut") })
+            store.tryItDrawerOpen ? /* @__PURE__ */ jsx9(PanelRightClose, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(PanelRightOpen, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { children: t("tryItOut") })
           ]
         }
-      ) : /* @__PURE__ */ jsx8(
+      ) : /* @__PURE__ */ jsx9(
         "button",
         {
           type: "button",
@@ -12319,10 +13484,10 @@ function TopBar({ store, actions, sdk, t }) {
           onClick: actions.toggleSplitDirection,
           title: store.splitDirection === "vertical" ? t("splitHorizontal") : t("splitVertical"),
           "aria-label": "Toggle Split Layout",
-          children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx8(Columns2, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(Rows2, { size: 13, "aria-hidden": "true" })
+          children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx9(Columns2, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Rows2, { size: 13, "aria-hidden": "true" })
         }
       ),
-      /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9(
         "button",
         {
           type: "button",
@@ -12332,12 +13497,12 @@ function TopBar({ store, actions, sdk, t }) {
           title: t("wsModalTitle"),
           "aria-label": t("wsModalTitle"),
           children: [
-            /* @__PURE__ */ jsx8(PlugZap, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx8("span", { children: t("wsBtn") })
+            /* @__PURE__ */ jsx9(PlugZap, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { children: t("wsBtn") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9(
         "button",
         {
           type: "button",
@@ -12347,12 +13512,12 @@ function TopBar({ store, actions, sdk, t }) {
           title: t("sseModalTitle"),
           "aria-label": t("sseModalTitle"),
           children: [
-            /* @__PURE__ */ jsx8(Activity, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx8("span", { children: t("sseBtn") })
+            /* @__PURE__ */ jsx9(Activity, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { children: t("sseBtn") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs8(
+      /* @__PURE__ */ jsxs9(
         "button",
         {
           type: "button",
@@ -12361,12 +13526,12 @@ function TopBar({ store, actions, sdk, t }) {
           onClick: () => actions.setActiveModal("mock"),
           title: store.mock.running ? `${store.mock.baseUrl}` : t("mockModalTitle"),
           children: [
-            /* @__PURE__ */ jsx8(Radio, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx8("span", { children: store.mock.running ? `:${store.mock.port}` : t("mockOff") })
+            /* @__PURE__ */ jsx9(Radio, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { children: store.mock.running ? `:${store.mock.port}` : t("mockOff") })
           ]
         }
       ),
-      /* @__PURE__ */ jsx8(
+      /* @__PURE__ */ jsx9(
         "button",
         {
           type: "button",
@@ -12374,7 +13539,7 @@ function TopBar({ store, actions, sdk, t }) {
           onClick: () => actions.setActiveModal("settings"),
           title: t("settings"),
           "aria-label": t("settings"),
-          children: /* @__PURE__ */ jsx8(Settings, { size: 13, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx9(Settings, { size: 13, "aria-hidden": "true" })
         }
       )
     ] })
@@ -12382,8 +13547,8 @@ function TopBar({ store, actions, sdk, t }) {
 }
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
-import { useEffect as useEffect8, useMemo as useMemo7, useRef as useRef8, useState as useState9 } from "react";
-import { Fragment as Fragment5, jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
+import { useEffect as useEffect8, useMemo as useMemo8, useRef as useRef9, useState as useState10 } from "react";
+import { Fragment as Fragment6, jsx as jsx10, jsxs as jsxs10 } from "react/jsx-runtime";
 function makeRowId2(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -12419,25 +13584,25 @@ function TryItDrawer({
   const { Button, CodeViewer, Input, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
-  const currentCookieHeaderValue = useMemo7(
+  const currentCookieHeaderValue = useMemo8(
     () => ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === "cookie")?.value ?? "",
     [ep.headers]
   );
-  const [showSecret, setShowSecret] = useState9(false);
-  const [respTab, setRespTab] = useState9("body");
-  const [bodyView, setBodyView] = useState9("pretty");
-  const [copiedCurl, setCopiedCurl] = useState9(false);
-  const [cookieRows, setCookieRows] = useState9(
+  const [showSecret, setShowSecret] = useState10(false);
+  const [respTab, setRespTab] = useState10("body");
+  const [bodyView, setBodyView] = useState10("pretty");
+  const [copiedCurl, setCopiedCurl] = useState10(false);
+  const [cookieRows, setCookieRows] = useState10(
     () => parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
       id: `ck-init-${idx}`,
       ...item
     }))
   );
-  const cookieRowsRef = useRef8(cookieRows);
+  const cookieRowsRef = useRef9(cookieRows);
   cookieRowsRef.current = cookieRows;
-  const lastSyncedCookieRef = useRef8(currentCookieHeaderValue);
-  const copyTimerRef = useRef8(null);
-  const tabRefs = useRef8({});
+  const lastSyncedCookieRef = useRef9(currentCookieHeaderValue);
+  const copyTimerRef = useRef9(null);
+  const tabRefs = useRef9({});
   useEffect8(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -12503,23 +13668,23 @@ function TryItDrawer({
     });
   };
   const showBodyEditor = ep.body.mode !== "none" || ep.method === "POST" || ep.method === "PUT" || ep.method === "PATCH";
-  const respLang = useMemo7(
+  const respLang = useMemo8(
     () => resp ? detectLanguage(resp.contentType, resp.body) : "text",
     [resp]
   );
-  const respFormatted = useMemo7(
+  const respFormatted = useMemo8(
     () => resp ? formatBodyForDisplay2(resp.body, respLang) : "",
     [resp, respLang]
   );
-  const headerEntries = useMemo7(
+  const headerEntries = useMemo8(
     () => resp ? Object.entries(resp.headers) : [],
     [resp]
   );
-  const parsedCookies = useMemo7(
+  const parsedCookies = useMemo8(
     () => resp ? parseSetCookieHeaders(resp.headers) : [],
     [resp]
   );
-  const availableRespTabs = useMemo7(
+  const availableRespTabs = useMemo8(
     () => ep.responseSchema ? ["body", "cookies", "headers", "schema"] : ["body", "cookies", "headers"],
     [ep.responseSchema]
   );
@@ -12577,10 +13742,10 @@ function TryItDrawer({
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   };
   const statusTone2 = !resp || resp.status === null ? "err" : resp.status >= 200 && resp.status < 300 ? "ok" : resp.status >= 400 ? "err" : "warn";
-  return /* @__PURE__ */ jsxs9("aside", { className: "as-tryit-drawer", "aria-label": t("tryItOut"), children: [
-    /* @__PURE__ */ jsxs9("div", { className: "as-tryit-header", children: [
-      /* @__PURE__ */ jsx9("span", { className: "as-tryit-title", children: t("tryItOut") }),
-      /* @__PURE__ */ jsx9(
+  return /* @__PURE__ */ jsxs10("aside", { className: "as-tryit-drawer", "aria-label": t("tryItOut"), children: [
+    /* @__PURE__ */ jsxs10("div", { className: "as-tryit-header", children: [
+      /* @__PURE__ */ jsx10("span", { className: "as-tryit-title", children: t("tryItOut") }),
+      /* @__PURE__ */ jsx10(
         "button",
         {
           type: "button",
@@ -12589,13 +13754,13 @@ function TryItDrawer({
           onClick: () => actions.toggleTryItDrawer(false),
           title: t("close"),
           "aria-label": t("close"),
-          children: /* @__PURE__ */ jsx9(X, { size: 12, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx10(X, { size: 12, "aria-hidden": "true" })
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sendbar", children: [
-      /* @__PURE__ */ jsx9("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-      /* @__PURE__ */ jsx9(
+    /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sendbar", children: [
+      /* @__PURE__ */ jsx10("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+      /* @__PURE__ */ jsx10(
         Input,
         {
           value: ep.url,
@@ -12612,7 +13777,7 @@ function TryItDrawer({
           }
         }
       ),
-      /* @__PURE__ */ jsxs9(
+      /* @__PURE__ */ jsxs10(
         Button,
         {
           size: "sm",
@@ -12620,17 +13785,17 @@ function TryItDrawer({
           disabled: activeTab.sending || !ep.url.trim(),
           onClick: () => void actions.sendActiveRequest(),
           children: [
-            activeTab.sending ? /* @__PURE__ */ jsx9(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Send, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx9("span", { style: { marginLeft: 4 }, children: activeTab.sending ? t("sending") : t("send") })
+            activeTab.sending ? /* @__PURE__ */ jsx10(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Send, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx10("span", { style: { marginLeft: 4 }, children: activeTab.sending ? t("sending") : t("send") })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs9("div", { className: "as-tryit-inputs", children: [
-      /* @__PURE__ */ jsxs9("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx9("span", { children: t("docAuthorization") }),
-          /* @__PURE__ */ jsxs9(
+    /* @__PURE__ */ jsxs10("div", { className: "as-tryit-inputs", children: [
+      /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx10("span", { children: t("docAuthorization") }),
+          /* @__PURE__ */ jsxs10(
             "select",
             {
               "aria-label": t("docAuthorization"),
@@ -12638,16 +13803,16 @@ function TryItDrawer({
               value: ep.auth.type,
               onChange: (e) => setAuthType(e.target.value),
               children: [
-                /* @__PURE__ */ jsx9("option", { value: "none", children: t("tryItAuthNone") }),
-                /* @__PURE__ */ jsx9("option", { value: "bearer", children: "Bearer" }),
-                /* @__PURE__ */ jsx9("option", { value: "apikey", children: "API Key" }),
-                /* @__PURE__ */ jsx9("option", { value: "basic", children: "Basic" })
+                /* @__PURE__ */ jsx10("option", { value: "none", children: t("tryItAuthNone") }),
+                /* @__PURE__ */ jsx10("option", { value: "bearer", children: "Bearer" }),
+                /* @__PURE__ */ jsx10("option", { value: "apikey", children: "API Key" }),
+                /* @__PURE__ */ jsx10("option", { value: "basic", children: "Basic" })
               ]
             }
           )
         ] }),
-        ep.auth.type === "bearer" && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-auth-row", children: [
-          /* @__PURE__ */ jsx9(
+        ep.auth.type === "bearer" && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-auth-row", children: [
+          /* @__PURE__ */ jsx10(
             Input,
             {
               type: showSecret ? "text" : "password",
@@ -12660,7 +13825,7 @@ function TryItDrawer({
               }))
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
@@ -12670,13 +13835,13 @@ function TryItDrawer({
               title: t("tryItToggleSecret"),
               "aria-label": t("tryItToggleSecret"),
               "aria-pressed": showSecret,
-              children: showSecret ? /* @__PURE__ */ jsx9(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Eye, { size: 12, "aria-hidden": "true" })
+              children: showSecret ? /* @__PURE__ */ jsx10(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Eye, { size: 12, "aria-hidden": "true" })
             }
           )
         ] }),
-        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-auth-stack", children: [
-          /* @__PURE__ */ jsxs9("div", { className: "as-tryit-auth-row", children: [
-            /* @__PURE__ */ jsx9(
+        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-auth-stack", children: [
+          /* @__PURE__ */ jsxs10("div", { className: "as-tryit-auth-row", children: [
+            /* @__PURE__ */ jsx10(
               Input,
               {
                 value: ep.auth.key,
@@ -12687,7 +13852,7 @@ function TryItDrawer({
                 )
               }
             ),
-            /* @__PURE__ */ jsxs9(
+            /* @__PURE__ */ jsxs10(
               "select",
               {
                 "aria-label": t("tryItApiKeyLocation"),
@@ -12697,14 +13862,14 @@ function TryItDrawer({
                   (cur) => cur.auth.type === "apikey" ? { ...cur, auth: { ...cur.auth, in: e.target.value } } : cur
                 ),
                 children: [
-                  /* @__PURE__ */ jsx9("option", { value: "header", children: "Header" }),
-                  /* @__PURE__ */ jsx9("option", { value: "query", children: "Query" })
+                  /* @__PURE__ */ jsx10("option", { value: "header", children: "Header" }),
+                  /* @__PURE__ */ jsx10("option", { value: "query", children: "Query" })
                 ]
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs9("div", { className: "as-tryit-auth-row", children: [
-            /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsxs10("div", { className: "as-tryit-auth-row", children: [
+            /* @__PURE__ */ jsx10(
               Input,
               {
                 type: showSecret ? "text" : "password",
@@ -12723,7 +13888,7 @@ function TryItDrawer({
                 )
               }
             ),
-            /* @__PURE__ */ jsx9(
+            /* @__PURE__ */ jsx10(
               "button",
               {
                 type: "button",
@@ -12733,13 +13898,13 @@ function TryItDrawer({
                 title: t("tryItToggleSecret"),
                 "aria-label": t("tryItToggleSecret"),
                 "aria-pressed": showSecret,
-                children: showSecret ? /* @__PURE__ */ jsx9(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Eye, { size: 12, "aria-hidden": "true" })
+                children: showSecret ? /* @__PURE__ */ jsx10(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Eye, { size: 12, "aria-hidden": "true" })
               }
             )
           ] })
         ] }),
-        ep.auth.type === "basic" && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-auth-row", children: [
-          /* @__PURE__ */ jsx9(
+        ep.auth.type === "basic" && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-auth-row", children: [
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: ep.auth.username,
@@ -12750,7 +13915,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               type: showSecret ? "text" : "password",
@@ -12769,7 +13934,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
@@ -12779,15 +13944,15 @@ function TryItDrawer({
               title: t("tryItToggleSecret"),
               "aria-label": t("tryItToggleSecret"),
               "aria-pressed": showSecret,
-              children: showSecret ? /* @__PURE__ */ jsx9(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Eye, { size: 12, "aria-hidden": "true" })
+              children: showSecret ? /* @__PURE__ */ jsx10(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Eye, { size: 12, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs9("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx9("span", { children: t("docQueryParams") }),
-          /* @__PURE__ */ jsxs9(
+      /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx10("span", { children: t("docQueryParams") }),
+          /* @__PURE__ */ jsxs10(
             "button",
             {
               type: "button",
@@ -12797,14 +13962,14 @@ function TryItDrawer({
                 { id: makeRowId2("p"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx9(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("span", { children: t("tryItAddParam") })
+                /* @__PURE__ */ jsx10(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx10("span", { children: t("tryItAddParam") })
               ]
             }
           )
         ] }),
-        ep.params.map((row) => /* @__PURE__ */ jsxs9("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx9(
+        ep.params.map((row) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx10(
             "input",
             {
               type: "checkbox",
@@ -12816,7 +13981,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.key,
@@ -12828,7 +13993,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.value,
@@ -12840,22 +14005,22 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
               className: "as-tryit-del-btn",
               "aria-label": t("tryItRemoveRow"),
               onClick: () => updateRows("params", (list) => list.filter((r) => r.id !== row.id)),
-              children: /* @__PURE__ */ jsx9(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx10(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      /* @__PURE__ */ jsxs9("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx9("span", { children: t("tabHeaders") }),
-          /* @__PURE__ */ jsxs9(
+      /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx10("span", { children: t("tabHeaders") }),
+          /* @__PURE__ */ jsxs10(
             "button",
             {
               type: "button",
@@ -12865,14 +14030,14 @@ function TryItDrawer({
                 { id: makeRowId2("h"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx9(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("span", { children: t("tryItAddHeader") })
+                /* @__PURE__ */ jsx10(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx10("span", { children: t("tryItAddHeader") })
               ]
             }
           )
         ] }),
-        ep.headers.map((row) => /* @__PURE__ */ jsxs9("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx9(
+        ep.headers.map((row) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx10(
             "input",
             {
               type: "checkbox",
@@ -12884,7 +14049,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.key,
@@ -12896,7 +14061,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.value,
@@ -12908,22 +14073,22 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
               className: "as-tryit-del-btn",
               "aria-label": t("tryItRemoveRow"),
               onClick: () => updateRows("headers", (list) => list.filter((r) => r.id !== row.id)),
-              children: /* @__PURE__ */ jsx9(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx10(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      /* @__PURE__ */ jsxs9("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx9("span", { children: t("tryItCookies") }),
-          /* @__PURE__ */ jsxs9(
+      /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx10("span", { children: t("tryItCookies") }),
+          /* @__PURE__ */ jsxs10(
             "button",
             {
               type: "button",
@@ -12933,14 +14098,14 @@ function TryItDrawer({
                 { id: makeRowId2("ck"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx9(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx9("span", { children: t("tryItAddCookie") })
+                /* @__PURE__ */ jsx10(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx10("span", { children: t("tryItAddCookie") })
               ]
             }
           )
         ] }),
-        cookieRows.map((row) => /* @__PURE__ */ jsxs9("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx9(
+        cookieRows.map((row) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx10(
             "input",
             {
               type: "checkbox",
@@ -12951,7 +14116,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.key,
@@ -12962,7 +14127,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             Input,
             {
               value: row.value,
@@ -12973,24 +14138,24 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
               className: "as-tryit-del-btn",
               "aria-label": t("tryItRemoveRow"),
               onClick: () => updateCookieRows((list) => list.filter((r) => r.id !== row.id)),
-              children: /* @__PURE__ */ jsx9(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx10(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      showBodyEditor && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx9("span", { children: t("tabBody") }),
-          /* @__PURE__ */ jsx9("span", { className: "as-doc-chip-muted", children: ep.body.mode === "none" ? "json" : ep.body.mode })
+      showBodyEditor && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx10("span", { children: t("tabBody") }),
+          /* @__PURE__ */ jsx10("span", { className: "as-doc-chip-muted", children: ep.body.mode === "none" ? "json" : ep.body.mode })
         ] }),
-        /* @__PURE__ */ jsx9(
+        /* @__PURE__ */ jsx10(
           "textarea",
           {
             className: "as-tryit-textarea",
@@ -13010,9 +14175,9 @@ function TryItDrawer({
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs9("div", { className: "as-tryit-resp", children: [
-      /* @__PURE__ */ jsxs9("div", { className: "as-tryit-resp-bar", children: [
-        /* @__PURE__ */ jsxs9(
+    /* @__PURE__ */ jsxs10("div", { className: "as-tryit-resp", children: [
+      /* @__PURE__ */ jsxs10("div", { className: "as-tryit-resp-bar", children: [
+        /* @__PURE__ */ jsxs10(
           "div",
           {
             className: "as-tryit-resp-tabs",
@@ -13043,7 +14208,7 @@ function TryItDrawer({
               }
             },
             children: [
-              /* @__PURE__ */ jsx9(
+              /* @__PURE__ */ jsx10(
                 "button",
                 {
                   ref: (el) => {
@@ -13061,7 +14226,7 @@ function TryItDrawer({
                   children: t("respBody")
                 }
               ),
-              /* @__PURE__ */ jsxs9(
+              /* @__PURE__ */ jsxs10(
                 "button",
                 {
                   ref: (el) => {
@@ -13082,7 +14247,7 @@ function TryItDrawer({
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs9(
+              /* @__PURE__ */ jsxs10(
                 "button",
                 {
                   ref: (el) => {
@@ -13103,7 +14268,7 @@ function TryItDrawer({
                   ]
                 }
               ),
-              ep.responseSchema && /* @__PURE__ */ jsx9(
+              ep.responseSchema && /* @__PURE__ */ jsx10(
                 "button",
                 {
                   ref: (el) => {
@@ -13124,14 +14289,14 @@ function TryItDrawer({
             ]
           }
         ),
-        resp && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-resp-meta", children: [
-          /* @__PURE__ */ jsx9("span", { className: "as-status-badge", "data-tone": statusTone2, children: resp.status ?? "ERR" }),
-          /* @__PURE__ */ jsxs9("span", { className: "as-muted", children: [
+        resp && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-resp-meta", children: [
+          /* @__PURE__ */ jsx10("span", { className: "as-status-badge", "data-tone": statusTone2, children: resp.status ?? "ERR" }),
+          /* @__PURE__ */ jsxs10("span", { className: "as-muted", children: [
             resp.durationMs,
             "ms"
           ] }),
-          /* @__PURE__ */ jsx9("span", { className: "as-muted", children: formatBytes4(resp.sizeBytes) }),
-          /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10("span", { className: "as-muted", children: formatBytes4(resp.sizeBytes) }),
+          /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
@@ -13139,10 +14304,10 @@ function TryItDrawer({
               onClick: handleDownloadBody,
               title: t("respDownload"),
               "aria-label": t("respDownload"),
-              children: /* @__PURE__ */ jsx9(Download, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx10(Download, { size: 11, "aria-hidden": "true" })
             }
           ),
-          resp.redactedCurl && /* @__PURE__ */ jsx9(
+          resp.redactedCurl && /* @__PURE__ */ jsx10(
             "button",
             {
               type: "button",
@@ -13150,22 +14315,22 @@ function TryItDrawer({
               onClick: handleCopyCurl,
               title: t("copyCurl"),
               "aria-label": t("copyCurl"),
-              children: copiedCurl ? /* @__PURE__ */ jsx9(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Copy, { size: 11, "aria-hidden": "true" })
+              children: copiedCurl ? /* @__PURE__ */ jsx10(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Copy, { size: 11, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsx9(
+      /* @__PURE__ */ jsx10(
         "div",
         {
           id: `as-tryit-panel-${ep.id}`,
           role: "tabpanel",
           "aria-labelledby": `as-tryit-tab-${respTab}-${ep.id}`,
           className: "as-tryit-resp-body",
-          children: !resp ? /* @__PURE__ */ jsx9("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs9(Fragment5, { children: [
-            (resp.error || !resp.ok) && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-err-strip", role: "alert", children: [
-              /* @__PURE__ */ jsx9("span", { className: "as-tryit-err-text", children: resp.error || `HTTP ${resp.status ?? ""} ${resp.statusText}` }),
-              /* @__PURE__ */ jsxs9(
+          children: !resp ? /* @__PURE__ */ jsx10("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs10(Fragment6, { children: [
+            (resp.error || !resp.ok) && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-err-strip", role: "alert", children: [
+              /* @__PURE__ */ jsx10("span", { className: "as-tryit-err-text", children: resp.error || `HTTP ${resp.status ?? ""} ${resp.statusText}` }),
+              /* @__PURE__ */ jsxs10(
                 "button",
                 {
                   type: "button",
@@ -13173,15 +14338,15 @@ function TryItDrawer({
                   style: { height: 22, padding: "0 6px" },
                   onClick: handleAskAi,
                   children: [
-                    /* @__PURE__ */ jsx9(Sparkles, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx9("span", { children: t("askAi") })
+                    /* @__PURE__ */ jsx10(Sparkles, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx10("span", { children: t("askAi") })
                   ]
                 }
               )
             ] }),
-            respTab === "body" && /* @__PURE__ */ jsxs9("div", { className: "as-tryit-body-wrap", children: [
-              /* @__PURE__ */ jsx9("div", { className: "as-tryit-body-toolbar", children: /* @__PURE__ */ jsxs9("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
-                /* @__PURE__ */ jsx9(
+            respTab === "body" && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-body-wrap", children: [
+              /* @__PURE__ */ jsx10("div", { className: "as-tryit-body-toolbar", children: /* @__PURE__ */ jsxs10("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
+                /* @__PURE__ */ jsx10(
                   "button",
                   {
                     type: "button",
@@ -13192,7 +14357,7 @@ function TryItDrawer({
                     children: t("respPretty")
                   }
                 ),
-                /* @__PURE__ */ jsx9(
+                /* @__PURE__ */ jsx10(
                   "button",
                   {
                     type: "button",
@@ -13204,7 +14369,7 @@ function TryItDrawer({
                   }
                 )
               ] }) }),
-              /* @__PURE__ */ jsx9(
+              /* @__PURE__ */ jsx10(
                 CodeViewer,
                 {
                   code: bodyView === "pretty" ? respFormatted || t("tryItEmptyBody") : resp.body || t("tryItEmptyBody"),
@@ -13213,9 +14378,9 @@ function TryItDrawer({
                 }
               )
             ] }),
-            respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx9("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx9("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs9("div", { className: "as-tryit-header-row", children: [
-              /* @__PURE__ */ jsx9("code", { className: "as-tryit-header-k", children: c.name }),
-              /* @__PURE__ */ jsxs9("span", { className: "as-tryit-header-v", children: [
+            respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx10("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx10("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-header-row", children: [
+              /* @__PURE__ */ jsx10("code", { className: "as-tryit-header-k", children: c.name }),
+              /* @__PURE__ */ jsxs10("span", { className: "as-tryit-header-v", children: [
                 c.value,
                 c.domain || c.path ? ` \xB7 ${[c.domain, c.path].filter(Boolean).join("")}` : "",
                 c.httpOnly ? " \xB7 HttpOnly" : "",
@@ -13225,11 +14390,11 @@ function TryItDrawer({
                 c.expires ? ` \xB7 Expires=${c.expires}` : ""
               ] })
             ] }, `${c.name}-${idx}`)) })),
-            respTab === "headers" && /* @__PURE__ */ jsx9("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs9("div", { className: "as-tryit-header-row", children: [
-              /* @__PURE__ */ jsx9("code", { className: "as-tryit-header-k", children: k }),
-              /* @__PURE__ */ jsx9("span", { className: "as-tryit-header-v", children: v })
+            respTab === "headers" && /* @__PURE__ */ jsx10("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-header-row", children: [
+              /* @__PURE__ */ jsx10("code", { className: "as-tryit-header-k", children: k }),
+              /* @__PURE__ */ jsx10("span", { className: "as-tryit-header-v", children: v })
             ] }, k)) }),
-            respTab === "schema" && ep.responseSchema && /* @__PURE__ */ jsx9(
+            respTab === "schema" && ep.responseSchema && /* @__PURE__ */ jsx10(
               SchemaViewer,
               {
                 schema: ep.responseSchema,
@@ -13550,7 +14715,37 @@ var MESSAGES = {
     sseReasoningBlock: "\u601D\u8003\u8FC7\u7A0B\uFF08Reasoning / Thinking\uFF09",
     sseAggregatedOutput: "\u805A\u5408\u6587\u672C\u8F93\u51FA",
     sseEmptyHeaders: "\u8FDE\u63A5\u5EFA\u7ACB\u540E\u5C06\u5728\u6B64\u5C55\u793A\u8131\u654F\u540E\u7684\u54CD\u5E94\u5934\u3002",
-    sseInsertedToAi: "\u5DF2\u5C06\u8131\u654F\u540E\u7684 SSE \u8BCA\u65AD\u4E0A\u4E0B\u6587\u5199\u5165\u804A\u5929\u8F93\u5165\u6846"
+    sseInsertedToAi: "\u5DF2\u5C06\u8131\u654F\u540E\u7684 SSE \u8BCA\u65AD\u4E0A\u4E0B\u6587\u5199\u5165\u804A\u5929\u8F93\u5165\u6846",
+    gqlSchemaBtn: "Schema \u6D4F\u89C8\u5668",
+    gqlExplorerTitle: "GraphQL Schema \u6D4F\u89C8\u5668",
+    gqlFetchSchemaBtn: "\u62C9\u53D6 Schema",
+    gqlFetchingSchema: "\u62C9\u53D6\u4E2D\u2026",
+    gqlFetchSchemaTooltip: "\u5728\u4E0D\u8986\u76D6\u5F53\u524D\u67E5\u8BE2\u7684\u60C5\u51B5\u4E0B\uFF0C\u5411\u5F53\u524D\u63A5\u53E3\u5B89\u5168\u53D1\u9001 Introspection \u67E5\u8BE2\u62C9\u53D6 Schema",
+    gqlLoadFromResponseBtn: "\u4ECE\u54CD\u5E94\u8F7D\u5165",
+    gqlPasteSchemaBtn: "\u7C98\u8D34 JSON",
+    gqlPasteSchemaPlaceholder: "\u7C98\u8D34 GraphQL Introspection \u54CD\u5E94 JSON\uFF08\u542B data.__schema \u6216 __schema\uFF09\u2026",
+    gqlParseSchemaBtn: "\u89E3\u6790 Schema",
+    gqlClearSchemaBtn: "\u6E05\u7A7A Schema",
+    gqlExplorerEmpty: "\u70B9\u51FB\u201C\u62C9\u53D6 Schema\u201D\u5411\u5F53\u524D GraphQL \u63A5\u53E3\u83B7\u53D6\u6587\u6863\uFF0C\u6216\u7C98\u8D34 Introspection JSON\u3002",
+    gqlExplorerSearchPlaceholder: "\u641C\u7D22 Query\u3001Mutation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u2026",
+    gqlClearSearch: "\u6E05\u7A7A\u641C\u7D22",
+    gqlExplorerTabQueries: "Queries",
+    gqlExplorerTabMutations: "Mutations",
+    gqlExplorerTabSubscriptions: "Subscriptions",
+    gqlExplorerTabTypes: "Types",
+    gqlExplorerNoMatches: "\u672A\u627E\u5230\u5339\u914D\u7684 Operation\u3001\u7C7B\u578B\u6216\u5B57\u6BB5\u3002",
+    gqlExplorerNoItems: "\u5F53\u524D\u5206\u7C7B\u4E0B\u6682\u65E0\u6761\u76EE\u3002",
+    gqlExplorerSelectHint: "\u9009\u62E9\u5DE6\u4FA7\u4EFB\u610F Operation \u6216\u7C7B\u578B\u4EE5\u67E5\u770B\u53C2\u6570\u3001\u5B57\u6BB5\u8BE6\u60C5\u5E76\u4E00\u952E\u751F\u6210\u67E5\u8BE2\u3002",
+    gqlBackBtn: "\u8FD4\u56DE",
+    gqlGenerateOpBtn: "\u751F\u6210\u67E5\u8BE2\u4E0E\u53D8\u91CF",
+    gqlInsertFieldBtn: "\u63D2\u5165\u5B57\u6BB5",
+    gqlDeprecated: "\u5DF2\u5E9F\u5F03",
+    gqlArgumentsTitle: "\u53C2\u6570 (Arguments)",
+    gqlImplementsTitle: "\u5B9E\u73B0\u63A5\u53E3 (Implements)",
+    gqlPossibleTypesTitle: "\u53EF\u80FD\u7C7B\u578B (Possible Types)",
+    gqlFieldsTitle: "\u5B57\u6BB5 (Fields)",
+    gqlInputFieldsTitle: "\u8F93\u5165\u5B57\u6BB5 (Input Fields)",
+    gqlEnumValuesTitle: "\u679A\u4E3E\u503C (Enum Values)"
   },
   en: {
     appTitle: "API Studio",
@@ -13844,7 +15039,37 @@ var MESSAGES = {
     sseReasoningBlock: "Reasoning / Thinking",
     sseAggregatedOutput: "Aggregated Output",
     sseEmptyHeaders: "Redacted response headers will appear here once connected.",
-    sseInsertedToAi: "Inserted redacted SSE diagnostics into chat composer"
+    sseInsertedToAi: "Inserted redacted SSE diagnostics into chat composer",
+    gqlSchemaBtn: "Schema Explorer",
+    gqlExplorerTitle: "GraphQL Schema Explorer",
+    gqlFetchSchemaBtn: "Fetch Schema",
+    gqlFetchingSchema: "Fetching\u2026",
+    gqlFetchSchemaTooltip: "Run Introspection against the active endpoint without overwriting your current query",
+    gqlLoadFromResponseBtn: "Load from Response",
+    gqlPasteSchemaBtn: "Paste JSON",
+    gqlPasteSchemaPlaceholder: "Paste a GraphQL Introspection JSON payload ({ data: { __schema } } or { __schema })\u2026",
+    gqlParseSchemaBtn: "Parse Schema",
+    gqlClearSchemaBtn: "Clear Schema",
+    gqlExplorerEmpty: 'Click "Fetch Schema" to introspect the active GraphQL endpoint, or paste an Introspection JSON.',
+    gqlExplorerSearchPlaceholder: "Search Queries, Mutations, Types, or Fields\u2026",
+    gqlClearSearch: "Clear search",
+    gqlExplorerTabQueries: "Queries",
+    gqlExplorerTabMutations: "Mutations",
+    gqlExplorerTabSubscriptions: "Subscriptions",
+    gqlExplorerTabTypes: "Types",
+    gqlExplorerNoMatches: "No matching operations, types, or fields found.",
+    gqlExplorerNoItems: "No items in this category.",
+    gqlExplorerSelectHint: "Select an operation or type on the left to inspect fields and generate queries.",
+    gqlBackBtn: "Back",
+    gqlGenerateOpBtn: "Generate Query & Vars",
+    gqlInsertFieldBtn: "Insert Field",
+    gqlDeprecated: "Deprecated",
+    gqlArgumentsTitle: "Arguments",
+    gqlImplementsTitle: "Implements",
+    gqlPossibleTypesTitle: "Possible Types",
+    gqlFieldsTitle: "Fields",
+    gqlInputFieldsTitle: "Input Fields",
+    gqlEnumValuesTitle: "Enum Values"
   }
 };
 function createTranslator(locale) {
@@ -13853,7 +15078,7 @@ function createTranslator(locale) {
 }
 
 // examples/plugins/api-studio/src/client/store.ts
-import { useEffect as useEffect9, useState as useState10 } from "react";
+import { useEffect as useEffect9, useState as useState11 } from "react";
 function scopeForProject(projectId) {
   return projectId ? `project:${projectId}` : "global";
 }
@@ -13974,6 +15199,9 @@ function createApiStudioStore(sdk) {
       events: []
     },
     sseDraft: null,
+    graphqlSchemas: {},
+    graphqlIntrospectingTabId: null,
+    graphqlSchemaError: null,
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -14091,7 +15319,10 @@ function createApiStudioStore(sdk) {
         aggregatedReasoning: "",
         events: []
       },
-      sseDraft: null
+      sseDraft: null,
+      graphqlSchemas: {},
+      graphqlIntrospectingTabId: null,
+      graphqlSchemaError: null
     });
     const scope = scopeForProject(projectId);
     try {
@@ -14283,14 +15514,16 @@ function createApiStudioStore(sdk) {
     closeTab(tabId) {
       const idx = state.tabs.findIndex((t) => t.tabId === tabId);
       if (idx === -1) return;
+      const nextSchemas = { ...state.graphqlSchemas };
+      delete nextSchemas[tabId];
       const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
       if (nextTabs.length === 0) {
         const scratch = createScratchTab();
-        setState({ tabs: [scratch], activeTabId: scratch.tabId });
+        setState({ tabs: [scratch], activeTabId: scratch.tabId, graphqlSchemas: nextSchemas });
         return;
       }
       const nextActive = state.activeTabId === tabId ? nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0].tabId : state.activeTabId;
-      setState({ tabs: nextTabs, activeTabId: nextActive });
+      setState({ tabs: nextTabs, activeTabId: nextActive, graphqlSchemas: nextSchemas });
     },
     updateActiveEndpoint(updater) {
       if (!state.activeTabId) return;
@@ -14839,13 +16072,98 @@ function createApiStudioStore(sdk) {
       }
       return next;
     },
+    async introspectActiveGraphql() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return { ok: false, error: "No active request tab." };
+      if (!tab.endpoint.url.trim()) {
+        const error = "Please enter a GraphQL endpoint URL first.";
+        setState({ graphqlSchemaError: error });
+        return { ok: false, error };
+      }
+      const targetTabId = tab.tabId;
+      const startHydrateSeq = hydrateSeq;
+      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaError: null });
+      try {
+        const res = await sdk.worker.call(
+          "graphql.introspect",
+          {
+            endpoint: tab.endpoint,
+            envId: state.activeEnvId
+          },
+          { projectId: state.projectId }
+        );
+        if (disposed || startHydrateSeq !== hydrateSeq) {
+          return { ok: false, error: "Project switched during introspection." };
+        }
+        if (!res || !res.ok) {
+          const errMsg = res?.error || "Failed to fetch GraphQL schema.";
+          setState({
+            graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+            graphqlSchemaError: errMsg
+          });
+          return { ok: false, error: errMsg };
+        }
+        setState({
+          graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+          graphqlSchemaError: null,
+          graphqlSchemas: {
+            ...state.graphqlSchemas,
+            [targetTabId]: {
+              schema: res.schema,
+              fetchedAt: res.fetchedAt,
+              sourceUrl: res.sourceUrl,
+              durationMs: res.durationMs
+            }
+          }
+        });
+        return { ok: true };
+      } catch (err) {
+        if (disposed || startHydrateSeq !== hydrateSeq) {
+          return { ok: false, error: "Project switched during introspection." };
+        }
+        const errMsg = err instanceof Error ? err.message : String(err);
+        setState({
+          graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
+          graphqlSchemaError: errMsg
+        });
+        return { ok: false, error: errMsg };
+      }
+    },
+    loadGraphqlSchemaFromText(raw, sourceLabel = "manual") {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return { ok: false, error: "No active request tab." };
+      const parsed = parseGraphqlIntrospection(raw);
+      if (!parsed.ok) {
+        setState({ graphqlSchemaError: parsed.error });
+        return { ok: false, error: parsed.error };
+      }
+      setState({
+        graphqlSchemaError: null,
+        graphqlSchemas: {
+          ...state.graphqlSchemas,
+          [tab.tabId]: {
+            schema: parsed.schema,
+            fetchedAt: (/* @__PURE__ */ new Date()).toISOString(),
+            sourceUrl: sourceLabel
+          }
+        }
+      });
+      return { ok: true };
+    },
+    clearActiveGraphqlSchema() {
+      const tabId = state.activeTabId;
+      if (!tabId) return;
+      const next = { ...state.graphqlSchemas };
+      delete next[tabId];
+      setState({ graphqlSchemas: next, graphqlSchemaError: null });
+    },
     async clearHistory() {
       setState({ history: [] });
       await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
     }
   };
   function useStore(projectId) {
-    const [, setTick] = useState10(0);
+    const [, setTick] = useState11(0);
     useEffect9(() => {
       const listener = () => setTick((t) => t + 1);
       listeners.add(listener);
@@ -18214,10 +19532,444 @@ var styles_default = `/**
     animation: none;
   }
 }
+
+
+/* \u2500\u2500 Step 10: GraphQL Schema Explorer \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-gql-schema-btn-active {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-schema-count {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 14%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-card, #ffffff);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-stats {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--ui-muted-foreground, #595d66);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-paste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-paste-textarea {
+  min-height: 76px;
+  max-height: 150px;
+  font-size: 11px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-paste-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-empty {
+  padding: 16px 12px;
+  font-size: 12px;
+  color: var(--ui-muted-foreground, #595d66);
+  text-align: center;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-search-icon {
+  color: var(--ui-muted-foreground, #595d66);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-tab:hover {
+  background: var(--ui-accent, #eceef3);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-tab.active {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-tab:focus-visible,
+[data-plugin-id="community.api-studio"] .as-gql-list-item:focus-visible,
+[data-plugin-id="community.api-studio"] .as-gql-type-link:focus-visible {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-tab-count {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-body {
+  display: grid;
+  grid-template-columns: minmax(190px, 38%) 1fr;
+  min-height: 210px;
+  max-height: 300px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-list-empty,
+[data-plugin-id="community.api-studio"] .as-gql-detail-empty {
+  padding: 18px 10px;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  text-align: center;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-list-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 7px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-list-item:hover {
+  background: var(--ui-accent, #eceef3);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-list-item.active {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-item-name {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-item-sig {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-kind-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
+  color: var(--ui-primary, #2563eb);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-mutation {
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
+  color: var(--ui-warning, #b45309);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-enum,
+[data-plugin-id="community.api-studio"] .as-gql-kind-badge.kind-scalar {
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+  color: var(--ui-success, #15803d);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-deprecated-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 12%, transparent);
+  color: var(--ui-destructive, #dc2626);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-explorer-detail {
+  padding: 8px 10px;
+  overflow-y: auto;
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-nav {
+  margin-bottom: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--ui-foreground, #141518);
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-colon {
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-primary-btn {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-deprecation-note {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);
+  color: var(--ui-destructive, #dc2626);
+  font-size: 11px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-section-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-field-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-field-row {
+  padding: 4px 7px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-background, #f7f8fa);
+  border: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-field-sig {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  color: var(--ui-foreground, #141518);
+  word-break: break-word;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-arg-name,
+[data-plugin-id="community.api-studio"] .as-gql-enum-val {
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-arg-summary,
+[data-plugin-id="community.api-studio"] .as-gql-default-val {
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-field-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-type-token {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-type-link {
+  border: none;
+  padding: 0 2px;
+  background: transparent;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: inherit;
+  color: var(--ui-primary, #2563eb);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+
+[data-plugin-id="community.api-studio"] .as-gql-type-link:hover {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-spin {
+  animation: as-spin-keyframes 1s linear infinite;
+}
+
+@keyframes as-spin-keyframes {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] .as-spin {
+    animation: none;
+  }
+  [data-plugin-id="community.api-studio"] .as-gql-explorer-tab,
+  [data-plugin-id="community.api-studio"] .as-gql-list-item {
+    transition: none;
+  }
+}
 `;
 
 // examples/plugins/api-studio/src/client/index.tsx
-import { jsx as jsx10, jsxs as jsxs10 } from "react/jsx-runtime";
+import { jsx as jsx11, jsxs as jsxs11 } from "react/jsx-runtime";
 var STYLE_ATTR = "data-atelier-plugin";
 var cleanupStyles = null;
 var activeStore = null;
@@ -18264,7 +20016,7 @@ function activate(sdk) {
     const t = createTranslator(store.locale);
     if (store.mock.running) {
       const runningTitle = t("mockStatusTooltip").replace("{url}", store.mock.baseUrl ?? "").replace("{count}", String(store.mock.routeCount));
-      return /* @__PURE__ */ jsxs10(
+      return /* @__PURE__ */ jsxs11(
         "button",
         {
           type: "button",
@@ -18273,8 +20025,8 @@ function activate(sdk) {
           onClick: openStudioSurface,
           title: runningTitle,
           children: [
-            /* @__PURE__ */ jsx10("span", { className: "as-mock-dot", "aria-hidden": "true" }),
-            /* @__PURE__ */ jsxs10("span", { children: [
+            /* @__PURE__ */ jsx11("span", { className: "as-mock-dot", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs11("span", { children: [
               "API \xB7 Mock :",
               store.mock.port
             ] })
@@ -18282,7 +20034,7 @@ function activate(sdk) {
         }
       );
     }
-    return /* @__PURE__ */ jsxs10(
+    return /* @__PURE__ */ jsxs11(
       "button",
       {
         type: "button",
@@ -18291,8 +20043,8 @@ function activate(sdk) {
         onClick: openStudioSurface,
         title: t("openStudioTooltip"),
         children: [
-          /* @__PURE__ */ jsx10(Webhook, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx10("span", { children: t("appTitle") })
+          /* @__PURE__ */ jsx11(Webhook, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx11("span", { children: t("appTitle") })
         ]
       }
     );
@@ -18300,7 +20052,7 @@ function activate(sdk) {
   function ApiStudioSurface({ projectId }) {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
-    const [focusSearchSeq, setFocusSearchSeq] = useState11(0);
+    const [focusSearchSeq, setFocusSearchSeq] = useState12(0);
     const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
     const handleRootKeyDown = useCallback(
       (e) => {
@@ -18316,19 +20068,19 @@ function activate(sdk) {
       [store.sidebarCollapsed]
     );
     if (!activeTab) {
-      return /* @__PURE__ */ jsxs10("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
-        /* @__PURE__ */ jsx10(TopBar, { store, actions, sdk, t }),
-        /* @__PURE__ */ jsx10("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs10(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
+      return /* @__PURE__ */ jsxs11("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
+        /* @__PURE__ */ jsx11(TopBar, { store, actions, sdk, t }),
+        /* @__PURE__ */ jsx11("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs11(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
           "+ ",
           t("newBtn")
         ] }) })
       ] });
     }
-    return /* @__PURE__ */ jsxs10("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
-      /* @__PURE__ */ jsx10(TopBar, { store, actions, sdk, t }),
-      store.error && /* @__PURE__ */ jsx10("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx10("span", { children: store.error }) }),
-      /* @__PURE__ */ jsxs10("div", { className: "as-body", children: [
-        /* @__PURE__ */ jsx10(
+    return /* @__PURE__ */ jsxs11("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
+      /* @__PURE__ */ jsx11(TopBar, { store, actions, sdk, t }),
+      store.error && /* @__PURE__ */ jsx11("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx11("span", { children: store.error }) }),
+      /* @__PURE__ */ jsxs11("div", { className: "as-body", children: [
+        /* @__PURE__ */ jsx11(
           Sidebar,
           {
             store,
@@ -18338,8 +20090,8 @@ function activate(sdk) {
             focusSearchSeq
           }
         ),
-        /* @__PURE__ */ jsx10("main", { className: "as-main", children: store.viewMode === "doc" && !store.batchRun ? /* @__PURE__ */ jsxs10("div", { className: "as-doc-layout", children: [
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsx11("main", { className: "as-main", children: store.viewMode === "doc" && !store.batchRun ? /* @__PURE__ */ jsxs11("div", { className: "as-doc-layout", children: [
+          /* @__PURE__ */ jsx11(
             DocView,
             {
               store,
@@ -18350,7 +20102,7 @@ function activate(sdk) {
               t
             }
           ),
-          store.tryItDrawerOpen && /* @__PURE__ */ jsx10(
+          store.tryItDrawerOpen && /* @__PURE__ */ jsx11(
             TryItDrawer,
             {
               activeTab,
@@ -18360,8 +20112,8 @@ function activate(sdk) {
               t
             }
           )
-        ] }) : /* @__PURE__ */ jsxs10("div", { className: "as-workspace-split", "data-dir": store.splitDirection, children: [
-          /* @__PURE__ */ jsx10(
+        ] }) : /* @__PURE__ */ jsxs11("div", { className: "as-workspace-split", "data-dir": store.splitDirection, children: [
+          /* @__PURE__ */ jsx11(
             RequestEditor,
             {
               store,
@@ -18371,7 +20123,7 @@ function activate(sdk) {
               t
             }
           ),
-          /* @__PURE__ */ jsx10(
+          /* @__PURE__ */ jsx11(
             ResponseViewer,
             {
               store,
@@ -18384,7 +20136,7 @@ function activate(sdk) {
           )
         ] }) })
       ] }),
-      /* @__PURE__ */ jsx10(StudioModals, { store, actions, sdk, ui, t })
+      /* @__PURE__ */ jsx11(StudioModals, { store, actions, sdk, ui, t })
     ] });
   }
   sdk.ui.registerSlot({

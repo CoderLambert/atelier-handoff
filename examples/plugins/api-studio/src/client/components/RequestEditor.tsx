@@ -6,6 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Loader2,
   Lock,
   Plus,
@@ -30,6 +31,7 @@ import {
 } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import { GraphqlSchemaExplorer } from './GraphqlSchemaExplorer.js';
 import type { HostUiKit } from './ui-types.js';
 
 type RequestSubTab = 'params' | 'headers' | 'auth' | 'body' | 'rules';
@@ -55,6 +57,7 @@ export function RequestEditor({
 }: RequestEditorProps): React.ReactElement {
   const { Button, Input } = ui;
   const [subTab, setSubTab] = useState<RequestSubTab>('params');
+  const [gqlExplorerOpen, setGqlExplorerOpen] = useState(false);
   const ep = activeTab.endpoint;
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
@@ -574,6 +577,20 @@ export function RequestEditor({
                       </button>
                       <button
                         type="button"
+                        className={`as-icon-btn ${gqlExplorerOpen ? 'as-gql-schema-btn-active' : ''}`}
+                        aria-expanded={gqlExplorerOpen}
+                        onClick={() => setGqlExplorerOpen((v) => !v)}
+                      >
+                        <BookOpen size={11} />
+                        <span>{t('gqlSchemaBtn')}</span>
+                        {store.graphqlSchemas[activeTab.tabId] && (
+                          <span className="as-gql-schema-count as-tabular">
+                            {store.graphqlSchemas[activeTab.tabId]!.schema.stats.totalTypes}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         className="as-icon-btn"
                         disabled={!gql.variables?.trim() || Boolean(varsError)}
                         onClick={() => {
@@ -600,6 +617,55 @@ export function RequestEditor({
                       </button>
                     </div>
 
+                    {gqlExplorerOpen && (
+                      <GraphqlSchemaExplorer
+                        ui={ui}
+                        t={t}
+                        schemaEntry={store.graphqlSchemas[activeTab.tabId] ?? null}
+                        introspecting={store.graphqlIntrospectingTabId === activeTab.tabId}
+                        error={store.graphqlSchemaError}
+                        responseBodyText={activeTab.response?.body ?? null}
+                        onFetchSchema={actions.introspectActiveGraphql}
+                        onLoadSchemaText={actions.loadGraphqlSchemaFromText}
+                        onClearSchema={actions.clearActiveGraphqlSchema}
+                        onApplyOperation={(generated) =>
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            method: cur.method === 'GET' ? 'POST' : cur.method,
+                            body: {
+                              ...cur.body,
+                              mode: 'graphql',
+                              graphql: {
+                                query: generated.query,
+                                variables: generated.variables,
+                                operationName: generated.operationName,
+                              },
+                            },
+                          }))
+                        }
+                        onInsertSnippet={(snippet) =>
+                          actions.updateActiveEndpoint((cur) => {
+                            const existing = cur.body.graphql?.query ?? '';
+                            const nextQuery = existing.trim()
+                              ? `${existing.trimEnd()}\n\n${snippet}`
+                              : `query {\n  ${snippet.replace(/\n/gu, '\n  ')}\n}`;
+                            return {
+                              ...cur,
+                              body: {
+                                ...cur.body,
+                                mode: 'graphql',
+                                graphql: {
+                                  query: nextQuery,
+                                  variables: cur.body.graphql?.variables ?? '',
+                                  operationName: cur.body.graphql?.operationName,
+                                },
+                              },
+                            };
+                          })
+                        }
+                        onClose={() => setGqlExplorerOpen(false)}
+                      />
+                    )}
                     <div className="as-gql-split">
                       <div className="as-gql-pane">
                         <div className="as-gql-pane-label">{t('gqlQueryLabel')}</div>

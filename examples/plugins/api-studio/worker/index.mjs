@@ -11113,170 +11113,6 @@ function createEmptyEndpoint(overrides) {
   };
 }
 
-// examples/plugins/api-studio/src/shared/graphql.ts
-function isTemplatePlaceholder(value) {
-  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
-}
-function isSensitiveGraphqlKey(key) {
-  return isSensitiveEnvKey(key) || isSensitiveQueryKey(key) || isSensitiveHeaderName(key);
-}
-function redactJsonValueRecursive(value, secretValues, depth = 0) {
-  if (depth > 12) return value;
-  if (typeof value === "string") {
-    return redactSecretsInString(value, secretValues);
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => redactJsonValueRecursive(item, secretValues, depth + 1));
-  }
-  if (value && typeof value === "object") {
-    const out = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (isSensitiveGraphqlKey(k)) {
-        if (typeof v === "string" && isTemplatePlaceholder(v)) {
-          out[k] = v;
-        } else if (v !== null && v !== void 0 && v !== "") {
-          out[k] = REDACTED_VALUE;
-        } else {
-          out[k] = v;
-        }
-      } else {
-        out[k] = redactJsonValueRecursive(v, secretValues, depth + 1);
-      }
-    }
-    return out;
-  }
-  return value;
-}
-var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
-function collectJsonSecretsRecursive(value, out, depth = 0) {
-  if (depth > 12 || !value || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
-    return;
-  }
-  for (const [k, v] of Object.entries(value)) {
-    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
-      const t = v.trim();
-      if (t && !isTemplatePlaceholder(t)) out.push(t);
-    } else if (v && typeof v === "object") {
-      collectJsonSecretsRecursive(v, out, depth + 1);
-    }
-  }
-}
-function extractGraphqlVariableSecrets(rawVariables) {
-  if (!rawVariables || !rawVariables.trim()) return [];
-  const out = [];
-  try {
-    const parsed = JSON.parse(rawVariables);
-    collectJsonSecretsRecursive(parsed, out);
-    return out;
-  } catch {
-    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
-      const prefix = m[1] ?? "";
-      const val = (m[2] ?? "").trim();
-      const keyMatch = /^"([^"]+)"/u.exec(prefix);
-      const key = keyMatch?.[1] ?? "";
-      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
-        out.push(val);
-      }
-    }
-    return out;
-  }
-}
-function redactGraphqlVariablesString(rawVariables, secretValues = []) {
-  const trimmed = rawVariables.trim();
-  if (!trimmed) return "";
-  const preRedacted = redactSecretsInString(rawVariables, secretValues);
-  try {
-    const parsed = JSON.parse(preRedacted);
-    const redactedObj = redactJsonValueRecursive(parsed, secretValues);
-    return JSON.stringify(redactedObj, null, 2);
-  } catch {
-    return preRedacted.replace(
-      RAW_JSON_SENSITIVE_PAIR_RE,
-      (full, prefix, val, suffix) => {
-        const keyMatch = /^"([^"]+)"/u.exec(prefix);
-        const key = keyMatch?.[1] ?? "";
-        if (!key || !isSensitiveGraphqlKey(key)) return full;
-        if (!val || isTemplatePlaceholder(val)) return full;
-        return `${prefix}${REDACTED_VALUE}${suffix}`;
-      }
-    );
-  }
-}
-function redactGraphqlBodyConfig(config, secretValues = []) {
-  const query = redactSecretsInString(config?.query ?? "", secretValues);
-  const variables = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
-  const operationName = config?.operationName ? redactSecretsInString(config.operationName, secretValues) : void 0;
-  return {
-    query,
-    ...variables ? { variables } : {},
-    ...operationName ? { operationName } : {}
-  };
-}
-function buildGraphqlRequestPayload(config, fallbackContent = "", resolve) {
-  const apply = (val) => resolve ? resolve(val) : val;
-  const rawQuery = config?.query ?? fallbackContent ?? "";
-  const query = apply(rawQuery);
-  const rawOpName = config?.operationName?.trim() ?? "";
-  const operationName = rawOpName ? apply(rawOpName).trim() : "";
-  const rawVars = config?.variables ?? "";
-  const resolvedVars = rawVars.trim() ? apply(rawVars).trim() : "";
-  let parsedVariables;
-  if (resolvedVars) {
-    try {
-      const parsed = JSON.parse(resolvedVars);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        return {
-          ok: false,
-          error: 'GraphQL variables must be a JSON object (e.g. {"id": "123"}).'
-        };
-      }
-      parsedVariables = parsed;
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      return {
-        ok: false,
-        error: `Invalid GraphQL variables JSON: ${detail}`
-      };
-    }
-  }
-  const payload = { query };
-  if (parsedVariables !== void 0) {
-    payload.variables = parsedVariables;
-  }
-  if (operationName) {
-    payload.operationName = operationName;
-  }
-  return {
-    ok: true,
-    payload,
-    json: JSON.stringify(payload)
-  };
-}
-function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues = []) {
-  const safeQuery = redactSecretsInString(config?.query ?? fallbackContent ?? "", secretValues);
-  const safeOpName = config?.operationName ? redactSecretsInString(config.operationName.trim(), secretValues) : "";
-  const safeVarsRaw = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
-  const payload = { query: safeQuery };
-  if (safeVarsRaw.trim()) {
-    try {
-      const parsed = JSON.parse(safeVarsRaw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        payload.variables = parsed;
-      } else {
-        payload.variables = safeVarsRaw;
-      }
-    } catch {
-      payload.variables = safeVarsRaw;
-    }
-  }
-  if (safeOpName) {
-    payload.operationName = safeOpName;
-  }
-  return JSON.stringify(payload);
-}
-
 // examples/plugins/api-studio/src/shared/redaction.ts
 var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
   "authorization",
@@ -11532,6 +11368,462 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
     }
   }
   return parts.join(" ");
+}
+
+// examples/plugins/api-studio/src/shared/graphql.ts
+var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
+  __schema {
+    queryType { name }
+    mutationType { name }
+    subscriptionType { name }
+    types {
+      kind
+      name
+      description
+      fields(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+        args {
+          name
+          description
+          type { ...TypeRef }
+          defaultValue
+        }
+        type { ...TypeRef }
+      }
+      inputFields {
+        name
+        description
+        type { ...TypeRef }
+        defaultValue
+      }
+      interfaces { ...TypeRef }
+      enumValues(includeDeprecated: true) {
+        name
+        description
+        isDeprecated
+        deprecationReason
+      }
+      possibleTypes { ...TypeRef }
+    }
+  }
+}
+
+fragment TypeRef on __Type {
+  kind
+  name
+  ofType {
+    kind
+    name
+    ofType {
+      kind
+      name
+      ofType {
+        kind
+        name
+        ofType {
+          kind
+          name
+          ofType {
+            kind
+            name
+            ofType {
+              kind
+              name
+              ofType {
+                kind
+                name
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+function isTemplatePlaceholder(value) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
+}
+function isSensitiveGraphqlKey(key) {
+  return isSensitiveEnvKey(key) || isSensitiveQueryKey(key) || isSensitiveHeaderName(key);
+}
+function redactJsonValueRecursive(value, secretValues, depth = 0) {
+  if (depth > 12) return value;
+  if (typeof value === "string") {
+    return redactSecretsInString(value, secretValues);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactJsonValueRecursive(item, secretValues, depth + 1));
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (isSensitiveGraphqlKey(k)) {
+        if (typeof v === "string" && isTemplatePlaceholder(v)) {
+          out[k] = v;
+        } else if (v !== null && v !== void 0 && v !== "") {
+          out[k] = REDACTED_VALUE;
+        } else {
+          out[k] = v;
+        }
+      } else {
+        out[k] = redactJsonValueRecursive(v, secretValues, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
+function collectJsonSecretsRecursive(value, out, depth = 0) {
+  if (depth > 12 || !value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
+      const t = v.trim();
+      if (t && !isTemplatePlaceholder(t)) out.push(t);
+    } else if (v && typeof v === "object") {
+      collectJsonSecretsRecursive(v, out, depth + 1);
+    }
+  }
+}
+function extractGraphqlVariableSecrets(rawVariables) {
+  if (!rawVariables || !rawVariables.trim()) return [];
+  const out = [];
+  try {
+    const parsed = JSON.parse(rawVariables);
+    collectJsonSecretsRecursive(parsed, out);
+    return out;
+  } catch {
+    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
+      const prefix = m[1] ?? "";
+      const val = (m[2] ?? "").trim();
+      const keyMatch = /^"([^"]+)"/u.exec(prefix);
+      const key = keyMatch?.[1] ?? "";
+      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
+        out.push(val);
+      }
+    }
+    return out;
+  }
+}
+function redactGraphqlVariablesString(rawVariables, secretValues = []) {
+  const trimmed = rawVariables.trim();
+  if (!trimmed) return "";
+  const preRedacted = redactSecretsInString(rawVariables, secretValues);
+  try {
+    const parsed = JSON.parse(preRedacted);
+    const redactedObj = redactJsonValueRecursive(parsed, secretValues);
+    return JSON.stringify(redactedObj, null, 2);
+  } catch {
+    return preRedacted.replace(
+      RAW_JSON_SENSITIVE_PAIR_RE,
+      (full, prefix, val, suffix) => {
+        const keyMatch = /^"([^"]+)"/u.exec(prefix);
+        const key = keyMatch?.[1] ?? "";
+        if (!key || !isSensitiveGraphqlKey(key)) return full;
+        if (!val || isTemplatePlaceholder(val)) return full;
+        return `${prefix}${REDACTED_VALUE}${suffix}`;
+      }
+    );
+  }
+}
+function redactGraphqlBodyConfig(config, secretValues = []) {
+  const query = redactSecretsInString(config?.query ?? "", secretValues);
+  const variables = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
+  const operationName = config?.operationName ? redactSecretsInString(config.operationName, secretValues) : void 0;
+  return {
+    query,
+    ...variables ? { variables } : {},
+    ...operationName ? { operationName } : {}
+  };
+}
+function buildGraphqlRequestPayload(config, fallbackContent = "", resolve) {
+  const apply = (val) => resolve ? resolve(val) : val;
+  const rawQuery = config?.query ?? fallbackContent ?? "";
+  const query = apply(rawQuery);
+  const rawOpName = config?.operationName?.trim() ?? "";
+  const operationName = rawOpName ? apply(rawOpName).trim() : "";
+  const rawVars = config?.variables ?? "";
+  const resolvedVars = rawVars.trim() ? apply(rawVars).trim() : "";
+  let parsedVariables;
+  if (resolvedVars) {
+    try {
+      const parsed = JSON.parse(resolvedVars);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return {
+          ok: false,
+          error: 'GraphQL variables must be a JSON object (e.g. {"id": "123"}).'
+        };
+      }
+      parsedVariables = parsed;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        error: `Invalid GraphQL variables JSON: ${detail}`
+      };
+    }
+  }
+  const payload = { query };
+  if (parsedVariables !== void 0) {
+    payload.variables = parsedVariables;
+  }
+  if (operationName) {
+    payload.operationName = operationName;
+  }
+  return {
+    ok: true,
+    payload,
+    json: JSON.stringify(payload)
+  };
+}
+function buildRedactedGraphqlPayload(config, fallbackContent = "", secretValues = []) {
+  const safeQuery = redactSecretsInString(config?.query ?? fallbackContent ?? "", secretValues);
+  const safeOpName = config?.operationName ? redactSecretsInString(config.operationName.trim(), secretValues) : "";
+  const safeVarsRaw = config?.variables ? redactGraphqlVariablesString(config.variables, secretValues) : "";
+  const payload = { query: safeQuery };
+  if (safeVarsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(safeVarsRaw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        payload.variables = parsed;
+      } else {
+        payload.variables = safeVarsRaw;
+      }
+    } catch {
+      payload.variables = safeVarsRaw;
+    }
+  }
+  if (safeOpName) {
+    payload.operationName = safeOpName;
+  }
+  return JSON.stringify(payload);
+}
+var MAX_SCHEMA_TYPES = 2e3;
+var MAX_FIELDS_PER_TYPE = 500;
+var MAX_ARGS_PER_FIELD = 100;
+var MAX_TYPE_REF_DEPTH = 8;
+var VALID_NAMED_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT"
+]);
+var VALID_ALL_KINDS = /* @__PURE__ */ new Set([
+  "SCALAR",
+  "OBJECT",
+  "INTERFACE",
+  "UNION",
+  "ENUM",
+  "INPUT_OBJECT",
+  "LIST",
+  "NON_NULL"
+]);
+function normalizeTypeRef(raw, depth = 0) {
+  if (depth >= MAX_TYPE_REF_DEPTH || !raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+  if (!VALID_ALL_KINDS.has(rawKind)) return null;
+  const kind = rawKind;
+  const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
+  const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
+  if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
+    return { kind: "SCALAR", name: "String" };
+  }
+  return { kind, name, ...ofType ? { ofType } : {} };
+}
+function normalizeInputValue(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const defaultValue = typeof obj.defaultValue === "string" ? obj.defaultValue : obj.defaultValue === null ? null : void 0;
+  return {
+    name,
+    type,
+    ...description ? { description } : {},
+    ...defaultValue !== void 0 ? { defaultValue } : {}
+  };
+}
+function normalizeField(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw;
+  const name = typeof obj.name === "string" ? obj.name.trim() : "";
+  if (!name) return null;
+  const type = normalizeTypeRef(obj.type);
+  if (!type) return null;
+  const rawArgs = Array.isArray(obj.args) ? obj.args.slice(0, MAX_ARGS_PER_FIELD) : [];
+  const args = [];
+  for (const a of rawArgs) {
+    const parsed = normalizeInputValue(a);
+    if (parsed) args.push(parsed);
+  }
+  const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+  const isDeprecated = Boolean(obj.isDeprecated);
+  const deprecationReason = isDeprecated && typeof obj.deprecationReason === "string" && obj.deprecationReason.trim() ? obj.deprecationReason.trim() : void 0;
+  return {
+    name,
+    type,
+    args,
+    ...description ? { description } : {},
+    ...isDeprecated ? { isDeprecated: true } : {},
+    ...deprecationReason ? { deprecationReason } : {}
+  };
+}
+function parseGraphqlIntrospection(input) {
+  let root = input;
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      return { ok: false, error: "Empty GraphQL introspection response." };
+    }
+    try {
+      root = JSON.parse(trimmed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `Invalid introspection JSON: ${msg}` };
+    }
+  }
+  if (!root || typeof root !== "object") {
+    return { ok: false, error: "Introspection payload must be a JSON object." };
+  }
+  const record = root;
+  const dataObj = record.data && typeof record.data === "object" ? record.data : record;
+  const rawSchema = dataObj.__schema;
+  if (!rawSchema || typeof rawSchema !== "object") {
+    if (Array.isArray(record.errors) && record.errors.length > 0) {
+      const firstErr = record.errors[0];
+      const msg = typeof firstErr?.message === "string" ? firstErr.message : "Introspection query returned errors.";
+      return { ok: false, error: `GraphQL introspection error: ${msg}` };
+    }
+    return {
+      ok: false,
+      error: 'Response does not contain a GraphQL "__schema" object (introspection may be disabled on this endpoint).'
+    };
+  }
+  const schemaObj = rawSchema;
+  if (!Array.isArray(schemaObj.types)) {
+    return { ok: false, error: 'Invalid GraphQL "__schema": missing "types" array.' };
+  }
+  const extractNamed = (val) => {
+    if (!val || typeof val !== "object") return null;
+    const n = val.name;
+    return typeof n === "string" && n.trim() ? n.trim() : null;
+  };
+  const queryTypeName = extractNamed(schemaObj.queryType);
+  const mutationTypeName = extractNamed(schemaObj.mutationType);
+  const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
+  let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
+  const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
+  const typeMap = {};
+  const userTypes = [];
+  for (const rt of rawTypes) {
+    if (!rt || typeof rt !== "object") continue;
+    const obj = rt;
+    const rawKind = typeof obj.kind === "string" ? obj.kind : "";
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    if (!name || !VALID_NAMED_KINDS.has(rawKind)) {
+      continue;
+    }
+    const kind = rawKind;
+    const description = typeof obj.description === "string" && obj.description.trim() ? obj.description.trim() : void 0;
+    const rawFields = Array.isArray(obj.fields) ? obj.fields : [];
+    if (rawFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const fields = [];
+    for (const f of rawFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeField(f);
+      if (parsed) fields.push(parsed);
+    }
+    const rawInputFields = Array.isArray(obj.inputFields) ? obj.inputFields : [];
+    if (rawInputFields.length > MAX_FIELDS_PER_TYPE) truncated = true;
+    const inputFields = [];
+    for (const f of rawInputFields.slice(0, MAX_FIELDS_PER_TYPE)) {
+      const parsed = normalizeInputValue(f);
+      if (parsed) inputFields.push(parsed);
+    }
+    const rawEnumValues = Array.isArray(obj.enumValues) ? obj.enumValues : [];
+    const enumValues = [];
+    for (const ev of rawEnumValues.slice(0, MAX_FIELDS_PER_TYPE)) {
+      if (!ev || typeof ev !== "object") continue;
+      const eObj = ev;
+      const eName = typeof eObj.name === "string" ? eObj.name.trim() : "";
+      if (!eName) continue;
+      const eDesc = typeof eObj.description === "string" && eObj.description.trim() ? eObj.description.trim() : void 0;
+      const eDep = Boolean(eObj.isDeprecated);
+      const eReason = eDep && typeof eObj.deprecationReason === "string" && eObj.deprecationReason.trim() ? eObj.deprecationReason.trim() : void 0;
+      enumValues.push({
+        name: eName,
+        ...eDesc ? { description: eDesc } : {},
+        ...eDep ? { isDeprecated: true } : {},
+        ...eReason ? { deprecationReason: eReason } : {}
+      });
+    }
+    const collectNamedRefs = (arr) => {
+      if (!Array.isArray(arr)) return [];
+      const names = [];
+      for (const item of arr.slice(0, MAX_ARGS_PER_FIELD)) {
+        const n = extractNamed(item);
+        if (n) names.push(n);
+      }
+      return names;
+    };
+    const parsedType = {
+      kind,
+      name,
+      ...description ? { description } : {},
+      fields,
+      inputFields,
+      enumValues,
+      interfaces: collectNamedRefs(obj.interfaces),
+      possibleTypes: collectNamedRefs(obj.possibleTypes)
+    };
+    typeMap[name] = parsedType;
+    if (!name.startsWith("__")) {
+      userTypes.push(parsedType);
+    }
+  }
+  userTypes.sort((a, b) => a.name.localeCompare(b.name));
+  const queries = queryTypeName ? [...typeMap[queryTypeName]?.fields ?? []] : [];
+  const mutations = mutationTypeName ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
+  const subscriptions = subscriptionTypeName ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
+  const stats = {
+    totalTypes: userTypes.length,
+    queries: queries.length,
+    mutations: mutations.length,
+    subscriptions: subscriptions.length,
+    objects: userTypes.filter((t) => t.kind === "OBJECT").length,
+    inputs: userTypes.filter((t) => t.kind === "INPUT_OBJECT").length,
+    enums: userTypes.filter((t) => t.kind === "ENUM").length,
+    interfaces: userTypes.filter((t) => t.kind === "INTERFACE").length,
+    unions: userTypes.filter((t) => t.kind === "UNION").length,
+    scalars: userTypes.filter((t) => t.kind === "SCALAR").length
+  };
+  return {
+    ok: true,
+    schema: {
+      queryTypeName,
+      mutationTypeName,
+      subscriptionTypeName,
+      queries,
+      mutations,
+      subscriptions,
+      types: userTypes,
+      typeMap,
+      stats,
+      ...truncated ? { truncated: true } : {}
+    }
+  };
 }
 
 // examples/plugins/api-studio/src/shared/importers.ts
@@ -16543,6 +16835,63 @@ async function handleRpc(method, rawParams) {
         extractedNonSecrets: result.extractedNonSecrets,
         extractedSecrets: result.extractedSecrets,
         snapshot
+      };
+    }
+    case "graphql.introspect": {
+      const endpoint = input.endpoint;
+      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
+        throw new Error("endpoint object with a non-empty url is required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const env = resolveActiveEnvironment(envId);
+      const introspectEndpoint = {
+        ...endpoint,
+        method: "POST",
+        body: {
+          mode: "graphql",
+          content: "",
+          graphql: {
+            query: GRAPHQL_INTROSPECTION_QUERY,
+            operationName: "IntrospectionQuery",
+            variables: ""
+          }
+        },
+        assertions: [],
+        extractions: []
+      };
+      const result = await executeHttpRequest({
+        endpoint: introspectEndpoint,
+        environment: env,
+        secrets: secretResolver,
+        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : 15e3,
+        blockCloudMetadata: true
+      });
+      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url);
+      if (result.response.error) {
+        return {
+          ok: false,
+          error: redactSecretsInString(result.response.error, result.secretValues),
+          status: result.response.status,
+          sourceUrl
+        };
+      }
+      const parsed = parseGraphqlIntrospection(result.response.body);
+      if (!parsed.ok) {
+        const statusPrefix = (result.response.status ?? 0) >= 400 ? `HTTP ${result.response.status} ${result.response.statusText}: ` : "";
+        return {
+          ok: false,
+          error: redactSecretsInString(`${statusPrefix}${parsed.error}`, result.secretValues),
+          status: result.response.status,
+          sourceUrl
+        };
+      }
+      return {
+        ok: true,
+        schema: parsed.schema,
+        durationMs: result.response.durationMs,
+        status: result.response.status,
+        sourceUrl,
+        fetchedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
     }
     case "mock.start": {
