@@ -6,6 +6,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildEndpointAiPrompt,
+  buildEndpointCurl,
+  buildResponseDownloadFilename,
+  exportEndpointAsMarkdown,
+  exportEndpointAsOpenApiSnippet,
+  exportEndpointAsTypeScript,
+  parseSetCookieHeaders,
+} from '../examples/plugins/api-studio/src/shared/exporters.js';
+import {
   autoImportSpec,
   importOpenApiDocument,
   importPostmanCollection,
@@ -968,7 +977,7 @@ components:
       durationMs: 42,
       sizeBytes: 128,
       truncated: false,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'set-cookie': 'sid=abc123; Path=/; HttpOnly; Secure' },
       body: '{"id":"1","title":"Demo"}',
       contentType: 'application/json',
       assertions: [],
@@ -992,13 +1001,14 @@ components:
   } as never;
 
   const sdk = {
+    ui: { toast: () => {} },
     workbench: { chat: { insertToComposer: async () => ({ ok: true }) } },
   } as never;
 
   const t = createTranslator('zh');
 
   const docHtml = renderToStaticMarkup(
-    React.createElement(DocView, { store, activeTab, actions, ui, t }),
+    React.createElement(DocView, { store, activeTab, actions, sdk, ui, t }),
   );
   assert.ok(docHtml.includes('Get Item'));
   assert.ok(docHtml.includes('Fetches a single item.'));
@@ -1007,6 +1017,8 @@ components:
   assert.ok(docHtml.includes('Query 参数'));
   assert.ok(docHtml.includes('404'));
   assert.ok(docHtml.includes('application/json'));
+  assert.ok(docHtml.includes('MCP / 交给 AI'));
+  assert.ok(docHtml.includes('复制页面'));
 
   const drawerHtml = renderToStaticMarkup(
     React.createElement(TryItDrawer, { activeTab, actions, sdk, ui, t }),
@@ -1015,6 +1027,7 @@ components:
   assert.ok(drawerHtml.includes('https://api.example.com/items/{id}'));
   assert.ok(drawerHtml.includes('42ms'));
   assert.ok(drawerHtml.includes('Demo'));
+  assert.ok(drawerHtml.includes('Cookie (1)'));
 });
 
 test('OpenAPI importer preserves $ref sibling metadata and resolves nested $ref array parameter items', () => {
@@ -1063,4 +1076,122 @@ components:
   assert.equal(ownerProp?.type, 'object');
   assert.equal(ownerProp?.description, 'Overridden owner description');
   assert.equal(ownerProp?.nullable, true);
+});
+
+test('Exporters generate redacted Markdown, OpenAPI 3.0 snippet, TypeScript types (with circular guard), cURL, and AI prompts', () => {
+  const secretToken = 'ghp_super_secret_token_999';
+  const ep = createEmptyEndpoint({
+    name: 'Create Order',
+    method: 'POST',
+    url: 'https://api.example.com/v1/orders/{orgId}',
+    description: 'Creates a new order.',
+    auth: { type: 'bearer', token: secretToken },
+    headers: [
+      { id: 'h1', key: 'X-Api-Key', value: 'raw-api-key-secret', enabled: true },
+      { id: 'h2', key: 'X-Trace-Id', value: 'trace-123', enabled: true },
+    ],
+    body: { mode: 'json', content: '{"amount":42}' },
+    requestSchema: {
+      type: 'object',
+      required: ['amount'],
+      properties: {
+        amount: { type: 'integer' },
+        note: { type: 'string', nullable: true },
+      },
+    },
+    docMeta: {
+      tags: ['Orders'],
+      parameters: [
+        { name: 'orgId', in: 'path', required: true, type: 'string', description: 'Org ID' },
+        { name: 'dryRun', in: 'query', required: false, type: 'boolean', defaultValue: 'false' },
+      ],
+      requestBodyContentType: 'application/json',
+      requestBodyRequired: true,
+      responses: [
+        {
+          statusCode: '201',
+          description: 'Created',
+          contentType: 'application/json',
+          schema: {
+            type: 'object',
+            required: ['id'],
+            properties: {
+              id: { type: 'string' },
+              status: { type: 'string', enum: ['pending', 'paid'] },
+            },
+          },
+        },
+      ],
+    },
+  });
+
+  // Markdown export includes metadata and never leaks secrets
+  const md = exportEndpointAsMarkdown(ep, 'zh');
+  assert.ok(md.includes('# Create Order'));
+  assert.ok(md.includes('`POST` `https://api.example.com/v1/orders/{orgId}`'));
+  assert.ok(md.includes('orgId'));
+  assert.equal(md.includes(secretToken), false);
+  assert.equal(md.includes('raw-api-key-secret'), false);
+
+  // OpenAPI 3.0.3 snippet is valid JSON with path, params, and responses
+  const oasJson = exportEndpointAsOpenApiSnippet(ep);
+  const oas = JSON.parse(oasJson) as {
+    openapi: string;
+    paths: Record<string, Record<string, { summary: string; parameters?: unknown[]; responses?: Record<string, unknown> }>>;
+  };
+  assert.equal(oas.openapi, '3.0.3');
+  const op = oas.paths['/v1/orders/{orgId}']?.post;
+  assert.ok(op);
+  assert.equal(op.summary, 'Create Order');
+  assert.equal(op.parameters?.length, 2);
+  assert.ok(op.responses?.['201']);
+
+  // TypeScript export generates request & response types and survives circular schemas
+  const circularSchema: Record<string, unknown> = { type: 'object', properties: { id: { type: 'string' } } };
+  (circularSchema.properties as Record<string, unknown>).parent = circularSchema;
+  const epCircular = { ...ep, responseSchema: circularSchema, docMeta: { ...ep.docMeta, responses: [{ statusCode: '200', description: 'OK', contentType: 'application/json', schema: circularSchema }] } };
+  const ts = exportEndpointAsTypeScript(epCircular);
+  assert.ok(ts.includes('export type CreateOrderRequest'));
+  assert.ok(ts.includes('export interface CreateOrderParams'));
+  assert.ok(ts.includes('export type CreateOrderResponse'));
+  assert.ok(ts.includes('circular'));
+
+  // cURL export redacts bearer token and sensitive headers
+  const curl = buildEndpointCurl(ep);
+  assert.ok(curl.includes('curl -X POST'));
+  assert.equal(curl.includes(secretToken), false);
+  assert.equal(curl.includes('raw-api-key-secret'), false);
+  assert.ok(curl.includes('trace-123'));
+
+  // AI prompt works in both zh and en without leaking secrets
+  const aiZh = buildEndpointAiPrompt(ep, 'zh');
+  const aiEn = buildEndpointAiPrompt(ep, 'en');
+  assert.ok(aiZh.includes('Create Order'));
+  assert.ok(aiEn.includes('Create Order'));
+  assert.equal(aiZh.includes(secretToken), false);
+});
+
+test('parseSetCookieHeaders handles multiple cookies with Expires dates and buildResponseDownloadFilename sanitizes names', () => {
+  const cookies = parseSetCookieHeaders({
+    'Set-Cookie':
+      'session_id=abc123; Path=/api; Domain=example.com; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Max-Age=3600; HttpOnly; Secure; SameSite=Lax, theme=dark; Path=/',
+  });
+  assert.equal(cookies.length, 2);
+  assert.equal(cookies[0]?.name, 'session_id');
+  assert.equal(cookies[0]?.value, 'abc123');
+  assert.equal(cookies[0]?.path, '/api');
+  assert.equal(cookies[0]?.domain, 'example.com');
+  assert.equal(cookies[0]?.expires, 'Wed, 21 Oct 2026 07:28:00 GMT');
+  assert.equal(cookies[0]?.maxAge, '3600');
+  assert.equal(cookies[0]?.httpOnly, true);
+  assert.equal(cookies[0]?.secure, true);
+  assert.equal(cookies[0]?.sameSite, 'Lax');
+  assert.equal(cookies[1]?.name, 'theme');
+  assert.equal(cookies[1]?.value, 'dark');
+  assert.equal(cookies[1]?.path, '/');
+
+  assert.equal(buildResponseDownloadFilename('Get User / Profile', 'application/json; charset=utf-8'), 'get-user-profile.json');
+  assert.equal(buildResponseDownloadFilename('Feed XML', 'application/xml'), 'feed-xml.xml');
+  assert.equal(buildResponseDownloadFilename('Landing Page', 'text/html'), 'landing-page.html');
+  assert.equal(buildResponseDownloadFilename('!!!', 'text/plain'), 'response.txt');
 });

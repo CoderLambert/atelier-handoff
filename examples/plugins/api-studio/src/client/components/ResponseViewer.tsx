@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  Download,
   Loader2,
   ShieldAlert,
   ShieldCheck,
@@ -18,6 +19,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  buildResponseDownloadFilename,
+  parseSetCookieHeaders,
+} from '../../shared/exporters.js';
+import {
   buildAskAiDiagnosticPrompt,
   buildCollectionFailurePrompt,
   buildRedactedCurl,
@@ -26,7 +31,7 @@ import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 
-type ResponseSubTab = 'body' | 'headers' | 'assertions' | 'schema';
+type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'assertions' | 'schema';
 
 interface ResponseViewerProps {
   store: ApiStudioStoreState;
@@ -205,6 +210,25 @@ export function ResponseViewer({
     }
   };
 
+  const handleDownloadBody = () => {
+    if (!resp || typeof document === 'undefined' || typeof URL === 'undefined') return;
+    const filename = buildResponseDownloadFilename(
+      activeTab.endpoint.name || 'response',
+      resp.contentType || '',
+    );
+    const blob = new Blob([resp.body], {
+      type: resp.contentType || 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const handleAskAi = async () => {
     if (!resp) return;
     const prompt = buildAskAiDiagnosticPrompt({
@@ -262,6 +286,7 @@ export function ResponseViewer({
   const headersText = Object.entries(resp.headers)
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n');
+  const parsedCookies = parseSetCookieHeaders(resp.headers);
 
   return (
     <section className="as-pane" aria-label="Response Viewer">
@@ -285,8 +310,18 @@ export function ResponseViewer({
               <Sparkles size={11} />
               <span>{t('askAi')}</span>
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleDownloadBody}
+              title={t('respDownload')}
+            >
+              <Download size={11} aria-hidden="true" />
+              <span>{t('respDownload')}</span>
+            </Button>
             <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyCurl()}>
-              <Copy size={11} />
+              <Copy size={11} aria-hidden="true" />
               <span>{t('copyCurl')}</span>
             </Button>
           </div>
@@ -325,12 +360,22 @@ export function ResponseViewer({
 
         {!isAnomaly && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={handleDownloadBody}
+              title={t('respDownload')}
+            >
+              <Download size={11} aria-hidden="true" />
+              <span>{t('respDownload')}</span>
+            </Button>
             <Button type="button" variant="outline" size="xs" onClick={() => void handleCopyCurl()}>
-              <Copy size={11} />
+              <Copy size={11} aria-hidden="true" />
               <span>{t('copyCurl')}</span>
             </Button>
             <Button type="button" variant="ghost" size="xs" onClick={() => void handleAskAi()}>
-              <Sparkles size={11} />
+              <Sparkles size={11} aria-hidden="true" />
               <span>{t('askAi')}</span>
             </Button>
           </div>
@@ -343,6 +388,7 @@ export function ResponseViewer({
           {(
             [
               ['body', t('respBody')],
+              ['cookies', `${t('respCookies')}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ''}`],
               ['headers', `${t('respHeaders')} (${Object.keys(resp.headers).length})`],
               ['assertions', `${t('respAssertions')} (${resp.assertions.length})`],
               [
@@ -376,6 +422,44 @@ export function ResponseViewer({
             wrapLines
             maxHeightClassName="max-h-96"
           />
+        )}
+
+        {subTab === 'cookies' && (
+          parsedCookies.length === 0 ? (
+            <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
+              {t('respNoCookies')}
+            </div>
+          ) : (
+            <div className="as-cookie-table-wrap">
+              <table className="as-cookie-table">
+                <thead>
+                  <tr>
+                    <th>{t('cookieName')}</th>
+                    <th>{t('cookieValue')}</th>
+                    <th>{t('cookiePath')}</th>
+                    <th>{t('cookieFlags')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parsedCookies.map((c, idx) => (
+                    <tr key={`${c.name}-${idx}`}>
+                      <td><code>{c.name}</code></td>
+                      <td className="as-cookie-val"><code>{c.value}</code></td>
+                      <td>{[c.domain, c.path].filter(Boolean).join('') || '/'}</td>
+                      <td>
+                        <div className="as-cookie-flags">
+                          {c.httpOnly && <span className="as-doc-meta-chip">HttpOnly</span>}
+                          {c.secure && <span className="as-doc-meta-chip">Secure</span>}
+                          {c.sameSite && <span className="as-doc-meta-chip">SameSite={c.sameSite}</span>}
+                          {c.maxAge && <span className="as-doc-meta-chip">Max-Age={c.maxAge}</span>}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         )}
 
         {subTab === 'headers' && (

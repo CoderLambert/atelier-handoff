@@ -1,9 +1,9 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
- * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式并组装三栏 V2 工作台 UI。
- * @updated 2026-12-18T22:45:00-08:00
+ * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式、作用域内 Ctrl+K/⌘K 快捷搜索并组装三栏 V2 工作台 UI。
+ * @updated 2026-12-18T23:48:00-08:00
  */
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { Webhook } from 'lucide-react';
 import type {
   AtelierHostBadgeProps,
@@ -114,12 +114,27 @@ export function activate(sdk: AtelierHostSDK): () => void {
   function ApiStudioSurface({ projectId }: PluginSurfaceRenderProps): React.ReactElement {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
+    const [focusSearchSeq, setFocusSearchSeq] = useState(0);
     const activeTab =
       store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
 
+    const handleRootKeyDown = useCallback(
+      (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (store.sidebarCollapsed) {
+            actions.toggleSidebar();
+          }
+          setFocusSearchSeq((seq) => seq + 1);
+        }
+      },
+      [store.sidebarCollapsed],
+    );
+
     if (!activeTab) {
       return (
-        <div className="as-scope as-root">
+        <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
           <TopBar store={store} actions={actions} sdk={sdk} t={t} />
           <div className="as-empty" style={{ flex: 1 }}>
             <ui.Button size="sm" onClick={() => actions.openScratchTab()}>
@@ -131,7 +146,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     }
 
     return (
-      <div className="as-scope as-root">
+      <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
         <TopBar store={store} actions={actions} sdk={sdk} t={t} />
 
         {store.error && (
@@ -141,7 +156,13 @@ export function activate(sdk: AtelierHostSDK): () => void {
         )}
 
         <div className="as-body">
-          <Sidebar store={store} actions={actions} ui={ui} t={t} />
+          <Sidebar
+            store={store}
+            actions={actions}
+            ui={ui}
+            t={t}
+            focusSearchSeq={focusSearchSeq}
+          />
 
           <main className="as-main">
             {store.viewMode === 'doc' && !store.batchRun ? (
@@ -150,6 +171,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   store={store}
                   activeTab={activeTab}
                   actions={actions}
+                  sdk={sdk}
                   ui={ui}
                   t={t}
                 />

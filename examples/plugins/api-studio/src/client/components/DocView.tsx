@@ -4,15 +4,27 @@
  * @updated 2026-12-18T23:28:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Check,
   ChevronDown,
   ChevronRight,
+  Code2,
   Copy,
+  FileCode2,
+  FileText,
   Play,
   ShieldCheck,
+  Sparkles,
   Terminal,
 } from 'lucide-react';
+import {
+  buildEndpointAiPrompt,
+  buildEndpointCurl,
+  exportEndpointAsMarkdown,
+  exportEndpointAsOpenApiSnippet,
+  exportEndpointAsTypeScript,
+} from '../../shared/exporters.js';
 import type {
   ApiEndpoint,
   EndpointParameterDoc,
@@ -28,6 +40,7 @@ interface DocViewProps {
   store: ApiStudioStoreState;
   activeTab: RequestTabState;
   actions: ApiStudioStoreController['actions'];
+  sdk: AtelierHostSDK;
   ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
 }
@@ -100,6 +113,7 @@ export function DocView({
   store,
   activeTab,
   actions,
+  sdk,
   ui,
   t,
 }: DocViewProps): React.ReactElement {
@@ -109,13 +123,37 @@ export function DocView({
 
   const [authExpanded, setAuthExpanded] = useState(true);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [copiedPage, setCopiedPage] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pageCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyMenuRef = useRef<HTMLDivElement | null>(null);
+  const respTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (pageCopyTimerRef.current) clearTimeout(pageCopyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!copyMenuOpen) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target as Node)) {
+        setCopyMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCopyMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [copyMenuOpen]);
 
   const breadcrumb = useMemo(() => {
     const col = activeTab.collectionId
@@ -198,6 +236,42 @@ export function DocView({
     }).catch(() => undefined);
   };
 
+  const handleCopyExport = async (kind: 'markdown' | 'openapi' | 'curl' | 'ts') => {
+    setCopyMenuOpen(false);
+    const content =
+      kind === 'markdown'
+        ? exportEndpointAsMarkdown(ep, store.locale)
+        : kind === 'openapi'
+          ? exportEndpointAsOpenApiSnippet(ep)
+          : kind === 'curl'
+            ? buildEndpointCurl(ep)
+            : exportEndpointAsTypeScript(ep);
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedPage(true);
+      if (pageCopyTimerRef.current) clearTimeout(pageCopyTimerRef.current);
+      pageCopyTimerRef.current = setTimeout(() => setCopiedPage(false), 1600);
+      sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1800 });
+    } catch {
+      sdk.ui.toast({ message: 'Clipboard copy failed', tone: 'error' });
+    }
+  };
+
+  const handleSendToAi = async () => {
+    const prompt = buildEndpointAiPrompt(ep, store.locale);
+    const res = await sdk.workbench.chat.insertToComposer({
+      text: prompt,
+      mode: 'replace',
+      focus: true,
+    });
+    if (res.ok) {
+      sdk.ui.toast({ message: t('docSentToAiToast'), tone: 'success', durationMs: 2200 });
+    } else {
+      sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: 'error' });
+    }
+  };
+
   const locationLabel = (loc: EndpointParameterLocation): string => {
     if (loc === 'path') return t('docPathParams');
     if (loc === 'query') return t('docQueryParams');
@@ -265,8 +339,8 @@ export function DocView({
   return (
     <article className="as-doc-pane" aria-label={t('docAriaLabel')}>
       <div className="as-doc-inner">
-        {/* Breadcrumb */}
-        {breadcrumb.length > 0 && (
+        {/* Top Meta Row: Breadcrumb + MCP/AI & Copy Page Dropdown */}
+        <div className="as-doc-toprow">
           <div className="as-doc-breadcrumb">
             {breadcrumb.map((part, idx) => (
               <React.Fragment key={`${part}-${idx}`}>
@@ -275,7 +349,78 @@ export function DocView({
               </React.Fragment>
             ))}
           </div>
-        )}
+
+          <div className="as-doc-top-actions">
+            <button
+              type="button"
+              className="as-icon-btn"
+              onClick={() => void handleSendToAi()}
+              title={t('docSendToAi')}
+            >
+              <Sparkles size={11} aria-hidden="true" />
+              <span>{t('docSendToAi')}</span>
+            </button>
+
+            <div className="as-dropdown-wrap" ref={copyMenuRef}>
+              <button
+                type="button"
+                className="as-icon-btn"
+                onClick={() => setCopyMenuOpen((v) => !v)}
+                aria-expanded={copyMenuOpen}
+                aria-haspopup="menu"
+              >
+                {copiedPage ? (
+                  <Check size={11} aria-hidden="true" />
+                ) : (
+                  <Copy size={11} aria-hidden="true" />
+                )}
+                <span>{copiedPage ? t('copied') : t('docCopyPage')}</span>
+                <ChevronDown size={11} aria-hidden="true" />
+              </button>
+
+              {copyMenuOpen && (
+                <div className="as-dropdown-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="as-dropdown-item"
+                    onClick={() => void handleCopyExport('markdown')}
+                  >
+                    <FileText size={13} aria-hidden="true" />
+                    <span>{t('docCopyMarkdown')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="as-dropdown-item"
+                    onClick={() => void handleCopyExport('openapi')}
+                  >
+                    <FileCode2 size={13} aria-hidden="true" />
+                    <span>{t('docCopyOpenApi')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="as-dropdown-item"
+                    onClick={() => void handleCopyExport('curl')}
+                  >
+                    <Terminal size={13} aria-hidden="true" />
+                    <span>{t('docCopyCurl')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="as-dropdown-item"
+                    onClick={() => void handleCopyExport('ts')}
+                  >
+                    <Code2 size={13} aria-hidden="true" />
+                    <span>{t('docCopyTs')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Title Row */}
         <div className="as-doc-header">
@@ -461,7 +606,7 @@ export function DocView({
                   <CodeViewer
                     code={ep.body.content}
                     language={ep.body.mode === 'json' ? 'json' : 'text'}
-                    maxHeight="280px"
+                    maxHeightClassName="max-h-72"
                   />
                 )}
               </div>
@@ -490,12 +635,18 @@ export function DocView({
                   if (e.key === 'ArrowRight') {
                     e.preventDefault();
                     const next = responseDocs[(curIdx + 1) % responseDocs.length];
-                    if (next) setSelectedStatus(next.statusCode);
+                    if (next) {
+                      setSelectedStatus(next.statusCode);
+                      respTabRefs.current[next.statusCode]?.focus();
+                    }
                   } else if (e.key === 'ArrowLeft') {
                     e.preventDefault();
                     const prev =
                       responseDocs[(curIdx - 1 + responseDocs.length) % responseDocs.length];
-                    if (prev) setSelectedStatus(prev.statusCode);
+                    if (prev) {
+                      setSelectedStatus(prev.statusCode);
+                      respTabRefs.current[prev.statusCode]?.focus();
+                    }
                   }
                 }}
               >
@@ -506,6 +657,7 @@ export function DocView({
                   return (
                     <button
                       key={resp.statusCode}
+                      ref={(el) => { respTabRefs.current[resp.statusCode] = el; }}
                       id={tabId}
                       type="button"
                       role="tab"
@@ -546,7 +698,7 @@ export function DocView({
                       />
                       <span>
                         {activeResponse.statusCode}
-                        {activeResponse.description ? ` · ${activeResponse.description}` : ' Response'}
+                        {activeResponse.description ? ` · ${activeResponse.description}` : ` ${t('docResponseFallback')}`}
                       </span>
                     </span>
                     {activeResponse.contentType && (
@@ -567,7 +719,7 @@ export function DocView({
                         language={
                           activeResponse.contentType?.includes('json') ? 'json' : 'text'
                         }
-                        maxHeight="340px"
+                        maxHeightClassName="max-h-80"
                       />
                     ) : (
                       <p className="as-doc-empty-hint" style={{ padding: '10px 12px' }}>

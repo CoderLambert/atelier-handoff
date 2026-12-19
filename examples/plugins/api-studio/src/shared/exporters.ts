@@ -1,0 +1,586 @@
+/**
+ * @file 提供接口文档导出（Markdown / OpenAPI 3.0 片段 / TypeScript 类型 / 脱敏 cURL / AI 契约提示词）、Set-Cookie 解析与响应下载文件名生成纯函数。
+ * @implementation 所有导出均严格剥离或打码敏感凭据（Bearer/Basic/API Key/敏感 Header），TypeScript 类型生成具备循环引用与深度保护，Set-Cookie 解析避免误切 Expires 日期中的逗号。
+ * @updated 2026-12-18T23:44:00-08:00
+ */
+import { buildRedactedCurl, isSensitiveHeaderName } from './redaction.js';
+import type {
+  ApiEndpoint,
+  EndpointParameterDoc,
+  EndpointResponseDoc,
+  EndpointSecurityDoc,
+} from './types.js';
+
+export interface ParsedCookie {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: string;
+  maxAge?: string;
+  sameSite?: string;
+  httpOnly: boolean;
+  secure: boolean;
+}
+
+const MAX_TS_DEPTH = 8;
+const MAX_TS_PROPS = 80;
+
+function toPascalIdentifier(raw: string, fallback = 'Api'): string {
+  const cleaned = raw
+    .replace(/[^a-zA-Z0-9]+/gu, ' ')
+    .trim()
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+  if (!cleaned) return fallback;
+  return /^\d/u.test(cleaned) ? `${fallback}${cleaned}` : cleaned;
+}
+
+function escapeTsPropKey(key: string): string {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
+}
+
+function schemaToTsType(
+  raw: unknown,
+  indentLevel = 0,
+  visited = new Set<object>(),
+): string {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'unknown';
+  if (indentLevel > MAX_TS_DEPTH) return 'unknown';
+  const schema = raw as Record<string, unknown>;
+  if (visited.has(schema)) return 'unknown /* circular */';
+
+  const nextVisited = new Set(visited);
+  nextVisited.add(schema);
+
+  const nullable = schema.nullable === true;
+  const wrapNullable = (t: string): string => (nullable && !t.includes('null') ? `(${t}) | null` : t);
+
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    const union = schema.enum
+      .slice(0, 30)
+      .map((v) => JSON.stringify(v))
+      .join(' | ');
+    return wrapNullable(union);
+  }
+
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    const parts = (schema.oneOf as unknown[])
+      .slice(0, 12)
+      .map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(' | '));
+  }
+
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    const parts = (schema.anyOf as unknown[])
+      .slice(0, 12)
+      .map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(' | '));
+  }
+
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    const parts = (schema.allOf as unknown[])
+      .slice(0, 12)
+      .map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(' & '));
+  }
+
+  const rawType = schema.type;
+  if (Array.isArray(rawType)) {
+    const types = rawType
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => schemaToTsType({ ...schema, type: t }, indentLevel, visited));
+    return types.length > 0 ? types.join(' | ') : 'unknown';
+  }
+
+  if (rawType === 'string') return wrapNullable('string');
+  if (rawType === 'number' || rawType === 'integer') return wrapNullable('number');
+  if (rawType === 'boolean') return wrapNullable('boolean');
+  if (rawType === 'null') return 'null';
+
+  if (rawType === 'array' || schema.items) {
+    const itemType = schema.items
+      ? schemaToTsType(schema.items, indentLevel + 1, nextVisited)
+      : 'unknown';
+    const needsParens = itemType.includes(' | ') || itemType.includes(' & ');
+    return wrapNullable(needsParens ? `(${itemType})[]` : `${itemType}[]`);
+  }
+
+  const props =
+    schema.properties && typeof schema.properties === 'object' && !Array.isArray(schema.properties)
+      ? (schema.properties as Record<string, unknown>)
+      : null;
+
+  if (props && Object.keys(props).length > 0) {
+    const requiredSet = new Set(
+      Array.isArray(schema.required)
+        ? schema.required.filter((r): r is string => typeof r === 'string')
+        : [],
+    );
+    const pad = '  '.repeat(indentLevel + 1);
+    const closePad = '  '.repeat(indentLevel);
+    const entries = Object.entries(props).slice(0, MAX_TS_PROPS);
+    const lines = entries.map(([k, v]) => {
+      const opt = requiredSet.has(k) ? '' : '?';
+      const tsType = schemaToTsType(v, indentLevel + 1, nextVisited);
+      return `${pad}${escapeTsPropKey(k)}${opt}: ${tsType};`;
+    });
+    if (Object.keys(props).length > MAX_TS_PROPS) {
+      lines.push(`${pad}// ... +${Object.keys(props).length - MAX_TS_PROPS} more properties`);
+    }
+    return wrapNullable(`{\n${lines.join('\n')}\n${closePad}}`);
+  }
+
+  if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+    const valType = schemaToTsType(schema.additionalProperties, indentLevel + 1, nextVisited);
+    return wrapNullable(`Record<string, ${valType}>`);
+  }
+
+  if (rawType === 'object') return wrapNullable('Record<string, unknown>');
+  return 'unknown';
+}
+
+function mapParamTsType(typeStr: string): string {
+  const lower = typeStr.toLowerCase();
+  if (lower === 'integer' || lower === 'number') return 'number';
+  if (lower === 'boolean') return 'boolean';
+  if (lower.startsWith('array<') && lower.endsWith('>')) {
+    return `${mapParamTsType(lower.slice(6, -1))}[]`;
+  }
+  return 'string';
+}
+
+function getEffectiveParams(ep: ApiEndpoint): EndpointParameterDoc[] {
+  if (ep.docMeta?.parameters && ep.docMeta.parameters.length > 0) {
+    return ep.docMeta.parameters;
+  }
+  const out: EndpointParameterDoc[] = [];
+  for (const row of ep.params) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: 'query',
+      required: Boolean(row.required),
+      type: 'string',
+      description: row.description,
+      example: row.value || undefined,
+    });
+  }
+  for (const row of ep.headers) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: 'header',
+      required: Boolean(row.required),
+      type: 'string',
+      description: row.description,
+      example: isSensitiveHeaderName(row.key) ? '***REDACTED***' : row.value || undefined,
+    });
+  }
+  return out;
+}
+
+function getEffectiveResponses(ep: ApiEndpoint): EndpointResponseDoc[] {
+  if (ep.docMeta?.responses && ep.docMeta.responses.length > 0) {
+    return ep.docMeta.responses;
+  }
+  if (ep.responseSchema) {
+    return [
+      {
+        statusCode: '200',
+        description: 'OK',
+        contentType: 'application/json',
+        schema: ep.responseSchema,
+      },
+    ];
+  }
+  return [];
+}
+
+function getEffectiveSecurity(ep: ApiEndpoint): EndpointSecurityDoc[] {
+  if (ep.docMeta?.security && ep.docMeta.security.length > 0) {
+    return ep.docMeta.security;
+  }
+  if (ep.auth.type === 'bearer') {
+    return [{ name: 'BearerAuth', type: 'http', scheme: 'bearer', in: 'header', paramName: 'Authorization' }];
+  }
+  if (ep.auth.type === 'basic') {
+    return [{ name: 'BasicAuth', type: 'http', scheme: 'basic', in: 'header', paramName: 'Authorization' }];
+  }
+  if (ep.auth.type === 'apikey') {
+    return [{ name: 'ApiKeyAuth', type: 'apiKey', in: ep.auth.in, paramName: ep.auth.key || 'X-API-Key' }];
+  }
+  return [];
+}
+
+function safeJsonStringify(value: unknown): string {
+  const seen = new WeakSet<object>();
+  try {
+    return JSON.stringify(
+      value,
+      (_key, val: unknown) => {
+        if (val && typeof val === 'object') {
+          if (seen.has(val)) return '[Circular]';
+          seen.add(val);
+        }
+        return val;
+      },
+      2,
+    );
+  } catch {
+    return '{}';
+  }
+}
+
+export function exportEndpointAsTypeScript(ep: ApiEndpoint): string {
+  const baseName = toPascalIdentifier(ep.source?.operationId || ep.name || 'Endpoint', 'Endpoint');
+  const blocks: string[] = [];
+
+  const params = getEffectiveParams(ep).filter((p) => p.in === 'path' || p.in === 'query');
+  if (params.length > 0) {
+    const lines = params.map((p) => {
+      const opt = p.required ? '' : '?';
+      const tsType =
+        p.enum && p.enum.length > 0
+          ? p.enum.map((v) => JSON.stringify(v)).join(' | ')
+          : mapParamTsType(p.type);
+      return `  ${escapeTsPropKey(p.name)}${opt}: ${tsType};`;
+    });
+    blocks.push(`export interface ${baseName}Params {\n${lines.join('\n')}\n}`);
+  }
+
+  if (ep.requestSchema) {
+    blocks.push(`export type ${baseName}Request = ${schemaToTsType(ep.requestSchema, 0)};`);
+  }
+
+  const responses = getEffectiveResponses(ep);
+  const primaryResp =
+    responses.find((r) => /^2\d\d$/u.test(r.statusCode) && r.schema) ??
+    responses.find((r) => r.schema);
+  const respSchema = primaryResp?.schema ?? ep.responseSchema;
+  if (respSchema) {
+    blocks.push(`export type ${baseName}Response = ${schemaToTsType(respSchema, 0)};`);
+  }
+
+  if (blocks.length === 0) {
+    return `// ${ep.method} ${ep.url}\nexport type ${baseName}Response = unknown;\n`;
+  }
+
+  return `// Generated from ${ep.method} ${ep.url}\n${blocks.join('\n\n')}\n`;
+}
+
+export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {
+  const isZh = locale === 'zh';
+  const lines: string[] = [];
+  lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
+  lines.push('');
+  lines.push(`\`${ep.method}\` \`${ep.url || '/'}\``);
+  if (ep.docMeta?.deprecated) {
+    lines.push('');
+    lines.push(`> **${isZh ? '已弃用 (Deprecated)' : 'Deprecated'}**`);
+  }
+  if (ep.description) {
+    lines.push('');
+    lines.push(ep.description);
+  }
+
+  const security = getEffectiveSecurity(ep);
+  if (security.length > 0) {
+    lines.push('');
+    lines.push(`## ${isZh ? '鉴权' : 'Authorization'}`);
+    for (const sec of security) {
+      const detail =
+        sec.type === 'http' && sec.scheme === 'bearer'
+          ? 'Header `Authorization: Bearer <token>`'
+          : sec.type === 'http' && sec.scheme === 'basic'
+            ? 'Header `Authorization: Basic <credentials>`'
+            : sec.type === 'apiKey'
+              ? `${sec.in ?? 'header'} \`${sec.paramName ?? 'X-API-Key'}\``
+              : sec.type;
+      lines.push(`- **${sec.name}**: ${detail}${sec.description ? ` — ${sec.description}` : ''}`);
+    }
+  }
+
+  const params = getEffectiveParams(ep);
+  if (params.length > 0) {
+    lines.push('');
+    lines.push(`## ${isZh ? '请求参数' : 'Request Parameters'}`);
+    lines.push('');
+    lines.push(
+      isZh
+        ? '| 名称 | 位置 | 类型 | 必需 | 说明 |'
+        : '| Name | In | Type | Required | Description |',
+    );
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const p of params) {
+      const typeLabel = p.format ? `${p.type} <${p.format}>` : p.type;
+      const reqLabel = p.required ? (isZh ? '是' : 'Yes') : isZh ? '否' : 'No';
+      const desc = (p.description ?? '').replace(/\|/gu, '\\|').replace(/\r?\n/gu, ' ');
+      lines.push(`| \`${p.name}\` | ${p.in} | \`${typeLabel}\` | ${reqLabel} | ${desc} |`);
+    }
+  }
+
+  if (ep.requestSchema) {
+    lines.push('');
+    lines.push(
+      `## ${isZh ? '请求体' : 'Request Body'} (${ep.docMeta?.requestBodyContentType || 'application/json'})`,
+    );
+    lines.push('');
+    lines.push('```json');
+    lines.push(safeJsonStringify(ep.requestSchema));
+    lines.push('```');
+  } else if (ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()) {
+    lines.push('');
+    lines.push(`## ${isZh ? '请求体' : 'Request Body'}`);
+    lines.push('');
+    lines.push(`\`\`\`${ep.body.mode === 'json' ? 'json' : 'text'}`);
+    lines.push((ep.body.content ?? '').trim());
+    lines.push('```');
+  }
+
+  const responses = getEffectiveResponses(ep);
+  if (responses.length > 0) {
+    lines.push('');
+    lines.push(`## ${isZh ? '返回响应' : 'Responses'}`);
+    for (const resp of responses) {
+      lines.push('');
+      lines.push(
+        `### ${resp.statusCode}${resp.description ? ` — ${resp.description}` : ''}${resp.contentType ? ` (\`${resp.contentType}\`)` : ''}`,
+      );
+      if (resp.schema) {
+        lines.push('');
+        lines.push('```json');
+        lines.push(safeJsonStringify(resp.schema));
+        lines.push('```');
+      }
+    }
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
+export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
+  let serverUrl: string | undefined;
+  let pathStr = ep.url || '/';
+  try {
+    const parsed = new URL(ep.url);
+    serverUrl = parsed.origin;
+    pathStr = (parsed.pathname || '/').replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+  } catch {
+    const match = ep.url.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
+    if (match) {
+      serverUrl = match[1];
+      pathStr = match[2] || '/';
+    } else if (!pathStr.startsWith('/')) {
+      pathStr = `/${pathStr}`;
+    }
+  }
+
+  const params = getEffectiveParams(ep).map((p) => ({
+    name: p.name,
+    in: p.in,
+    required: p.required,
+    ...(p.description ? { description: p.description } : {}),
+    schema: {
+      type: p.type.startsWith('array<') ? 'array' : p.type,
+      ...(p.format ? { format: p.format } : {}),
+      ...(p.enum ? { enum: p.enum } : {}),
+      ...(p.defaultValue !== undefined ? { default: p.defaultValue } : {}),
+    },
+  }));
+
+  const responsesObj: Record<string, unknown> = {};
+  const responses = getEffectiveResponses(ep);
+  if (responses.length > 0) {
+    for (const r of responses) {
+      responsesObj[r.statusCode] = {
+        description: r.description || 'Response',
+        ...(r.schema
+          ? {
+              content: {
+                [r.contentType || 'application/json']: {
+                  schema: r.schema,
+                },
+              },
+            }
+          : {}),
+      };
+    }
+  } else {
+    responsesObj['200'] = { description: 'OK' };
+  }
+
+  const operation: Record<string, unknown> = {
+    summary: ep.name,
+    ...(ep.description ? { description: ep.description } : {}),
+    ...(ep.source?.operationId ? { operationId: ep.source.operationId } : {}),
+    ...(ep.docMeta?.tags?.length ? { tags: ep.docMeta.tags } : {}),
+    ...(ep.docMeta?.deprecated ? { deprecated: true } : {}),
+    ...(params.length > 0 ? { parameters: params } : {}),
+    ...(ep.requestSchema
+      ? {
+          requestBody: {
+            ...(ep.docMeta?.requestBodyRequired ? { required: true } : {}),
+            ...(ep.docMeta?.requestBodyDescription
+              ? { description: ep.docMeta.requestBodyDescription }
+              : {}),
+            content: {
+              [ep.docMeta?.requestBodyContentType || 'application/json']: {
+                schema: ep.requestSchema,
+              },
+            },
+          },
+        }
+      : {}),
+    responses: responsesObj,
+  };
+
+  const snippet = {
+    openapi: '3.0.3',
+    info: {
+      title: ep.name || 'API Endpoint',
+      version: '1.0.0',
+    },
+    ...(serverUrl ? { servers: [{ url: serverUrl }] } : {}),
+    paths: {
+      [pathStr]: {
+        [ep.method.toLowerCase()]: operation,
+      },
+    },
+  };
+
+  return `${safeJsonStringify(snippet)}\n`;
+}
+
+export function buildEndpointCurl(ep: ApiEndpoint): string {
+  return buildRedactedCurl(ep, ep.url);
+}
+
+export function buildEndpointAiPrompt(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {
+  const md = exportEndpointAsMarkdown(ep, locale).trim();
+  const ts = exportEndpointAsTypeScript(ep).trim();
+  if (locale === 'zh') {
+    return [
+      '请基于以下 API 接口契约帮我生成调用代码或协助联调：',
+      '',
+      md,
+      '',
+      '### TypeScript 类型参考',
+      '```ts',
+      ts,
+      '```',
+    ].join('\n');
+  }
+  return [
+    'Use the following API endpoint contract to help me implement or integrate this call:',
+    '',
+    md,
+    '',
+    '### TypeScript Types',
+    '```ts',
+    ts,
+    '```',
+  ].join('\n');
+}
+
+/**
+ * Splits a combined Set-Cookie header string without splitting on commas inside `Expires=Wed, 21 Oct 2015 ...`.
+ */
+function splitSetCookieHeader(raw: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let inExpires = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '\n') {
+      const part = raw.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+      inExpires = false;
+      continue;
+    }
+    if (ch === ';') {
+      inExpires = false;
+      const tail = raw.slice(i + 1).trimStart().toLowerCase();
+      if (tail.startsWith('expires=')) {
+        inExpires = true;
+      }
+      continue;
+    }
+    if (ch === ',' && !inExpires) {
+      // Only treat comma as cookie delimiter when the next token looks like `name=value`
+      const rest = raw.slice(i + 1).trimStart();
+      if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {
+        const part = raw.slice(start, i).trim();
+        if (part) out.push(part);
+        start = i + 1;
+      }
+    }
+  }
+  const last = raw.slice(start).trim();
+  if (last) out.push(last);
+  return out;
+}
+
+export function parseSetCookieHeaders(headers: Record<string, string>): ParsedCookie[] {
+  const rawValues: string[] = [];
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === 'set-cookie' && v.trim()) {
+      rawValues.push(...splitSetCookieHeader(v));
+    }
+  }
+  const cookies: ParsedCookie[] = [];
+  for (const line of rawValues) {
+    const parts = line.split(';').map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) continue;
+    const first = parts[0]!;
+    const eqIdx = first.indexOf('=');
+    if (eqIdx <= 0) continue;
+
+    const cookie: ParsedCookie = {
+      name: first.slice(0, eqIdx).trim(),
+      value: first.slice(eqIdx + 1).trim(),
+      httpOnly: false,
+      secure: false,
+    };
+
+    for (let i = 1; i < parts.length; i++) {
+      const attr = parts[i]!;
+      const attrEq = attr.indexOf('=');
+      const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase();
+      const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : '';
+      if (attrName === 'domain') cookie.domain = attrVal;
+      else if (attrName === 'path') cookie.path = attrVal;
+      else if (attrName === 'expires') cookie.expires = attrVal;
+      else if (attrName === 'max-age') cookie.maxAge = attrVal;
+      else if (attrName === 'samesite') cookie.sameSite = attrVal;
+      else if (attrName === 'httponly') cookie.httpOnly = true;
+      else if (attrName === 'secure') cookie.secure = true;
+    }
+    cookies.push(cookie);
+  }
+  return cookies;
+}
+
+export function buildResponseDownloadFilename(endpointName: string, contentType: string): string {
+  const slug =
+    endpointName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, '-')
+      .replace(/^-+|-+$/gu, '')
+      .slice(0, 48) || 'response';
+  const lowerCt = contentType.toLowerCase();
+  const ext = lowerCt.includes('json')
+    ? 'json'
+    : lowerCt.includes('html')
+      ? 'html'
+      : lowerCt.includes('xml')
+        ? 'xml'
+        : lowerCt.includes('csv')
+          ? 'csv'
+          : 'txt';
+  return `${slug}.${ext}`;
+}

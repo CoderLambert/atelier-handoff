@@ -1,9 +1,9 @@
 /**
- * @file 渲染可折叠左侧栏：搜索框、「+ 新建」、集合/目录树（Method 徽章与悬停 ▶ 一键运行）及底部「集合 | 历史」切换。
- * @implementation 支持按名称/URL 过滤接口，目录与集合行悬停展示一键流式批量运行按钮，历史视图展示脱敏记录并支持点击快速打开。
- * @updated 2026-12-18T12:39:00-08:00
+ * @file 渲染可折叠左侧栏：搜索框（支持 Ctrl+K / ⌘K 快捷键聚焦）、「+ 新建」、集合/目录树（Method 徽章与悬停 ▶ 一键运行）及底部「集合 | 历史」切换。
+ * @implementation 支持按名称/URL/Method 过滤接口，响应外部快捷键信号自动聚焦搜索框并支持 Escape 清空，目录与集合行悬停展示一键流式批量运行按钮，历史视图展示脱敏记录并支持点击快速打开。
+ * @updated 2026-12-18T23:48:00-08:00
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   Layers,
   Play,
   Plus,
+  Search,
   Trash2,
 } from 'lucide-react';
 import type { ApiEndpoint } from '../../shared/types.js';
@@ -25,15 +26,43 @@ interface SidebarProps {
   actions: ApiStudioStoreController['actions'];
   ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
+  focusSearchSeq?: number;
 }
 
-export function Sidebar({ store, actions, ui, t }: SidebarProps): React.ReactElement | null {
-  const { Input, Button } = ui;
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+}
+
+export function Sidebar({
+  store,
+  actions,
+  ui,
+  t,
+  focusSearchSeq = 0,
+}: SidebarProps): React.ReactElement | null {
+  const { Button } = ui;
   const [search, setSearch] = useState('');
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const lastHandledSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (
+      focusSearchSeq > 0 &&
+      focusSearchSeq !== lastHandledSeqRef.current &&
+      !store.sidebarCollapsed
+    ) {
+      lastHandledSeqRef.current = focusSearchSeq;
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+  }, [focusSearchSeq, store.sidebarCollapsed]);
 
   if (store.sidebarCollapsed) return null;
+
+  const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
 
   const activeEndpointId =
     store.tabs.find((tab) => tab.tabId === store.activeTabId)?.endpoint.id ?? null;
@@ -59,13 +88,29 @@ export function Sidebar({ store, actions, ui, t }: SidebarProps): React.ReactEle
   return (
     <aside className="as-sidebar" aria-label="API Collections & History">
       <div className="as-sidebar-search">
-        <Input
-          value={search}
-          placeholder={t('searchPlaceholder')}
-          aria-label={t('searchPlaceholder')}
-          className="h-7 flex-1 text-xs"
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="as-sidebar-search-wrap">
+          <Search size={12} className="as-sidebar-search-icon" aria-hidden="true" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={search}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchPlaceholder')}
+            className="as-sidebar-search-input"
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setSearch('');
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {!search && (
+            <kbd className="as-kbd-hint" aria-hidden="true">
+              {shortcutLabel}
+            </kbd>
+          )}
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -264,7 +309,7 @@ export function Sidebar({ store, actions, ui, t }: SidebarProps): React.ReactEle
                     style={{
                       fontSize: 10,
                       fontFamily: 'var(--font-mono, monospace)',
-                      color: item.ok ? '#15803d' : '#b91c1c',
+                      color: item.ok ? 'var(--ui-success, #15803d)' : 'var(--ui-destructive, #b91c1c)',
                       flexShrink: 0,
                     }}
                   >

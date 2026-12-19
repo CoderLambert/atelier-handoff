@@ -8,6 +8,7 @@ import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Check,
   Copy,
+  Download,
   Eye,
   EyeOff,
   Loader2,
@@ -17,6 +18,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  buildResponseDownloadFilename,
+  parseSetCookieHeaders,
+} from '../../shared/exporters.js';
 import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
 import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
@@ -31,7 +36,7 @@ interface TryItDrawerProps {
   t: (key: StudioMessageKey) => string;
 }
 
-type DrawerRespTab = 'body' | 'headers' | 'schema';
+type DrawerRespTab = 'body' | 'cookies' | 'headers' | 'schema';
 
 function makeRowId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -77,6 +82,7 @@ export function TryItDrawer({
   const [respTab, setRespTab] = useState<DrawerRespTab>('body');
   const [copiedCurl, setCopiedCurl] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
     return () => {
@@ -107,9 +113,16 @@ export function TryItDrawer({
     () => (resp ? Object.entries(resp.headers) : []),
     [resp],
   );
+  const parsedCookies = useMemo(
+    () => (resp ? parseSetCookieHeaders(resp.headers) : []),
+    [resp],
+  );
 
   const availableRespTabs = useMemo<DrawerRespTab[]>(
-    () => (ep.responseSchema ? ['body', 'headers', 'schema'] : ['body', 'headers']),
+    () =>
+      ep.responseSchema
+        ? ['body', 'cookies', 'headers', 'schema']
+        : ['body', 'cookies', 'headers'],
     [ep.responseSchema],
   );
 
@@ -142,7 +155,30 @@ export function TryItDrawer({
   const handleAskAi = () => {
     if (!resp) return;
     const prompt = buildAskAiDiagnosticPrompt({ endpoint: ep, response: resp });
-    void sdk.workbench.chat.insertToComposer(prompt, { focus: true });
+    void sdk.workbench.chat.insertToComposer({
+      text: prompt,
+      mode: 'replace',
+      focus: true,
+    });
+  };
+
+  const handleDownloadBody = () => {
+    if (!resp || typeof document === 'undefined' || typeof URL === 'undefined') return;
+    const filename = buildResponseDownloadFilename(
+      ep.name || 'response',
+      resp.contentType || '',
+    );
+    const blob = new Blob([resp.body], {
+      type: resp.contentType || 'text/plain;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const statusTone =
@@ -559,16 +595,20 @@ export function TryItDrawer({
               const curIdx = availableRespTabs.indexOf(respTab);
               if (e.key === 'ArrowRight') {
                 e.preventDefault();
-                setRespTab(availableRespTabs[(curIdx + 1) % availableRespTabs.length]!);
+                const next = availableRespTabs[(curIdx + 1) % availableRespTabs.length]!;
+                setRespTab(next);
+                tabRefs.current[next]?.focus();
               } else if (e.key === 'ArrowLeft') {
                 e.preventDefault();
-                setRespTab(
-                  availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length]!,
-                );
+                const prev =
+                  availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length]!;
+                setRespTab(prev);
+                tabRefs.current[prev]?.focus();
               }
             }}
           >
             <button
+              ref={(el) => { tabRefs.current.body = el; }}
               id={`as-tryit-tab-body-${ep.id}`}
               type="button"
               role="tab"
@@ -582,6 +622,22 @@ export function TryItDrawer({
               {t('respBody')}
             </button>
             <button
+              ref={(el) => { tabRefs.current.cookies = el; }}
+              id={`as-tryit-tab-cookies-${ep.id}`}
+              type="button"
+              role="tab"
+              aria-selected={respTab === 'cookies'}
+              aria-controls={`as-tryit-panel-${ep.id}`}
+              tabIndex={respTab === 'cookies' ? 0 : -1}
+              className="as-tryit-tab"
+              data-active={respTab === 'cookies'}
+              onClick={() => setRespTab('cookies')}
+            >
+              {t('respCookies')}
+              {parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ''}
+            </button>
+            <button
+              ref={(el) => { tabRefs.current.headers = el; }}
               id={`as-tryit-tab-headers-${ep.id}`}
               type="button"
               role="tab"
@@ -597,7 +653,8 @@ export function TryItDrawer({
             </button>
             {ep.responseSchema && (
               <button
-                id={`as-tryit-tab-schema-${ep.id}`}
+                ref={(el) => { tabRefs.current.schema = el; }}
+              id={`as-tryit-tab-schema-${ep.id}`}
                 type="button"
                 role="tab"
                 aria-selected={respTab === 'schema'}
@@ -619,6 +676,15 @@ export function TryItDrawer({
               </span>
               <span className="as-muted">{resp.durationMs}ms</span>
               <span className="as-muted">{formatBytes(resp.sizeBytes)}</span>
+              <button
+                type="button"
+                className="as-tryit-del-btn"
+                onClick={handleDownloadBody}
+                title={t('respDownload')}
+                aria-label={t('respDownload')}
+              >
+                <Download size={11} aria-hidden="true" />
+              </button>
               {resp.redactedCurl && (
                 <button
                   type="button"
@@ -669,8 +735,28 @@ export function TryItDrawer({
                 <CodeViewer
                   code={respFormatted || t('tryItEmptyBody')}
                   language={respLang}
-                  maxHeight="260px"
+                  maxHeightClassName="max-h-64"
                 />
+              )}
+
+              {respTab === 'cookies' && (
+                parsedCookies.length === 0 ? (
+                  <div className="as-tryit-resp-empty">{t('respNoCookies')}</div>
+                ) : (
+                  <div className="as-tryit-headers-list">
+                    {parsedCookies.map((c, idx) => (
+                      <div key={`${c.name}-${idx}`} className="as-tryit-header-row">
+                        <code className="as-tryit-header-k">{c.name}</code>
+                        <span className="as-tryit-header-v">
+                          {c.value}
+                          {c.httpOnly ? ' · HttpOnly' : ''}
+                          {c.secure ? ' · Secure' : ''}
+                          {c.sameSite ? ` · SameSite=${c.sameSite}` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )
               )}
 
               {respTab === 'headers' && (

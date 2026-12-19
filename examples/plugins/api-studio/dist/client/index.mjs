@@ -1,5 +1,8 @@
 // Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
 
+// examples/plugins/api-studio/src/client/index.tsx
+import { useCallback, useState as useState9 } from "react";
+
 // node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
@@ -330,8 +333,22 @@ var __iconData8 = {
 __iconData8.node;
 var CloudDownload = createLucideIcon(__iconData8);
 
-// node_modules/lucide-react/dist/esm/icons/columns-2.mjs
+// node_modules/lucide-react/dist/esm/icons/code-xml.mjs
 var __iconData9 = {
+  name: "code-xml",
+  size: 24,
+  node: [
+    ["path", { d: "m18 16 4-4-4-4", key: "1inbqp" }],
+    ["path", { d: "m6 8-4 4 4 4", key: "15zrgr" }],
+    ["path", { d: "m14.5 4-5 16", key: "e7oirm" }]
+  ],
+  aliases: ["code-2"]
+};
+__iconData9.node;
+var CodeXml = createLucideIcon(__iconData9);
+
+// node_modules/lucide-react/dist/esm/icons/columns-2.mjs
+var __iconData10 = {
   name: "columns-2",
   size: 24,
   node: [
@@ -340,11 +357,11 @@ var __iconData9 = {
   ],
   aliases: ["columns"]
 };
-__iconData9.node;
-var Columns2 = createLucideIcon(__iconData9);
+__iconData10.node;
+var Columns2 = createLucideIcon(__iconData10);
 
 // node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "copy",
   size: 24,
   node: [
@@ -352,11 +369,24 @@ var __iconData10 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData10.node;
-var Copy = createLucideIcon(__iconData10);
+__iconData11.node;
+var Copy = createLucideIcon(__iconData11);
+
+// node_modules/lucide-react/dist/esm/icons/download.mjs
+var __iconData12 = {
+  name: "download",
+  size: 24,
+  node: [
+    ["path", { d: "M12 15V3", key: "m9g1x1" }],
+    ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
+    ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
+  ]
+};
+__iconData12.node;
+var Download = createLucideIcon(__iconData12);
 
 // node_modules/lucide-react/dist/esm/icons/eye-off.mjs
-var __iconData11 = {
+var __iconData13 = {
   name: "eye-off",
   size: 24,
   node: [
@@ -378,11 +408,11 @@ var __iconData11 = {
     ["path", { d: "m2 2 20 20", key: "1ooewy" }]
   ]
 };
-__iconData11.node;
-var EyeOff = createLucideIcon(__iconData11);
+__iconData13.node;
+var EyeOff = createLucideIcon(__iconData13);
 
 // node_modules/lucide-react/dist/esm/icons/eye.mjs
-var __iconData12 = {
+var __iconData14 = {
   name: "eye",
   size: 24,
   node: [
@@ -396,11 +426,11 @@ var __iconData12 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData12.node;
-var Eye = createLucideIcon(__iconData12);
+__iconData14.node;
+var Eye = createLucideIcon(__iconData14);
 
 // node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData13 = {
+var __iconData15 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -417,11 +447,32 @@ var __iconData13 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData13.node;
-var FileCodeCorner = createLucideIcon(__iconData13);
+__iconData15.node;
+var FileCodeCorner = createLucideIcon(__iconData15);
+
+// node_modules/lucide-react/dist/esm/icons/file-text.mjs
+var __iconData16 = {
+  name: "file-text",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        key: "1oefj6"
+      }
+    ],
+    ["path", { d: "M14 2v5a1 1 0 0 0 1 1h5", key: "wfsgrz" }],
+    ["path", { d: "M10 9H8", key: "b1mrlr" }],
+    ["path", { d: "M16 13H8", key: "t4e002" }],
+    ["path", { d: "M16 17H8", key: "z1uh3a" }]
+  ]
+};
+__iconData16.node;
+var FileText = createLucideIcon(__iconData16);
 
 // node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData14 = {
+var __iconData17 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -434,11 +485,11 @@ var __iconData14 = {
     ]
   ]
 };
-__iconData14.node;
-var FolderOpen = createLucideIcon(__iconData14);
+__iconData17.node;
+var FolderOpen = createLucideIcon(__iconData17);
 
 // node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData15 = {
+var __iconData18 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -453,11 +504,11 @@ var __iconData15 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData15.node;
-var FolderSearch = createLucideIcon(__iconData15);
+__iconData18.node;
+var FolderSearch = createLucideIcon(__iconData18);
 
 // node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData16 = {
+var __iconData19 = {
   name: "folder",
   size: 24,
   node: [
@@ -470,11 +521,11 @@ var __iconData16 = {
     ]
   ]
 };
-__iconData16.node;
-var Folder = createLucideIcon(__iconData16);
+__iconData19.node;
+var Folder = createLucideIcon(__iconData19);
 
 // node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData17 = {
+var __iconData20 = {
   name: "globe",
   size: 24,
   node: [
@@ -483,11 +534,11 @@ var __iconData17 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData17.node;
-var Globe = createLucideIcon(__iconData17);
+__iconData20.node;
+var Globe = createLucideIcon(__iconData20);
 
 // node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData18 = {
+var __iconData21 = {
   name: "layers",
   size: 24,
   node: [
@@ -515,21 +566,21 @@ var __iconData18 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData18.node;
-var Layers = createLucideIcon(__iconData18);
+__iconData21.node;
+var Layers = createLucideIcon(__iconData21);
 
 // node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
-var __iconData19 = {
+var __iconData22 = {
   name: "loader-circle",
   size: 24,
   node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
   aliases: ["loader-2"]
 };
-__iconData19.node;
-var LoaderCircle = createLucideIcon(__iconData19);
+__iconData22.node;
+var LoaderCircle = createLucideIcon(__iconData22);
 
 // node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData20 = {
+var __iconData23 = {
   name: "lock",
   size: 24,
   node: [
@@ -537,11 +588,11 @@ var __iconData20 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData20.node;
-var Lock = createLucideIcon(__iconData20);
+__iconData23.node;
+var Lock = createLucideIcon(__iconData23);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
-var __iconData21 = {
+var __iconData24 = {
   name: "panel-left-close",
   size: 24,
   node: [
@@ -551,11 +602,11 @@ var __iconData21 = {
   ],
   aliases: ["sidebar-close"]
 };
-__iconData21.node;
-var PanelLeftClose = createLucideIcon(__iconData21);
+__iconData24.node;
+var PanelLeftClose = createLucideIcon(__iconData24);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
-var __iconData22 = {
+var __iconData25 = {
   name: "panel-left-open",
   size: 24,
   node: [
@@ -565,11 +616,11 @@ var __iconData22 = {
   ],
   aliases: ["sidebar-open"]
 };
-__iconData22.node;
-var PanelLeftOpen = createLucideIcon(__iconData22);
+__iconData25.node;
+var PanelLeftOpen = createLucideIcon(__iconData25);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs
-var __iconData23 = {
+var __iconData26 = {
   name: "panel-right-close",
   size: 24,
   node: [
@@ -578,11 +629,11 @@ var __iconData23 = {
     ["path", { d: "m8 9 3 3-3 3", key: "12hl5m" }]
   ]
 };
-__iconData23.node;
-var PanelRightClose = createLucideIcon(__iconData23);
+__iconData26.node;
+var PanelRightClose = createLucideIcon(__iconData26);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-open.mjs
-var __iconData24 = {
+var __iconData27 = {
   name: "panel-right-open",
   size: 24,
   node: [
@@ -591,11 +642,11 @@ var __iconData24 = {
     ["path", { d: "m10 15-3-3 3-3", key: "1pgupc" }]
   ]
 };
-__iconData24.node;
-var PanelRightOpen = createLucideIcon(__iconData24);
+__iconData27.node;
+var PanelRightOpen = createLucideIcon(__iconData27);
 
 // node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData25 = {
+var __iconData28 = {
   name: "play",
   size: 24,
   node: [
@@ -608,11 +659,11 @@ var __iconData25 = {
     ]
   ]
 };
-__iconData25.node;
-var Play = createLucideIcon(__iconData25);
+__iconData28.node;
+var Play = createLucideIcon(__iconData28);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData26 = {
+var __iconData29 = {
   name: "plus",
   size: 24,
   node: [
@@ -620,11 +671,11 @@ var __iconData26 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData26.node;
-var Plus = createLucideIcon(__iconData26);
+__iconData29.node;
+var Plus = createLucideIcon(__iconData29);
 
 // node_modules/lucide-react/dist/esm/icons/radio.mjs
-var __iconData27 = {
+var __iconData30 = {
   name: "radio",
   size: 24,
   node: [
@@ -635,11 +686,11 @@ var __iconData27 = {
     ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
   ]
 };
-__iconData27.node;
-var Radio = createLucideIcon(__iconData27);
+__iconData30.node;
+var Radio = createLucideIcon(__iconData30);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData28 = {
+var __iconData31 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -649,11 +700,11 @@ var __iconData28 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData28.node;
-var RefreshCw = createLucideIcon(__iconData28);
+__iconData31.node;
+var RefreshCw = createLucideIcon(__iconData31);
 
 // node_modules/lucide-react/dist/esm/icons/rows-2.mjs
-var __iconData29 = {
+var __iconData32 = {
   name: "rows-2",
   size: 24,
   node: [
@@ -662,11 +713,11 @@ var __iconData29 = {
   ],
   aliases: ["rows"]
 };
-__iconData29.node;
-var Rows2 = createLucideIcon(__iconData29);
+__iconData32.node;
+var Rows2 = createLucideIcon(__iconData32);
 
 // node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData30 = {
+var __iconData33 = {
   name: "save",
   size: 24,
   node: [
@@ -681,11 +732,23 @@ var __iconData30 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData30.node;
-var Save = createLucideIcon(__iconData30);
+__iconData33.node;
+var Save = createLucideIcon(__iconData33);
+
+// node_modules/lucide-react/dist/esm/icons/search.mjs
+var __iconData34 = {
+  name: "search",
+  size: 24,
+  node: [
+    ["path", { d: "m21 21-4.34-4.34", key: "14j7rj" }],
+    ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
+  ]
+};
+__iconData34.node;
+var Search = createLucideIcon(__iconData34);
 
 // node_modules/lucide-react/dist/esm/icons/send.mjs
-var __iconData31 = {
+var __iconData35 = {
   name: "send",
   size: 24,
   node: [
@@ -699,11 +762,11 @@ var __iconData31 = {
     ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
   ]
 };
-__iconData31.node;
-var Send = createLucideIcon(__iconData31);
+__iconData35.node;
+var Send = createLucideIcon(__iconData35);
 
 // node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData32 = {
+var __iconData36 = {
   name: "settings",
   size: 24,
   node: [
@@ -717,11 +780,11 @@ var __iconData32 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData32.node;
-var Settings = createLucideIcon(__iconData32);
+__iconData36.node;
+var Settings = createLucideIcon(__iconData36);
 
 // node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData33 = {
+var __iconData37 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -735,11 +798,11 @@ var __iconData33 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData33.node;
-var ShieldCheck = createLucideIcon(__iconData33);
+__iconData37.node;
+var ShieldCheck = createLucideIcon(__iconData37);
 
 // node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData34 = {
+var __iconData38 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -755,11 +818,11 @@ var __iconData34 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData34.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData34);
+__iconData38.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData38);
 
 // node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData35 = {
+var __iconData39 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -776,20 +839,20 @@ var __iconData35 = {
   ],
   aliases: ["stars"]
 };
-__iconData35.node;
-var Sparkles = createLucideIcon(__iconData35);
+__iconData39.node;
+var Sparkles = createLucideIcon(__iconData39);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData36 = {
+var __iconData40 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData36.node;
-var Square = createLucideIcon(__iconData36);
+__iconData40.node;
+var Square = createLucideIcon(__iconData40);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData37 = {
+var __iconData41 = {
   name: "terminal",
   size: 24,
   node: [
@@ -797,11 +860,11 @@ var __iconData37 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData37.node;
-var Terminal = createLucideIcon(__iconData37);
+__iconData41.node;
+var Terminal = createLucideIcon(__iconData41);
 
 // node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData38 = {
+var __iconData42 = {
   name: "trash",
   size: 24,
   node: [
@@ -813,11 +876,11 @@ var __iconData38 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData38.node;
-var Trash = createLucideIcon(__iconData38);
+__iconData42.node;
+var Trash = createLucideIcon(__iconData42);
 
 // node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData39 = {
+var __iconData43 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -833,11 +896,11 @@ var __iconData39 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData39.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData39);
+__iconData43.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData43);
 
 // node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData40 = {
+var __iconData44 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -858,11 +921,11 @@ var __iconData40 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData40.node;
-var WandSparkles = createLucideIcon(__iconData40);
+__iconData44.node;
+var WandSparkles = createLucideIcon(__iconData44);
 
 // node_modules/lucide-react/dist/esm/icons/webhook.mjs
-var __iconData41 = {
+var __iconData45 = {
   name: "webhook",
   size: 24,
   node: [
@@ -877,11 +940,11 @@ var __iconData41 = {
     ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
   ]
 };
-__iconData41.node;
-var Webhook = createLucideIcon(__iconData41);
+__iconData45.node;
+var Webhook = createLucideIcon(__iconData45);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData42 = {
+var __iconData46 = {
   name: "x",
   size: 24,
   node: [
@@ -889,8 +952,8 @@ var __iconData42 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData42.node;
-var X = createLucideIcon(__iconData42);
+__iconData46.node;
+var X = createLucideIcon(__iconData46);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -933,459 +996,6 @@ function createEmptyEndpoint(overrides) {
 
 // examples/plugins/api-studio/src/client/components/DocView.tsx
 import React, { useEffect, useMemo as useMemo2, useRef, useState } from "react";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-var PARAM_LOCATION_ORDER = ["path", "query", "header", "cookie"];
-function statusTone(code) {
-  if (/^2\d\d$/u.test(code)) return "2xx";
-  if (/^3\d\d$/u.test(code)) return "3xx";
-  if (/^4\d\d$/u.test(code)) return "4xx";
-  if (/^5\d\d$/u.test(code)) return "5xx";
-  return "other";
-}
-function buildFallbackParams(ep) {
-  const out = [];
-  for (const row of ep.params) {
-    if (!row.key.trim()) continue;
-    out.push({
-      name: row.key.trim(),
-      in: "query",
-      required: Boolean(row.required),
-      type: "string",
-      description: row.description,
-      example: row.value || void 0
-    });
-  }
-  for (const row of ep.headers) {
-    if (!row.key.trim()) continue;
-    out.push({
-      name: row.key.trim(),
-      in: "header",
-      required: Boolean(row.required),
-      type: "string",
-      description: row.description,
-      example: row.value || void 0
-    });
-  }
-  return out;
-}
-function buildFallbackSecurity(ep) {
-  if (ep.auth.type === "bearer") {
-    return [{ name: "BearerAuth", type: "http", scheme: "bearer", in: "header", paramName: "Authorization" }];
-  }
-  if (ep.auth.type === "basic") {
-    return [{ name: "BasicAuth", type: "http", scheme: "basic", in: "header", paramName: "Authorization" }];
-  }
-  if (ep.auth.type === "apikey") {
-    return [{
-      name: "ApiKeyAuth",
-      type: "apiKey",
-      in: ep.auth.in,
-      paramName: ep.auth.key || "X-API-Key"
-    }];
-  }
-  return [];
-}
-function formatExampleJson(example) {
-  if (typeof example === "string") return example;
-  try {
-    return JSON.stringify(example, null, 2);
-  } catch {
-    return String(example);
-  }
-}
-function DocView({
-  store,
-  activeTab,
-  actions,
-  ui,
-  t
-}) {
-  const { CodeViewer, SchemaViewer } = ui;
-  const ep = activeTab.endpoint;
-  const docMeta = ep.docMeta;
-  const [authExpanded, setAuthExpanded] = useState(true);
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const copyTimerRef = useRef(null);
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    };
-  }, []);
-  const breadcrumb = useMemo2(() => {
-    const col = activeTab.collectionId ? store.collections.find((c) => c.id === activeTab.collectionId) : null;
-    const folder = col && ep.folderId ? col.folders.find((f) => f.id === ep.folderId) : null;
-    const parts = [];
-    if (col?.name) parts.push(col.name);
-    if (folder?.name) parts.push(folder.name);
-    else if (docMeta?.tags?.[0]) parts.push(docMeta.tags[0]);
-    return parts;
-  }, [store.collections, activeTab.collectionId, ep.folderId, docMeta?.tags]);
-  const allParams = useMemo2(() => {
-    if (docMeta?.parameters && docMeta.parameters.length > 0) {
-      return docMeta.parameters;
-    }
-    return buildFallbackParams(ep);
-  }, [docMeta?.parameters, ep]);
-  const groupedParams = useMemo2(() => {
-    const groups = [];
-    for (const loc of PARAM_LOCATION_ORDER) {
-      const items = allParams.filter((p) => p.in === loc);
-      if (items.length > 0) {
-        groups.push({ location: loc, items });
-      }
-    }
-    return groups;
-  }, [allParams]);
-  const securityDocs = useMemo2(() => {
-    if (docMeta?.security && docMeta.security.length > 0) {
-      return docMeta.security;
-    }
-    return buildFallbackSecurity(ep);
-  }, [docMeta?.security, ep]);
-  const responseDocs = useMemo2(() => {
-    if (docMeta?.responses && docMeta.responses.length > 0) {
-      return docMeta.responses;
-    }
-    if (ep.responseSchema) {
-      return [
-        {
-          statusCode: "200",
-          description: "OK",
-          contentType: "application/json",
-          schema: ep.responseSchema
-        }
-      ];
-    }
-    return [];
-  }, [docMeta?.responses, ep.responseSchema]);
-  const [selectedStatus, setSelectedStatus] = useState(
-    responseDocs[0]?.statusCode ?? "200"
-  );
-  useEffect(() => {
-    setSelectedStatus(responseDocs[0]?.statusCode ?? "200");
-  }, [ep.id, responseDocs]);
-  const activeResponse = responseDocs.find((r) => r.statusCode === selectedStatus) ?? responseDocs[0] ?? null;
-  const hasBodyDoc = Boolean(
-    ep.requestSchema || ep.body.mode !== "none" && ep.body.content.trim()
-  );
-  const hasAnyRequestParam = securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
-  const handleCopyUrl = () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
-    void navigator.clipboard.writeText(ep.url).then(() => {
-      setCopiedUrl(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
-    }).catch(() => void 0);
-  };
-  const locationLabel = (loc) => {
-    if (loc === "path") return t("docPathParams");
-    if (loc === "query") return t("docQueryParams");
-    if (loc === "header") return t("docHeaderParams");
-    return t("docCookieParams");
-  };
-  const renderSecurityGuide = (sec) => {
-    if (sec.type === "http" && sec.scheme === "bearer") {
-      return /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docBearerGuide") }),
-        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
-            t("docExample"),
-            ":"
-          ] }),
-          /* @__PURE__ */ jsx("code", { children: "Authorization: Bearer ************" })
-        ] })
-      ] });
-    }
-    if (sec.type === "http" && sec.scheme === "basic") {
-      return /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docBasicGuide") }),
-        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
-            t("docExample"),
-            ":"
-          ] }),
-          /* @__PURE__ */ jsx("code", { children: "Authorization: Basic <base64(user:pass)>" })
-        ] })
-      ] });
-    }
-    if (sec.type === "apiKey") {
-      const locText = sec.in === "query" ? "Query" : sec.in === "cookie" ? "Cookie" : "Header";
-      const paramName = sec.paramName || "X-API-Key";
-      const guide = t("docApiKeyGuide").replace("{location}", locText).replace("{param}", paramName);
-      return /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || guide }),
-        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
-            t("docExample"),
-            ":"
-          ] }),
-          /* @__PURE__ */ jsx("code", { children: sec.in === "query" ? `?${paramName}=************` : `${paramName}: ************` })
-        ] })
-      ] });
-    }
-    if (sec.type === "oauth2" || sec.type === "openIdConnect") {
-      return /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docOAuthGuide") }),
-        sec.scopes && sec.scopes.length > 0 && /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
-            t("docScopes"),
-            ":"
-          ] }),
-          sec.scopes.map((scope, idx) => /* @__PURE__ */ jsx("code", { children: scope }, `${scope}-${idx}`))
-        ] })
-      ] });
-    }
-    return sec.description ? /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description }) : null;
-  };
-  return /* @__PURE__ */ jsx("article", { className: "as-doc-pane", "aria-label": t("docAriaLabel"), children: /* @__PURE__ */ jsxs("div", { className: "as-doc-inner", children: [
-    breadcrumb.length > 0 && /* @__PURE__ */ jsx("div", { className: "as-doc-breadcrumb", children: breadcrumb.map((part, idx) => /* @__PURE__ */ jsxs(React.Fragment, { children: [
-      idx > 0 && /* @__PURE__ */ jsx("span", { className: "as-doc-crumb-sep", children: "/" }),
-      /* @__PURE__ */ jsx("span", { children: part })
-    ] }, `${part}-${idx}`)) }),
-    /* @__PURE__ */ jsx("div", { className: "as-doc-header", children: /* @__PURE__ */ jsxs("h1", { className: "as-doc-title", children: [
-      /* @__PURE__ */ jsx("span", { children: ep.name || t("unsavedRequest") }),
-      docMeta?.deprecated && /* @__PURE__ */ jsx("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
-    ] }) }),
-    /* @__PURE__ */ jsxs("div", { className: "as-doc-pathbar", children: [
-      /* @__PURE__ */ jsx("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-      /* @__PURE__ */ jsx("code", { className: "as-doc-url", title: ep.url, children: ep.url || "/" }),
-      /* @__PURE__ */ jsx(
-        "button",
-        {
-          type: "button",
-          className: "as-doc-copy-btn",
-          onClick: handleCopyUrl,
-          title: t("copyUrl"),
-          "aria-label": t("copyUrl"),
-          children: copiedUrl ? /* @__PURE__ */ jsx(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Copy, { size: 12, "aria-hidden": "true" })
-        }
-      )
-    ] }),
-    /* @__PURE__ */ jsxs("div", { className: "as-doc-actions", children: [
-      /* @__PURE__ */ jsxs(
-        "button",
-        {
-          type: "button",
-          className: "as-icon-btn",
-          "data-active": store.tryItDrawerOpen,
-          onClick: () => actions.toggleTryItDrawer(true),
-          children: [
-            /* @__PURE__ */ jsx(Play, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx("span", { children: t("tryItOut") })
-          ]
-        }
-      ),
-      /* @__PURE__ */ jsxs(
-        "button",
-        {
-          type: "button",
-          className: "as-icon-btn",
-          onClick: () => actions.setViewMode("debug"),
-          children: [
-            /* @__PURE__ */ jsx(Terminal, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx("span", { children: t("openInDebugger") })
-          ]
-        }
-      )
-    ] }),
-    ep.description && /* @__PURE__ */ jsx("p", { className: "as-doc-desc", children: ep.description }),
-    /* @__PURE__ */ jsxs("section", { className: "as-doc-section", "aria-label": t("docRequestParams"), children: [
-      /* @__PURE__ */ jsx("h2", { className: "as-doc-h2", children: t("docRequestParams") }),
-      !hasAnyRequestParam && /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", children: t("docNoParams") }),
-      securityDocs.length > 0 && /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs(
-          "button",
-          {
-            type: "button",
-            className: "as-doc-card-head",
-            onClick: () => setAuthExpanded((v) => !v),
-            "aria-expanded": authExpanded,
-            children: [
-              /* @__PURE__ */ jsxs("span", { className: "as-doc-card-head-left", children: [
-                authExpanded ? /* @__PURE__ */ jsx(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(ChevronRight, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx(ShieldCheck, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx("span", { children: t("docAuthorization") })
-              ] }),
-              /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: securityDocs.map((s) => s.name).join(" \xB7 ") })
-            ]
-          }
-        ),
-        authExpanded && /* @__PURE__ */ jsx("div", { className: "as-doc-card-body", children: securityDocs.map((sec, idx) => /* @__PURE__ */ jsx("div", { className: "as-doc-sec-item", children: renderSecurityGuide(sec) }, `${sec.name}-${idx}`)) })
-      ] }),
-      groupedParams.map((group) => /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
-          /* @__PURE__ */ jsx("span", { children: locationLabel(group.location) }),
-          /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: group.items.length })
-        ] }),
-        /* @__PURE__ */ jsx("div", { className: "as-doc-param-list", children: group.items.map((param, idx) => /* @__PURE__ */ jsxs("div", { className: "as-doc-param-row", children: [
-          /* @__PURE__ */ jsxs("div", { className: "as-doc-param-top", children: [
-            /* @__PURE__ */ jsxs("div", { className: "as-doc-param-main", children: [
-              /* @__PURE__ */ jsx("code", { className: "as-doc-param-name", children: param.name }),
-              /* @__PURE__ */ jsxs("span", { className: "as-doc-param-type", children: [
-                param.type,
-                param.format ? ` <${param.format}>` : ""
-              ] }),
-              param.deprecated && /* @__PURE__ */ jsx("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
-            ] }),
-            /* @__PURE__ */ jsx(
-              "span",
-              {
-                className: "as-doc-param-req",
-                "data-required": param.required ? "true" : "false",
-                children: param.required ? t("docRequired") : t("docOptional")
-              }
-            )
-          ] }),
-          param.description && /* @__PURE__ */ jsx("p", { className: "as-doc-param-desc", children: param.description }),
-          (param.defaultValue !== void 0 || param.example || param.enum && param.enum.length > 0) && /* @__PURE__ */ jsxs("div", { className: "as-doc-param-meta", children: [
-            param.defaultValue !== void 0 && /* @__PURE__ */ jsxs("span", { className: "as-doc-meta-chip", children: [
-              t("docDefault"),
-              ": ",
-              /* @__PURE__ */ jsx("code", { children: param.defaultValue })
-            ] }),
-            param.example && param.example !== param.defaultValue && /* @__PURE__ */ jsxs("span", { className: "as-doc-meta-chip", children: [
-              t("docExample"),
-              ": ",
-              /* @__PURE__ */ jsx("code", { children: param.example })
-            ] }),
-            param.enum && param.enum.map((val, eIdx) => /* @__PURE__ */ jsx("span", { className: "as-doc-meta-chip", children: /* @__PURE__ */ jsx("code", { children: val }) }, `${val}-${eIdx}`))
-          ] })
-        ] }, `${group.location}-${param.name}-${idx}`)) })
-      ] }, group.location)),
-      hasBodyDoc && /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
-          /* @__PURE__ */ jsx("span", { children: t("docRequestBody") }),
-          /* @__PURE__ */ jsxs("div", { className: "as-doc-card-badges", children: [
-            /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: docMeta?.requestBodyContentType || "application/json" }),
-            docMeta?.requestBodyRequired && /* @__PURE__ */ jsx("span", { className: "as-doc-param-req", "data-required": "true", children: t("docRequired") })
-          ] })
-        ] }),
-        docMeta?.requestBodyDescription && /* @__PURE__ */ jsx("p", { className: "as-doc-body-desc", children: docMeta.requestBodyDescription }),
-        /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: ep.requestSchema ? /* @__PURE__ */ jsx(
-          SchemaViewer,
-          {
-            schema: ep.requestSchema,
-            contentType: docMeta?.requestBodyContentType || "application/json",
-            defaultExpandDepth: 2
-          }
-        ) : /* @__PURE__ */ jsx(
-          CodeViewer,
-          {
-            code: ep.body.content,
-            language: ep.body.mode === "json" ? "json" : "text",
-            maxHeight: "280px"
-          }
-        ) })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxs("section", { className: "as-doc-section", "aria-label": t("docResponses"), children: [
-      /* @__PURE__ */ jsx("h2", { className: "as-doc-h2", children: t("docResponses") }),
-      responseDocs.length === 0 ? /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", children: t("docNoResponses") }) : /* @__PURE__ */ jsxs(Fragment, { children: [
-        /* @__PURE__ */ jsx(
-          "div",
-          {
-            className: "as-doc-resp-tabs",
-            role: "tablist",
-            "aria-label": t("docResponses"),
-            onKeyDown: (e) => {
-              if (responseDocs.length < 2) return;
-              const curIdx = responseDocs.findIndex(
-                (r) => r.statusCode === activeResponse?.statusCode
-              );
-              if (e.key === "ArrowRight") {
-                e.preventDefault();
-                const next = responseDocs[(curIdx + 1) % responseDocs.length];
-                if (next) setSelectedStatus(next.statusCode);
-              } else if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                const prev = responseDocs[(curIdx - 1 + responseDocs.length) % responseDocs.length];
-                if (prev) setSelectedStatus(prev.statusCode);
-              }
-            },
-            children: responseDocs.map((resp) => {
-              const active = activeResponse?.statusCode === resp.statusCode;
-              const tabId = `as-doc-resp-tab-${ep.id}-${resp.statusCode}`;
-              const panelId = `as-doc-resp-panel-${ep.id}-${resp.statusCode}`;
-              return /* @__PURE__ */ jsxs(
-                "button",
-                {
-                  id: tabId,
-                  type: "button",
-                  role: "tab",
-                  "aria-selected": active,
-                  "aria-controls": panelId,
-                  tabIndex: active ? 0 : -1,
-                  className: "as-doc-resp-pill",
-                  "data-active": active,
-                  onClick: () => setSelectedStatus(resp.statusCode),
-                  children: [
-                    /* @__PURE__ */ jsx(
-                      "span",
-                      {
-                        className: "as-doc-status-dot",
-                        "data-tone": statusTone(resp.statusCode),
-                        "aria-hidden": "true"
-                      }
-                    ),
-                    /* @__PURE__ */ jsx("span", { children: resp.statusCode }),
-                    resp.description && /* @__PURE__ */ jsx("span", { className: "as-doc-resp-pill-desc", children: resp.description })
-                  ]
-                },
-                resp.statusCode
-              );
-            })
-          }
-        ),
-        activeResponse && /* @__PURE__ */ jsxs(
-          "div",
-          {
-            className: "as-doc-card",
-            role: "tabpanel",
-            id: `as-doc-resp-panel-${ep.id}-${activeResponse.statusCode}`,
-            "aria-labelledby": `as-doc-resp-tab-${ep.id}-${activeResponse.statusCode}`,
-            children: [
-              /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
-                /* @__PURE__ */ jsxs("span", { className: "as-doc-card-head-left", children: [
-                  /* @__PURE__ */ jsx(
-                    "span",
-                    {
-                      className: "as-doc-status-dot",
-                      "data-tone": statusTone(activeResponse.statusCode),
-                      "aria-hidden": "true"
-                    }
-                  ),
-                  /* @__PURE__ */ jsxs("span", { children: [
-                    activeResponse.statusCode,
-                    activeResponse.description ? ` \xB7 ${activeResponse.description}` : " Response"
-                  ] })
-                ] }),
-                activeResponse.contentType && /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: activeResponse.contentType })
-              ] }),
-              /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: activeResponse.schema ? /* @__PURE__ */ jsx(
-                SchemaViewer,
-                {
-                  schema: activeResponse.schema,
-                  contentType: activeResponse.contentType || "application/json",
-                  defaultExpandDepth: 2
-                }
-              ) : activeResponse.example !== void 0 ? /* @__PURE__ */ jsx(
-                CodeViewer,
-                {
-                  code: formatExampleJson(activeResponse.example),
-                  language: activeResponse.contentType?.includes("json") ? "json" : "text",
-                  maxHeight: "340px"
-                }
-              ) : /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
-            ]
-          }
-        )
-      ] })
-    ] })
-  ] }) });
-}
-
-// examples/plugins/api-studio/src/client/components/Modals.tsx
-import { useEffect as useEffect2, useState as useState2 } from "react";
 
 // examples/plugins/api-studio/src/shared/redaction.ts
 var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
@@ -1609,7 +1219,1069 @@ function buildCollectionFailurePrompt(summary, locale = "zh") {
   return lines.join("\n");
 }
 
+// examples/plugins/api-studio/src/shared/exporters.ts
+var MAX_TS_DEPTH = 8;
+var MAX_TS_PROPS = 80;
+function toPascalIdentifier(raw, fallback = "Api") {
+  const cleaned = raw.replace(/[^a-zA-Z0-9]+/gu, " ").trim().split(/\s+/u).filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("");
+  if (!cleaned) return fallback;
+  return /^\d/u.test(cleaned) ? `${fallback}${cleaned}` : cleaned;
+}
+function escapeTsPropKey(key) {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
+}
+function schemaToTsType(raw, indentLevel = 0, visited = /* @__PURE__ */ new Set()) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "unknown";
+  if (indentLevel > MAX_TS_DEPTH) return "unknown";
+  const schema = raw;
+  if (visited.has(schema)) return "unknown /* circular */";
+  const nextVisited = new Set(visited);
+  nextVisited.add(schema);
+  const nullable = schema.nullable === true;
+  const wrapNullable = (t) => nullable && !t.includes("null") ? `(${t}) | null` : t;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+    const union = schema.enum.slice(0, 30).map((v) => JSON.stringify(v)).join(" | ");
+    return wrapNullable(union);
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    const parts = schema.oneOf.slice(0, 12).map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(" | "));
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    const parts = schema.anyOf.slice(0, 12).map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(" | "));
+  }
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    const parts = schema.allOf.slice(0, 12).map((s) => schemaToTsType(s, indentLevel + 1, nextVisited));
+    return wrapNullable(parts.join(" & "));
+  }
+  const rawType = schema.type;
+  if (Array.isArray(rawType)) {
+    const types = rawType.filter((t) => typeof t === "string").map((t) => schemaToTsType({ ...schema, type: t }, indentLevel, visited));
+    return types.length > 0 ? types.join(" | ") : "unknown";
+  }
+  if (rawType === "string") return wrapNullable("string");
+  if (rawType === "number" || rawType === "integer") return wrapNullable("number");
+  if (rawType === "boolean") return wrapNullable("boolean");
+  if (rawType === "null") return "null";
+  if (rawType === "array" || schema.items) {
+    const itemType = schema.items ? schemaToTsType(schema.items, indentLevel + 1, nextVisited) : "unknown";
+    const needsParens = itemType.includes(" | ") || itemType.includes(" & ");
+    return wrapNullable(needsParens ? `(${itemType})[]` : `${itemType}[]`);
+  }
+  const props = schema.properties && typeof schema.properties === "object" && !Array.isArray(schema.properties) ? schema.properties : null;
+  if (props && Object.keys(props).length > 0) {
+    const requiredSet = new Set(
+      Array.isArray(schema.required) ? schema.required.filter((r) => typeof r === "string") : []
+    );
+    const pad = "  ".repeat(indentLevel + 1);
+    const closePad = "  ".repeat(indentLevel);
+    const entries = Object.entries(props).slice(0, MAX_TS_PROPS);
+    const lines = entries.map(([k, v]) => {
+      const opt = requiredSet.has(k) ? "" : "?";
+      const tsType = schemaToTsType(v, indentLevel + 1, nextVisited);
+      return `${pad}${escapeTsPropKey(k)}${opt}: ${tsType};`;
+    });
+    if (Object.keys(props).length > MAX_TS_PROPS) {
+      lines.push(`${pad}// ... +${Object.keys(props).length - MAX_TS_PROPS} more properties`);
+    }
+    return wrapNullable(`{
+${lines.join("\n")}
+${closePad}}`);
+  }
+  if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
+    const valType = schemaToTsType(schema.additionalProperties, indentLevel + 1, nextVisited);
+    return wrapNullable(`Record<string, ${valType}>`);
+  }
+  if (rawType === "object") return wrapNullable("Record<string, unknown>");
+  return "unknown";
+}
+function mapParamTsType(typeStr) {
+  const lower = typeStr.toLowerCase();
+  if (lower === "integer" || lower === "number") return "number";
+  if (lower === "boolean") return "boolean";
+  if (lower.startsWith("array<") && lower.endsWith(">")) {
+    return `${mapParamTsType(lower.slice(6, -1))}[]`;
+  }
+  return "string";
+}
+function getEffectiveParams(ep) {
+  if (ep.docMeta?.parameters && ep.docMeta.parameters.length > 0) {
+    return ep.docMeta.parameters;
+  }
+  const out = [];
+  for (const row of ep.params) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: "query",
+      required: Boolean(row.required),
+      type: "string",
+      description: row.description,
+      example: row.value || void 0
+    });
+  }
+  for (const row of ep.headers) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: "header",
+      required: Boolean(row.required),
+      type: "string",
+      description: row.description,
+      example: isSensitiveHeaderName(row.key) ? "***REDACTED***" : row.value || void 0
+    });
+  }
+  return out;
+}
+function getEffectiveResponses(ep) {
+  if (ep.docMeta?.responses && ep.docMeta.responses.length > 0) {
+    return ep.docMeta.responses;
+  }
+  if (ep.responseSchema) {
+    return [
+      {
+        statusCode: "200",
+        description: "OK",
+        contentType: "application/json",
+        schema: ep.responseSchema
+      }
+    ];
+  }
+  return [];
+}
+function getEffectiveSecurity(ep) {
+  if (ep.docMeta?.security && ep.docMeta.security.length > 0) {
+    return ep.docMeta.security;
+  }
+  if (ep.auth.type === "bearer") {
+    return [{ name: "BearerAuth", type: "http", scheme: "bearer", in: "header", paramName: "Authorization" }];
+  }
+  if (ep.auth.type === "basic") {
+    return [{ name: "BasicAuth", type: "http", scheme: "basic", in: "header", paramName: "Authorization" }];
+  }
+  if (ep.auth.type === "apikey") {
+    return [{ name: "ApiKeyAuth", type: "apiKey", in: ep.auth.in, paramName: ep.auth.key || "X-API-Key" }];
+  }
+  return [];
+}
+function safeJsonStringify(value) {
+  const seen = /* @__PURE__ */ new WeakSet();
+  try {
+    return JSON.stringify(
+      value,
+      (_key, val) => {
+        if (val && typeof val === "object") {
+          if (seen.has(val)) return "[Circular]";
+          seen.add(val);
+        }
+        return val;
+      },
+      2
+    );
+  } catch {
+    return "{}";
+  }
+}
+function exportEndpointAsTypeScript(ep) {
+  const baseName = toPascalIdentifier(ep.source?.operationId || ep.name || "Endpoint", "Endpoint");
+  const blocks = [];
+  const params = getEffectiveParams(ep).filter((p) => p.in === "path" || p.in === "query");
+  if (params.length > 0) {
+    const lines = params.map((p) => {
+      const opt = p.required ? "" : "?";
+      const tsType = p.enum && p.enum.length > 0 ? p.enum.map((v) => JSON.stringify(v)).join(" | ") : mapParamTsType(p.type);
+      return `  ${escapeTsPropKey(p.name)}${opt}: ${tsType};`;
+    });
+    blocks.push(`export interface ${baseName}Params {
+${lines.join("\n")}
+}`);
+  }
+  if (ep.requestSchema) {
+    blocks.push(`export type ${baseName}Request = ${schemaToTsType(ep.requestSchema, 0)};`);
+  }
+  const responses = getEffectiveResponses(ep);
+  const primaryResp = responses.find((r) => /^2\d\d$/u.test(r.statusCode) && r.schema) ?? responses.find((r) => r.schema);
+  const respSchema = primaryResp?.schema ?? ep.responseSchema;
+  if (respSchema) {
+    blocks.push(`export type ${baseName}Response = ${schemaToTsType(respSchema, 0)};`);
+  }
+  if (blocks.length === 0) {
+    return `// ${ep.method} ${ep.url}
+export type ${baseName}Response = unknown;
+`;
+  }
+  return `// Generated from ${ep.method} ${ep.url}
+${blocks.join("\n\n")}
+`;
+}
+function exportEndpointAsMarkdown(ep, locale = "zh") {
+  const isZh = locale === "zh";
+  const lines = [];
+  lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
+  lines.push("");
+  lines.push(`\`${ep.method}\` \`${ep.url || "/"}\``);
+  if (ep.docMeta?.deprecated) {
+    lines.push("");
+    lines.push(`> **${isZh ? "\u5DF2\u5F03\u7528 (Deprecated)" : "Deprecated"}**`);
+  }
+  if (ep.description) {
+    lines.push("");
+    lines.push(ep.description);
+  }
+  const security = getEffectiveSecurity(ep);
+  if (security.length > 0) {
+    lines.push("");
+    lines.push(`## ${isZh ? "\u9274\u6743" : "Authorization"}`);
+    for (const sec of security) {
+      const detail = sec.type === "http" && sec.scheme === "bearer" ? "Header `Authorization: Bearer <token>`" : sec.type === "http" && sec.scheme === "basic" ? "Header `Authorization: Basic <credentials>`" : sec.type === "apiKey" ? `${sec.in ?? "header"} \`${sec.paramName ?? "X-API-Key"}\`` : sec.type;
+      lines.push(`- **${sec.name}**: ${detail}${sec.description ? ` \u2014 ${sec.description}` : ""}`);
+    }
+  }
+  const params = getEffectiveParams(ep);
+  if (params.length > 0) {
+    lines.push("");
+    lines.push(`## ${isZh ? "\u8BF7\u6C42\u53C2\u6570" : "Request Parameters"}`);
+    lines.push("");
+    lines.push(
+      isZh ? "| \u540D\u79F0 | \u4F4D\u7F6E | \u7C7B\u578B | \u5FC5\u9700 | \u8BF4\u660E |" : "| Name | In | Type | Required | Description |"
+    );
+    lines.push("| --- | --- | --- | --- | --- |");
+    for (const p of params) {
+      const typeLabel = p.format ? `${p.type} <${p.format}>` : p.type;
+      const reqLabel = p.required ? isZh ? "\u662F" : "Yes" : isZh ? "\u5426" : "No";
+      const desc = (p.description ?? "").replace(/\|/gu, "\\|").replace(/\r?\n/gu, " ");
+      lines.push(`| \`${p.name}\` | ${p.in} | \`${typeLabel}\` | ${reqLabel} | ${desc} |`);
+    }
+  }
+  if (ep.requestSchema) {
+    lines.push("");
+    lines.push(
+      `## ${isZh ? "\u8BF7\u6C42\u4F53" : "Request Body"} (${ep.docMeta?.requestBodyContentType || "application/json"})`
+    );
+    lines.push("");
+    lines.push("```json");
+    lines.push(safeJsonStringify(ep.requestSchema));
+    lines.push("```");
+  } else if (ep.body && ep.body.mode !== "none" && (ep.body.content ?? "").trim()) {
+    lines.push("");
+    lines.push(`## ${isZh ? "\u8BF7\u6C42\u4F53" : "Request Body"}`);
+    lines.push("");
+    lines.push(`\`\`\`${ep.body.mode === "json" ? "json" : "text"}`);
+    lines.push((ep.body.content ?? "").trim());
+    lines.push("```");
+  }
+  const responses = getEffectiveResponses(ep);
+  if (responses.length > 0) {
+    lines.push("");
+    lines.push(`## ${isZh ? "\u8FD4\u56DE\u54CD\u5E94" : "Responses"}`);
+    for (const resp of responses) {
+      lines.push("");
+      lines.push(
+        `### ${resp.statusCode}${resp.description ? ` \u2014 ${resp.description}` : ""}${resp.contentType ? ` (\`${resp.contentType}\`)` : ""}`
+      );
+      if (resp.schema) {
+        lines.push("");
+        lines.push("```json");
+        lines.push(safeJsonStringify(resp.schema));
+        lines.push("```");
+      }
+    }
+  }
+  return `${lines.join("\n")}
+`;
+}
+function exportEndpointAsOpenApiSnippet(ep) {
+  let serverUrl;
+  let pathStr = ep.url || "/";
+  try {
+    const parsed = new URL(ep.url);
+    serverUrl = parsed.origin;
+    pathStr = (parsed.pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+  } catch {
+    const match = ep.url.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
+    if (match) {
+      serverUrl = match[1];
+      pathStr = match[2] || "/";
+    } else if (!pathStr.startsWith("/")) {
+      pathStr = `/${pathStr}`;
+    }
+  }
+  const params = getEffectiveParams(ep).map((p) => ({
+    name: p.name,
+    in: p.in,
+    required: p.required,
+    ...p.description ? { description: p.description } : {},
+    schema: {
+      type: p.type.startsWith("array<") ? "array" : p.type,
+      ...p.format ? { format: p.format } : {},
+      ...p.enum ? { enum: p.enum } : {},
+      ...p.defaultValue !== void 0 ? { default: p.defaultValue } : {}
+    }
+  }));
+  const responsesObj = {};
+  const responses = getEffectiveResponses(ep);
+  if (responses.length > 0) {
+    for (const r of responses) {
+      responsesObj[r.statusCode] = {
+        description: r.description || "Response",
+        ...r.schema ? {
+          content: {
+            [r.contentType || "application/json"]: {
+              schema: r.schema
+            }
+          }
+        } : {}
+      };
+    }
+  } else {
+    responsesObj["200"] = { description: "OK" };
+  }
+  const operation = {
+    summary: ep.name,
+    ...ep.description ? { description: ep.description } : {},
+    ...ep.source?.operationId ? { operationId: ep.source.operationId } : {},
+    ...ep.docMeta?.tags?.length ? { tags: ep.docMeta.tags } : {},
+    ...ep.docMeta?.deprecated ? { deprecated: true } : {},
+    ...params.length > 0 ? { parameters: params } : {},
+    ...ep.requestSchema ? {
+      requestBody: {
+        ...ep.docMeta?.requestBodyRequired ? { required: true } : {},
+        ...ep.docMeta?.requestBodyDescription ? { description: ep.docMeta.requestBodyDescription } : {},
+        content: {
+          [ep.docMeta?.requestBodyContentType || "application/json"]: {
+            schema: ep.requestSchema
+          }
+        }
+      }
+    } : {},
+    responses: responsesObj
+  };
+  const snippet = {
+    openapi: "3.0.3",
+    info: {
+      title: ep.name || "API Endpoint",
+      version: "1.0.0"
+    },
+    ...serverUrl ? { servers: [{ url: serverUrl }] } : {},
+    paths: {
+      [pathStr]: {
+        [ep.method.toLowerCase()]: operation
+      }
+    }
+  };
+  return `${safeJsonStringify(snippet)}
+`;
+}
+function buildEndpointCurl(ep) {
+  return buildRedactedCurl(ep, ep.url);
+}
+function buildEndpointAiPrompt(ep, locale = "zh") {
+  const md = exportEndpointAsMarkdown(ep, locale).trim();
+  const ts = exportEndpointAsTypeScript(ep).trim();
+  if (locale === "zh") {
+    return [
+      "\u8BF7\u57FA\u4E8E\u4EE5\u4E0B API \u63A5\u53E3\u5951\u7EA6\u5E2E\u6211\u751F\u6210\u8C03\u7528\u4EE3\u7801\u6216\u534F\u52A9\u8054\u8C03\uFF1A",
+      "",
+      md,
+      "",
+      "### TypeScript \u7C7B\u578B\u53C2\u8003",
+      "```ts",
+      ts,
+      "```"
+    ].join("\n");
+  }
+  return [
+    "Use the following API endpoint contract to help me implement or integrate this call:",
+    "",
+    md,
+    "",
+    "### TypeScript Types",
+    "```ts",
+    ts,
+    "```"
+  ].join("\n");
+}
+function splitSetCookieHeader(raw) {
+  const out = [];
+  let start = 0;
+  let inExpires = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === "\n") {
+      const part = raw.slice(start, i).trim();
+      if (part) out.push(part);
+      start = i + 1;
+      inExpires = false;
+      continue;
+    }
+    if (ch === ";") {
+      inExpires = false;
+      const tail = raw.slice(i + 1).trimStart().toLowerCase();
+      if (tail.startsWith("expires=")) {
+        inExpires = true;
+      }
+      continue;
+    }
+    if (ch === "," && !inExpires) {
+      const rest = raw.slice(i + 1).trimStart();
+      if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {
+        const part = raw.slice(start, i).trim();
+        if (part) out.push(part);
+        start = i + 1;
+      }
+    }
+  }
+  const last = raw.slice(start).trim();
+  if (last) out.push(last);
+  return out;
+}
+function parseSetCookieHeaders(headers) {
+  const rawValues = [];
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === "set-cookie" && v.trim()) {
+      rawValues.push(...splitSetCookieHeader(v));
+    }
+  }
+  const cookies = [];
+  for (const line of rawValues) {
+    const parts = line.split(";").map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0) continue;
+    const first = parts[0];
+    const eqIdx = first.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const cookie = {
+      name: first.slice(0, eqIdx).trim(),
+      value: first.slice(eqIdx + 1).trim(),
+      httpOnly: false,
+      secure: false
+    };
+    for (let i = 1; i < parts.length; i++) {
+      const attr = parts[i];
+      const attrEq = attr.indexOf("=");
+      const attrName = (attrEq >= 0 ? attr.slice(0, attrEq) : attr).trim().toLowerCase();
+      const attrVal = attrEq >= 0 ? attr.slice(attrEq + 1).trim() : "";
+      if (attrName === "domain") cookie.domain = attrVal;
+      else if (attrName === "path") cookie.path = attrVal;
+      else if (attrName === "expires") cookie.expires = attrVal;
+      else if (attrName === "max-age") cookie.maxAge = attrVal;
+      else if (attrName === "samesite") cookie.sameSite = attrVal;
+      else if (attrName === "httponly") cookie.httpOnly = true;
+      else if (attrName === "secure") cookie.secure = true;
+    }
+    cookies.push(cookie);
+  }
+  return cookies;
+}
+function buildResponseDownloadFilename(endpointName, contentType) {
+  const slug = endpointName.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 48) || "response";
+  const lowerCt = contentType.toLowerCase();
+  const ext = lowerCt.includes("json") ? "json" : lowerCt.includes("html") ? "html" : lowerCt.includes("xml") ? "xml" : lowerCt.includes("csv") ? "csv" : "txt";
+  return `${slug}.${ext}`;
+}
+
+// examples/plugins/api-studio/src/client/components/DocView.tsx
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+var PARAM_LOCATION_ORDER = ["path", "query", "header", "cookie"];
+function statusTone(code) {
+  if (/^2\d\d$/u.test(code)) return "2xx";
+  if (/^3\d\d$/u.test(code)) return "3xx";
+  if (/^4\d\d$/u.test(code)) return "4xx";
+  if (/^5\d\d$/u.test(code)) return "5xx";
+  return "other";
+}
+function buildFallbackParams(ep) {
+  const out = [];
+  for (const row of ep.params) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: "query",
+      required: Boolean(row.required),
+      type: "string",
+      description: row.description,
+      example: row.value || void 0
+    });
+  }
+  for (const row of ep.headers) {
+    if (!row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: "header",
+      required: Boolean(row.required),
+      type: "string",
+      description: row.description,
+      example: row.value || void 0
+    });
+  }
+  return out;
+}
+function buildFallbackSecurity(ep) {
+  if (ep.auth.type === "bearer") {
+    return [{ name: "BearerAuth", type: "http", scheme: "bearer", in: "header", paramName: "Authorization" }];
+  }
+  if (ep.auth.type === "basic") {
+    return [{ name: "BasicAuth", type: "http", scheme: "basic", in: "header", paramName: "Authorization" }];
+  }
+  if (ep.auth.type === "apikey") {
+    return [{
+      name: "ApiKeyAuth",
+      type: "apiKey",
+      in: ep.auth.in,
+      paramName: ep.auth.key || "X-API-Key"
+    }];
+  }
+  return [];
+}
+function formatExampleJson(example) {
+  if (typeof example === "string") return example;
+  try {
+    return JSON.stringify(example, null, 2);
+  } catch {
+    return String(example);
+  }
+}
+function DocView({
+  store,
+  activeTab,
+  actions,
+  sdk,
+  ui,
+  t
+}) {
+  const { CodeViewer, SchemaViewer } = ui;
+  const ep = activeTab.endpoint;
+  const docMeta = ep.docMeta;
+  const [authExpanded, setAuthExpanded] = useState(true);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copyMenuOpen, setCopyMenuOpen] = useState(false);
+  const [copiedPage, setCopiedPage] = useState(false);
+  const copyTimerRef = useRef(null);
+  const pageCopyTimerRef = useRef(null);
+  const copyMenuRef = useRef(null);
+  const respTabRefs = useRef({});
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (pageCopyTimerRef.current) clearTimeout(pageCopyTimerRef.current);
+    };
+  }, []);
+  useEffect(() => {
+    if (!copyMenuOpen) return;
+    const onDocMouseDown = (e) => {
+      if (copyMenuRef.current && !copyMenuRef.current.contains(e.target)) {
+        setCopyMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setCopyMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDocMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [copyMenuOpen]);
+  const breadcrumb = useMemo2(() => {
+    const col = activeTab.collectionId ? store.collections.find((c) => c.id === activeTab.collectionId) : null;
+    const folder = col && ep.folderId ? col.folders.find((f) => f.id === ep.folderId) : null;
+    const parts = [];
+    if (col?.name) parts.push(col.name);
+    if (folder?.name) parts.push(folder.name);
+    else if (docMeta?.tags?.[0]) parts.push(docMeta.tags[0]);
+    return parts;
+  }, [store.collections, activeTab.collectionId, ep.folderId, docMeta?.tags]);
+  const allParams = useMemo2(() => {
+    if (docMeta?.parameters && docMeta.parameters.length > 0) {
+      return docMeta.parameters;
+    }
+    return buildFallbackParams(ep);
+  }, [docMeta?.parameters, ep]);
+  const groupedParams = useMemo2(() => {
+    const groups = [];
+    for (const loc of PARAM_LOCATION_ORDER) {
+      const items = allParams.filter((p) => p.in === loc);
+      if (items.length > 0) {
+        groups.push({ location: loc, items });
+      }
+    }
+    return groups;
+  }, [allParams]);
+  const securityDocs = useMemo2(() => {
+    if (docMeta?.security && docMeta.security.length > 0) {
+      return docMeta.security;
+    }
+    return buildFallbackSecurity(ep);
+  }, [docMeta?.security, ep]);
+  const responseDocs = useMemo2(() => {
+    if (docMeta?.responses && docMeta.responses.length > 0) {
+      return docMeta.responses;
+    }
+    if (ep.responseSchema) {
+      return [
+        {
+          statusCode: "200",
+          description: "OK",
+          contentType: "application/json",
+          schema: ep.responseSchema
+        }
+      ];
+    }
+    return [];
+  }, [docMeta?.responses, ep.responseSchema]);
+  const [selectedStatus, setSelectedStatus] = useState(
+    responseDocs[0]?.statusCode ?? "200"
+  );
+  useEffect(() => {
+    setSelectedStatus(responseDocs[0]?.statusCode ?? "200");
+  }, [ep.id, responseDocs]);
+  const activeResponse = responseDocs.find((r) => r.statusCode === selectedStatus) ?? responseDocs[0] ?? null;
+  const hasBodyDoc = Boolean(
+    ep.requestSchema || ep.body.mode !== "none" && ep.body.content.trim()
+  );
+  const hasAnyRequestParam = securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
+  const handleCopyUrl = () => {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(ep.url).then(() => {
+      setCopiedUrl(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
+    }).catch(() => void 0);
+  };
+  const handleCopyExport = async (kind) => {
+    setCopyMenuOpen(false);
+    const content = kind === "markdown" ? exportEndpointAsMarkdown(ep, store.locale) : kind === "openapi" ? exportEndpointAsOpenApiSnippet(ep) : kind === "curl" ? buildEndpointCurl(ep) : exportEndpointAsTypeScript(ep);
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedPage(true);
+      if (pageCopyTimerRef.current) clearTimeout(pageCopyTimerRef.current);
+      pageCopyTimerRef.current = setTimeout(() => setCopiedPage(false), 1600);
+      sdk.ui.toast({ message: t("copied"), tone: "success", durationMs: 1800 });
+    } catch {
+      sdk.ui.toast({ message: "Clipboard copy failed", tone: "error" });
+    }
+  };
+  const handleSendToAi = async () => {
+    const prompt = buildEndpointAiPrompt(ep, store.locale);
+    const res = await sdk.workbench.chat.insertToComposer({
+      text: prompt,
+      mode: "replace",
+      focus: true
+    });
+    if (res.ok) {
+      sdk.ui.toast({ message: t("docSentToAiToast"), tone: "success", durationMs: 2200 });
+    } else {
+      sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: "error" });
+    }
+  };
+  const locationLabel = (loc) => {
+    if (loc === "path") return t("docPathParams");
+    if (loc === "query") return t("docQueryParams");
+    if (loc === "header") return t("docHeaderParams");
+    return t("docCookieParams");
+  };
+  const renderSecurityGuide = (sec) => {
+    if (sec.type === "http" && sec.scheme === "bearer") {
+      return /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docBearerGuide") }),
+        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
+            t("docExample"),
+            ":"
+          ] }),
+          /* @__PURE__ */ jsx("code", { children: "Authorization: Bearer ************" })
+        ] })
+      ] });
+    }
+    if (sec.type === "http" && sec.scheme === "basic") {
+      return /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docBasicGuide") }),
+        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
+            t("docExample"),
+            ":"
+          ] }),
+          /* @__PURE__ */ jsx("code", { children: "Authorization: Basic <base64(user:pass)>" })
+        ] })
+      ] });
+    }
+    if (sec.type === "apiKey") {
+      const locText = sec.in === "query" ? "Query" : sec.in === "cookie" ? "Cookie" : "Header";
+      const paramName = sec.paramName || "X-API-Key";
+      const guide = t("docApiKeyGuide").replace("{location}", locText).replace("{param}", paramName);
+      return /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || guide }),
+        /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
+            t("docExample"),
+            ":"
+          ] }),
+          /* @__PURE__ */ jsx("code", { children: sec.in === "query" ? `?${paramName}=************` : `${paramName}: ************` })
+        ] })
+      ] });
+    }
+    if (sec.type === "oauth2" || sec.type === "openIdConnect") {
+      return /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description || t("docOAuthGuide") }),
+        sec.scopes && sec.scopes.length > 0 && /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs("span", { className: "as-muted", children: [
+            t("docScopes"),
+            ":"
+          ] }),
+          sec.scopes.map((scope, idx) => /* @__PURE__ */ jsx("code", { children: scope }, `${scope}-${idx}`))
+        ] })
+      ] });
+    }
+    return sec.description ? /* @__PURE__ */ jsx("p", { className: "as-doc-sec-text", children: sec.description }) : null;
+  };
+  return /* @__PURE__ */ jsx("article", { className: "as-doc-pane", "aria-label": t("docAriaLabel"), children: /* @__PURE__ */ jsxs("div", { className: "as-doc-inner", children: [
+    /* @__PURE__ */ jsxs("div", { className: "as-doc-toprow", children: [
+      /* @__PURE__ */ jsx("div", { className: "as-doc-breadcrumb", children: breadcrumb.map((part, idx) => /* @__PURE__ */ jsxs(React.Fragment, { children: [
+        idx > 0 && /* @__PURE__ */ jsx("span", { className: "as-doc-crumb-sep", children: "/" }),
+        /* @__PURE__ */ jsx("span", { children: part })
+      ] }, `${part}-${idx}`)) }),
+      /* @__PURE__ */ jsxs("div", { className: "as-doc-top-actions", children: [
+        /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            className: "as-icon-btn",
+            onClick: () => void handleSendToAi(),
+            title: t("docSendToAi"),
+            children: [
+              /* @__PURE__ */ jsx(Sparkles, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx("span", { children: t("docSendToAi") })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsxs("div", { className: "as-dropdown-wrap", ref: copyMenuRef, children: [
+          /* @__PURE__ */ jsxs(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              onClick: () => setCopyMenuOpen((v) => !v),
+              "aria-expanded": copyMenuOpen,
+              "aria-haspopup": "menu",
+              children: [
+                copiedPage ? /* @__PURE__ */ jsx(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Copy, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx("span", { children: copiedPage ? t("copied") : t("docCopyPage") }),
+                /* @__PURE__ */ jsx(ChevronDown, { size: 11, "aria-hidden": "true" })
+              ]
+            }
+          ),
+          copyMenuOpen && /* @__PURE__ */ jsxs("div", { className: "as-dropdown-menu", role: "menu", children: [
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "menuitem",
+                className: "as-dropdown-item",
+                onClick: () => void handleCopyExport("markdown"),
+                children: [
+                  /* @__PURE__ */ jsx(FileText, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: t("docCopyMarkdown") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "menuitem",
+                className: "as-dropdown-item",
+                onClick: () => void handleCopyExport("openapi"),
+                children: [
+                  /* @__PURE__ */ jsx(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: t("docCopyOpenApi") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "menuitem",
+                className: "as-dropdown-item",
+                onClick: () => void handleCopyExport("curl"),
+                children: [
+                  /* @__PURE__ */ jsx(Terminal, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: t("docCopyCurl") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs(
+              "button",
+              {
+                type: "button",
+                role: "menuitem",
+                className: "as-dropdown-item",
+                onClick: () => void handleCopyExport("ts"),
+                children: [
+                  /* @__PURE__ */ jsx(CodeXml, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx("span", { children: t("docCopyTs") })
+                ]
+              }
+            )
+          ] })
+        ] })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsx("div", { className: "as-doc-header", children: /* @__PURE__ */ jsxs("h1", { className: "as-doc-title", children: [
+      /* @__PURE__ */ jsx("span", { children: ep.name || t("unsavedRequest") }),
+      docMeta?.deprecated && /* @__PURE__ */ jsx("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
+    ] }) }),
+    /* @__PURE__ */ jsxs("div", { className: "as-doc-pathbar", children: [
+      /* @__PURE__ */ jsx("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+      /* @__PURE__ */ jsx("code", { className: "as-doc-url", title: ep.url, children: ep.url || "/" }),
+      /* @__PURE__ */ jsx(
+        "button",
+        {
+          type: "button",
+          className: "as-doc-copy-btn",
+          onClick: handleCopyUrl,
+          title: t("copyUrl"),
+          "aria-label": t("copyUrl"),
+          children: copiedUrl ? /* @__PURE__ */ jsx(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(Copy, { size: 12, "aria-hidden": "true" })
+        }
+      )
+    ] }),
+    /* @__PURE__ */ jsxs("div", { className: "as-doc-actions", children: [
+      /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          "data-active": store.tryItDrawerOpen,
+          onClick: () => actions.toggleTryItDrawer(true),
+          children: [
+            /* @__PURE__ */ jsx(Play, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx("span", { children: t("tryItOut") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsxs(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          onClick: () => actions.setViewMode("debug"),
+          children: [
+            /* @__PURE__ */ jsx(Terminal, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx("span", { children: t("openInDebugger") })
+          ]
+        }
+      )
+    ] }),
+    ep.description && /* @__PURE__ */ jsx("p", { className: "as-doc-desc", children: ep.description }),
+    /* @__PURE__ */ jsxs("section", { className: "as-doc-section", "aria-label": t("docRequestParams"), children: [
+      /* @__PURE__ */ jsx("h2", { className: "as-doc-h2", children: t("docRequestParams") }),
+      !hasAnyRequestParam && /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", children: t("docNoParams") }),
+      securityDocs.length > 0 && /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            className: "as-doc-card-head",
+            onClick: () => setAuthExpanded((v) => !v),
+            "aria-expanded": authExpanded,
+            children: [
+              /* @__PURE__ */ jsxs("span", { className: "as-doc-card-head-left", children: [
+                authExpanded ? /* @__PURE__ */ jsx(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx(ChevronRight, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx("span", { children: t("docAuthorization") })
+              ] }),
+              /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: securityDocs.map((s) => s.name).join(" \xB7 ") })
+            ]
+          }
+        ),
+        authExpanded && /* @__PURE__ */ jsx("div", { className: "as-doc-card-body", children: securityDocs.map((sec, idx) => /* @__PURE__ */ jsx("div", { className: "as-doc-sec-item", children: renderSecurityGuide(sec) }, `${sec.name}-${idx}`)) })
+      ] }),
+      groupedParams.map((group) => /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
+          /* @__PURE__ */ jsx("span", { children: locationLabel(group.location) }),
+          /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: group.items.length })
+        ] }),
+        /* @__PURE__ */ jsx("div", { className: "as-doc-param-list", children: group.items.map((param, idx) => /* @__PURE__ */ jsxs("div", { className: "as-doc-param-row", children: [
+          /* @__PURE__ */ jsxs("div", { className: "as-doc-param-top", children: [
+            /* @__PURE__ */ jsxs("div", { className: "as-doc-param-main", children: [
+              /* @__PURE__ */ jsx("code", { className: "as-doc-param-name", children: param.name }),
+              /* @__PURE__ */ jsxs("span", { className: "as-doc-param-type", children: [
+                param.type,
+                param.format ? ` <${param.format}>` : ""
+              ] }),
+              param.deprecated && /* @__PURE__ */ jsx("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
+            ] }),
+            /* @__PURE__ */ jsx(
+              "span",
+              {
+                className: "as-doc-param-req",
+                "data-required": param.required ? "true" : "false",
+                children: param.required ? t("docRequired") : t("docOptional")
+              }
+            )
+          ] }),
+          param.description && /* @__PURE__ */ jsx("p", { className: "as-doc-param-desc", children: param.description }),
+          (param.defaultValue !== void 0 || param.example || param.enum && param.enum.length > 0) && /* @__PURE__ */ jsxs("div", { className: "as-doc-param-meta", children: [
+            param.defaultValue !== void 0 && /* @__PURE__ */ jsxs("span", { className: "as-doc-meta-chip", children: [
+              t("docDefault"),
+              ": ",
+              /* @__PURE__ */ jsx("code", { children: param.defaultValue })
+            ] }),
+            param.example && param.example !== param.defaultValue && /* @__PURE__ */ jsxs("span", { className: "as-doc-meta-chip", children: [
+              t("docExample"),
+              ": ",
+              /* @__PURE__ */ jsx("code", { children: param.example })
+            ] }),
+            param.enum && param.enum.map((val, eIdx) => /* @__PURE__ */ jsx("span", { className: "as-doc-meta-chip", children: /* @__PURE__ */ jsx("code", { children: val }) }, `${val}-${eIdx}`))
+          ] })
+        ] }, `${group.location}-${param.name}-${idx}`)) })
+      ] }, group.location)),
+      hasBodyDoc && /* @__PURE__ */ jsxs("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
+          /* @__PURE__ */ jsx("span", { children: t("docRequestBody") }),
+          /* @__PURE__ */ jsxs("div", { className: "as-doc-card-badges", children: [
+            /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: docMeta?.requestBodyContentType || "application/json" }),
+            docMeta?.requestBodyRequired && /* @__PURE__ */ jsx("span", { className: "as-doc-param-req", "data-required": "true", children: t("docRequired") })
+          ] })
+        ] }),
+        docMeta?.requestBodyDescription && /* @__PURE__ */ jsx("p", { className: "as-doc-body-desc", children: docMeta.requestBodyDescription }),
+        /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: ep.requestSchema ? /* @__PURE__ */ jsx(
+          SchemaViewer,
+          {
+            schema: ep.requestSchema,
+            contentType: docMeta?.requestBodyContentType || "application/json",
+            defaultExpandDepth: 2
+          }
+        ) : /* @__PURE__ */ jsx(
+          CodeViewer,
+          {
+            code: ep.body.content,
+            language: ep.body.mode === "json" ? "json" : "text",
+            maxHeightClassName: "max-h-72"
+          }
+        ) })
+      ] })
+    ] }),
+    /* @__PURE__ */ jsxs("section", { className: "as-doc-section", "aria-label": t("docResponses"), children: [
+      /* @__PURE__ */ jsx("h2", { className: "as-doc-h2", children: t("docResponses") }),
+      responseDocs.length === 0 ? /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", children: t("docNoResponses") }) : /* @__PURE__ */ jsxs(Fragment, { children: [
+        /* @__PURE__ */ jsx(
+          "div",
+          {
+            className: "as-doc-resp-tabs",
+            role: "tablist",
+            "aria-label": t("docResponses"),
+            onKeyDown: (e) => {
+              if (responseDocs.length < 2) return;
+              const curIdx = responseDocs.findIndex(
+                (r) => r.statusCode === activeResponse?.statusCode
+              );
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                const next = responseDocs[(curIdx + 1) % responseDocs.length];
+                if (next) {
+                  setSelectedStatus(next.statusCode);
+                  respTabRefs.current[next.statusCode]?.focus();
+                }
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                const prev = responseDocs[(curIdx - 1 + responseDocs.length) % responseDocs.length];
+                if (prev) {
+                  setSelectedStatus(prev.statusCode);
+                  respTabRefs.current[prev.statusCode]?.focus();
+                }
+              }
+            },
+            children: responseDocs.map((resp) => {
+              const active = activeResponse?.statusCode === resp.statusCode;
+              const tabId = `as-doc-resp-tab-${ep.id}-${resp.statusCode}`;
+              const panelId = `as-doc-resp-panel-${ep.id}-${resp.statusCode}`;
+              return /* @__PURE__ */ jsxs(
+                "button",
+                {
+                  ref: (el) => {
+                    respTabRefs.current[resp.statusCode] = el;
+                  },
+                  id: tabId,
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": active,
+                  "aria-controls": panelId,
+                  tabIndex: active ? 0 : -1,
+                  className: "as-doc-resp-pill",
+                  "data-active": active,
+                  onClick: () => setSelectedStatus(resp.statusCode),
+                  children: [
+                    /* @__PURE__ */ jsx(
+                      "span",
+                      {
+                        className: "as-doc-status-dot",
+                        "data-tone": statusTone(resp.statusCode),
+                        "aria-hidden": "true"
+                      }
+                    ),
+                    /* @__PURE__ */ jsx("span", { children: resp.statusCode }),
+                    resp.description && /* @__PURE__ */ jsx("span", { className: "as-doc-resp-pill-desc", children: resp.description })
+                  ]
+                },
+                resp.statusCode
+              );
+            })
+          }
+        ),
+        activeResponse && /* @__PURE__ */ jsxs(
+          "div",
+          {
+            className: "as-doc-card",
+            role: "tabpanel",
+            id: `as-doc-resp-panel-${ep.id}-${activeResponse.statusCode}`,
+            "aria-labelledby": `as-doc-resp-tab-${ep.id}-${activeResponse.statusCode}`,
+            children: [
+              /* @__PURE__ */ jsxs("div", { className: "as-doc-card-title", children: [
+                /* @__PURE__ */ jsxs("span", { className: "as-doc-card-head-left", children: [
+                  /* @__PURE__ */ jsx(
+                    "span",
+                    {
+                      className: "as-doc-status-dot",
+                      "data-tone": statusTone(activeResponse.statusCode),
+                      "aria-hidden": "true"
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs("span", { children: [
+                    activeResponse.statusCode,
+                    activeResponse.description ? ` \xB7 ${activeResponse.description}` : ` ${t("docResponseFallback")}`
+                  ] })
+                ] }),
+                activeResponse.contentType && /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: activeResponse.contentType })
+              ] }),
+              /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: activeResponse.schema ? /* @__PURE__ */ jsx(
+                SchemaViewer,
+                {
+                  schema: activeResponse.schema,
+                  contentType: activeResponse.contentType || "application/json",
+                  defaultExpandDepth: 2
+                }
+              ) : activeResponse.example !== void 0 ? /* @__PURE__ */ jsx(
+                CodeViewer,
+                {
+                  code: formatExampleJson(activeResponse.example),
+                  language: activeResponse.contentType?.includes("json") ? "json" : "text",
+                  maxHeightClassName: "max-h-80"
+                }
+              ) : /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
+            ]
+          }
+        )
+      ] })
+    ] })
+  ] }) });
+}
+
 // examples/plugins/api-studio/src/client/components/Modals.tsx
+import { useEffect as useEffect2, useState as useState2 } from "react";
 import { Fragment as Fragment2, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function StudioModals({ store, actions, sdk, ui, t }) {
   const { Button, Input, Badge } = ui;
@@ -3417,6 +4089,24 @@ function ResponseViewer({
       sdk.ui.toast({ message: curl, tone: "info", durationMs: 4e3 });
     }
   };
+  const handleDownloadBody = () => {
+    if (!resp || typeof document === "undefined" || typeof URL === "undefined") return;
+    const filename = buildResponseDownloadFilename(
+      activeTab.endpoint.name || "response",
+      resp.contentType || ""
+    );
+    const blob = new Blob([resp.body], {
+      type: resp.contentType || "text/plain;charset=utf-8"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1e3);
+  };
   const handleAskAi = async () => {
     if (!resp) return;
     const prompt = buildAskAiDiagnosticPrompt({
@@ -3465,6 +4155,7 @@ function ResponseViewer({
   const isAnomaly = Boolean(resp.error) || resp.status !== null && resp.status >= 400 || failedAssertions.length > 0 || schemaFailed;
   const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
   const headersText = Object.entries(resp.headers).map(([k, v]) => `${k}: ${v}`).join("\n");
+  const parsedCookies = parseSetCookieHeaders(resp.headers);
   return /* @__PURE__ */ jsxs4("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
     isAnomaly && /* @__PURE__ */ jsxs4("div", { className: "as-diag-banner", role: "alert", children: [
       /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
@@ -3476,8 +4167,22 @@ function ResponseViewer({
           /* @__PURE__ */ jsx4(Sparkles, { size: 11 }),
           /* @__PURE__ */ jsx4("span", { children: t("askAi") })
         ] }),
+        /* @__PURE__ */ jsxs4(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "xs",
+            onClick: handleDownloadBody,
+            title: t("respDownload"),
+            children: [
+              /* @__PURE__ */ jsx4(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx4("span", { children: t("respDownload") })
+            ]
+          }
+        ),
         /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx4(Copy, { size: 11 }),
+          /* @__PURE__ */ jsx4(Copy, { size: 11, "aria-hidden": "true" }),
           /* @__PURE__ */ jsx4("span", { children: t("copyCurl") })
         ] })
       ] })
@@ -3511,18 +4216,33 @@ function ResponseViewer({
         ] }) })
       ] }),
       !isAnomaly && /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+        /* @__PURE__ */ jsxs4(
+          Button,
+          {
+            type: "button",
+            variant: "outline",
+            size: "xs",
+            onClick: handleDownloadBody,
+            title: t("respDownload"),
+            children: [
+              /* @__PURE__ */ jsx4(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx4("span", { children: t("respDownload") })
+            ]
+          }
+        ),
         /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx4(Copy, { size: 11 }),
+          /* @__PURE__ */ jsx4(Copy, { size: 11, "aria-hidden": "true" }),
           /* @__PURE__ */ jsx4("span", { children: t("copyCurl") })
         ] }),
         /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
-          /* @__PURE__ */ jsx4(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx4(Sparkles, { size: 11, "aria-hidden": "true" }),
           /* @__PURE__ */ jsx4("span", { children: t("askAi") })
         ] })
       ] })
     ] }),
     /* @__PURE__ */ jsx4("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx4("div", { className: "as-subtabs-left", role: "tablist", children: [
       ["body", t("respBody")],
+      ["cookies", `${t("respCookies")}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ""}`],
       ["headers", `${t("respHeaders")} (${Object.keys(resp.headers).length})`],
       ["assertions", `${t("respAssertions")} (${resp.assertions.length})`],
       [
@@ -3553,6 +4273,31 @@ function ResponseViewer({
           maxHeightClassName: "max-h-96"
         }
       ),
+      subTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx4("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("respNoCookies") }) : /* @__PURE__ */ jsx4("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs4("table", { className: "as-cookie-table", children: [
+        /* @__PURE__ */ jsx4("thead", { children: /* @__PURE__ */ jsxs4("tr", { children: [
+          /* @__PURE__ */ jsx4("th", { children: t("cookieName") }),
+          /* @__PURE__ */ jsx4("th", { children: t("cookieValue") }),
+          /* @__PURE__ */ jsx4("th", { children: t("cookiePath") }),
+          /* @__PURE__ */ jsx4("th", { children: t("cookieFlags") })
+        ] }) }),
+        /* @__PURE__ */ jsx4("tbody", { children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs4("tr", { children: [
+          /* @__PURE__ */ jsx4("td", { children: /* @__PURE__ */ jsx4("code", { children: c.name }) }),
+          /* @__PURE__ */ jsx4("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx4("code", { children: c.value }) }),
+          /* @__PURE__ */ jsx4("td", { children: [c.domain, c.path].filter(Boolean).join("") || "/" }),
+          /* @__PURE__ */ jsx4("td", { children: /* @__PURE__ */ jsxs4("div", { className: "as-cookie-flags", children: [
+            c.httpOnly && /* @__PURE__ */ jsx4("span", { className: "as-doc-meta-chip", children: "HttpOnly" }),
+            c.secure && /* @__PURE__ */ jsx4("span", { className: "as-doc-meta-chip", children: "Secure" }),
+            c.sameSite && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
+              "SameSite=",
+              c.sameSite
+            ] }),
+            c.maxAge && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
+              "Max-Age=",
+              c.maxAge
+            ] })
+          ] }) })
+        ] }, `${c.name}-${idx}`)) })
+      ] }) })),
       subTab === "headers" && /* @__PURE__ */ jsx4(
         CodeViewer,
         {
@@ -3630,14 +4375,34 @@ function ResponseViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/Sidebar.tsx
-import { useState as useState5 } from "react";
+import { useEffect as useEffect3, useRef as useRef2, useState as useState5 } from "react";
 import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
-function Sidebar({ store, actions, ui, t }) {
-  const { Input, Button } = ui;
+function isMacPlatform() {
+  if (typeof navigator === "undefined") return false;
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+}
+function Sidebar({
+  store,
+  actions,
+  ui,
+  t,
+  focusSearchSeq = 0
+}) {
+  const { Button } = ui;
   const [search, setSearch] = useState5("");
   const [collapsedCols, setCollapsedCols] = useState5({});
   const [collapsedFolders, setCollapsedFolders] = useState5({});
+  const searchInputRef = useRef2(null);
+  const lastHandledSeqRef = useRef2(0);
+  useEffect3(() => {
+    if (focusSearchSeq > 0 && focusSearchSeq !== lastHandledSeqRef.current && !store.sidebarCollapsed) {
+      lastHandledSeqRef.current = focusSearchSeq;
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+  }, [focusSearchSeq, store.sidebarCollapsed]);
   if (store.sidebarCollapsed) return null;
+  const shortcutLabel = isMacPlatform() ? "\u2318K" : "Ctrl+K";
   const activeEndpointId = store.tabs.find((tab) => tab.tabId === store.activeTabId)?.endpoint.id ?? null;
   const keyword = search.trim().toLowerCase();
   const matchesSearch = (ep) => {
@@ -3653,16 +4418,28 @@ function Sidebar({ store, actions, ui, t }) {
   };
   return /* @__PURE__ */ jsxs5("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
     /* @__PURE__ */ jsxs5("div", { className: "as-sidebar-search", children: [
-      /* @__PURE__ */ jsx5(
-        Input,
-        {
-          value: search,
-          placeholder: t("searchPlaceholder"),
-          "aria-label": t("searchPlaceholder"),
-          className: "h-7 flex-1 text-xs",
-          onChange: (e) => setSearch(e.target.value)
-        }
-      ),
+      /* @__PURE__ */ jsxs5("div", { className: "as-sidebar-search-wrap", children: [
+        /* @__PURE__ */ jsx5(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx5(
+          "input",
+          {
+            ref: searchInputRef,
+            type: "text",
+            value: search,
+            placeholder: t("searchPlaceholder"),
+            "aria-label": t("searchPlaceholder"),
+            className: "as-sidebar-search-input",
+            onChange: (e) => setSearch(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === "Escape") {
+                setSearch("");
+                e.currentTarget.blur();
+              }
+            }
+          }
+        ),
+        !search && /* @__PURE__ */ jsx5("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
+      ] }),
       /* @__PURE__ */ jsxs5(
         Button,
         {
@@ -3823,7 +4600,7 @@ function Sidebar({ store, actions, ui, t }) {
                 style: {
                   fontSize: 10,
                   fontFamily: "var(--font-mono, monospace)",
-                  color: item.ok ? "#15803d" : "#b91c1c",
+                  color: item.ok ? "var(--ui-success, #15803d)" : "var(--ui-destructive, #b91c1c)",
                   flexShrink: 0
                 },
                 children: item.status ?? "ERR"
@@ -3870,13 +4647,13 @@ function Sidebar({ store, actions, ui, t }) {
 }
 
 // examples/plugins/api-studio/src/client/components/TopBar.tsx
-import { useEffect as useEffect3, useRef as useRef2, useState as useState6 } from "react";
+import { useEffect as useEffect4, useRef as useRef3, useState as useState6 } from "react";
 import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function TopBar({ store, actions, sdk, t }) {
   const [importOpen, setImportOpen] = useState6(false);
   const [busyAction, setBusyAction] = useState6(false);
-  const menuRef = useRef2(null);
-  useEffect3(() => {
+  const menuRef = useRef3(null);
+  useEffect4(() => {
     if (!importOpen) return;
     const onDocClick = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
@@ -4140,7 +4917,7 @@ function TopBar({ store, actions, sdk, t }) {
 }
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
-import { useEffect as useEffect4, useMemo as useMemo4, useRef as useRef3, useState as useState7 } from "react";
+import { useEffect as useEffect5, useMemo as useMemo4, useRef as useRef4, useState as useState7 } from "react";
 import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function makeRowId2(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -4180,13 +4957,14 @@ function TryItDrawer({
   const [showSecret, setShowSecret] = useState7(false);
   const [respTab, setRespTab] = useState7("body");
   const [copiedCurl, setCopiedCurl] = useState7(false);
-  const copyTimerRef = useRef3(null);
-  useEffect4(() => {
+  const copyTimerRef = useRef4(null);
+  const tabRefs = useRef4({});
+  useEffect5(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
-  useEffect4(() => {
+  useEffect5(() => {
     setRespTab("body");
     setShowSecret(false);
   }, [ep.id]);
@@ -4203,8 +4981,12 @@ function TryItDrawer({
     () => resp ? Object.entries(resp.headers) : [],
     [resp]
   );
+  const parsedCookies = useMemo4(
+    () => resp ? parseSetCookieHeaders(resp.headers) : [],
+    [resp]
+  );
   const availableRespTabs = useMemo4(
-    () => ep.responseSchema ? ["body", "headers", "schema"] : ["body", "headers"],
+    () => ep.responseSchema ? ["body", "cookies", "headers", "schema"] : ["body", "cookies", "headers"],
     [ep.responseSchema]
   );
   const updateRows = (field, updater) => {
@@ -4230,7 +5012,29 @@ function TryItDrawer({
   const handleAskAi = () => {
     if (!resp) return;
     const prompt = buildAskAiDiagnosticPrompt({ endpoint: ep, response: resp });
-    void sdk.workbench.chat.insertToComposer(prompt, { focus: true });
+    void sdk.workbench.chat.insertToComposer({
+      text: prompt,
+      mode: "replace",
+      focus: true
+    });
+  };
+  const handleDownloadBody = () => {
+    if (!resp || typeof document === "undefined" || typeof URL === "undefined") return;
+    const filename = buildResponseDownloadFilename(
+      ep.name || "response",
+      resp.contentType || ""
+    );
+    const blob = new Blob([resp.body], {
+      type: resp.contentType || "text/plain;charset=utf-8"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1e3);
   };
   const statusTone2 = !resp || resp.status === null ? "err" : resp.status >= 200 && resp.status < 300 ? "ok" : resp.status >= 400 ? "err" : "warn";
   return /* @__PURE__ */ jsxs7("aside", { className: "as-tryit-drawer", "aria-label": t("tryItOut"), children: [
@@ -4611,18 +5415,23 @@ function TryItDrawer({
               const curIdx = availableRespTabs.indexOf(respTab);
               if (e.key === "ArrowRight") {
                 e.preventDefault();
-                setRespTab(availableRespTabs[(curIdx + 1) % availableRespTabs.length]);
+                const next = availableRespTabs[(curIdx + 1) % availableRespTabs.length];
+                setRespTab(next);
+                tabRefs.current[next]?.focus();
               } else if (e.key === "ArrowLeft") {
                 e.preventDefault();
-                setRespTab(
-                  availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length]
-                );
+                const prev = availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length];
+                setRespTab(prev);
+                tabRefs.current[prev]?.focus();
               }
             },
             children: [
               /* @__PURE__ */ jsx7(
                 "button",
                 {
+                  ref: (el) => {
+                    tabRefs.current.body = el;
+                  },
                   id: `as-tryit-tab-body-${ep.id}`,
                   type: "button",
                   role: "tab",
@@ -4638,6 +5447,30 @@ function TryItDrawer({
               /* @__PURE__ */ jsxs7(
                 "button",
                 {
+                  ref: (el) => {
+                    tabRefs.current.cookies = el;
+                  },
+                  id: `as-tryit-tab-cookies-${ep.id}`,
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": respTab === "cookies",
+                  "aria-controls": `as-tryit-panel-${ep.id}`,
+                  tabIndex: respTab === "cookies" ? 0 : -1,
+                  className: "as-tryit-tab",
+                  "data-active": respTab === "cookies",
+                  onClick: () => setRespTab("cookies"),
+                  children: [
+                    t("respCookies"),
+                    parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ""
+                  ]
+                }
+              ),
+              /* @__PURE__ */ jsxs7(
+                "button",
+                {
+                  ref: (el) => {
+                    tabRefs.current.headers = el;
+                  },
                   id: `as-tryit-tab-headers-${ep.id}`,
                   type: "button",
                   role: "tab",
@@ -4656,6 +5489,9 @@ function TryItDrawer({
               ep.responseSchema && /* @__PURE__ */ jsx7(
                 "button",
                 {
+                  ref: (el) => {
+                    tabRefs.current.schema = el;
+                  },
                   id: `as-tryit-tab-schema-${ep.id}`,
                   type: "button",
                   role: "tab",
@@ -4678,6 +5514,17 @@ function TryItDrawer({
             "ms"
           ] }),
           /* @__PURE__ */ jsx7("span", { className: "as-muted", children: formatBytes2(resp.sizeBytes) }),
+          /* @__PURE__ */ jsx7(
+            "button",
+            {
+              type: "button",
+              className: "as-tryit-del-btn",
+              onClick: handleDownloadBody,
+              title: t("respDownload"),
+              "aria-label": t("respDownload"),
+              children: /* @__PURE__ */ jsx7(Download, { size: 11, "aria-hidden": "true" })
+            }
+          ),
           resp.redactedCurl && /* @__PURE__ */ jsx7(
             "button",
             {
@@ -4720,9 +5567,18 @@ function TryItDrawer({
               {
                 code: respFormatted || t("tryItEmptyBody"),
                 language: respLang,
-                maxHeight: "260px"
+                maxHeightClassName: "max-h-64"
               }
             ),
+            respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx7("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs7("div", { className: "as-tryit-header-row", children: [
+              /* @__PURE__ */ jsx7("code", { className: "as-tryit-header-k", children: c.name }),
+              /* @__PURE__ */ jsxs7("span", { className: "as-tryit-header-v", children: [
+                c.value,
+                c.httpOnly ? " \xB7 HttpOnly" : "",
+                c.secure ? " \xB7 Secure" : "",
+                c.sameSite ? ` \xB7 SameSite=${c.sameSite}` : ""
+              ] })
+            ] }, `${c.name}-${idx}`)) })),
             respTab === "headers" && /* @__PURE__ */ jsx7("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs7("div", { className: "as-tryit-header-row", children: [
               /* @__PURE__ */ jsx7("code", { className: "as-tryit-header-k", children: k }),
               /* @__PURE__ */ jsx7("span", { className: "as-tryit-header-v", children: v })
@@ -4871,7 +5727,22 @@ var MESSAGES = {
     tryItHeaderPlaceholder: "\u8BF7\u6C42\u5934\u540D",
     tryItValuePlaceholder: "\u53C2\u6570\u503C",
     tryItUsernamePlaceholder: "\u7528\u6237\u540D",
-    tryItPasswordPlaceholder: "\u5BC6\u7801"
+    tryItPasswordPlaceholder: "\u5BC6\u7801",
+    docSendToAi: "MCP / \u4EA4\u7ED9 AI",
+    docCopyPage: "\u590D\u5236\u9875\u9762",
+    docCopyMarkdown: "\u590D\u5236 Markdown \u6587\u6863",
+    docCopyOpenApi: "\u590D\u5236 OpenAPI 3.0 \u7247\u6BB5",
+    docCopyCurl: "\u590D\u5236 cURL \u547D\u4EE4",
+    docCopyTs: "\u590D\u5236 TypeScript \u7C7B\u578B",
+    docSentToAiToast: "\u5DF2\u5C06\u63A5\u53E3\u5951\u7EA6\u6CE8\u5165 AI \u5BF9\u8BDD\u6846",
+    docResponseFallback: "\u54CD\u5E94",
+    respCookies: "Cookie",
+    respNoCookies: "\u672C\u6B21\u54CD\u5E94\u672A\u8FD4\u56DE Set-Cookie\u3002",
+    respDownload: "\u4E0B\u8F7D\u54CD\u5E94",
+    cookieName: "\u540D\u79F0",
+    cookieValue: "\u503C",
+    cookiePath: "\u8DEF\u5F84 / \u57DF",
+    cookieFlags: "\u5C5E\u6027"
   },
   en: {
     appTitle: "API Studio",
@@ -4988,7 +5859,22 @@ var MESSAGES = {
     tryItHeaderPlaceholder: "Header",
     tryItValuePlaceholder: "Value",
     tryItUsernamePlaceholder: "Username",
-    tryItPasswordPlaceholder: "Password"
+    tryItPasswordPlaceholder: "Password",
+    docSendToAi: "MCP / Ask AI",
+    docCopyPage: "Copy Page",
+    docCopyMarkdown: "Copy as Markdown",
+    docCopyOpenApi: "Copy OpenAPI 3.0",
+    docCopyCurl: "Copy cURL",
+    docCopyTs: "Copy TypeScript Types",
+    docSentToAiToast: "Inserted API contract into AI composer",
+    docResponseFallback: "Response",
+    respCookies: "Cookies",
+    respNoCookies: "No Set-Cookie headers returned.",
+    respDownload: "Download",
+    cookieName: "Name",
+    cookieValue: "Value",
+    cookiePath: "Path / Domain",
+    cookieFlags: "Flags"
   }
 };
 function createTranslator(locale) {
@@ -4997,7 +5883,7 @@ function createTranslator(locale) {
 }
 
 // examples/plugins/api-studio/src/client/store.ts
-import { useEffect as useEffect5, useState as useState8 } from "react";
+import { useEffect as useEffect6, useState as useState8 } from "react";
 function scopeForProject(projectId) {
   return projectId ? `project:${projectId}` : "global";
 }
@@ -5742,7 +6628,7 @@ function createApiStudioStore(sdk) {
   };
   function useStore(projectId) {
     const [, setTick] = useState8(0);
-    useEffect5(() => {
+    useEffect6(() => {
       const listener = () => setTick((t) => t + 1);
       listeners.add(listener);
       void hydrateForProject(projectId);
@@ -5772,7 +6658,7 @@ function createApiStudioStore(sdk) {
 }
 
 // examples/plugins/api-studio/src/client/styles.css
-var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n';
+var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n';
 
 // examples/plugins/api-studio/src/client/index.tsx
 import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
@@ -5858,9 +6744,23 @@ function activate(sdk) {
   function ApiStudioSurface({ projectId }) {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
+    const [focusSearchSeq, setFocusSearchSeq] = useState9(0);
     const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+    const handleRootKeyDown = useCallback(
+      (e) => {
+        if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          e.stopPropagation();
+          if (store.sidebarCollapsed) {
+            actions.toggleSidebar();
+          }
+          setFocusSearchSeq((seq) => seq + 1);
+        }
+      },
+      [store.sidebarCollapsed]
+    );
     if (!activeTab) {
-      return /* @__PURE__ */ jsxs8("div", { className: "as-scope as-root", children: [
+      return /* @__PURE__ */ jsxs8("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
         /* @__PURE__ */ jsx8(TopBar, { store, actions, sdk, t }),
         /* @__PURE__ */ jsx8("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs8(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
           "+ ",
@@ -5868,11 +6768,20 @@ function activate(sdk) {
         ] }) })
       ] });
     }
-    return /* @__PURE__ */ jsxs8("div", { className: "as-scope as-root", children: [
+    return /* @__PURE__ */ jsxs8("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
       /* @__PURE__ */ jsx8(TopBar, { store, actions, sdk, t }),
       store.error && /* @__PURE__ */ jsx8("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx8("span", { children: store.error }) }),
       /* @__PURE__ */ jsxs8("div", { className: "as-body", children: [
-        /* @__PURE__ */ jsx8(Sidebar, { store, actions, ui, t }),
+        /* @__PURE__ */ jsx8(
+          Sidebar,
+          {
+            store,
+            actions,
+            ui,
+            t,
+            focusSearchSeq
+          }
+        ),
         /* @__PURE__ */ jsx8("main", { className: "as-main", children: store.viewMode === "doc" && !store.batchRun ? /* @__PURE__ */ jsxs8("div", { className: "as-doc-layout", children: [
           /* @__PURE__ */ jsx8(
             DocView,
@@ -5880,6 +6789,7 @@ function activate(sdk) {
               store,
               activeTab,
               actions,
+              sdk,
               ui,
               t
             }
