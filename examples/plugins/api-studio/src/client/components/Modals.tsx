@@ -329,14 +329,16 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
               };
             }
           } else {
-            mergedVars.push({
+            const created: EnvVariable = {
               id: `var-imp-${now}-${idx}`,
               key: incoming.key,
               value: isSecret ? '' : incoming.value,
               secret: isSecret,
               hasSecret: isSecret ? Boolean(incoming.value) : false,
               enabled: incoming.enabled,
-            });
+            };
+            mergedVars.push(created);
+            existingByKey.set(normKey, created);
           }
         });
 

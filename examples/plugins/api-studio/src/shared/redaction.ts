@@ -57,7 +57,8 @@ const SENSITIVE_ENV_KEY_RE =
 export function isSensitiveEnvKey(name: string): boolean {
   const trimmed = name.trim();
   if (!trimmed) return false;
-  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(trimmed);
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, '$1_$2');
+  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
 }
 
 export function redactSecretsInString(text: string, secretValues: readonly string[]): string {

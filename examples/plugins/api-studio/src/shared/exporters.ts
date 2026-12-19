@@ -1558,8 +1558,8 @@ function escapeMdCell(raw: string): string {
 
 function sanitizeRunError(error?: string): string | undefined {
   if (!error) return undefined;
-  return redactSecretsInString(error, []).replace(
-    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi,
+  return error.replace(
+    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/gi,
     `$1 ${REDACTED_VALUE}`,
   );
 }
@@ -1604,7 +1604,7 @@ export function exportCollectionRunAsMarkdown(summary: CollectionRunSummary): st
   if (failures.length > 0) {
     lines.push('', '## Failures', '');
     for (const item of failures) {
-      lines.push(`### ${item.index}. \`${item.method}\` ${item.endpointName}`);
+      lines.push(`### ${item.index}. \`${item.method}\` ${escapeMdCell(item.endpointName)}`);
       lines.push(`- **URL**: \`${redactUrl(item.url)}\``);
       lines.push(`- **Status**: ${item.status !== null ? `HTTP ${item.status}` : 'Network/Error'}`);
       if (item.error) {
@@ -1613,13 +1613,13 @@ export function exportCollectionRunAsMarkdown(summary: CollectionRunSummary): st
       if (item.failedAssertions.length > 0) {
         lines.push('- **Failed Assertions**:');
         for (const fa of item.failedAssertions) {
-          lines.push(`  - ${fa.message}`);
+          lines.push(`  - ${sanitizeRunError(fa.message) ?? fa.message}`);
         }
       }
       if (item.schemaViolations && item.schemaViolations.length > 0) {
         lines.push('- **Schema Violations**:');
         for (const v of item.schemaViolations) {
-          lines.push(`  - \`${v.path}\`: ${v.message}`);
+          lines.push(`  - \`${v.path}\`: ${sanitizeRunError(v.message) ?? v.message}`);
         }
       }
       lines.push('');
@@ -1636,6 +1636,18 @@ export function exportCollectionRunAsJson(summary: CollectionRunSummary): string
       ...item,
       url: redactUrl(item.url),
       ...(item.error ? { error: sanitizeRunError(item.error) } : {}),
+      failedAssertions: item.failedAssertions.map((fa) => ({
+        ...fa,
+        message: sanitizeRunError(fa.message) ?? fa.message,
+      })),
+      ...(item.schemaViolations
+        ? {
+            schemaViolations: item.schemaViolations.map((v) => ({
+              ...v,
+              message: sanitizeRunError(v.message) ?? v.message,
+            })),
+          }
+        : {}),
     })),
   };
   return `${safeJsonStringify(safeSummary)}\n`;

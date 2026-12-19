@@ -2223,3 +2223,77 @@ test('collection run report export (Markdown & JSON) redacts URLs and error secr
   assert.equal(buildRunReportDownloadFilename('Payments API', 'markdown'), 'payments-api-run-report.md');
   assert.equal(buildRunReportDownloadFilename('Payments API', 'json'), 'payments-api-run-report.json');
 });
+
+test('Step 6 review edge cases: camelCase env keys, backslash/comment .env round-trip, template preservation, and short Basic scrubbing', () => {
+  const env = {
+    id: 'env-edge',
+    name: 'Edge Env',
+    baseUrl: 'https://api.example.com',
+    variables: [
+      { id: 'e1', key: 'accessToken', value: 'tok-camel-1', secret: false, enabled: true },
+      { id: 'e2', key: 'clientSecret', value: 'sec-camel-2', secret: false, enabled: true },
+      { id: 'e3', key: 'dbPassword', value: 'pwd-camel-3', secret: false, enabled: true },
+      { id: 'e4', key: 'winPath', value: 'C:\\new\\dir', secret: false, enabled: true },
+      { id: 'e5', key: 'authToken', value: '{{sessionToken}}', secret: false, enabled: true },
+    ],
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  const dotEnv = exportEnvironmentAsDotEnv(env);
+  assert.ok(!dotEnv.includes('tok-camel-1'));
+  assert.ok(!dotEnv.includes('sec-camel-2'));
+  assert.ok(!dotEnv.includes('pwd-camel-3'));
+  assert.ok(dotEnv.includes('authToken={{sessionToken}}'));
+
+  const parsed = parseEnvironmentImport(`
+    WIN_PATH="C:\\\\new" # trailing comment
+    SINGLE='keep "quotes"' # trailing single comment
+    authToken={{sessionToken}}
+  `);
+  assert.equal(parsed.variables[0]?.value, 'C:\\new');
+  assert.equal(parsed.variables[1]?.value, 'keep "quotes"');
+  assert.equal(parsed.variables[2]?.secret, false);
+  assert.equal(parsed.variables[2]?.value, '{{sessionToken}}');
+
+  const md = exportCollectionRunAsMarkdown({
+    runId: 'run-edge',
+    collectionId: 'col-1',
+    collectionName: 'Edge',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    finishedAt: '2026-12-19T00:00:00.100Z',
+    durationMs: 100,
+    total: 1,
+    passed: 0,
+    failed: 1,
+    items: [
+      {
+        index: 1,
+        total: 1,
+        endpointId: 'ep-1',
+        endpointName: 'Line1\nLine2',
+        method: 'GET',
+        url: 'https://api.example.com/basic',
+        status: 401,
+        ok: false,
+        durationMs: 20,
+        sizeBytes: 10,
+        passed: false,
+        assertionsPassed: 0,
+        assertionsTotal: 1,
+        failedAssertions: [
+          {
+            ruleId: 'a1',
+            type: 'status',
+            passed: false,
+            expected: '200',
+            actual: '401',
+            message: 'Rejected Basic YTpi',
+          },
+        ],
+        error: 'Unauthorized Basic YTpi',
+      },
+    ],
+  });
+  assert.ok(!md.includes('YTpi'));
+  assert.ok(md.includes('### 1. `GET` Line1 Line2'));
+});

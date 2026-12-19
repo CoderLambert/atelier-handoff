@@ -8,6 +8,7 @@ import { parse as parseYaml } from 'yaml';
 import { generateExampleFromSchema, resolveSchemaRef } from './schema-engine.js';
 import {
   HTTP_METHODS,
+  REDACTED_VALUE,
   createEmptyEndpoint,
   type ApiCollection,
   type ApiEndpoint,
@@ -1301,9 +1302,12 @@ export function parseEnvironmentImport(rawText: string): ParsedEnvImportResult {
         const key = typeof rec.key === 'string' ? rec.key.trim() : '';
         if (!key) continue;
         const rawVal = rec.value === undefined || rec.value === null ? '' : String(rec.value);
-        const isRedactedSentinel = rawVal.trim() === '***REDACTED***';
+        const isRedactedSentinel = rawVal.trim() === REDACTED_VALUE;
+        const isTemplateRef = /^\{\{[^}]+\}\}$/.test(rawVal.trim());
         const secret =
-          rec.type === 'secret' || isRedactedSentinel || isSensitiveEnvKey(key);
+          rec.type === 'secret' ||
+          isRedactedSentinel ||
+          (isSensitiveEnvKey(key) && !isTemplateRef);
         variables.push({
           key,
           value: isRedactedSentinel ? '' : rawVal,
@@ -1336,16 +1340,32 @@ export function parseEnvironmentImport(rawText: string): ParsedEnvImportResult {
     if (!key) continue;
     let val = withoutExport.slice(eqIdx + 1).trim();
 
-    if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
-      val = val
-        .slice(1, -1)
-        .replace(/\\n/g, '\n')
-        .replace(/\\r/g, '\r')
-        .replace(/\\t/g, '\t')
-        .replace(/\\"/g, '"')
-        .replace(/\\\\/g, '\\');
-    } else if (val.length >= 2 && val.startsWith("'") && val.endsWith("'")) {
-      val = val.slice(1, -1);
+    if (val.startsWith('"')) {
+      let endIdx = -1;
+      for (let i = 1; i < val.length; i += 1) {
+        if (val[i] === '\\') {
+          i += 1;
+          continue;
+        }
+        if (val[i] === '"') {
+          endIdx = i;
+          break;
+        }
+      }
+      if (endIdx > 0) {
+        const inner = val.slice(1, endIdx);
+        val = inner.replace(/\\([nrt"\\])/g, (_, ch: string) => {
+          if (ch === 'n') return '\n';
+          if (ch === 'r') return '\r';
+          if (ch === 't') return '\t';
+          return ch;
+        });
+      }
+    } else if (val.startsWith("'")) {
+      const endIdx = val.indexOf("'", 1);
+      if (endIdx > 0) {
+        val = val.slice(1, endIdx);
+      }
     } else {
       const commentIdx = val.indexOf(' #');
       if (commentIdx >= 0) {
@@ -1353,8 +1373,9 @@ export function parseEnvironmentImport(rawText: string): ParsedEnvImportResult {
       }
     }
 
-    const isRedactedSentinel = val.trim() === '***REDACTED***';
-    const secret = isRedactedSentinel || isSensitiveEnvKey(key);
+    const isRedactedSentinel = val.trim() === REDACTED_VALUE;
+    const isTemplateRef = /^\{\{[^}]+\}\}$/.test(val.trim());
+    const secret = isRedactedSentinel || (isSensitiveEnvKey(key) && !isTemplateRef);
     variables.push({
       key,
       value: isRedactedSentinel ? '' : val,

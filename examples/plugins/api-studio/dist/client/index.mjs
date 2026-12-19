@@ -1086,7 +1086,8 @@ var SENSITIVE_ENV_KEY_RE = /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?
 function isSensitiveEnvKey(name) {
   const trimmed = name.trim();
   if (!trimmed) return false;
-  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(trimmed);
+  const normalized = trimmed.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(normalized);
 }
 function redactSecretsInString(text, secretValues) {
   let clean = text;
@@ -2506,8 +2507,8 @@ function escapeMdCell(raw) {
 }
 function sanitizeRunError(error) {
   if (!error) return void 0;
-  return redactSecretsInString(error, []).replace(
-    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi,
+  return error.replace(
+    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/gi,
     `$1 ${REDACTED_VALUE}`
   );
 }
@@ -2539,7 +2540,7 @@ function exportCollectionRunAsMarkdown(summary) {
   if (failures.length > 0) {
     lines.push("", "## Failures", "");
     for (const item of failures) {
-      lines.push(`### ${item.index}. \`${item.method}\` ${item.endpointName}`);
+      lines.push(`### ${item.index}. \`${item.method}\` ${escapeMdCell(item.endpointName)}`);
       lines.push(`- **URL**: \`${redactUrl(item.url)}\``);
       lines.push(`- **Status**: ${item.status !== null ? `HTTP ${item.status}` : "Network/Error"}`);
       if (item.error) {
@@ -2548,13 +2549,13 @@ function exportCollectionRunAsMarkdown(summary) {
       if (item.failedAssertions.length > 0) {
         lines.push("- **Failed Assertions**:");
         for (const fa of item.failedAssertions) {
-          lines.push(`  - ${fa.message}`);
+          lines.push(`  - ${sanitizeRunError(fa.message) ?? fa.message}`);
         }
       }
       if (item.schemaViolations && item.schemaViolations.length > 0) {
         lines.push("- **Schema Violations**:");
         for (const v of item.schemaViolations) {
-          lines.push(`  - \`${v.path}\`: ${v.message}`);
+          lines.push(`  - \`${v.path}\`: ${sanitizeRunError(v.message) ?? v.message}`);
         }
       }
       lines.push("");
@@ -2569,7 +2570,17 @@ function exportCollectionRunAsJson(summary) {
     items: summary.items.map((item) => ({
       ...item,
       url: redactUrl(item.url),
-      ...item.error ? { error: sanitizeRunError(item.error) } : {}
+      ...item.error ? { error: sanitizeRunError(item.error) } : {},
+      failedAssertions: item.failedAssertions.map((fa) => ({
+        ...fa,
+        message: sanitizeRunError(fa.message) ?? fa.message
+      })),
+      ...item.schemaViolations ? {
+        schemaViolations: item.schemaViolations.map((v) => ({
+          ...v,
+          message: sanitizeRunError(v.message) ?? v.message
+        }))
+      } : {}
     }))
   };
   return `${safeJsonStringify(safeSummary)}
@@ -6743,8 +6754,9 @@ function parseEnvironmentImport(rawText) {
         const key = typeof rec.key === "string" ? rec.key.trim() : "";
         if (!key) continue;
         const rawVal = rec.value === void 0 || rec.value === null ? "" : String(rec.value);
-        const isRedactedSentinel = rawVal.trim() === "***REDACTED***";
-        const secret = rec.type === "secret" || isRedactedSentinel || isSensitiveEnvKey(key);
+        const isRedactedSentinel = rawVal.trim() === REDACTED_VALUE;
+        const isTemplateRef = /^\{\{[^}]+\}\}$/.test(rawVal.trim());
+        const secret = rec.type === "secret" || isRedactedSentinel || isSensitiveEnvKey(key) && !isTemplateRef;
         variables2.push({
           key,
           value: isRedactedSentinel ? "" : rawVal,
@@ -6774,18 +6786,41 @@ function parseEnvironmentImport(rawText) {
     const key = withoutExport.slice(0, eqIdx).trim();
     if (!key) continue;
     let val = withoutExport.slice(eqIdx + 1).trim();
-    if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
-      val = val.slice(1, -1).replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\t/g, "	").replace(/\\"/g, '"').replace(/\\\\/g, "\\");
-    } else if (val.length >= 2 && val.startsWith("'") && val.endsWith("'")) {
-      val = val.slice(1, -1);
+    if (val.startsWith('"')) {
+      let endIdx = -1;
+      for (let i = 1; i < val.length; i += 1) {
+        if (val[i] === "\\") {
+          i += 1;
+          continue;
+        }
+        if (val[i] === '"') {
+          endIdx = i;
+          break;
+        }
+      }
+      if (endIdx > 0) {
+        const inner = val.slice(1, endIdx);
+        val = inner.replace(/\\([nrt"\\])/g, (_, ch) => {
+          if (ch === "n") return "\n";
+          if (ch === "r") return "\r";
+          if (ch === "t") return "	";
+          return ch;
+        });
+      }
+    } else if (val.startsWith("'")) {
+      const endIdx = val.indexOf("'", 1);
+      if (endIdx > 0) {
+        val = val.slice(1, endIdx);
+      }
     } else {
       const commentIdx = val.indexOf(" #");
       if (commentIdx >= 0) {
         val = val.slice(0, commentIdx).trim();
       }
     }
-    const isRedactedSentinel = val.trim() === "***REDACTED***";
-    const secret = isRedactedSentinel || isSensitiveEnvKey(key);
+    const isRedactedSentinel = val.trim() === REDACTED_VALUE;
+    const isTemplateRef = /^\{\{[^}]+\}\}$/.test(val.trim());
+    const secret = isRedactedSentinel || isSensitiveEnvKey(key) && !isTemplateRef;
     variables.push({
       key,
       value: isRedactedSentinel ? "" : val,
@@ -7036,14 +7071,16 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               };
             }
           } else {
-            mergedVars.push({
+            const created = {
               id: `var-imp-${now}-${idx}`,
               key: incoming.key,
               value: isSecret ? "" : incoming.value,
               secret: isSecret,
               hasSecret: isSecret ? Boolean(incoming.value) : false,
               enabled: incoming.enabled
-            });
+            };
+            mergedVars.push(created);
+            existingByKey.set(normKey, created);
           }
         });
         const nextEnvs = store.environments.map(
