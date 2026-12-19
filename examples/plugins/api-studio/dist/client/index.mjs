@@ -1426,7 +1426,7 @@ function getEffectiveParams(ep) {
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: isSensitiveQueryKey(row.key) ? void 0 : row.value || void 0
+      example: isSensitiveQueryKey(row.key) ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : void 0 : row.value || void 0
     });
   }
   for (const row of ep.headers) {
@@ -1437,7 +1437,7 @@ function getEffectiveParams(ep) {
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: isSensitiveHeaderName(row.key) ? "***REDACTED***" : row.value || void 0
+      example: isSensitiveHeaderName(row.key) ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : "***REDACTED***" : row.value || void 0
     });
   }
   return out;
@@ -2081,6 +2081,283 @@ function replaceEndpointServerUrl(currentUrl, knownServers, nextServerUrl) {
     if (isRootRelative) return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
     return trimmed.startsWith("/") ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
   }
+}
+function isTemplatePlaceholder(val) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(val);
+}
+function stripBaseUrlToOpenApiPath(ep, baseServerUrl) {
+  const cleanUrl = redactEndpointUrl(ep);
+  const withoutFrag = cleanUrl.split("#")[0] ?? cleanUrl;
+  const withoutQuery = withoutFrag.split("?")[0] ?? withoutFrag;
+  if (baseServerUrl && baseServerUrl !== "/") {
+    const normalizedBase = baseServerUrl.replace(/\/+$/u, "");
+    if (withoutQuery.startsWith(normalizedBase)) {
+      const rest = withoutQuery.slice(normalizedBase.length);
+      return (rest.startsWith("/") ? rest : `/${rest}`).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+    }
+  }
+  try {
+    const parsed = new URL(withoutQuery);
+    return (parsed.pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+  } catch {
+    const tplMatch = withoutQuery.match(/^\{\{[^}]+\}\}(\/.*)$/u);
+    if (tplMatch && tplMatch[1]) {
+      return tplMatch[1];
+    }
+    return withoutQuery.startsWith("/") ? withoutQuery : `/${withoutQuery}`;
+  }
+}
+function exportCollectionAsOpenApiJson(collection) {
+  const folderNameMap = /* @__PURE__ */ new Map();
+  for (const folder of collection.folders) {
+    folderNameMap.set(folder.id, folder.name);
+  }
+  const servers = collection.servers && collection.servers.length > 0 ? collection.servers.map((s) => ({
+    url: redactUrl(s.url),
+    ...s.description ? { description: s.description } : {}
+  })) : [];
+  if (servers.length === 0) {
+    for (const ep of collection.endpoints) {
+      try {
+        const parsed = new URL(redactEndpointUrl(ep));
+        servers.push({ url: parsed.origin });
+        break;
+      } catch {
+      }
+    }
+  }
+  const primaryServerUrl = servers[0]?.url;
+  const securitySchemes = {};
+  const paths = {};
+  for (const ep of collection.endpoints) {
+    const pathStr = stripBaseUrlToOpenApiPath(ep, primaryServerUrl);
+    const methodKey = ep.method.toLowerCase();
+    const secrets = collectEndpointSecrets(ep);
+    const params = getEffectiveParams(ep).map((p) => {
+      const isSecret = p.in === "header" && isSensitiveHeaderName(p.name) || p.in === "query" && isSensitiveQueryKey(p.name) || p.in === "cookie";
+      const safeDefault = p.defaultValue !== void 0 ? isSecret ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.defaultValue)) ? String(p.defaultValue) : REDACTED_VALUE : redactSecretsInString(String(p.defaultValue), secrets) : void 0;
+      const safeExample = p.example !== void 0 ? isSecret ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.example)) ? String(p.example) : REDACTED_VALUE : redactSecretsInString(String(p.example), secrets) : void 0;
+      return {
+        name: p.name,
+        in: p.in,
+        required: p.required,
+        ...p.description ? { description: redactSecretsInString(p.description, secrets) } : {},
+        ...safeExample !== void 0 ? { example: safeExample } : {},
+        schema: {
+          type: p.type.startsWith("array<") ? "array" : p.type,
+          ...p.format ? { format: p.format } : {},
+          ...p.enum ? { enum: p.enum } : {},
+          ...safeDefault !== void 0 ? { default: safeDefault } : {}
+        }
+      };
+    });
+    const responsesObj = {};
+    const responses = getEffectiveResponses(ep);
+    if (responses.length > 0) {
+      for (const r of responses) {
+        responsesObj[r.statusCode] = {
+          description: r.description || "Response",
+          ...r.schema ? {
+            content: {
+              [r.contentType || "application/json"]: {
+                schema: r.schema
+              }
+            }
+          } : {}
+        };
+      }
+    } else {
+      responsesObj["200"] = { description: "OK" };
+    }
+    const opSecurity = [];
+    for (const sec of getEffectiveSecurity(ep)) {
+      const schemeKey = sec.name || `${sec.type}Auth`;
+      if (!securitySchemes[schemeKey]) {
+        if (sec.type === "http") {
+          securitySchemes[schemeKey] = {
+            type: "http",
+            scheme: sec.scheme ?? "bearer",
+            ...sec.bearerFormat ? { bearerFormat: sec.bearerFormat } : {}
+          };
+        } else if (sec.type === "apiKey") {
+          securitySchemes[schemeKey] = {
+            type: "apiKey",
+            in: sec.in ?? "header",
+            name: sec.paramName ?? "X-API-Key"
+          };
+        } else if (sec.type === "oauth2") {
+          securitySchemes[schemeKey] = {
+            type: "oauth2",
+            flows: {
+              clientCredentials: {
+                tokenUrl: "https://example.com/oauth/token",
+                scopes: Object.fromEntries((sec.scopes ?? []).map((sc) => [sc, sc]))
+              }
+            }
+          };
+        }
+      }
+      if (securitySchemes[schemeKey]) {
+        opSecurity.push({ [schemeKey]: sec.scopes ?? [] });
+      }
+    }
+    const folderTag = ep.folderId ? folderNameMap.get(ep.folderId) : void 0;
+    const tags = ep.docMeta?.tags && ep.docMeta.tags.length > 0 ? ep.docMeta.tags : folderTag ? [folderTag] : void 0;
+    let requestBody;
+    if (ep.requestSchema) {
+      requestBody = {
+        ...ep.docMeta?.requestBodyRequired ? { required: true } : {},
+        ...ep.docMeta?.requestBodyDescription ? { description: redactSecretsInString(ep.docMeta.requestBodyDescription, secrets) } : {},
+        content: {
+          [ep.docMeta?.requestBodyContentType || "application/json"]: {
+            schema: ep.requestSchema
+          }
+        }
+      };
+    } else if (ep.body.mode === "json" && ep.body.content.trim()) {
+      const safeBody = redactBodyContent(ep.body.content, ep);
+      let exampleVal = safeBody;
+      try {
+        exampleVal = JSON.parse(safeBody);
+      } catch {
+      }
+      requestBody = {
+        content: {
+          "application/json": {
+            example: exampleVal
+          }
+        }
+      };
+    }
+    const operation = {
+      summary: ep.name,
+      ...ep.description ? { description: redactSecretsInString(ep.description, secrets) } : {},
+      ...ep.source?.operationId ? { operationId: ep.source.operationId } : {},
+      ...tags && tags.length > 0 ? { tags } : {},
+      ...ep.docMeta?.deprecated ? { deprecated: true } : {},
+      ...opSecurity.length > 0 ? { security: opSecurity } : {},
+      ...params.length > 0 ? { parameters: params } : {},
+      ...requestBody ? { requestBody } : {},
+      responses: responsesObj
+    };
+    if (!paths[pathStr]) {
+      paths[pathStr] = {};
+    }
+    paths[pathStr][methodKey] = operation;
+  }
+  const doc = {
+    openapi: "3.0.3",
+    info: {
+      title: collection.name || "API Collection",
+      version: collection.version || "1.0.0",
+      ...collection.description ? { description: collection.description } : {}
+    },
+    ...servers.length > 0 ? { servers } : {},
+    ...Object.keys(securitySchemes).length > 0 ? { components: { securitySchemes } } : {},
+    paths
+  };
+  return `${safeJsonStringify(doc)}
+`;
+}
+function buildRedactedPostmanItem(ep) {
+  const secrets = collectEndpointSecrets(ep);
+  const safeUrl = redactEndpointUrl(ep);
+  const safeBodyCfg = redactEndpointBodyConfig(ep);
+  const headers = ep.headers.filter((h) => h.key.trim()).map((h) => ({
+    key: h.key,
+    value: isSensitiveHeaderName(h.key) ? isTemplatePlaceholder(h.value) ? h.value : REDACTED_VALUE : redactSecretsInString(h.value, secrets),
+    disabled: !h.enabled
+  }));
+  const query = ep.params.filter((p) => p.key.trim()).map((p) => ({
+    key: p.key,
+    value: isSensitiveQueryKey(p.key) ? isTemplatePlaceholder(p.value) ? p.value : REDACTED_VALUE : redactSecretsInString(p.value, secrets),
+    disabled: !p.enabled
+  }));
+  let auth;
+  if (ep.auth.type === "bearer") {
+    const val = ep.auth.token && isTemplatePlaceholder(ep.auth.token) ? ep.auth.token : REDACTED_VALUE;
+    auth = { type: "bearer", bearer: [{ key: "token", value: val, type: "string" }] };
+  } else if (ep.auth.type === "basic") {
+    const passVal = ep.auth.password && isTemplatePlaceholder(ep.auth.password) ? ep.auth.password : REDACTED_VALUE;
+    auth = {
+      type: "basic",
+      basic: [
+        { key: "username", value: ep.auth.username || "", type: "string" },
+        { key: "password", value: passVal, type: "string" }
+      ]
+    };
+  } else if (ep.auth.type === "apikey") {
+    const keyVal = ep.auth.value && isTemplatePlaceholder(ep.auth.value) ? ep.auth.value : REDACTED_VALUE;
+    auth = {
+      type: "apikey",
+      apikey: [
+        { key: "key", value: ep.auth.key || "X-API-Key", type: "string" },
+        { key: "value", value: keyVal, type: "string" },
+        { key: "in", value: ep.auth.in || "header", type: "string" }
+      ]
+    };
+  }
+  let body;
+  if (safeBodyCfg.mode === "json" && safeBodyCfg.content.trim()) {
+    body = {
+      mode: "raw",
+      raw: safeBodyCfg.content,
+      options: { raw: { language: "json" } }
+    };
+  } else if (safeBodyCfg.mode === "text" && safeBodyCfg.content.trim()) {
+    body = { mode: "raw", raw: safeBodyCfg.content };
+  } else if (safeBodyCfg.mode === "form-urlencoded" && (safeBodyCfg.formRows?.length ?? 0) > 0) {
+    body = {
+      mode: "urlencoded",
+      urlencoded: (safeBodyCfg.formRows ?? []).map((row) => ({
+        key: row.key,
+        value: row.value,
+        disabled: !row.enabled
+      }))
+    };
+  }
+  return {
+    name: ep.name || `${ep.method} ${safeUrl}`,
+    request: {
+      method: ep.method,
+      header: headers,
+      ...auth ? { auth } : {},
+      ...body ? { body } : {},
+      url: {
+        raw: safeUrl,
+        ...query.length > 0 ? { query } : {}
+      },
+      ...ep.description ? { description: redactSecretsInString(ep.description, secrets) } : {}
+    }
+  };
+}
+function exportCollectionAsPostmanJson(collection) {
+  const folderItems = [];
+  const usedEndpointIds = /* @__PURE__ */ new Set();
+  for (const folder of collection.folders) {
+    const eps = collection.endpoints.filter((ep) => ep.folderId === folder.id);
+    if (eps.length === 0) continue;
+    for (const ep of eps) usedEndpointIds.add(ep.id);
+    folderItems.push({
+      name: folder.name,
+      item: eps.map((ep) => buildRedactedPostmanItem(ep))
+    });
+  }
+  const rootItems = collection.endpoints.filter((ep) => !usedEndpointIds.has(ep.id)).map((ep) => buildRedactedPostmanItem(ep));
+  const doc = {
+    info: {
+      name: collection.name || "API Collection",
+      ...collection.description ? { description: collection.description } : {},
+      schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    item: [...folderItems, ...rootItems]
+  };
+  return `${safeJsonStringify(doc)}
+`;
+}
+function buildCollectionDownloadFilename(collectionName, format) {
+  const slug = collectionName.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 60) || "api-collection";
+  return format === "openapi" ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
 }
 
 // examples/plugins/api-studio/src/shared/schema-engine.ts
@@ -3015,7 +3292,7 @@ function DocView({
 }
 
 // examples/plugins/api-studio/src/client/components/Modals.tsx
-import { useEffect as useEffect2, useRef as useRef2, useState as useState2 } from "react";
+import { useEffect as useEffect2, useMemo as useMemo3, useRef as useRef2, useState as useState2 } from "react";
 
 // examples/plugins/api-studio/src/shared/hub-templates.ts
 var API_HUB_CATEGORIES = [
@@ -3967,10 +4244,15 @@ import { Fragment as Fragment2, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-run
 function StudioModals({ store, actions, sdk, ui, t }) {
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState2("");
+  const [importUrl, setImportUrl] = useState2("");
   const [importBusy, setImportBusy] = useState2(false);
+  const [importUrlBusy, setImportUrlBusy] = useState2(false);
   const [hubQuery, setHubQuery] = useState2("");
   const [hubCategory, setHubCategory] = useState2("all");
   const [hubImportingId, setHubImportingId] = useState2(null);
+  const [exportFormat, setExportFormat] = useState2("openapi");
+  const [exportCopied, setExportCopied] = useState2(false);
+  const exportCopyTimerRef = useRef2(null);
   const [selectedEnvId, setSelectedEnvId] = useState2(
     store.activeEnvId ?? store.environments[0]?.id ?? ""
   );
@@ -4029,8 +4311,30 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setHubQuery("");
       setHubCategory("all");
       setHubImportingId(null);
+    } else if (store.activeModal === "import-spec" || store.activeModal === "import-curl") {
+      setImportUrl("");
+      setImportUrlBusy(false);
+      setImportBusy(false);
+    } else if (store.activeModal === "export-collection") {
+      setExportFormat("openapi");
+      setExportCopied(false);
     }
   }, [store.activeModal, store.projectId]);
+  useEffect2(() => {
+    return () => {
+      if (exportCopyTimerRef.current) {
+        clearTimeout(exportCopyTimerRef.current);
+      }
+    };
+  }, []);
+  const exportCollectionTarget = useMemo3(
+    () => store.activeModal === "export-collection" && store.exportCollectionId ? store.collections.find((c) => c.id === store.exportCollectionId) ?? null : null,
+    [store.activeModal, store.exportCollectionId, store.collections]
+  );
+  const exportedCollectionJson = useMemo3(() => {
+    if (!exportCollectionTarget) return "";
+    return exportFormat === "openapi" ? exportCollectionAsOpenApiJson(exportCollectionTarget) : exportCollectionAsPostmanJson(exportCollectionTarget);
+  }, [exportCollectionTarget, exportFormat]);
   if (!store.activeModal) return null;
   const close = () => actions.setActiveModal(null);
   const renderModalShell = (title, children, wide = false) => /* @__PURE__ */ jsx2("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs2(
@@ -4283,24 +4587,87 @@ function StudioModals({ store, actions, sdk, ui, t }) {
         setImportBusy(false);
       }
     };
+    const handleFetchUrl = async () => {
+      const trimmed = importUrl.trim();
+      if (!trimmed || importUrlBusy || importBusy) return;
+      setImportUrlBusy(true);
+      try {
+        const res = await actions.importFromUrl(trimmed);
+        sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+        setImportUrl("");
+        setImportText("");
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error"
+        });
+      } finally {
+        setImportUrlBusy(false);
+      }
+    };
     return renderModalShell(
       isCurl ? t("importCurl") : t("importModalTitle"),
       /* @__PURE__ */ jsxs2(Fragment2, { children: [
-        !isCurl && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ jsx2("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }),
-          /* @__PURE__ */ jsxs2(
-            "button",
-            {
-              type: "button",
-              className: "as-hub-jump-btn",
-              onClick: () => actions.setActiveModal("import-hub"),
-              children: [
-                /* @__PURE__ */ jsx2(Library, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx2("span", { children: t("hubBrowseLink") }),
-                /* @__PURE__ */ jsx2(ArrowRight, { size: 11, "aria-hidden": "true" })
-              ]
-            }
-          )
+        !isCurl && /* @__PURE__ */ jsxs2(Fragment2, { children: [
+          /* @__PURE__ */ jsxs2("div", { className: "as-import-url-box", children: [
+            /* @__PURE__ */ jsxs2("label", { className: "as-import-url-label", htmlFor: "as-import-remote-url", children: [
+              /* @__PURE__ */ jsx2(Globe, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx2("span", { children: t("importUrlLabel") })
+            ] }),
+            /* @__PURE__ */ jsxs2("div", { className: "as-import-url-row", children: [
+              /* @__PURE__ */ jsx2(
+                "input",
+                {
+                  id: "as-import-remote-url",
+                  type: "url",
+                  className: "as-import-url-input",
+                  spellCheck: false,
+                  value: importUrl,
+                  disabled: importUrlBusy || importBusy,
+                  placeholder: t("importUrlPlaceholder"),
+                  onChange: (e) => setImportUrl(e.target.value),
+                  onKeyDown: (e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleFetchUrl();
+                    }
+                  }
+                }
+              ),
+              /* @__PURE__ */ jsxs2(
+                Button,
+                {
+                  type: "button",
+                  variant: "default",
+                  size: "xs",
+                  disabled: importUrlBusy || importBusy || !importUrl.trim(),
+                  onClick: () => void handleFetchUrl(),
+                  children: [
+                    /* @__PURE__ */ jsx2(CloudDownload, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx2("span", { children: importUrlBusy ? t("importUrlFetching") : t("importUrlBtn") })
+                  ]
+                }
+              )
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx2("div", { className: "as-import-divider", children: /* @__PURE__ */ jsx2("span", { children: t("importOrDivider") }) }),
+          /* @__PURE__ */ jsxs2("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ jsx2("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }),
+            /* @__PURE__ */ jsxs2(
+              "button",
+              {
+                type: "button",
+                className: "as-hub-jump-btn",
+                onClick: () => actions.setActiveModal("import-hub"),
+                children: [
+                  /* @__PURE__ */ jsx2(Library, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx2("span", { children: t("hubBrowseLink") }),
+                  /* @__PURE__ */ jsx2(ArrowRight, { size: 11, "aria-hidden": "true" })
+                ]
+              }
+            )
+          ] })
         ] }),
         /* @__PURE__ */ jsx2(
           "textarea",
@@ -4322,7 +4689,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               type: "button",
               variant: "default",
               size: "sm",
-              disabled: importBusy || !importText.trim(),
+              disabled: importBusy || importUrlBusy || !importText.trim(),
               onClick: () => void handleImport(),
               children: /* @__PURE__ */ jsx2("span", { children: t("importBtn") })
             }
@@ -4495,6 +4862,119 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             ] })
           ] }, tpl.id);
         }) }) })
+      ] }),
+      true
+    );
+  }
+  if (store.activeModal === "export-collection") {
+    const exportFormats = [
+      { id: "openapi", label: t("exportFormatOpenApi") },
+      { id: "postman", label: t("exportFormatPostman") }
+    ];
+    const handleFormatKeyDown = (e, idx) => {
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % exportFormats.length;
+      else if (e.key === "ArrowLeft")
+        nextIdx = (idx - 1 + exportFormats.length) % exportFormats.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = exportFormats.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const nextFmt = exportFormats[nextIdx];
+        if (nextFmt) {
+          setExportFormat(nextFmt.id);
+          setExportCopied(false);
+          const tablist = e.currentTarget.parentElement;
+          const btns = tablist?.querySelectorAll('[role="tab"]');
+          btns?.[nextIdx]?.focus();
+        }
+      }
+    };
+    const handleCopyExport = async () => {
+      if (!exportedCollectionJson) return;
+      try {
+        await navigator.clipboard.writeText(exportedCollectionJson);
+        setExportCopied(true);
+        if (exportCopyTimerRef.current) clearTimeout(exportCopyTimerRef.current);
+        exportCopyTimerRef.current = setTimeout(() => setExportCopied(false), 1800);
+      } catch {
+        sdk.ui.toast({ message: t("docCopyFailed"), tone: "error" });
+      }
+    };
+    const handleDownloadExport = () => {
+      if (!exportCollectionTarget || !exportedCollectionJson) return;
+      const filename = buildCollectionDownloadFilename(exportCollectionTarget.name, exportFormat);
+      const blob = new Blob([exportedCollectionJson], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    };
+    return renderModalShell(
+      t("exportModalTitle"),
+      !exportCollectionTarget ? /* @__PURE__ */ jsxs2("div", { className: "as-empty", children: [
+        /* @__PURE__ */ jsx2("p", { children: t("exportCollectionEmpty") }),
+        /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") })
+      ] }) : /* @__PURE__ */ jsxs2(Fragment2, { children: [
+        /* @__PURE__ */ jsxs2("div", { className: "as-export-head", children: [
+          /* @__PURE__ */ jsxs2("div", { className: "as-export-meta", children: [
+            /* @__PURE__ */ jsx2("strong", { children: exportCollectionTarget.name }),
+            /* @__PURE__ */ jsxs2("span", { children: [
+              exportCollectionTarget.endpoints.length,
+              " ",
+              t("hubEndpointsUnit")
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx2("div", { className: "as-export-tabs", role: "tablist", "aria-label": t("exportFormatLabel"), children: exportFormats.map((fmt, idx) => {
+            const selected = exportFormat === fmt.id;
+            return /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": selected,
+                tabIndex: selected ? 0 : -1,
+                className: "as-export-fmt-btn",
+                "data-active": selected,
+                onKeyDown: (e) => handleFormatKeyDown(e, idx),
+                onClick: () => {
+                  setExportFormat(fmt.id);
+                  setExportCopied(false);
+                },
+                children: fmt.label
+              },
+              fmt.id
+            );
+          }) })
+        ] }),
+        /* @__PURE__ */ jsxs2("div", { className: "as-export-note", children: [
+          /* @__PURE__ */ jsx2(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx2("span", { children: t("exportRedactedNotice") })
+        ] }),
+        /* @__PURE__ */ jsx2(
+          "div",
+          {
+            role: "tabpanel",
+            "aria-label": exportFormat === "openapi" ? t("exportFormatOpenApi") : t("exportFormatPostman"),
+            children: /* @__PURE__ */ jsx2("pre", { className: "as-export-preview", children: /* @__PURE__ */ jsx2("code", { children: exportedCollectionJson }) })
+          }
+        ),
+        /* @__PURE__ */ jsxs2("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+          /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
+          /* @__PURE__ */ jsxs2(Button, { type: "button", variant: "outline", size: "sm", onClick: () => void handleCopyExport(), children: [
+            exportCopied ? /* @__PURE__ */ jsx2(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx2(Copy, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx2("span", { children: exportCopied ? t("copied") : t("exportCopyJson") })
+          ] }),
+          /* @__PURE__ */ jsxs2(Button, { type: "button", variant: "default", size: "sm", onClick: handleDownloadExport, children: [
+            /* @__PURE__ */ jsx2(Download, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx2("span", { children: t("exportDownloadJson") })
+          ] })
+        ] })
       ] }),
       true
     );
@@ -4907,7 +5387,7 @@ ${toolsDesc}
 }
 
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
-import { useMemo as useMemo3, useState as useState3 } from "react";
+import { useMemo as useMemo4, useState as useState3 } from "react";
 
 // examples/plugins/api-studio/src/shared/template.ts
 var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
@@ -5016,7 +5496,7 @@ function RequestEditor({
   const [subTab, setSubTab] = useState3("params");
   const ep = activeTab.endpoint;
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
-  const templateTokens = useMemo3(() => {
+  const templateTokens = useMemo4(() => {
     const vars = {};
     const secretKeys = /* @__PURE__ */ new Set();
     if (activeEnv) {
@@ -6341,6 +6821,19 @@ function Sidebar({
             {
               type: "button",
               className: "as-hover-run",
+              title: t("exportCollection"),
+              "aria-label": `${t("exportCollection")} ${col.name}`,
+              onClick: () => {
+                actions.openExportCollectionModal(col.id);
+              },
+              children: /* @__PURE__ */ jsx5(Download, { size: 11, "aria-hidden": "true" })
+            }
+          ),
+          /* @__PURE__ */ jsx5(
+            "button",
+            {
+              type: "button",
+              className: "as-hover-run",
               title: t("runCollection"),
               "aria-label": `${t("runCollection")} ${col.name}`,
               onClick: () => {
@@ -6832,7 +7325,7 @@ function TopBar({ store, actions, sdk, t }) {
 }
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
-import { useEffect as useEffect5, useMemo as useMemo4, useRef as useRef6, useState as useState7 } from "react";
+import { useEffect as useEffect5, useMemo as useMemo5, useRef as useRef6, useState as useState7 } from "react";
 import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function makeRowId2(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -6869,7 +7362,7 @@ function TryItDrawer({
   const { Button, CodeViewer, Input, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
-  const currentCookieHeaderValue = useMemo4(
+  const currentCookieHeaderValue = useMemo5(
     () => ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === "cookie")?.value ?? "",
     [ep.headers]
   );
@@ -6953,23 +7446,23 @@ function TryItDrawer({
     });
   };
   const showBodyEditor = ep.body.mode !== "none" || ep.method === "POST" || ep.method === "PUT" || ep.method === "PATCH";
-  const respLang = useMemo4(
+  const respLang = useMemo5(
     () => resp ? detectLanguage(resp.contentType, resp.body) : "text",
     [resp]
   );
-  const respFormatted = useMemo4(
+  const respFormatted = useMemo5(
     () => resp ? formatBodyForDisplay2(resp.body, respLang) : "",
     [resp, respLang]
   );
-  const headerEntries = useMemo4(
+  const headerEntries = useMemo5(
     () => resp ? Object.entries(resp.headers) : [],
     [resp]
   );
-  const parsedCookies = useMemo4(
+  const parsedCookies = useMemo5(
     () => resp ? parseSetCookieHeaders(resp.headers) : [],
     [resp]
   );
-  const availableRespTabs = useMemo4(
+  const availableRespTabs = useMemo5(
     () => ep.responseSchema ? ["body", "cookies", "headers", "schema"] : ["body", "cookies", "headers"],
     [ep.responseSchema]
   );
@@ -7870,7 +8363,21 @@ var MESSAGES = {
     hubImportedBadge: "\u5DF2\u5BFC\u5165",
     hubEndpointsUnit: "\u4E2A\u63A5\u53E3",
     hubNoMatch: "\u672A\u627E\u5230\u5339\u914D\u7684\u516C\u5171\u6A21\u677F",
-    hubBrowseLink: "\u6216\u4ECE API Hub \u516C\u5171\u6A21\u677F\u5E93\u4E00\u952E\u5BFC\u5165"
+    hubBrowseLink: "\u6216\u4ECE API Hub \u516C\u5171\u6A21\u677F\u5E93\u4E00\u952E\u5BFC\u5165",
+    importUrlLabel: "\u4ECE\u8FDC\u7A0B URL \u62C9\u53D6\uFF08OpenAPI / Swagger / Postman\uFF09",
+    importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
+    importUrlBtn: "\u62C9\u53D6\u5E76\u5BFC\u5165",
+    importUrlFetching: "\u62C9\u53D6\u4E2D\u2026",
+    importOrDivider: "\u6216\u4E0A\u4F20\u672C\u5730\u6587\u4EF6 / \u7C98\u8D34\u6587\u672C",
+    exportCollection: "\u5BFC\u51FA\u96C6\u5408",
+    exportModalTitle: "\u5BFC\u51FA API \u96C6\u5408",
+    exportFormatLabel: "\u5BFC\u51FA\u683C\u5F0F",
+    exportFormatOpenApi: "OpenAPI 3.0 JSON",
+    exportFormatPostman: "Postman v2.1 JSON",
+    exportRedactedNotice: "\u5BFC\u51FA\u5185\u5BB9\u5DF2\u81EA\u52A8\u8131\u654F\uFF1A\u660E\u6587\u51ED\u636E\u3001\u654F\u611F Header\u3001URL \u51ED\u636E\u4E0E Body \u5BC6\u94A5\u5747\u66FF\u6362\u4E3A ***REDACTED***\uFF0C{{\u53D8\u91CF}} \u5360\u4F4D\u7B26\u5DF2\u4FDD\u7559\u3002",
+    exportDownloadJson: "\u4E0B\u8F7D .json",
+    exportCopyJson: "\u590D\u5236 JSON",
+    exportCollectionEmpty: "\u672A\u627E\u5230\u8981\u5BFC\u51FA\u7684\u96C6\u5408\u3002"
   },
   en: {
     appTitle: "API Studio",
@@ -8034,7 +8541,21 @@ var MESSAGES = {
     hubImportedBadge: "Imported",
     hubEndpointsUnit: "endpoints",
     hubNoMatch: "No matching public templates",
-    hubBrowseLink: "Or browse API Hub public templates"
+    hubBrowseLink: "Or browse API Hub public templates",
+    importUrlLabel: "Import from Remote URL (OpenAPI / Swagger / Postman)",
+    importUrlPlaceholder: "https://petstore3.swagger.io/api/v3/openapi.json",
+    importUrlBtn: "Fetch & Import",
+    importUrlFetching: "Fetching\u2026",
+    importOrDivider: "Or upload a local file / paste raw spec",
+    exportCollection: "Export Collection",
+    exportModalTitle: "Export API Collection",
+    exportFormatLabel: "Export format",
+    exportFormatOpenApi: "OpenAPI 3.0 JSON",
+    exportFormatPostman: "Postman v2.1 JSON",
+    exportRedactedNotice: "Secrets are automatically redacted: literal tokens, sensitive headers, URL credentials, and body secrets are replaced with ***REDACTED*** while {{variable}} placeholders are preserved.",
+    exportDownloadJson: "Download .json",
+    exportCopyJson: "Copy JSON",
+    exportCollectionEmpty: "Collection not found."
   }
 };
 function createTranslator(locale) {
@@ -8125,6 +8646,7 @@ function createApiStudioStore(sdk) {
     tryItDrawerOpen: true,
     splitDirection: "vertical",
     activeModal: null,
+    exportCollectionId: null,
     collections: [],
     environments: [createDefaultEnvironment()],
     activeEnvId: "env-local",
@@ -8236,7 +8758,8 @@ function createApiStudioStore(sdk) {
       error: null,
       tabs: [freshTab],
       activeTabId: freshTab.tabId,
-      batchRun: null
+      batchRun: null,
+      exportCollectionId: null
     });
     const scope = scopeForProject(projectId);
     try {
@@ -8326,7 +8849,13 @@ function createApiStudioStore(sdk) {
       });
     },
     setActiveModal(modal) {
-      setState({ activeModal: modal });
+      setState({
+        activeModal: modal,
+        exportCollectionId: modal === "export-collection" ? state.exportCollectionId : null
+      });
+    },
+    openExportCollectionModal(collectionId) {
+      setState({ activeModal: "export-collection", exportCollectionId: collectionId });
     },
     async setActiveEnv(envId) {
       setState({ activeEnvId: envId });
@@ -8561,6 +9090,25 @@ function createApiStudioStore(sdk) {
         actions.openScratchTab(res.endpoint);
         return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
       }
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
+      };
+    },
+    async importFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      const res = await sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: state.projectId });
       applySnapshot(res.snapshot);
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
@@ -8818,7 +9366,2198 @@ function createApiStudioStore(sdk) {
 }
 
 // examples/plugins/api-studio/src/client/styles.css
-var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-overview {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-version-badge {\n  font-size: 10.5px;\n  font-weight: 600;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-desc {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-select {\n  height: 24px;\n  max-width: 260px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 2px 7px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-example-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-auto-hint {\n  display: flex;\n  justify-content: flex-end;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {\n  display: flex;\n  justify-content: flex-end;\n}\n\n/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-muted {\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 24px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty-text {\n  margin: 0;\n  font-size: 11.5px;\n  line-height: 1.5;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.4;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="ok"] {\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="warn"] {\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="err"] {\n  color: var(--ui-destructive, #b91c1c);\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-toggle {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  border: none;\n  padding: 0;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-item-btn {\n  width: 100%;\n  border: none;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta,\n[data-plugin-id="community.api-studio"] .as-resp-meta,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted,\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row,\n[data-plugin-id="community.api-studio"] .as-dropdown-item,\n[data-plugin-id="community.api-studio"] .as-segmented-btn,\n[data-plugin-id="community.api-studio"] .as-subtab-btn,\n[data-plugin-id="community.api-studio"] .as-doc-card-head,\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-code-tab,\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-tab,\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] :is(\n  .as-icon-btn,\n  .as-mode-btn,\n  .as-segmented-btn,\n  .as-subtab-btn,\n  .as-dropdown-item,\n  .as-tree-row,\n  .as-tree-toggle,\n  .as-hover-run,\n  .as-req-tab,\n  .as-env-select,\n  .as-method-select,\n  .as-doc-server-select,\n  .as-doc-copy-btn,\n  .as-doc-card-head,\n  .as-doc-resp-pill,\n  .as-doc-code-tab,\n  .as-doc-mini-seg-btn,\n  .as-tryit-mini-select,\n  .as-tryit-link-btn,\n  .as-tryit-del-btn,\n  .as-tryit-tab,\n  .as-search-clear-btn,\n  .as-hub-jump-btn,\n  .as-hub-cat-btn,\n  .as-status-pill,\n  .as-textarea,\n  .as-tryit-textarea\n):focus-visible {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id="community.api-studio"] .as-spin {\n    animation: none;\n  }\n  [data-plugin-id="community.api-studio"] * {\n    transition-duration: 0.01ms !important;\n  }\n}\n\n/* \u2500\u2500 API Hub Public Template Library Modal \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal--wide {\n  max-width: 720px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-jump-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-jump-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-toolbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-search {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 30px;\n  padding: 0 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-search:focus-within {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-search input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cats {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn {\n  height: 24px;\n  padding: 0 10px;\n  border-radius: 999px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn:hover {\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn[data-active="true"] {\n  background: var(--ui-foreground, #141518);\n  color: var(--ui-card, #ffffff);\n  border-color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n@media (max-width: 600px) {\n  [data-plugin-id="community.api-studio"] .as-hub-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 11px 12px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  transition: border-color 120ms ease, box-shadow 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card:hover {\n  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card-title-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-provider {\n  font-size: 10.5px;\n  font-weight: 600;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  line-height: 1.3;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-version {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-imported {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-desc {\n  margin: 0;\n  font-size: 11.5px;\n  line-height: 1.45;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-meta {\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-baseurl {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  padding: 3px 6px;\n  border-radius: 4px;\n  background: var(--ui-card, #ffffff);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  margin-top: auto;\n  padding-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-stats {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-stat-count {\n  font-variant-numeric: tabular-nums;\n  font-weight: 500;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-empty {\n  padding: 28px 16px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n}\n';
+var styles_default = `/**
+ * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002
+ * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002
+ * @updated 2026-12-18T12:35:00-08:00
+ */
+
+[data-plugin-id="community.api-studio"] .as-scope {
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+[data-plugin-id="community.api-studio"] .as-scope * {
+  box-sizing: border-box;
+}
+
+[data-plugin-id="community.api-studio"] .as-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 360px;
+  min-width: 0;
+  background: var(--ui-background, #f4f5f8);
+  overflow: hidden;
+}
+
+/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 40px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: visible;
+}
+
+[data-plugin-id="community.api-studio"] .as-topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-brand {
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-icon-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {
+  border-color: #16a34a;
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 12%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-env-select {
+  height: 26px;
+  max-width: 145px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-dropdown-wrap {
+  position: relative;
+}
+
+[data-plugin-id="community.api-studio"] .as-dropdown-menu {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  min-width: 210px;
+  padding: 4px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm, 5px);
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+/* \u2500\u2500 Main Split Workspace \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-sidebar {
+  width: 24%;
+  min-width: 190px;
+  max-width: 290px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-footer {
+  padding: 6px 8px;
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+  display: flex;
+  justify-content: center;
+}
+
+[data-plugin-id="community.api-studio"] .as-segmented {
+  display: inline-flex;
+  width: 100%;
+  padding: 2px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-muted, #eceef3);
+  border: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-segmented-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hover-run {
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-primary, #2563eb);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {
+  opacity: 1;
+}
+
+[data-plugin-id="community.api-studio"] .as-hover-run:hover {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);
+}
+
+/* \u2500\u2500 Method Badges \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-method {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  text-align: center;
+  min-width: 34px;
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {
+  color: #1d4ed8;
+  background: color-mix(in srgb, #2563eb 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {
+  color: #6d28d9;
+  background: color-mix(in srgb, #7c3aed 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {
+  color: #b91c1c;
+  background: color-mix(in srgb, #dc2626 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],
+[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {
+  color: var(--ui-muted-foreground, #595d66);
+  background: var(--ui-muted, #eceef3);
+}
+
+/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-tabbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px 0;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #eceef3);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-req-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 190px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  border-color: var(--ui-border, #e4e5e9);
+  font-weight: 500;
+}
+
+[data-plugin-id="community.api-studio"] .as-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-primary, #2563eb);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-workspace-split {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {
+  flex-direction: row;
+}
+
+[data-plugin-id="community.api-studio"] .as-pane {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ui-card, #ffffff);
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {
+  border-left: 1px solid var(--ui-border, #e4e5e9);
+}
+
+/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-url-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 6px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-method-select {
+  height: 30px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+[data-plugin-id="community.api-studio"] .as-var-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 10px 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-var-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);
+  color: var(--ui-primary, #2563eb);
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+  color: #b91c1c;
+  border-color: color-mix(in srgb, #dc2626 28%, transparent);
+}
+
+/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-subtabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-subtabs-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+[data-plugin-id="community.api-studio"] .as-subtab-btn {
+  padding: 6px 8px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {
+  color: var(--ui-foreground, #141518);
+  border-bottom-color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-pane-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 10px;
+}
+
+[data-plugin-id="community.api-studio"] .as-textarea {
+  width: 100%;
+  min-height: 110px;
+  height: 100%;
+  padding: 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  resize: vertical;
+}
+
+[data-plugin-id="community.api-studio"] .as-rules-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-diag-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);
+  color: var(--ui-destructive, #b91c1c);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-resp-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-kv-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* \u2500\u2500 Modals \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 80;
+  padding: 16px;
+}
+
+[data-plugin-id="community.api-studio"] .as-modal {
+  width: 100%;
+  max-width: 580px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+[data-plugin-id="community.api-studio"] .as-modal-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 14%, transparent);
+  border-color: color-mix(in srgb, #16a34a 35%, transparent);
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-mock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+
+@keyframes as-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+[data-plugin-id="community.api-studio"] .as-spin {
+  animation: as-spin 1s linear infinite;
+}
+
+/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  margin-left: 4px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--ui-muted, #eceef3);
+  border: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-mode-btn:hover {
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-doc-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ui-background, #f4f5f8);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-inner {
+  max-width: 820px;
+  padding: 18px 22px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {
+  opacity: 0.5;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ui-foreground, #141518);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-deprecated {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--ui-warning, #b45309);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-pathbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f6f7f9);
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ui-muted-foreground, #595d66);
+  white-space: pre-wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-empty-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card {
+  border: 1px solid var(--ui-border, #e4e5e9);
+  border-radius: var(--radius-md, 8px);
+  background: var(--ui-card, #ffffff);
+  overflow: hidden;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  background: var(--ui-muted, #f7f8fa);
+  color: var(--ui-foreground, #141518);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {
+  background: var(--ui-accent, #eceef2);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--ui-muted, #f7f8fa);
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-card-body {
+  padding: 10px 12px;
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-chip-muted {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ui-accent, #eceef3);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-sec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-sec-text {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-sec-example {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-sec-example code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ui-muted, #f3f4f6);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-list {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-row {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-main {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-name {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--ui-info, #0284c7);
+  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-type {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-req {
+  font-size: 11px;
+  font-weight: 500;
+  flex-shrink: 0;
+  color: var(--ui-muted-foreground, #6b7280);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {
+  color: var(--ui-warning, #d97706);
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-desc {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  line-height: 1.5;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-param-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-meta-chip {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-muted, #f3f4f6);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-body-desc {
+  margin: 0;
+  padding: 8px 12px 0;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {
+  padding: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  max-width: 220px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {
+  background: var(--ui-accent, #eceef3);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ui-muted-foreground, #6b7280);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {
+  background: var(--ui-success, #16a34a);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {
+  background: var(--ui-info, #0284c7);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {
+  background: var(--ui-warning, #d97706);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {
+  background: var(--ui-destructive, #dc2626);
+}
+
+/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-tryit-drawer {
+  width: 39%;
+  min-width: 290px;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  min-height: 0;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-sendbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-inputs {
+  flex: 1;
+  min-height: 110px;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-mini-select {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-auth-row,
+[data-plugin-id="community.api-studio"] .as-tryit-kv-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: none;
+  background: transparent;
+  color: var(--ui-primary, #2563eb);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #6b7280);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-textarea {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f8f9fb);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--ui-border, #e4e5e9);
+  height: 46%;
+  min-height: 170px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f7f8fa);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-tab {
+  border: none;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #6b7280);
+  padding: 16px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-err-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);
+  color: var(--ui-destructive, #dc2626);
+  font-size: 11px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-err-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-headers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-header-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  font-size: 11px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-header-k {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-header-v {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--ui-muted-foreground, #595d66);
+  word-break: break-all;
+}
+
+/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-root:focus {
+  outline: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  gap: 5px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {
+  border-color: var(--ui-ring, var(--ui-primary, #2563eb));
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {
+  color: var(--ui-muted-foreground, #6b7280);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  outline: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {
+  color: var(--ui-muted-foreground, #6b7280);
+}
+
+[data-plugin-id="community.api-studio"] .as-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #d8dbe2);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #6b7280);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  line-height: 1;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  border-radius: var(--radius-sm, 6px);
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-table th,
+[data-plugin-id="community.api-studio"] .as-cookie-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+  vertical-align: top;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-table th {
+  background: var(--ui-muted, #f7f8fa);
+  color: var(--ui-muted-foreground, #595d66);
+  font-weight: 600;
+  font-size: 10.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-val {
+  max-width: 240px;
+  word-break: break-all;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id="community.api-studio"] .as-cookie-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-doc-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-overview-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-overview-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-version-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);
+  color: var(--ui-primary, #2563eb);
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-overview-desc {
+  font-size: 11.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-server-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-server-select {
+  height: 24px;
+  max-width: 260px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-mini-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px;
+  border-radius: 5px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-example-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-auto-hint {
+  display: flex;
+  justify-content: flex-end;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-sec-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-code-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-code-tab {
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {
+  background: var(--ui-accent, #eceef3);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-muted {
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+[data-plugin-id="community.api-studio"] .as-sidebar-empty-text {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-search-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-search-clear-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="ok"] {
+  color: var(--ui-success, #15803d);
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="warn"] {
+  color: var(--ui-warning, #b45309);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="err"] {
+  color: var(--ui-destructive, #b91c1c);
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-item-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+[data-plugin-id="community.api-studio"] .as-modal:focus {
+  outline: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-meta,
+[data-plugin-id="community.api-studio"] .as-resp-meta,
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill,
+[data-plugin-id="community.api-studio"] .as-doc-chip-muted,
+[data-plugin-id="community.api-studio"] .as-status-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id="community.api-studio"] .as-icon-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row,
+[data-plugin-id="community.api-studio"] .as-dropdown-item,
+[data-plugin-id="community.api-studio"] .as-segmented-btn,
+[data-plugin-id="community.api-studio"] .as-subtab-btn,
+[data-plugin-id="community.api-studio"] .as-doc-card-head,
+[data-plugin-id="community.api-studio"] .as-doc-copy-btn,
+[data-plugin-id="community.api-studio"] .as-doc-resp-pill,
+[data-plugin-id="community.api-studio"] .as-doc-code-tab,
+[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn,
+[data-plugin-id="community.api-studio"] .as-tryit-tab,
+[data-plugin-id="community.api-studio"] .as-tryit-link-btn,
+[data-plugin-id="community.api-studio"] .as-tryit-del-btn {
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run {
+  opacity: 1;
+}
+
+[data-plugin-id="community.api-studio"] :is(
+  .as-icon-btn,
+  .as-mode-btn,
+  .as-segmented-btn,
+  .as-subtab-btn,
+  .as-dropdown-item,
+  .as-tree-row,
+  .as-tree-toggle,
+  .as-hover-run,
+  .as-req-tab,
+  .as-env-select,
+  .as-method-select,
+  .as-doc-server-select,
+  .as-doc-copy-btn,
+  .as-doc-card-head,
+  .as-doc-resp-pill,
+  .as-doc-code-tab,
+  .as-doc-mini-seg-btn,
+  .as-tryit-mini-select,
+  .as-tryit-link-btn,
+  .as-tryit-del-btn,
+  .as-tryit-tab,
+  .as-search-clear-btn,
+  .as-hub-jump-btn,
+  .as-hub-cat-btn,
+  .as-import-url-input,
+  .as-export-fmt-btn,
+  .as-status-pill,
+  .as-textarea,
+  .as-tryit-textarea
+):focus-visible {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] .as-spin {
+    animation: none;
+  }
+  [data-plugin-id="community.api-studio"] * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* \u2500\u2500 API Hub Public Template Library Modal \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-modal--wide {
+  max-width: 720px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-jump-btn:hover {
+  background: var(--ui-accent, #e9ebef);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-search:focus-within {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 12px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-cats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-cat-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-cat-btn:hover {
+  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent, #eceef3);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-cat-btn[data-active="true"] {
+  background: var(--ui-foreground, #141518);
+  color: var(--ui-card, #ffffff);
+  border-color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  [data-plugin-id="community.api-studio"] .as-hub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-card:hover {
+  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-card-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-provider {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  line-height: 1.3;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-version {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-muted-foreground, #595d66);
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-imported {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--ui-success, #15803d);
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-meta {
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-baseurl {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-stat-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-empty {
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* \u2500\u2500 Remote URL Import & Whole-Collection Export Modals \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-import-url-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-import-url-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-import-url-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-import-url-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-import-url-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-plugin-id="community.api-studio"] .as-import-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-import-divider::before,
+[data-plugin-id="community.api-studio"] .as-import-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-export-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-meta span {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-fmt-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-export-fmt-btn:hover {
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-fmt-btn[data-active="true"] {
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid color-mix(in srgb, var(--ui-success, #16a34a) 30%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 8%, var(--ui-background, #f7f8fa));
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+[data-plugin-id="community.api-studio"] .as-export-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--ui-success, #15803d);
+}
+
+[data-plugin-id="community.api-studio"] .as-export-preview {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: pre;
+}
+`;
 
 // examples/plugins/api-studio/src/client/index.tsx
 import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";

@@ -1,14 +1,17 @@
 /**
  * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
  * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、JSONPath 提取与断言、OpenAPI 响应契约校验、敏感信息脱敏、SSRF 云元数据拦截、Apifox 同步器与本地 Mock Server 路由编译。
- * @updated 2026-12-18T12:48:00-08:00
+ * @updated 2026-12-19T01:47:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildCollectionDownloadFilename,
   buildEndpointAiPrompt,
   buildEndpointCurl,
   buildResponseDownloadFilename,
+  exportCollectionAsOpenApiJson,
+  exportCollectionAsPostmanJson,
   exportEndpointAsMarkdown,
   exportEndpointAsOpenApiSnippet,
   exportEndpointAsTypeScript,
@@ -57,7 +60,7 @@ import {
   REDACTED_VALUE,
   createEmptyEndpoint,
 } from '../examples/plugins/api-studio/src/shared/types.js';
-import { executeHttpRequest } from '../examples/plugins/api-studio/src/worker/http-executor.js';
+import { executeHttpRequest, fetchRemoteSpecSafely } from '../examples/plugins/api-studio/src/worker/http-executor.js';
 import { syncApifoxProject } from '../examples/plugins/api-studio/src/worker/apifox-sync.js';
 import { createLocalMockServer } from '../examples/plugins/api-studio/src/worker/mock-server.js';
 
@@ -1698,4 +1701,219 @@ test('API Hub public templates parse cleanly, match endpoint counts, filter accu
 
   const noMatch = filterHubTemplates(API_HUB_TEMPLATES, 'nonexistent-xyz', 'all');
   assert.equal(noMatch.length, 0);
+});
+
+test('fetchRemoteSpecSafely enforces SSRF, DNS rebinding, redirect, size limit, and URL redaction', async () => {
+  const sampleSpec = JSON.stringify({
+    openapi: '3.0.3',
+    info: { title: 'Remote Petstore', version: '1.0.0' },
+    paths: {
+      '/pets': {
+        get: {
+          summary: 'List Pets',
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+    },
+  });
+
+  // 1. Valid 200 fetch
+  const ok = await fetchRemoteSpecSafely({
+    url: 'https://specs.example.com/openapi.json',
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async () =>
+      new Response(sampleSpec, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(ok.finalUrl, 'https://specs.example.com/openapi.json');
+  assert.equal(ok.text, sampleSpec);
+
+  // 2. Direct cloud metadata & IPv4-mapped IPv6 blocked before network call
+  let fetchCalled = false;
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'http://169.254.169.254/latest/meta-data/',
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return new Response('{}');
+        },
+      }),
+    /Blocked SSRF/i,
+  );
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'http://[::ffff:169.254.169.254]/spec.json',
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return new Response('{}');
+        },
+      }),
+    /Blocked SSRF/i,
+  );
+  assert.equal(fetchCalled, false);
+
+  // 3. DNS rebinding to link-local metadata IP blocked
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://rebind.example.test/openapi.json',
+        dnsLookup: async () => [{ address: '169.254.169.254', family: 4 }],
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return new Response('{}');
+        },
+      }),
+    /Blocked SSRF/i,
+  );
+  assert.equal(fetchCalled, false);
+
+  // 4. 3xx redirect to cloud metadata IP blocked on hop re-validation
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://specs.example.com/redirect',
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { Location: 'http://169.254.169.254/latest/meta-data/' },
+          }),
+      }),
+    /Blocked SSRF/i,
+  );
+
+  // 5. Response exceeding maxBytes is rejected rather than truncated
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://specs.example.com/huge.json',
+        maxBytes: 1024,
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () => new Response('x'.repeat(2048), { status: 200 }),
+      }),
+    /1 KB size safety limit/i,
+  );
+
+  // 6. Non-2xx error redacts credentials and query tokens in URL
+  await assert.rejects(
+    async () => {
+      await fetchRemoteSpecSafely({
+        url: 'https://alice:super-pass-99@specs.example.com/v1.json?api_key=secret-key-88',
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        fetchImpl: async () => new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' }),
+      });
+    },
+    (err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      assert.match(msg, /HTTP 401/i);
+      assert.equal(msg.includes('super-pass-99'), false, 'error must not leak URL password');
+      assert.equal(msg.includes('secret-key-88'), false, 'error must not leak query api_key');
+      return true;
+    },
+  );
+});
+
+test('Whole-collection export generates valid OpenAPI 3.0 & Postman v2.1 JSON with strict secret redaction and round-trip compatibility', () => {
+  const collection = {
+    id: 'col-export-test',
+    name: 'Payments / Core API',
+    description: 'Core payment endpoints',
+    servers: [{ url: 'https://api.payments.example.com/v1', description: 'Production' }],
+    folders: [{ id: 'fld-auth', name: 'Auth', parentId: null }],
+    endpoints: [
+      createEmptyEndpoint({
+        id: 'ep-1',
+        folderId: 'fld-auth',
+        name: 'Create Charge',
+        method: 'POST',
+        url: 'https://user:url-pass-1@api.payments.example.com/v1/charges/{chargeId}?api_key=url-qkey-2#access_token=url-frag-3',
+        params: [
+          { id: 'p1', key: 'expand', value: 'customer', enabled: true },
+          { id: 'p2', key: 'token', value: 'param-tok-4', enabled: true },
+        ],
+        headers: [
+          { id: 'h1', key: 'X-Trace-Id', value: 'trace-123', enabled: true },
+          { id: 'h2', key: 'Authorization', value: 'Bearer hdr-secret-5', enabled: true },
+          { id: 'h3', key: 'X-Env-Token', value: '{{apiToken}}', enabled: true },
+        ],
+        auth: { type: 'bearer', token: 'auth-bearer-6' },
+        body: {
+          mode: 'json',
+          content: JSON.stringify({ amount: 500, client_secret: 'body-sec-7' }),
+          formRows: [],
+        },
+      }),
+      createEmptyEndpoint({
+        id: 'ep-2',
+        folderId: null,
+        name: 'OAuth Token',
+        method: 'POST',
+        url: 'https://api.payments.example.com/v1/oauth/token',
+        auth: { type: 'apikey', key: 'X-Api-Key', value: '{{myApiKey}}', in: 'header' },
+        body: {
+          mode: 'form-urlencoded',
+          content: '',
+          formRows: [
+            { id: 'f1', key: 'grant_type', value: 'client_credentials', enabled: true },
+            { id: 'f2', key: 'client_secret', value: 'form-sec-8', enabled: true },
+          ],
+        },
+      }),
+    ],
+    source: { kind: 'manual' as const },
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  const leakedSecrets = [
+    'url-pass-1',
+    'url-qkey-2',
+    'url-frag-3',
+    'param-tok-4',
+    'hdr-secret-5',
+    'auth-bearer-6',
+    'body-sec-7',
+    'form-sec-8',
+  ];
+
+  // 1. OpenAPI 3.0 export
+  const openApiJson = exportCollectionAsOpenApiJson(collection);
+  for (const secret of leakedSecrets) {
+    assert.equal(openApiJson.includes(secret), false, `OpenAPI export leaked secret: ${secret}`);
+  }
+  assert.ok(openApiJson.includes('{{apiToken}}'), 'OpenAPI export should preserve {{template}} placeholders');
+  assert.ok(openApiJson.includes(REDACTED_VALUE), 'OpenAPI export should include redaction markers');
+
+  const reimportedOpenApi = autoImportSpec(openApiJson, 'roundtrip.openapi.json');
+  assert.equal(reimportedOpenApi.kind, 'openapi');
+  assert.equal(reimportedOpenApi.collection.name, 'Payments / Core API');
+  assert.equal(reimportedOpenApi.collection.endpoints.length, 2);
+
+  // 2. Postman v2.1 export
+  const postmanJson = exportCollectionAsPostmanJson(collection);
+  for (const secret of leakedSecrets) {
+    assert.equal(postmanJson.includes(secret), false, `Postman export leaked secret: ${secret}`);
+  }
+  assert.ok(postmanJson.includes('{{myApiKey}}'), 'Postman export should preserve {{template}} auth values');
+  assert.ok(postmanJson.includes('{{apiToken}}'), 'Postman export should preserve {{template}} header values');
+  assert.ok(postmanJson.includes(REDACTED_VALUE), 'Postman export should include redaction markers');
+
+  const reimportedPostman = autoImportSpec(postmanJson, 'roundtrip.postman.json');
+  assert.equal(reimportedPostman.kind, 'postman');
+  assert.equal(reimportedPostman.collection.name, 'Payments / Core API');
+  assert.equal(reimportedPostman.collection.endpoints.length, 2);
+
+  // 3. Download filename helper
+  assert.equal(
+    buildCollectionDownloadFilename('Payments / Core API', 'openapi'),
+    'payments-core-api.openapi.json',
+  );
+  assert.equal(
+    buildCollectionDownloadFilename('Payments / Core API', 'postman'),
+    'payments-core-api.postman_collection.json',
+  );
+  assert.equal(buildCollectionDownloadFilename('   ', 'openapi'), 'api-collection.openapi.json');
 });

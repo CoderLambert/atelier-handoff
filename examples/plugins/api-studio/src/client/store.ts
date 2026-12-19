@@ -1,7 +1,7 @@
 /**
  * @file 管理 API Studio 前端响应式状态、多标签页、宿主 storage 持久化、Worker RPC/流式通信与 Mock 保活心跳。
  * @implementation 严格按 projectId 隔离存储非敏感集合/环境/历史数据，敏感 Secret 仅经 Worker 写入宿主 credentials 加密库；在内置 Mock 运行期间每 4 分钟发送保活 ping 防止 Worker 空闲回收。
- * @updated 2026-12-18T12:34:00-08:00
+ * @updated 2026-12-19T01:45:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -55,6 +55,7 @@ export type ActiveModalKind =
   | 'import-curl'
   | 'import-spec'
   | 'import-hub'
+  | 'export-collection'
   | 'mock'
   | 'settings';
 
@@ -69,6 +70,7 @@ export interface ApiStudioStoreState {
   tryItDrawerOpen: boolean;
   splitDirection: 'vertical' | 'horizontal';
   activeModal: ActiveModalKind;
+  exportCollectionId: string | null;
   collections: ApiCollection[];
   environments: ApiEnvironment[];
   activeEnvId: string | null;
@@ -171,6 +173,7 @@ export interface ApiStudioStoreController {
     toggleTryItDrawer(open?: boolean): void;
     toggleSplitDirection(): void;
     setActiveModal(modal: ActiveModalKind): void;
+    openExportCollectionModal(collectionId: string): void;
     setActiveEnv(envId: string | null): Promise<void>;
     openEndpointTab(collectionId: string, endpoint: ApiEndpoint): void;
     openScratchTab(prefill?: Partial<ApiEndpoint>): void;
@@ -184,6 +187,7 @@ export interface ApiStudioStoreController {
     deleteEndpoint(collectionId: string, endpointId: string): Promise<void>;
     sendActiveRequest(): Promise<void>;
     importRawText(content: string, origin?: string): Promise<{ message: string }>;
+    importFromUrl(url: string): Promise<{ message: string }>;
     scanWorkspace(): Promise<{ message: string }>;
     saveEnvironments(envs: ApiEnvironment[], activeId: string | null): Promise<void>;
     setEnvSecret(envId: string, key: string, value: string): Promise<void>;
@@ -220,6 +224,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     tryItDrawerOpen: true,
     splitDirection: 'vertical',
     activeModal: null,
+    exportCollectionId: null,
     collections: [],
     environments: [createDefaultEnvironment()],
     activeEnvId: 'env-local',
@@ -349,6 +354,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       tabs: [freshTab],
       activeTabId: freshTab.tabId,
       batchRun: null,
+      exportCollectionId: null,
     });
     const scope = scopeForProject(projectId);
 
@@ -461,7 +467,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       });
     },
     setActiveModal(modal) {
-      setState({ activeModal: modal });
+      setState({
+        activeModal: modal,
+        exportCollectionId: modal === 'export-collection' ? state.exportCollectionId : null,
+      });
+    },
+    openExportCollectionModal(collectionId) {
+      setState({ activeModal: 'export-collection', exportCollectionId: collectionId });
     },
     async setActiveEnv(envId) {
       setState({ activeEnvId: envId });
@@ -739,6 +751,34 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         actions.openScratchTab(res.endpoint);
         return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
       }
+
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === 'openapi') {
+          setState({ viewMode: 'doc', tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`,
+      };
+    },
+    async importFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error('Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.');
+      }
+      const res = await sdk.worker.call<{
+        kind: 'openapi' | 'postman';
+        collectionId: string;
+        collectionName: string;
+        added: number;
+        updated: number;
+        finalUrl: string;
+        snapshot: WorkspaceSnapshot;
+      }>('import.fetchUrl', { url: trimmed }, { projectId: state.projectId });
 
       applySnapshot(res.snapshot);
       await persistState(res.snapshot);

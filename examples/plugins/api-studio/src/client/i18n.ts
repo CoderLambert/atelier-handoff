@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 前端中英双语自适应文案字典。
  * @implementation 自动检测宿主 document.documentElement.lang 或浏览器语言，并允许在设置中手动切换中英文。
- * @updated 2026-12-19T01:33:00-08:00
+ * @updated 2026-12-19T01:45:00-08:00
  */
 
 export type StudioLocale = 'zh' | 'en';
@@ -183,6 +183,20 @@ const MESSAGES = {
     hubEndpointsUnit: '个接口',
     hubNoMatch: '未找到匹配的公共模板',
     hubBrowseLink: '或从 API Hub 公共模板库一键导入',
+    importUrlLabel: '从远程 URL 拉取（OpenAPI / Swagger / Postman）',
+    importUrlPlaceholder: 'https://petstore3.swagger.io/api/v3/openapi.json',
+    importUrlBtn: '拉取并导入',
+    importUrlFetching: '拉取中…',
+    importOrDivider: '或上传本地文件 / 粘贴文本',
+    exportCollection: '导出集合',
+    exportModalTitle: '导出 API 集合',
+    exportFormatLabel: '导出格式',
+    exportFormatOpenApi: 'OpenAPI 3.0 JSON',
+    exportFormatPostman: 'Postman v2.1 JSON',
+    exportRedactedNotice: '导出内容已自动脱敏：明文凭据、敏感 Header、URL 凭据与 Body 密钥均替换为 ***REDACTED***，{{变量}} 占位符已保留。',
+    exportDownloadJson: '下载 .json',
+    exportCopyJson: '复制 JSON',
+    exportCollectionEmpty: '未找到要导出的集合。',
   },
   en: {
     appTitle: 'API Studio',
@@ -347,6 +361,20 @@ const MESSAGES = {
     hubEndpointsUnit: 'endpoints',
     hubNoMatch: 'No matching public templates',
     hubBrowseLink: 'Or browse API Hub public templates',
+    importUrlLabel: 'Import from Remote URL (OpenAPI / Swagger / Postman)',
+    importUrlPlaceholder: 'https://petstore3.swagger.io/api/v3/openapi.json',
+    importUrlBtn: 'Fetch & Import',
+    importUrlFetching: 'Fetching…',
+    importOrDivider: 'Or upload a local file / paste raw spec',
+    exportCollection: 'Export Collection',
+    exportModalTitle: 'Export API Collection',
+    exportFormatLabel: 'Export format',
+    exportFormatOpenApi: 'OpenAPI 3.0 JSON',
+    exportFormatPostman: 'Postman v2.1 JSON',
+    exportRedactedNotice: 'Secrets are automatically redacted: literal tokens, sensitive headers, URL credentials, and body secrets are replaced with ***REDACTED*** while {{variable}} placeholders are preserved.',
+    exportDownloadJson: 'Download .json',
+    exportCopyJson: 'Copy JSON',
+    exportCollectionEmpty: 'Collection not found.',
   },
 } as const;
 

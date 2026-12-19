@@ -1,7 +1,7 @@
 /**
  * @file 提供接口文档导出（Markdown / OpenAPI 3.0 片段 / TypeScript 类型 / 脱敏 cURL / AI 契约提示词）、Set-Cookie 解析与响应下载文件名生成纯函数。
  * @implementation 所有导出均严格剥离或打码敏感凭据（Bearer/Basic/API Key/敏感 Header），TypeScript 类型生成具备循环引用与深度保护，Set-Cookie 解析避免误切 Expires 日期中的逗号。
- * @updated 2026-12-18T23:44:00-08:00
+ * @updated 2026-12-19T01:43:00-08:00
  */
 import {
   buildRedactedCurl,
@@ -12,6 +12,7 @@ import {
 } from './redaction.js';
 import { REDACTED_VALUE } from './types.js';
 import type {
+  ApiCollection,
   ApiEndpoint,
   ApiServerSpec,
   EndpointParameterDoc,
@@ -281,7 +282,7 @@ function getEffectiveParams(ep: ApiEndpoint): EndpointParameterDoc[] {
       required: Boolean(row.required),
       type: 'string',
       description: row.description,
-      example: isSensitiveQueryKey(row.key) ? undefined : row.value || undefined,
+      example: isSensitiveQueryKey(row.key) ? (/^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : undefined) : row.value || undefined,
     });
   }
   for (const row of ep.headers) {
@@ -292,7 +293,7 @@ function getEffectiveParams(ep: ApiEndpoint): EndpointParameterDoc[] {
       required: Boolean(row.required),
       type: 'string',
       description: row.description,
-      example: isSensitiveHeaderName(row.key) ? '***REDACTED***' : row.value || undefined,
+      example: isSensitiveHeaderName(row.key) ? (/^\s*\{\{[^{}]+\}\}\s*$/u.test(row.value) ? row.value : '***REDACTED***') : row.value || undefined,
     });
   }
   return out;
@@ -1060,4 +1061,366 @@ export function replaceEndpointServerUrl(
     if (isRootRelative) return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
     return trimmed.startsWith('/') ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
   }
+}
+
+function isTemplatePlaceholder(val: string): boolean {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(val);
+}
+
+function stripBaseUrlToOpenApiPath(ep: ApiEndpoint, baseServerUrl?: string): string {
+  const cleanUrl = redactEndpointUrl(ep);
+  const withoutFrag = cleanUrl.split('#')[0] ?? cleanUrl;
+  const withoutQuery = withoutFrag.split('?')[0] ?? withoutFrag;
+
+  if (baseServerUrl && baseServerUrl !== '/') {
+    const normalizedBase = baseServerUrl.replace(/\/+$/u, '');
+    if (withoutQuery.startsWith(normalizedBase)) {
+      const rest = withoutQuery.slice(normalizedBase.length);
+      return (rest.startsWith('/') ? rest : `/${rest}`).replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+    }
+  }
+
+  try {
+    const parsed = new URL(withoutQuery);
+    return (parsed.pathname || '/').replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+  } catch {
+    const tplMatch = withoutQuery.match(/^\{\{[^}]+\}\}(\/.*)$/u);
+    if (tplMatch && tplMatch[1]) {
+      return tplMatch[1];
+    }
+    return withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
+  }
+}
+
+export function exportCollectionAsOpenApiJson(collection: ApiCollection): string {
+  const folderNameMap = new Map<string, string>();
+  for (const folder of collection.folders) {
+    folderNameMap.set(folder.id, folder.name);
+  }
+
+  const servers: ApiServerSpec[] =
+    collection.servers && collection.servers.length > 0
+      ? collection.servers.map((s) => ({
+          url: redactUrl(s.url),
+          ...(s.description ? { description: s.description } : {}),
+        }))
+      : [];
+
+  if (servers.length === 0) {
+    for (const ep of collection.endpoints) {
+      try {
+        const parsed = new URL(redactEndpointUrl(ep));
+        servers.push({ url: parsed.origin });
+        break;
+      } catch {
+        /* ignore template-only URLs */
+      }
+    }
+  }
+
+  const primaryServerUrl = servers[0]?.url;
+  const securitySchemes: Record<string, unknown> = {};
+  const paths: Record<string, Record<string, unknown>> = {};
+
+  for (const ep of collection.endpoints) {
+    const pathStr = stripBaseUrlToOpenApiPath(ep, primaryServerUrl);
+    const methodKey = ep.method.toLowerCase();
+    const secrets = collectEndpointSecrets(ep);
+
+    const params = getEffectiveParams(ep).map((p) => {
+      const isSecret =
+        (p.in === 'header' && isSensitiveHeaderName(p.name)) ||
+        (p.in === 'query' && isSensitiveQueryKey(p.name)) ||
+        p.in === 'cookie';
+      const safeDefault =
+        p.defaultValue !== undefined
+          ? isSecret
+            ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.defaultValue))
+              ? String(p.defaultValue)
+              : REDACTED_VALUE
+            : redactSecretsInString(String(p.defaultValue), secrets)
+          : undefined;
+      const safeExample =
+        p.example !== undefined
+          ? isSecret
+            ? /^\s*\{\{[^{}]+\}\}\s*$/u.test(String(p.example))
+              ? String(p.example)
+              : REDACTED_VALUE
+            : redactSecretsInString(String(p.example), secrets)
+          : undefined;
+      return {
+        name: p.name,
+        in: p.in,
+        required: p.required,
+        ...(p.description ? { description: redactSecretsInString(p.description, secrets) } : {}),
+        ...(safeExample !== undefined ? { example: safeExample } : {}),
+        schema: {
+          type: p.type.startsWith('array<') ? 'array' : p.type,
+          ...(p.format ? { format: p.format } : {}),
+          ...(p.enum ? { enum: p.enum } : {}),
+          ...(safeDefault !== undefined ? { default: safeDefault } : {}),
+        },
+      };
+    });
+
+    const responsesObj: Record<string, unknown> = {};
+    const responses = getEffectiveResponses(ep);
+    if (responses.length > 0) {
+      for (const r of responses) {
+        responsesObj[r.statusCode] = {
+          description: r.description || 'Response',
+          ...(r.schema
+            ? {
+                content: {
+                  [r.contentType || 'application/json']: {
+                    schema: r.schema,
+                  },
+                },
+              }
+            : {}),
+        };
+      }
+    } else {
+      responsesObj['200'] = { description: 'OK' };
+    }
+
+    const opSecurity: Array<Record<string, string[]>> = [];
+    for (const sec of getEffectiveSecurity(ep)) {
+      const schemeKey = sec.name || `${sec.type}Auth`;
+      if (!securitySchemes[schemeKey]) {
+        if (sec.type === 'http') {
+          securitySchemes[schemeKey] = {
+            type: 'http',
+            scheme: sec.scheme ?? 'bearer',
+            ...(sec.bearerFormat ? { bearerFormat: sec.bearerFormat } : {}),
+          };
+        } else if (sec.type === 'apiKey') {
+          securitySchemes[schemeKey] = {
+            type: 'apiKey',
+            in: sec.in ?? 'header',
+            name: sec.paramName ?? 'X-API-Key',
+          };
+        } else if (sec.type === 'oauth2') {
+          securitySchemes[schemeKey] = {
+            type: 'oauth2',
+            flows: {
+              clientCredentials: {
+                tokenUrl: 'https://example.com/oauth/token',
+                scopes: Object.fromEntries((sec.scopes ?? []).map((sc) => [sc, sc])),
+              },
+            },
+          };
+        }
+      }
+      if (securitySchemes[schemeKey]) {
+        opSecurity.push({ [schemeKey]: sec.scopes ?? [] });
+      }
+    }
+
+    const folderTag = ep.folderId ? folderNameMap.get(ep.folderId) : undefined;
+    const tags =
+      ep.docMeta?.tags && ep.docMeta.tags.length > 0
+        ? ep.docMeta.tags
+        : folderTag
+          ? [folderTag]
+          : undefined;
+
+    let requestBody: Record<string, unknown> | undefined;
+    if (ep.requestSchema) {
+      requestBody = {
+        ...(ep.docMeta?.requestBodyRequired ? { required: true } : {}),
+        ...(ep.docMeta?.requestBodyDescription
+          ? { description: redactSecretsInString(ep.docMeta.requestBodyDescription, secrets) }
+          : {}),
+        content: {
+          [ep.docMeta?.requestBodyContentType || 'application/json']: {
+            schema: ep.requestSchema,
+          },
+        },
+      };
+    } else if (ep.body.mode === 'json' && ep.body.content.trim()) {
+      const safeBody = redactBodyContent(ep.body.content, ep);
+      let exampleVal: unknown = safeBody;
+      try {
+        exampleVal = JSON.parse(safeBody);
+      } catch {
+        /* keep redacted string */
+      }
+      requestBody = {
+        content: {
+          'application/json': {
+            example: exampleVal,
+          },
+        },
+      };
+    }
+
+    const operation: Record<string, unknown> = {
+      summary: ep.name,
+      ...(ep.description ? { description: redactSecretsInString(ep.description, secrets) } : {}),
+      ...(ep.source?.operationId ? { operationId: ep.source.operationId } : {}),
+      ...(tags && tags.length > 0 ? { tags } : {}),
+      ...(ep.docMeta?.deprecated ? { deprecated: true } : {}),
+      ...(opSecurity.length > 0 ? { security: opSecurity } : {}),
+      ...(params.length > 0 ? { parameters: params } : {}),
+      ...(requestBody ? { requestBody } : {}),
+      responses: responsesObj,
+    };
+
+    if (!paths[pathStr]) {
+      paths[pathStr] = {};
+    }
+    paths[pathStr]![methodKey] = operation;
+  }
+
+  const doc: Record<string, unknown> = {
+    openapi: '3.0.3',
+    info: {
+      title: collection.name || 'API Collection',
+      version: collection.version || '1.0.0',
+      ...(collection.description ? { description: collection.description } : {}),
+    },
+    ...(servers.length > 0 ? { servers } : {}),
+    ...(Object.keys(securitySchemes).length > 0 ? { components: { securitySchemes } } : {}),
+    paths,
+  };
+
+  return `${safeJsonStringify(doc)}
+`;
+}
+
+function buildRedactedPostmanItem(ep: ApiEndpoint): Record<string, unknown> {
+  const secrets = collectEndpointSecrets(ep);
+  const safeUrl = redactEndpointUrl(ep);
+  const safeBodyCfg = redactEndpointBodyConfig(ep);
+
+  const headers = ep.headers
+    .filter((h) => h.key.trim())
+    .map((h) => ({
+      key: h.key,
+      value: isSensitiveHeaderName(h.key)
+        ? isTemplatePlaceholder(h.value)
+          ? h.value
+          : REDACTED_VALUE
+        : redactSecretsInString(h.value, secrets),
+      disabled: !h.enabled,
+    }));
+
+  const query = ep.params
+    .filter((p) => p.key.trim())
+    .map((p) => ({
+      key: p.key,
+      value: isSensitiveQueryKey(p.key)
+        ? isTemplatePlaceholder(p.value)
+          ? p.value
+          : REDACTED_VALUE
+        : redactSecretsInString(p.value, secrets),
+      disabled: !p.enabled,
+    }));
+
+  let auth: Record<string, unknown> | undefined;
+  if (ep.auth.type === 'bearer') {
+    const val = ep.auth.token && isTemplatePlaceholder(ep.auth.token) ? ep.auth.token : REDACTED_VALUE;
+    auth = { type: 'bearer', bearer: [{ key: 'token', value: val, type: 'string' }] };
+  } else if (ep.auth.type === 'basic') {
+    const passVal =
+      ep.auth.password && isTemplatePlaceholder(ep.auth.password) ? ep.auth.password : REDACTED_VALUE;
+    auth = {
+      type: 'basic',
+      basic: [
+        { key: 'username', value: ep.auth.username || '', type: 'string' },
+        { key: 'password', value: passVal, type: 'string' },
+      ],
+    };
+  } else if (ep.auth.type === 'apikey') {
+    const keyVal = ep.auth.value && isTemplatePlaceholder(ep.auth.value) ? ep.auth.value : REDACTED_VALUE;
+    auth = {
+      type: 'apikey',
+      apikey: [
+        { key: 'key', value: ep.auth.key || 'X-API-Key', type: 'string' },
+        { key: 'value', value: keyVal, type: 'string' },
+        { key: 'in', value: ep.auth.in || 'header', type: 'string' },
+      ],
+    };
+  }
+
+  let body: Record<string, unknown> | undefined;
+  if (safeBodyCfg.mode === 'json' && safeBodyCfg.content.trim()) {
+    body = {
+      mode: 'raw',
+      raw: safeBodyCfg.content,
+      options: { raw: { language: 'json' } },
+    };
+  } else if (safeBodyCfg.mode === 'text' && safeBodyCfg.content.trim()) {
+    body = { mode: 'raw', raw: safeBodyCfg.content };
+  } else if (safeBodyCfg.mode === 'form-urlencoded' && (safeBodyCfg.formRows?.length ?? 0) > 0) {
+    body = {
+      mode: 'urlencoded',
+      urlencoded: (safeBodyCfg.formRows ?? []).map((row) => ({
+        key: row.key,
+        value: row.value,
+        disabled: !row.enabled,
+      })),
+    };
+  }
+
+  return {
+    name: ep.name || `${ep.method} ${safeUrl}`,
+    request: {
+      method: ep.method,
+      header: headers,
+      ...(auth ? { auth } : {}),
+      ...(body ? { body } : {}),
+      url: {
+        raw: safeUrl,
+        ...(query.length > 0 ? { query } : {}),
+      },
+      ...(ep.description ? { description: redactSecretsInString(ep.description, secrets) } : {}),
+    },
+  };
+}
+
+export function exportCollectionAsPostmanJson(collection: ApiCollection): string {
+  const folderItems: Array<Record<string, unknown>> = [];
+  const usedEndpointIds = new Set<string>();
+
+  for (const folder of collection.folders) {
+    const eps = collection.endpoints.filter((ep) => ep.folderId === folder.id);
+    if (eps.length === 0) continue;
+    for (const ep of eps) usedEndpointIds.add(ep.id);
+    folderItems.push({
+      name: folder.name,
+      item: eps.map((ep) => buildRedactedPostmanItem(ep)),
+    });
+  }
+
+  const rootItems = collection.endpoints
+    .filter((ep) => !usedEndpointIds.has(ep.id))
+    .map((ep) => buildRedactedPostmanItem(ep));
+
+  const doc = {
+    info: {
+      name: collection.name || 'API Collection',
+      ...(collection.description ? { description: collection.description } : {}),
+      schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+    },
+    item: [...folderItems, ...rootItems],
+  };
+
+  return `${safeJsonStringify(doc)}
+`;
+}
+
+export function buildCollectionDownloadFilename(
+  collectionName: string,
+  format: 'openapi' | 'postman',
+): string {
+  const slug =
+    collectionName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, '-')
+      .replace(/^-+|-+$/gu, '')
+      .slice(0, 60) || 'api-collection';
+  return format === 'openapi' ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
 }

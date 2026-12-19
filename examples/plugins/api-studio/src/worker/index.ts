@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-18T12:30:00-08:00
+ * @updated 2026-12-19T01:43:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { autoImportSpec, mergeImportedCollection } from '../shared/importers.js';
@@ -32,6 +32,7 @@ import {
 import {
   buildRedactedResponseForMcp,
   executeHttpRequest,
+  fetchRemoteSpecSafely,
   type SecretResolver,
 } from './http-executor.js';
 import { createLocalMockServer } from './mock-server.js';
@@ -616,6 +617,38 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         collectionName: parsed.collection.name,
         added: merged.added,
         updated: merged.updated,
+        snapshot,
+      };
+    }
+
+    case 'import.fetchUrl': {
+      const rawUrl = String(input.url ?? '').trim();
+      if (!rawUrl) {
+        throw new Error('Remote spec URL is required.');
+      }
+      const fetched = await fetchRemoteSpecSafely({
+        url: rawUrl,
+        blockCloudMetadata: true,
+      });
+      const safeFinalUrl = redactUrl(fetched.finalUrl);
+      const parsed = autoImportSpec(fetched.text, `url:${safeFinalUrl}`);
+      if (parsed.kind === 'curl') {
+        throw new Error('Remote URL did not return an OpenAPI, Swagger, or Postman specification.');
+      }
+      const merged = mergeImportedCollection(collections, parsed.collection);
+      collections = merged.collections;
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(collections);
+      }
+      const snapshot = await buildSafeSnapshot();
+      bridge.emitEvent('state.updated', { reason: 'import.fetchUrl', collectionId: merged.collectionId });
+      return {
+        kind: parsed.kind,
+        collectionId: merged.collectionId,
+        collectionName: parsed.collection.name,
+        added: merged.added,
+        updated: merged.updated,
+        finalUrl: safeFinalUrl,
         snapshot,
       };
     }

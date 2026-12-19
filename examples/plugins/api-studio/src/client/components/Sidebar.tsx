@@ -1,13 +1,14 @@
 /**
  * @file 渲染可折叠左侧栏：搜索框（支持 Ctrl+K / ⌘K 快捷键聚焦）、「+ 新建」、集合/目录树（Method 徽章与悬停 ▶ 一键运行）及底部「集合 | 历史」切换。
  * @implementation 支持按名称/URL/Method 过滤接口，响应外部快捷键信号自动聚焦搜索框并支持 Escape 清空，目录与集合行悬停展示一键流式批量运行按钮，历史视图展示脱敏记录并支持点击快速打开。
- * @updated 2026-12-18T23:48:00-08:00
+ * @updated 2026-12-19T01:45:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Download,
   Folder,
   FolderOpen,
   Layers,
@@ -198,6 +199,17 @@ export function Sidebar({
                       <span style={{ fontSize: 10, color: 'var(--ui-muted-foreground)' }}>
                         ({col.endpoints.length})
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="as-hover-run"
+                      title={t('exportCollection')}
+                      aria-label={`${t('exportCollection')} ${col.name}`}
+                      onClick={() => {
+                        actions.openExportCollectionModal(col.id);
+                      }}
+                    >
+                      <Download size={11} aria-hidden="true" />
                     </button>
                     <button
                       type="button"

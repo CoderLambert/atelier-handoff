@@ -1,16 +1,20 @@
 /**
  * @file 提供 API Studio 弹窗套件：环境变量与加密 Secret 管理、cURL/OpenAPI/Postman 导入、本地 Mock 与外部 CLI 终端桥接、以及 Apifox/语言设置。
  * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
- * @updated 2026-12-19T01:33:00-08:00
+ * @updated 2026-12-19T01:46:00-08:00
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   ArrowRight,
   Check,
   CloudDownload,
+  Copy,
+  Download,
+  Globe,
   Library,
   Lock,
+  ShieldCheck,
   Play,
   Plus,
   Radio,
@@ -30,6 +34,11 @@ import {
   type ApiHubCategory,
   type ApiHubTemplate,
 } from '../../shared/hub-templates.js';
+import {
+  buildCollectionDownloadFilename,
+  exportCollectionAsOpenApiJson,
+  exportCollectionAsPostmanJson,
+} from '../../shared/exporters.js';
 import { shellQuote } from '../../shared/redaction.js';
 import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
@@ -47,10 +56,15 @@ interface ModalsProps {
 export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React.ReactElement | null {
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState('');
+  const [importUrl, setImportUrl] = useState('');
   const [importBusy, setImportBusy] = useState(false);
+  const [importUrlBusy, setImportUrlBusy] = useState(false);
   const [hubQuery, setHubQuery] = useState('');
   const [hubCategory, setHubCategory] = useState<ApiHubCategory>('all');
   const [hubImportingId, setHubImportingId] = useState<string | null>(null);
+  const [exportFormat, setExportFormat] = useState<'openapi' | 'postman'>('openapi');
+  const [exportCopied, setExportCopied] = useState(false);
+  const exportCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Environment modal local state
   const [selectedEnvId, setSelectedEnvId] = useState<string>(
@@ -120,8 +134,38 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setHubQuery('');
       setHubCategory('all');
       setHubImportingId(null);
+    } else if (store.activeModal === 'import-spec' || store.activeModal === 'import-curl') {
+      setImportUrl('');
+      setImportUrlBusy(false);
+      setImportBusy(false);
+    } else if (store.activeModal === 'export-collection') {
+      setExportFormat('openapi');
+      setExportCopied(false);
     }
   }, [store.activeModal, store.projectId]);
+
+  useEffect(() => {
+    return () => {
+      if (exportCopyTimerRef.current) {
+        clearTimeout(exportCopyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const exportCollectionTarget = useMemo(
+    () =>
+      store.activeModal === 'export-collection' && store.exportCollectionId
+        ? (store.collections.find((c) => c.id === store.exportCollectionId) ?? null)
+        : null,
+    [store.activeModal, store.exportCollectionId, store.collections],
+  );
+
+  const exportedCollectionJson = useMemo(() => {
+    if (!exportCollectionTarget) return '';
+    return exportFormat === 'openapi'
+      ? exportCollectionAsOpenApiJson(exportCollectionTarget)
+      : exportCollectionAsPostmanJson(exportCollectionTarget);
+  }, [exportCollectionTarget, exportFormat]);
 
   if (!store.activeModal) return null;
 
@@ -390,22 +434,81 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       }
     };
 
+    const handleFetchUrl = async () => {
+      const trimmed = importUrl.trim();
+      if (!trimmed || importUrlBusy || importBusy) return;
+      setImportUrlBusy(true);
+      try {
+        const res = await actions.importFromUrl(trimmed);
+        sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+        setImportUrl('');
+        setImportText('');
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setImportUrlBusy(false);
+      }
+    };
+
     return renderModalShell(
       isCurl ? t('importCurl') : t('importModalTitle'),
       <>
         {!isCurl && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <input type="file" accept=".json,.yaml,.yml" onChange={handleFileUpload} />
-            <button
-              type="button"
-              className="as-hub-jump-btn"
-              onClick={() => actions.setActiveModal('import-hub')}
-            >
-              <Library size={12} aria-hidden="true" />
-              <span>{t('hubBrowseLink')}</span>
-              <ArrowRight size={11} aria-hidden="true" />
-            </button>
-          </div>
+          <>
+            <div className="as-import-url-box">
+              <label className="as-import-url-label" htmlFor="as-import-remote-url">
+                <Globe size={12} aria-hidden="true" />
+                <span>{t('importUrlLabel')}</span>
+              </label>
+              <div className="as-import-url-row">
+                <input
+                  id="as-import-remote-url"
+                  type="url"
+                  className="as-import-url-input"
+                  spellCheck={false}
+                  value={importUrl}
+                  disabled={importUrlBusy || importBusy}
+                  placeholder={t('importUrlPlaceholder')}
+                  onChange={(e) => setImportUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleFetchUrl();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  disabled={importUrlBusy || importBusy || !importUrl.trim()}
+                  onClick={() => void handleFetchUrl()}
+                >
+                  <CloudDownload size={12} aria-hidden="true" />
+                  <span>{importUrlBusy ? t('importUrlFetching') : t('importUrlBtn')}</span>
+                </Button>
+              </div>
+            </div>
+            <div className="as-import-divider">
+              <span>{t('importOrDivider')}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <input type="file" accept=".json,.yaml,.yml" onChange={handleFileUpload} />
+              <button
+                type="button"
+                className="as-hub-jump-btn"
+                onClick={() => actions.setActiveModal('import-hub')}
+              >
+                <Library size={12} aria-hidden="true" />
+                <span>{t('hubBrowseLink')}</span>
+                <ArrowRight size={11} aria-hidden="true" />
+              </button>
+            </div>
+          </>
         )}
         <textarea
           className="as-textarea"
@@ -426,7 +529,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             type="button"
             variant="default"
             size="sm"
-            disabled={importBusy || !importText.trim()}
+            disabled={importBusy || importUrlBusy || !importText.trim()}
             onClick={() => void handleImport()}
           >
             <span>{t('importBtn')}</span>
@@ -626,6 +729,136 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
         )}
         </div>
       </>,
+      true,
+    );
+  }
+
+  /* ── 2c. Export Collection Modal (OpenAPI 3.0 / Postman v2.1) ── */
+  if (store.activeModal === 'export-collection') {
+    const exportFormats: ReadonlyArray<{ id: 'openapi' | 'postman'; label: string }> = [
+      { id: 'openapi', label: t('exportFormatOpenApi') },
+      { id: 'postman', label: t('exportFormatPostman') },
+    ];
+
+    const handleFormatKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % exportFormats.length;
+      else if (e.key === 'ArrowLeft')
+        nextIdx = (idx - 1 + exportFormats.length) % exportFormats.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = exportFormats.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const nextFmt = exportFormats[nextIdx];
+        if (nextFmt) {
+          setExportFormat(nextFmt.id);
+          setExportCopied(false);
+          const tablist = e.currentTarget.parentElement;
+          const btns = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+          btns?.[nextIdx]?.focus();
+        }
+      }
+    };
+
+    const handleCopyExport = async () => {
+      if (!exportedCollectionJson) return;
+      try {
+        await navigator.clipboard.writeText(exportedCollectionJson);
+        setExportCopied(true);
+        if (exportCopyTimerRef.current) clearTimeout(exportCopyTimerRef.current);
+        exportCopyTimerRef.current = setTimeout(() => setExportCopied(false), 1800);
+      } catch {
+        sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+      }
+    };
+
+    const handleDownloadExport = () => {
+      if (!exportCollectionTarget || !exportedCollectionJson) return;
+      const filename = buildCollectionDownloadFilename(exportCollectionTarget.name, exportFormat);
+      const blob = new Blob([exportedCollectionJson], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    };
+
+    return renderModalShell(
+      t('exportModalTitle'),
+      !exportCollectionTarget ? (
+        <div className="as-empty">
+          <p>{t('exportCollectionEmpty')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={close}>
+            {t('close')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="as-export-head">
+            <div className="as-export-meta">
+              <strong>{exportCollectionTarget.name}</strong>
+              <span>
+                {exportCollectionTarget.endpoints.length} {t('hubEndpointsUnit')}
+              </span>
+            </div>
+            <div className="as-export-tabs" role="tablist" aria-label={t('exportFormatLabel')}>
+              {exportFormats.map((fmt, idx) => {
+                const selected = exportFormat === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    className="as-export-fmt-btn"
+                    data-active={selected}
+                    onKeyDown={(e) => handleFormatKeyDown(e, idx)}
+                    onClick={() => {
+                      setExportFormat(fmt.id);
+                      setExportCopied(false);
+                    }}
+                  >
+                    {fmt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="as-export-note">
+            <ShieldCheck size={13} aria-hidden="true" />
+            <span>{t('exportRedactedNotice')}</span>
+          </div>
+
+          <div
+            role="tabpanel"
+            aria-label={exportFormat === 'openapi' ? t('exportFormatOpenApi') : t('exportFormatPostman')}
+          >
+            <pre className="as-export-preview">
+              <code>{exportedCollectionJson}</code>
+            </pre>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+            <Button type="button" variant="outline" size="sm" onClick={close}>
+              {t('close')}
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyExport()}>
+              {exportCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              <span>{exportCopied ? t('copied') : t('exportCopyJson')}</span>
+            </Button>
+            <Button type="button" variant="default" size="sm" onClick={handleDownloadExport}>
+              <Download size={12} aria-hidden="true" />
+              <span>{t('exportDownloadJson')}</span>
+            </Button>
+          </div>
+        </>
+      ),
       true,
     );
   }

@@ -9804,6 +9804,92 @@ function buildHistoryEntry(endpoint, response, secretValues) {
 function buildRedactedResponseForMcp(response, secretValues) {
   return redactExecutionResponse(response, secretValues);
 }
+var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
+var DEFAULT_SPEC_FETCH_TIMEOUT_MS = 15e3;
+async function fetchRemoteSpecSafely(options) {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
+  const blockCloudMetadata = options.blockCloudMetadata !== false;
+  const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, 5 * 1024 * 1024));
+  const timeoutMs = Math.max(1e3, Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_RPC_HTTP_TIMEOUT_MS));
+  let currentUrl = options.url.trim();
+  const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
+  if (!initialSafety.allowed || !initialSafety.parsed) {
+    throw new Error(initialSafety.reason ?? "Invalid remote spec URL.");
+  }
+  if (blockCloudMetadata) {
+    const dnsCheck = await checkResolvedDnsSafety(initialSafety.parsed, dnsLookup);
+    if (!dnsCheck.allowed) {
+      throw new Error(dnsCheck.reason ?? "Blocked SSRF DNS target.");
+    }
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let response = null;
+    for (let hop = 0; hop <= MAX_SSRF_REDIRECTS; hop += 1) {
+      response = await fetchImpl(currentUrl, {
+        method: "GET",
+        headers: {
+          Accept: "application/json, application/yaml, text/yaml, text/plain, */*"
+        },
+        redirect: "manual",
+        signal: controller.signal
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        break;
+      }
+      const location = response.headers.get("location");
+      if (!location) {
+        break;
+      }
+      if (hop >= MAX_SSRF_REDIRECTS) {
+        throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      const hopSafety = validateRequestUrlSafety(nextUrl, { blockCloudMetadata });
+      if (!hopSafety.allowed || !hopSafety.parsed) {
+        throw new Error(hopSafety.reason ?? "Blocked SSRF redirect target.");
+      }
+      if (blockCloudMetadata) {
+        const hopDns = await checkResolvedDnsSafety(hopSafety.parsed, dnsLookup);
+        if (!hopDns.allowed) {
+          throw new Error(hopDns.reason ?? "Blocked SSRF redirect DNS target.");
+        }
+      }
+      currentUrl = nextUrl;
+    }
+    if (!response) {
+      throw new Error("Failed to fetch remote spec: no response received.");
+    }
+    if (!response.ok) {
+      throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
+    }
+    const body = await readBodyCapped(response, maxBytes);
+    if (body.truncated) {
+      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
+      throw new Error(
+        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
+      );
+    }
+    if (!body.text.trim()) {
+      throw new Error(`Remote spec URL returned an empty body (${redactUrl(currentUrl)}).`);
+    }
+    return {
+      text: body.text,
+      finalUrl: currentUrl,
+      contentType: response.headers.get("content-type") ?? "",
+      sizeBytes: body.sizeBytes
+    };
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(`Timed out after ${timeoutMs}ms fetching remote spec.`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // examples/plugins/api-studio/src/worker/mock-server.ts
 import http from "node:http";
@@ -10618,6 +10704,37 @@ async function handleRpc(method, rawParams) {
         collectionName: parsed.collection.name,
         added: merged.added,
         updated: merged.updated,
+        snapshot
+      };
+    }
+    case "import.fetchUrl": {
+      const rawUrl = String(input.url ?? "").trim();
+      if (!rawUrl) {
+        throw new Error("Remote spec URL is required.");
+      }
+      const fetched = await fetchRemoteSpecSafely({
+        url: rawUrl,
+        blockCloudMetadata: true
+      });
+      const safeFinalUrl = redactUrl(fetched.finalUrl);
+      const parsed = autoImportSpec(fetched.text, `url:${safeFinalUrl}`);
+      if (parsed.kind === "curl") {
+        throw new Error("Remote URL did not return an OpenAPI, Swagger, or Postman specification.");
+      }
+      const merged = mergeImportedCollection(collections, parsed.collection);
+      collections = merged.collections;
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(collections);
+      }
+      const snapshot = await buildSafeSnapshot();
+      bridge.emitEvent("state.updated", { reason: "import.fetchUrl", collectionId: merged.collectionId });
+      return {
+        kind: parsed.kind,
+        collectionId: merged.collectionId,
+        collectionName: parsed.collection.name,
+        added: merged.added,
+        updated: merged.updated,
+        finalUrl: safeFinalUrl,
         snapshot
       };
     }
