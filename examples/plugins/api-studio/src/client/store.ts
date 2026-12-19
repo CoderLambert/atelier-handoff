@@ -334,12 +334,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     unsubWorkerEvents?.();
     unsubWorkerEvents = null;
 
+    const freshTab = createScratchTab();
     setState({
       projectId,
       loading: true,
       error: null,
-      tabs: [],
-      activeTabId: null,
+      tabs: [freshTab],
+      activeTabId: freshTab.tabId,
       batchRun: null,
     });
     const scope = scopeForProject(projectId);

@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { Search, Settings } from 'lucide-react';
@@ -22,6 +23,7 @@ import type { Snapshot } from '@/api/types';
 import type { PrimaryNavId } from '../types';
 import {
   deriveRailPluginGroups,
+  pluginSurfaceRegistry,
   PluginViewHost,
   resolveWorkbenchPlugins,
   type ActivityRailPluginEntry,
@@ -81,6 +83,11 @@ export function ActivityRail({
   const { t: plug } = useUiTranslation('plugins');
   const { t: wb } = useUiTranslation('workbench');
   const navRef = useRef<HTMLElement | null>(null);
+  const surfaceSnapshot = useSyncExternalStore(
+    pluginSurfaceRegistry.subscribe,
+    pluginSurfaceRegistry.getSnapshot,
+    pluginSurfaceRegistry.getSnapshot,
+  );
   const [overflow, setOverflow] = useState<{ top: boolean; bottom: boolean }>({
     top: false,
     bottom: false,
@@ -113,6 +120,47 @@ export function ActivityRail({
       : (entry.label ?? entry.pluginId);
     const isTickets = entry.badgeKind === 'tickets-attention';
     const ariaLabel = isTickets && attentionLabel ? `${baseLabel}（${attentionLabel}）` : baseLabel;
+
+    if (entry.kind === 'plugin-surface' && entry.surfaceId) {
+      const surfaceId = entry.surfaceId;
+      const existingTab = surfaceSnapshot.tabs.find(
+        (tab) => tab.pluginId === entry.pluginId && tab.surfaceId === surfaceId,
+      );
+      const isSurfaceOpen = Boolean(existingTab);
+      const isSurfaceActive = Boolean(existingTab && surfaceSnapshot.activeTabKey === existingTab.key);
+
+      return (
+        <button
+          key={entry.pluginId}
+          type="button"
+          data-plugin-id={entry.pluginId}
+          data-rail-kind="plugin-surface"
+          className={cn('activity-rail-btn', isSurfaceOpen && 'is-panel-open')}
+          aria-label={ariaLabel}
+          aria-pressed={isSurfaceOpen}
+          title={baseLabel}
+          onClick={() => {
+            if (existingTab && isSurfaceActive) {
+              pluginSurfaceRegistry.closeTab(existingTab.key);
+              return;
+            }
+            if (existingTab) {
+              pluginSurfaceRegistry.focusTab(existingTab.key);
+              return;
+            }
+            if (pluginSurfaceRegistry.getDefinition(entry.pluginId, surfaceId)) {
+              pluginSurfaceRegistry.openSurface(entry.pluginId, {
+                surfaceId,
+                resourceKey: surfaceId,
+                title: entry.surfaceTitle ?? baseLabel,
+              });
+            }
+          }}
+        >
+          <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+        </button>
+      );
+    }
 
     if (entry.kind === 'right-panel' && entry.panelId) {
       const panelId = entry.panelId;

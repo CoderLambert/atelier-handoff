@@ -104,8 +104,13 @@ export function deriveRailPluginGroups(
 
     const primaryView = item.manifest.contributes.views?.[0];
     const primaryPanel = item.manifest.contributes.panels?.[0];
-    const kind: 'main-view' | 'right-panel' =
-      rail.group === 'tools' || (!primaryView && Boolean(primaryPanel))
+    const primarySurface =
+      item.manifest.trustLevel === 'trusted-host'
+        ? item.manifest.contributes.surfaces?.[0]
+        : undefined;
+    const kind: 'main-view' | 'right-panel' | 'plugin-surface' = primarySurface
+      ? 'plugin-surface'
+      : rail.group === 'tools' || (!primaryView && Boolean(primaryPanel))
         ? 'right-panel'
         : 'main-view';
 
@@ -121,6 +126,8 @@ export function deriveRailPluginGroups(
       viewPath: primaryView?.path,
       panelId: primaryPanel?.panelId,
       panelScope: primaryPanel?.scope,
+      surfaceId: primarySurface?.id,
+      surfaceTitle: primarySurface?.title,
       badgeKind: rail.badgeKind,
       availability: item.availability,
       missingCapability: item.missingCapability,

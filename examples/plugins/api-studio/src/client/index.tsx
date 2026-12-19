@@ -4,7 +4,7 @@
  * @updated 2026-12-18T12:45:00-08:00
  */
 import React from 'react';
-import { Globe } from 'lucide-react';
+import { Webhook } from 'lucide-react';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -96,7 +96,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         onClick={openStudioSurface}
         title="Open API Studio"
       >
-        <Globe size={11} aria-hidden="true" />
+        <Webhook size={11} aria-hidden="true" />
         <span>API Studio</span>
       </button>
     );
@@ -107,7 +107,20 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
     const activeTab =
-      store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0]!;
+      store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+
+    if (!activeTab) {
+      return (
+        <div className="as-scope as-root">
+          <TopBar store={store} actions={actions} sdk={sdk} t={t} />
+          <div className="as-empty" style={{ flex: 1 }}>
+            <ui.Button size="sm" onClick={() => actions.openScratchTab()}>
+              + {t('newBtn')}
+            </ui.Button>
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div className="as-scope as-root">
@@ -159,7 +172,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   sdk.ui.registerSurface({
     id: 'api-studio',
     title: 'API Studio',
-    icon: 'globe',
+    icon: 'webhook',
     singleton: true,
     render: ApiStudioSurface,
   });

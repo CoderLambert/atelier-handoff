@@ -95,6 +95,7 @@ export const pluginIconNames = [
   'check-square',
   'file-text',
   'wrench',
+  'webhook',
 ] as const;
 export type PluginIconName = (typeof pluginIconNames)[number];
 

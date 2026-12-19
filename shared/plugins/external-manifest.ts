@@ -317,7 +317,9 @@ export type InstalledExternalPlugin = z.infer<typeof installedExternalPluginSche
 export function toRuntimePluginManifest(installed: InstalledExternalPlugin): PluginManifest {
   const { manifest } = installed;
   const railGroup = manifest.contributes.rail?.group;
-  const isRightPanel = railGroup === 'tools' || Boolean(manifest.contributes.panel);
+  const isTrustedSurfacePlugin =
+    installed.trustLevel === 'trusted-host' && Boolean(manifest.contributes.surfaces?.length);
+  const isRightPanel = !isTrustedSurfacePlugin && (railGroup === 'tools' || Boolean(manifest.contributes.panel));
   return {
     id: manifest.id,
     tier: 'external',
@@ -340,7 +342,7 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
             label: manifest.contributes.rail.label ?? manifest.name,
           }
         : undefined,
-      views: !isRightPanel ? [{ id: manifest.id, path: `/plugins/${manifest.id}` }] : undefined,
+      views: !isTrustedSurfacePlugin && !isRightPanel ? [{ id: manifest.id, path: `/plugins/${manifest.id}` }] : undefined,
       panels: isRightPanel
         ? [
             {

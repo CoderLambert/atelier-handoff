@@ -42,7 +42,7 @@ export interface ActivityRailPluginEntry {
   readonly pluginId: string;
   readonly group: ActivityBarGroup;
   readonly order: number;
-  readonly kind: 'main-view' | 'right-panel';
+  readonly kind: 'main-view' | 'right-panel' | 'plugin-surface';
   readonly Icon: LucideIcon;
   readonly labelKey?: string;
   readonly label?: string;
@@ -50,6 +50,8 @@ export interface ActivityRailPluginEntry {
   readonly viewPath?: string;
   readonly panelId?: string;
   readonly panelScope?: 'workspace' | 'session';
+  readonly surfaceId?: string;
+  readonly surfaceTitle?: string;
   readonly badgeKind?: 'tickets-attention';
   readonly availability: PluginAvailability;
   readonly missingCapability?: PluginCapability;

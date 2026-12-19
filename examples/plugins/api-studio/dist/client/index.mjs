@@ -764,8 +764,27 @@ var __iconData34 = {
 __iconData34.node;
 var WandSparkles = createLucideIcon(__iconData34);
 
-// node_modules/lucide-react/dist/esm/icons/x.mjs
+// node_modules/lucide-react/dist/esm/icons/webhook.mjs
 var __iconData35 = {
+  name: "webhook",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2",
+        key: "q3hayz"
+      }
+    ],
+    ["path", { d: "m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06", key: "1go1hn" }],
+    ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
+  ]
+};
+__iconData35.node;
+var Webhook = createLucideIcon(__iconData35);
+
+// node_modules/lucide-react/dist/esm/icons/x.mjs
+var __iconData36 = {
   name: "x",
   size: 24,
   node: [
@@ -773,8 +792,8 @@ var __iconData35 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData35.node;
-var X = createLucideIcon(__iconData35);
+__iconData36.node;
+var X = createLucideIcon(__iconData36);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -3871,12 +3890,13 @@ function createApiStudioStore(sdk) {
     activeStreamSub = null;
     unsubWorkerEvents?.();
     unsubWorkerEvents = null;
+    const freshTab = createScratchTab();
     setState({
       projectId,
       loading: true,
       error: null,
-      tabs: [],
-      activeTabId: null,
+      tabs: [freshTab],
+      activeTabId: freshTab.tabId,
       batchRun: null
     });
     const scope = scopeForProject(projectId);
@@ -4522,7 +4542,7 @@ function activate(sdk) {
         onClick: openStudioSurface,
         title: "Open API Studio",
         children: [
-          /* @__PURE__ */ jsx6(Globe, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx6(Webhook, { size: 11, "aria-hidden": "true" }),
           /* @__PURE__ */ jsx6("span", { children: "API Studio" })
         ]
       }
@@ -4532,6 +4552,15 @@ function activate(sdk) {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
     const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+    if (!activeTab) {
+      return /* @__PURE__ */ jsxs6("div", { className: "as-scope as-root", children: [
+        /* @__PURE__ */ jsx6(TopBar, { store, actions, sdk, t }),
+        /* @__PURE__ */ jsx6("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs6(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
+          "+ ",
+          t("newBtn")
+        ] }) })
+      ] });
+    }
     return /* @__PURE__ */ jsxs6("div", { className: "as-scope as-root", children: [
       /* @__PURE__ */ jsx6(TopBar, { store, actions, sdk, t }),
       store.error && /* @__PURE__ */ jsx6("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx6("span", { children: store.error }) }),
@@ -4574,7 +4603,7 @@ function activate(sdk) {
   sdk.ui.registerSurface({
     id: "api-studio",
     title: "API Studio",
-    icon: "globe",
+    icon: "webhook",
     singleton: true,
     render: ApiStudioSurface
   });

@@ -18,6 +18,7 @@ import {
   Puzzle,
   Sparkles,
   TerminalSquare,
+  Webhook,
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ const PLUGIN_ICON_MAP: Readonly<Record<PluginIconName, LucideIcon>> = {
   'check-square': CheckSquare,
   'file-text': FileText,
   wrench: Wrench,
+  webhook: Webhook,
 };
 
 export function resolvePluginIcon(icon: PluginIconName): LucideIcon {

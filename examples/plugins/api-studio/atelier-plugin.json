@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "apiVersion": 1,
   "trustLevel": "trusted-host",
-  "icon": "globe",
+  "icon": "webhook",
   "defaultEnabled": true,
   "permissions": [
     "storage",
@@ -20,11 +20,17 @@
   "uiBundle": "dist/client/index.mjs",
   "serverEntry": "worker/index.mjs",
   "contributes": {
+    "rail": {
+      "group": "tools",
+      "order": 65,
+      "icon": "webhook",
+      "label": "API Studio"
+    },
     "surfaces": [
       {
         "id": "api-studio",
         "title": "API Studio",
-        "icon": "globe",
+        "icon": "webhook",
         "singleton": true,
         "supportsSplit": true
       }
