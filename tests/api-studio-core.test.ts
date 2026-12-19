@@ -1,7 +1,7 @@
 /**
  * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
  * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、JSONPath 提取与断言、OpenAPI 响应契约校验、敏感信息脱敏、SSRF 云元数据拦截、Apifox 同步器与本地 Mock Server 路由编译。
- * @updated 2026-12-19T01:47:00-08:00
+ * @updated 2026-12-19T06:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -72,6 +72,7 @@ import {
 } from '../examples/plugins/api-studio/src/shared/jsonpath.js';
 import {
   buildAskAiDiagnosticPrompt,
+  buildRedactedActualRequest,
   buildRedactedCurl,
   redactHeadersRecord,
   redactUrl,
@@ -92,7 +93,9 @@ import {
   applyPathParamsToUrl,
   extractPathParamNames,
   extractTemplateTokens,
+  mergeEndpointBaseUrl,
   resolveTemplateString,
+  splitEndpointBaseUrl,
   syncPathParams,
 } from '../examples/plugins/api-studio/src/shared/template.js';
 import {
@@ -4203,4 +4206,273 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
   assert.equal(capturedUrl, 'https://api.github.com/repos/octocat/my%20repo/secret/super-secret-path-tok');
   assert.equal(result.response.ok, true);
   assert.equal(result.historyEntry.url.includes('super-secret-path-tok'), false);
+});
+
+
+test('Sprint 1 (P2-01): executeHttpRequest attaches redacted actualRequest on success and network error', async () => {
+  const env = {
+    id: 'env-p201',
+    name: 'Prod',
+    baseUrl: 'https://api.example.test',
+    variables: [
+      { id: 'v-tok', key: 'apiToken', value: '', secret: true, enabled: true, hasSecret: true },
+      { id: 'v-org', key: 'orgId', value: 'acme', secret: false, enabled: true },
+    ],
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+  const secrets = {
+    async getEnvSecret(_envId: string, key: string) {
+      return key === 'apiToken' ? 'sk_live_vault_secret_8899' : null;
+    },
+    async setEnvSecret() {},
+  };
+
+  const ep = createEmptyEndpoint({
+    name: 'Create Order',
+    method: 'POST',
+    url: '{{baseUrl}}/v1/orgs/{{orgId}}/orders/{orderId}',
+    pathParams: [{ id: 'p-1', key: 'orderId', value: 'ord_42', enabled: true, type: 'string' }],
+    params: [
+      { id: 'q-1', key: 'token', value: '{{apiToken}}', enabled: true, type: 'string' },
+      { id: 'q-2', key: 'dryRun', value: 'true', enabled: true, type: 'boolean' },
+    ],
+    headers: [
+      { id: 'h-1', key: 'Cookie', value: 'sid=super_secret_cookie; theme=dark', enabled: true },
+      { id: 'h-2', key: 'X-Trace-Id', value: 'trace-123', enabled: true },
+    ],
+    auth: { type: 'bearer', token: '{{apiToken}}' },
+    body: {
+      mode: 'json',
+      content: '{"note":"ok","leaked":"{{apiToken}}"}',
+    },
+  });
+
+  const okRes = await executeHttpRequest({
+    endpoint: ep,
+    environment: env,
+    secrets,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ id: 'ord_42' }), {
+        status: 201,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+
+  const actual = okRes.response.actualRequest;
+  assert.ok(actual, 'actualRequest should be populated on success');
+  assert.equal(actual.method, 'POST');
+  assert.ok(actual.url.includes('/v1/orgs/acme/orders/ord_42'));
+  assert.ok(actual.url.includes('dryRun=true'));
+  assert.ok(!actual.url.includes('sk_live_vault_secret_8899'), 'vault secret must be redacted from actualRequest URL');
+  assert.equal(actual.headers.Authorization, '***REDACTED***');
+  assert.equal(actual.headers.Cookie, '***REDACTED***');
+  assert.equal(actual.headers['X-Trace-Id'], 'trace-123');
+  assert.deepEqual(actual.cookies, [
+    { name: 'sid', value: '***REDACTED***' },
+    { name: 'theme', value: '***REDACTED***' },
+  ]);
+  assert.ok(actual.body && !actual.body.includes('sk_live_vault_secret_8899'));
+  assert.ok(actual.body.includes('***REDACTED***'));
+
+  // Network error path must also attach redacted actualRequest
+  const errRes = await executeHttpRequest({
+    endpoint: ep,
+    environment: env,
+    secrets,
+    fetchImpl: async () => {
+      throw new Error('ECONNREFUSED for sk_live_vault_secret_8899');
+    },
+  });
+  assert.equal(errRes.response.ok, false);
+  assert.ok(errRes.response.actualRequest, 'actualRequest should be populated on network error');
+  assert.equal(errRes.response.actualRequest.headers.Authorization, '***REDACTED***');
+  assert.ok(!errRes.response.actualRequest.url.includes('sk_live_vault_secret_8899'));
+  assert.ok(!(errRes.response.error ?? '').includes('sk_live_vault_secret_8899'));
+});
+
+test('Sprint 1 (P1-05): executeHttpRequest honors validationEnabled toggle and expectedResponseStatus schema selection', async () => {
+  const schema200 = {
+    type: 'object',
+    required: ['id'],
+    properties: { id: { type: 'integer' } },
+  };
+  const schema400 = {
+    type: 'object',
+    required: ['errorCode'],
+    properties: { errorCode: { type: 'string' } },
+  };
+  const baseEp = createEmptyEndpoint({
+    name: 'Get Pet',
+    method: 'GET',
+    url: 'https://api.example.test/pets/1',
+    responseSchema: schema200,
+    docMeta: {
+      responses: [
+        { statusCode: '200', description: 'OK', schema: schema200 },
+        { statusCode: '400', description: 'Bad Request', schema: schema400 },
+      ],
+    },
+  });
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+
+  // 1. validationEnabled: false bypasses schema validation completely
+  const skipped = await executeHttpRequest({
+    endpoint: { ...baseEp, validationEnabled: false },
+    environment: null,
+    secrets: noopSecrets,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ wrong: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(skipped.response.schemaValidation, undefined);
+
+  // 2. Auto mode selects 400 schema when HTTP 400 is returned
+  const auto400 = await executeHttpRequest({
+    endpoint: { ...baseEp, validationEnabled: true, expectedResponseStatus: 'auto' },
+    environment: null,
+    secrets: noopSecrets,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ errorCode: 'INVALID_ID' }), {
+        status: 400,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(auto400.response.schemaValidation?.checked, true);
+  assert.equal(auto400.response.schemaValidation?.valid, true);
+  assert.equal(auto400.response.schemaValidation?.statusCode, '400');
+
+  // 3. Explicit expectedResponseStatus='400' validates against 400 schema even if status is 200
+  const forced400 = await executeHttpRequest({
+    endpoint: { ...baseEp, validationEnabled: true, expectedResponseStatus: '400' },
+    environment: null,
+    secrets: noopSecrets,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ id: 7 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(forced400.response.schemaValidation?.checked, true);
+  assert.equal(forced400.response.schemaValidation?.valid, false);
+  assert.equal(forced400.response.schemaValidation?.statusCode, '400');
+});
+
+test('Sprint 1 (P1-02 & P1-03): BaseURL split/merge prevents double-origin paste and syncPathParams preserves OpenAPI type', () => {
+  // 1. Template {{baseUrl}} splits cleanly
+  const tplSplit = splitEndpointBaseUrl('{{baseUrl}}/v1/users/{id}?active=1', 'http://127.0.0.1:3000');
+  assert.deepEqual(tplSplit, {
+    basePrefix: '{{baseUrl}}',
+    pathPart: '/v1/users/{id}?active=1',
+    bound: true,
+  });
+
+  // 2. Active baseUrl prefix splits cleanly
+  const envSplit = splitEndpointBaseUrl('https://api.demo.test/v2/items', 'https://api.demo.test/');
+  assert.deepEqual(envSplit, {
+    basePrefix: 'https://api.demo.test',
+    pathPart: '/v2/items',
+    bound: true,
+  });
+
+  // 3. Foreign origin stays unbound
+  const foreignSplit = splitEndpointBaseUrl('https://other.host/ping', 'https://api.demo.test');
+  assert.deepEqual(foreignSplit, {
+    basePrefix: '',
+    pathPart: 'https://other.host/ping',
+    bound: false,
+  });
+
+  // 4. Merging relative path adds slash safely, while pasting a full URL replaces without double-origin
+  assert.equal(mergeEndpointBaseUrl('{{baseUrl}}', 'users/42'), '{{baseUrl}}/users/42');
+  assert.equal(mergeEndpointBaseUrl('{{baseUrl}}', '/users/42'), '{{baseUrl}}/users/42');
+  assert.equal(
+    mergeEndpointBaseUrl('{{baseUrl}}', 'https://staging.example.com/v2/orders'),
+    'https://staging.example.com/v2/orders',
+  );
+  assert.equal(
+    mergeEndpointBaseUrl('https://api.demo.test', '{{customHost}}/health'),
+    '{{customHost}}/health',
+  );
+
+  // 5. syncPathParams carries OpenAPI parameter type into KeyValueRow.type
+  const synced = syncPathParams('/pets/{petId}/tags/{tagName}', undefined, [
+    { name: 'petId', in: 'path', required: true, type: 'integer', example: '101', description: 'Pet numeric ID' },
+    { name: 'tagName', in: 'path', required: true, type: 'string', defaultValue: 'cute' },
+  ]);
+  assert.equal(synced.length, 2);
+  assert.equal(synced[0]?.type, 'integer');
+  assert.equal(synced[0]?.value, '101');
+  assert.equal(synced[1]?.type, 'string');
+  assert.equal(synced[1]?.value, 'cute');
+});
+
+
+test('Sprint 1 review regressions: actualRequest scrubs literal secrets in JSON, malformed JSON, and headerless KV bodies + fallback schema statusCode', async () => {
+  // 1. Valid nested JSON body with literal sensitive keys (not in vault)
+  const jsonSnap = buildRedactedActualRequest({
+    method: 'POST',
+    url: 'https://api.example.test/auth/login',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'alice',
+      password: 'literal_password_123',
+      nested: { api_key: 'sk-literal-456', accessToken: 'tok_literal_789', safeField: 'keep-me' },
+    }),
+  });
+  assert.ok(jsonSnap.body);
+  assert.ok(!jsonSnap.body.includes('literal_password_123'));
+  assert.ok(!jsonSnap.body.includes('sk-literal-456'));
+  assert.ok(!jsonSnap.body.includes('tok_literal_789'));
+  assert.ok(jsonSnap.body.includes('keep-me'));
+  assert.ok(jsonSnap.body.includes('***REDACTED***'));
+
+  // 2. Malformed/truncated JSON body with literal secret
+  const malformedSnap = buildRedactedActualRequest({
+    method: 'POST',
+    url: 'https://api.example.test/auth/raw',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{"user":"bob","password":"raw_malformed_secret","token":"unclosed_secret_tail',
+  });
+  assert.ok(malformedSnap.body);
+  assert.ok(!malformedSnap.body.includes('raw_malformed_secret'));
+  assert.ok(!malformedSnap.body.includes('unclosed_secret_tail'));
+  assert.ok(malformedSnap.body.includes('***REDACTED***'));
+
+  // 3. Headerless form/KV body with literal secret
+  const kvSnap = buildRedactedActualRequest({
+    method: 'POST',
+    url: 'https://api.example.test/auth/form',
+    headers: {},
+    body: 'grant_type=client_credentials&client_secret=super_secret_kv_999&scope=read',
+  });
+  assert.ok(kvSnap.body);
+  assert.ok(!kvSnap.body.includes('super_secret_kv_999'));
+  assert.ok(kvSnap.body.includes('scope=read'));
+  assert.ok(kvSnap.body.includes('client_secret=***REDACTED***'));
+
+  // 4. Fallback responseSchema does not mislabel with an unfound expectedResponseStatus
+  const ep = createEmptyEndpoint({
+    name: 'Fallback Status',
+    method: 'GET',
+    url: 'https://api.example.test/items/1',
+    responseSchema: { type: 'object', required: ['id'], properties: { id: { type: 'integer' } } },
+    expectedResponseStatus: '201',
+    docMeta: { responses: [] },
+  });
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const res = await executeHttpRequest({
+    endpoint: ep,
+    environment: null,
+    secrets: noopSecrets,
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ id: 1 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.equal(res.response.schemaValidation?.checked, true);
+  assert.equal(res.response.schemaValidation?.valid, true);
+  assert.equal(res.response.schemaValidation?.statusCode, undefined);
 });

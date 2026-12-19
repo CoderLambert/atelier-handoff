@@ -1,7 +1,7 @@
 /**
  * @file 管理 API Studio 前端响应式状态、多标签页、宿主 storage 持久化、Worker RPC/流式通信与 Mock 保活心跳。
  * @implementation 严格按 projectId 隔离存储非敏感集合/环境/历史数据，敏感 Secret 仅经 Worker 写入宿主 credentials 加密库；在内置 Mock 运行期间每 4 分钟发送保活 ping 防止 Worker 空闲回收。
- * @updated 2026-12-19T04:46:00-08:00
+ * @updated 2026-12-19T06:45:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -55,10 +55,13 @@ export interface ImportPreviewResult {
   diff: CollectionMergeDiffSummary;
 }
 
+export type EndpointSubView = 'debug' | 'doc' | 'mock';
+
 export interface RequestTabState {
   tabId: string;
   collectionId: string | null;
   endpoint: ApiEndpoint;
+  subView: EndpointSubView;
   dirty: boolean;
   sending: boolean;
   response: HttpResponseRecord | null;
@@ -116,6 +119,7 @@ export interface ApiStudioStoreState {
   viewMode: 'doc' | 'debug';
   tryItDrawerOpen: boolean;
   splitDirection: 'vertical' | 'horizontal';
+  splitRatio: number;
   activeModal: ActiveModalKind;
   exportCollectionId: string | null;
   collections: ApiCollection[];
@@ -205,12 +209,16 @@ function createDefaultEnvironment(): ApiEnvironment {
   };
 }
 
-function createScratchTab(name = 'Scratch Request'): RequestTabState {
+function createScratchTab(
+  name = 'Scratch Request',
+  subView: EndpointSubView = 'debug',
+): RequestTabState {
   const ep = createEmptyEndpoint({ name, method: 'GET', url: '{{baseUrl}}/api/health' });
   return {
     tabId: `tab-${ep.id}`,
     collectionId: null,
     endpoint: ep,
+    subView,
     dirty: false,
     sending: false,
     response: null,
@@ -226,8 +234,10 @@ export interface ApiStudioStoreController {
     toggleSidebar(): void;
     setSidebarMode(mode: 'collections' | 'history'): void;
     setViewMode(mode: 'doc' | 'debug'): void;
+    setTabSubView(tabId: string, subView: EndpointSubView): void;
     toggleTryItDrawer(open?: boolean): void;
     toggleSplitDirection(): void;
+    setSplitRatio(ratio: number): void;
     setActiveModal(modal: ActiveModalKind): void;
     openExportCollectionModal(collectionId: string): void;
     setActiveEnv(envId: string | null): Promise<void>;
@@ -239,7 +249,11 @@ export interface ApiStudioStoreController {
     saveActiveEndpoint(): Promise<void>;
     createNewCollection(name: string): Promise<void>;
     createNewFolder(collectionId: string, name: string): Promise<void>;
-    createNewEndpointInCollection(collectionId: string, folderId?: string | null): Promise<void>;
+    createNewEndpointInCollection(
+      collectionId: string,
+      folderId?: string | null,
+      preset?: Partial<ApiEndpoint>,
+    ): Promise<void>;
     deleteEndpoint(collectionId: string, endpointId: string): Promise<void>;
     sendActiveRequest(): Promise<void>;
     importRawText(
@@ -314,6 +328,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     viewMode: 'debug',
     tryItDrawerOpen: true,
     splitDirection: 'vertical',
+    splitRatio: 0.5,
     activeModal: null,
     exportCollectionId: null,
     collections: [],
@@ -654,7 +669,22 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({ sidebarMode: mode });
     },
     setViewMode(mode) {
-      setState({ viewMode: mode });
+      const nextTabs = state.activeTabId
+        ? state.tabs.map((tab) =>
+            tab.tabId === state.activeTabId ? { ...tab, subView: mode } : tab,
+          )
+        : state.tabs;
+      setState({ viewMode: mode, tabs: nextTabs });
+    },
+    setTabSubView(tabId, subView) {
+      const nextTabs = state.tabs.map((tab) =>
+        tab.tabId === tabId ? { ...tab, subView } : tab,
+      );
+      const nextViewMode =
+        tabId === state.activeTabId && (subView === 'doc' || subView === 'debug')
+          ? subView
+          : state.viewMode;
+      setState({ tabs: nextTabs, viewMode: nextViewMode });
     },
     toggleTryItDrawer(open) {
       setState({
@@ -665,6 +695,10 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({
         splitDirection: state.splitDirection === 'vertical' ? 'horizontal' : 'vertical',
       });
+    },
+    setSplitRatio(ratio) {
+      const clamped = Math.max(0.2, Math.min(0.8, Number.isFinite(ratio) ? ratio : 0.5));
+      setState({ splitRatio: clamped });
     },
     setActiveModal(modal) {
       setState({
@@ -689,6 +723,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         tabId: `tab-${endpoint.id}`,
         collectionId,
         endpoint: structuredClone(endpoint),
+        subView: state.viewMode,
         dirty: false,
         sending: false,
         response: null,
@@ -710,6 +745,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         tabId: `tab-${ep.id}`,
         collectionId: null,
         endpoint: ep,
+        subView: 'debug',
         dirty: Boolean(prefill?.url),
         sending: false,
         response: null,
@@ -851,12 +887,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({ collections: next });
       await syncToWorker(next);
     },
-    async createNewEndpointInCollection(collectionId, folderId = null) {
+    async createNewEndpointInCollection(collectionId, folderId = null, preset) {
       const ep = createEmptyEndpoint({
-        name: 'New Request',
+        name: preset?.name ?? 'New Request',
         folderId,
-        method: 'GET',
-        url: '{{baseUrl}}/',
+        method: preset?.method ?? 'GET',
+        url: preset?.url ?? '{{baseUrl}}/',
+        ...preset,
       });
       const next = state.collections.map((c) =>
         c.id === collectionId

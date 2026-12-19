@@ -1,17 +1,19 @@
 /**
  * @file 渲染响应展示、OpenAPI 契约高亮、流式批量回归汇总与 AI 诊断联动区。
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
- * @updated 2026-12-18T12:41:00-08:00
+ * @updated 2026-12-19T06:48:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
   CheckCircle2,
+  Columns2,
   Copy,
   Download,
   Loader2,
   RotateCcw,
+  Rows2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -35,7 +37,7 @@ import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 
-type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'assertions' | 'schema';
+type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'assertions' | 'schema';
 
 interface ResponseViewerProps {
   store: ApiStudioStoreState;
@@ -72,7 +74,7 @@ export function ResponseViewer({
   ui,
   t,
 }: ResponseViewerProps): React.ReactElement {
-  const { Button, Badge, CodeViewer, SchemaViewer } = ui;
+  const { Button, Badge, Switch, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
   const [runnerFilter, setRunnerFilter] = useState<'all' | 'passed' | 'failed'>('all');
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -354,9 +356,21 @@ export function ResponseViewer({
 
   /* ── Single Request Response View ── */
   const resp = activeTab.response;
+  const ep = activeTab.endpoint;
+  const validationEnabled = ep.validationEnabled !== false;
+  const expectedStatus = ep.expectedResponseStatus ?? 'auto';
+  const docResponses = ep.docMeta?.responses ?? [];
+  const statusOptions = docResponses.filter((r) => Boolean(r.schema));
+  const activeSchema =
+    (expectedStatus !== 'auto'
+      ? docResponses.find((r) => r.statusCode === expectedStatus)?.schema
+      : resp?.schemaValidation?.statusCode
+        ? docResponses.find((r) => r.statusCode === resp.schemaValidation?.statusCode)?.schema
+        : undefined) ?? ep.responseSchema;
 
   const handleCopyCurl = async () => {
-    const curl = resp?.redactedCurl || buildRedactedCurl(activeTab.endpoint, resp?.resolvedUrl || activeTab.endpoint.url);
+    const curl =
+      resp?.redactedCurl || buildRedactedCurl(ep, resp?.resolvedUrl || ep.url);
     try {
       await navigator.clipboard.writeText(curl);
       sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1800 });
@@ -368,7 +382,7 @@ export function ResponseViewer({
   const handleDownloadBody = () => {
     if (!resp || typeof document === 'undefined' || typeof URL === 'undefined') return;
     const filename = buildResponseDownloadFilename(
-      activeTab.endpoint.name || 'response',
+      ep.name || 'response',
       resp.contentType || '',
     );
     const blob = new Blob([resp.body], {
@@ -387,7 +401,7 @@ export function ResponseViewer({
   const handleAskAi = async () => {
     if (!resp) return;
     const prompt = buildAskAiDiagnosticPrompt({
-      endpoint: activeTab.endpoint,
+      endpoint: ep,
       response: resp,
       locale: store.locale,
     });
@@ -403,9 +417,73 @@ export function ResponseViewer({
     }
   };
 
+  const renderResponseHeaderBar = () => (
+    <div className="as-resp-header-bar">
+      <div className="as-resp-header-left">
+        <span className="as-resp-header-title">{t('respHeaderTitle')}</span>
+        <label className="as-resp-validate-toggle">
+          <Switch
+            checked={validationEnabled}
+            onCheckedChange={(checked) =>
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                validationEnabled: checked,
+              }))
+            }
+            aria-label={t('respValidateToggle')}
+          />
+          <span>{t('respValidateToggle')}</span>
+        </label>
+        {(statusOptions.length > 0 || ep.responseSchema) && (
+          <select
+            className="as-resp-status-select"
+            aria-label={t('respExpectedStatusLabel')}
+            disabled={!validationEnabled}
+            value={expectedStatus}
+            onChange={(e) =>
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                expectedResponseStatus: e.target.value,
+              }))
+            }
+          >
+            <option value="auto">{t('respStatusAuto')}</option>
+            {statusOptions.map((item) => (
+              <option key={item.statusCode} value={item.statusCode}>
+                {item.description ? `${item.description} (${item.statusCode})` : `HTTP ${item.statusCode}`}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      <div className="as-resp-header-right">
+        <button
+          type="button"
+          className="as-icon-btn"
+          style={{ height: 22, padding: '0 6px' }}
+          onClick={actions.toggleSplitDirection}
+          title={
+            store.splitDirection === 'vertical'
+              ? t('splitHorizontal')
+              : t('splitVertical')
+          }
+          aria-label="Toggle Split Layout"
+        >
+          {store.splitDirection === 'vertical' ? (
+            <Columns2 size={12} aria-hidden="true" />
+          ) : (
+            <Rows2 size={12} aria-hidden="true" />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+
   if (!resp) {
     return (
       <section className="as-pane" aria-label="Response Viewer">
+        {renderResponseHeaderBar()}
         <div
           style={{
             flex: 1,
@@ -443,8 +521,24 @@ export function ResponseViewer({
     .join('\n');
   const parsedCookies = parseSetCookieHeaders(resp.headers);
 
+  const actualReq = resp.actualRequest;
+  const actualReqHeadersText = actualReq
+    ? Object.entries(actualReq.headers)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('\n')
+    : '';
+  const actualReqContentType = actualReq
+    ? (Object.entries(actualReq.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] ?? '')
+    : '';
+  const formattedActualBody =
+    actualReq?.body !== undefined
+      ? formatBodyForDisplay(actualReq.body, actualReqContentType)
+      : null;
+
   return (
     <section className="as-pane" aria-label="Response Viewer">
+      {renderResponseHeaderBar()}
+
       {/* Compact Red Diagnostic Banner when Anomaly Detected */}
       {isAnomaly && (
         <div className="as-diag-banner" role="alert">
@@ -503,6 +597,7 @@ export function ResponseViewer({
               {resp.schemaValidation.valid ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                   <ShieldCheck size={11} /> {t('schemaOk')}
+                  {resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ''}
                 </span>
               ) : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
@@ -543,7 +638,14 @@ export function ResponseViewer({
           className="as-subtabs-left"
           role="tablist"
           onKeyDown={(e) => {
-            const order: ResponseSubTab[] = ['body', 'cookies', 'headers', 'assertions', 'schema'];
+            const order: ResponseSubTab[] = [
+              'body',
+              'cookies',
+              'headers',
+              'actual',
+              'assertions',
+              'schema',
+            ];
             const idx = order.indexOf(subTab);
             if (e.key === 'ArrowRight') {
               e.preventDefault();
@@ -571,8 +673,12 @@ export function ResponseViewer({
           {(
             [
               ['body', t('respBody')],
-              ['cookies', `${t('respCookies')}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ''}`],
+              [
+                'cookies',
+                `${t('respCookies')}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ''}`,
+              ],
               ['headers', `${t('respHeaders')} (${Object.keys(resp.headers).length})`],
+              ['actual', t('respActualRequest')],
               ['assertions', `${t('respAssertions')} (${resp.assertions.length})`],
               [
                 'schema',
@@ -582,7 +688,9 @@ export function ResponseViewer({
           ).map(([id, label]) => (
             <button
               key={id}
-              ref={(el) => { subTabRefs.current[id] = el; }}
+              ref={(el) => {
+                subTabRefs.current[id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={subTab === id}
@@ -658,6 +766,83 @@ export function ResponseViewer({
           />
         )}
 
+        {subTab === 'actual' && (
+          !actualReq ? (
+            <div style={{ color: 'var(--ui-muted-foreground)', fontSize: 12 }}>
+              {t('actualReqEmpty')}
+            </div>
+          ) : (
+            <div className="as-actual-req">
+              <div className="as-actual-section">
+                <div className="as-actual-section-title">{t('actualReqUrl')}</div>
+                <div className="as-actual-url-line">
+                  <span className="as-method-text" data-method={actualReq.method}>
+                    {actualReq.method}
+                  </span>
+                  <code className="as-actual-url-code">{actualReq.url}</code>
+                </div>
+              </div>
+
+              <div className="as-actual-section">
+                <div className="as-actual-section-title">
+                  {t('actualReqHeaders')} ({Object.keys(actualReq.headers).length})
+                </div>
+                <CodeViewer
+                  code={actualReqHeadersText || '(no outbound headers)'}
+                  language="http-headers"
+                  showLineNumbers={false}
+                  wrapLines
+                  maxHeightClassName="max-h-60"
+                />
+              </div>
+
+              {actualReq.cookies.length > 0 && (
+                <div className="as-actual-section">
+                  <div className="as-actual-section-title">
+                    {t('actualReqCookies')} ({actualReq.cookies.length})
+                  </div>
+                  <div className="as-cookie-table-wrap">
+                    <table className="as-cookie-table">
+                      <thead>
+                        <tr>
+                          <th>{t('cookieName')}</th>
+                          <th>{t('cookieValue')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {actualReq.cookies.map((c, idx) => (
+                          <tr key={`${c.name}-${idx}`}>
+                            <td><code>{c.name}</code></td>
+                            <td className="as-cookie-val"><code>{c.value}</code></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {formattedActualBody && (
+                <div className="as-actual-section">
+                  <div className="as-actual-section-title">
+                    {t('actualReqBody')}
+                    {actualReq.bodyTruncated && (
+                      <span className="as-actual-truncated-badge"> · {t('actualReqTruncated')}</span>
+                    )}
+                  </div>
+                  <CodeViewer
+                    code={formattedActualBody.code || '(empty body)'}
+                    language={formattedActualBody.language}
+                    showLineNumbers
+                    wrapLines
+                    maxHeightClassName="max-h-72"
+                  />
+                </div>
+              )}
+            </div>
+          )
+        )}
+
         {subTab === 'assertions' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {resp.assertions.length === 0 ? (
@@ -720,17 +905,18 @@ export function ResponseViewer({
               </div>
             ) : resp.schemaValidation?.checked ? (
               <div style={{ color: '#15803d', fontWeight: 500 }}>
-                ✓ Response matches OpenAPI response schema.
+                ✓ Response matches OpenAPI response schema
+                {resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ''}.
               </div>
-            ) : !activeTab.endpoint.responseSchema ? (
+            ) : !activeSchema ? (
               <div style={{ color: 'var(--ui-muted-foreground)' }}>
                 No OpenAPI response schema attached to this endpoint.
               </div>
             ) : null}
 
-            {activeTab.endpoint.responseSchema && (
+            {activeSchema && (
               <SchemaViewer
-                schema={activeTab.endpoint.responseSchema}
+                schema={activeSchema}
                 contentType={resp.contentType?.split(';')[0]?.trim() || 'application/json'}
                 defaultExpandDepth={2}
                 maxHeightClassName="max-h-80"

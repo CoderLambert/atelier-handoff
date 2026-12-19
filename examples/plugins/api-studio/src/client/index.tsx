@@ -1,10 +1,21 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
- * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式、作用域内 Ctrl+K/⌘K 快捷搜索并组装三栏 V2 工作台 UI。
- * @updated 2026-12-18T23:48:00-08:00
+ * @implementation 注册主工作台 Surface（api-studio，支持全屏路由）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章；组装极简顶栏、可折叠侧栏、跨模式常驻多标签栏、单标签页子视图栏（调试 | 文档预览 | Mock）、可拖拽分割的请求/响应区与底部状态栏。
+ * @updated 2026-12-19T06:34:00-08:00
  */
-import React, { useCallback, useState } from 'react';
-import { Webhook } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Columns2,
+  PanelRightClose,
+  PanelRightOpen,
+  Play,
+  Plus,
+  Radio,
+  Rows2,
+  Webhook,
+  X,
+} from 'lucide-react';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -17,16 +28,22 @@ import type {
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import { PLUGIN_ID } from '../shared/types.js';
+import { BottomBar } from './components/BottomBar.js';
 import { DocView } from './components/DocView.js';
+import { EndpointMockView } from './components/EndpointMockView.js';
 import { StudioModals } from './components/Modals.js';
 import { RequestEditor } from './components/RequestEditor.js';
 import { ResponseViewer } from './components/ResponseViewer.js';
-import { Sidebar } from './components/Sidebar.js';
+import { formatShortMethod, Sidebar } from './components/Sidebar.js';
 import { TopBar } from './components/TopBar.js';
 import { TryItDrawer } from './components/TryItDrawer.js';
 import type { HostUiKit } from './components/ui-types.js';
 import { createTranslator } from './i18n.js';
-import { createApiStudioStore, type ApiStudioStoreController } from './store.js';
+import {
+  createApiStudioStore,
+  type ApiStudioStoreController,
+  type EndpointSubView,
+} from './store.js';
 import stylesText from './styles.css';
 
 const STYLE_ATTR = 'data-atelier-plugin';
@@ -75,7 +92,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     });
   };
 
-  /* ── 1. Low-noise Status Bar Slot (Minimal entry when idle; highlighted while Mock Server is running) ── */
+  /* ── 1. Low-noise Status Bar Slot ── */
   function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
@@ -110,44 +127,141 @@ export function activate(sdk: AtelierHostSDK): () => void {
     );
   }
 
-  /* ── 2. Main API Studio Surface (V2 Three-Pane Layout) ── */
+  /* ── 2. Main API Studio Surface ── */
   function ApiStudioSurface({ projectId }: PluginSurfaceRenderProps): React.ReactElement {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
     const [focusSearchSeq, setFocusSearchSeq] = useState(0);
+    const splitContainerRef = useRef<HTMLDivElement | null>(null);
+    const dragCleanupRef = useRef<(() => void) | null>(null);
+    const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+    const subModeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+    useEffect(() => {
+      return () => {
+        dragCleanupRef.current?.();
+      };
+    }, []);
     const activeTab =
       store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+
+    const triggerFocusSearch = useCallback(() => {
+      if (store.sidebarCollapsed) {
+        actions.toggleSidebar();
+      }
+      setFocusSearchSeq((seq) => seq + 1);
+    }, [store.sidebarCollapsed]);
 
     const handleRootKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLDivElement>) => {
         if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
           e.preventDefault();
           e.stopPropagation();
-          if (store.sidebarCollapsed) {
-            actions.toggleSidebar();
-          }
-          setFocusSearchSeq((seq) => seq + 1);
+          triggerFocusSearch();
         }
       },
-      [store.sidebarCollapsed],
+      [triggerFocusSearch],
+    );
+
+    const handleSplitterPointerDown = useCallback(
+      (e: React.PointerEvent<HTMLDivElement>) => {
+        const container = splitContainerRef.current;
+        if (!container) return;
+        e.preventDefault();
+        const rect = container.getBoundingClientRect();
+        const isHorizontal = store.splitDirection === 'horizontal';
+        const onMove = (ev: PointerEvent) => {
+          if (isHorizontal) {
+            if (rect.width <= 0) return;
+            actions.setSplitRatio((ev.clientX - rect.left) / rect.width);
+          } else {
+            if (rect.height <= 0) return;
+            actions.setSplitRatio((ev.clientY - rect.top) / rect.height);
+          }
+        };
+        const cleanup = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', cleanup);
+          window.removeEventListener('pointercancel', cleanup);
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          if (dragCleanupRef.current === cleanup) {
+            dragCleanupRef.current = null;
+          }
+        };
+        dragCleanupRef.current?.();
+        dragCleanupRef.current = cleanup;
+        document.body.style.cursor = isHorizontal ? 'col-resize' : 'row-resize';
+        document.body.style.userSelect = 'none';
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', cleanup);
+        window.addEventListener('pointercancel', cleanup);
+      },
+      [store.splitDirection],
+    );
+
+    const handleSplitterKeyDown = useCallback(
+      (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const isHorizontal = store.splitDirection === 'horizontal';
+        if ((isHorizontal && e.key === 'ArrowLeft') || (!isHorizontal && e.key === 'ArrowUp')) {
+          e.preventDefault();
+          actions.setSplitRatio(store.splitRatio - 0.05);
+        } else if (
+          (isHorizontal && e.key === 'ArrowRight') ||
+          (!isHorizontal && e.key === 'ArrowDown')
+        ) {
+          e.preventDefault();
+          actions.setSplitRatio(store.splitRatio + 0.05);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          actions.setSplitRatio(0.5);
+        }
+      },
+      [store.splitDirection, store.splitRatio],
     );
 
     if (!activeTab) {
       return (
         <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
-          <TopBar store={store} actions={actions} sdk={sdk} t={t} />
+          <TopBar
+            store={store}
+            actions={actions}
+            sdk={sdk}
+            t={t}
+            onFocusSearch={triggerFocusSearch}
+          />
           <div className="as-empty" style={{ flex: 1 }}>
             <ui.Button size="sm" onClick={() => actions.openScratchTab()}>
               + {t('newBtn')}
             </ui.Button>
           </div>
+          <BottomBar store={store} activeTab={undefined} actions={actions} sdk={sdk} t={t} />
         </div>
       );
     }
 
+    const subViewTabs: ReadonlyArray<{
+      id: EndpointSubView;
+      label: string;
+      icon: React.ReactElement;
+    }> = [
+      { id: 'debug', label: t('subViewDebug'), icon: <Play size={12} aria-hidden="true" /> },
+      { id: 'doc', label: t('subViewDoc'), icon: <BookOpen size={12} aria-hidden="true" /> },
+      { id: 'mock', label: t('subViewMock'), icon: <Radio size={12} aria-hidden="true" /> },
+    ];
+
+    const firstPanePct = `${(store.splitRatio * 100).toFixed(2)}%`;
+    const secondPanePct = `${((1 - store.splitRatio) * 100).toFixed(2)}%`;
+
     return (
       <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
-        <TopBar store={store} actions={actions} sdk={sdk} t={t} />
+        <TopBar
+          store={store}
+          actions={actions}
+          sdk={sdk}
+          t={t}
+          onFocusSearch={triggerFocusSearch}
+        />
 
         {store.error && (
           <div className="as-diag-banner" role="alert">
@@ -165,7 +279,169 @@ export function activate(sdk: AtelierHostSDK): () => void {
           />
 
           <main className="as-main">
-            {store.viewMode === 'doc' && !store.batchRun ? (
+            {/* Persistent Multi-Tab Bar */}
+            <div
+              className="as-tabbar"
+              role="tablist"
+              aria-label="Open Requests"
+              onKeyDown={(e) => {
+                const idx = store.tabs.findIndex((item) => item.tabId === store.activeTabId);
+                if (idx < 0 || store.tabs.length <= 1) return;
+                let nextIdx = -1;
+                if (e.key === 'ArrowRight') nextIdx = (idx + 1) % store.tabs.length;
+                else if (e.key === 'ArrowLeft')
+                  nextIdx = (idx - 1 + store.tabs.length) % store.tabs.length;
+                else if (e.key === 'Home') nextIdx = 0;
+                else if (e.key === 'End') nextIdx = store.tabs.length - 1;
+                if (nextIdx >= 0) {
+                  e.preventDefault();
+                  const nextTab = store.tabs[nextIdx];
+                  if (nextTab) {
+                    actions.selectTab(nextTab.tabId);
+                    tabBtnRefs.current[nextTab.tabId]?.focus();
+                  }
+                }
+              }}
+            >
+              {store.tabs.map((tab) => {
+                const isActive = tab.tabId === store.activeTabId;
+                return (
+                  <div key={tab.tabId} className="as-req-tab" data-active={isActive}>
+                    <button
+                      ref={(el) => {
+                        tabBtnRefs.current[tab.tabId] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
+                      className="as-req-tab-select"
+                      onClick={() => actions.selectTab(tab.tabId)}
+                    >
+                      <span className="as-method-text" data-method={tab.endpoint.method}>
+                        {formatShortMethod(tab.endpoint.method)}
+                      </span>
+                      <span className="as-tree-label">
+                        {tab.endpoint.name || t('unsavedRequest')}
+                      </span>
+                      {tab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
+                    </button>
+                    <button
+                      type="button"
+                      className="as-tab-close-btn"
+                      aria-label={`Close ${tab.endpoint.name}`}
+                      onClick={() => actions.closeTab(tab.tabId)}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                className="as-icon-btn"
+                style={{ height: 24, padding: '0 6px', marginBottom: 3 }}
+                title="New Scratch Request"
+                aria-label="New Scratch Request"
+                onClick={() => actions.openScratchTab({ name: t('unsavedRequest') })}
+              >
+                <Plus size={12} />
+              </button>
+            </div>
+
+            {/* Per-Endpoint Sub-View Switcher (调试 | 文档预览 | Mock) */}
+            {!store.batchRun && (
+              <div className="as-submode-bar">
+                <div
+                  className="as-submode-tabs"
+                  role="tablist"
+                  aria-label={t('workspaceModeLabel')}
+                  onKeyDown={(e) => {
+                    const order: EndpointSubView[] = ['debug', 'doc', 'mock'];
+                    const idx = order.indexOf(activeTab.subView);
+                    let next: EndpointSubView | null = null;
+                    if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
+                    else if (e.key === 'ArrowLeft')
+                      next = order[(idx - 1 + order.length) % order.length] ?? null;
+                    else if (e.key === 'Home') next = order[0] ?? null;
+                    else if (e.key === 'End') next = order[order.length - 1] ?? null;
+                    if (next) {
+                      e.preventDefault();
+                      actions.setTabSubView(activeTab.tabId, next);
+                      subModeRefs.current[next]?.focus();
+                    }
+                  }}
+                >
+                  {subViewTabs.map((item) => {
+                    const selected = activeTab.subView === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        ref={(el) => {
+                          subModeRefs.current[item.id] = el;
+                        }}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        tabIndex={selected ? 0 : -1}
+                        className="as-submode-btn"
+                        data-active={selected}
+                        onClick={() => actions.setTabSubView(activeTab.tabId, item.id)}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="as-submode-actions">
+                  {activeTab.subView === 'doc' && (
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      style={{ height: 24, fontSize: 12 }}
+                      data-active={store.tryItDrawerOpen}
+                      onClick={() => actions.toggleTryItDrawer()}
+                      title={t('tryItOut')}
+                      aria-label={t('tryItOut')}
+                      aria-pressed={store.tryItDrawerOpen}
+                    >
+                      {store.tryItDrawerOpen ? (
+                        <PanelRightClose size={12} aria-hidden="true" />
+                      ) : (
+                        <PanelRightOpen size={12} aria-hidden="true" />
+                      )}
+                      <span>{t('tryItOut')}</span>
+                    </button>
+                  )}
+
+                  {activeTab.subView === 'debug' && (
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      style={{ height: 24, padding: '0 6px' }}
+                      onClick={actions.toggleSplitDirection}
+                      title={
+                        store.splitDirection === 'vertical'
+                          ? t('splitHorizontal')
+                          : t('splitVertical')
+                      }
+                      aria-label="Toggle Split Layout"
+                    >
+                      {store.splitDirection === 'vertical' ? (
+                        <Columns2 size={12} aria-hidden="true" />
+                      ) : (
+                        <Rows2 size={12} aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Active View Body */}
+            {activeTab.subView === 'doc' && !store.batchRun ? (
               <div className="as-doc-layout">
                 <DocView
                   store={store}
@@ -185,28 +461,70 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   />
                 )}
               </div>
+            ) : activeTab.subView === 'mock' && !store.batchRun ? (
+              <EndpointMockView
+                store={store}
+                activeTab={activeTab}
+                actions={actions}
+                sdk={sdk}
+                ui={ui}
+                t={t}
+              />
             ) : (
-              <div className="as-workspace-split" data-dir={store.splitDirection}>
-                <RequestEditor
-                  store={store}
-                  activeTab={activeTab}
-                  actions={actions}
-                  ui={ui}
-                  t={t}
-                />
-                <ResponseViewer
-                  store={store}
-                  activeTab={activeTab}
-                  actions={actions}
-                  sdk={sdk}
-                  ui={ui}
-                  t={t}
-                />
+              <div
+                ref={splitContainerRef}
+                className="as-workspace-split"
+                data-dir={store.splitDirection}
+              >
+                <div
+                  className="as-split-pane"
+                  style={{ flexBasis: firstPanePct, flexGrow: 0, flexShrink: 0 }}
+                >
+                  <RequestEditor
+                    store={store}
+                    activeTab={activeTab}
+                    actions={actions}
+                    sdk={sdk}
+                    ui={ui}
+                    t={t}
+                  />
+                </div>
+                <div
+                  role="separator"
+                  tabIndex={0}
+                  aria-orientation={store.splitDirection === 'horizontal' ? 'vertical' : 'horizontal'}
+                  aria-valuenow={Math.round(store.splitRatio * 100)}
+                  aria-valuemin={20}
+                  aria-valuemax={80}
+                  aria-label="Resize request and response panes"
+                  title={t('splitResetTooltip')}
+                  className="as-split-handle"
+                  data-dir={store.splitDirection}
+                  onPointerDown={handleSplitterPointerDown}
+                  onDoubleClick={() => actions.setSplitRatio(0.5)}
+                  onKeyDown={handleSplitterKeyDown}
+                >
+                  <span className="as-split-grip" aria-hidden="true" />
+                </div>
+                <div
+                  className="as-split-pane"
+                  style={{ flexBasis: secondPanePct, flexGrow: 1, flexShrink: 1 }}
+                >
+                  <ResponseViewer
+                    store={store}
+                    activeTab={activeTab}
+                    actions={actions}
+                    sdk={sdk}
+                    ui={ui}
+                    t={t}
+                  />
+                </div>
               </div>
             )}
           </main>
         </div>
 
+        <BottomBar store={store} activeTab={activeTab} actions={actions} sdk={sdk} t={t} />
         <StudioModals store={store} actions={actions} sdk={sdk} ui={ui} t={t} />
       </div>
     );

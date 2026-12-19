@@ -1,10 +1,12 @@
 /**
  * @file 提供 API Studio 统一敏感信息脱敏（Redaction）、安全 cURL 导出、Shell 参数转义与 Ask AI 诊断上下文构造。
  * @implementation 统一将 Authorization / Cookie / Set-Cookie / X-API-Key 等敏感请求响应头及所有 Secret 环境变量值替换为 ***REDACTED***，覆盖历史记录、复制 cURL、Ask AI 注入、断言/契约结果及 MCP 返回值。
- * @updated 2026-12-19T01:54:00-08:00
+ * @updated 2026-12-19T06:42:00-08:00
  */
 import {
   REDACTED_VALUE,
+  type ActualRequestCookie,
+  type ActualRequestSnapshot,
   type ApiEndpoint,
   type AssertionResult,
   type CollectionRunSummary,
@@ -233,6 +235,9 @@ export function redactExecutionResponse(
           violations: redactSchemaViolations(response.schemaValidation.violations, secretValues),
         }
       : undefined,
+    actualRequest: response.actualRequest
+      ? redactActualRequestSnapshot(response.actualRequest, secretValues)
+      : undefined,
   };
 }
 
@@ -456,4 +461,142 @@ export function buildCollectionFailurePrompt(
       : '请分析可能原因并定位到项目后端路由或数据模型代码。',
   );
   return lines.join('\n');
+}
+
+const MAX_ACTUAL_REQUEST_BODY_CHARS = 64 * 1024;
+
+export function parseOutboundCookieHeader(cookieHeader: string | undefined): ActualRequestCookie[] {
+  if (!cookieHeader || !cookieHeader.trim()) return [];
+  const cookies: ActualRequestCookie[] = [];
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    const name = (eq >= 0 ? trimmed.slice(0, eq) : trimmed).trim();
+    if (!name) continue;
+    cookies.push({
+      name,
+      value: REDACTED_VALUE,
+    });
+  }
+  return cookies;
+}
+
+function isSensitiveBodyKey(key: string): boolean {
+  return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
+}
+
+function redactOutboundJsonValue(value: unknown, depth = 0): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (depth > 8) return '[Truncated]';
+  if (Array.isArray(value)) {
+    return value.map((item) => redactOutboundJsonValue(item, depth + 1));
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isSensitiveBodyKey(k)) {
+      out[k] = REDACTED_VALUE;
+    } else {
+      out[k] = redactOutboundJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+
+function redactActualRequestBody(
+  body: string | undefined,
+  contentType: string | undefined,
+  secretValues: readonly string[],
+): { body?: string; bodyTruncated?: boolean } {
+  if (body === undefined) return {};
+  let safe = redactSecretsInString(body, secretValues);
+  if (contentType && contentType.toLowerCase().includes('application/x-www-form-urlencoded')) {
+    safe = redactKeyValuePairs(safe);
+  } else {
+    const trimmed = safe.trim();
+    let parsedOk = false;
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(safe) as unknown;
+        safe = JSON.stringify(redactOutboundJsonValue(parsed), null, 2);
+        parsedOk = true;
+      } catch {
+        parsedOk = false;
+      }
+    }
+    if (!parsedOk) {
+      // Scrub key=value pairs even when Content-Type is omitted or custom
+      safe = safe.replace(
+        /(^|[&\s])([a-zA-Z0-9_.-]+)=([^&\s]+)/gu,
+        (full, prefix: string, key: string) =>
+          isSensitiveBodyKey(key) ? `${prefix}${key}=${REDACTED_VALUE}` : full,
+      );
+      // Scrub quoted JSON string values in malformed/partial JSON
+      safe = safe.replace(
+        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+        (full, key: string, sep: string) =>
+          isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}"` : full,
+      );
+      // Scrub unclosed trailing JSON string values in truncated/malformed JSON
+      safe = safe.replace(
+        /"([a-zA-Z0-9_.-]+)"(\s*:\s*)"([^"\r\n]*)$/gu,
+        (full, key: string, sep: string) =>
+          isSensitiveBodyKey(key) ? `"${key}"${sep}"${REDACTED_VALUE}` : full,
+      );
+    }
+  }
+  if (safe.length > MAX_ACTUAL_REQUEST_BODY_CHARS) {
+    return {
+      body: safe.slice(0, MAX_ACTUAL_REQUEST_BODY_CHARS),
+      bodyTruncated: true,
+    };
+  }
+  return { body: safe };
+}
+
+export function buildRedactedActualRequest(input: {
+  method: ApiEndpoint['method'];
+  url: string;
+  headers: Readonly<Record<string, string>>;
+  body?: string;
+  secretValues?: readonly string[];
+}): ActualRequestSnapshot {
+  const secrets = input.secretValues ?? [];
+  let cookieHeader: string | undefined;
+  let contentType: string | undefined;
+  for (const [k, v] of Object.entries(input.headers)) {
+    const lower = k.toLowerCase();
+    if (lower === 'cookie') cookieHeader = v;
+    if (lower === 'content-type') contentType = v;
+  }
+  const redactedBody = redactActualRequestBody(input.body, contentType, secrets);
+  return {
+    method: input.method,
+    url: redactUrl(input.url, secrets),
+    headers: redactHeadersRecord(input.headers, secrets),
+    cookies: parseOutboundCookieHeader(cookieHeader),
+    ...(redactedBody.body !== undefined ? { body: redactedBody.body } : {}),
+    ...(redactedBody.bodyTruncated ? { bodyTruncated: true } : {}),
+  };
+}
+
+export function redactActualRequestSnapshot(
+  snapshot: ActualRequestSnapshot,
+  secretValues: readonly string[] = [],
+): ActualRequestSnapshot {
+  const contentType = Object.entries(snapshot.headers).find(
+    ([k]) => k.toLowerCase() === 'content-type',
+  )?.[1];
+  const redactedBody = redactActualRequestBody(snapshot.body, contentType, secretValues);
+  return {
+    method: snapshot.method,
+    url: redactUrl(snapshot.url, secretValues),
+    headers: redactHeadersRecord(snapshot.headers, secretValues),
+    cookies: snapshot.cookies.map((c) => ({
+      name: c.name,
+      value: REDACTED_VALUE,
+    })),
+    ...(redactedBody.body !== undefined ? { body: redactedBody.body } : {}),
+    ...(snapshot.bodyTruncated || redactedBody.bodyTruncated ? { bodyTruncated: true } : {}),
+  };
 }

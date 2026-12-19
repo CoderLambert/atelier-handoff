@@ -1,13 +1,14 @@
 /**
  * @file 实现基于 Node 24 原生 fetch 的 HTTP 代理执行引擎。
  * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、SSRF 云元数据拦截（含 3xx 重定向逐跳校验、跨源剥离凭据头与 DNS 解析 IP 校验）、对齐宿主 RPC 的安全超时、512 KB 响应体安全流式截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
- * @updated 2026-12-19T01:42:00-08:00
+ * @updated 2026-12-19T06:42:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/graphql.js';
 import { runAssertions, runExtractions } from '../shared/jsonpath.js';
 import {
+  buildRedactedActualRequest,
   buildRedactedCurl,
   isSensitiveQueryKey,
   isSensitiveHeaderName,
@@ -154,6 +155,35 @@ async function readBodyCapped(
   const merged = Buffer.concat(chunks);
   const text = merged.toString('utf8').replace(/\uFFFD+$/u, '');
   return { text, sizeBytes: totalBytes, truncated };
+}
+
+function resolveTargetResponseSchema(
+  endpoint: ApiEndpoint,
+  actualStatus: number,
+): { schema: Record<string, unknown>; statusCode?: string } | null {
+  const responses = endpoint.docMeta?.responses ?? [];
+  const expected = endpoint.expectedResponseStatus?.trim();
+  if (expected && expected !== 'auto') {
+    const exactExpected = responses.find((r) => r.statusCode === expected && r.schema);
+    if (exactExpected?.schema) {
+      return { schema: exactExpected.schema, statusCode: exactExpected.statusCode };
+    }
+  }
+  const exactActual = responses.find((r) => r.statusCode === String(actualStatus) && r.schema);
+  if (exactActual?.schema) {
+    return { schema: exactActual.schema, statusCode: exactActual.statusCode };
+  }
+  const defaultResp = responses.find((r) => r.statusCode.toLowerCase() === 'default' && r.schema);
+  if (defaultResp?.schema) {
+    return { schema: defaultResp.schema, statusCode: defaultResp.statusCode };
+  }
+  if (endpoint.responseSchema) {
+    return {
+      schema: endpoint.responseSchema,
+      ...(expected && expected !== 'auto' ? {} : { statusCode: String(actualStatus) }),
+    };
+  }
+  return null;
 }
 
 function stripSensitiveHeadersForCrossOrigin(
@@ -366,6 +396,10 @@ export async function executeHttpRequest(
   resolvedUrl = targetUrl.toString();
   const safeResolvedUrl = redactUrl(resolvedUrl, secretValues);
   const redactedCurl = buildRedactedCurl(endpoint, resolvedUrl, secretValues);
+  let lastOutboundMethod = endpoint.method;
+  let lastOutboundUrl = resolvedUrl;
+  let lastOutboundHeaders: Record<string, string> = { ...headers };
+  let lastOutboundBody = bodyPayload;
   const timestamp = new Date().toISOString();
   const start = Date.now();
   const deadlineSignal = AbortSignal.timeout(timeoutMs);
@@ -381,6 +415,10 @@ export async function executeHttpRequest(
     if (blockCloudMetadata) {
       let hops = 0;
       while (true) {
+        lastOutboundMethod = currentMethod;
+        lastOutboundUrl = currentUrl;
+        lastOutboundHeaders = { ...currentHeaders };
+        lastOutboundBody = currentBody;
         res = await fetchImpl(currentUrl, {
           method: currentMethod,
           headers: currentHeaders,
@@ -486,12 +524,20 @@ export async function executeHttpRequest(
       hasJson,
     });
 
-    const schemaValidation = endpoint.responseSchema
+    const validationTarget =
+      endpoint.validationEnabled === false
+        ? null
+        : resolveTargetResponseSchema(endpoint, res.status);
+    const schemaValidation = validationTarget
       ? hasJson
-        ? validateResponseAgainstSchema(parsedJson, endpoint.responseSchema)
+        ? {
+            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema),
+            ...(validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}),
+          }
         : {
             checked: true,
             valid: false,
+            ...(validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}),
             violations: [
               {
                 path: '$',
@@ -504,6 +550,14 @@ export async function executeHttpRequest(
             checkedAt: new Date().toISOString(),
           }
       : undefined;
+
+    const actualRequest = buildRedactedActualRequest({
+      method: lastOutboundMethod,
+      url: lastOutboundUrl,
+      headers: lastOutboundHeaders,
+      body: lastOutboundBody,
+      secretValues,
+    });
 
     const responseRecord: HttpResponseRecord = {
       status: res.status,
@@ -520,6 +574,7 @@ export async function executeHttpRequest(
       schemaValidation,
       resolvedUrl: safeResolvedUrl,
       redactedCurl,
+      actualRequest,
       timestamp,
     };
 
@@ -560,6 +615,13 @@ export async function executeHttpRequest(
       extractions: [],
       resolvedUrl: safeResolvedUrl,
       redactedCurl,
+      actualRequest: buildRedactedActualRequest({
+        method: lastOutboundMethod,
+        url: lastOutboundUrl,
+        headers: lastOutboundHeaders,
+        body: lastOutboundBody,
+        secretValues,
+      }),
       timestamp,
     };
 

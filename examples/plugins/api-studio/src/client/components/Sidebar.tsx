@@ -1,24 +1,30 @@
 /**
- * @file 渲染可折叠左侧栏：搜索框（支持 Ctrl+K / ⌘K 快捷键聚焦）、「+ 新建」、集合/目录树（Method 徽章与悬停 ▶ 一键运行）及底部「集合 | 历史」切换。
- * @implementation 支持按名称/URL/Method 过滤接口，响应外部快捷键信号自动聚焦搜索框并支持 Escape 清空，目录与集合行悬停展示一键流式批量运行按钮，历史视图展示脱敏记录并支持点击快速打开。
- * @updated 2026-12-19T01:45:00-08:00
+ * @file 渲染可折叠左侧栏：搜索框（Ctrl+K / ⌘K）、筛选漏斗（Method / 已弃用）、紧凑「+」新建菜单（HTTP/GraphQL/WS/SSE/目录/集合）、纯文本彩色短 Method 目录树与底部「集合 | 历史」切换。
+ * @implementation 对标 Apifox 侧栏高密度扫视体验：使用 GET/POST/DEL/PUT/PAT 纯文本彩色标识、目录接口计数、deprecated 灰色删除线样式、筛选漏斗与悬停一键批量回归。
+ * @updated 2026-12-19T06:32:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
+  Braces,
   ChevronDown,
   ChevronRight,
   Clock,
   Download,
+  Filter,
   Folder,
   FolderOpen,
+  FolderPlus,
+  Globe,
   Layers,
   Play,
+  PlugZap,
   Plus,
   Search,
   Trash2,
   X,
 } from 'lucide-react';
-import type { ApiEndpoint } from '../../shared/types.js';
+import type { ApiEndpoint, HttpMethod } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
@@ -31,9 +37,26 @@ interface SidebarProps {
   focusSearchSeq?: number;
 }
 
+type DeprecatedFilter = 'all' | 'only' | 'hide';
+
+const FILTER_METHODS: ReadonlyArray<HttpMethod> = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
 function isMacPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+}
+
+export function formatShortMethod(method: HttpMethod): string {
+  switch (method) {
+    case 'DELETE':
+      return 'DEL';
+    case 'PATCH':
+      return 'PAT';
+    case 'OPTIONS':
+      return 'OPT';
+    default:
+      return method;
+  }
 }
 
 export function Sidebar({
@@ -45,9 +68,19 @@ export function Sidebar({
 }: SidebarProps): React.ReactElement | null {
   const { Button } = ui;
   const [search, setSearch] = useState('');
+  const [methodFilter, setMethodFilter] = useState<HttpMethod | 'ALL'>('ALL');
+  const [deprecatedFilter, setDeprecatedFilter] = useState<DeprecatedFilter>('all');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection'; value: string }>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const filterWrapRef = useRef<HTMLDivElement | null>(null);
+  const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const createWrapRef = useRef<HTMLDivElement | null>(null);
+  const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastHandledSeqRef = useRef(0);
 
   useEffect(() => {
@@ -62,29 +95,111 @@ export function Sidebar({
     }
   }, [focusSearchSeq, store.sidebarCollapsed]);
 
+  useEffect(() => {
+    if (!filterOpen && !createMenuOpen) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (filterOpen && filterWrapRef.current && !filterWrapRef.current.contains(target)) {
+        setFilterOpen(false);
+      }
+      if (createMenuOpen && createWrapRef.current && !createWrapRef.current.contains(target)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (filterOpen) {
+          setFilterOpen(false);
+          filterTriggerRef.current?.focus();
+        }
+        if (createMenuOpen) {
+          setCreateMenuOpen(false);
+          createTriggerRef.current?.focus();
+        }
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [filterOpen, createMenuOpen]);
+
   if (store.sidebarCollapsed) return null;
 
   const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
+  const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
+  const activeEndpointId = activeTab?.endpoint.id ?? null;
+  const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
 
-  const activeEndpointId =
-    store.tabs.find((tab) => tab.tabId === store.activeTabId)?.endpoint.id ?? null;
   const keyword = search.trim().toLowerCase();
+  const hasActiveFilter = methodFilter !== 'ALL' || deprecatedFilter !== 'all';
 
-  const matchesSearch = (ep: ApiEndpoint): boolean => {
+  const matchesFilters = (ep: ApiEndpoint): boolean => {
+    if (methodFilter !== 'ALL' && ep.method !== methodFilter) return false;
+    const isDep = Boolean(ep.docMeta?.deprecated);
+    if (deprecatedFilter === 'only' && !isDep) return false;
+    if (deprecatedFilter === 'hide' && isDep) return false;
     if (!keyword) return true;
     return (
       ep.name.toLowerCase().includes(keyword) ||
       ep.url.toLowerCase().includes(keyword) ||
-      ep.method.toLowerCase().includes(keyword)
+      ep.method.toLowerCase().includes(keyword) ||
+      (ep.docMeta?.tags ?? []).some((tag) => tag.toLowerCase().includes(keyword))
     );
   };
 
-  const handleQuickNew = () => {
-    if (store.collections.length > 0) {
-      void actions.createNewEndpointInCollection(store.collections[0]!.id, null);
+  const resetAllFilters = () => {
+    setSearch('');
+    setMethodFilter('ALL');
+    setDeprecatedFilter('all');
+  };
+
+  const handleCreateHttp = () => {
+    setCreateMenuOpen(false);
+    if (targetCollectionId) {
+      void actions.createNewEndpointInCollection(targetCollectionId, null);
     } else {
       actions.openScratchTab({ name: t('unsavedRequest') });
     }
+  };
+
+  const handleCreateGraphql = () => {
+    setCreateMenuOpen(false);
+    const preset: Partial<ApiEndpoint> = {
+      name: 'GraphQL Query',
+      method: 'POST',
+      url: '{{baseUrl}}/graphql',
+      body: {
+        mode: 'graphql',
+        content: '',
+        graphql: { query: 'query {\n  __typename\n}', variables: '{}' },
+      },
+    };
+    if (targetCollectionId) {
+      void actions.createNewEndpointInCollection(targetCollectionId, null, preset);
+    } else {
+      actions.openScratchTab(preset);
+    }
+  };
+
+  const handleSubmitInlinePrompt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inlinePrompt) return;
+    const name = inlinePrompt.value.trim();
+    if (!name) {
+      setInlinePrompt(null);
+      return;
+    }
+    if (inlinePrompt.kind === 'collection') {
+      await actions.createNewCollection(name);
+    } else if (targetCollectionId) {
+      await actions.createNewFolder(targetCollectionId, name);
+    } else {
+      await actions.createNewCollection(name);
+    }
+    setInlinePrompt(null);
   };
 
   return (
@@ -127,17 +242,209 @@ export function Sidebar({
             </kbd>
           )}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          onClick={handleQuickNew}
-          title={t('newBtn')}
-        >
-          <Plus size={12} aria-hidden="true" />
-          <span>{t('newBtn')}</span>
-        </Button>
+
+        {/* Filter Funnel Popover */}
+        <div className="as-dropdown-wrap" ref={filterWrapRef}>
+          <button
+            ref={filterTriggerRef}
+            type="button"
+            className="as-sidebar-tool-btn"
+            data-active={hasActiveFilter}
+            aria-expanded={filterOpen}
+            aria-label={t('sidebarFilterBtn')}
+            title={t('sidebarFilterBtn')}
+            onClick={() => setFilterOpen((v) => !v)}
+          >
+            <Filter size={12} aria-hidden="true" />
+            {hasActiveFilter && <span className="as-filter-dot" aria-hidden="true" />}
+          </button>
+
+          {filterOpen && (
+            <div className="as-filter-popover" role="dialog" aria-label={t('sidebarFilterBtn')}>
+              <div className="as-filter-section">
+                <div className="as-filter-title">{t('sidebarFilterMethod')}</div>
+                <div className="as-filter-pills">
+                  <button
+                    type="button"
+                    className="as-filter-pill"
+                    data-active={methodFilter === 'ALL'}
+                    onClick={() => setMethodFilter('ALL')}
+                  >
+                    {t('sidebarFilterAll')}
+                  </button>
+                  {FILTER_METHODS.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      className="as-filter-pill"
+                      data-active={methodFilter === m}
+                      onClick={() => setMethodFilter(m)}
+                    >
+                      {formatShortMethod(m)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="as-filter-section">
+                <div className="as-filter-title">{t('sidebarFilterDeprecated')}</div>
+                <div className="as-filter-pills">
+                  {(
+                    [
+                      ['all', t('sidebarFilterDepAll')],
+                      ['only', t('sidebarFilterDepOnly')],
+                      ['hide', t('sidebarFilterDepHide')],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      className="as-filter-pill"
+                      data-active={deprecatedFilter === val}
+                      onClick={() => setDeprecatedFilter(val)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  className="as-filter-reset-btn"
+                  onClick={() => {
+                    setMethodFilter('ALL');
+                    setDeprecatedFilter('all');
+                  }}
+                >
+                  {t('sidebarFilterReset')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Compact "+" Create Menu */}
+        <div className="as-dropdown-wrap" ref={createWrapRef}>
+          <button
+            ref={createTriggerRef}
+            type="button"
+            className="as-sidebar-create-btn"
+            aria-expanded={createMenuOpen}
+            aria-haspopup="menu"
+            aria-label={t('newBtn')}
+            title={t('newBtn')}
+            onClick={() => setCreateMenuOpen((v) => !v)}
+          >
+            <Plus size={13} aria-hidden="true" />
+          </button>
+
+          {createMenuOpen && (
+            <div className="as-dropdown-menu as-create-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={handleCreateHttp}
+              >
+                <Globe size={13} aria-hidden="true" />
+                <span>{t('createMenuHttp')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={handleCreateGraphql}
+              >
+                <Braces size={13} aria-hidden="true" />
+                <span>{t('createMenuGraphql')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  actions.setActiveModal('ws');
+                }}
+              >
+                <PlugZap size={13} aria-hidden="true" />
+                <span>{t('createMenuWs')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  actions.setActiveModal('sse');
+                }}
+              >
+                <Activity size={13} aria-hidden="true" />
+                <span>{t('createMenuSse')}</span>
+              </button>
+              <div className="as-dropdown-sep" role="separator" />
+              {targetCollectionId && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="as-dropdown-item"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
+                    setInlinePrompt({ kind: 'folder', value: '' });
+                  }}
+                >
+                  <FolderPlus size={13} aria-hidden="true" />
+                  <span>{t('createMenuFolder')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setInlinePrompt({ kind: 'collection', value: '' });
+                }}
+              >
+                <Layers size={13} aria-hidden="true" />
+                <span>{t('createMenuCollection')}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
+
+      {inlinePrompt && (
+        <form className="as-sidebar-inline-prompt" onSubmit={(e) => void handleSubmitInlinePrompt(e)}>
+          <input
+            type="text"
+            autoFocus
+            className="as-sidebar-search-input"
+            value={inlinePrompt.value}
+            placeholder={
+              inlinePrompt.kind === 'folder' ? t('newFolderPrompt') : t('newCollectionPrompt')
+            }
+            onChange={(e) => setInlinePrompt({ ...inlinePrompt, value: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setInlinePrompt(null);
+            }}
+          />
+          <button type="submit" className="as-icon-btn" style={{ height: 24, padding: '0 7px' }}>
+            OK
+          </button>
+          <button
+            type="button"
+            className="as-icon-btn"
+            style={{ height: 24, padding: '0 5px' }}
+            onClick={() => setInlinePrompt(null)}
+            aria-label={t('close')}
+          >
+            <X size={11} />
+          </button>
+        </form>
+      )}
 
       <div className="as-sidebar-list">
         {store.sidebarMode === 'collections' ? (
@@ -154,7 +461,8 @@ export function Sidebar({
                 <span>{t('importBtn')}</span>
               </Button>
             </div>
-          ) : keyword && !store.collections.some((c) => c.endpoints.some(matchesSearch)) ? (
+          ) : (keyword || hasActiveFilter) &&
+            !store.collections.some((c) => c.endpoints.some(matchesFilters)) ? (
             <div className="as-sidebar-empty">
               <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
               <Button
@@ -162,23 +470,23 @@ export function Sidebar({
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  setSearch('');
+                  resetAllFilters();
                   searchInputRef.current?.focus();
                 }}
               >
-                <span>{t('clearSearch')}</span>
+                <span>{t('sidebarFilterReset')}</span>
               </Button>
             </div>
           ) : (
             store.collections.map((col) => {
               const colCollapsed = Boolean(collapsedCols[col.id]);
-              const visibleEndpoints = col.endpoints.filter(matchesSearch);
-              if (keyword && visibleEndpoints.length === 0) return null;
+              const visibleEndpoints = col.endpoints.filter(matchesFilters);
+              if ((keyword || hasActiveFilter) && visibleEndpoints.length === 0) return null;
 
               const rootEndpoints = visibleEndpoints.filter((ep) => !ep.folderId);
 
               return (
-                <div key={col.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div key={col.id} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                   <div className="as-tree-row">
                     <button
                       type="button"
@@ -196,8 +504,8 @@ export function Sidebar({
                       <span className="as-tree-label" style={{ fontWeight: 600 }}>
                         {col.name}
                       </span>
-                      <span style={{ fontSize: 10, color: 'var(--ui-muted-foreground)' }}>
-                        ({col.endpoints.length})
+                      <span className="as-tree-count as-tabular">
+                        ({visibleEndpoints.length})
                       </span>
                     </button>
                     <button
@@ -230,7 +538,10 @@ export function Sidebar({
                         const folderEndpoints = visibleEndpoints.filter(
                           (ep) => ep.folderId === folder.id,
                         );
-                        if (keyword && folderEndpoints.length === 0) return null;
+                        const totalInFolder = col.endpoints.filter(
+                          (ep) => ep.folderId === folder.id,
+                        ).length;
+                        if ((keyword || hasActiveFilter) && folderEndpoints.length === 0) return null;
                         const fldCollapsed = Boolean(collapsedFolders[folder.id]);
 
                         return (
@@ -253,6 +564,9 @@ export function Sidebar({
                                   <FolderOpen size={12} aria-hidden="true" />
                                 )}
                                 <span className="as-tree-label">{folder.name}</span>
+                                <span className="as-tree-count as-tabular">
+                                  ({keyword || hasActiveFilter ? folderEndpoints.length : totalInFolder})
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -269,48 +583,74 @@ export function Sidebar({
 
                             {!fldCollapsed && (
                               <div style={{ paddingLeft: 12 }}>
-                                {folderEndpoints.map((ep) => (
-                                  <button
-                                    key={ep.id}
-                                    type="button"
-                                    className="as-tree-row as-tree-item-btn"
-                                    data-active={ep.id === activeEndpointId}
-                                    onClick={() => actions.openEndpointTab(col.id, ep)}
-                                  >
-                                    <span className="as-tree-main">
-                                      <span className="as-method" data-method={ep.method}>
-                                        {ep.method}
+                                {folderEndpoints.map((ep) => {
+                                  const isDep = Boolean(ep.docMeta?.deprecated);
+                                  return (
+                                    <button
+                                      key={ep.id}
+                                      type="button"
+                                      className="as-tree-row as-tree-item-btn"
+                                      data-active={ep.id === activeEndpointId}
+                                      data-deprecated={isDep}
+                                      onClick={() => actions.openEndpointTab(col.id, ep)}
+                                    >
+                                      <span className="as-tree-main">
+                                        <span
+                                          className="as-method-text"
+                                          data-method={ep.method}
+                                          data-deprecated={isDep}
+                                        >
+                                          {formatShortMethod(ep.method)}
+                                        </span>
+                                        <span
+                                          className="as-tree-label"
+                                          title={
+                                            isDep
+                                              ? `${ep.url} (${t('deprecatedBadge')})`
+                                              : ep.url
+                                          }
+                                        >
+                                          {ep.name}
+                                        </span>
                                       </span>
-                                      <span className="as-tree-label" title={ep.url}>
-                                        {ep.name}
-                                      </span>
-                                    </span>
-                                  </button>
-                                ))}
+                                    </button>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
                         );
                       })}
 
-                      {rootEndpoints.map((ep) => (
-                        <button
-                          key={ep.id}
-                          type="button"
-                          className="as-tree-row as-tree-item-btn"
-                          data-active={ep.id === activeEndpointId}
-                          onClick={() => actions.openEndpointTab(col.id, ep)}
-                        >
-                          <span className="as-tree-main">
-                            <span className="as-method" data-method={ep.method}>
-                              {ep.method}
+                      {rootEndpoints.map((ep) => {
+                        const isDep = Boolean(ep.docMeta?.deprecated);
+                        return (
+                          <button
+                            key={ep.id}
+                            type="button"
+                            className="as-tree-row as-tree-item-btn"
+                            data-active={ep.id === activeEndpointId}
+                            data-deprecated={isDep}
+                            onClick={() => actions.openEndpointTab(col.id, ep)}
+                          >
+                            <span className="as-tree-main">
+                              <span
+                                className="as-method-text"
+                                data-method={ep.method}
+                                data-deprecated={isDep}
+                              >
+                                {formatShortMethod(ep.method)}
+                              </span>
+                              <span
+                                className="as-tree-label"
+                                title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
+                              >
+                                {ep.name}
+                              </span>
                             </span>
-                            <span className="as-tree-label" title={ep.url}>
-                              {ep.name}
-                            </span>
-                          </span>
-                        </button>
-                      ))}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -324,11 +664,12 @@ export function Sidebar({
         ) : (() => {
           const filteredHistory = store.history.filter(
             (h) =>
-              !keyword ||
-              h.url.toLowerCase().includes(keyword) ||
-              (h.endpointName ?? '').toLowerCase().includes(keyword),
+              (methodFilter === 'ALL' || h.method === methodFilter) &&
+              (!keyword ||
+                h.url.toLowerCase().includes(keyword) ||
+                (h.endpointName ?? '').toLowerCase().includes(keyword)),
           );
-          if (keyword && filteredHistory.length === 0) {
+          if ((keyword || methodFilter !== 'ALL') && filteredHistory.length === 0) {
             return (
               <div className="as-sidebar-empty">
                 <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
@@ -337,11 +678,11 @@ export function Sidebar({
                   variant="outline"
                   size="xs"
                   onClick={() => {
-                    setSearch('');
+                    resetAllFilters();
                     searchInputRef.current?.focus();
                   }}
                 >
-                  <span>{t('clearSearch')}</span>
+                  <span>{t('sidebarFilterReset')}</span>
                 </Button>
               </div>
             );
@@ -370,15 +711,17 @@ export function Sidebar({
                       method: item.requestSnapshot.method,
                       url: item.requestSnapshot.url,
                       headers: item.requestSnapshot.headers,
-                      ...(item.requestSnapshot.pathParams ? { pathParams: item.requestSnapshot.pathParams } : {}),
+                      ...(item.requestSnapshot.pathParams
+                        ? { pathParams: item.requestSnapshot.pathParams }
+                        : {}),
                       params: item.requestSnapshot.params,
                       body: item.requestSnapshot.body,
                     })
                   }
                 >
                   <span className="as-tree-main">
-                    <span className="as-method" data-method={item.method}>
-                      {item.method}
+                    <span className="as-method-text" data-method={item.method}>
+                      {formatShortMethod(item.method)}
                     </span>
                     <span className="as-tree-label" title={item.url}>
                       {item.endpointName || item.url}
@@ -386,10 +729,12 @@ export function Sidebar({
                   </span>
                   <span
                     style={{
-                      fontSize: 10,
+                      fontSize: 10.5,
                       fontFamily: 'var(--font-mono, monospace)',
                       fontVariantNumeric: 'tabular-nums',
-                      color: item.ok ? 'var(--ui-success, #15803d)' : 'var(--ui-destructive, #b91c1c)',
+                      color: item.ok
+                        ? 'var(--ui-success, #15803d)'
+                        : 'var(--ui-destructive, #b91c1c)',
                       flexShrink: 0,
                     }}
                   >

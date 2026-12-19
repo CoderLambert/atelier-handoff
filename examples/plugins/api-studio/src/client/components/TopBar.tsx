@@ -1,30 +1,20 @@
 /**
- * @file 渲染 API Studio 紧凑单行顶栏（适配 700px 窄分屏不换行）。
- * @implementation 包含侧栏折叠按钮、API Studio 标题、「文档 / 调试」双模式切换、带加密锁的环境切换器、统一「+ 导入 ▾」下拉菜单、分栏/在线运行抽屉开关、Mock 开关与设置按钮。
- * @updated 2026-12-19T01:33:00-08:00
+ * @file 渲染 API Studio 极简紧凑顶栏（对标 Apifox 顶部工作区壳层）。
+ * @implementation 保留品牌标题、快捷搜索触发器（⌘K/Ctrl+K）、统一「+ 导入 ▾」菜单、最右侧带加密锁的环境切换器与设置入口；将文档/调试切换下沉至单标签页子视图栏与底部状态栏。
+ * @updated 2026-12-19T06:32:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
-  BookOpen,
   ChevronDown,
   CloudDownload,
-  Columns2,
   FileCode2,
   FolderSearch,
   Globe,
   Library,
   Lock,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  Play,
-  Activity,
-  PlugZap,
   Plus,
-  Radio,
-  Rows2,
+  Search,
   Settings,
   Terminal,
 } from 'lucide-react';
@@ -36,9 +26,21 @@ interface TopBarProps {
   actions: ApiStudioStoreController['actions'];
   sdk: AtelierHostSDK;
   t: (key: StudioMessageKey) => string;
+  onFocusSearch?: () => void;
 }
 
-export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElement {
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+}
+
+export function TopBar({
+  store,
+  actions,
+  sdk,
+  t,
+  onFocusSearch,
+}: TopBarProps): React.ReactElement {
   const [importOpen, setImportOpen] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -67,6 +69,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
   const hasSecrets = Boolean(activeEnv?.variables.some((v) => v.secret && v.hasSecret));
+  const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
 
   const handleScanWorkspace = async () => {
     setImportOpen(false);
@@ -111,79 +114,28 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
   return (
     <header className="as-topbar">
       <div className="as-topbar-group">
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={actions.toggleSidebar}
-          title={store.sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          aria-label="Toggle Sidebar"
-        >
-          {store.sidebarCollapsed ? <PanelLeftOpen size={13} /> : <PanelLeftClose size={13} />}
-        </button>
-
         <span className="as-brand">
           <Globe size={14} aria-hidden="true" />
           <span>{t('appTitle')}</span>
         </span>
 
-        {/* Doc / Debug Dual-Mode Switcher */}
-        <div className="as-mode-switch" role="group" aria-label={t('workspaceModeLabel')}>
+        {onFocusSearch && (
           <button
             type="button"
-            className="as-mode-btn"
-            data-active={store.viewMode === 'doc'}
-            aria-pressed={store.viewMode === 'doc'}
-            onClick={() => actions.setViewMode('doc')}
+            className="as-topbar-search-pill"
+            onClick={onFocusSearch}
+            title={`${t('quickSearchHint')} (${shortcutLabel})`}
           >
-            <BookOpen size={11} aria-hidden="true" />
-            <span>{t('modeDoc')}</span>
+            <Search size={12} aria-hidden="true" />
+            <span>{t('quickSearchHint')}</span>
+            <kbd className="as-kbd-hint" aria-hidden="true">
+              {shortcutLabel}
+            </kbd>
           </button>
-          <button
-            type="button"
-            className="as-mode-btn"
-            data-active={store.viewMode === 'debug'}
-            aria-pressed={store.viewMode === 'debug'}
-            onClick={() => actions.setViewMode('debug')}
-          >
-            <Play size={11} aria-hidden="true" />
-            <span>{t('modeDebug')}</span>
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="as-topbar-group">
-        {/* Environment Selector with Encrypted Lock Indicator */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={() => actions.setActiveModal('env')}
-          title={t('manageEnvs')}
-          aria-label={t('manageEnvs')}
-          data-active={hasSecrets}
-        >
-          <Lock size={12} aria-hidden="true" />
-        </button>
-        <select
-          aria-label="Active Environment"
-          className="as-env-select"
-          value={store.activeEnvId ?? ''}
-          onChange={(e) => {
-            if (e.target.value === '__manage__') {
-              actions.setActiveModal('env');
-              return;
-            }
-            void actions.setActiveEnv(e.target.value || null);
-          }}
-        >
-          <option value="">{t('noEnv')}</option>
-          {store.environments.map((env) => (
-            <option key={env.id} value={env.id}>
-              {env.name}
-            </option>
-          ))}
-          <option value="__manage__">{t('manageEnvs')}</option>
-        </select>
-
         {/* Unified "+ Import ▾" Dropdown */}
         <div className="as-dropdown-wrap" ref={menuRef}>
           <button
@@ -263,79 +215,39 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
           )}
         </div>
 
-        {/* Mode-specific layout control: Try-It-Out Drawer in Doc mode, Split Direction in Debug mode */}
-        {store.viewMode === 'doc' ? (
+        {/* Right-aligned Environment Selector with Encrypted Lock Indicator */}
+        <div className="as-env-capsule">
           <button
             type="button"
-            className="as-icon-btn"
-            data-active={store.tryItDrawerOpen}
-            onClick={() => actions.toggleTryItDrawer()}
-            title={t('tryItOut')}
-            aria-label={t('tryItOut')}
-            aria-pressed={store.tryItDrawerOpen}
+            className="as-env-lock-btn"
+            onClick={() => actions.setActiveModal('env')}
+            title={t('manageEnvs')}
+            aria-label={t('manageEnvs')}
+            data-active={hasSecrets}
           >
-            {store.tryItDrawerOpen ? (
-              <PanelRightClose size={13} aria-hidden="true" />
-            ) : (
-              <PanelRightOpen size={13} aria-hidden="true" />
-            )}
-            <span>{t('tryItOut')}</span>
+            <Lock size={12} aria-hidden="true" />
           </button>
-        ) : (
-          <button
-            type="button"
-            className="as-icon-btn"
-            onClick={actions.toggleSplitDirection}
-            title={
-              store.splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')
-            }
-            aria-label="Toggle Split Layout"
+          <select
+            aria-label="Active Environment"
+            className="as-env-select as-env-select-inline"
+            value={store.activeEnvId ?? ''}
+            onChange={(e) => {
+              if (e.target.value === '__manage__') {
+                actions.setActiveModal('env');
+                return;
+              }
+              void actions.setActiveEnv(e.target.value || null);
+            }}
           >
-            {store.splitDirection === 'vertical' ? (
-              <Columns2 size={13} aria-hidden="true" />
-            ) : (
-              <Rows2 size={13} aria-hidden="true" />
-            )}
-          </button>
-        )}
-
-        {/* WebSocket Real-Time Workbench Button */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          data-ws={store.ws.status}
-          onClick={() => actions.setActiveModal('ws')}
-          title={t('wsModalTitle')}
-          aria-label={t('wsModalTitle')}
-        >
-          <PlugZap size={12} aria-hidden="true" />
-          <span>{t('wsBtn')}</span>
-        </button>
-
-        {/* SSE Live Stream Workbench Button */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          data-sse={store.sse.status}
-          onClick={() => actions.setActiveModal('sse')}
-          title={t('sseModalTitle')}
-          aria-label={t('sseModalTitle')}
-        >
-          <Activity size={12} aria-hidden="true" />
-          <span>{t('sseBtn')}</span>
-        </button>
-
-        {/* Mock Server Status Button */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          data-mock={store.mock.running ? 'running' : 'idle'}
-          onClick={() => actions.setActiveModal('mock')}
-          title={store.mock.running ? `${store.mock.baseUrl}` : t('mockModalTitle')}
-        >
-          <Radio size={12} aria-hidden="true" />
-          <span>{store.mock.running ? `:${store.mock.port}` : t('mockOff')}</span>
-        </button>
+            <option value="">{t('noEnv')}</option>
+            {store.environments.map((env) => (
+              <option key={env.id} value={env.id}>
+                {env.name}
+              </option>
+            ))}
+            <option value="__manage__">{t('manageEnvs')}</option>
+          </select>
+        </div>
 
         {/* Settings */}
         <button

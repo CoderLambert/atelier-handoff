@@ -1,12 +1,16 @@
 /**
- * @file 渲染右侧多标签页请求编排区。
- * @implementation 支持多 Tab 切换与未保存提示点、Method+URL 栏、{{var}} 变量芯片悬浮解析预览（Secret 打码）、Params/Headers/Auth/Body（含 Format 与 Generate Example）/提取与断言子 Tab，以及底部常驻一行规则摘要条。
- * @updated 2026-12-18T12:40:00-08:00
+ * @file 渲染右侧单接口调试编排区（对标 Apifox 一体化胶囊地址栏与无边框 4 列参数表格）。
+ * @implementation 顶部采用统一 `.as-url-capsule` 胶囊地址栏（彩色 Method 下拉 + 只读灰底 BaseURL 芯片及切换浮层 + 可编辑 Path 输入框防双拼 + 拆分发送 ▾ / 保存按钮），内嵌 {{var}} 变量芯片预览、ParamGrid（Path/Query/Headers）、Auth、Body（含 GraphQL Schema 浏览器）与提取断言区。
+ * @updated 2026-12-19T06:46:00-08:00
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Activity,
   BookOpen,
+  ChevronDown,
+  Copy,
+  Link2,
   Loader2,
   Lock,
   Plus,
@@ -14,12 +18,18 @@ import {
   Send,
   Sparkles,
   Trash2,
+  Unlink2,
   Wand2,
-  X,
 } from 'lucide-react';
 import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
+import { buildRedactedCurl } from '../../shared/redaction.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
-import { extractTemplateTokens, syncPathParams } from '../../shared/template.js';
+import {
+  extractTemplateTokens,
+  mergeEndpointBaseUrl,
+  splitEndpointBaseUrl,
+  syncPathParams,
+} from '../../shared/template.js';
 import {
   HTTP_METHODS,
   type AssertionRule,
@@ -32,6 +42,7 @@ import {
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import { GraphqlSchemaExplorer } from './GraphqlSchemaExplorer.js';
+import { ParamGrid } from './ParamGrid.js';
 import type { HostUiKit } from './ui-types.js';
 
 type RequestSubTab = 'params' | 'headers' | 'auth' | 'body' | 'rules';
@@ -40,6 +51,7 @@ interface RequestEditorProps {
   store: ApiStudioStoreState;
   activeTab: RequestTabState;
   actions: ApiStudioStoreController['actions'];
+  sdk: AtelierHostSDK;
   ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
 }
@@ -52,15 +64,95 @@ export function RequestEditor({
   store,
   activeTab,
   actions,
+  sdk,
   ui,
   t,
 }: RequestEditorProps): React.ReactElement {
   const { Button, Input } = ui;
   const [subTab, setSubTab] = useState<RequestSubTab>('params');
   const [gqlExplorerOpen, setGqlExplorerOpen] = useState(false);
+  const [basePopoverOpen, setBasePopoverOpen] = useState(false);
+  const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const baseWrapRef = useRef<HTMLDivElement | null>(null);
+  const baseTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const sendWrapRef = useRef<HTMLDivElement | null>(null);
+  const sendCaretRef = useRef<HTMLButtonElement | null>(null);
+  const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const ep = activeTab.endpoint;
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
+  const activeCollection = activeTab.collectionId
+    ? store.collections.find((c) => c.id === activeTab.collectionId) ?? null
+    : null;
+
+  useEffect(() => {
+    if (!basePopoverOpen && !sendMenuOpen) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (basePopoverOpen && baseWrapRef.current && !baseWrapRef.current.contains(target)) {
+        setBasePopoverOpen(false);
+      }
+      if (sendMenuOpen && sendWrapRef.current && !sendWrapRef.current.contains(target)) {
+        setSendMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (basePopoverOpen) {
+          setBasePopoverOpen(false);
+          baseTriggerRef.current?.focus();
+        }
+        if (sendMenuOpen) {
+          setSendMenuOpen(false);
+          sendCaretRef.current?.focus();
+        }
+      }
+    };
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [basePopoverOpen, sendMenuOpen]);
+
+  const activeEnvBaseUrl = useMemo(() => {
+    const explicitRow = activeEnv?.variables.find(
+      (v) => v.enabled && v.key.trim() === 'baseUrl' && !v.secret && v.value.trim(),
+    );
+    return (explicitRow?.value ?? activeEnv?.baseUrl ?? '').trim();
+  }, [activeEnv]);
+
+  const serverChoices = useMemo(() => {
+    const list: Array<{ label: string; prefix: string; displayUrl: string }> = [];
+    if (activeEnvBaseUrl) {
+      list.push({
+        label: `${t('baseUrlEnvOption')} (${activeEnv?.name ?? 'Env'})`,
+        prefix: '{{baseUrl}}',
+        displayUrl: activeEnvBaseUrl,
+      });
+    }
+    for (const srv of activeCollection?.servers ?? []) {
+      const url = srv.url.trim().replace(/\/+$/u, '');
+      if (!url || list.some((item) => item.displayUrl === url || item.prefix === url)) continue;
+      list.push({
+        label: srv.description || 'Server',
+        prefix: url,
+        displayUrl: url,
+      });
+    }
+    return list;
+  }, [activeEnvBaseUrl, activeEnv?.name, activeCollection?.servers, t]);
+
+  const primaryBaseUrl = activeEnvBaseUrl || activeCollection?.servers?.[0]?.url?.trim() || '';
+  const urlSplit = useMemo(
+    () => splitEndpointBaseUrl(ep.url, primaryBaseUrl),
+    [ep.url, primaryBaseUrl],
+  );
+  const chipDisplayUrl =
+    urlSplit.basePrefix === '{{baseUrl}}'
+      ? activeEnvBaseUrl || '{{baseUrl}}'
+      : urlSplit.basePrefix;
 
   const templateTokens = useMemo(() => {
     const vars: Record<string, string> = {};
@@ -81,25 +173,23 @@ export function RequestEditor({
     [ep.url, ep.pathParams, ep.docMeta?.parameters],
   );
 
-  const updatePathParamValue = (key: string, value: string) => {
+  const updatePathParam = (
+    key: string,
+    patch: Partial<Pick<KeyValueRow, 'value' | 'type' | 'description'>>,
+  ) => {
     actions.updateActiveEndpoint((cur) => {
       const synced = syncPathParams(cur.url, cur.pathParams, cur.docMeta?.parameters);
       return {
         ...cur,
-        pathParams: synced.map((row) => (row.key === key ? { ...row, value, enabled: true } : row)),
+        pathParams: synced.map((row) =>
+          row.key === key ? { ...row, ...patch, enabled: true } : row,
+        ),
       };
     });
   };
 
   const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
   const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
-
-  const updateRows = (
-    field: 'params' | 'headers',
-    updater: (rows: KeyValueRow[]) => KeyValueRow[],
-  ) => {
-    actions.updateActiveEndpoint((cur) => ({ ...cur, [field]: updater(cur[field]) }));
-  };
 
   const handleFormatJson = () => {
     try {
@@ -123,184 +213,239 @@ export function RequestEditor({
     }));
   };
 
-  const renderKvEditor = (rows: KeyValueRow[], field: 'params' | 'headers') => (
-    <div className="as-kv-grid">
-      {rows.map((row) => (
-        <div key={row.id} className="as-kv-row">
-          <input
-            type="checkbox"
-            checked={row.enabled}
-            onChange={(e) =>
-              updateRows(field, (list) =>
-                list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
-              )
-            }
-          />
-          <Input
-            value={row.key}
-            placeholder="Key"
-            className="h-7 flex-1 text-xs"
-            onChange={(e) =>
-              updateRows(field, (list) =>
-                list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
-              )
-            }
-          />
-          <Input
-            value={row.value}
-            placeholder="Value (supports {{var}})"
-            className="h-7 flex-1 text-xs"
-            onChange={(e) =>
-              updateRows(field, (list) =>
-                list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
-              )
-            }
-          />
-          <button
-            type="button"
-            className="as-icon-btn"
-            aria-label={t('tryItRemoveRow')}
-            title={t('tryItRemoveRow')}
-            onClick={() =>
-              updateRows(field, (list) => list.filter((r) => r.id !== row.id))
-            }
-          >
-            <Trash2 size={11} aria-hidden="true" />
-          </button>
-        </div>
-      ))}
-      <div>
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={() =>
-            updateRows(field, (list) => [
-              ...list,
-              { id: makeRowId(field), key: '', value: '', enabled: true },
-            ])
-          }
-        >
-          <Plus size={11} />
-          <span>Add Row</span>
-        </button>
-      </div>
-    </div>
-  );
+  const handleCopyCurlFromSendMenu = async () => {
+    setSendMenuOpen(false);
+    const curl = buildRedactedCurl(ep, ep.url);
+    try {
+      await navigator.clipboard.writeText(curl);
+      sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1800 });
+    } catch {
+      sdk.ui.toast({ message: curl, tone: 'info', durationMs: 3600 });
+    }
+  };
+
+  const handleSelectBasePrefix = (prefix: string) => {
+    setBasePopoverOpen(false);
+    actions.updateActiveEndpoint((cur) => {
+      const currentSplit = splitEndpointBaseUrl(cur.url, primaryBaseUrl);
+      const nextPath = currentSplit.bound
+        ? currentSplit.pathPart
+        : cur.url.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+/u, '');
+      return {
+        ...cur,
+        url: mergeEndpointBaseUrl(prefix, nextPath || '/'),
+      };
+    });
+  };
+
+  const handleDetachBaseUrl = () => {
+    setBasePopoverOpen(false);
+    actions.updateActiveEndpoint((cur) => {
+      const currentSplit = splitEndpointBaseUrl(cur.url, primaryBaseUrl);
+      if (!currentSplit.bound) return cur;
+      const expandedBase =
+        currentSplit.basePrefix === '{{baseUrl}}'
+          ? activeEnvBaseUrl
+          : currentSplit.basePrefix;
+      return {
+        ...cur,
+        url: expandedBase
+          ? mergeEndpointBaseUrl(expandedBase, currentSplit.pathPart)
+          : currentSplit.pathPart || '/',
+      };
+    });
+  };
 
   return (
     <section className="as-pane" aria-label="Request Editor">
-      {/* Multi-Tab Bar */}
-      <div className="as-tabbar" role="tablist" aria-label="Open Requests">
-        {store.tabs.map((tab) => (
-          <div
-            key={tab.tabId}
-            role="tab"
-            aria-selected={tab.tabId === store.activeTabId}
-            className="as-req-tab"
-            data-active={tab.tabId === store.activeTabId}
-            onClick={() => actions.selectTab(tab.tabId)}
-          >
-            <span className="as-method" data-method={tab.endpoint.method}>
-              {tab.endpoint.method}
-            </span>
-            <span className="as-tree-label">{tab.endpoint.name || t('unsavedRequest')}</span>
-            {tab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
-            <button
-              type="button"
-              style={{
-                border: 'none',
-                background: 'transparent',
-                color: 'inherit',
-                cursor: 'pointer',
-                padding: 0,
-                display: 'inline-flex',
-              }}
-              aria-label={`Close ${tab.endpoint.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                actions.closeTab(tab.tabId);
-              }}
-            >
-              <X size={11} />
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          className="as-icon-btn"
-          style={{ height: 24, padding: '0 6px', marginBottom: 3 }}
-          title="New Scratch Request"
-          aria-label="New Scratch Request"
-          onClick={() => actions.openScratchTab({ name: t('unsavedRequest') })}
-        >
-          <Plus size={12} />
-        </button>
-      </div>
-
-      {/* Method + URL + Send / Save */}
+      {/* Unified Capsule Address Bar (Method + BaseURL Chip + Path Input) + Split Send / Save */}
       <div className="as-url-bar">
-        <select
-          aria-label="HTTP Method"
-          className="as-method-select"
-          value={ep.method}
-          onChange={(e) =>
-            actions.updateActiveEndpoint((cur) => ({
-              ...cur,
-              method: e.target.value as HttpMethod,
-            }))
-          }
-        >
-          {HTTP_METHODS.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-
-        <Input
-          value={ep.url}
-          spellCheck={false}
-          placeholder="https://api.example.com/v1/users or {{baseUrl}}/items"
-          aria-label="Request URL"
-          className="h-8 flex-1 font-mono text-xs"
-          onChange={(e) =>
-            actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value }))
-          }
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !activeTab.sending && ep.url.trim()) {
-              e.preventDefault();
-              void actions.sendActiveRequest();
+        <div className="as-url-capsule">
+          <select
+            aria-label="HTTP Method"
+            className="as-capsule-method"
+            data-method={ep.method}
+            value={ep.method}
+            onChange={(e) =>
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                method: e.target.value as HttpMethod,
+              }))
             }
-          }}
-        />
+          >
+            {HTTP_METHODS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
 
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={activeTab.sending || !ep.url.trim()}
-          onClick={() => void actions.sendActiveRequest()}
-        >
-          {activeTab.sending ? (
-            <Loader2 size={13} className="as-spin" aria-hidden="true" />
-          ) : (
-            <Send size={13} aria-hidden="true" />
+          <span className="as-capsule-sep" aria-hidden="true" />
+
+          {urlSplit.bound ? (
+            <div className="as-baseurl-wrap" ref={baseWrapRef}>
+              <button
+                ref={baseTriggerRef}
+                type="button"
+                className="as-baseurl-chip"
+                onClick={() => setBasePopoverOpen((v) => !v)}
+                aria-expanded={basePopoverOpen}
+                title={t('baseUrlChipTooltip')}
+              >
+                <span className="as-baseurl-chip-text font-mono">{chipDisplayUrl}</span>
+                <ChevronDown size={11} aria-hidden="true" />
+              </button>
+
+              {basePopoverOpen && (
+                <div className="as-baseurl-popover" role="dialog" aria-label={t('baseUrlPopoverTitle')}>
+                  <div className="as-baseurl-popover-title">{t('baseUrlPopoverTitle')}</div>
+                  {serverChoices.length === 0 ? (
+                    <div className="as-wand-empty">{t('baseUrlNoServers')}</div>
+                  ) : (
+                    serverChoices.map((srv) => (
+                      <button
+                        key={srv.prefix}
+                        type="button"
+                        className="as-baseurl-option"
+                        data-active={
+                          urlSplit.basePrefix === srv.prefix || chipDisplayUrl === srv.displayUrl
+                        }
+                        onClick={() => handleSelectBasePrefix(srv.prefix)}
+                      >
+                        <span className="as-baseurl-option-label">{srv.label}</span>
+                        <code className="as-baseurl-option-url">{srv.displayUrl}</code>
+                      </button>
+                    ))
+                  )}
+                  <div className="as-dropdown-sep" role="separator" />
+                  <button
+                    type="button"
+                    className="as-baseurl-action"
+                    onClick={handleDetachBaseUrl}
+                  >
+                    <Unlink2 size={12} aria-hidden="true" />
+                    <span>{t('baseUrlDetach')}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : serverChoices.length > 0 ? (
+            <div className="as-baseurl-wrap" ref={baseWrapRef}>
+              <button
+                ref={baseTriggerRef}
+                type="button"
+                className="as-baseurl-bind-btn"
+                onClick={() => setBasePopoverOpen((v) => !v)}
+                aria-expanded={basePopoverOpen}
+                title={t('baseUrlBindEnv')}
+                aria-label={t('baseUrlBindEnv')}
+              >
+                <Link2 size={12} aria-hidden="true" />
+              </button>
+
+              {basePopoverOpen && (
+                <div className="as-baseurl-popover" role="dialog" aria-label={t('baseUrlPopoverTitle')}>
+                  <div className="as-baseurl-popover-title">{t('baseUrlPopoverTitle')}</div>
+                  {serverChoices.map((srv) => (
+                    <button
+                      key={srv.prefix}
+                      type="button"
+                      className="as-baseurl-option"
+                      onClick={() => handleSelectBasePrefix(srv.prefix)}
+                    >
+                      <span className="as-baseurl-option-label">{srv.label}</span>
+                      <code className="as-baseurl-option-url">{srv.displayUrl}</code>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <input
+            type="text"
+            value={urlSplit.bound ? urlSplit.pathPart : ep.url}
+            spellCheck={false}
+            placeholder={
+              urlSplit.bound
+                ? t('urlPathPlaceholder')
+                : 'https://api.example.com/v1/users or {{baseUrl}}/items'
+            }
+            aria-label="Request URL"
+            className="as-capsule-input font-mono"
+            onChange={(e) => {
+              const rawVal = e.target.value;
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                url: urlSplit.bound ? mergeEndpointBaseUrl(urlSplit.basePrefix, rawVal) : rawVal,
+              }));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !activeTab.sending && ep.url.trim()) {
+                e.preventDefault();
+                void actions.sendActiveRequest();
+              }
+            }}
+          />
+        </div>
+
+        {/* Split Send Button (Primary Send + Dropdown for SSE / Copy cURL) */}
+        <div className="as-split-send" ref={sendWrapRef}>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            className="as-split-send-main"
+            disabled={activeTab.sending || !ep.url.trim()}
+            onClick={() => void actions.sendActiveRequest()}
+          >
+            {activeTab.sending ? (
+              <Loader2 size={13} className="as-spin" aria-hidden="true" />
+            ) : (
+              <Send size={13} aria-hidden="true" />
+            )}
+            <span>{activeTab.sending ? t('sending') : t('send')}</span>
+          </Button>
+          <button
+            ref={sendCaretRef}
+            type="button"
+            className="as-split-send-caret"
+            disabled={!ep.url.trim()}
+            aria-expanded={sendMenuOpen}
+            aria-haspopup="menu"
+            aria-label={t('sendMenuAria')}
+            title={t('sendMenuAria')}
+            onClick={() => setSendMenuOpen((v) => !v)}
+          >
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+
+          {sendMenuOpen && (
+            <div className="as-dropdown-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setSendMenuOpen(false);
+                  actions.openSseFromEndpoint(ep);
+                }}
+              >
+                <Activity size={13} aria-hidden="true" />
+                <span>{t('sseStreamCurrent')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => void handleCopyCurlFromSendMenu()}
+              >
+                <Copy size={13} aria-hidden="true" />
+                <span>{t('copyCurl')}</span>
+              </button>
+            </div>
           )}
-          <span>{activeTab.sending ? t('sending') : t('send')}</span>
-        </Button>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!ep.url.trim()}
-          title={t('sseStreamCurrent')}
-          aria-label={t('sseStreamCurrent')}
-          onClick={() => actions.openSseFromEndpoint(ep)}
-        >
-          <Activity size={13} aria-hidden="true" />
-          <span>{t('sseBtn')}</span>
-        </Button>
+        </div>
 
         <Button
           type="button"
@@ -333,10 +478,31 @@ export function RequestEditor({
 
       {/* Request Sub-Tabs */}
       <div className="as-subtabs">
-        <div className="as-subtabs-left" role="tablist">
+        <div
+          className="as-subtabs-left"
+          role="tablist"
+          onKeyDown={(e) => {
+            const order: RequestSubTab[] = ['params', 'headers', 'auth', 'body', 'rules'];
+            const idx = order.indexOf(subTab);
+            let next: RequestSubTab | null = null;
+            if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
+            else if (e.key === 'ArrowLeft')
+              next = order[(idx - 1 + order.length) % order.length] ?? null;
+            else if (e.key === 'Home') next = order[0] ?? null;
+            else if (e.key === 'End') next = order[order.length - 1] ?? null;
+            if (next) {
+              e.preventDefault();
+              setSubTab(next);
+              subTabRefs.current[next]?.focus();
+            }
+          }}
+        >
           {(
             [
-              ['params', `${t('tabParams')} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`],
+              [
+                'params',
+                `${t('tabParams')} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`,
+              ],
               ['headers', `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
               ['auth', `${t('tabAuth')}${ep.auth.type !== 'none' ? ` · ${ep.auth.type}` : ''}`],
               ['body', t('tabBody')],
@@ -345,9 +511,13 @@ export function RequestEditor({
           ).map(([id, label]) => (
             <button
               key={id}
+              ref={(el) => {
+                subTabRefs.current[id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={subTab === id}
+              tabIndex={subTab === id ? 0 : -1}
               className="as-subtab-btn"
               data-active={subTab === id}
               onClick={() => setSubTab(id)}
@@ -376,31 +546,19 @@ export function RequestEditor({
         {subTab === 'params' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {effectivePathParams.length > 0 && (
-              <div className="as-kv-grid" aria-label={t('docPathParams')}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div className="as-param-section-head">
                   <span>{t('docPathParams')}</span>
                   <span className="as-param-section-count">{effectivePathParams.length}</span>
                 </div>
-                {effectivePathParams.map((row) => (
-                  <div key={row.key} className="as-kv-row">
-                    <div
-                      className="as-path-param-key"
-                      title={row.description ? `${row.key}: ${row.description}` : row.key}
-                    >
-                      <span className="font-mono">{`{${row.key}}`}</span>
-                      {row.required !== false && (
-                        <span className="as-path-param-req" aria-hidden="true">*</span>
-                      )}
-                    </div>
-                    <Input
-                      value={row.value}
-                      placeholder={row.description || 'Value (supports {{var}})'}
-                      aria-label={`Path param ${row.key}`}
-                      className="h-7 flex-1 font-mono text-xs"
-                      onChange={(e) => updatePathParamValue(row.key, e.target.value)}
-                    />
-                  </div>
-                ))}
+                <ParamGrid
+                  mode="path"
+                  rows={effectivePathParams}
+                  activeEnv={activeEnv}
+                  t={t}
+                  onUpdatePathParam={updatePathParam}
+                  ariaLabel={t('docPathParams')}
+                />
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -412,11 +570,32 @@ export function RequestEditor({
                   </span>
                 </div>
               )}
-              {renderKvEditor(ep.params, 'params')}
+              <ParamGrid
+                mode="query"
+                rows={ep.params}
+                activeEnv={activeEnv}
+                t={t}
+                onChangeRows={(nextRows) =>
+                  actions.updateActiveEndpoint((cur) => ({ ...cur, params: nextRows }))
+                }
+                ariaLabel={t('docQueryParams')}
+              />
             </div>
           </div>
         )}
-        {subTab === 'headers' && renderKvEditor(ep.headers, 'headers')}
+
+        {subTab === 'headers' && (
+          <ParamGrid
+            mode="header"
+            rows={ep.headers}
+            activeEnv={activeEnv}
+            t={t}
+            onChangeRows={(nextRows) =>
+              actions.updateActiveEndpoint((cur) => ({ ...cur, headers: nextRows }))
+            }
+            ariaLabel={t('tabHeaders')}
+          />
+        )}
 
         {subTab === 'auth' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 460 }}>

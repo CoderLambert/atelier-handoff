@@ -1,10 +1,10 @@
 /**
  * @file 提供 {{var}} 模板变量替换、内置动态变量（$timestamp/$uuid）与防循环引用保护。
  * @implementation 支持递归深度限制（默认 5 层）与环路检测，同时提供前端芯片高亮与脱敏预览所需的 token 解析工具。
- * @updated 2026-12-18T12:22:00-08:00
+ * @updated 2026-12-19T06:42:00-08:00
  */
 
-import type { EndpointParameterDoc, KeyValueRow } from './types.js';
+import { PARAM_VALUE_TYPES, type EndpointParameterDoc, type KeyValueRow, type ParamValueType } from './types.js';
 
 const VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
 export const MAX_TEMPLATE_DEPTH = 5;
@@ -233,14 +233,24 @@ export function syncPathParams(
     }
   }
 
+  const normalizeParamType = (raw?: string): ParamValueType | undefined => {
+    if (!raw) return undefined;
+    const lower = raw.trim().toLowerCase();
+    return (PARAM_VALUE_TYPES as readonly string[]).includes(lower)
+      ? (lower as ParamValueType)
+      : undefined;
+  };
+
   return names.map((name) => {
     const prev = existingByKey.get(name);
     const doc = docByKey.get(name);
+    const docType = normalizeParamType(doc?.type);
     if (prev) {
       return {
         ...prev,
         key: name,
         required: prev.required ?? doc?.required ?? true,
+        ...(prev.type ? {} : docType ? { type: docType } : {}),
         ...(prev.description ? {} : doc?.description ? { description: doc.description } : {}),
       };
     }
@@ -256,6 +266,7 @@ export function syncPathParams(
       value: initialValue,
       enabled: true,
       required: doc?.required ?? true,
+      ...(docType ? { type: docType } : {}),
       ...(doc?.description ? { description: doc.description } : {}),
     };
   });
@@ -294,4 +305,90 @@ export function applyPathParamsToUrl(
   });
 
   return `${origin}${nextPath}${suffix}`;
+}
+
+/* ── Capsule Address Bar BaseURL Chip Helpers ── */
+
+export interface SplitBaseUrlResult {
+  /** Prefix displayed inside the read-only BaseURL chip (e.g. `{{baseUrl}}` or `https://api.example.com`). */
+  basePrefix: string;
+  /** Editable path + query + fragment portion (e.g. `/v1/users/{id}?limit=10`). */
+  pathPart: string;
+  /** Whether the URL is bound to an active BaseURL prefix chip. */
+  bound: boolean;
+}
+
+const LEADING_BASE_VAR_RE = /^\{\{\s*baseUrl\s*\}\}/u;
+const FULL_ORIGIN_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^/?#]+)(.*)$/u;
+
+/**
+ * Splits an endpoint URL into a BaseURL chip prefix and an editable path/query portion.
+ * Matches `{{baseUrl}}...`, an explicit activeBaseUrl prefix, or a relative `/...` path
+ * when `activeBaseUrl` is available. Standalone full URLs with a different origin remain unbound.
+ */
+export function splitEndpointBaseUrl(rawUrl: string, activeBaseUrl?: string | null): SplitBaseUrlResult {
+  const url = rawUrl ?? '';
+  const cleanActive = (activeBaseUrl ?? '').trim().replace(/\/+$/u, '');
+
+  const tplMatch = url.match(LEADING_BASE_VAR_RE);
+  if (tplMatch) {
+    return {
+      basePrefix: tplMatch[0],
+      pathPart: url.slice(tplMatch[0].length),
+      bound: true,
+    };
+  }
+
+  if (cleanActive) {
+    if (url === cleanActive) {
+      return { basePrefix: cleanActive, pathPart: '', bound: true };
+    }
+    if (
+      url.startsWith(`${cleanActive}/`) ||
+      url.startsWith(`${cleanActive}?`) ||
+      url.startsWith(`${cleanActive}#`)
+    ) {
+      return {
+        basePrefix: cleanActive,
+        pathPart: url.slice(cleanActive.length),
+        bound: true,
+      };
+    }
+    if (url.startsWith('/')) {
+      return {
+        basePrefix: cleanActive,
+        pathPart: url,
+        bound: true,
+      };
+    }
+  }
+
+  return {
+    basePrefix: '',
+    pathPart: url,
+    bound: false,
+  };
+}
+
+/**
+ * Recombines a BaseURL chip prefix with an edited path input.
+ * If the user pastes a full URL (`http://...`, `https://...`, or `{{...}}...`) into the path input,
+ * it replaces the entire URL cleanly instead of producing double-origin concatenation.
+ */
+export function mergeEndpointBaseUrl(basePrefix: string, nextPathInput: string): string {
+  const trimmed = nextPathInput.trim();
+  if (FULL_ORIGIN_RE.test(trimmed) || /^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u.test(trimmed)) {
+    return trimmed;
+  }
+  const cleanPrefix = basePrefix.trim().replace(/\/+$/u, '');
+  if (!cleanPrefix) return nextPathInput;
+  if (!nextPathInput) return cleanPrefix;
+  if (
+    nextPathInput.startsWith('/') ||
+    nextPathInput.startsWith('?') ||
+    nextPathInput.startsWith('#')
+  ) {
+    return `${cleanPrefix}${nextPathInput}`;
+  }
+  return `${cleanPrefix}/${nextPathInput}`;
 }

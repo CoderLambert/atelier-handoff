@@ -1,7 +1,7 @@
 /**
  * @file 定义 API Studio 插件前后端共享的统一数据模型与契约类型。
  * @implementation 一次到位覆盖 Phase 1～3 与文档模式所需的集合/目录/接口定义、结构化 OpenAPI 文档元数据（参数/多状态响应/鉴权说明）、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
- * @updated 2026-12-19T04:45:00-08:00
+ * @updated 2026-12-19T06:42:00-08:00
  */
 
 export const PLUGIN_ID = 'community.api-studio' as const;
@@ -30,11 +30,16 @@ export const HTTP_METHODS = [
 
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
+export const PARAM_VALUE_TYPES = ['string', 'integer', 'number', 'boolean', 'array'] as const;
+
+export type ParamValueType = (typeof PARAM_VALUE_TYPES)[number];
+
 export interface KeyValueRow {
   id: string;
   key: string;
   value: string;
   enabled: boolean;
+  type?: ParamValueType;
   description?: string;
   required?: boolean;
 }
@@ -154,6 +159,8 @@ export interface ApiEndpoint {
   assertions: AssertionRule[];
   requestSchema?: Record<string, unknown>;
   responseSchema?: Record<string, unknown>;
+  validationEnabled?: boolean;
+  expectedResponseStatus?: string;
   docMeta?: EndpointDocMeta;
   source?: EndpointSourceMeta;
   updatedAt: string;
@@ -232,8 +239,23 @@ export interface SchemaViolation {
 export interface SchemaValidationResult {
   checked: boolean;
   valid: boolean;
+  statusCode?: string;
   violations: SchemaViolation[];
   checkedAt: string;
+}
+
+export interface ActualRequestCookie {
+  name: string;
+  value: string;
+}
+
+export interface ActualRequestSnapshot {
+  method: HttpMethod;
+  url: string;
+  headers: Record<string, string>;
+  cookies: ActualRequestCookie[];
+  body?: string;
+  bodyTruncated?: boolean;
 }
 
 export interface HttpResponseRecord {
@@ -252,6 +274,7 @@ export interface HttpResponseRecord {
   schemaValidation?: SchemaValidationResult;
   resolvedUrl: string;
   redactedCurl?: string;
+  actualRequest?: ActualRequestSnapshot;
   timestamp: string;
 }
 
@@ -519,6 +542,12 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
     assertions: overrides?.assertions ?? [],
     requestSchema: overrides?.requestSchema,
     responseSchema: overrides?.responseSchema,
+    ...(overrides?.validationEnabled !== undefined
+      ? { validationEnabled: overrides.validationEnabled }
+      : {}),
+    ...(overrides?.expectedResponseStatus !== undefined
+      ? { expectedResponseStatus: overrides.expectedResponseStatus }
+      : {}),
     docMeta: overrides?.docMeta,
     source: overrides?.source ?? { kind: 'manual' },
     updatedAt: overrides?.updatedAt ?? now,
