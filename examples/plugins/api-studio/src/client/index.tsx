@@ -81,7 +81,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const t = createTranslator(store.locale);
     if (store.mock.running) {
       const runningTitle = t('mockStatusTooltip')
-        .replace('{url}', store.mock.baseUrl)
+        .replace('{url}', store.mock.baseUrl ?? '')
         .replace('{count}', String(store.mock.routeCount));
       return (
         <button

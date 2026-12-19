@@ -54,6 +54,7 @@ export type ActiveModalKind =
   | 'env'
   | 'import-curl'
   | 'import-spec'
+  | 'import-hub'
   | 'mock'
   | 'settings';
 

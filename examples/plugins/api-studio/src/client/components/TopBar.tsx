@@ -13,6 +13,7 @@ import {
   FileCode2,
   FolderSearch,
   Globe,
+  Library,
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
@@ -222,6 +223,18 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
               >
                 <FileCode2 size={13} aria-hidden="true" />
                 <span>{t('importSpec')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setImportOpen(false);
+                  actions.setActiveModal('import-hub');
+                }}
+              >
+                <Library size={13} aria-hidden="true" />
+                <span>{t('importHub')}</span>
               </button>
               <button
                 type="button"

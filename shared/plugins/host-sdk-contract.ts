@@ -141,6 +141,7 @@ export interface AtelierHostInputProps {
   readonly type?: string;
   readonly disabled?: boolean;
   readonly readOnly?: boolean;
+  readonly spellCheck?: boolean;
   readonly className?: string;
   readonly 'aria-label'?: string;
   readonly onChange?: (event: { target: { value: string } }) => void;

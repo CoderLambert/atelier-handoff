@@ -63,6 +63,7 @@ function HostPluginInput({
   type,
   disabled,
   readOnly,
+  spellCheck,
   className,
   'aria-label': ariaLabel,
   onChange,
@@ -76,6 +77,7 @@ function HostPluginInput({
       type={type}
       disabled={disabled}
       readOnly={readOnly}
+      spellCheck={spellCheck}
       className={className}
       aria-label={ariaLabel}
       onChange={onChange ? (event) => onChange(event) : undefined}

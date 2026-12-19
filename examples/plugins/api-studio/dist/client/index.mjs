@@ -232,8 +232,20 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/lucide-react/dist/esm/icons/book-open.mjs
+// node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
 var __iconData = {
+  name: "arrow-right",
+  size: 24,
+  node: [
+    ["path", { d: "M5 12h14", key: "1ays0h" }],
+    ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
+  ]
+};
+__iconData.node;
+var ArrowRight = createLucideIcon(__iconData);
+
+// node_modules/lucide-react/dist/esm/icons/book-open.mjs
+var __iconData2 = {
   name: "book-open",
   size: 24,
   node: [
@@ -247,38 +259,38 @@ var __iconData = {
     ]
   ]
 };
-__iconData.node;
-var BookOpen = createLucideIcon(__iconData);
+__iconData2.node;
+var BookOpen = createLucideIcon(__iconData2);
 
 // node_modules/lucide-react/dist/esm/icons/check.mjs
-var __iconData2 = {
+var __iconData3 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData2.node;
-var Check = createLucideIcon(__iconData2);
+__iconData3.node;
+var Check = createLucideIcon(__iconData3);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData3 = {
+var __iconData4 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData3.node;
-var ChevronDown = createLucideIcon(__iconData3);
+__iconData4.node;
+var ChevronDown = createLucideIcon(__iconData4);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData4 = {
+var __iconData5 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData4.node;
-var ChevronRight = createLucideIcon(__iconData4);
+__iconData5.node;
+var ChevronRight = createLucideIcon(__iconData5);
 
 // node_modules/lucide-react/dist/esm/icons/circle-check.mjs
-var __iconData5 = {
+var __iconData6 = {
   name: "circle-check",
   size: 24,
   node: [
@@ -287,11 +299,11 @@ var __iconData5 = {
   ],
   aliases: ["check-circle-2"]
 };
-__iconData5.node;
-var CircleCheck = createLucideIcon(__iconData5);
+__iconData6.node;
+var CircleCheck = createLucideIcon(__iconData6);
 
 // node_modules/lucide-react/dist/esm/icons/circle-x.mjs
-var __iconData6 = {
+var __iconData7 = {
   name: "circle-x",
   size: 24,
   node: [
@@ -301,11 +313,11 @@ var __iconData6 = {
   ],
   aliases: ["x-circle"]
 };
-__iconData6.node;
-var CircleX = createLucideIcon(__iconData6);
+__iconData7.node;
+var CircleX = createLucideIcon(__iconData7);
 
 // node_modules/lucide-react/dist/esm/icons/clock.mjs
-var __iconData7 = {
+var __iconData8 = {
   name: "clock",
   size: 24,
   node: [
@@ -313,11 +325,11 @@ var __iconData7 = {
     ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }]
   ]
 };
-__iconData7.node;
-var Clock = createLucideIcon(__iconData7);
+__iconData8.node;
+var Clock = createLucideIcon(__iconData8);
 
 // node_modules/lucide-react/dist/esm/icons/cloud-download.mjs
-var __iconData8 = {
+var __iconData9 = {
   name: "cloud-download",
   size: 24,
   node: [
@@ -330,11 +342,11 @@ var __iconData8 = {
   ],
   aliases: ["download-cloud"]
 };
-__iconData8.node;
-var CloudDownload = createLucideIcon(__iconData8);
+__iconData9.node;
+var CloudDownload = createLucideIcon(__iconData9);
 
 // node_modules/lucide-react/dist/esm/icons/code-xml.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "code-xml",
   size: 24,
   node: [
@@ -344,11 +356,11 @@ var __iconData9 = {
   ],
   aliases: ["code-2"]
 };
-__iconData9.node;
-var CodeXml = createLucideIcon(__iconData9);
+__iconData10.node;
+var CodeXml = createLucideIcon(__iconData10);
 
 // node_modules/lucide-react/dist/esm/icons/columns-2.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "columns-2",
   size: 24,
   node: [
@@ -357,11 +369,11 @@ var __iconData10 = {
   ],
   aliases: ["columns"]
 };
-__iconData10.node;
-var Columns2 = createLucideIcon(__iconData10);
+__iconData11.node;
+var Columns2 = createLucideIcon(__iconData11);
 
 // node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData11 = {
+var __iconData12 = {
   name: "copy",
   size: 24,
   node: [
@@ -369,11 +381,11 @@ var __iconData11 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData11.node;
-var Copy = createLucideIcon(__iconData11);
+__iconData12.node;
+var Copy = createLucideIcon(__iconData12);
 
 // node_modules/lucide-react/dist/esm/icons/download.mjs
-var __iconData12 = {
+var __iconData13 = {
   name: "download",
   size: 24,
   node: [
@@ -382,11 +394,11 @@ var __iconData12 = {
     ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
   ]
 };
-__iconData12.node;
-var Download = createLucideIcon(__iconData12);
+__iconData13.node;
+var Download = createLucideIcon(__iconData13);
 
 // node_modules/lucide-react/dist/esm/icons/eye-off.mjs
-var __iconData13 = {
+var __iconData14 = {
   name: "eye-off",
   size: 24,
   node: [
@@ -408,11 +420,11 @@ var __iconData13 = {
     ["path", { d: "m2 2 20 20", key: "1ooewy" }]
   ]
 };
-__iconData13.node;
-var EyeOff = createLucideIcon(__iconData13);
+__iconData14.node;
+var EyeOff = createLucideIcon(__iconData14);
 
 // node_modules/lucide-react/dist/esm/icons/eye.mjs
-var __iconData14 = {
+var __iconData15 = {
   name: "eye",
   size: 24,
   node: [
@@ -426,11 +438,11 @@ var __iconData14 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData14.node;
-var Eye = createLucideIcon(__iconData14);
+__iconData15.node;
+var Eye = createLucideIcon(__iconData15);
 
 // node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData15 = {
+var __iconData16 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -447,11 +459,11 @@ var __iconData15 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData15.node;
-var FileCodeCorner = createLucideIcon(__iconData15);
+__iconData16.node;
+var FileCodeCorner = createLucideIcon(__iconData16);
 
 // node_modules/lucide-react/dist/esm/icons/file-text.mjs
-var __iconData16 = {
+var __iconData17 = {
   name: "file-text",
   size: 24,
   node: [
@@ -468,11 +480,11 @@ var __iconData16 = {
     ["path", { d: "M16 17H8", key: "z1uh3a" }]
   ]
 };
-__iconData16.node;
-var FileText = createLucideIcon(__iconData16);
+__iconData17.node;
+var FileText = createLucideIcon(__iconData17);
 
 // node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData17 = {
+var __iconData18 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -485,11 +497,11 @@ var __iconData17 = {
     ]
   ]
 };
-__iconData17.node;
-var FolderOpen = createLucideIcon(__iconData17);
+__iconData18.node;
+var FolderOpen = createLucideIcon(__iconData18);
 
 // node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData18 = {
+var __iconData19 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -504,11 +516,11 @@ var __iconData18 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData18.node;
-var FolderSearch = createLucideIcon(__iconData18);
+__iconData19.node;
+var FolderSearch = createLucideIcon(__iconData19);
 
 // node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData19 = {
+var __iconData20 = {
   name: "folder",
   size: 24,
   node: [
@@ -521,11 +533,11 @@ var __iconData19 = {
     ]
   ]
 };
-__iconData19.node;
-var Folder = createLucideIcon(__iconData19);
+__iconData20.node;
+var Folder = createLucideIcon(__iconData20);
 
 // node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData20 = {
+var __iconData21 = {
   name: "globe",
   size: 24,
   node: [
@@ -534,11 +546,11 @@ var __iconData20 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData20.node;
-var Globe = createLucideIcon(__iconData20);
+__iconData21.node;
+var Globe = createLucideIcon(__iconData21);
 
 // node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData21 = {
+var __iconData22 = {
   name: "layers",
   size: 24,
   node: [
@@ -566,21 +578,35 @@ var __iconData21 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData21.node;
-var Layers = createLucideIcon(__iconData21);
+__iconData22.node;
+var Layers = createLucideIcon(__iconData22);
+
+// node_modules/lucide-react/dist/esm/icons/library.mjs
+var __iconData23 = {
+  name: "library",
+  size: 24,
+  node: [
+    ["path", { d: "m16 6 4 14", key: "ji33uf" }],
+    ["path", { d: "M12 6v14", key: "1n7gus" }],
+    ["path", { d: "M8 8v12", key: "1gg7y9" }],
+    ["path", { d: "M4 4v16", key: "6qkkli" }]
+  ]
+};
+__iconData23.node;
+var Library = createLucideIcon(__iconData23);
 
 // node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
-var __iconData22 = {
+var __iconData24 = {
   name: "loader-circle",
   size: 24,
   node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
   aliases: ["loader-2"]
 };
-__iconData22.node;
-var LoaderCircle = createLucideIcon(__iconData22);
+__iconData24.node;
+var LoaderCircle = createLucideIcon(__iconData24);
 
 // node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData23 = {
+var __iconData25 = {
   name: "lock",
   size: 24,
   node: [
@@ -588,11 +614,11 @@ var __iconData23 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData23.node;
-var Lock = createLucideIcon(__iconData23);
+__iconData25.node;
+var Lock = createLucideIcon(__iconData25);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
-var __iconData24 = {
+var __iconData26 = {
   name: "panel-left-close",
   size: 24,
   node: [
@@ -602,11 +628,11 @@ var __iconData24 = {
   ],
   aliases: ["sidebar-close"]
 };
-__iconData24.node;
-var PanelLeftClose = createLucideIcon(__iconData24);
+__iconData26.node;
+var PanelLeftClose = createLucideIcon(__iconData26);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
-var __iconData25 = {
+var __iconData27 = {
   name: "panel-left-open",
   size: 24,
   node: [
@@ -616,11 +642,11 @@ var __iconData25 = {
   ],
   aliases: ["sidebar-open"]
 };
-__iconData25.node;
-var PanelLeftOpen = createLucideIcon(__iconData25);
+__iconData27.node;
+var PanelLeftOpen = createLucideIcon(__iconData27);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs
-var __iconData26 = {
+var __iconData28 = {
   name: "panel-right-close",
   size: 24,
   node: [
@@ -629,11 +655,11 @@ var __iconData26 = {
     ["path", { d: "m8 9 3 3-3 3", key: "12hl5m" }]
   ]
 };
-__iconData26.node;
-var PanelRightClose = createLucideIcon(__iconData26);
+__iconData28.node;
+var PanelRightClose = createLucideIcon(__iconData28);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-open.mjs
-var __iconData27 = {
+var __iconData29 = {
   name: "panel-right-open",
   size: 24,
   node: [
@@ -642,11 +668,11 @@ var __iconData27 = {
     ["path", { d: "m10 15-3-3 3-3", key: "1pgupc" }]
   ]
 };
-__iconData27.node;
-var PanelRightOpen = createLucideIcon(__iconData27);
+__iconData29.node;
+var PanelRightOpen = createLucideIcon(__iconData29);
 
 // node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData28 = {
+var __iconData30 = {
   name: "play",
   size: 24,
   node: [
@@ -659,11 +685,11 @@ var __iconData28 = {
     ]
   ]
 };
-__iconData28.node;
-var Play = createLucideIcon(__iconData28);
+__iconData30.node;
+var Play = createLucideIcon(__iconData30);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData29 = {
+var __iconData31 = {
   name: "plus",
   size: 24,
   node: [
@@ -671,11 +697,11 @@ var __iconData29 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData29.node;
-var Plus = createLucideIcon(__iconData29);
+__iconData31.node;
+var Plus = createLucideIcon(__iconData31);
 
 // node_modules/lucide-react/dist/esm/icons/radio.mjs
-var __iconData30 = {
+var __iconData32 = {
   name: "radio",
   size: 24,
   node: [
@@ -686,11 +712,11 @@ var __iconData30 = {
     ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
   ]
 };
-__iconData30.node;
-var Radio = createLucideIcon(__iconData30);
+__iconData32.node;
+var Radio = createLucideIcon(__iconData32);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData31 = {
+var __iconData33 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -700,11 +726,11 @@ var __iconData31 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData31.node;
-var RefreshCw = createLucideIcon(__iconData31);
+__iconData33.node;
+var RefreshCw = createLucideIcon(__iconData33);
 
 // node_modules/lucide-react/dist/esm/icons/rows-2.mjs
-var __iconData32 = {
+var __iconData34 = {
   name: "rows-2",
   size: 24,
   node: [
@@ -713,11 +739,11 @@ var __iconData32 = {
   ],
   aliases: ["rows"]
 };
-__iconData32.node;
-var Rows2 = createLucideIcon(__iconData32);
+__iconData34.node;
+var Rows2 = createLucideIcon(__iconData34);
 
 // node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData33 = {
+var __iconData35 = {
   name: "save",
   size: 24,
   node: [
@@ -732,11 +758,11 @@ var __iconData33 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData33.node;
-var Save = createLucideIcon(__iconData33);
+__iconData35.node;
+var Save = createLucideIcon(__iconData35);
 
 // node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData34 = {
+var __iconData36 = {
   name: "search",
   size: 24,
   node: [
@@ -744,11 +770,11 @@ var __iconData34 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData34.node;
-var Search = createLucideIcon(__iconData34);
+__iconData36.node;
+var Search = createLucideIcon(__iconData36);
 
 // node_modules/lucide-react/dist/esm/icons/send.mjs
-var __iconData35 = {
+var __iconData37 = {
   name: "send",
   size: 24,
   node: [
@@ -762,11 +788,11 @@ var __iconData35 = {
     ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
   ]
 };
-__iconData35.node;
-var Send = createLucideIcon(__iconData35);
+__iconData37.node;
+var Send = createLucideIcon(__iconData37);
 
 // node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData36 = {
+var __iconData38 = {
   name: "settings",
   size: 24,
   node: [
@@ -780,11 +806,11 @@ var __iconData36 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData36.node;
-var Settings = createLucideIcon(__iconData36);
+__iconData38.node;
+var Settings = createLucideIcon(__iconData38);
 
 // node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData37 = {
+var __iconData39 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -798,11 +824,11 @@ var __iconData37 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData37.node;
-var ShieldCheck = createLucideIcon(__iconData37);
+__iconData39.node;
+var ShieldCheck = createLucideIcon(__iconData39);
 
 // node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData38 = {
+var __iconData40 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -818,11 +844,11 @@ var __iconData38 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData38.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData38);
+__iconData40.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData40);
 
 // node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData39 = {
+var __iconData41 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -839,20 +865,20 @@ var __iconData39 = {
   ],
   aliases: ["stars"]
 };
-__iconData39.node;
-var Sparkles = createLucideIcon(__iconData39);
+__iconData41.node;
+var Sparkles = createLucideIcon(__iconData41);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData40 = {
+var __iconData42 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData40.node;
-var Square = createLucideIcon(__iconData40);
+__iconData42.node;
+var Square = createLucideIcon(__iconData42);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData41 = {
+var __iconData43 = {
   name: "terminal",
   size: 24,
   node: [
@@ -860,11 +886,11 @@ var __iconData41 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData41.node;
-var Terminal = createLucideIcon(__iconData41);
+__iconData43.node;
+var Terminal = createLucideIcon(__iconData43);
 
 // node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData42 = {
+var __iconData44 = {
   name: "trash",
   size: 24,
   node: [
@@ -876,11 +902,11 @@ var __iconData42 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData42.node;
-var Trash = createLucideIcon(__iconData42);
+__iconData44.node;
+var Trash = createLucideIcon(__iconData44);
 
 // node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData43 = {
+var __iconData45 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -896,11 +922,11 @@ var __iconData43 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData43.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData43);
+__iconData45.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData45);
 
 // node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData44 = {
+var __iconData46 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -921,11 +947,11 @@ var __iconData44 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData44.node;
-var WandSparkles = createLucideIcon(__iconData44);
+__iconData46.node;
+var WandSparkles = createLucideIcon(__iconData46);
 
 // node_modules/lucide-react/dist/esm/icons/webhook.mjs
-var __iconData45 = {
+var __iconData47 = {
   name: "webhook",
   size: 24,
   node: [
@@ -940,11 +966,11 @@ var __iconData45 = {
     ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
   ]
 };
-__iconData45.node;
-var Webhook = createLucideIcon(__iconData45);
+__iconData47.node;
+var Webhook = createLucideIcon(__iconData47);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData46 = {
+var __iconData48 = {
   name: "x",
   size: 24,
   node: [
@@ -952,8 +978,8 @@ var __iconData46 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData46.node;
-var X = createLucideIcon(__iconData46);
+__iconData48.node;
+var X = createLucideIcon(__iconData48);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -2990,11 +3016,961 @@ function DocView({
 
 // examples/plugins/api-studio/src/client/components/Modals.tsx
 import { useEffect as useEffect2, useRef as useRef2, useState as useState2 } from "react";
+
+// examples/plugins/api-studio/src/shared/hub-templates.ts
+var API_HUB_CATEGORIES = [
+  "all",
+  "ai",
+  "devtools",
+  "payments",
+  "demo"
+];
+var API_HUB_TEMPLATES = [
+  {
+    id: "openai-chat",
+    name: "OpenAI Chat & Models API",
+    provider: "OpenAI",
+    category: "ai",
+    version: "v1",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.openai.com/v1",
+    endpointCount: 3,
+    description: {
+      zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
+      en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
+    },
+    tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "OpenAI Chat & Models API",
+        version: "1.0.0",
+        description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
+      },
+      servers: [
+        { url: "https://api.openai.com/v1", description: "OpenAI Production" },
+        { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "API Key"
+          }
+        },
+        schemas: {
+          ChatMessage: {
+            type: "object",
+            required: ["role", "content"],
+            properties: {
+              role: {
+                type: "string",
+                enum: ["system", "user", "assistant"],
+                example: "user"
+              },
+              content: {
+                type: "string",
+                example: "Explain REST idempotency in two sentences."
+              }
+            }
+          },
+          ChatCompletionRequest: {
+            type: "object",
+            required: ["model", "messages"],
+            properties: {
+              model: { type: "string", example: "gpt-4o-mini" },
+              messages: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ChatMessage" }
+              },
+              temperature: { type: "number", default: 0.7, example: 0.7 },
+              max_tokens: { type: "integer", example: 512 },
+              stream: { type: "boolean", default: false, example: false }
+            }
+          },
+          ChatCompletionResponse: {
+            type: "object",
+            required: ["id", "model", "choices"],
+            properties: {
+              id: { type: "string", example: "chatcmpl-9x8y7z" },
+              object: { type: "string", example: "chat.completion" },
+              model: { type: "string", example: "gpt-4o-mini" },
+              choices: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer", example: 0 },
+                    message: { $ref: "#/components/schemas/ChatMessage" },
+                    finish_reason: { type: "string", example: "stop" }
+                  }
+                }
+              },
+              usage: {
+                type: "object",
+                properties: {
+                  prompt_tokens: { type: "integer", example: 24 },
+                  completion_tokens: { type: "integer", example: 48 },
+                  total_tokens: { type: "integer", example: 72 }
+                }
+              }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/chat/completions": {
+          post: {
+            tags: ["Chat"],
+            summary: "Create Chat Completion",
+            description: "Creates a model response for the given chat conversation.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Successful completion response",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/embeddings": {
+          post: {
+            tags: ["Embeddings"],
+            summary: "Create Embeddings",
+            description: "Creates an embedding vector representing the input text.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "input"],
+                    properties: {
+                      model: { type: "string", example: "text-embedding-3-small" },
+                      input: { type: "string", example: "Semantic search for API documentation" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Embedding vector list",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        model: { type: "string", example: "text-embedding-3-small" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              index: { type: "integer", example: 0 },
+                              embedding: { type: "array", items: { type: "number", example: 0.0123 } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/models": {
+          get: {
+            tags: ["Models"],
+            summary: "List Available Models",
+            description: "Lists the currently available models and their owners.",
+            responses: {
+              "200": {
+                description: "Model catalog",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              id: { type: "string", example: "gpt-4o-mini" },
+                              owned_by: { type: "string", example: "openai" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "anthropic-messages",
+    name: "Anthropic Messages API",
+    provider: "Anthropic",
+    category: "ai",
+    version: "2023-06-01",
+    authSummary: "API Key (x-api-key)",
+    baseUrl: "https://api.anthropic.com/v1",
+    endpointCount: 2,
+    description: {
+      zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
+      en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
+    },
+    tags: ["Claude", "AI", "LLM", "Messages"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Anthropic Messages API",
+        version: "2023-06-01",
+        description: "Send structured messages to Claude models and estimate token counts."
+      },
+      servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
+      components: {
+        securitySchemes: {
+          apiKeyAuth: {
+            type: "apiKey",
+            in: "header",
+            name: "x-api-key"
+          }
+        }
+      },
+      security: [{ apiKeyAuth: [] }],
+      paths: {
+        "/messages": {
+          post: {
+            tags: ["Messages"],
+            summary: "Create a Message",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
+                description: "Anthropic API version header"
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "max_tokens", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      max_tokens: { type: "integer", example: 1024 },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          required: ["role", "content"],
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Generated message",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
+                        type: { type: "string", example: "message" },
+                        role: { type: "string", example: "assistant" },
+                        content: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              type: { type: "string", example: "text" },
+                              text: { type: "string", example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12." }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/messages/count_tokens": {
+          post: {
+            tags: ["Messages"],
+            summary: "Count Message Tokens",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Hello, Claude!" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Input token count",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        input_tokens: { type: "integer", example: 14 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "github-rest",
+    name: "GitHub REST API (Repos & Issues)",
+    provider: "GitHub",
+    category: "devtools",
+    version: "2022-11-28",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.github.com",
+    endpointCount: 3,
+    description: {
+      zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
+      en: "Repository metadata, paginated issue queries, and issue creation endpoints."
+    },
+    tags: ["GitHub", "Git", "Issues", "DevTools"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "GitHub REST API (Repos & Issues)",
+        version: "2022-11-28",
+        description: "Core GitHub repository and issue tracking endpoints."
+      },
+      servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
+        },
+        schemas: {
+          Issue: {
+            type: "object",
+            properties: {
+              id: { type: "integer", example: 1001 },
+              number: { type: "integer", example: 42 },
+              title: { type: "string", example: "Add API Hub template gallery" },
+              state: { type: "string", enum: ["open", "closed"], example: "open" },
+              html_url: { type: "string", example: "https://github.com/octocat/hello-world/issues/42" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/repos/{owner}/{repo}": {
+          get: {
+            tags: ["Repositories"],
+            summary: "Get a Repository",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            responses: {
+              "200": {
+                description: "Repository details",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 1296269 },
+                        full_name: { type: "string", example: "octocat/Hello-World" },
+                        stargazers_count: { type: "integer", example: 2500 },
+                        default_branch: { type: "string", example: "main" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/repos/{owner}/{repo}/issues": {
+          get: {
+            tags: ["Issues"],
+            summary: "List Repository Issues",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } },
+              {
+                name: "state",
+                in: "query",
+                required: false,
+                schema: { type: "string", enum: ["open", "closed", "all"], default: "open", example: "open" }
+              },
+              {
+                name: "per_page",
+                in: "query",
+                required: false,
+                schema: { type: "integer", default: 20, example: 20 }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "List of issues",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
+                  }
+                }
+              }
+            }
+          },
+          post: {
+            tags: ["Issues"],
+            summary: "Create an Issue",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title"],
+                    properties: {
+                      title: { type: "string", example: "Support offline API templates" },
+                      body: { type: "string", example: "Users should be able to import curated specs with one click." },
+                      labels: { type: "array", items: { type: "string", example: "enhancement" } }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created issue",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/Issue" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "stripe-payments",
+    name: "Stripe Payments API",
+    provider: "Stripe",
+    category: "payments",
+    version: "2024-06-20",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.stripe.com/v1",
+    endpointCount: 3,
+    description: {
+      zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
+      en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
+    },
+    tags: ["Stripe", "Payments", "Checkout", "Billing"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Stripe Payments API",
+        version: "2024-06-20",
+        description: "PaymentIntents and Refunds endpoints for online checkout flows."
+      },
+      servers: [
+        { url: "https://api.stripe.com/v1", description: "Stripe API" },
+        { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
+        },
+        schemas: {
+          PaymentIntent: {
+            type: "object",
+            properties: {
+              id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+              amount: { type: "integer", example: 2e3, description: "Amount in smallest currency unit (cents)." },
+              currency: { type: "string", example: "usd" },
+              status: { type: "string", example: "requires_payment_method" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/payment_intents": {
+          post: {
+            tags: ["PaymentIntents"],
+            summary: "Create a PaymentIntent",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["amount", "currency"],
+                    properties: {
+                      amount: { type: "integer", example: 2e3 },
+                      currency: { type: "string", example: "usd" },
+                      description: { type: "string", example: "Pro Plan Monthly Subscription" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Created PaymentIntent",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/payment_intents/{id}": {
+          get: {
+            tags: ["PaymentIntents"],
+            summary: "Retrieve a PaymentIntent",
+            parameters: [
+              {
+                name: "id",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "PaymentIntent object",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/refunds": {
+          post: {
+            tags: ["Refunds"],
+            summary: "Create a Refund",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["payment_intent"],
+                    properties: {
+                      payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+                      amount: { type: "integer", example: 1e3 },
+                      reason: {
+                        type: "string",
+                        enum: ["duplicate", "fraudulent", "requested_by_customer"],
+                        example: "requested_by_customer"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Refund object",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
+                        amount: { type: "integer", example: 1e3 },
+                        status: { type: "string", example: "succeeded" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "swagger-petstore-v3",
+    name: "Swagger Petstore v3",
+    provider: "OpenAPI",
+    category: "demo",
+    version: "1.0.19",
+    authSummary: "API Key (api_key)",
+    baseUrl: "https://petstore3.swagger.io/api/v3",
+    endpointCount: 4,
+    description: {
+      zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
+      en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
+    },
+    tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Swagger Petstore v3",
+        version: "1.0.19",
+        description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
+      },
+      servers: [
+        { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
+        { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
+      ],
+      components: {
+        securitySchemes: {
+          api_key: { type: "apiKey", in: "header", name: "api_key" }
+        },
+        schemas: {
+          Pet: {
+            type: "object",
+            required: ["name", "photoUrls"],
+            properties: {
+              id: { type: "integer", example: 10 },
+              name: { type: "string", example: "doggie" },
+              status: { type: "string", enum: ["available", "pending", "sold"], example: "available" },
+              photoUrls: { type: "array", items: { type: "string", example: "https://example.com/dog.png" } },
+              category: {
+                type: "object",
+                properties: {
+                  id: { type: "integer", example: 1 },
+                  name: { type: "string", example: "Dogs" }
+                }
+              }
+            }
+          }
+        }
+      },
+      paths: {
+        "/pet/findByStatus": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pets by Status",
+            parameters: [
+              {
+                name: "status",
+                in: "query",
+                required: true,
+                schema: { type: "string", enum: ["available", "pending", "sold"], default: "available", example: "available" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "Matching pets",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/pet/{petId}": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pet by ID",
+            security: [{ api_key: [] }],
+            parameters: [
+              { name: "petId", in: "path", required: true, schema: { type: "integer", example: 10 } }
+            ],
+            responses: {
+              "200": {
+                description: "Pet record",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/pet": {
+          post: {
+            tags: ["Pet"],
+            summary: "Add a New Pet",
+            security: [{ api_key: [] }],
+            requestBody: {
+              required: true,
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+            },
+            responses: {
+              "200": {
+                description: "Created pet",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/store/order": {
+          post: {
+            tags: ["Store"],
+            summary: "Place an Order for a Pet",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      petId: { type: "integer", example: 10 },
+                      quantity: { type: "integer", example: 2 },
+                      status: { type: "string", enum: ["placed", "approved", "delivered"], example: "placed" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Placed order",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 101 },
+                        petId: { type: "integer", example: 10 },
+                        status: { type: "string", example: "placed" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "jsonplaceholder-demo",
+    name: "JSONPlaceholder Live Sandbox",
+    provider: "JSONPlaceholder",
+    category: "demo",
+    version: "v1",
+    authSummary: "No Auth (Live)",
+    baseUrl: "https://jsonplaceholder.typicode.com",
+    endpointCount: 4,
+    description: {
+      zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
+      en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
+    },
+    tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "JSONPlaceholder Live Sandbox",
+        version: "1.0.0",
+        description: "Free fake REST API for instant testing and prototyping without authentication."
+      },
+      servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
+      components: {
+        schemas: {
+          Post: {
+            type: "object",
+            properties: {
+              userId: { type: "integer", example: 1 },
+              id: { type: "integer", example: 1 },
+              title: { type: "string", example: "sunt aut facere repellat provident" },
+              body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
+            }
+          }
+        }
+      },
+      paths: {
+        "/posts": {
+          get: {
+            tags: ["Posts"],
+            summary: "List Posts",
+            parameters: [
+              { name: "userId", in: "query", required: false, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Array of posts",
+                content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Post" } } } }
+              }
+            }
+          },
+          post: {
+            tags: ["Posts"],
+            summary: "Create a Post",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title", "body", "userId"],
+                    properties: {
+                      title: { type: "string", example: "Hello from API Studio" },
+                      body: { type: "string", example: "Testing live POST request." },
+                      userId: { type: "integer", example: 1 }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/posts/{id}": {
+          get: {
+            tags: ["Posts"],
+            summary: "Get Post by ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Single post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/users": {
+          get: {
+            tags: ["Users"],
+            summary: "List Users",
+            responses: {
+              "200": {
+                description: "Array of users",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer", example: 1 },
+                          name: { type: "string", example: "Leanne Graham" },
+                          email: { type: "string", example: "Sincere@april.biz" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+];
+function filterHubTemplates(templates, query, category) {
+  const normalized = query.trim().toLowerCase();
+  return templates.filter((tpl) => {
+    if (category !== "all" && tpl.category !== category) {
+      return false;
+    }
+    if (!normalized) return true;
+    const haystack = [
+      tpl.name,
+      tpl.provider,
+      tpl.authSummary,
+      tpl.baseUrl,
+      tpl.description.zh,
+      tpl.description.en,
+      ...tpl.tags
+    ].join(" ").toLowerCase();
+    return haystack.includes(normalized);
+  });
+}
+function serializeHubTemplateSpec(template) {
+  return JSON.stringify(template.openApiSpec);
+}
+
+// examples/plugins/api-studio/src/client/components/Modals.tsx
 import { Fragment as Fragment2, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function StudioModals({ store, actions, sdk, ui, t }) {
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState2("");
   const [importBusy, setImportBusy] = useState2(false);
+  const [hubQuery, setHubQuery] = useState2("");
+  const [hubCategory, setHubCategory] = useState2("all");
+  const [hubImportingId, setHubImportingId] = useState2(null);
   const [selectedEnvId, setSelectedEnvId] = useState2(
     store.activeEnvId ?? store.environments[0]?.id ?? ""
   );
@@ -3036,6 +4012,10 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     if (store.activeModal === "env") {
       setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? "");
       setSecretDrafts({});
+    } else if (store.activeModal === "import-hub") {
+      setHubQuery("");
+      setHubCategory("all");
+      setHubImportingId(null);
     } else if (store.activeModal === "settings") {
       setApifoxBaseUrl(store.apifox.baseUrl || "https://api.apifox.com");
       setApifoxProjectId(store.apifox.projectId || "");
@@ -3046,12 +4026,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   }, [store.activeModal, store.projectId, store.activeEnvId, store.environments, store.apifox]);
   if (!store.activeModal) return null;
   const close = () => actions.setActiveModal(null);
-  const renderModalShell = (title, children) => /* @__PURE__ */ jsx2("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs2(
+  const renderModalShell = (title, children, wide = false) => /* @__PURE__ */ jsx2("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs2(
     "div",
     {
       ref: modalRef,
       tabIndex: -1,
-      className: "as-modal",
+      className: wide ? "as-modal as-modal--wide" : "as-modal",
       role: "dialog",
       "aria-modal": "true",
       "aria-label": title,
@@ -3299,7 +4279,22 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     return renderModalShell(
       isCurl ? t("importCurl") : t("importModalTitle"),
       /* @__PURE__ */ jsxs2(Fragment2, { children: [
-        !isCurl && /* @__PURE__ */ jsx2("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: /* @__PURE__ */ jsx2("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }) }),
+        !isCurl && /* @__PURE__ */ jsxs2("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ jsx2("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }),
+          /* @__PURE__ */ jsxs2(
+            "button",
+            {
+              type: "button",
+              className: "as-hub-jump-btn",
+              onClick: () => actions.setActiveModal("import-hub"),
+              children: [
+                /* @__PURE__ */ jsx2(Library, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx2("span", { children: t("hubBrowseLink") }),
+                /* @__PURE__ */ jsx2(ArrowRight, { size: 11, "aria-hidden": "true" })
+              ]
+            }
+          )
+        ] }),
         /* @__PURE__ */ jsx2(
           "textarea",
           {
@@ -3327,6 +4322,174 @@ function StudioModals({ store, actions, sdk, ui, t }) {
           )
         ] })
       ] })
+    );
+  }
+  if (store.activeModal === "import-hub") {
+    const filteredTemplates = filterHubTemplates(API_HUB_TEMPLATES, hubQuery, hubCategory);
+    const importedOrigins = new Set(
+      store.collections.map((c) => c.source?.origin).filter((o) => Boolean(o))
+    );
+    const categoryLabel = (cat) => {
+      switch (cat) {
+        case "ai":
+          return t("hubCategoryAi");
+        case "devtools":
+          return t("hubCategoryDevtools");
+        case "payments":
+          return t("hubCategoryPayments");
+        case "demo":
+          return t("hubCategoryDemo");
+        default:
+          return t("hubCategoryAll");
+      }
+    };
+    const handleCategoryKeyDown = (e, idx) => {
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % API_HUB_CATEGORIES.length;
+      else if (e.key === "ArrowLeft")
+        nextIdx = (idx - 1 + API_HUB_CATEGORIES.length) % API_HUB_CATEGORIES.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = API_HUB_CATEGORIES.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const nextCat = API_HUB_CATEGORIES[nextIdx];
+        if (nextCat) {
+          setHubCategory(nextCat);
+          const tablist = e.currentTarget.parentElement;
+          const btns = tablist?.querySelectorAll('[role="tab"]');
+          btns?.[nextIdx]?.focus();
+        }
+      }
+    };
+    const handleImportTemplate = async (tpl) => {
+      setHubImportingId(tpl.id);
+      try {
+        const res = await actions.importRawText(
+          serializeHubTemplateSpec(tpl),
+          `api-hub:${tpl.id}`
+        );
+        sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error"
+        });
+      } finally {
+        setHubImportingId(null);
+      }
+    };
+    return renderModalShell(
+      t("hubModalTitle"),
+      /* @__PURE__ */ jsxs2(Fragment2, { children: [
+        /* @__PURE__ */ jsxs2("div", { className: "as-hub-toolbar", children: [
+          /* @__PURE__ */ jsxs2("div", { className: "as-search-box as-hub-search", children: [
+            /* @__PURE__ */ jsx2(Search, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx2(
+              "input",
+              {
+                type: "text",
+                value: hubQuery,
+                spellCheck: false,
+                placeholder: t("hubSearchPlaceholder"),
+                "aria-label": t("hubSearchPlaceholder"),
+                onChange: (e) => setHubQuery(e.target.value)
+              }
+            ),
+            hubQuery && /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                className: "as-search-clear",
+                "aria-label": t("clearSearch"),
+                title: t("clearSearch"),
+                onClick: () => setHubQuery(""),
+                children: /* @__PURE__ */ jsx2(X, { size: 11, "aria-hidden": "true" })
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsx2("div", { className: "as-hub-cats", role: "tablist", "aria-label": t("hubCategoryLabel"), children: API_HUB_CATEGORIES.map((cat, idx) => {
+            const selected = hubCategory === cat;
+            return /* @__PURE__ */ jsx2(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": selected,
+                tabIndex: selected ? 0 : -1,
+                className: "as-hub-cat-btn",
+                "data-active": selected,
+                onKeyDown: (e) => handleCategoryKeyDown(e, idx),
+                onClick: () => setHubCategory(cat),
+                children: categoryLabel(cat)
+              },
+              cat
+            );
+          }) })
+        ] }),
+        filteredTemplates.length === 0 ? /* @__PURE__ */ jsxs2("div", { className: "as-empty as-hub-empty", children: [
+          /* @__PURE__ */ jsx2("div", { children: t("hubNoMatch") }),
+          /* @__PURE__ */ jsx2(
+            Button,
+            {
+              type: "button",
+              variant: "outline",
+              size: "xs",
+              onClick: () => {
+                setHubQuery("");
+                setHubCategory("all");
+              },
+              children: t("clearSearch")
+            }
+          )
+        ] }) : /* @__PURE__ */ jsx2("div", { className: "as-hub-grid", children: filteredTemplates.map((tpl) => {
+          const alreadyImported = importedOrigins.has(`api-hub:${tpl.id}`);
+          const isBusy = hubImportingId === tpl.id;
+          return /* @__PURE__ */ jsxs2("article", { className: "as-hub-card", children: [
+            /* @__PURE__ */ jsxs2("div", { className: "as-hub-card-head", children: [
+              /* @__PURE__ */ jsxs2("div", { className: "as-hub-card-title-wrap", children: [
+                /* @__PURE__ */ jsx2("span", { className: "as-hub-provider", children: tpl.provider }),
+                /* @__PURE__ */ jsx2("strong", { className: "as-hub-title", children: tpl.name })
+              ] }),
+              /* @__PURE__ */ jsxs2("div", { className: "as-hub-badges", children: [
+                alreadyImported && /* @__PURE__ */ jsxs2("span", { className: "as-hub-imported", children: [
+                  /* @__PURE__ */ jsx2(Check, { size: 10, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx2("span", { children: t("hubImportedBadge") })
+                ] }),
+                /* @__PURE__ */ jsx2("span", { className: "as-hub-version", children: tpl.version })
+              ] })
+            ] }),
+            /* @__PURE__ */ jsx2("p", { className: "as-hub-desc", children: store.locale === "zh" ? tpl.description.zh : tpl.description.en }),
+            /* @__PURE__ */ jsx2("div", { className: "as-hub-meta", children: /* @__PURE__ */ jsx2("code", { className: "as-hub-baseurl", title: tpl.baseUrl, children: tpl.baseUrl }) }),
+            /* @__PURE__ */ jsxs2("div", { className: "as-hub-foot", children: [
+              /* @__PURE__ */ jsxs2("div", { className: "as-hub-stats", children: [
+                /* @__PURE__ */ jsxs2("span", { className: "as-hub-stat-count", children: [
+                  tpl.endpointCount,
+                  " ",
+                  t("hubEndpointsUnit")
+                ] }),
+                /* @__PURE__ */ jsx2("span", { "aria-hidden": "true", children: "\xB7" }),
+                /* @__PURE__ */ jsx2("span", { children: tpl.authSummary })
+              ] }),
+              /* @__PURE__ */ jsxs2(
+                Button,
+                {
+                  type: "button",
+                  variant: alreadyImported ? "outline" : "default",
+                  size: "xs",
+                  disabled: hubImportingId !== null,
+                  onClick: () => void handleImportTemplate(tpl),
+                  children: [
+                    /* @__PURE__ */ jsx2(CloudDownload, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx2("span", { children: isBusy ? t("sending") : alreadyImported ? t("hubReimport") : t("hubImportOneClick") })
+                  ]
+                }
+              )
+            ] })
+          ] }, tpl.id);
+        }) })
+      ] }),
+      true
     );
   }
   if (store.activeModal === "mock") {
@@ -5565,6 +6728,22 @@ function TopBar({ store, actions, sdk, t }) {
               type: "button",
               role: "menuitem",
               className: "as-dropdown-item",
+              onClick: () => {
+                setImportOpen(false);
+                actions.setActiveModal("import-hub");
+              },
+              children: [
+                /* @__PURE__ */ jsx6(Library, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx6("span", { children: t("importHub") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs6(
+            "button",
+            {
+              type: "button",
+              role: "menuitem",
+              className: "as-dropdown-item",
               onClick: () => void handleScanWorkspace(),
               children: [
                 /* @__PURE__ */ jsx6(FolderSearch, { size: 13, "aria-hidden": "true" }),
@@ -6665,7 +7844,22 @@ var MESSAGES = {
     respViewModeLabel: "\u54CD\u5E94\u89C6\u56FE\u683C\u5F0F",
     clearHistory: "\u6E05\u7A7A",
     clearSearch: "\u6E05\u9664\u641C\u7D22",
-    noMatchingEndpoints: "\u672A\u627E\u5230\u5339\u914D\u7684\u63A5\u53E3"
+    noMatchingEndpoints: "\u672A\u627E\u5230\u5339\u914D\u7684\u63A5\u53E3",
+    importHub: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
+    hubModalTitle: "API Hub \u516C\u5171\u6A21\u677F\u5E93",
+    hubSearchPlaceholder: "\u641C\u7D22\u6A21\u677F\u540D\u79F0\u3001\u5382\u5546\u6216\u6807\u7B7E\u2026",
+    hubCategoryAll: "\u5168\u90E8",
+    hubCategoryAi: "AI \u6A21\u578B",
+    hubCategoryDevtools: "\u5F00\u53D1\u534F\u4F5C",
+    hubCategoryPayments: "\u652F\u4ED8\u91D1\u878D",
+    hubCategoryDemo: "\u6F14\u793A\u6C99\u76D2",
+    hubCategoryLabel: "\u6A21\u677F\u5206\u7C7B",
+    hubImportOneClick: "\u4E00\u952E\u5BFC\u5165",
+    hubReimport: "\u66F4\u65B0\u5BFC\u5165",
+    hubImportedBadge: "\u5DF2\u5BFC\u5165",
+    hubEndpointsUnit: "\u4E2A\u63A5\u53E3",
+    hubNoMatch: "\u672A\u627E\u5230\u5339\u914D\u7684\u516C\u5171\u6A21\u677F",
+    hubBrowseLink: "\u6216\u4ECE API Hub \u516C\u5171\u6A21\u677F\u5E93\u4E00\u952E\u5BFC\u5165"
   },
   en: {
     appTitle: "API Studio",
@@ -6813,7 +8007,22 @@ var MESSAGES = {
     respViewModeLabel: "Response view format",
     clearHistory: "Clear",
     clearSearch: "Clear filter",
-    noMatchingEndpoints: "No matching endpoints"
+    noMatchingEndpoints: "No matching endpoints",
+    importHub: "API Hub Templates",
+    hubModalTitle: "API Hub Public Templates",
+    hubSearchPlaceholder: "Search templates, providers, or tags\u2026",
+    hubCategoryAll: "All",
+    hubCategoryAi: "AI & LLMs",
+    hubCategoryDevtools: "DevTools",
+    hubCategoryPayments: "Payments",
+    hubCategoryDemo: "Sandboxes",
+    hubCategoryLabel: "Template categories",
+    hubImportOneClick: "Import",
+    hubReimport: "Re-import",
+    hubImportedBadge: "Imported",
+    hubEndpointsUnit: "endpoints",
+    hubNoMatch: "No matching public templates",
+    hubBrowseLink: "Or browse API Hub public templates"
   }
 };
 function createTranslator(locale) {
@@ -7597,7 +8806,7 @@ function createApiStudioStore(sdk) {
 }
 
 // examples/plugins/api-studio/src/client/styles.css
-var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-overview {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-version-badge {\n  font-size: 10.5px;\n  font-weight: 600;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-desc {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-select {\n  height: 24px;\n  max-width: 260px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 2px 7px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-example-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-auto-hint {\n  display: flex;\n  justify-content: flex-end;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {\n  display: flex;\n  justify-content: flex-end;\n}\n\n/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-muted {\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 24px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty-text {\n  margin: 0;\n  font-size: 11.5px;\n  line-height: 1.5;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.4;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="ok"] {\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="warn"] {\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="err"] {\n  color: var(--ui-destructive, #b91c1c);\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-toggle {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  border: none;\n  padding: 0;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-item-btn {\n  width: 100%;\n  border: none;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta,\n[data-plugin-id="community.api-studio"] .as-resp-meta,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted,\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row,\n[data-plugin-id="community.api-studio"] .as-dropdown-item,\n[data-plugin-id="community.api-studio"] .as-segmented-btn,\n[data-plugin-id="community.api-studio"] .as-subtab-btn,\n[data-plugin-id="community.api-studio"] .as-doc-card-head,\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-code-tab,\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-tab,\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] :is(\n  .as-icon-btn,\n  .as-mode-btn,\n  .as-segmented-btn,\n  .as-subtab-btn,\n  .as-dropdown-item,\n  .as-tree-row,\n  .as-tree-toggle,\n  .as-hover-run,\n  .as-req-tab,\n  .as-env-select,\n  .as-method-select,\n  .as-doc-server-select,\n  .as-doc-copy-btn,\n  .as-doc-card-head,\n  .as-doc-resp-pill,\n  .as-doc-code-tab,\n  .as-doc-mini-seg-btn,\n  .as-tryit-mini-select,\n  .as-tryit-link-btn,\n  .as-tryit-del-btn,\n  .as-tryit-tab,\n  .as-search-clear-btn,\n  .as-status-pill,\n  .as-textarea,\n  .as-tryit-textarea\n):focus-visible {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id="community.api-studio"] .as-spin {\n    animation: none;\n  }\n  [data-plugin-id="community.api-studio"] * {\n    transition-duration: 0.01ms !important;\n  }\n}\n';
+var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-overview {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-version-badge {\n  font-size: 10.5px;\n  font-weight: 600;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-desc {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-select {\n  height: 24px;\n  max-width: 260px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 2px 7px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-example-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-auto-hint {\n  display: flex;\n  justify-content: flex-end;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {\n  display: flex;\n  justify-content: flex-end;\n}\n\n/* \u2500\u2500 UX Polish: Missing Semantic Classes, Focus-Visible Rings, Tabular Numerals & Reduced Motion \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-muted {\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 24px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-empty-text {\n  margin: 0;\n  font-size: 11.5px;\n  line-height: 1.5;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-search-clear-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1.4;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="ok"] {\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="warn"] {\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-status-badge[data-tone="err"] {\n  color: var(--ui-destructive, #b91c1c);\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-toggle {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  border: none;\n  padding: 0;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-item-btn {\n  width: 100%;\n  border: none;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta,\n[data-plugin-id="community.api-studio"] .as-resp-meta,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted,\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row,\n[data-plugin-id="community.api-studio"] .as-dropdown-item,\n[data-plugin-id="community.api-studio"] .as-segmented-btn,\n[data-plugin-id="community.api-studio"] .as-subtab-btn,\n[data-plugin-id="community.api-studio"] .as-doc-card-head,\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn,\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill,\n[data-plugin-id="community.api-studio"] .as-doc-code-tab,\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-tab,\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn,\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:focus-within .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] :is(\n  .as-icon-btn,\n  .as-mode-btn,\n  .as-segmented-btn,\n  .as-subtab-btn,\n  .as-dropdown-item,\n  .as-tree-row,\n  .as-tree-toggle,\n  .as-hover-run,\n  .as-req-tab,\n  .as-env-select,\n  .as-method-select,\n  .as-doc-server-select,\n  .as-doc-copy-btn,\n  .as-doc-card-head,\n  .as-doc-resp-pill,\n  .as-doc-code-tab,\n  .as-doc-mini-seg-btn,\n  .as-tryit-mini-select,\n  .as-tryit-link-btn,\n  .as-tryit-del-btn,\n  .as-tryit-tab,\n  .as-search-clear-btn,\n  .as-status-pill,\n  .as-textarea,\n  .as-tryit-textarea\n):focus-visible {\n  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));\n  outline-offset: 1px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id="community.api-studio"] .as-spin {\n    animation: none;\n  }\n  [data-plugin-id="community.api-studio"] * {\n    transition-duration: 0.01ms !important;\n  }\n}\n\n/* \u2500\u2500 API Hub Public Template Library Modal \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal--wide {\n  max-width: 720px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-jump-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-jump-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-toolbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-search {\n  width: 100%;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cats {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn {\n  height: 24px;\n  padding: 0 10px;\n  border-radius: 999px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn:hover {\n  color: var(--ui-foreground, #141518);\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-cat-btn[data-active="true"] {\n  background: var(--ui-foreground, #141518);\n  color: var(--ui-card, #ffffff);\n  border-color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n@media (max-width: 600px) {\n  [data-plugin-id="community.api-studio"] .as-hub-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 11px 12px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f7f8fa);\n  transition: border-color 120ms ease, box-shadow 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card:hover {\n  border-color: color-mix(in srgb, var(--ui-foreground, #141518) 25%, var(--ui-border, #e4e5e9));\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-card-title-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-provider {\n  font-size: 10.5px;\n  font-weight: 600;\n  text-transform: uppercase;\n  letter-spacing: 0.04em;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  line-height: 1.3;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-version {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-imported {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-success, #15803d);\n  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-desc {\n  margin: 0;\n  font-size: 11.5px;\n  line-height: 1.45;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-meta {\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-baseurl {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  padding: 3px 6px;\n  border-radius: 4px;\n  background: var(--ui-card, #ffffff);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  margin-top: auto;\n  padding-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-stats {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-stat-count {\n  font-variant-numeric: tabular-nums;\n  font-weight: 500;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-hub-empty {\n  padding: 28px 16px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n}\n';
 
 // examples/plugins/api-studio/src/client/index.tsx
 import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
@@ -7646,7 +8855,7 @@ function activate(sdk) {
     const store = useStore(projectId);
     const t = createTranslator(store.locale);
     if (store.mock.running) {
-      const runningTitle = t("mockStatusTooltip").replace("{url}", store.mock.baseUrl).replace("{count}", String(store.mock.routeCount));
+      const runningTitle = t("mockStatusTooltip").replace("{url}", store.mock.baseUrl ?? "").replace("{count}", String(store.mock.routeCount));
       return /* @__PURE__ */ jsxs8(
         "button",
         {

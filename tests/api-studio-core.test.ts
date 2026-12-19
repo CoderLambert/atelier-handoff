@@ -22,6 +22,11 @@ import {
   parseCurlCommand,
 } from '../examples/plugins/api-studio/src/shared/importers.js';
 import {
+  API_HUB_TEMPLATES,
+  filterHubTemplates,
+  serializeHubTemplateSpec,
+} from '../examples/plugins/api-studio/src/shared/hub-templates.js';
+import {
   evaluateJsonPath,
   runAssertions,
   runExtractions,
@@ -1649,4 +1654,48 @@ test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON 
     'noslash.json',
   );
   assert.equal(swaggerNoSlash.servers?.[0]?.url, 'https://api.example.com/v1');
+});
+
+test('API Hub public templates parse cleanly, match endpoint counts, filter accurately, and merge idempotently', () => {
+  assert.ok(API_HUB_TEMPLATES.length >= 6);
+
+  for (const tpl of API_HUB_TEMPLATES) {
+    const raw = serializeHubTemplateSpec(tpl);
+    const parsed = autoImportSpec(raw, `api-hub:${tpl.id}`);
+    assert.equal(parsed.kind, 'openapi', `${tpl.id} must parse as OpenAPI`);
+    assert.equal(
+      parsed.collection.endpoints.length,
+      tpl.endpointCount,
+      `${tpl.id} endpointCount metadata must match parsed endpoint count`,
+    );
+    assert.ok(
+      (parsed.collection.servers?.length ?? 0) >= 1,
+      `${tpl.id} must declare at least one server`,
+    );
+    assert.equal(parsed.collection.source?.origin, `api-hub:${tpl.id}`);
+
+    // Idempotent re-import via mergeImportedCollection
+    const firstMerge = mergeImportedCollection([], parsed.collection);
+    assert.equal(firstMerge.added, tpl.endpointCount);
+    const secondMerge = mergeImportedCollection(firstMerge.collections, parsed.collection);
+    assert.equal(secondMerge.added, 0, `${tpl.id} re-import must not duplicate endpoints`);
+    assert.equal(secondMerge.updated, tpl.endpointCount);
+    assert.equal(secondMerge.collections.length, 1);
+  }
+
+  // Category & keyword filtering
+  const aiTemplates = filterHubTemplates(API_HUB_TEMPLATES, '', 'ai');
+  assert.ok(aiTemplates.length >= 2);
+  assert.ok(aiTemplates.every((t) => t.category === 'ai'));
+
+  const zhMatch = filterHubTemplates(API_HUB_TEMPLATES, '支付', 'all');
+  assert.equal(zhMatch.length, 1);
+  assert.equal(zhMatch[0]?.id, 'stripe-payments');
+
+  const tagMatch = filterHubTemplates(API_HUB_TEMPLATES, 'claude', 'all');
+  assert.equal(tagMatch.length, 1);
+  assert.equal(tagMatch[0]?.id, 'anthropic-messages');
+
+  const noMatch = filterHubTemplates(API_HUB_TEMPLATES, 'nonexistent-xyz', 'all');
+  assert.equal(noMatch.length, 0);
 });

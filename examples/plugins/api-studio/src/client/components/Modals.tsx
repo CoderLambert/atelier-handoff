@@ -6,18 +6,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
+  ArrowRight,
+  Check,
   CloudDownload,
+  Library,
   Lock,
   Play,
   Plus,
   Radio,
   RefreshCw,
+  Search,
   Sparkles,
   Square,
   Terminal,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  API_HUB_CATEGORIES,
+  API_HUB_TEMPLATES,
+  filterHubTemplates,
+  serializeHubTemplateSpec,
+  type ApiHubCategory,
+  type ApiHubTemplate,
+} from '../../shared/hub-templates.js';
 import { shellQuote } from '../../shared/redaction.js';
 import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
@@ -36,6 +48,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState('');
   const [importBusy, setImportBusy] = useState(false);
+  const [hubQuery, setHubQuery] = useState('');
+  const [hubCategory, setHubCategory] = useState<ApiHubCategory>('all');
+  const [hubImportingId, setHubImportingId] = useState<string | null>(null);
 
   // Environment modal local state
   const [selectedEnvId, setSelectedEnvId] = useState<string>(
@@ -88,6 +103,10 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     if (store.activeModal === 'env') {
       setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? '');
       setSecretDrafts({});
+    } else if (store.activeModal === 'import-hub') {
+      setHubQuery('');
+      setHubCategory('all');
+      setHubImportingId(null);
     } else if (store.activeModal === 'settings') {
       setApifoxBaseUrl(store.apifox.baseUrl || 'https://api.apifox.com');
       setApifoxProjectId(store.apifox.projectId || '');
@@ -101,12 +120,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
 
   const close = () => actions.setActiveModal(null);
 
-  const renderModalShell = (title: string, children: React.ReactNode) => (
+  const renderModalShell = (title: string, children: React.ReactNode, wide = false) => (
     <div className="as-modal-backdrop" onClick={close}>
       <div
         ref={modalRef}
         tabIndex={-1}
-        className="as-modal"
+        className={wide ? 'as-modal as-modal--wide' : 'as-modal'}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -368,8 +387,17 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       isCurl ? t('importCurl') : t('importModalTitle'),
       <>
         {!isCurl && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <input type="file" accept=".json,.yaml,.yml" onChange={handleFileUpload} />
+            <button
+              type="button"
+              className="as-hub-jump-btn"
+              onClick={() => actions.setActiveModal('import-hub')}
+            >
+              <Library size={12} aria-hidden="true" />
+              <span>{t('hubBrowseLink')}</span>
+              <ArrowRight size={11} aria-hidden="true" />
+            </button>
           </div>
         )}
         <textarea
@@ -398,6 +426,198 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           </Button>
         </div>
       </>,
+    );
+  }
+
+  /* ── 2b. API Hub Public Template Gallery Modal ── */
+  if (store.activeModal === 'import-hub') {
+    const filteredTemplates = filterHubTemplates(API_HUB_TEMPLATES, hubQuery, hubCategory);
+    const importedOrigins = new Set(
+      store.collections.map((c) => c.source?.origin).filter((o): o is string => Boolean(o)),
+    );
+
+    const categoryLabel = (cat: ApiHubCategory): string => {
+      switch (cat) {
+        case 'ai':
+          return t('hubCategoryAi');
+        case 'devtools':
+          return t('hubCategoryDevtools');
+        case 'payments':
+          return t('hubCategoryPayments');
+        case 'demo':
+          return t('hubCategoryDemo');
+        default:
+          return t('hubCategoryAll');
+      }
+    };
+
+    const handleCategoryKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % API_HUB_CATEGORIES.length;
+      else if (e.key === 'ArrowLeft')
+        nextIdx = (idx - 1 + API_HUB_CATEGORIES.length) % API_HUB_CATEGORIES.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = API_HUB_CATEGORIES.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        const nextCat = API_HUB_CATEGORIES[nextIdx];
+        if (nextCat) {
+          setHubCategory(nextCat);
+          const tablist = e.currentTarget.parentElement;
+          const btns = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+          btns?.[nextIdx]?.focus();
+        }
+      }
+    };
+
+    const handleImportTemplate = async (tpl: ApiHubTemplate) => {
+      setHubImportingId(tpl.id);
+      try {
+        const res = await actions.importRawText(
+          serializeHubTemplateSpec(tpl),
+          `api-hub:${tpl.id}`,
+        );
+        sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+        close();
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setHubImportingId(null);
+      }
+    };
+
+    return renderModalShell(
+      t('hubModalTitle'),
+      <>
+        <div className="as-hub-toolbar">
+          <div className="as-search-box as-hub-search">
+            <Search size={12} aria-hidden="true" />
+            <input
+              type="text"
+              value={hubQuery}
+              spellCheck={false}
+              placeholder={t('hubSearchPlaceholder')}
+              aria-label={t('hubSearchPlaceholder')}
+              onChange={(e) => setHubQuery(e.target.value)}
+            />
+            {hubQuery && (
+              <button
+                type="button"
+                className="as-search-clear"
+                aria-label={t('clearSearch')}
+                title={t('clearSearch')}
+                onClick={() => setHubQuery('')}
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="as-hub-cats" role="tablist" aria-label={t('hubCategoryLabel')}>
+            {API_HUB_CATEGORIES.map((cat, idx) => {
+              const selected = hubCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  className="as-hub-cat-btn"
+                  data-active={selected}
+                  onKeyDown={(e) => handleCategoryKeyDown(e, idx)}
+                  onClick={() => setHubCategory(cat)}
+                >
+                  {categoryLabel(cat)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filteredTemplates.length === 0 ? (
+          <div className="as-empty as-hub-empty">
+            <div>{t('hubNoMatch')}</div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                setHubQuery('');
+                setHubCategory('all');
+              }}
+            >
+              {t('clearSearch')}
+            </Button>
+          </div>
+        ) : (
+          <div className="as-hub-grid">
+            {filteredTemplates.map((tpl) => {
+              const alreadyImported = importedOrigins.has(`api-hub:${tpl.id}`);
+              const isBusy = hubImportingId === tpl.id;
+              return (
+                <article key={tpl.id} className="as-hub-card">
+                  <div className="as-hub-card-head">
+                    <div className="as-hub-card-title-wrap">
+                      <span className="as-hub-provider">{tpl.provider}</span>
+                      <strong className="as-hub-title">{tpl.name}</strong>
+                    </div>
+                    <div className="as-hub-badges">
+                      {alreadyImported && (
+                        <span className="as-hub-imported">
+                          <Check size={10} aria-hidden="true" />
+                          <span>{t('hubImportedBadge')}</span>
+                        </span>
+                      )}
+                      <span className="as-hub-version">{tpl.version}</span>
+                    </div>
+                  </div>
+
+                  <p className="as-hub-desc">
+                    {store.locale === 'zh' ? tpl.description.zh : tpl.description.en}
+                  </p>
+
+                  <div className="as-hub-meta">
+                    <code className="as-hub-baseurl" title={tpl.baseUrl}>
+                      {tpl.baseUrl}
+                    </code>
+                  </div>
+
+                  <div className="as-hub-foot">
+                    <div className="as-hub-stats">
+                      <span className="as-hub-stat-count">
+                        {tpl.endpointCount} {t('hubEndpointsUnit')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{tpl.authSummary}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={alreadyImported ? 'outline' : 'default'}
+                      size="xs"
+                      disabled={hubImportingId !== null}
+                      onClick={() => void handleImportTemplate(tpl)}
+                    >
+                      <CloudDownload size={11} aria-hidden="true" />
+                      <span>
+                        {isBusy
+                          ? t('sending')
+                          : alreadyImported
+                            ? t('hubReimport')
+                            : t('hubImportOneClick')}
+                      </span>
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </>,
+      true,
     );
   }
 
