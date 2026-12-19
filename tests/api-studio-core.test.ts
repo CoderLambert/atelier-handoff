@@ -16,6 +16,13 @@ import { buildEndpointCodeSample } from '../examples/plugins/api-studio/src/shar
 import { validateWebSocketUrlSafety } from '../examples/plugins/api-studio/src/shared/ssrf.js';
 import { createWsClientManager } from '../examples/plugins/api-studio/src/worker/ws-client.js';
 import {
+  buildSseDiagnosticPrompt,
+  createSseParser,
+  extractLlmStreamDelta,
+  redactSseText,
+} from '../examples/plugins/api-studio/src/shared/sse.js';
+import { createSseClientManager } from '../examples/plugins/api-studio/src/worker/sse-client.js';
+import {
   buildCollectionDownloadFilename,
   buildEndpointAiPrompt,
   buildEnvironmentDownloadFilename,
@@ -2930,5 +2937,205 @@ test('Step 8 review regressions: stale WS connect race, raw URL query secret scr
   } finally {
     mgr2.dispose();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+});
+
+
+test('SSE incremental parser handles BOM, CRLF chunk boundaries, multiline data, comments, and LLM delta extraction', () => {
+  const parser = createSseParser(64);
+  const evs1 = parser.feed('\uFEFF: keepalive comment\r');
+  assert.equal(evs1.length, 0);
+  const evs2 = parser.feed('\nevent: token\nid: 42\nretry: 1500\ndata: line1\ndata: line2\n\n');
+  assert.equal(evs2.length, 1);
+  assert.equal(evs2[0]!.event, 'token');
+  assert.equal(evs2[0]!.eventId, '42');
+  assert.equal(evs2[0]!.retryMs, 1500);
+  assert.equal(evs2[0]!.data, 'line1\nline2');
+
+  // Trailing event without final blank line flushed on EOF
+  const evs3 = parser.feed('data: trailing-chunk');
+  assert.equal(evs3.length, 0);
+  const flushed = parser.flush();
+  assert.equal(flushed.length, 1);
+  assert.equal(flushed[0]!.event, 'message');
+  assert.equal(flushed[0]!.data, 'trailing-chunk');
+
+  // Per-event cap truncation
+  const capParser = createSseParser(16);
+  const big = capParser.feed('data: 0123456789abcdef0123456789abcdef\n\n');
+  assert.equal(big.length, 1);
+  assert.equal(big[0]!.truncated, true);
+  assert.ok(big[0]!.data.includes('[truncated]'));
+
+  // LLM delta extractors: OpenAI Chat, OpenAI Responses, Anthropic, Gemini, [DONE]
+  assert.deepEqual(
+    extractLlmStreamDelta('{"choices":[{"delta":{"content":"Hi ","reasoning_content":"think"}}]}'),
+    { text: 'Hi ', reasoning: 'think' },
+  );
+  assert.deepEqual(
+    extractLlmStreamDelta('{"type":"response.output_text.delta","delta":"world"}'),
+    { text: 'world' },
+  );
+  assert.deepEqual(
+    extractLlmStreamDelta('{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"step1"}}'),
+    { reasoning: 'step1' },
+  );
+  assert.deepEqual(
+    extractLlmStreamDelta('{"type":"content_block_delta","delta":{"type":"text_delta","text":"!"}}'),
+    { text: '!' },
+  );
+  assert.deepEqual(
+    extractLlmStreamDelta('{"candidates":[{"content":{"parts":[{"text":"gem"}]}}]}'),
+    { text: 'gem' },
+  );
+  assert.deepEqual(extractLlmStreamDelta('[DONE]'), { done: true });
+
+  // Secret scrubbing on SSE payloads (including unclosed JSON string)
+  const scrubbed = redactSseText('{"token":"raw_sse_tok_999', ['env_secret_abc123']);
+  assert.ok(!scrubbed.includes('raw_sse_tok_999'));
+  assert.ok(scrubbed.includes('***REDACTED***'));
+});
+
+test('SSE client manager enforces SSRF/DNS rebinding/redirect blocks, streams live LLM deltas with TTFT, redacts secrets, and guards stale stop race', async () => {
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+
+  // 1. Direct SSRF metadata block
+  const mgr = createSseClientManager(() => {});
+  const blocked = await mgr.connect({
+    url: 'http://169.254.169.254/latest/meta-data/',
+    environment: null,
+    secrets: noopSecrets,
+  });
+  assert.equal(blocked.status, 'error');
+  assert.ok(blocked.lastError?.toLowerCase().includes('ssrf'));
+
+  // 2. DNS rebinding block
+  const rebound = await mgr.connect({
+    url: 'http://rebind-sse.example.test/events',
+    environment: null,
+    secrets: noopSecrets,
+    dnsLookup: async () => [{ address: '::ffff:169.254.169.254', family: 6 }],
+  });
+  assert.equal(rebound.status, 'error');
+  assert.ok(rebound.lastError?.toLowerCase().includes('ssrf'));
+
+  // 3. Stale connect() cancelled by stop() during slow DNS lookup
+  let resolveSlowDns!: (recs: Array<{ address: string; family: number }>) => void;
+  const slowDnsPromise = new Promise<Array<{ address: string; family: number }>>((r) => {
+    resolveSlowDns = r;
+  });
+  const stalePromise = mgr.connect({
+    url: 'http://slow-sse.example.test/events',
+    environment: null,
+    secrets: noopSecrets,
+    dnsLookup: () => slowDnsPromise,
+  });
+  await new Promise<void>((r) => setTimeout(r, 10));
+  mgr.stop();
+  resolveSlowDns([{ address: '127.0.0.1', family: 4 }]);
+  await stalePromise;
+  assert.notEqual(mgr.getState().status, 'streaming');
+
+  // 4. Live local SSE server: 3xx redirect to metadata blocked + valid POST LLM stream with secret redaction
+  const httpMod = await import('node:http');
+  let receivedAccept = '';
+  let receivedBody = '';
+  let receivedAuth = '';
+  const server = httpMod.createServer((req, res) => {
+    if (req.url === '/redirect-ssrf') {
+      res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+      res.end();
+      return;
+    }
+    receivedAccept = String(req.headers['accept'] ?? '');
+    receivedAuth = String(req.headers['authorization'] ?? '');
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      receivedBody = Buffer.concat(chunks).toString('utf8');
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Set-Cookie': 'session=secret_cookie_1234; HttpOnly',
+      });
+      res.write('data: {"choices":[{"delta":{"reasoning_content":"plan "}}]}\n\n');
+      setTimeout(() => {
+        res.write('data: {"choices":[{"delta":{"content":"Hello sse_vault_secret_888 and raw_q_secret_777"}}]}\n\n');
+        res.write('data: [DONE]\n\n');
+        res.end();
+      }, 20);
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const eventsSeen: string[] = [];
+  const liveMgr = createSseClientManager((ev) => {
+    if (ev.type === 'event') eventsSeen.push(ev.event.data);
+  });
+
+  try {
+    // 3xx redirect to cloud metadata must be blocked
+    const redir = await liveMgr.connect({
+      url: `${baseUrl}/redirect-ssrf`,
+      environment: null,
+      secrets: noopSecrets,
+    });
+    assert.equal(redir.status, 'error');
+    assert.ok(redir.lastError?.toLowerCase().includes('ssrf'));
+
+    // Live POST SSE stream with vault secret + query secret
+    const env = {
+      id: 'env-sse',
+      name: 'SSE Env',
+      baseUrl,
+      updatedAt: new Date().toISOString(),
+      variables: [{ id: 'v1', key: 'apiKey', value: '', enabled: true, secret: true }],
+    };
+    const secretResolver = {
+      async getEnvSecret(_envId: string, key: string) {
+        return key === 'apiKey' ? 'sse_vault_secret_888' : null;
+      },
+      async setEnvSecret() {},
+    };
+
+    const st = await liveMgr.connect({
+      method: 'POST',
+      url: '{{baseUrl}}/v1/chat/completions?api_key=raw_q_secret_777',
+      headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{apiKey}}', enabled: true }],
+      body: { mode: 'json', content: '{"stream":true}' },
+      environment: env,
+      secrets: secretResolver,
+    });
+    assert.equal(st.status, 'streaming');
+    assert.equal(receivedAccept, 'text/event-stream');
+    assert.equal(receivedAuth, 'Bearer sse_vault_secret_888');
+    assert.equal(receivedBody, '{"stream":true}');
+
+    // Wait for stream completion
+    await new Promise<void>((r) => setTimeout(r, 120));
+    const finalState = liveMgr.getState();
+    assert.equal(finalState.status, 'completed');
+    assert.equal(finalState.httpStatus, 200);
+    assert.equal(finalState.eventCount, 3);
+    assert.equal(eventsSeen.length, 3);
+    assert.ok(typeof finalState.ttftMs === 'number' && finalState.ttftMs >= 0);
+    assert.equal(finalState.aggregatedReasoning, 'plan ');
+    assert.ok(finalState.aggregatedText.includes('Hello '));
+    // Secrets must be scrubbed everywhere: URL, response headers, event data, aggregated text, diagnostic prompt
+    assert.ok(!finalState.redactedUrl.includes('raw_q_secret_777'));
+    assert.equal(finalState.responseHeaders?.['set-cookie'], '***REDACTED***');
+    assert.ok(!finalState.aggregatedText.includes('sse_vault_secret_888'));
+    assert.ok(!finalState.aggregatedText.includes('raw_q_secret_777'));
+    const prompt = buildSseDiagnosticPrompt(finalState, 'en');
+    assert.ok(!prompt.includes('sse_vault_secret_888'));
+    assert.ok(!prompt.includes('raw_q_secret_777'));
+    assert.ok(prompt.includes('TTFT'));
+  } finally {
+    mgr.dispose();
+    liveMgr.dispose();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

@@ -9588,8 +9588,8 @@ var require_websocket = __commonJS({
   "node_modules/ws/lib/websocket.js"(exports, module) {
     "use strict";
     var EventEmitter = __require("events");
-    var https = __require("https");
-    var http2 = __require("http");
+    var https2 = __require("https");
+    var http3 = __require("http");
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
@@ -10148,7 +10148,7 @@ var require_websocket = __commonJS({
       }
       const defaultPort = isSecure ? 443 : 80;
       const key = randomBytes(16).toString("base64");
-      const request = isSecure ? https.request : http2.request;
+      const request = isSecure ? https2.request : http3.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -10667,7 +10667,7 @@ var require_websocket_server = __commonJS({
   "node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter = __require("events");
-    var http2 = __require("http");
+    var http3 = __require("http");
     var { Duplex } = __require("stream");
     var { createHash } = __require("crypto");
     var extension2 = require_extension();
@@ -10751,8 +10751,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http2.createServer((req, res) => {
-            const body = http2.STATUS_CODES[426];
+          this._server = http3.createServer((req, res) => {
+            const body = http3.STATUS_CODES[426];
             res.writeHead(426, {
               "Content-Length": body.length,
               "Content-Type": "text/plain"
@@ -11041,7 +11041,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http2.STATUS_CODES[code];
+      message = message || http3.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -11050,7 +11050,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http2.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http3.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -11067,7 +11067,7 @@ var require_websocket_server = __commonJS({
 });
 
 // examples/plugins/api-studio/src/worker/index.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
+import { randomUUID as randomUUID4 } from "node:crypto";
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -11075,6 +11075,9 @@ var MAX_HISTORY_ENTRIES = 50;
 var MAX_RESPONSE_BYTES = 512 * 1024;
 var MAX_WS_MESSAGES = 200;
 var MAX_WS_FRAME_CHARS = 65536;
+var MAX_SSE_EVENTS = 500;
+var MAX_SSE_EVENT_CHARS = 131072;
+var MAX_SSE_AGGREGATED_CHARS = 2e5;
 var DEFAULT_HTTP_TIMEOUT_MS = 8500;
 var MAX_RPC_HTTP_TIMEOUT_MS = 9e3;
 var REDACTED_VALUE = "***REDACTED***";
@@ -11145,6 +11148,41 @@ function redactJsonValueRecursive(value, secretValues, depth = 0) {
   return value;
 }
 var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
+function collectJsonSecretsRecursive(value, out, depth = 0) {
+  if (depth > 12 || !value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
+      const t = v.trim();
+      if (t && !isTemplatePlaceholder(t)) out.push(t);
+    } else if (v && typeof v === "object") {
+      collectJsonSecretsRecursive(v, out, depth + 1);
+    }
+  }
+}
+function extractGraphqlVariableSecrets(rawVariables) {
+  if (!rawVariables || !rawVariables.trim()) return [];
+  const out = [];
+  try {
+    const parsed = JSON.parse(rawVariables);
+    collectJsonSecretsRecursive(parsed, out);
+    return out;
+  } catch {
+    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
+      const prefix = m[1] ?? "";
+      const val = (m[2] ?? "").trim();
+      const keyMatch = /^"([^"]+)"/u.exec(prefix);
+      const key = keyMatch?.[1] ?? "";
+      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
+        out.push(val);
+      }
+    }
+    return out;
+  }
+}
 function redactGraphqlVariablesString(rawVariables, secretValues = []) {
   const trimmed = rawVariables.trim();
   if (!trimmed) return "";
@@ -14292,9 +14330,1059 @@ function createLocalMockServer(onStatusChange) {
   };
 }
 
-// examples/plugins/api-studio/src/worker/ws-client.ts
+// examples/plugins/api-studio/src/worker/sse-client.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 import { lookup as dnsLookupDefault2 } from "node:dns/promises";
+import http2 from "node:http";
+import https from "node:https";
+
+// examples/plugins/api-studio/src/shared/sse.ts
+var RAW_JSON_SENSITIVE_PAIR_RE2 = /("(?:[^"\\]*(?:password|passwd|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|client[-_]?secret|authorization|cookie|credential)[^"\\]*)"\s*:\s*")((?:\\.|[^"\\])*)("|$)/giu;
+function redactSseText(text, secretValues = []) {
+  if (!text) return text;
+  let out = redactSecretsInString(text, secretValues);
+  out = out.replace(RAW_JSON_SENSITIVE_PAIR_RE2, (_m, prefix, val, suffix) => {
+    const trimmed = val.trim();
+    if (!trimmed || /^\{\{[^}]+\}\}$/u.test(trimmed) || trimmed === REDACTED_VALUE) {
+      return `${prefix}${val}${suffix}`;
+    }
+    return `${prefix}${REDACTED_VALUE}${suffix || '"'}`;
+  });
+  return out;
+}
+function createSseParser(maxEventChars = MAX_SSE_EVENT_CHARS) {
+  let buffer = "";
+  let firstChunk = true;
+  let eventName = "";
+  let dataLines = [];
+  let dataCharCount = 0;
+  let dataTruncated = false;
+  let lastEventId;
+  let currentEventId;
+  let retryMs;
+  let hasField = false;
+  const dispatchIfReady = (out) => {
+    if (!hasField && dataLines.length === 0) {
+      eventName = "";
+      currentEventId = void 0;
+      retryMs = void 0;
+      return;
+    }
+    if (dataLines.length === 0) {
+      eventName = "";
+      currentEventId = void 0;
+      retryMs = void 0;
+      hasField = false;
+      return;
+    }
+    const joined = dataLines.join("\n");
+    const sizeBytes = new TextEncoder().encode(joined).byteLength;
+    let finalData = joined;
+    let truncated = dataTruncated;
+    if (finalData.length > maxEventChars) {
+      finalData = `${finalData.slice(0, maxEventChars)}
+\u2026 [truncated]`;
+      truncated = true;
+    } else if (dataTruncated && !finalData.endsWith("\u2026 [truncated]")) {
+      finalData = `${finalData}
+\u2026 [truncated]`;
+    }
+    out.push({
+      event: eventName || "message",
+      data: finalData,
+      ...currentEventId !== void 0 ? { eventId: currentEventId } : lastEventId !== void 0 ? { eventId: lastEventId } : {},
+      ...retryMs !== void 0 ? { retryMs } : {},
+      sizeBytes,
+      ...truncated ? { truncated: true } : {}
+    });
+    eventName = "";
+    dataLines = [];
+    dataCharCount = 0;
+    dataTruncated = false;
+    currentEventId = void 0;
+    retryMs = void 0;
+    hasField = false;
+  };
+  const processLine = (line, out) => {
+    if (line === "") {
+      dispatchIfReady(out);
+      return;
+    }
+    if (line.startsWith(":")) {
+      return;
+    }
+    const colonIdx = line.indexOf(":");
+    let field;
+    let value;
+    if (colonIdx === -1) {
+      field = line;
+      value = "";
+    } else {
+      field = line.slice(0, colonIdx);
+      value = line.slice(colonIdx + 1);
+      if (value.startsWith(" ")) {
+        value = value.slice(1);
+      }
+    }
+    hasField = true;
+    if (field === "event") {
+      eventName = value;
+    } else if (field === "data") {
+      if (dataCharCount < maxEventChars) {
+        const remaining = maxEventChars - dataCharCount;
+        if (value.length > remaining) {
+          dataLines.push(value.slice(0, remaining));
+          dataCharCount = maxEventChars;
+          dataTruncated = true;
+        } else {
+          dataLines.push(value);
+          dataCharCount += value.length + 1;
+        }
+      } else {
+        dataTruncated = true;
+      }
+    } else if (field === "id") {
+      if (!value.includes("\0")) {
+        lastEventId = value;
+        currentEventId = value;
+      }
+    } else if (field === "retry") {
+      if (/^\d+$/u.test(value)) {
+        const parsed = Number.parseInt(value, 10);
+        if (Number.isSafeInteger(parsed) && parsed >= 0) {
+          retryMs = parsed;
+        }
+      }
+    }
+  };
+  return {
+    feed(chunk) {
+      if (!chunk) return [];
+      let text = chunk;
+      if (firstChunk) {
+        firstChunk = false;
+        if (text.startsWith("\uFEFF")) {
+          text = text.slice(1);
+        }
+      }
+      buffer += text;
+      const out = [];
+      let lineStart = 0;
+      for (let i = 0; i < buffer.length; i += 1) {
+        const ch = buffer[i];
+        if (ch === "\r") {
+          if (i + 1 === buffer.length) {
+            break;
+          }
+          const line = buffer.slice(lineStart, i);
+          processLine(line, out);
+          if (buffer[i + 1] === "\n") {
+            i += 1;
+          }
+          lineStart = i + 1;
+        } else if (ch === "\n") {
+          const line = buffer.slice(lineStart, i);
+          processLine(line, out);
+          lineStart = i + 1;
+        }
+      }
+      buffer = buffer.slice(lineStart);
+      return out;
+    },
+    flush() {
+      const out = [];
+      if (buffer.length > 0) {
+        const trailing = buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer;
+        buffer = "";
+        if (trailing.length > 0) {
+          processLine(trailing, out);
+        }
+      }
+      dispatchIfReady(out);
+      return out;
+    }
+  };
+}
+function extractLlmStreamDelta(data, eventName) {
+  const trimmed = data.trim();
+  if (!trimmed) return {};
+  if (trimmed === "[DONE]") return { done: true };
+  if (!trimmed.startsWith("{")) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const obj = parsed;
+  let text = "";
+  let reasoning = "";
+  let done = false;
+  if (Array.isArray(obj.choices)) {
+    for (const choice of obj.choices) {
+      if (!choice || typeof choice !== "object") continue;
+      const c = choice;
+      const delta = c.delta;
+      if (delta && typeof delta === "object") {
+        if (typeof delta.content === "string") text += delta.content;
+        if (typeof delta.reasoning_content === "string") reasoning += delta.reasoning_content;
+        if (typeof delta.reasoning === "string") reasoning += delta.reasoning;
+      }
+      if (typeof c.finish_reason === "string" && c.finish_reason.length > 0) {
+        done = true;
+      }
+    }
+  }
+  const typeField = typeof obj.type === "string" ? obj.type : eventName ?? "";
+  if (typeField === "response.output_text.delta" && typeof obj.delta === "string") {
+    text += obj.delta;
+  } else if ((typeField === "response.reasoning_summary_text.delta" || typeField === "response.reasoning_text.delta") && typeof obj.delta === "string") {
+    reasoning += obj.delta;
+  } else if (typeField === "response.completed") {
+    done = true;
+  }
+  if (typeField === "content_block_delta" && obj.delta && typeof obj.delta === "object") {
+    const delta = obj.delta;
+    if (delta.type === "text_delta" && typeof delta.text === "string") {
+      text += delta.text;
+    } else if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
+      reasoning += delta.thinking;
+    } else if (typeof delta.text === "string") {
+      text += delta.text;
+    }
+  } else if (typeField === "message_stop") {
+    done = true;
+  }
+  if (Array.isArray(obj.candidates)) {
+    for (const cand of obj.candidates) {
+      if (!cand || typeof cand !== "object") continue;
+      const c = cand;
+      const content = c.content;
+      if (content && Array.isArray(content.parts)) {
+        for (const part of content.parts) {
+          if (!part || typeof part !== "object") continue;
+          const p = part;
+          if (typeof p.text === "string") {
+            if (p.thought === true) {
+              reasoning += p.text;
+            } else {
+              text += p.text;
+            }
+          }
+        }
+      }
+      if (typeof c.finishReason === "string" && c.finishReason.length > 0) {
+        done = true;
+      }
+    }
+  }
+  return {
+    ...text ? { text } : {},
+    ...reasoning ? { reasoning } : {},
+    ...done ? { done: true } : {}
+  };
+}
+
+// examples/plugins/api-studio/src/worker/sse-client.ts
+var SSE_CONNECT_TIMEOUT_MS = 12e3;
+var SSE_MAX_REDIRECTS = 5;
+var SSE_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+function createInitialSseState() {
+  return {
+    status: "idle",
+    method: "GET",
+    url: "",
+    redactedUrl: "",
+    totalBytes: 0,
+    eventCount: 0,
+    droppedEvents: 0,
+    aggregatedText: "",
+    aggregatedReasoning: "",
+    events: []
+  };
+}
+function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
+  return ((hostname, options, callback) => {
+    const cb = typeof options === "function" ? options : callback;
+    const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
+    if (!cb) return;
+    const lookupImpl = customDnsLookup ?? (async (host, o) => {
+      const raw = await dnsLookupDefault2(host, o);
+      return Array.isArray(raw) ? raw : [raw];
+    });
+    void lookupImpl(hostname, { all: true }).then((records) => {
+      if (!records || records.length === 0) {
+        const err = new Error(`ENOTFOUND ${hostname}`);
+        err.code = "ENOTFOUND";
+        cb(err);
+        return;
+      }
+      if (blockCloudMetadata) {
+        for (const rec of records) {
+          if (isBlockedIpAddress(rec.address)) {
+            const err = new Error(
+              `Blocked SSRF target "${hostname}" (resolved to restricted IP ${rec.address}).`
+            );
+            err.code = "ERR_SSRF_BLOCKED";
+            cb(err);
+            return;
+          }
+        }
+      }
+      const filtered = opts.family === 4 || opts.family === 6 ? records.filter((r) => r.family === opts.family) : records;
+      if (filtered.length === 0) {
+        if (opts.all) {
+          cb(null, []);
+        } else {
+          const err = new Error(`ENOTFOUND ${hostname}`);
+          err.code = "ENOTFOUND";
+          cb(err);
+        }
+        return;
+      }
+      if (opts.all) {
+        cb(null, filtered);
+      } else {
+        cb(null, filtered[0].address, filtered[0].family);
+      }
+    }).catch((err) => {
+      cb(err);
+    });
+  });
+}
+function collectUrlSecrets(rawUrl, out) {
+  try {
+    const u = new URL(rawUrl);
+    if (u.password && !/^\{\{[^}]+\}\}$/u.test(u.password.trim())) {
+      out.push(u.password);
+    }
+    for (const [k, v] of u.searchParams.entries()) {
+      const trimmed = v.trim();
+      if (isSensitiveQueryKey(k) && trimmed.length >= 4 && !/^\{\{[^}]+\}\}$/u.test(trimmed)) {
+        out.push(trimmed);
+      }
+    }
+    if (u.hash && u.hash.length > 1) {
+      const frag = u.hash.slice(1);
+      if (frag.includes("=")) {
+        const fp = new URLSearchParams(frag);
+        for (const [k, v] of fp.entries()) {
+          const trimmed = v.trim();
+          if (isSensitiveQueryKey(k) && trimmed.length >= 4 && !/^\{\{[^}]+\}\}$/u.test(trimmed)) {
+            out.push(trimmed);
+          }
+        }
+      }
+    }
+  } catch {
+  }
+}
+function flattenResponseHeaders(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v === void 0) continue;
+    out[k] = Array.isArray(v) ? v.join(", ") : v;
+  }
+  return out;
+}
+function appendCapped(current, delta, maxChars) {
+  if (!delta) return { value: current, truncated: false };
+  if (current.length >= maxChars) return { value: current, truncated: true };
+  const remaining = maxChars - current.length;
+  if (delta.length > remaining) {
+    return { value: current + delta.slice(0, remaining), truncated: true };
+  }
+  return { value: current + delta, truncated: false };
+}
+function createSseClientManager(onEvent) {
+  let activeReq = null;
+  let activeRes = null;
+  let connSeq = 0;
+  let activeSecrets = [];
+  let disposed = false;
+  let state = createInitialSseState();
+  const snapshot = () => ({
+    ...state,
+    ...state.responseHeaders ? { responseHeaders: { ...state.responseHeaders } } : {},
+    events: [...state.events]
+  });
+  const emitState = () => {
+    if (disposed) return;
+    onEvent({ type: "state", state: snapshot() });
+  };
+  const destroyTransport = () => {
+    const req = activeReq;
+    const res = activeRes;
+    activeReq = null;
+    activeRes = null;
+    if (res) {
+      res.removeAllListeners();
+      try {
+        res.destroy();
+      } catch {
+      }
+    }
+    if (req) {
+      req.removeAllListeners();
+      try {
+        req.destroy();
+      } catch {
+      }
+    }
+  };
+  async function resolveEnvVars(env, secrets) {
+    const vars = {};
+    const secretValues = [];
+    if (!env) return { vars, secretValues };
+    const hasExplicitBaseUrlRow = env.variables.some(
+      (v) => v.enabled && v.key.trim() === "baseUrl"
+    );
+    if (env.baseUrl?.trim() && !hasExplicitBaseUrlRow) {
+      vars.baseUrl = env.baseUrl.trim();
+    }
+    for (const v of env.variables) {
+      if (!v.enabled) continue;
+      const key = v.key.trim();
+      if (!key) continue;
+      if (v.secret) {
+        const stored = await secrets.getEnvSecret(env.id, key);
+        const val = stored ?? v.value;
+        vars[key] = val;
+        if (val) secretValues.push(val);
+      } else {
+        vars[key] = v.value;
+      }
+    }
+    return { vars, secretValues };
+  }
+  return {
+    getState() {
+      return snapshot();
+    },
+    async connect(options) {
+      const mySeq = ++connSeq;
+      destroyTransport();
+      const method = options.method ?? "GET";
+      const rawUrl = options.url.trim();
+      const blockCloudMetadata = options.blockCloudMetadata !== false;
+      const { vars, secretValues } = await resolveEnvVars(options.environment, options.secrets);
+      if (mySeq !== connSeq || disposed) {
+        return snapshot();
+      }
+      let resolvedUrl = resolveTemplateString(rawUrl, { variables: vars }).trim();
+      if (!resolvedUrl) {
+        state = {
+          ...createInitialSseState(),
+          status: "error",
+          method,
+          lastError: "SSE URL is required."
+        };
+        emitState();
+        return snapshot();
+      }
+      const queryEntries = [];
+      for (const p of options.params ?? []) {
+        if (!p.enabled || !p.key.trim()) continue;
+        const k = resolveTemplateString(p.key.trim(), { variables: vars });
+        const v = resolveTemplateString(p.value, { variables: vars });
+        queryEntries.push([k, v]);
+        if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
+          secretValues.push(v.trim());
+        }
+      }
+      const headersRecord = {};
+      for (const h of options.headers ?? []) {
+        if (!h.enabled || !h.key.trim()) continue;
+        const key = resolveTemplateString(h.key.trim(), { variables: vars });
+        const val = resolveTemplateString(h.value, { variables: vars });
+        headersRecord[key] = val;
+        if (isSensitiveHeaderName(key) && val.trim().length >= 4) {
+          secretValues.push(val.trim());
+        }
+      }
+      const auth = options.auth;
+      if (auth && auth.type === "bearer" && auth.token) {
+        const tok = resolveTemplateString(auth.token, { variables: vars });
+        if (tok) {
+          headersRecord["Authorization"] = `Bearer ${tok}`;
+          secretValues.push(tok);
+        }
+      } else if (auth && auth.type === "basic" && (auth.username || auth.password)) {
+        const u = resolveTemplateString(auth.username, { variables: vars });
+        const p = resolveTemplateString(auth.password, { variables: vars });
+        const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
+        headersRecord["Authorization"] = `Basic ${encoded}`;
+        if (p) secretValues.push(p);
+        secretValues.push(encoded);
+      } else if (auth && auth.type === "apikey" && auth.key && auth.value) {
+        const k = resolveTemplateString(auth.key, { variables: vars });
+        const v = resolveTemplateString(auth.value, { variables: vars });
+        if (v) secretValues.push(v);
+        if (auth.in === "query") {
+          queryEntries.push([k, v]);
+        } else {
+          headersRecord[k] = v;
+        }
+      }
+      if (queryEntries.length > 0) {
+        try {
+          const parsedForQuery = new URL(resolvedUrl);
+          for (const [k, v] of queryEntries) {
+            parsedForQuery.searchParams.append(k, v);
+          }
+          resolvedUrl = parsedForQuery.toString();
+        } catch {
+        }
+      }
+      collectUrlSecrets(resolvedUrl, secretValues);
+      let requestBodyBuf;
+      const bodyCfg = options.body;
+      const hasBody = method !== "GET" && method !== "HEAD" && bodyCfg && bodyCfg.mode !== "none";
+      if (hasBody && bodyCfg) {
+        if (bodyCfg.mode === "graphql") {
+          const gqlRes = buildGraphqlRequestPayload(bodyCfg.graphql, bodyCfg.content, (s) => resolveTemplateString(s, { variables: vars }));
+          if (!gqlRes.ok) {
+            state = {
+              ...createInitialSseState(),
+              status: "error",
+              method,
+              url: redactUrl(rawUrl, secretValues),
+              redactedUrl: redactUrl(resolvedUrl, secretValues),
+              lastError: redactSecretsInString(gqlRes.error ?? "Invalid GraphQL payload.", secretValues)
+            };
+            emitState();
+            return snapshot();
+          }
+          for (const s of extractGraphqlVariableSecrets(bodyCfg.graphql?.variables ?? "")) {
+            secretValues.push(s);
+          }
+          requestBodyBuf = Buffer.from(gqlRes.json ?? "", "utf8");
+          if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+            headersRecord["Content-Type"] = "application/json";
+          }
+        } else if (bodyCfg.mode === "form-urlencoded") {
+          const form = new URLSearchParams();
+          for (const row of bodyCfg.formRows ?? []) {
+            if (!row.enabled || !row.key.trim()) continue;
+            const k = resolveTemplateString(row.key.trim(), { variables: vars });
+            const v = resolveTemplateString(row.value, { variables: vars });
+            form.append(k, v);
+            if (isSensitiveQueryKey(k) && v.trim().length >= 4) {
+              secretValues.push(v.trim());
+            }
+          }
+          requestBodyBuf = Buffer.from(form.toString(), "utf8");
+          if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+            headersRecord["Content-Type"] = "application/x-www-form-urlencoded";
+          }
+        } else {
+          const resolvedBody = resolveTemplateString(bodyCfg.content ?? "", { variables: vars });
+          if (resolvedBody) {
+            requestBodyBuf = Buffer.from(resolvedBody, "utf8");
+            if (bodyCfg.mode === "json" && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-type")) {
+              headersRecord["Content-Type"] = "application/json";
+            }
+          }
+        }
+      }
+      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "accept")) {
+        headersRecord["Accept"] = "text/event-stream";
+      }
+      if (!Object.keys(headersRecord).some((k) => k.toLowerCase() === "cache-control")) {
+        headersRecord["Cache-Control"] = "no-cache";
+      }
+      if (requestBodyBuf && !Object.keys(headersRecord).some((k) => k.toLowerCase() === "content-length")) {
+        headersRecord["Content-Length"] = String(requestBodyBuf.byteLength);
+      }
+      const safeUrl = redactUrl(resolvedUrl, secretValues);
+      const startedMs = Date.now();
+      const startedAt = new Date(startedMs).toISOString();
+      const safety = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
+      if (!safety.allowed || !safety.parsed) {
+        state = {
+          ...createInitialSseState(),
+          status: "error",
+          method,
+          url: redactUrl(rawUrl, secretValues),
+          redactedUrl: safeUrl,
+          startedAt,
+          lastError: redactSecretsInString(safety.reason ?? "Blocked SSE target URL.", secretValues)
+        };
+        emitState();
+        return snapshot();
+      }
+      const lookupImpl = options.dnsLookup ?? (async (host, o) => {
+        const raw = await dnsLookupDefault2(host, o);
+        return Array.isArray(raw) ? raw : [raw];
+      });
+      const verifyTargetHost = async (targetUrl) => {
+        if (!blockCloudMetadata) return null;
+        if (isIpLiteralHost(targetUrl.hostname)) return null;
+        try {
+          const records = await lookupImpl(targetUrl.hostname, { all: true });
+          for (const rec of records) {
+            if (isBlockedIpAddress(rec.address)) {
+              return `Blocked SSRF target "${targetUrl.hostname}" (resolved to restricted IP ${rec.address}).`;
+            }
+          }
+          return null;
+        } catch (err) {
+          return `DNS lookup failed for "${targetUrl.hostname}": ${err instanceof Error ? err.message : String(err)}`;
+        }
+      };
+      const initialDnsError = await verifyTargetHost(safety.parsed);
+      if (mySeq !== connSeq || disposed) {
+        return snapshot();
+      }
+      if (initialDnsError) {
+        state = {
+          ...createInitialSseState(),
+          status: "error",
+          method,
+          url: redactUrl(rawUrl, secretValues),
+          redactedUrl: safeUrl,
+          startedAt,
+          lastError: redactSecretsInString(initialDnsError, secretValues)
+        };
+        emitState();
+        return snapshot();
+      }
+      activeSecrets = secretValues;
+      state = {
+        ...createInitialSseState(),
+        status: "connecting",
+        method,
+        url: redactUrl(rawUrl, activeSecrets),
+        redactedUrl: safeUrl,
+        startedAt
+      };
+      emitState();
+      const safeLookup = buildSafeLookup(blockCloudMetadata, options.dnsLookup);
+      const openHop = async (targetUrl, hopMethod, hopHeaders, hopBody, redirectCount) => {
+        if (mySeq !== connSeq || disposed) return snapshot();
+        return new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (!settled) {
+              settled = true;
+              resolve(snapshot());
+            }
+          };
+          const transport = targetUrl.protocol === "https:" ? https : http2;
+          const req = transport.request(
+            targetUrl,
+            {
+              method: hopMethod,
+              headers: hopHeaders,
+              lookup: safeLookup,
+              timeout: SSE_CONNECT_TIMEOUT_MS
+            },
+            (res) => {
+              if (mySeq !== connSeq || disposed) {
+                res.destroy();
+                finish();
+                return;
+              }
+              activeRes = res;
+              const statusCode = res.statusCode ?? 0;
+              const statusMessage = res.statusMessage ?? "";
+              const locationHeader = res.headers.location;
+              if (statusCode >= 300 && statusCode < 400 && typeof locationHeader === "string" && locationHeader.trim()) {
+                res.resume();
+                if (redirectCount >= SSE_MAX_REDIRECTS) {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "error",
+                    httpStatus: statusCode,
+                    statusText: statusMessage,
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: `Too many redirects (exceeded ${SSE_MAX_REDIRECTS} hops).`
+                  };
+                  emitState();
+                  finish();
+                  return;
+                }
+                let nextUrl;
+                try {
+                  nextUrl = new URL(locationHeader, targetUrl);
+                } catch {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "error",
+                    httpStatus: statusCode,
+                    statusText: statusMessage,
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: `Invalid redirect URL: ${redactSecretsInString(locationHeader, activeSecrets)}`
+                  };
+                  emitState();
+                  finish();
+                  return;
+                }
+                collectUrlSecrets(nextUrl.toString(), activeSecrets);
+                const hopSafety = validateRequestUrlSafety(nextUrl.toString(), {
+                  blockCloudMetadata
+                });
+                if (!hopSafety.allowed || !hopSafety.parsed) {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "error",
+                    httpStatus: statusCode,
+                    statusText: statusMessage,
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: redactSecretsInString(
+                      hopSafety.reason ?? "Blocked redirect target.",
+                      activeSecrets
+                    )
+                  };
+                  emitState();
+                  finish();
+                  return;
+                }
+                const nextHeaders = { ...hopHeaders };
+                const crossOrigin = nextUrl.origin !== targetUrl.origin;
+                if (crossOrigin) {
+                  for (const k of Object.keys(nextHeaders)) {
+                    const lower = k.toLowerCase();
+                    if (lower === "authorization" || lower === "proxy-authorization" || lower === "cookie") {
+                      delete nextHeaders[k];
+                    }
+                  }
+                }
+                const nextMethod = statusCode === 303 || (statusCode === 301 || statusCode === 302) && hopMethod === "POST" ? "GET" : hopMethod;
+                const nextBody = nextMethod === "GET" || nextMethod === "HEAD" ? void 0 : hopBody;
+                if (!nextBody) {
+                  for (const k of Object.keys(nextHeaders)) {
+                    if (k.toLowerCase() === "content-length") delete nextHeaders[k];
+                  }
+                }
+                void verifyTargetHost(nextUrl).then((dnsErr) => {
+                  if (mySeq !== connSeq || disposed) {
+                    finish();
+                    return;
+                  }
+                  if (dnsErr) {
+                    destroyTransport();
+                    state = {
+                      ...state,
+                      status: "error",
+                      httpStatus: statusCode,
+                      statusText: statusMessage,
+                      completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                      durationMs: Date.now() - startedMs,
+                      lastError: redactSecretsInString(dnsErr, activeSecrets)
+                    };
+                    emitState();
+                    finish();
+                    return;
+                  }
+                  state = {
+                    ...state,
+                    redactedUrl: redactUrl(nextUrl.toString(), activeSecrets)
+                  };
+                  void openHop(nextUrl, nextMethod, nextHeaders, nextBody, redirectCount + 1).then(
+                    () => finish()
+                  );
+                });
+                return;
+              }
+              req.setTimeout(0);
+              const safeHeaders = redactHeadersRecord(
+                flattenResponseHeaders(res.headers),
+                activeSecrets
+              );
+              if (statusCode < 200 || statusCode >= 300) {
+                const errChunks = [];
+                let errBytes = 0;
+                res.on("data", (chunk) => {
+                  if (errBytes < 16384) {
+                    errChunks.push(chunk);
+                    errBytes += chunk.byteLength;
+                  }
+                });
+                res.on("end", () => {
+                  if (mySeq !== connSeq || disposed) {
+                    finish();
+                    return;
+                  }
+                  destroyTransport();
+                  const rawErrText = Buffer.concat(errChunks).toString("utf8").trim().slice(0, 1e3);
+                  const safeErrBody = rawErrText ? redactSseText(rawErrText, activeSecrets) : "";
+                  state = {
+                    ...state,
+                    status: "error",
+                    httpStatus: statusCode,
+                    statusText: statusMessage,
+                    responseHeaders: safeHeaders,
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: safeErrBody ? `HTTP ${statusCode} ${statusMessage}: ${safeErrBody}` : `HTTP ${statusCode} ${statusMessage}`.trim()
+                  };
+                  emitState();
+                  finish();
+                });
+                res.on("error", (err) => {
+                  if (mySeq !== connSeq || disposed) {
+                    finish();
+                    return;
+                  }
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "error",
+                    httpStatus: statusCode,
+                    statusText: statusMessage,
+                    responseHeaders: safeHeaders,
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: redactSecretsInString(err.message || "SSE response error", activeSecrets)
+                  };
+                  emitState();
+                  finish();
+                });
+                return;
+              }
+              state = {
+                ...state,
+                status: "streaming",
+                httpStatus: statusCode,
+                statusText: statusMessage,
+                responseHeaders: safeHeaders
+              };
+              emitState();
+              finish();
+              const parser = createSseParser(MAX_SSE_EVENT_CHARS);
+              const decoder = new TextDecoder("utf-8");
+              let seq = 0;
+              const emitParsedEvents = (events) => {
+                for (const parsed of events) {
+                  if (mySeq !== connSeq || disposed) return;
+                  seq += 1;
+                  const nowMs = Date.now();
+                  const elapsedMs = nowMs - startedMs;
+                  if (state.ttftMs === void 0) {
+                    state.ttftMs = elapsedMs;
+                  }
+                  const safeData = redactSseText(parsed.data, activeSecrets);
+                  const safeEventName = redactSecretsInString(parsed.event, activeSecrets);
+                  const safeEventId = parsed.eventId !== void 0 ? redactSecretsInString(parsed.eventId, activeSecrets) : void 0;
+                  const llm = extractLlmStreamDelta(safeData, safeEventName);
+                  let aggregatedText = state.aggregatedText;
+                  let aggregatedReasoning = state.aggregatedReasoning;
+                  let aggregatedTruncated = Boolean(state.aggregatedTruncated);
+                  if (llm.text) {
+                    const nextText = appendCapped(
+                      aggregatedText,
+                      llm.text,
+                      MAX_SSE_AGGREGATED_CHARS
+                    );
+                    aggregatedText = nextText.value;
+                    if (nextText.truncated) aggregatedTruncated = true;
+                  }
+                  if (llm.reasoning) {
+                    const nextReason = appendCapped(
+                      aggregatedReasoning,
+                      llm.reasoning,
+                      MAX_SSE_AGGREGATED_CHARS
+                    );
+                    aggregatedReasoning = nextReason.value;
+                    if (nextReason.truncated) aggregatedTruncated = true;
+                  }
+                  const record = {
+                    id: randomUUID2(),
+                    seq,
+                    event: safeEventName,
+                    ...safeEventId !== void 0 ? { eventId: safeEventId } : {},
+                    ...parsed.retryMs !== void 0 ? { retryMs: parsed.retryMs } : {},
+                    data: safeData,
+                    sizeBytes: parsed.sizeBytes,
+                    ...parsed.truncated ? { truncated: true } : {},
+                    timestamp: new Date(nowMs).toISOString(),
+                    elapsedMs,
+                    ...llm.text ? { llmDelta: llm.text } : {},
+                    ...llm.reasoning ? { llmReasoningDelta: llm.reasoning } : {}
+                  };
+                  let nextEvents = [...state.events, record];
+                  let dropped = state.droppedEvents;
+                  if (nextEvents.length > MAX_SSE_EVENTS) {
+                    dropped += nextEvents.length - MAX_SSE_EVENTS;
+                    nextEvents = nextEvents.slice(nextEvents.length - MAX_SSE_EVENTS);
+                  }
+                  state = {
+                    ...state,
+                    durationMs: elapsedMs,
+                    eventCount: seq,
+                    droppedEvents: dropped,
+                    aggregatedText,
+                    aggregatedReasoning,
+                    ...aggregatedTruncated ? { aggregatedTruncated: true } : {},
+                    events: nextEvents
+                  };
+                  if (!disposed) {
+                    onEvent({
+                      type: "event",
+                      event: record,
+                      stats: {
+                        ttftMs: state.ttftMs,
+                        durationMs: elapsedMs,
+                        totalBytes: state.totalBytes,
+                        eventCount: state.eventCount,
+                        droppedEvents: state.droppedEvents,
+                        aggregatedText: state.aggregatedText,
+                        aggregatedReasoning: state.aggregatedReasoning,
+                        ...state.aggregatedTruncated ? { aggregatedTruncated: true } : {}
+                      }
+                    });
+                  }
+                }
+              };
+              res.on("data", (chunk) => {
+                if (mySeq !== connSeq || disposed) return;
+                const chunkBytes = chunk.byteLength;
+                state.totalBytes += chunkBytes;
+                if (state.ttftMs === void 0 && chunkBytes > 0) {
+                  state.ttftMs = Date.now() - startedMs;
+                }
+                if (state.totalBytes > SSE_MAX_TOTAL_BYTES) {
+                  destroyTransport();
+                  state = {
+                    ...state,
+                    status: "stopped",
+                    completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                    durationMs: Date.now() - startedMs,
+                    lastError: `SSE stream reached safety cap (${Math.round(SSE_MAX_TOTAL_BYTES / (1024 * 1024))} MiB) and was stopped automatically.`
+                  };
+                  emitState();
+                  return;
+                }
+                const textChunk = decoder.decode(chunk, { stream: true });
+                const events = parser.feed(textChunk);
+                if (events.length > 0) {
+                  emitParsedEvents(events);
+                }
+              });
+              res.on("end", () => {
+                if (mySeq !== connSeq || disposed) return;
+                const trailing = decoder.decode();
+                if (trailing) {
+                  const evs = parser.feed(trailing);
+                  if (evs.length > 0) emitParsedEvents(evs);
+                }
+                const flushed = parser.flush();
+                if (flushed.length > 0) emitParsedEvents(flushed);
+                destroyTransport();
+                state = {
+                  ...state,
+                  status: "completed",
+                  completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                  durationMs: Date.now() - startedMs
+                };
+                emitState();
+              });
+              res.on("error", (err) => {
+                if (mySeq !== connSeq || disposed) return;
+                destroyTransport();
+                state = {
+                  ...state,
+                  status: "error",
+                  completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+                  durationMs: Date.now() - startedMs,
+                  lastError: redactSecretsInString(err.message || "SSE stream interrupted.", activeSecrets)
+                };
+                emitState();
+              });
+            }
+          );
+          activeReq = req;
+          req.on("timeout", () => {
+            if (mySeq !== connSeq || disposed) {
+              finish();
+              return;
+            }
+            destroyTransport();
+            state = {
+              ...state,
+              status: "error",
+              completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+              durationMs: Date.now() - startedMs,
+              lastError: `SSE connection timed out after ${SSE_CONNECT_TIMEOUT_MS}ms.`
+            };
+            emitState();
+            finish();
+          });
+          req.on("error", (err) => {
+            if (mySeq !== connSeq || disposed) {
+              finish();
+              return;
+            }
+            destroyTransport();
+            state = {
+              ...state,
+              status: "error",
+              completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+              durationMs: Date.now() - startedMs,
+              lastError: redactSecretsInString(err.message || "SSE connection failed.", activeSecrets)
+            };
+            emitState();
+            finish();
+          });
+          if (hopBody && hopBody.byteLength > 0) {
+            req.write(hopBody);
+          }
+          req.end();
+        });
+      };
+      return openHop(safety.parsed, method, headersRecord, requestBodyBuf, 0);
+    },
+    stop() {
+      connSeq += 1;
+      destroyTransport();
+      activeSecrets = [];
+      if (state.status === "connecting" || state.status === "streaming") {
+        const startedMs = state.startedAt ? Date.parse(state.startedAt) : Date.now();
+        state = {
+          ...state,
+          status: "stopped",
+          completedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          durationMs: Number.isFinite(startedMs) ? Math.max(0, Date.now() - startedMs) : state.durationMs
+        };
+        emitState();
+      }
+      return snapshot();
+    },
+    clear() {
+      state = {
+        ...state,
+        events: [],
+        eventCount: 0,
+        droppedEvents: 0,
+        totalBytes: 0,
+        aggregatedText: "",
+        aggregatedReasoning: "",
+        aggregatedTruncated: false,
+        lastError: void 0
+      };
+      emitState();
+      return snapshot();
+    },
+    dispose() {
+      disposed = true;
+      connSeq += 1;
+      destroyTransport();
+      activeSecrets = [];
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/worker/ws-client.ts
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { lookup as dnsLookupDefault3 } from "node:dns/promises";
 
 // node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -14333,13 +15421,13 @@ function rawDataToText(data) {
     truncated: true
   };
 }
-function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
+function buildSafeLookup2(blockCloudMetadata, customDnsLookup) {
   return ((hostname, options, callback) => {
     const cb = typeof options === "function" ? options : callback;
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault2(host, o);
+      const raw = await dnsLookupDefault3(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -14406,7 +15494,7 @@ function createWsClientManager(onEvent) {
   function pushFrame(direction, rawText, sizeBytes, truncated) {
     const safePayload = redactSecretsInString(rawText, activeSecrets);
     const frame = {
-      id: `wsf-${randomUUID2().slice(0, 8)}`,
+      id: `wsf-${randomUUID3().slice(0, 8)}`,
       direction,
       payload: safePayload,
       sizeBytes: sizeBytes ?? Buffer.byteLength(rawText, "utf8"),
@@ -14521,7 +15609,7 @@ function createWsClientManager(onEvent) {
     const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
     if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault2(host, o);
+        const raw = await dnsLookupDefault3(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       try {
@@ -14577,7 +15665,7 @@ function createWsClientManager(onEvent) {
           headers,
           handshakeTimeout: WS_HANDSHAKE_TIMEOUT_MS,
           maxPayload: WS_MAX_PAYLOAD_BYTES,
-          lookup: buildSafeLookup(blockCloudMetadata, options.dnsLookup)
+          lookup: buildSafeLookup2(blockCloudMetadata, options.dnsLookup)
         });
       } catch (err) {
         const msg = redactSecretsInString(
@@ -14842,6 +15930,9 @@ var mockServer = createLocalMockServer((mockState) => {
 var wsClient = createWsClientManager((wsEvent) => {
   bridge.emitEvent("ws.event", wsEvent);
 });
+var sseClient = createSseClientManager((sseEvent) => {
+  bridge.emitEvent("sse.event", sseEvent);
+});
 async function listCredentialKeys() {
   try {
     const keys = await bridge.hostCall("credentials", "listKeys", {});
@@ -14878,7 +15969,7 @@ var secretResolver = {
         existing.hasSecret = true;
       } else {
         env.variables.push({
-          id: `var-${randomUUID3().slice(0, 8)}`,
+          id: `var-${randomUUID4().slice(0, 8)}`,
           key: varKey,
           value: "",
           secret: true,
@@ -14909,7 +16000,7 @@ function upsertNonSecretEnvVar(envId, varKey, value) {
     existing.secret = false;
   } else {
     env.variables.push({
-      id: `var-${randomUUID3().slice(0, 8)}`,
+      id: `var-${randomUUID4().slice(0, 8)}`,
       key: varKey,
       value,
       secret: false,
@@ -15011,7 +16102,7 @@ async function executeCollectionRun(params) {
   const baseEndpoints = params.folderId ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId)) : col.endpoints;
   const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
   const targetEndpoints = endpointFilter ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id)) : baseEndpoints;
-  const runId = `run-${randomUUID3().slice(0, 10)}`;
+  const runId = `run-${randomUUID4().slice(0, 10)}`;
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const startMs = Date.now();
   const env = resolveActiveEnvironment(params.envId);
@@ -15464,6 +16555,38 @@ async function handleRpc(method, rawParams) {
     case "ws.clear": {
       return wsClient.clear();
     }
+    /* ── SSE Real-Time Stream Debugger ── */
+    case "sse.getState":
+    case "sse.keepalive": {
+      return sseClient.getState();
+    }
+    case "sse.connect": {
+      const rawMethod = typeof input.method === "string" ? input.method.toUpperCase() : "GET";
+      const method2 = METHOD_SET2.has(rawMethod) ? rawMethod : "GET";
+      const url = typeof input.url === "string" ? input.url : "";
+      const params = Array.isArray(input.params) ? input.params : [];
+      const headers = Array.isArray(input.headers) ? input.headers : [];
+      const auth = input.auth && typeof input.auth === "object" ? input.auth : void 0;
+      const body = input.body && typeof input.body === "object" ? input.body : void 0;
+      const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
+      return await sseClient.connect({
+        method: method2,
+        url,
+        params,
+        headers,
+        auth,
+        body,
+        environment: env,
+        secrets: secretResolver,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+    }
+    case "sse.stop": {
+      return sseClient.stop();
+    }
+    case "sse.clear": {
+      return sseClient.clear();
+    }
     /* ── Slash Commands ── */
     case "commands.apiScan": {
       const res = await runWorkspaceScan();
@@ -15679,5 +16802,6 @@ process.on("message", async (msg) => {
 });
 process.on("beforeExit", () => {
   wsClient.dispose();
+  sseClient.dispose();
   void mockServer.stop();
 });

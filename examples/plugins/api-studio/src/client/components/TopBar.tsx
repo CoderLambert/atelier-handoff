@@ -20,6 +20,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Play,
+  Activity,
   PlugZap,
   Plus,
   Radio,
@@ -309,6 +310,19 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
         >
           <PlugZap size={12} aria-hidden="true" />
           <span>{t('wsBtn')}</span>
+        </button>
+
+        {/* SSE Live Stream Workbench Button */}
+        <button
+          type="button"
+          className="as-icon-btn"
+          data-sse={store.sse.status}
+          onClick={() => actions.setActiveModal('sse')}
+          title={t('sseModalTitle')}
+          aria-label={t('sseModalTitle')}
+        >
+          <Activity size={12} aria-hidden="true" />
+          <span>{t('sseBtn')}</span>
         </button>
 
         {/* Mock Server Status Button */}

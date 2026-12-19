@@ -10,6 +10,7 @@ import type {
 } from '@atelier/plugin-sdk';
 import {
   MAX_HISTORY_ENTRIES,
+  MAX_SSE_EVENTS,
   MAX_WS_MESSAGES,
   STORAGE_HISTORY_KEY,
   STORAGE_STATE_KEY,
@@ -28,6 +29,11 @@ import {
   type PersistedPluginState,
   type WorkspaceCliTool,
   type WorkspaceSnapshot,
+  type AuthConfig,
+  type BodyConfig,
+  type HttpMethod,
+  type SseEventPayload,
+  type SseSessionState,
   type WsEventPayload,
   type WsFrameRecord,
   type WsSessionState,
@@ -74,7 +80,18 @@ export type ActiveModalKind =
   | 'export-collection'
   | 'mock'
   | 'ws'
+  | 'sse'
   | 'settings';
+
+export interface SseDraftConfig {
+  method: HttpMethod;
+  url: string;
+  params?: KeyValueRow[];
+  headers: KeyValueRow[];
+  auth?: AuthConfig;
+  body?: BodyConfig;
+  nonce: number;
+}
 
 export interface ApiStudioStoreState {
   projectId: string | null;
@@ -95,6 +112,8 @@ export interface ApiStudioStoreState {
   apifox: ApifoxConfig;
   mock: MockServerState;
   ws: WsSessionState;
+  sse: SseSessionState;
+  sseDraft: SseDraftConfig | null;
   cliTools: WorkspaceCliTool[];
   tabs: RequestTabState[];
   activeTabId: string | null;
@@ -235,6 +254,17 @@ export interface ApiStudioStoreController {
     wsSend(payload: string): Promise<{ ok: boolean; frame?: WsFrameRecord; error?: string }>;
     wsDisconnect(): Promise<WsSessionState>;
     wsClear(): Promise<WsSessionState>;
+    openSseFromEndpoint(ep: ApiEndpoint): void;
+    sseConnect(opts: {
+      method?: HttpMethod;
+      url: string;
+      params?: KeyValueRow[];
+      headers?: KeyValueRow[];
+      auth?: AuthConfig;
+      body?: BodyConfig;
+    }): Promise<SseSessionState>;
+    sseStop(): Promise<SseSessionState>;
+    sseClear(): Promise<SseSessionState>;
     clearHistory(): Promise<void>;
   };
 }
@@ -278,6 +308,19 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       redactedUrl: '',
       messages: [],
     },
+    sse: {
+      status: 'idle',
+      method: 'GET',
+      url: '',
+      redactedUrl: '',
+      totalBytes: 0,
+      eventCount: 0,
+      droppedEvents: 0,
+      aggregatedText: '',
+      aggregatedReasoning: '',
+      events: [],
+    },
+    sseDraft: null,
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -403,6 +446,19 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         redactedUrl: '',
         messages: [],
       },
+      sse: {
+        status: 'idle',
+        method: 'GET',
+        url: '',
+        redactedUrl: '',
+        totalBytes: 0,
+        eventCount: 0,
+        droppedEvents: 0,
+        aggregatedText: '',
+        aggregatedReasoning: '',
+        events: [],
+      },
+      sseDraft: null,
     });
     const scope = scopeForProject(projectId);
 
@@ -463,6 +519,29 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
                     ws: {
                       ...state.ws,
                       messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES),
+                    },
+                  });
+                }
+              }
+            } else if (ev.event === 'sse.event' && ev.payload && typeof ev.payload === 'object') {
+              const sseEv = ev.payload as SseEventPayload;
+              if (sseEv.type === 'state' && sseEv.state) {
+                setState({ sse: sseEv.state });
+              } else if (sseEv.type === 'event' && sseEv.event) {
+                const exists = state.sse.events.some((m) => m.id === sseEv.event.id);
+                if (!exists) {
+                  setState({
+                    sse: {
+                      ...state.sse,
+                      ttftMs: sseEv.stats.ttftMs,
+                      durationMs: sseEv.stats.durationMs,
+                      totalBytes: sseEv.stats.totalBytes,
+                      eventCount: sseEv.stats.eventCount,
+                      droppedEvents: sseEv.stats.droppedEvents,
+                      aggregatedText: sseEv.stats.aggregatedText,
+                      aggregatedReasoning: sseEv.stats.aggregatedReasoning,
+                      ...(sseEv.stats.aggregatedTruncated ? { aggregatedTruncated: true } : {}),
+                      events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS),
                     },
                   });
                 }
@@ -1164,6 +1243,63 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       );
       if (next && typeof next.status === 'string') {
         setState({ ws: next });
+      }
+      return next;
+    },
+    openSseFromEndpoint(ep) {
+      setState({
+        activeModal: 'sse',
+        sseDraft: {
+          method: ep.method,
+          url: ep.url,
+          params: ep.params.map((p) => ({ ...p })),
+          headers: ep.headers.map((h) => ({ ...h })),
+          auth: ep.auth ? { ...ep.auth } : { type: 'none' },
+          body: ep.body
+            ? { ...ep.body, ...(ep.body.graphql ? { graphql: { ...ep.body.graphql } } : {}) }
+            : { mode: 'none', content: '' },
+          nonce: Date.now(),
+        },
+      });
+    },
+    async sseConnect(opts) {
+      const next = await sdk.worker.call<SseSessionState>(
+        'sse.connect',
+        {
+          method: opts.method ?? 'GET',
+          url: opts.url,
+          params: opts.params ?? [],
+          headers: opts.headers ?? [],
+          auth: opts.auth,
+          body: opts.body,
+          envId: state.activeEnvId,
+        },
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ sse: next });
+      }
+      return next;
+    },
+    async sseStop() {
+      const next = await sdk.worker.call<SseSessionState>(
+        'sse.stop',
+        {},
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ sse: next });
+      }
+      return next;
+    },
+    async sseClear() {
+      const next = await sdk.worker.call<SseSessionState>(
+        'sse.clear',
+        {},
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ sse: next });
       }
       return next;
     },

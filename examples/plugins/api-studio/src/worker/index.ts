@@ -36,6 +36,7 @@ import {
   type SecretResolver,
 } from './http-executor.js';
 import { createLocalMockServer } from './mock-server.js';
+import { createSseClientManager } from './sse-client.js';
 import { createWsClientManager } from './ws-client.js';
 import { scanWorkspaceSpecs } from './workspace-scanner.js';
 
@@ -63,6 +64,10 @@ const mockServer = createLocalMockServer((mockState) => {
 
 const wsClient = createWsClientManager((wsEvent) => {
   bridge.emitEvent('ws.event', wsEvent);
+});
+
+const sseClient = createSseClientManager((sseEvent) => {
+  bridge.emitEvent('sse.event', sseEvent);
 });
 
 /* ── Credentials & Secret Helpers ── */
@@ -813,6 +818,47 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       return wsClient.clear();
     }
 
+    /* ── SSE Real-Time Stream Debugger ── */
+
+    case 'sse.getState':
+    case 'sse.keepalive': {
+      return sseClient.getState();
+    }
+
+    case 'sse.connect': {
+      const rawMethod = typeof input.method === 'string' ? input.method.toUpperCase() : 'GET';
+      const method = (METHOD_SET.has(rawMethod) ? rawMethod : 'GET') as HttpMethod;
+      const url = typeof input.url === 'string' ? input.url : '';
+      const params = Array.isArray(input.params)
+        ? (input.params as Array<{ id: string; key: string; value: string; enabled: boolean }>)
+        : [];
+      const headers = Array.isArray(input.headers)
+        ? (input.headers as Array<{ id: string; key: string; value: string; enabled: boolean }>)
+        : [];
+      const auth = input.auth && typeof input.auth === 'object' ? (input.auth as ApiEndpoint['auth']) : undefined;
+      const body = input.body && typeof input.body === 'object' ? (input.body as ApiEndpoint['body']) : undefined;
+      const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      return await sseClient.connect({
+        method,
+        url,
+        params,
+        headers,
+        auth,
+        body,
+        environment: env,
+        secrets: secretResolver,
+        blockCloudMetadata: input.blockCloudMetadata !== false,
+      });
+    }
+
+    case 'sse.stop': {
+      return sseClient.stop();
+    }
+
+    case 'sse.clear': {
+      return sseClient.clear();
+    }
+
     /* ── Slash Commands ── */
 
     case 'commands.apiScan': {
@@ -1070,5 +1116,6 @@ process.on('message', async (msg: unknown) => {
 
 process.on('beforeExit', () => {
   wsClient.dispose();
+  sseClient.dispose();
   void mockServer.stop();
 });

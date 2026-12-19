@@ -5,6 +5,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   Loader2,
   Lock,
   Plus,
@@ -268,6 +269,19 @@ export function RequestEditor({
             <Send size={13} aria-hidden="true" />
           )}
           <span>{activeTab.sending ? t('sending') : t('send')}</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!ep.url.trim()}
+          title={t('sseStreamCurrent')}
+          aria-label={t('sseStreamCurrent')}
+          onClick={() => actions.openSseFromEndpoint(ep)}
+        >
+          <Activity size={13} aria-hidden="true" />
+          <span>{t('sseBtn')}</span>
         </Button>
 
         <Button

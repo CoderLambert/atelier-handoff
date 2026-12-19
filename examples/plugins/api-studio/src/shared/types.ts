@@ -11,6 +11,9 @@ export const MAX_HISTORY_ENTRIES = 50;
 export const MAX_RESPONSE_BYTES = 512 * 1024;
 export const MAX_WS_MESSAGES = 200;
 export const MAX_WS_FRAME_CHARS = 65_536;
+export const MAX_SSE_EVENTS = 500;
+export const MAX_SSE_EVENT_CHARS = 131_072;
+export const MAX_SSE_AGGREGATED_CHARS = 200_000;
 export const DEFAULT_HTTP_TIMEOUT_MS = 8_500;
 export const MAX_RPC_HTTP_TIMEOUT_MS = 9_000;
 export const REDACTED_VALUE = '***REDACTED***';
@@ -324,6 +327,66 @@ export interface WsSessionState {
 export type WsEventPayload =
   | { type: 'state'; state: WsSessionState }
   | { type: 'frame'; frame: WsFrameRecord };
+
+export type SseConnectionStatus =
+  | 'idle'
+  | 'connecting'
+  | 'streaming'
+  | 'completed'
+  | 'stopped'
+  | 'error';
+
+export interface SseEventRecord {
+  id: string;
+  seq: number;
+  event: string;
+  eventId?: string;
+  retryMs?: number;
+  data: string;
+  sizeBytes: number;
+  truncated?: boolean;
+  timestamp: string;
+  elapsedMs: number;
+  llmDelta?: string;
+  llmReasoningDelta?: string;
+}
+
+export interface SseSessionState {
+  status: SseConnectionStatus;
+  method: HttpMethod;
+  url: string;
+  redactedUrl: string;
+  httpStatus?: number;
+  statusText?: string;
+  responseHeaders?: Record<string, string>;
+  startedAt?: string;
+  completedAt?: string;
+  ttftMs?: number;
+  durationMs?: number;
+  totalBytes: number;
+  eventCount: number;
+  droppedEvents: number;
+  aggregatedText: string;
+  aggregatedReasoning: string;
+  aggregatedTruncated?: boolean;
+  lastError?: string;
+  events: SseEventRecord[];
+}
+
+export interface SseStreamStatsDelta {
+  ttftMs?: number;
+  durationMs: number;
+  totalBytes: number;
+  eventCount: number;
+  droppedEvents: number;
+  aggregatedText: string;
+  aggregatedReasoning: string;
+  aggregatedTruncated?: boolean;
+}
+
+export type SseEventPayload =
+  | { type: 'state'; state: SseSessionState }
+  | { type: 'event'; event: SseEventRecord; stats: SseStreamStatsDelta };
 
 export interface WorkspaceCliTool {
   kind: 'bruno' | 'apifox';
