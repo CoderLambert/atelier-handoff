@@ -216,15 +216,20 @@ function tokenizeMarkupLine(line: string): CodeToken[] {
   return tokens;
 }
 
-const SCRIPT_TOKEN_RE =
-  /(\/\/.*$|#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|async|await|import|export|from|type|interface|if|else|for|while|switch|case|break|new|try|catch|throw|class|extends|implements|readonly)\b|\b(true|false)\b|\b(null|undefined)\b|\b(-?\d+(?:\.\d+)?)\b/gu;
+const MAX_HIGHLIGHT_LINE_LENGTH = 4000;
 
-function tokenizeScriptLine(line: string): CodeToken[] {
+const JS_TS_TOKEN_RE =
+  /(\/\/.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(const|let|var|function|return|async|await|import|export|from|type|interface|if|else|for|while|switch|case|break|new|try|catch|throw|class|extends|implements|readonly)\b|\b(true|false)\b|\b(null|undefined)\b|\b(-?\d+(?:\.\d+)?)\b/gu;
+
+const SHELL_TOKEN_RE =
+  /(#.*$)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b(if|then|else|fi|for|in|do|done|while|case|esac|export|local|return|function)\b|\b(true|false)\b|\b(null)\b|\b(-?\d+(?:\.\d+)?)\b/gu;
+
+function tokenizeScriptLine(line: string, pattern: RegExp): CodeToken[] {
   const tokens: CodeToken[] = [];
   let lastIndex = 0;
-  SCRIPT_TOKEN_RE.lastIndex = 0;
+  pattern.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = SCRIPT_TOKEN_RE.exec(line)) !== null) {
+  while ((match = pattern.exec(line)) !== null) {
     if (match.index > lastIndex) {
       tokens.push({ kind: 'plain', text: line.slice(lastIndex, match.index) });
     }
@@ -246,6 +251,9 @@ function tokenizeScriptLine(line: string): CodeToken[] {
 
 export function tokenizeLine(line: string, language: string): readonly CodeToken[] {
   if (!line) return [];
+  if (line.length > MAX_HIGHLIGHT_LINE_LENGTH) {
+    return [{ kind: 'plain', text: line }];
+  }
   switch (language) {
     case 'json':
       return tokenizeJsonLine(line);
@@ -260,10 +268,11 @@ export function tokenizeLine(line: string, language: string): readonly CodeToken
     case 'ts':
     case 'javascript':
     case 'typescript':
+      return tokenizeScriptLine(line, JS_TS_TOKEN_RE);
     case 'bash':
     case 'sh':
     case 'shell':
-      return tokenizeScriptLine(line);
+      return tokenizeScriptLine(line, SHELL_TOKEN_RE);
     default:
       return [{ kind: 'plain', text: line }];
   }

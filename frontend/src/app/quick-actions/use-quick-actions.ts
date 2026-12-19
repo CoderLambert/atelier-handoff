@@ -97,8 +97,8 @@ export function useQuickActions({
   const schedulesQuery = useSchedules();
   const pluginCommands = useSyncExternalStore(
     trustedPluginRegistry.subscribeCommands,
-    () => trustedPluginRegistry.getCommands(),
-    () => trustedPluginRegistry.getCommands(),
+    trustedPluginRegistry.getCommands,
+    trustedPluginRegistry.getCommands,
   );
   const runScheduleNow = useRunScheduleNow();
 

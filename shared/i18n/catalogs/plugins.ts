@@ -377,6 +377,8 @@ export const plugins = {
   'code.lines': ['{{count}} 行', '{{count}} lines'],
   'code.expandAll': ['全展', 'Expand'],
   'code.collapseAll': ['全收', 'Collapse'],
+  'code.expandNode': ['展开节点', 'Expand node'],
+  'code.collapseNode': ['折叠节点', 'Collapse node'],
   'code.treeItems': ['{{count}} 项', '{{count}} items'],
   'code.treeKeys': ['{{count}} 个键', '{{count}} keys'],
   'code.treeMore': ['… 其余 {{count}} 项未展开', '… +{{count}} more'],

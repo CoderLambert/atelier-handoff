@@ -3,7 +3,7 @@
  * @implementation 复用与代码高亮一致的语义 Token 色彩，支持按层折叠/展开、一键全展/全收与大数组安全截断，供宿主与所有 Tier 2 插件共享使用。
  * @updated 2026-12-18T20:42:00-08:00
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import { CODE_TOKEN_CLASS } from './code-highlighter';
@@ -47,9 +47,11 @@ function JsonNode({
   const isExpandable = (isArray || isObject) && depth < MAX_NESTING_DEPTH;
 
   const [expanded, setExpanded] = useState(depth < defaultExpandedDepth);
+  const lastExpandSeqRef = useRef<number | undefined>(expandCommand?.seq);
 
   useEffect(() => {
-    if (!expandCommand) return;
+    if (!expandCommand || expandCommand.seq === lastExpandSeqRef.current) return;
+    lastExpandSeqRef.current = expandCommand.seq;
     setExpanded(expandCommand.expand);
   }, [expandCommand?.seq, expandCommand?.expand]);
 
@@ -115,6 +117,7 @@ function JsonNode({
           type="button"
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
+          aria-label={expanded ? t('code.collapseNode') : t('code.expandNode')}
           className="mt-0.5 mr-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           {expanded ? (

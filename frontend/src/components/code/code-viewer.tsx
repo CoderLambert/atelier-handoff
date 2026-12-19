@@ -65,7 +65,8 @@ export function CodeViewer({
     () => (resolvedLanguage === 'json' ? tryParseJson(code) : ({ ok: false } as const)),
     [code, resolvedLanguage],
   );
-  const canUseJsonTools = parsedJson.ok;
+  const canUseJsonTools =
+    parsedJson.ok && typeof parsedJson.value === 'object' && parsedJson.value !== null;
   const effectiveViewMode = canUseJsonTools ? viewMode : 'code';
 
   const displayCode = useMemo(() => {
@@ -217,6 +218,7 @@ export function CodeViewer({
               size="xs"
               variant={wrapEnabled ? 'secondary' : 'ghost'}
               aria-pressed={wrapEnabled}
+              aria-label={t('code.wrap')}
               title={t('code.wrap')}
               onClick={() => setWrapEnabled((prev) => !prev)}
             >

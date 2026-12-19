@@ -84,3 +84,33 @@ test('CodeViewer renders highlighted formatted JSON with Tree/Pretty controls an
   assert.ok(treeHtml.includes('aria-expanded="true"'));
   assert.ok(treeHtml.includes('&quot;doggie&quot;'));
 });
+
+test('tokenizeLine preserves TS private fields, highlights shell comments, and caps ultra-long lines', () => {
+  const tsPrivate = tokenizeLine('this.#count = 1;', 'ts');
+  assert.equal(tsPrivate.some((t) => t.kind === 'comment'), false);
+  assert.ok(tsPrivate.some((t) => t.kind === 'number' && t.text === '1'));
+
+  const shComment = tokenizeLine('export FOO=1 # shell comment', 'bash');
+  assert.ok(shComment.some((t) => t.kind === 'comment' && t.text === '# shell comment'));
+
+  const longLine = '<!--'.repeat(1500);
+  const capped = tokenizeLine(longLine, 'html');
+  assert.deepEqual(capped, [{ kind: 'plain', text: longLine }]);
+});
+
+test('CodeViewer hides JSON tree controls for scalar JSON and JsonTreeView caps huge arrays', () => {
+  const scalarHtml = renderToStaticMarkup(
+    React.createElement(CodeViewer, {
+      code: '42',
+      language: 'json',
+    }),
+  );
+  assert.equal(scalarHtml.includes('role="group"'), false);
+
+  const bigArrayHtml = renderToStaticMarkup(
+    React.createElement(JsonTreeView, {
+      value: Array.from({ length: 205 }, (_, i) => i),
+    }),
+  );
+  assert.ok(bigArrayHtml.includes('5'));
+});
