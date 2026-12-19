@@ -232,8 +232,20 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
+// node_modules/lucide-react/dist/esm/icons/arrow-left.mjs
 var __iconData = {
+  name: "arrow-left",
+  size: 24,
+  node: [
+    ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
+    ["path", { d: "M19 12H5", key: "x3x0zl" }]
+  ]
+};
+__iconData.node;
+var ArrowLeft = createLucideIcon(__iconData);
+
+// node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
+var __iconData2 = {
   name: "arrow-right",
   size: 24,
   node: [
@@ -241,11 +253,11 @@ var __iconData = {
     ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
   ]
 };
-__iconData.node;
-var ArrowRight = createLucideIcon(__iconData);
+__iconData2.node;
+var ArrowRight = createLucideIcon(__iconData2);
 
 // node_modules/lucide-react/dist/esm/icons/book-open.mjs
-var __iconData2 = {
+var __iconData3 = {
   name: "book-open",
   size: 24,
   node: [
@@ -259,38 +271,38 @@ var __iconData2 = {
     ]
   ]
 };
-__iconData2.node;
-var BookOpen = createLucideIcon(__iconData2);
+__iconData3.node;
+var BookOpen = createLucideIcon(__iconData3);
 
 // node_modules/lucide-react/dist/esm/icons/check.mjs
-var __iconData3 = {
+var __iconData4 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData3.node;
-var Check = createLucideIcon(__iconData3);
+__iconData4.node;
+var Check = createLucideIcon(__iconData4);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData4 = {
+var __iconData5 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData4.node;
-var ChevronDown = createLucideIcon(__iconData4);
+__iconData5.node;
+var ChevronDown = createLucideIcon(__iconData5);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData5 = {
+var __iconData6 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData5.node;
-var ChevronRight = createLucideIcon(__iconData5);
+__iconData6.node;
+var ChevronRight = createLucideIcon(__iconData6);
 
 // node_modules/lucide-react/dist/esm/icons/circle-check.mjs
-var __iconData6 = {
+var __iconData7 = {
   name: "circle-check",
   size: 24,
   node: [
@@ -299,11 +311,11 @@ var __iconData6 = {
   ],
   aliases: ["check-circle-2"]
 };
-__iconData6.node;
-var CircleCheck = createLucideIcon(__iconData6);
+__iconData7.node;
+var CircleCheck = createLucideIcon(__iconData7);
 
 // node_modules/lucide-react/dist/esm/icons/circle-x.mjs
-var __iconData7 = {
+var __iconData8 = {
   name: "circle-x",
   size: 24,
   node: [
@@ -313,11 +325,11 @@ var __iconData7 = {
   ],
   aliases: ["x-circle"]
 };
-__iconData7.node;
-var CircleX = createLucideIcon(__iconData7);
+__iconData8.node;
+var CircleX = createLucideIcon(__iconData8);
 
 // node_modules/lucide-react/dist/esm/icons/clock.mjs
-var __iconData8 = {
+var __iconData9 = {
   name: "clock",
   size: 24,
   node: [
@@ -325,11 +337,11 @@ var __iconData8 = {
     ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }]
   ]
 };
-__iconData8.node;
-var Clock = createLucideIcon(__iconData8);
+__iconData9.node;
+var Clock = createLucideIcon(__iconData9);
 
 // node_modules/lucide-react/dist/esm/icons/cloud-download.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "cloud-download",
   size: 24,
   node: [
@@ -342,11 +354,11 @@ var __iconData9 = {
   ],
   aliases: ["download-cloud"]
 };
-__iconData9.node;
-var CloudDownload = createLucideIcon(__iconData9);
+__iconData10.node;
+var CloudDownload = createLucideIcon(__iconData10);
 
 // node_modules/lucide-react/dist/esm/icons/code-xml.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "code-xml",
   size: 24,
   node: [
@@ -356,11 +368,11 @@ var __iconData10 = {
   ],
   aliases: ["code-2"]
 };
-__iconData10.node;
-var CodeXml = createLucideIcon(__iconData10);
+__iconData11.node;
+var CodeXml = createLucideIcon(__iconData11);
 
 // node_modules/lucide-react/dist/esm/icons/columns-2.mjs
-var __iconData11 = {
+var __iconData12 = {
   name: "columns-2",
   size: 24,
   node: [
@@ -369,11 +381,11 @@ var __iconData11 = {
   ],
   aliases: ["columns"]
 };
-__iconData11.node;
-var Columns2 = createLucideIcon(__iconData11);
+__iconData12.node;
+var Columns2 = createLucideIcon(__iconData12);
 
 // node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData12 = {
+var __iconData13 = {
   name: "copy",
   size: 24,
   node: [
@@ -381,11 +393,11 @@ var __iconData12 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData12.node;
-var Copy = createLucideIcon(__iconData12);
+__iconData13.node;
+var Copy = createLucideIcon(__iconData13);
 
 // node_modules/lucide-react/dist/esm/icons/download.mjs
-var __iconData13 = {
+var __iconData14 = {
   name: "download",
   size: 24,
   node: [
@@ -394,11 +406,11 @@ var __iconData13 = {
     ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
   ]
 };
-__iconData13.node;
-var Download = createLucideIcon(__iconData13);
+__iconData14.node;
+var Download = createLucideIcon(__iconData14);
 
 // node_modules/lucide-react/dist/esm/icons/eye-off.mjs
-var __iconData14 = {
+var __iconData15 = {
   name: "eye-off",
   size: 24,
   node: [
@@ -420,11 +432,11 @@ var __iconData14 = {
     ["path", { d: "m2 2 20 20", key: "1ooewy" }]
   ]
 };
-__iconData14.node;
-var EyeOff = createLucideIcon(__iconData14);
+__iconData15.node;
+var EyeOff = createLucideIcon(__iconData15);
 
 // node_modules/lucide-react/dist/esm/icons/eye.mjs
-var __iconData15 = {
+var __iconData16 = {
   name: "eye",
   size: 24,
   node: [
@@ -438,11 +450,11 @@ var __iconData15 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData15.node;
-var Eye = createLucideIcon(__iconData15);
+__iconData16.node;
+var Eye = createLucideIcon(__iconData16);
 
 // node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData16 = {
+var __iconData17 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -459,11 +471,11 @@ var __iconData16 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData16.node;
-var FileCodeCorner = createLucideIcon(__iconData16);
+__iconData17.node;
+var FileCodeCorner = createLucideIcon(__iconData17);
 
 // node_modules/lucide-react/dist/esm/icons/file-text.mjs
-var __iconData17 = {
+var __iconData18 = {
   name: "file-text",
   size: 24,
   node: [
@@ -480,11 +492,11 @@ var __iconData17 = {
     ["path", { d: "M16 17H8", key: "z1uh3a" }]
   ]
 };
-__iconData17.node;
-var FileText = createLucideIcon(__iconData17);
+__iconData18.node;
+var FileText = createLucideIcon(__iconData18);
 
 // node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData18 = {
+var __iconData19 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -497,11 +509,11 @@ var __iconData18 = {
     ]
   ]
 };
-__iconData18.node;
-var FolderOpen = createLucideIcon(__iconData18);
+__iconData19.node;
+var FolderOpen = createLucideIcon(__iconData19);
 
 // node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData19 = {
+var __iconData20 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -516,11 +528,11 @@ var __iconData19 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData19.node;
-var FolderSearch = createLucideIcon(__iconData19);
+__iconData20.node;
+var FolderSearch = createLucideIcon(__iconData20);
 
 // node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData20 = {
+var __iconData21 = {
   name: "folder",
   size: 24,
   node: [
@@ -533,11 +545,11 @@ var __iconData20 = {
     ]
   ]
 };
-__iconData20.node;
-var Folder = createLucideIcon(__iconData20);
+__iconData21.node;
+var Folder = createLucideIcon(__iconData21);
 
 // node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData21 = {
+var __iconData22 = {
   name: "globe",
   size: 24,
   node: [
@@ -546,11 +558,11 @@ var __iconData21 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData21.node;
-var Globe = createLucideIcon(__iconData21);
+__iconData22.node;
+var Globe = createLucideIcon(__iconData22);
 
 // node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData22 = {
+var __iconData23 = {
   name: "layers",
   size: 24,
   node: [
@@ -578,11 +590,11 @@ var __iconData22 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData22.node;
-var Layers = createLucideIcon(__iconData22);
+__iconData23.node;
+var Layers = createLucideIcon(__iconData23);
 
 // node_modules/lucide-react/dist/esm/icons/library.mjs
-var __iconData23 = {
+var __iconData24 = {
   name: "library",
   size: 24,
   node: [
@@ -592,21 +604,21 @@ var __iconData23 = {
     ["path", { d: "M4 4v16", key: "6qkkli" }]
   ]
 };
-__iconData23.node;
-var Library = createLucideIcon(__iconData23);
+__iconData24.node;
+var Library = createLucideIcon(__iconData24);
 
 // node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
-var __iconData24 = {
+var __iconData25 = {
   name: "loader-circle",
   size: 24,
   node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
   aliases: ["loader-2"]
 };
-__iconData24.node;
-var LoaderCircle = createLucideIcon(__iconData24);
+__iconData25.node;
+var LoaderCircle = createLucideIcon(__iconData25);
 
 // node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData25 = {
+var __iconData26 = {
   name: "lock",
   size: 24,
   node: [
@@ -614,11 +626,11 @@ var __iconData25 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData25.node;
-var Lock = createLucideIcon(__iconData25);
+__iconData26.node;
+var Lock = createLucideIcon(__iconData26);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
-var __iconData26 = {
+var __iconData27 = {
   name: "panel-left-close",
   size: 24,
   node: [
@@ -628,11 +640,11 @@ var __iconData26 = {
   ],
   aliases: ["sidebar-close"]
 };
-__iconData26.node;
-var PanelLeftClose = createLucideIcon(__iconData26);
+__iconData27.node;
+var PanelLeftClose = createLucideIcon(__iconData27);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
-var __iconData27 = {
+var __iconData28 = {
   name: "panel-left-open",
   size: 24,
   node: [
@@ -642,11 +654,11 @@ var __iconData27 = {
   ],
   aliases: ["sidebar-open"]
 };
-__iconData27.node;
-var PanelLeftOpen = createLucideIcon(__iconData27);
+__iconData28.node;
+var PanelLeftOpen = createLucideIcon(__iconData28);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs
-var __iconData28 = {
+var __iconData29 = {
   name: "panel-right-close",
   size: 24,
   node: [
@@ -655,11 +667,11 @@ var __iconData28 = {
     ["path", { d: "m8 9 3 3-3 3", key: "12hl5m" }]
   ]
 };
-__iconData28.node;
-var PanelRightClose = createLucideIcon(__iconData28);
+__iconData29.node;
+var PanelRightClose = createLucideIcon(__iconData29);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-open.mjs
-var __iconData29 = {
+var __iconData30 = {
   name: "panel-right-open",
   size: 24,
   node: [
@@ -668,11 +680,11 @@ var __iconData29 = {
     ["path", { d: "m10 15-3-3 3-3", key: "1pgupc" }]
   ]
 };
-__iconData29.node;
-var PanelRightOpen = createLucideIcon(__iconData29);
+__iconData30.node;
+var PanelRightOpen = createLucideIcon(__iconData30);
 
 // node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData30 = {
+var __iconData31 = {
   name: "play",
   size: 24,
   node: [
@@ -685,11 +697,11 @@ var __iconData30 = {
     ]
   ]
 };
-__iconData30.node;
-var Play = createLucideIcon(__iconData30);
+__iconData31.node;
+var Play = createLucideIcon(__iconData31);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData31 = {
+var __iconData32 = {
   name: "plus",
   size: 24,
   node: [
@@ -697,11 +709,11 @@ var __iconData31 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData31.node;
-var Plus = createLucideIcon(__iconData31);
+__iconData32.node;
+var Plus = createLucideIcon(__iconData32);
 
 // node_modules/lucide-react/dist/esm/icons/radio.mjs
-var __iconData32 = {
+var __iconData33 = {
   name: "radio",
   size: 24,
   node: [
@@ -712,11 +724,11 @@ var __iconData32 = {
     ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
   ]
 };
-__iconData32.node;
-var Radio = createLucideIcon(__iconData32);
+__iconData33.node;
+var Radio = createLucideIcon(__iconData33);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData33 = {
+var __iconData34 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -726,11 +738,11 @@ var __iconData33 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData33.node;
-var RefreshCw = createLucideIcon(__iconData33);
+__iconData34.node;
+var RefreshCw = createLucideIcon(__iconData34);
 
 // node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
-var __iconData34 = {
+var __iconData35 = {
   name: "rotate-ccw",
   size: 24,
   node: [
@@ -738,11 +750,11 @@ var __iconData34 = {
     ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
   ]
 };
-__iconData34.node;
-var RotateCcw = createLucideIcon(__iconData34);
+__iconData35.node;
+var RotateCcw = createLucideIcon(__iconData35);
 
 // node_modules/lucide-react/dist/esm/icons/rows-2.mjs
-var __iconData35 = {
+var __iconData36 = {
   name: "rows-2",
   size: 24,
   node: [
@@ -751,11 +763,11 @@ var __iconData35 = {
   ],
   aliases: ["rows"]
 };
-__iconData35.node;
-var Rows2 = createLucideIcon(__iconData35);
+__iconData36.node;
+var Rows2 = createLucideIcon(__iconData36);
 
 // node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData36 = {
+var __iconData37 = {
   name: "save",
   size: 24,
   node: [
@@ -770,11 +782,11 @@ var __iconData36 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData36.node;
-var Save = createLucideIcon(__iconData36);
+__iconData37.node;
+var Save = createLucideIcon(__iconData37);
 
 // node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData37 = {
+var __iconData38 = {
   name: "search",
   size: 24,
   node: [
@@ -782,11 +794,11 @@ var __iconData37 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData37.node;
-var Search = createLucideIcon(__iconData37);
+__iconData38.node;
+var Search = createLucideIcon(__iconData38);
 
 // node_modules/lucide-react/dist/esm/icons/send.mjs
-var __iconData38 = {
+var __iconData39 = {
   name: "send",
   size: 24,
   node: [
@@ -800,11 +812,11 @@ var __iconData38 = {
     ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
   ]
 };
-__iconData38.node;
-var Send = createLucideIcon(__iconData38);
+__iconData39.node;
+var Send = createLucideIcon(__iconData39);
 
 // node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData39 = {
+var __iconData40 = {
   name: "settings",
   size: 24,
   node: [
@@ -818,11 +830,11 @@ var __iconData39 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData39.node;
-var Settings = createLucideIcon(__iconData39);
+__iconData40.node;
+var Settings = createLucideIcon(__iconData40);
 
 // node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData40 = {
+var __iconData41 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -836,11 +848,11 @@ var __iconData40 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData40.node;
-var ShieldCheck = createLucideIcon(__iconData40);
+__iconData41.node;
+var ShieldCheck = createLucideIcon(__iconData41);
 
 // node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData41 = {
+var __iconData42 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -856,11 +868,11 @@ var __iconData41 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData41.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData41);
+__iconData42.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData42);
 
 // node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData42 = {
+var __iconData43 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -877,20 +889,20 @@ var __iconData42 = {
   ],
   aliases: ["stars"]
 };
-__iconData42.node;
-var Sparkles = createLucideIcon(__iconData42);
+__iconData43.node;
+var Sparkles = createLucideIcon(__iconData43);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData43 = {
+var __iconData44 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData43.node;
-var Square = createLucideIcon(__iconData43);
+__iconData44.node;
+var Square = createLucideIcon(__iconData44);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData44 = {
+var __iconData45 = {
   name: "terminal",
   size: 24,
   node: [
@@ -898,11 +910,11 @@ var __iconData44 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData44.node;
-var Terminal = createLucideIcon(__iconData44);
+__iconData45.node;
+var Terminal = createLucideIcon(__iconData45);
 
 // node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData45 = {
+var __iconData46 = {
   name: "trash",
   size: 24,
   node: [
@@ -914,11 +926,11 @@ var __iconData45 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData45.node;
-var Trash = createLucideIcon(__iconData45);
+__iconData46.node;
+var Trash = createLucideIcon(__iconData46);
 
 // node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData46 = {
+var __iconData47 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -934,11 +946,11 @@ var __iconData46 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData46.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData46);
+__iconData47.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData47);
 
 // node_modules/lucide-react/dist/esm/icons/upload.mjs
-var __iconData47 = {
+var __iconData48 = {
   name: "upload",
   size: 24,
   node: [
@@ -947,11 +959,11 @@ var __iconData47 = {
     ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
   ]
 };
-__iconData47.node;
-var Upload = createLucideIcon(__iconData47);
+__iconData48.node;
+var Upload = createLucideIcon(__iconData48);
 
 // node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData48 = {
+var __iconData49 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -972,11 +984,11 @@ var __iconData48 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData48.node;
-var WandSparkles = createLucideIcon(__iconData48);
+__iconData49.node;
+var WandSparkles = createLucideIcon(__iconData49);
 
 // node_modules/lucide-react/dist/esm/icons/webhook.mjs
-var __iconData49 = {
+var __iconData50 = {
   name: "webhook",
   size: 24,
   node: [
@@ -991,11 +1003,11 @@ var __iconData49 = {
     ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
   ]
 };
-__iconData49.node;
-var Webhook = createLucideIcon(__iconData49);
+__iconData50.node;
+var Webhook = createLucideIcon(__iconData50);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData50 = {
+var __iconData51 = {
   name: "x",
   size: 24,
   node: [
@@ -1003,8 +1015,8 @@ var __iconData50 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData50.node;
-var X = createLucideIcon(__iconData50);
+__iconData51.node;
+var X = createLucideIcon(__iconData51);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -6845,6 +6857,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   const [importUrl, setImportUrl] = useState2("");
   const [importBusy, setImportBusy] = useState2(false);
   const [importUrlBusy, setImportUrlBusy] = useState2(false);
+  const [importPreview, setImportPreview] = useState2(null);
+  const [diffFilter, setDiffFilter] = useState2("all");
+  const [selectedDiffKeys, setSelectedDiffKeys] = useState2(() => /* @__PURE__ */ new Set());
   const [hubQuery, setHubQuery] = useState2("");
   const [hubCategory, setHubCategory] = useState2("all");
   const [hubImportingId, setHubImportingId] = useState2(null);
@@ -6920,6 +6935,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setImportUrl("");
       setImportUrlBusy(false);
       setImportBusy(false);
+      setImportPreview(null);
+      setDiffFilter("all");
+      setSelectedDiffKeys(/* @__PURE__ */ new Set());
     } else if (store.activeModal === "export-collection") {
       if (exportCopyTimerRef.current) {
         clearTimeout(exportCopyTimerRef.current);
@@ -7405,6 +7423,13 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   }
   if (store.activeModal === "import-curl" || store.activeModal === "import-spec") {
     const isCurl = store.activeModal === "import-curl";
+    const openDiffPreview = (preview) => {
+      const changedKeys = preview.diff.items.filter((it) => it.status !== "unchanged").map((it) => it.key);
+      const initialKeys = changedKeys.length > 0 ? changedKeys : preview.diff.items.map((it) => it.key);
+      setImportPreview(preview);
+      setDiffFilter("all");
+      setSelectedDiffKeys(new Set(initialKeys));
+    };
     const handleFileUpload = (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -7416,12 +7441,56 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       };
       reader.readAsText(file);
     };
-    const handleImport = async () => {
-      if (!importText.trim()) return;
+    const handleImportOrPreview = async () => {
+      if (!importText.trim() || importBusy || importUrlBusy) return;
       setImportBusy(true);
       try {
-        const res = await actions.importRawText(importText, isCurl ? "curl" : "spec-import");
+        if (isCurl) {
+          const res = await actions.importRawText(importText, "curl");
+          sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+          setImportText("");
+          close();
+          return;
+        }
+        const preview = await actions.previewImportRawText(importText, "spec-import");
+        openDiffPreview(preview);
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error"
+        });
+      } finally {
+        setImportBusy(false);
+      }
+    };
+    const handleFetchUrlPreview = async () => {
+      const trimmed = importUrl.trim();
+      if (!trimmed || importUrlBusy || importBusy) return;
+      setImportUrlBusy(true);
+      try {
+        const preview = await actions.previewImportFromUrl(trimmed);
+        openDiffPreview(preview);
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error"
+        });
+      } finally {
+        setImportUrlBusy(false);
+      }
+    };
+    const handleConfirmMerge = async () => {
+      if (!importPreview || selectedDiffKeys.size === 0 || importBusy) return;
+      setImportBusy(true);
+      try {
+        const res = await actions.importRawText(
+          importPreview.content,
+          importPreview.origin,
+          Array.from(selectedDiffKeys)
+        );
         sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
+        setImportPreview(null);
+        setImportUrl("");
         setImportText("");
         close();
       } catch (err) {
@@ -7433,25 +7502,214 @@ function StudioModals({ store, actions, sdk, ui, t }) {
         setImportBusy(false);
       }
     };
-    const handleFetchUrl = async () => {
-      const trimmed = importUrl.trim();
-      if (!trimmed || importUrlBusy || importBusy) return;
-      setImportUrlBusy(true);
-      try {
-        const res = await actions.importFromUrl(trimmed);
-        sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
-        setImportUrl("");
-        setImportText("");
-        close();
-      } catch (err) {
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : String(err),
-          tone: "error"
+    if (!isCurl && importPreview) {
+      const { diff } = importPreview;
+      const filterTabs = [
+        { id: "all", label: t("diffFilterAll"), count: diff.items.length },
+        { id: "added", label: t("diffFilterAdded"), count: diff.added },
+        { id: "updated", label: t("diffFilterUpdated"), count: diff.updated },
+        { id: "unchanged", label: t("diffFilterUnchanged"), count: diff.unchanged }
+      ];
+      const visibleItems = diffFilter === "all" ? diff.items : diff.items.filter((item) => item.status === diffFilter);
+      const handleFilterKeyDown = (e, idx) => {
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % filterTabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + filterTabs.length) % filterTabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = filterTabs.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          setDiffFilter(filterTabs[nextIdx].id);
+          const container = e.currentTarget.parentElement;
+          const nextBtn = container?.querySelectorAll('[role="tab"]')[nextIdx];
+          nextBtn?.focus();
+        }
+      };
+      const toggleDiffKey = (key) => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
         });
-      } finally {
-        setImportUrlBusy(false);
-      }
-    };
+      };
+      const selectVisible = () => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          for (const it of visibleItems) next.add(it.key);
+          return next;
+        });
+      };
+      const clearVisible = () => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          for (const it of visibleItems) next.delete(it.key);
+          return next;
+        });
+      };
+      const statusLabel = (status) => {
+        if (status === "added") return t("diffStatusAdded");
+        if (status === "updated") return t("diffStatusUpdated");
+        return t("diffStatusUnchanged");
+      };
+      return renderModalShell(
+        t("diffPreviewTitle"),
+        /* @__PURE__ */ jsxs2(Fragment2, { children: [
+          /* @__PURE__ */ jsxs2("div", { className: "as-diff-banner", children: [
+            /* @__PURE__ */ jsxs2("div", { className: "as-diff-banner-target", children: [
+              /* @__PURE__ */ jsxs2("span", { className: "as-diff-banner-label", children: [
+                diff.existingCollectionId ? t("diffMergeInto") : t("diffNewCollection"),
+                ":"
+              ] }),
+              /* @__PURE__ */ jsx2("strong", { className: "as-diff-banner-name", children: diff.existingCollectionName ?? diff.collectionName }),
+              diff.preservedManual > 0 && /* @__PURE__ */ jsxs2("span", { className: "as-diff-preserved as-tabular", children: [
+                t("diffPreservedManual"),
+                ": ",
+                diff.preservedManual
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs2("div", { className: "as-diff-counters as-tabular", children: [
+              /* @__PURE__ */ jsxs2("span", { className: "as-diff-pill as-diff-pill--added", children: [
+                "+",
+                diff.added
+              ] }),
+              /* @__PURE__ */ jsxs2("span", { className: "as-diff-pill as-diff-pill--updated", children: [
+                "~",
+                diff.updated
+              ] }),
+              /* @__PURE__ */ jsxs2("span", { className: "as-diff-pill as-diff-pill--unchanged", children: [
+                "=",
+                diff.unchanged
+              ] })
+            ] })
+          ] }),
+          diff.existingCollectionId && diff.added === 0 && diff.updated === 0 && /* @__PURE__ */ jsx2("div", { className: "as-diff-notice", children: t("diffNoChangesNotice") }),
+          /* @__PURE__ */ jsxs2("div", { className: "as-diff-toolbar", children: [
+            /* @__PURE__ */ jsx2("div", { className: "as-diff-tabs", role: "tablist", "aria-label": t("diffPreviewTitle"), children: filterTabs.map((tab, idx) => {
+              const active = diffFilter === tab.id;
+              return /* @__PURE__ */ jsxs2(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": active,
+                  tabIndex: active ? 0 : -1,
+                  className: "as-diff-tab",
+                  "data-active": active ? "true" : "false",
+                  onClick: () => setDiffFilter(tab.id),
+                  onKeyDown: (e) => handleFilterKeyDown(e, idx),
+                  children: [
+                    /* @__PURE__ */ jsx2("span", { children: tab.label }),
+                    /* @__PURE__ */ jsx2("span", { className: "as-diff-tab-count as-tabular", children: tab.count })
+                  ]
+                },
+                tab.id
+              );
+            }) }),
+            /* @__PURE__ */ jsxs2("div", { className: "as-diff-select-actions", children: [
+              /* @__PURE__ */ jsxs2("span", { className: "as-diff-selected-count as-tabular", children: [
+                selectedDiffKeys.size,
+                "/",
+                diff.items.length
+              ] }),
+              /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "xs", onClick: selectVisible, children: t("diffSelectAll") }),
+              /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "xs", onClick: clearVisible, children: t("diffDeselectAll") })
+            ] })
+          ] }),
+          /* @__PURE__ */ jsx2("div", { className: "as-diff-list", children: visibleItems.length === 0 ? /* @__PURE__ */ jsx2("div", { className: "as-diff-empty", children: t("diffEmptyFilter") }) : visibleItems.map((item) => {
+            const checked = selectedDiffKeys.has(item.key);
+            return /* @__PURE__ */ jsxs2(
+              "label",
+              {
+                className: "as-diff-row",
+                "data-status": item.status,
+                "data-checked": checked ? "true" : "false",
+                children: [
+                  /* @__PURE__ */ jsx2(
+                    "input",
+                    {
+                      type: "checkbox",
+                      checked,
+                      onChange: () => toggleDiffKey(item.key)
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-body", children: [
+                    /* @__PURE__ */ jsxs2("div", { className: "as-diff-row-top", children: [
+                      /* @__PURE__ */ jsx2("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                      /* @__PURE__ */ jsx2("span", { className: "as-diff-row-name", children: item.name }),
+                      /* @__PURE__ */ jsx2(
+                        "span",
+                        {
+                          className: `as-diff-status as-diff-status--${item.status}`,
+                          children: statusLabel(item.status)
+                        }
+                      )
+                    ] }),
+                    /* @__PURE__ */ jsx2("div", { className: "as-diff-row-url", children: item.url }),
+                    item.changes.length > 0 && /* @__PURE__ */ jsx2("div", { className: "as-diff-changes", children: item.changes.map((chg, ci) => /* @__PURE__ */ jsxs2(
+                      "span",
+                      {
+                        className: "as-diff-chip",
+                        title: chg.before !== void 0 || chg.after !== void 0 ? `${chg.field}: ${chg.before ?? ""} \u2192 ${chg.after ?? ""}` : chg.field,
+                        children: [
+                          /* @__PURE__ */ jsx2("strong", { children: chg.field }),
+                          chg.before !== void 0 && chg.after !== void 0 && /* @__PURE__ */ jsxs2("span", { className: "as-diff-chip-val", children: [
+                            chg.before.slice(0, 28),
+                            " \u2192 ",
+                            chg.after.slice(0, 28)
+                          ] })
+                        ]
+                      },
+                      `${item.key}-${chg.field}-${ci}`
+                    )) })
+                  ] })
+                ]
+              },
+              item.key
+            );
+          }) }),
+          /* @__PURE__ */ jsxs2("div", { className: "as-diff-footer", children: [
+            /* @__PURE__ */ jsxs2(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                size: "sm",
+                disabled: importBusy,
+                onClick: () => setImportPreview(null),
+                children: [
+                  /* @__PURE__ */ jsx2(ArrowLeft, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx2("span", { children: t("diffBackToEdit") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs2("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsx2(Button, { type: "button", variant: "outline", size: "sm", disabled: importBusy, onClick: close, children: t("close") }),
+              /* @__PURE__ */ jsxs2(
+                Button,
+                {
+                  type: "button",
+                  variant: "default",
+                  size: "sm",
+                  disabled: importBusy || selectedDiffKeys.size === 0,
+                  onClick: () => void handleConfirmMerge(),
+                  children: [
+                    /* @__PURE__ */ jsx2(Check, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsxs2("span", { children: [
+                      t("diffConfirmMerge"),
+                      " (",
+                      selectedDiffKeys.size,
+                      ")"
+                    ] })
+                  ]
+                }
+              )
+            ] })
+          ] })
+        ] }),
+        true
+      );
+    }
     return renderModalShell(
       isCurl ? t("importCurl") : t("importModalTitle"),
       /* @__PURE__ */ jsxs2(Fragment2, { children: [
@@ -7477,7 +7735,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   onKeyDown: (e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      void handleFetchUrl();
+                      void handleFetchUrlPreview();
                     }
                   }
                 }
@@ -7489,10 +7747,10 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   variant: "default",
                   size: "xs",
                   disabled: importUrlBusy || importBusy || !importUrl.trim(),
-                  onClick: () => void handleFetchUrl(),
+                  onClick: () => void handleFetchUrlPreview(),
                   children: [
                     /* @__PURE__ */ jsx2(CloudDownload, { size: 12, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx2("span", { children: importUrlBusy ? t("importUrlFetching") : t("importUrlBtn") })
+                    /* @__PURE__ */ jsx2("span", { children: importUrlBusy ? t("importUrlFetching") : t("importUrlPreviewBtn") })
                   ]
                 }
               )
@@ -7522,8 +7780,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             className: "as-textarea",
             style: { minHeight: 190 },
             value: importText,
-            placeholder: isCurl ? `curl -X POST 'https://api.example.com/v1/login' \\
-  -H 'Content-Type: application/json' \\
+            placeholder: isCurl ? `curl -X POST 'https://api.example.com/v1/login' 
+  -H 'Content-Type: application/json' 
   --data-raw '{"email":"demo@example.com"}'` : "Paste OpenAPI 3.0 / Swagger 2.0 (JSON or YAML) or Postman v2.1 Collection JSON\u2026",
             onChange: (e) => setImportText(e.target.value)
           }
@@ -7537,8 +7795,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               variant: "default",
               size: "sm",
               disabled: importBusy || importUrlBusy || !importText.trim(),
-              onClick: () => void handleImport(),
-              children: /* @__PURE__ */ jsx2("span", { children: t("importBtn") })
+              onClick: () => void handleImportOrPreview(),
+              children: /* @__PURE__ */ jsx2("span", { children: isCurl ? t("importBtn") : t("importPreviewBtn") })
             }
           )
         ] })
@@ -11392,7 +11650,26 @@ var MESSAGES = {
     runnerExportMd: "\u5BFC\u51FA Markdown",
     runnerExportJson: "\u5BFC\u51FA JSON",
     runnerEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u6CA1\u6709\u8BB0\u5F55",
-    runnerOpenEndpoint: "\u6253\u5F00\u63A5\u53E3\u8FDB\u884C\u8C03\u8BD5"
+    runnerOpenEndpoint: "\u6253\u5F00\u63A5\u53E3\u8FDB\u884C\u8C03\u8BD5",
+    importPreviewBtn: "\u9884\u89C8\u5DEE\u5F02\u5E76\u5BFC\u5165",
+    importUrlPreviewBtn: "\u62C9\u53D6\u5E76\u9884\u89C8\u5DEE\u5F02",
+    diffPreviewTitle: "\u5BFC\u5165\u524D\u53D8\u66F4\u5DEE\u5F02\u9884\u89C8",
+    diffNewCollection: "\u5C06\u65B0\u5EFA\u96C6\u5408",
+    diffMergeInto: "\u5C06\u5408\u5E76\u81F3\u73B0\u6709\u96C6\u5408",
+    diffPreservedManual: "\u4FDD\u7559\u624B\u52A8\u63A5\u53E3",
+    diffFilterAll: "\u5168\u90E8",
+    diffFilterAdded: "\u65B0\u589E",
+    diffFilterUpdated: "\u53D8\u66F4",
+    diffFilterUnchanged: "\u672A\u53D8\u66F4",
+    diffSelectAll: "\u5168\u9009",
+    diffDeselectAll: "\u6E05\u7A7A\u9009\u62E9",
+    diffConfirmMerge: "\u786E\u8BA4\u5408\u5165",
+    diffBackToEdit: "\u8FD4\u56DE\u4FEE\u6539",
+    diffEmptyFilter: "\u5F53\u524D\u7B5B\u9009\u4E0B\u6CA1\u6709\u63A5\u53E3",
+    diffStatusAdded: "\u65B0\u589E",
+    diffStatusUpdated: "\u53D8\u66F4",
+    diffStatusUnchanged: "\u672A\u53D8\u66F4",
+    diffNoChangesNotice: "\u6240\u6709\u63A5\u53E3\u4E0E\u73B0\u6709\u96C6\u5408\u4E00\u81F4\uFF0C\u672A\u68C0\u6D4B\u5230\u5B57\u6BB5\u5DEE\u5F02\u3002"
   },
   en: {
     appTitle: "API Studio",
@@ -11593,7 +11870,26 @@ var MESSAGES = {
     runnerExportMd: "Export MD",
     runnerExportJson: "Export JSON",
     runnerEmptyFilter: "No items match the current filter",
-    runnerOpenEndpoint: "Open endpoint in editor"
+    runnerOpenEndpoint: "Open endpoint in editor",
+    importPreviewBtn: "Preview Diff & Import",
+    importUrlPreviewBtn: "Fetch & Preview Diff",
+    diffPreviewTitle: "Pre-Merge Diff Preview",
+    diffNewCollection: "New collection",
+    diffMergeInto: "Merging into existing collection",
+    diffPreservedManual: "manual endpoints preserved",
+    diffFilterAll: "All",
+    diffFilterAdded: "Added",
+    diffFilterUpdated: "Updated",
+    diffFilterUnchanged: "Unchanged",
+    diffSelectAll: "Select All",
+    diffDeselectAll: "Clear",
+    diffConfirmMerge: "Confirm Merge",
+    diffBackToEdit: "Back",
+    diffEmptyFilter: "No endpoints match this filter",
+    diffStatusAdded: "Added",
+    diffStatusUpdated: "Updated",
+    diffStatusUnchanged: "Unchanged",
+    diffNoChangesNotice: "All endpoints match the existing collection with no field changes."
   }
 };
 function createTranslator(locale) {
@@ -12122,8 +12418,34 @@ function createApiStudioStore(sdk) {
         });
       }
     },
-    async importRawText(content, origin = "import") {
-      const res = await sdk.worker.call("import.parse", { content, origin }, { projectId: state.projectId });
+    async previewImportRawText(content, origin = "import") {
+      return sdk.worker.call(
+        "import.previewParse",
+        { content, origin },
+        { projectId: state.projectId }
+      );
+    },
+    async previewImportFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error("Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.");
+      }
+      return sdk.worker.call(
+        "import.previewUrl",
+        { url: trimmed },
+        { projectId: state.projectId }
+      );
+    },
+    async importRawText(content, origin = "import", selectedKeys) {
+      const res = await sdk.worker.call(
+        "import.parse",
+        {
+          content,
+          origin,
+          ...selectedKeys ? { selectedKeys } : {}
+        },
+        { projectId: state.projectId }
+      );
       if (res.kind === "curl") {
         actions.openScratchTab(res.endpoint);
         return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
@@ -14692,6 +15014,278 @@ var styles_default = `/**
   flex-shrink: 0;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* \u2500\u2500 Step 7: Pre-Merge Spec Diff Preview \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-diff-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted, #f4f5f7);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-banner-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-banner-label {
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-banner-name {
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-preserved {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ui-card, #ffffff);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-counters {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-pill--added,
+[data-plugin-id="community.api-studio"] .as-diff-status--added {
+  color: var(--ui-success, #15803d);
+  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-pill--updated,
+[data-plugin-id="community.api-studio"] .as-diff-status--updated {
+  color: var(--ui-warning, #b45309);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 16%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-pill--unchanged,
+[data-plugin-id="community.api-studio"] .as-diff-status--unchanged {
+  color: var(--ui-muted-foreground, #595d66);
+  background: color-mix(in srgb, var(--ui-muted-foreground, #6b7280) 12%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-notice {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #595d66);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tab:hover {
+  background: var(--ui-accent, #eceef3);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tab[data-active="true"] {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tab:focus-visible {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-tab-count {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-select-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-selected-count {
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-card, #ffffff);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row:hover {
+  border-color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row[data-checked="false"] {
+  opacity: 0.65;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ui-foreground, #141518);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-status {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-row-url {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+  color: var(--ui-foreground, #141518);
+  font-size: 10.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-chip-val {
+  color: var(--ui-muted-foreground, #595d66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] .as-diff-tab,
+  [data-plugin-id="community.api-studio"] .as-diff-row {
+    transition: none;
+  }
 }
 `;
 

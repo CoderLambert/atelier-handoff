@@ -27,7 +27,16 @@ import {
   type WorkspaceCliTool,
   type WorkspaceSnapshot,
 } from '../shared/types.js';
+import type { CollectionMergeDiffSummary } from '../shared/importers.js';
 import { detectDefaultLocale, type StudioLocale } from './i18n.js';
+
+export interface ImportPreviewResult {
+  kind: 'openapi' | 'postman';
+  content: string;
+  origin: string;
+  finalUrl?: string;
+  diff: CollectionMergeDiffSummary;
+}
 
 export interface RequestTabState {
   tabId: string;
@@ -188,7 +197,13 @@ export interface ApiStudioStoreController {
     createNewEndpointInCollection(collectionId: string, folderId?: string | null): Promise<void>;
     deleteEndpoint(collectionId: string, endpointId: string): Promise<void>;
     sendActiveRequest(): Promise<void>;
-    importRawText(content: string, origin?: string): Promise<{ message: string }>;
+    importRawText(
+      content: string,
+      origin?: string,
+      selectedKeys?: string[],
+    ): Promise<{ message: string }>;
+    previewImportRawText(content: string, origin?: string): Promise<ImportPreviewResult>;
+    previewImportFromUrl(url: string): Promise<ImportPreviewResult>;
     importFromUrl(url: string): Promise<{ message: string }>;
     scanWorkspace(): Promise<{ message: string }>;
     saveEnvironments(envs: ApiEnvironment[], activeId: string | null): Promise<void>;
@@ -736,7 +751,25 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         });
       }
     },
-    async importRawText(content, origin = 'import') {
+    async previewImportRawText(content, origin = 'import') {
+      return sdk.worker.call<ImportPreviewResult>(
+        'import.previewParse',
+        { content, origin },
+        { projectId: state.projectId },
+      );
+    },
+    async previewImportFromUrl(url) {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        throw new Error('Please enter a valid http(s) OpenAPI, Swagger, or Postman URL.');
+      }
+      return sdk.worker.call<ImportPreviewResult>(
+        'import.previewUrl',
+        { url: trimmed },
+        { projectId: state.projectId },
+      );
+    },
+    async importRawText(content, origin = 'import', selectedKeys) {
       const res = await sdk.worker.call<
         | { kind: 'curl'; endpoint: ApiEndpoint }
         | {
@@ -747,7 +780,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             updated: number;
             snapshot: WorkspaceSnapshot;
           }
-      >('import.parse', { content, origin }, { projectId: state.projectId });
+      >(
+        'import.parse',
+        {
+          content,
+          origin,
+          ...(selectedKeys ? { selectedKeys } : {}),
+        },
+        { projectId: state.projectId },
+      );
 
       if (res.kind === 'curl') {
         actions.openScratchTab(res.endpoint);

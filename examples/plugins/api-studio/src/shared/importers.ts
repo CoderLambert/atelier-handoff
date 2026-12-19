@@ -3,7 +3,7 @@
  * @implementation 支持多行 cURL（-X/-H/-d/--data/--data-raw/-u/--compressed）、YAML/JSON 双格式 OpenAPI/Swagger 解析（含 requestSchema/responseSchema 提取）、Postman 递归目录导入，并按 source 元数据幂等合并集合同时保留用户自定义断言与提取规则。
  * @updated 2026-12-18T12:25:00-08:00
  */
-import { isSensitiveEnvKey } from './redaction.js';
+import { isSensitiveEnvKey, redactUrl } from './redaction.js';
 import { parse as parseYaml } from 'yaml';
 import { generateExampleFromSchema, resolveSchemaRef } from './schema-engine.js';
 import {
@@ -1165,9 +1165,14 @@ export function autoImportSpec(
 
 /* ── 5. Idempotent Collection Merge (for Workspace Scan & Apifox Sync) ── */
 
+export function getEndpointMergeKey(ep: ApiEndpoint): string {
+  return ep.source?.externalId ?? `${ep.method}:${ep.url}`;
+}
+
 export function mergeImportedCollection(
   existingCollections: readonly ApiCollection[],
   incoming: ApiCollection,
+  options?: { preserveUnmatched?: boolean },
 ): { collections: ApiCollection[]; added: number; updated: number; collectionId: string } {
   const matchIdx = existingCollections.findIndex(
     (c) =>
@@ -1190,8 +1195,7 @@ export function mergeImportedCollection(
   const current = existingCollections[matchIdx]!;
   const existingByExternal = new Map<string, ApiEndpoint>();
   for (const ep of current.endpoints) {
-    const key = ep.source?.externalId ?? `${ep.method}:${ep.url}`;
-    existingByExternal.set(key, ep);
+    existingByExternal.set(getEndpointMergeKey(ep), ep);
   }
 
   let added = 0;
@@ -1200,7 +1204,7 @@ export function mergeImportedCollection(
   const seenKeys = new Set<string>();
 
   for (const incEp of incoming.endpoints) {
-    const key = incEp.source?.externalId ?? `${incEp.method}:${incEp.url}`;
+    const key = getEndpointMergeKey(incEp);
     seenKeys.add(key);
     const prev = existingByExternal.get(key);
     if (!prev) {
@@ -1220,10 +1224,11 @@ export function mergeImportedCollection(
     }
   }
 
-  // Keep any manually added endpoints inside the synced collection
+  // Keep manually added endpoints (or all unmatched existing endpoints during selective merge)
+  const preserveUnmatched = Boolean(options?.preserveUnmatched);
   for (const prev of current.endpoints) {
-    const key = prev.source?.externalId ?? `${prev.method}:${prev.url}`;
-    if (!seenKeys.has(key) && prev.source?.kind === 'manual') {
+    const key = getEndpointMergeKey(prev);
+    if (!seenKeys.has(key) && (preserveUnmatched || prev.source?.kind === 'manual')) {
       mergedEndpoints.push(prev);
     }
   }
@@ -1391,5 +1396,246 @@ export function parseEnvironmentImport(rawText: string): ParsedEnvImportResult {
   return {
     format: 'dotenv',
     variables,
+  };
+}
+
+/* ── Pre-Merge Spec Diff Preview (Secret-Safe) ── */
+
+export interface EndpointFieldDiff {
+  field: 'name' | 'method' | 'url' | 'headers' | 'params' | 'body' | 'auth' | 'docMeta';
+  before?: string;
+  after?: string;
+}
+
+export interface EndpointMergeDiffItem {
+  key: string;
+  incomingId: string;
+  status: 'added' | 'updated' | 'unchanged';
+  method: HttpMethod;
+  name: string;
+  url: string;
+  changes: EndpointFieldDiff[];
+}
+
+export interface CollectionMergeDiffSummary {
+  collectionName: string;
+  existingCollectionId: string | null;
+  existingCollectionName: string | null;
+  added: number;
+  updated: number;
+  unchanged: number;
+  preservedManual: number;
+  items: EndpointMergeDiffItem[];
+}
+
+function summarizeKeyNames(rows: readonly { key: string; enabled: boolean }[]): string {
+  const keys = rows
+    .filter((r) => r.enabled && r.key.trim().length > 0)
+    .map((r) => r.key.trim().toLowerCase())
+    .sort();
+  return keys.join(', ');
+}
+
+function summarizeDocMeta(ep: ApiEndpoint): string {
+  const dm = ep.docMeta;
+  return JSON.stringify({
+    description: ep.description ?? '',
+    deprecated: Boolean(dm?.deprecated),
+    tags: dm?.tags ?? [],
+    params: dm?.parameters?.length ?? 0,
+    responses: dm?.responses?.length ?? 0,
+  });
+}
+
+function computeEndpointFieldDiffs(prev: ApiEndpoint, incoming: ApiEndpoint): EndpointFieldDiff[] {
+  const changes: EndpointFieldDiff[] = [];
+  if (prev.name !== incoming.name) {
+    changes.push({ field: 'name', before: prev.name, after: incoming.name });
+  }
+  if (prev.method !== incoming.method) {
+    changes.push({ field: 'method', before: prev.method, after: incoming.method });
+  }
+  const prevUrl = redactUrl(prev.url);
+  const nextUrl = redactUrl(incoming.url);
+  if (prevUrl !== nextUrl) {
+    changes.push({ field: 'url', before: prevUrl, after: nextUrl });
+  }
+  const prevHeaders = summarizeKeyNames(prev.headers);
+  const nextHeaders = summarizeKeyNames(incoming.headers);
+  if (prevHeaders !== nextHeaders) {
+    changes.push({
+      field: 'headers',
+      before: prevHeaders || '(none)',
+      after: nextHeaders || '(none)',
+    });
+  }
+  const prevParams = summarizeKeyNames(prev.params);
+  const nextParams = summarizeKeyNames(incoming.params);
+  if (prevParams !== nextParams) {
+    changes.push({
+      field: 'params',
+      before: prevParams || '(none)',
+      after: nextParams || '(none)',
+    });
+  }
+  const bodyChanged =
+    prev.body.mode !== incoming.body.mode ||
+    (prev.body.content ?? '') !== (incoming.body.content ?? '') ||
+    summarizeKeyNames(prev.body.formRows ?? []) !== summarizeKeyNames(incoming.body.formRows ?? []);
+  if (bodyChanged) {
+    changes.push({
+      field: 'body',
+      before: prev.body.mode,
+      after: incoming.body.mode,
+    });
+  }
+  // Only compare auth type (never expose token/password literals in diff)
+  const effectiveNextAuth = prev.auth.type !== 'none' ? prev.auth.type : incoming.auth.type;
+  if (prev.auth.type !== effectiveNextAuth) {
+    changes.push({
+      field: 'auth',
+      before: prev.auth.type,
+      after: effectiveNextAuth,
+    });
+  }
+  if (summarizeDocMeta(prev) !== summarizeDocMeta(incoming)) {
+    changes.push({ field: 'docMeta' });
+  }
+  return changes;
+}
+
+export function computeCollectionMergeDiff(
+  existingCollections: readonly ApiCollection[],
+  incoming: ApiCollection,
+): CollectionMergeDiffSummary {
+  const match = existingCollections.find(
+    (c) =>
+      c.id === incoming.id ||
+      (incoming.source?.externalId &&
+        c.source?.externalId &&
+        c.source.externalId === incoming.source.externalId &&
+        c.source.kind === incoming.source.kind),
+  );
+
+  if (!match) {
+    const items: EndpointMergeDiffItem[] = incoming.endpoints.map((ep) => ({
+      key: getEndpointMergeKey(ep),
+      incomingId: ep.id,
+      status: 'added',
+      method: ep.method,
+      name: ep.name,
+      url: redactUrl(ep.url),
+      changes: [],
+    }));
+    return {
+      collectionName: incoming.name,
+      existingCollectionId: null,
+      existingCollectionName: null,
+      added: items.length,
+      updated: 0,
+      unchanged: 0,
+      preservedManual: 0,
+      items,
+    };
+  }
+
+  const existingByKey = new Map<string, ApiEndpoint>();
+  for (const ep of match.endpoints) {
+    existingByKey.set(getEndpointMergeKey(ep), ep);
+  }
+
+  const seenKeys = new Set<string>();
+  const items: EndpointMergeDiffItem[] = [];
+  let added = 0;
+  let updated = 0;
+  let unchanged = 0;
+
+  for (const ep of incoming.endpoints) {
+    const key = getEndpointMergeKey(ep);
+    seenKeys.add(key);
+    const prev = existingByKey.get(key);
+    if (!prev) {
+      added += 1;
+      items.push({
+        key,
+        incomingId: ep.id,
+        status: 'added',
+        method: ep.method,
+        name: ep.name,
+        url: redactUrl(ep.url),
+        changes: [],
+      });
+    } else {
+      const changes = computeEndpointFieldDiffs(prev, ep);
+      if (changes.length > 0) {
+        updated += 1;
+        items.push({
+          key,
+          incomingId: ep.id,
+          status: 'updated',
+          method: ep.method,
+          name: ep.name,
+          url: redactUrl(ep.url),
+          changes,
+        });
+      } else {
+        unchanged += 1;
+        items.push({
+          key,
+          incomingId: ep.id,
+          status: 'unchanged',
+          method: ep.method,
+          name: ep.name,
+          url: redactUrl(ep.url),
+          changes: [],
+        });
+      }
+    }
+  }
+
+  let preservedManual = 0;
+  for (const prev of match.endpoints) {
+    const key = getEndpointMergeKey(prev);
+    if (!seenKeys.has(key) && prev.source?.kind === 'manual') {
+      preservedManual += 1;
+    }
+  }
+
+  return {
+    collectionName: incoming.name,
+    existingCollectionId: match.id,
+    existingCollectionName: match.name,
+    added,
+    updated,
+    unchanged,
+    preservedManual,
+    items,
+  };
+}
+
+export function filterIncomingCollectionByKeys(
+  incoming: ApiCollection,
+  selectedKeys: ReadonlySet<string> | readonly string[],
+): ApiCollection {
+  const keySet = selectedKeys instanceof Set ? selectedKeys : new Set(selectedKeys);
+  const keptEndpoints = incoming.endpoints.filter((ep) =>
+    keySet.has(getEndpointMergeKey(ep)),
+  );
+  const folderById = new Map(incoming.folders.map((f) => [f.id, f]));
+  const keptFolderIds = new Set<string>();
+  for (const ep of keptEndpoints) {
+    let cur = ep.folderId ?? null;
+    const guard = new Set<string>();
+    while (cur && !guard.has(cur)) {
+      guard.add(cur);
+      keptFolderIds.add(cur);
+      cur = folderById.get(cur)?.parentId ?? null;
+    }
+  }
+  const keptFolders = incoming.folders.filter((f) => keptFolderIds.has(f.id));
+  return {
+    ...incoming,
+    folders: keptFolders,
+    endpoints: keptEndpoints,
   };
 }

@@ -8715,7 +8715,10 @@ function autoImportSpec(rawText, origin = "import") {
   }
   throw new Error("Unsupported format. Expected cURL, OpenAPI 3.0, Swagger 2.0, or Postman v2.1 (JSON/YAML).");
 }
-function mergeImportedCollection(existingCollections, incoming) {
+function getEndpointMergeKey(ep) {
+  return ep.source?.externalId ?? `${ep.method}:${ep.url}`;
+}
+function mergeImportedCollection(existingCollections, incoming, options) {
   const matchIdx = existingCollections.findIndex(
     (c) => c.id === incoming.id || incoming.source?.externalId && c.source?.externalId && c.source.externalId === incoming.source.externalId && c.source.kind === incoming.source.kind
   );
@@ -8730,15 +8733,14 @@ function mergeImportedCollection(existingCollections, incoming) {
   const current = existingCollections[matchIdx];
   const existingByExternal = /* @__PURE__ */ new Map();
   for (const ep of current.endpoints) {
-    const key = ep.source?.externalId ?? `${ep.method}:${ep.url}`;
-    existingByExternal.set(key, ep);
+    existingByExternal.set(getEndpointMergeKey(ep), ep);
   }
   let added = 0;
   let updated = 0;
   const mergedEndpoints = [];
   const seenKeys = /* @__PURE__ */ new Set();
   for (const incEp of incoming.endpoints) {
-    const key = incEp.source?.externalId ?? `${incEp.method}:${incEp.url}`;
+    const key = getEndpointMergeKey(incEp);
     seenKeys.add(key);
     const prev = existingByExternal.get(key);
     if (!prev) {
@@ -8756,9 +8758,10 @@ function mergeImportedCollection(existingCollections, incoming) {
       });
     }
   }
+  const preserveUnmatched = Boolean(options?.preserveUnmatched);
   for (const prev of current.endpoints) {
-    const key = prev.source?.externalId ?? `${prev.method}:${prev.url}`;
-    if (!seenKeys.has(key) && prev.source?.kind === "manual") {
+    const key = getEndpointMergeKey(prev);
+    if (!seenKeys.has(key) && (preserveUnmatched || prev.source?.kind === "manual")) {
       mergedEndpoints.push(prev);
     }
   }
@@ -8787,6 +8790,189 @@ function mergeImportedCollection(existingCollections, incoming) {
     added,
     updated,
     collectionId: mergedCollection.id
+  };
+}
+function summarizeKeyNames(rows) {
+  const keys = rows.filter((r) => r.enabled && r.key.trim().length > 0).map((r) => r.key.trim().toLowerCase()).sort();
+  return keys.join(", ");
+}
+function summarizeDocMeta(ep) {
+  const dm = ep.docMeta;
+  return JSON.stringify({
+    description: ep.description ?? "",
+    deprecated: Boolean(dm?.deprecated),
+    tags: dm?.tags ?? [],
+    params: dm?.parameters?.length ?? 0,
+    responses: dm?.responses?.length ?? 0
+  });
+}
+function computeEndpointFieldDiffs(prev, incoming) {
+  const changes = [];
+  if (prev.name !== incoming.name) {
+    changes.push({ field: "name", before: prev.name, after: incoming.name });
+  }
+  if (prev.method !== incoming.method) {
+    changes.push({ field: "method", before: prev.method, after: incoming.method });
+  }
+  const prevUrl = redactUrl(prev.url);
+  const nextUrl = redactUrl(incoming.url);
+  if (prevUrl !== nextUrl) {
+    changes.push({ field: "url", before: prevUrl, after: nextUrl });
+  }
+  const prevHeaders = summarizeKeyNames(prev.headers);
+  const nextHeaders = summarizeKeyNames(incoming.headers);
+  if (prevHeaders !== nextHeaders) {
+    changes.push({
+      field: "headers",
+      before: prevHeaders || "(none)",
+      after: nextHeaders || "(none)"
+    });
+  }
+  const prevParams = summarizeKeyNames(prev.params);
+  const nextParams = summarizeKeyNames(incoming.params);
+  if (prevParams !== nextParams) {
+    changes.push({
+      field: "params",
+      before: prevParams || "(none)",
+      after: nextParams || "(none)"
+    });
+  }
+  const bodyChanged = prev.body.mode !== incoming.body.mode || (prev.body.content ?? "") !== (incoming.body.content ?? "") || summarizeKeyNames(prev.body.formRows ?? []) !== summarizeKeyNames(incoming.body.formRows ?? []);
+  if (bodyChanged) {
+    changes.push({
+      field: "body",
+      before: prev.body.mode,
+      after: incoming.body.mode
+    });
+  }
+  const effectiveNextAuth = prev.auth.type !== "none" ? prev.auth.type : incoming.auth.type;
+  if (prev.auth.type !== effectiveNextAuth) {
+    changes.push({
+      field: "auth",
+      before: prev.auth.type,
+      after: effectiveNextAuth
+    });
+  }
+  if (summarizeDocMeta(prev) !== summarizeDocMeta(incoming)) {
+    changes.push({ field: "docMeta" });
+  }
+  return changes;
+}
+function computeCollectionMergeDiff(existingCollections, incoming) {
+  const match = existingCollections.find(
+    (c) => c.id === incoming.id || incoming.source?.externalId && c.source?.externalId && c.source.externalId === incoming.source.externalId && c.source.kind === incoming.source.kind
+  );
+  if (!match) {
+    const items2 = incoming.endpoints.map((ep) => ({
+      key: getEndpointMergeKey(ep),
+      incomingId: ep.id,
+      status: "added",
+      method: ep.method,
+      name: ep.name,
+      url: redactUrl(ep.url),
+      changes: []
+    }));
+    return {
+      collectionName: incoming.name,
+      existingCollectionId: null,
+      existingCollectionName: null,
+      added: items2.length,
+      updated: 0,
+      unchanged: 0,
+      preservedManual: 0,
+      items: items2
+    };
+  }
+  const existingByKey = /* @__PURE__ */ new Map();
+  for (const ep of match.endpoints) {
+    existingByKey.set(getEndpointMergeKey(ep), ep);
+  }
+  const seenKeys = /* @__PURE__ */ new Set();
+  const items = [];
+  let added = 0;
+  let updated = 0;
+  let unchanged = 0;
+  for (const ep of incoming.endpoints) {
+    const key = getEndpointMergeKey(ep);
+    seenKeys.add(key);
+    const prev = existingByKey.get(key);
+    if (!prev) {
+      added += 1;
+      items.push({
+        key,
+        incomingId: ep.id,
+        status: "added",
+        method: ep.method,
+        name: ep.name,
+        url: redactUrl(ep.url),
+        changes: []
+      });
+    } else {
+      const changes = computeEndpointFieldDiffs(prev, ep);
+      if (changes.length > 0) {
+        updated += 1;
+        items.push({
+          key,
+          incomingId: ep.id,
+          status: "updated",
+          method: ep.method,
+          name: ep.name,
+          url: redactUrl(ep.url),
+          changes
+        });
+      } else {
+        unchanged += 1;
+        items.push({
+          key,
+          incomingId: ep.id,
+          status: "unchanged",
+          method: ep.method,
+          name: ep.name,
+          url: redactUrl(ep.url),
+          changes: []
+        });
+      }
+    }
+  }
+  let preservedManual = 0;
+  for (const prev of match.endpoints) {
+    const key = getEndpointMergeKey(prev);
+    if (!seenKeys.has(key) && prev.source?.kind === "manual") {
+      preservedManual += 1;
+    }
+  }
+  return {
+    collectionName: incoming.name,
+    existingCollectionId: match.id,
+    existingCollectionName: match.name,
+    added,
+    updated,
+    unchanged,
+    preservedManual,
+    items
+  };
+}
+function filterIncomingCollectionByKeys(incoming, selectedKeys) {
+  const keySet = selectedKeys instanceof Set ? selectedKeys : new Set(selectedKeys);
+  const keptEndpoints = incoming.endpoints.filter(
+    (ep) => keySet.has(getEndpointMergeKey(ep))
+  );
+  const folderById = new Map(incoming.folders.map((f) => [f.id, f]));
+  const keptFolderIds = /* @__PURE__ */ new Set();
+  for (const ep of keptEndpoints) {
+    let cur = ep.folderId ?? null;
+    const guard = /* @__PURE__ */ new Set();
+    while (cur && !guard.has(cur)) {
+      guard.add(cur);
+      keptFolderIds.add(cur);
+      cur = folderById.get(cur)?.parentId ?? null;
+    }
+  }
+  const keptFolders = incoming.folders.filter((f) => keptFolderIds.has(f.id));
+  return {
+    ...incoming,
+    folders: keptFolders,
+    endpoints: keptEndpoints
   };
 }
 
@@ -10719,6 +10905,45 @@ async function handleRpc(method, rawParams) {
         snapshot
       };
     }
+    case "import.previewParse": {
+      const content = String(input.content ?? "");
+      const origin = typeof input.origin === "string" && input.origin.trim() ? input.origin.trim() : "import";
+      const parsed = autoImportSpec(content, origin);
+      if (parsed.kind === "curl") {
+        throw new Error("Diff preview is only available for OpenAPI, Swagger, or Postman collections.");
+      }
+      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      return {
+        kind: parsed.kind,
+        content,
+        origin,
+        diff
+      };
+    }
+    case "import.previewUrl": {
+      const rawUrl = String(input.url ?? "").trim();
+      if (!rawUrl) {
+        throw new Error("Remote spec URL is required.");
+      }
+      const fetched = await fetchRemoteSpecSafely({
+        url: rawUrl,
+        blockCloudMetadata: true
+      });
+      const safeFinalUrl = redactUrl(fetched.finalUrl);
+      const origin = `url:${safeFinalUrl}`;
+      const parsed = autoImportSpec(fetched.text, origin);
+      if (parsed.kind === "curl") {
+        throw new Error("Remote URL did not return an OpenAPI, Swagger, or Postman specification.");
+      }
+      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      return {
+        kind: parsed.kind,
+        finalUrl: safeFinalUrl,
+        content: fetched.text,
+        origin,
+        diff
+      };
+    }
     case "import.parse": {
       const content = String(input.content ?? "");
       const origin = typeof input.origin === "string" && input.origin.trim() ? input.origin.trim() : "import";
@@ -10726,7 +10951,16 @@ async function handleRpc(method, rawParams) {
       if (parsed.kind === "curl") {
         return parsed;
       }
-      const merged = mergeImportedCollection(collections, parsed.collection);
+      const selectedKeys = Array.isArray(input.selectedKeys) ? input.selectedKeys.filter((k) => typeof k === "string" && k.length > 0) : null;
+      const collectionToMerge = selectedKeys ? filterIncomingCollectionByKeys(parsed.collection, new Set(selectedKeys)) : parsed.collection;
+      if (selectedKeys && collectionToMerge.endpoints.length === 0) {
+        throw new Error("No endpoints selected to import.");
+      }
+      const merged = mergeImportedCollection(
+        collections,
+        collectionToMerge,
+        selectedKeys ? { preserveUnmatched: true } : void 0
+      );
       collections = merged.collections;
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);

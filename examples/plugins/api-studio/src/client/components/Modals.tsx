@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   CloudDownload,
@@ -47,7 +48,7 @@ import { parseEnvironmentImport } from '../../shared/importers.js';
 import { shellQuote } from '../../shared/redaction.js';
 import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
-import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
+import type { ApiStudioStoreController, ApiStudioStoreState, ImportPreviewResult } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 
 interface ModalsProps {
@@ -64,6 +65,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const [importUrl, setImportUrl] = useState('');
   const [importBusy, setImportBusy] = useState(false);
   const [importUrlBusy, setImportUrlBusy] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreviewResult | null>(null);
+  const [diffFilter, setDiffFilter] = useState<'all' | 'added' | 'updated' | 'unchanged'>('all');
+  const [selectedDiffKeys, setSelectedDiffKeys] = useState<Set<string>>(() => new Set());
   const [hubQuery, setHubQuery] = useState('');
   const [hubCategory, setHubCategory] = useState<ApiHubCategory>('all');
   const [hubImportingId, setHubImportingId] = useState<string | null>(null);
@@ -150,6 +154,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setImportUrl('');
       setImportUrlBusy(false);
       setImportBusy(false);
+      setImportPreview(null);
+      setDiffFilter('all');
+      setSelectedDiffKeys(new Set());
     } else if (store.activeModal === 'export-collection') {
       if (exportCopyTimerRef.current) {
         clearTimeout(exportCopyTimerRef.current);
@@ -648,9 +655,20 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     );
   }
 
-  /* ── 2. Import Modal (cURL / OpenAPI / Swagger / Postman) ── */
+  /* ── 2. Import Modal (cURL / OpenAPI / Swagger / Postman + Pre-Merge Diff Preview) ── */
   if (store.activeModal === 'import-curl' || store.activeModal === 'import-spec') {
     const isCurl = store.activeModal === 'import-curl';
+
+    const openDiffPreview = (preview: ImportPreviewResult) => {
+      const changedKeys = preview.diff.items
+        .filter((it) => it.status !== 'unchanged')
+        .map((it) => it.key);
+      const initialKeys =
+        changedKeys.length > 0 ? changedKeys : preview.diff.items.map((it) => it.key);
+      setImportPreview(preview);
+      setDiffFilter('all');
+      setSelectedDiffKeys(new Set(initialKeys));
+    };
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
@@ -664,12 +682,58 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       reader.readAsText(file);
     };
 
-    const handleImport = async () => {
-      if (!importText.trim()) return;
+    const handleImportOrPreview = async () => {
+      if (!importText.trim() || importBusy || importUrlBusy) return;
       setImportBusy(true);
       try {
-        const res = await actions.importRawText(importText, isCurl ? 'curl' : 'spec-import');
+        if (isCurl) {
+          const res = await actions.importRawText(importText, 'curl');
+          sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+          setImportText('');
+          close();
+          return;
+        }
+        const preview = await actions.previewImportRawText(importText, 'spec-import');
+        openDiffPreview(preview);
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setImportBusy(false);
+      }
+    };
+
+    const handleFetchUrlPreview = async () => {
+      const trimmed = importUrl.trim();
+      if (!trimmed || importUrlBusy || importBusy) return;
+      setImportUrlBusy(true);
+      try {
+        const preview = await actions.previewImportFromUrl(trimmed);
+        openDiffPreview(preview);
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setImportUrlBusy(false);
+      }
+    };
+
+    const handleConfirmMerge = async () => {
+      if (!importPreview || selectedDiffKeys.size === 0 || importBusy) return;
+      setImportBusy(true);
+      try {
+        const res = await actions.importRawText(
+          importPreview.content,
+          importPreview.origin,
+          Array.from(selectedDiffKeys),
+        );
         sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+        setImportPreview(null);
+        setImportUrl('');
         setImportText('');
         close();
       } catch (err) {
@@ -682,25 +746,226 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       }
     };
 
-    const handleFetchUrl = async () => {
-      const trimmed = importUrl.trim();
-      if (!trimmed || importUrlBusy || importBusy) return;
-      setImportUrlBusy(true);
-      try {
-        const res = await actions.importFromUrl(trimmed);
-        sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
-        setImportUrl('');
-        setImportText('');
-        close();
-      } catch (err) {
-        sdk.ui.toast({
-          message: err instanceof Error ? err.message : String(err),
-          tone: 'error',
+    if (!isCurl && importPreview) {
+      const { diff } = importPreview;
+      const filterTabs: Array<{
+        id: 'all' | 'added' | 'updated' | 'unchanged';
+        label: string;
+        count: number;
+      }> = [
+        { id: 'all', label: t('diffFilterAll'), count: diff.items.length },
+        { id: 'added', label: t('diffFilterAdded'), count: diff.added },
+        { id: 'updated', label: t('diffFilterUpdated'), count: diff.updated },
+        { id: 'unchanged', label: t('diffFilterUnchanged'), count: diff.unchanged },
+      ];
+
+      const visibleItems =
+        diffFilter === 'all'
+          ? diff.items
+          : diff.items.filter((item) => item.status === diffFilter);
+
+      const handleFilterKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % filterTabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + filterTabs.length) % filterTabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = filterTabs.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          setDiffFilter(filterTabs[nextIdx]!.id);
+          const container = e.currentTarget.parentElement;
+          const nextBtn = container?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx];
+          nextBtn?.focus();
+        }
+      };
+
+      const toggleDiffKey = (key: string) => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
         });
-      } finally {
-        setImportUrlBusy(false);
-      }
-    };
+      };
+
+      const selectVisible = () => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          for (const it of visibleItems) next.add(it.key);
+          return next;
+        });
+      };
+
+      const clearVisible = () => {
+        setSelectedDiffKeys((prev) => {
+          const next = new Set(prev);
+          for (const it of visibleItems) next.delete(it.key);
+          return next;
+        });
+      };
+
+      const statusLabel = (status: 'added' | 'updated' | 'unchanged') => {
+        if (status === 'added') return t('diffStatusAdded');
+        if (status === 'updated') return t('diffStatusUpdated');
+        return t('diffStatusUnchanged');
+      };
+
+      return renderModalShell(
+        t('diffPreviewTitle'),
+        <>
+          <div className="as-diff-banner">
+            <div className="as-diff-banner-target">
+              <span className="as-diff-banner-label">
+                {diff.existingCollectionId ? t('diffMergeInto') : t('diffNewCollection')}:
+              </span>
+              <strong className="as-diff-banner-name">
+                {diff.existingCollectionName ?? diff.collectionName}
+              </strong>
+              {diff.preservedManual > 0 && (
+                <span className="as-diff-preserved as-tabular">
+                  {t('diffPreservedManual')}: {diff.preservedManual}
+                </span>
+              )}
+            </div>
+            <div className="as-diff-counters as-tabular">
+              <span className="as-diff-pill as-diff-pill--added">+{diff.added}</span>
+              <span className="as-diff-pill as-diff-pill--updated">~{diff.updated}</span>
+              <span className="as-diff-pill as-diff-pill--unchanged">={diff.unchanged}</span>
+            </div>
+          </div>
+
+          {diff.existingCollectionId && diff.added === 0 && diff.updated === 0 && (
+            <div className="as-diff-notice">{t('diffNoChangesNotice')}</div>
+          )}
+
+          <div className="as-diff-toolbar">
+            <div className="as-diff-tabs" role="tablist" aria-label={t('diffPreviewTitle')}>
+              {filterTabs.map((tab, idx) => {
+                const active = diffFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    tabIndex={active ? 0 : -1}
+                    className="as-diff-tab"
+                    data-active={active ? 'true' : 'false'}
+                    onClick={() => setDiffFilter(tab.id)}
+                    onKeyDown={(e) => handleFilterKeyDown(e, idx)}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="as-diff-tab-count as-tabular">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="as-diff-select-actions">
+              <span className="as-diff-selected-count as-tabular">
+                {selectedDiffKeys.size}/{diff.items.length}
+              </span>
+              <Button type="button" variant="outline" size="xs" onClick={selectVisible}>
+                {t('diffSelectAll')}
+              </Button>
+              <Button type="button" variant="outline" size="xs" onClick={clearVisible}>
+                {t('diffDeselectAll')}
+              </Button>
+            </div>
+          </div>
+
+          <div className="as-diff-list">
+            {visibleItems.length === 0 ? (
+              <div className="as-diff-empty">{t('diffEmptyFilter')}</div>
+            ) : (
+              visibleItems.map((item) => {
+                const checked = selectedDiffKeys.has(item.key);
+                return (
+                  <label
+                    key={item.key}
+                    className="as-diff-row"
+                    data-status={item.status}
+                    data-checked={checked ? 'true' : 'false'}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleDiffKey(item.key)}
+                    />
+                    <div className="as-diff-row-body">
+                      <div className="as-diff-row-top">
+                        <span className="as-method" data-method={item.method}>
+                          {item.method}
+                        </span>
+                        <span className="as-diff-row-name">{item.name}</span>
+                        <span
+                          className={`as-diff-status as-diff-status--${item.status}`}
+                        >
+                          {statusLabel(item.status)}
+                        </span>
+                      </div>
+                      <div className="as-diff-row-url">{item.url}</div>
+                      {item.changes.length > 0 && (
+                        <div className="as-diff-changes">
+                          {item.changes.map((chg, ci) => (
+                            <span
+                              key={`${item.key}-${chg.field}-${ci}`}
+                              className="as-diff-chip"
+                              title={
+                                chg.before !== undefined || chg.after !== undefined
+                                  ? `${chg.field}: ${chg.before ?? ''} → ${chg.after ?? ''}`
+                                  : chg.field
+                              }
+                            >
+                              <strong>{chg.field}</strong>
+                              {chg.before !== undefined && chg.after !== undefined && (
+                                <span className="as-diff-chip-val">
+                                  {chg.before.slice(0, 28)} → {chg.after.slice(0, 28)}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </label>
+                );
+              })
+            )}
+          </div>
+
+          <div className="as-diff-footer">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={importBusy}
+              onClick={() => setImportPreview(null)}
+            >
+              <ArrowLeft size={12} aria-hidden="true" />
+              <span>{t('diffBackToEdit')}</span>
+            </Button>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <Button type="button" variant="outline" size="sm" disabled={importBusy} onClick={close}>
+                {t('close')}
+              </Button>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={importBusy || selectedDiffKeys.size === 0}
+                onClick={() => void handleConfirmMerge()}
+              >
+                <Check size={12} aria-hidden="true" />
+                <span>
+                  {t('diffConfirmMerge')} ({selectedDiffKeys.size})
+                </span>
+              </Button>
+            </div>
+          </div>
+        </>,
+        true,
+      );
+    }
 
     return renderModalShell(
       isCurl ? t('importCurl') : t('importModalTitle'),
@@ -726,7 +991,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      void handleFetchUrl();
+                      void handleFetchUrlPreview();
                     }
                   }}
                 />
@@ -735,10 +1000,10 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                   variant="default"
                   size="xs"
                   disabled={importUrlBusy || importBusy || !importUrl.trim()}
-                  onClick={() => void handleFetchUrl()}
+                  onClick={() => void handleFetchUrlPreview()}
                 >
                   <CloudDownload size={12} aria-hidden="true" />
-                  <span>{importUrlBusy ? t('importUrlFetching') : t('importUrlBtn')}</span>
+                  <span>{importUrlBusy ? t('importUrlFetching') : t('importUrlPreviewBtn')}</span>
                 </Button>
               </div>
             </div>
@@ -765,7 +1030,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           value={importText}
           placeholder={
             isCurl
-              ? `curl -X POST 'https://api.example.com/v1/login' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{"email":"demo@example.com"}'`
+              ? `curl -X POST 'https://api.example.com/v1/login' \n  -H 'Content-Type: application/json' \n  --data-raw '{"email":"demo@example.com"}'`
               : 'Paste OpenAPI 3.0 / Swagger 2.0 (JSON or YAML) or Postman v2.1 Collection JSON…'
           }
           onChange={(e) => setImportText(e.target.value)}
@@ -779,9 +1044,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             variant="default"
             size="sm"
             disabled={importBusy || importUrlBusy || !importText.trim()}
-            onClick={() => void handleImport()}
+            onClick={() => void handleImportOrPreview()}
           >
-            <span>{t('importBtn')}</span>
+            <span>{isCurl ? t('importBtn') : t('importPreviewBtn')}</span>
           </Button>
         </div>
       </>,

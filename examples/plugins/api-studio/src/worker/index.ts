@@ -4,7 +4,7 @@
  * @updated 2026-12-19T01:43:00-08:00
  */
 import { randomUUID } from 'node:crypto';
-import { autoImportSpec, mergeImportedCollection } from '../shared/importers.js';
+import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
 import { redactAssertions, redactEndpointForExternal, redactSchemaViolations, redactSecretsInString, redactUrl } from '../shared/redaction.js';
 import {
   HTTP_METHODS,
@@ -608,6 +608,47 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       };
     }
 
+    case 'import.previewParse': {
+      const content = String(input.content ?? '');
+      const origin = typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
+      const parsed = autoImportSpec(content, origin);
+      if (parsed.kind === 'curl') {
+        throw new Error('Diff preview is only available for OpenAPI, Swagger, or Postman collections.');
+      }
+      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      return {
+        kind: parsed.kind,
+        content,
+        origin,
+        diff,
+      };
+    }
+
+    case 'import.previewUrl': {
+      const rawUrl = String(input.url ?? '').trim();
+      if (!rawUrl) {
+        throw new Error('Remote spec URL is required.');
+      }
+      const fetched = await fetchRemoteSpecSafely({
+        url: rawUrl,
+        blockCloudMetadata: true,
+      });
+      const safeFinalUrl = redactUrl(fetched.finalUrl);
+      const origin = `url:${safeFinalUrl}`;
+      const parsed = autoImportSpec(fetched.text, origin);
+      if (parsed.kind === 'curl') {
+        throw new Error('Remote URL did not return an OpenAPI, Swagger, or Postman specification.');
+      }
+      const diff = computeCollectionMergeDiff(collections, parsed.collection);
+      return {
+        kind: parsed.kind,
+        finalUrl: safeFinalUrl,
+        content: fetched.text,
+        origin,
+        diff,
+      };
+    }
+
     case 'import.parse': {
       const content = String(input.content ?? '');
       const origin = typeof input.origin === 'string' && input.origin.trim() ? input.origin.trim() : 'import';
@@ -615,7 +656,20 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       if (parsed.kind === 'curl') {
         return parsed;
       }
-      const merged = mergeImportedCollection(collections, parsed.collection);
+      const selectedKeys = Array.isArray(input.selectedKeys)
+        ? input.selectedKeys.filter((k): k is string => typeof k === 'string' && k.length > 0)
+        : null;
+      const collectionToMerge = selectedKeys
+        ? filterIncomingCollectionByKeys(parsed.collection, new Set(selectedKeys))
+        : parsed.collection;
+      if (selectedKeys && collectionToMerge.endpoints.length === 0) {
+        throw new Error('No endpoints selected to import.');
+      }
+      const merged = mergeImportedCollection(
+        collections,
+        collectionToMerge,
+        selectedKeys ? { preserveUnmatched: true } : undefined,
+      );
       collections = merged.collections;
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);

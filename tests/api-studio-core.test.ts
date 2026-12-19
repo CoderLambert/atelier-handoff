@@ -25,6 +25,9 @@ import {
 } from '../examples/plugins/api-studio/src/shared/exporters.js';
 import {
   autoImportSpec,
+  computeCollectionMergeDiff,
+  filterIncomingCollectionByKeys,
+  getEndpointMergeKey,
   importOpenApiDocument,
   importPostmanCollection,
   mergeImportedCollection,
@@ -2296,4 +2299,140 @@ test('Step 6 review edge cases: camelCase env keys, backslash/comment .env round
   });
   assert.ok(!md.includes('YTpi'));
   assert.ok(md.includes('### 1. `GET` Line1 Line2'));
+});
+
+test('computeCollectionMergeDiff & filterIncomingCollectionByKeys compute secret-safe diffs and selective merge', () => {
+  const baseSpecV1 = JSON.stringify({
+    openapi: '3.0.3',
+    info: { title: 'Billing API', version: '1.0.0' },
+    servers: [{ url: 'https://user:superpass@api.billing.test/v1?api_key=sk-secret-v1' }],
+    paths: {
+      '/invoices': {
+        get: {
+          operationId: 'listInvoices',
+          summary: 'List Invoices',
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+      '/charges': {
+        post: {
+          operationId: 'createCharge',
+          summary: 'Create Charge',
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { amount: { type: 'number' } } },
+              },
+            },
+          },
+          responses: { '201': { description: 'Created' } },
+        },
+      },
+    },
+  });
+
+  const colV1 = importOpenApiDocument(baseSpecV1, 'billing.json');
+  // New collection diff: all endpoints added, URL credentials redacted
+  const initialDiff = computeCollectionMergeDiff([], colV1);
+  assert.equal(initialDiff.existingCollectionId, null);
+  assert.equal(initialDiff.added, 2);
+  assert.equal(initialDiff.updated, 0);
+  assert.equal(initialDiff.unchanged, 0);
+  assert.ok(initialDiff.items.every((it) => !it.url.includes('superpass') && !it.url.includes('sk-secret-v1')));
+
+  // Simulate existing collection with a manual endpoint & stored bearer secret
+  const existingCol = {
+    ...colV1,
+    endpoints: [
+      ...colV1.endpoints.map((ep) =>
+        ep.source?.operationId === 'createCharge'
+          ? { ...ep, auth: { type: 'bearer' as const, token: 'live-secret-token-999' } }
+          : ep,
+      ),
+      {
+        ...colV1.endpoints[0]!,
+        id: 'ep-manual-health',
+        name: 'Manual Health Check',
+        method: 'GET' as const,
+        url: 'https://api.billing.test/health',
+        source: { kind: 'manual' as const },
+      },
+    ],
+  };
+
+  // v2 spec: listInvoices unchanged, createCharge renamed & new query param, refundCharge added
+  const baseSpecV2 = JSON.stringify({
+    openapi: '3.0.3',
+    info: { title: 'Billing API', version: '2.0.0' },
+    servers: [{ url: 'https://user:superpass@api.billing.test/v1?api_key=sk-secret-v2' }],
+    paths: {
+      '/invoices': {
+        get: {
+          operationId: 'listInvoices',
+          summary: 'List Invoices',
+          responses: { '200': { description: 'OK' } },
+        },
+      },
+      '/charges': {
+        post: {
+          operationId: 'createCharge',
+          summary: 'Create Charge v2',
+          parameters: [
+            { name: 'idempotency_key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: { type: 'object', properties: { amount: { type: 'number' }, currency: { type: 'string' } } },
+              },
+            },
+          },
+          responses: { '201': { description: 'Created' } },
+        },
+      },
+      '/refunds': {
+        post: {
+          operationId: 'createRefund',
+          summary: 'Create Refund',
+          responses: { '201': { description: 'Refunded' } },
+        },
+      },
+    },
+  });
+
+  const colV2 = importOpenApiDocument(baseSpecV2, 'billing.json');
+  const mergeDiff = computeCollectionMergeDiff([existingCol], colV2);
+
+  assert.equal(mergeDiff.existingCollectionId, existingCol.id);
+  assert.equal(mergeDiff.added, 1);
+  assert.equal(mergeDiff.updated, 1);
+  assert.equal(mergeDiff.unchanged, 1);
+  assert.equal(mergeDiff.preservedManual, 1);
+
+  const updatedItem = mergeDiff.items.find((it) => it.status === 'updated');
+  assert.ok(updatedItem);
+  assert.ok(updatedItem.changes.some((c) => c.field === 'name'));
+  assert.ok(updatedItem.changes.some((c) => c.field === 'headers'));
+  // Ensure no secret leaked into diff summary
+  const serializedDiff = JSON.stringify(mergeDiff);
+  assert.ok(!serializedDiff.includes('live-secret-token-999'));
+  assert.ok(!serializedDiff.includes('superpass'));
+  assert.ok(!serializedDiff.includes('sk-secret-v2'));
+
+  // Selective filter: only merge the newly added refund endpoint
+  const refundEp = colV2.endpoints.find((ep) => ep.source?.operationId === 'createRefund')!;
+  const refundKey = getEndpointMergeKey(refundEp);
+  const filtered = filterIncomingCollectionByKeys(colV2, [refundKey]);
+  assert.equal(filtered.endpoints.length, 1);
+  assert.equal(filtered.endpoints[0]?.source?.operationId, 'createRefund');
+
+  const merged = mergeImportedCollection([existingCol], filtered, { preserveUnmatched: true });
+  assert.equal(merged.added, 1);
+  assert.equal(merged.updated, 0);
+  const mergedCol = merged.collections[0]!;
+  // Existing createCharge should keep its original v1 name and auth since it wasn't selected
+  const untouchedCharge = mergedCol.endpoints.find((ep) => ep.source?.operationId === 'createCharge')!;
+  assert.equal(untouchedCharge.name, 'Create Charge');
+  assert.equal(mergedCol.endpoints.some((ep) => ep.id === 'ep-manual-health'), true);
+  assert.equal(mergedCol.endpoints.some((ep) => ep.source?.operationId === 'createRefund'), true);
 });
