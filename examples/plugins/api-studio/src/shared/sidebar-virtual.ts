@@ -60,6 +60,7 @@ export interface SidebarFilterOptions {
   collapsedCols: Readonly<Record<string, boolean>>;
   collapsedFolders: Readonly<Record<string, boolean>>;
   expandedCaseEndpoints: Readonly<Record<string, boolean>>;
+  omitCollectionHeader?: boolean;
 }
 
 export interface SidebarFlatTreeResult {
@@ -203,17 +204,21 @@ export function buildSidebarFlatRows(
       continue;
     }
 
-    const colCollapsed = Boolean(options.collapsedCols[col.id]);
-    rows.push({
-      kind: 'collection',
-      key: `col:${col.id}`,
-      depth: 0,
-      collection: col,
-      visibleCount,
-      collapsed: colCollapsed,
-    });
+    const omitHeader = options.omitCollectionHeader === true;
+    const colCollapsed = !omitHeader && Boolean(options.collapsedCols[col.id]);
+    if (!omitHeader) {
+      rows.push({
+        kind: 'collection',
+        key: `col:${col.id}`,
+        depth: 0,
+        collection: col,
+        visibleCount,
+        collapsed: colCollapsed,
+      });
+    }
 
     if (colCollapsed) continue;
+    const baseDepth = omitHeader ? 0 : 1;
 
     // Precompute recursive subtree counts with cycle guard
     const subtreeTotalCache = new Map<string, number>();
@@ -302,19 +307,19 @@ export function buildSidebarFlatRows(
     }
 
     for (let fi = 0; fi < rootFolders.length; fi += 1) {
-      walkFolder(rootFolders[fi]!, 1);
+      walkFolder(rootFolders[fi]!, baseDepth);
     }
 
     // Handle only true cyclic folder clusters that have no root ancestor
     for (let fi = 0; fi < col.folders.length; fi += 1) {
       const f = col.folders[fi]!;
       if (!reachableFromRoot.has(f.id) && !emittedFolders.has(f.id)) {
-        walkFolder(f, 1);
+        walkFolder(f, baseDepth);
       }
     }
 
     for (let ei = 0; ei < rootEndpoints.length; ei += 1) {
-      pushEndpointWithCases(rows, col.id, rootEndpoints[ei]!, 1, options.expandedCaseEndpoints);
+      pushEndpointWithCases(rows, col.id, rootEndpoints[ei]!, baseDepth, options.expandedCaseEndpoints);
     }
   }
 

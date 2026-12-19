@@ -1022,8 +1022,8 @@ export function buildRedactedResponseForMcp(
 }
 
 export const MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-export const MAX_OFFICIAL_HUB_SPEC_BYTES = 12 * 1024 * 1024;
-export const MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 15_000;
+export const MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
+export const MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 30_000;
 const DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 
 export interface FetchRemoteSpecOptions {
@@ -1190,17 +1190,27 @@ export interface OfficialHubSpecCache {
 export function createOfficialHubSpecCache(options?: {
   ttlMs?: number;
   maxEntries?: number;
+  maxTotalBytes?: number;
 }): OfficialHubSpecCache {
   const ttlMs = Math.max(1000, options?.ttlMs ?? 30 * 60 * 1000);
   const maxEntries = Math.max(1, options?.maxEntries ?? 4);
+  const maxTotalBytes = Math.max(1024, options?.maxTotalBytes ?? 32 * 1024 * 1024);
   const entries = new Map<string, OfficialHubSpecCacheEntry>();
+  let totalBytes = 0;
+
+  const removeEntry = (key: string): void => {
+    const existing = entries.get(key);
+    if (!existing) return;
+    entries.delete(key);
+    totalBytes = Math.max(0, totalBytes - Math.max(0, existing.sizeBytes));
+  };
 
   return {
     get(templateId: string, now = Date.now()): OfficialHubSpecCacheEntry | null {
       const hit = entries.get(templateId);
       if (!hit) return null;
       if (now - hit.fetchedAt > ttlMs) {
-        entries.delete(templateId);
+        removeEntry(templateId);
         return null;
       }
       entries.delete(templateId);
@@ -1208,26 +1218,32 @@ export function createOfficialHubSpecCache(options?: {
       return hit;
     },
     set(templateId: string, entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>, now = Date.now()): void {
-      for (const [key, existing] of entries) {
+      for (const [key, existing] of Array.from(entries.entries())) {
         if (now - existing.fetchedAt > ttlMs) {
-          entries.delete(key);
+          removeEntry(key);
         }
       }
       if (entries.has(templateId)) {
-        entries.delete(templateId);
-      } else if (entries.size >= maxEntries) {
+        removeEntry(templateId);
+      }
+      const entryBytes = Math.max(0, entry.sizeBytes);
+      if (entryBytes > maxTotalBytes) {
+        return;
+      }
+      while (entries.size >= maxEntries || (entries.size > 0 && totalBytes + entryBytes > maxTotalBytes)) {
         const oldestKey = entries.keys().next().value;
-        if (oldestKey !== undefined) {
-          entries.delete(oldestKey);
-        }
+        if (oldestKey === undefined) break;
+        removeEntry(oldestKey);
       }
       entries.set(templateId, {
         ...entry,
         fetchedAt: now,
       });
+      totalBytes += entryBytes;
     },
     clear(): void {
       entries.clear();
+      totalBytes = 0;
     },
     size(): number {
       return entries.size;

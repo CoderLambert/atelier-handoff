@@ -14514,7 +14514,7 @@ var API_HUB_TEMPLATES = [
     endpointCount: 3,
     officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
     officialEndpointEstimate: "1,000+",
-    officialSpecSizeHint: "~11 MB",
+    officialSpecSizeHint: "~15 MB",
     description: {
       zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
       en: "Repository metadata, paginated issue queries, and issue creation endpoints."
@@ -16532,8 +16532,8 @@ function buildRedactedResponseForMcp(response, secretValues) {
   return redactExecutionResponse(response, secretValues);
 }
 var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
-var MAX_OFFICIAL_HUB_SPEC_BYTES = 12 * 1024 * 1024;
-var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 15e3;
+var MAX_OFFICIAL_HUB_SPEC_BYTES = 25 * 1024 * 1024;
+var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 3e4;
 var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 async function fetchRemoteSpecSafely(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -16641,13 +16641,21 @@ async function fetchRemoteSpecSafely(options) {
 function createOfficialHubSpecCache(options) {
   const ttlMs = Math.max(1e3, options?.ttlMs ?? 30 * 60 * 1e3);
   const maxEntries = Math.max(1, options?.maxEntries ?? 4);
+  const maxTotalBytes = Math.max(1024, options?.maxTotalBytes ?? 32 * 1024 * 1024);
   const entries = /* @__PURE__ */ new Map();
+  let totalBytes = 0;
+  const removeEntry = (key) => {
+    const existing = entries.get(key);
+    if (!existing) return;
+    entries.delete(key);
+    totalBytes = Math.max(0, totalBytes - Math.max(0, existing.sizeBytes));
+  };
   return {
     get(templateId, now = Date.now()) {
       const hit = entries.get(templateId);
       if (!hit) return null;
       if (now - hit.fetchedAt > ttlMs) {
-        entries.delete(templateId);
+        removeEntry(templateId);
         return null;
       }
       entries.delete(templateId);
@@ -16655,26 +16663,32 @@ function createOfficialHubSpecCache(options) {
       return hit;
     },
     set(templateId, entry, now = Date.now()) {
-      for (const [key, existing] of entries) {
+      for (const [key, existing] of Array.from(entries.entries())) {
         if (now - existing.fetchedAt > ttlMs) {
-          entries.delete(key);
+          removeEntry(key);
         }
       }
       if (entries.has(templateId)) {
-        entries.delete(templateId);
-      } else if (entries.size >= maxEntries) {
+        removeEntry(templateId);
+      }
+      const entryBytes = Math.max(0, entry.sizeBytes);
+      if (entryBytes > maxTotalBytes) {
+        return;
+      }
+      while (entries.size >= maxEntries || entries.size > 0 && totalBytes + entryBytes > maxTotalBytes) {
         const oldestKey = entries.keys().next().value;
-        if (oldestKey !== void 0) {
-          entries.delete(oldestKey);
-        }
+        if (oldestKey === void 0) break;
+        removeEntry(oldestKey);
       }
       entries.set(templateId, {
         ...entry,
         fetchedAt: now
       });
+      totalBytes += entryBytes;
     },
     clear() {
       entries.clear();
+      totalBytes = 0;
     },
     size() {
       return entries.size;

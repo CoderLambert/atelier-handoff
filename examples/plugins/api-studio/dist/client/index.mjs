@@ -7179,7 +7179,7 @@ var API_HUB_TEMPLATES = [
     endpointCount: 3,
     officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
     officialEndpointEstimate: "1,000+",
-    officialSpecSizeHint: "~11 MB",
+    officialSpecSizeHint: "~15 MB",
     description: {
       zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
       en: "Repository metadata, paginated issue queries, and issue creation endpoints."
@@ -18095,16 +18095,20 @@ function buildSidebarFlatRows(collections, options) {
     if (hasActiveFilter && visibleCount === 0) {
       continue;
     }
-    const colCollapsed = Boolean(options.collapsedCols[col.id]);
-    rows.push({
-      kind: "collection",
-      key: `col:${col.id}`,
-      depth: 0,
-      collection: col,
-      visibleCount,
-      collapsed: colCollapsed
-    });
+    const omitHeader = options.omitCollectionHeader === true;
+    const colCollapsed = !omitHeader && Boolean(options.collapsedCols[col.id]);
+    if (!omitHeader) {
+      rows.push({
+        kind: "collection",
+        key: `col:${col.id}`,
+        depth: 0,
+        collection: col,
+        visibleCount,
+        collapsed: colCollapsed
+      });
+    }
     if (colCollapsed) continue;
+    const baseDepth = omitHeader ? 0 : 1;
     const subtreeTotalCache = /* @__PURE__ */ new Map();
     const subtreeVisibleCache = /* @__PURE__ */ new Map();
     const computeSubtreeCounts = (folderId, activePath) => {
@@ -18183,16 +18187,16 @@ function buildSidebarFlatRows(collections, options) {
       }
     }
     for (let fi = 0; fi < rootFolders.length; fi += 1) {
-      walkFolder(rootFolders[fi], 1);
+      walkFolder(rootFolders[fi], baseDepth);
     }
     for (let fi = 0; fi < col.folders.length; fi += 1) {
       const f = col.folders[fi];
       if (!reachableFromRoot.has(f.id) && !emittedFolders.has(f.id)) {
-        walkFolder(f, 1);
+        walkFolder(f, baseDepth);
       }
     }
     for (let ei = 0; ei < rootEndpoints.length; ei += 1) {
-      pushEndpointWithCases(rows, col.id, rootEndpoints[ei], 1, options.expandedCaseEndpoints);
+      pushEndpointWithCases(rows, col.id, rootEndpoints[ei], baseDepth, options.expandedCaseEndpoints);
     }
   }
   return { rows, totalMatchedEndpoints };
@@ -18262,6 +18266,8 @@ function Sidebar({
   const [deprecatedFilter, setDeprecatedFilter] = useState14("all");
   const [filterOpen, setFilterOpen] = useState14(false);
   const [createMenuOpen, setCreateMenuOpen] = useState14(false);
+  const [switcherOpen, setSwitcherOpen] = useState14(false);
+  const [pendingDeleteColId, setPendingDeleteColId] = useState14(null);
   const [inlinePrompt, setInlinePrompt] = useState14(null);
   const [collapsedCols, setCollapsedCols] = useState14({});
   const [collapsedFolders, setCollapsedFolders] = useState14({});
@@ -18275,6 +18281,8 @@ function Sidebar({
   const filterTriggerRef = useRef12(null);
   const createWrapRef = useRef12(null);
   const createTriggerRef = useRef12(null);
+  const switcherWrapRef = useRef12(null);
+  const switcherTriggerRef = useRef12(null);
   const lastHandledSeqRef = useRef12(0);
   useEffect12(() => {
     if (!search) {
@@ -18296,7 +18304,7 @@ function Sidebar({
       el.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId]);
+  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId, store.activeCollectionId]);
   useEffect12(() => {
     if (store.sidebarCollapsed) return;
     const el = listRef.current;
@@ -18327,7 +18335,7 @@ function Sidebar({
     }
   }, [focusSearchSeq, store.sidebarCollapsed]);
   useEffect12(() => {
-    if (!filterOpen && !createMenuOpen) return;
+    if (!filterOpen && !createMenuOpen && !switcherOpen) return;
     const onDocMouseDown = (e) => {
       const target = e.target;
       if (filterOpen && filterWrapRef.current && !filterWrapRef.current.contains(target)) {
@@ -18336,9 +18344,21 @@ function Sidebar({
       if (createMenuOpen && createWrapRef.current && !createWrapRef.current.contains(target)) {
         setCreateMenuOpen(false);
       }
+      if (switcherOpen && switcherWrapRef.current && !switcherWrapRef.current.contains(target)) {
+        setSwitcherOpen(false);
+        setPendingDeleteColId(null);
+      }
     };
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
+        if (switcherOpen) {
+          if (pendingDeleteColId) {
+            setPendingDeleteColId(null);
+          } else {
+            setSwitcherOpen(false);
+            switcherTriggerRef.current?.focus();
+          }
+        }
         if (filterOpen) {
           setFilterOpen(false);
           filterTriggerRef.current?.focus();
@@ -18355,20 +18375,29 @@ function Sidebar({
       document.removeEventListener("mousedown", onDocMouseDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [filterOpen, createMenuOpen]);
+  }, [filterOpen, createMenuOpen, switcherOpen, pendingDeleteColId]);
   const keyword = debouncedSearch.trim().toLowerCase();
   const hasActiveFilter = methodFilter !== "ALL" || deprecatedFilter !== "all";
+  const activeCollection = useMemo13(() => {
+    if (store.collections.length === 0) return null;
+    if (store.activeCollectionId) {
+      const found = store.collections.find((c) => c.id === store.activeCollectionId);
+      if (found) return found;
+    }
+    return store.collections[0] ?? null;
+  }, [store.collections, store.activeCollectionId]);
   const flatTree = useMemo13(
-    () => buildSidebarFlatRows(store.collections, {
+    () => buildSidebarFlatRows(activeCollection ? [activeCollection] : [], {
       keyword,
       methodFilter,
       deprecatedFilter,
       collapsedCols,
       collapsedFolders,
-      expandedCaseEndpoints
+      expandedCaseEndpoints,
+      omitCollectionHeader: true
     }),
     [
-      store.collections,
+      activeCollection,
       keyword,
       methodFilter,
       deprecatedFilter,
@@ -18405,7 +18434,7 @@ function Sidebar({
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
   const activeCaseId = activeTab?.activeCaseId ?? null;
-  const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
+  const targetCollectionId = activeCollection?.id ?? activeTab?.collectionId ?? store.collections[0]?.id ?? null;
   const resetAllFilters = () => {
     setSearch("");
     setDebouncedSearch("");
@@ -18645,6 +18674,178 @@ function Sidebar({
     setInlinePrompt(null);
   };
   return /* @__PURE__ */ jsxs15("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
+    store.sidebarMode === "collections" && /* @__PURE__ */ jsxs15("div", { className: "as-project-switcher", ref: switcherWrapRef, children: [
+      /* @__PURE__ */ jsxs15(
+        "button",
+        {
+          ref: switcherTriggerRef,
+          type: "button",
+          className: "as-project-trigger",
+          "aria-haspopup": "menu",
+          "aria-expanded": switcherOpen,
+          title: activeCollection ? activeCollection.name : t("projectSwitcherTitle"),
+          onClick: () => {
+            setSwitcherOpen((v) => !v);
+            setPendingDeleteColId(null);
+            setFilterOpen(false);
+            setCreateMenuOpen(false);
+          },
+          children: [
+            /* @__PURE__ */ jsx15(Layers, { size: 13, "aria-hidden": "true", className: "as-project-icon" }),
+            /* @__PURE__ */ jsx15("span", { className: "as-project-name", children: activeCollection ? activeCollection.name : t("projectSwitcherEmpty") }),
+            activeCollection && /* @__PURE__ */ jsx15("span", { className: "as-project-count as-tabular", children: activeCollection.endpoints.length }),
+            /* @__PURE__ */ jsx15(ChevronDown, { size: 12, "aria-hidden": "true", className: "as-project-chevron" })
+          ]
+        }
+      ),
+      switcherOpen && /* @__PURE__ */ jsxs15("div", { className: "as-project-popover", role: "menu", "aria-label": t("projectSwitcherTitle"), children: [
+        /* @__PURE__ */ jsxs15("div", { className: "as-project-popover-head", children: [
+          /* @__PURE__ */ jsx15("span", { children: t("projectSwitcherTitle") }),
+          /* @__PURE__ */ jsx15("span", { className: "as-tabular", children: store.collections.length })
+        ] }),
+        store.collections.length === 0 ? /* @__PURE__ */ jsx15("div", { className: "as-project-popover-empty", children: t("projectSwitcherEmpty") }) : /* @__PURE__ */ jsx15("div", { className: "as-project-list", children: store.collections.map((col) => {
+          const isActive = col.id === activeCollection?.id;
+          const isConfirming = pendingDeleteColId === col.id;
+          if (isConfirming) {
+            return /* @__PURE__ */ jsxs15("div", { className: "as-project-delete-confirm", children: [
+              /* @__PURE__ */ jsxs15("span", { className: "as-project-delete-label", title: col.name, children: [
+                t("deleteCollectionConfirm"),
+                "\u300C",
+                col.name,
+                "\u300D?"
+              ] }),
+              /* @__PURE__ */ jsxs15("div", { className: "as-project-delete-btns", children: [
+                /* @__PURE__ */ jsx15(
+                  "button",
+                  {
+                    type: "button",
+                    className: "as-project-confirm-btn",
+                    onClick: () => {
+                      setPendingDeleteColId(null);
+                      void actions.deleteCollection(col.id);
+                    },
+                    children: t("deleteCollectionConfirm")
+                  }
+                ),
+                /* @__PURE__ */ jsx15(
+                  "button",
+                  {
+                    type: "button",
+                    className: "as-project-cancel-btn",
+                    onClick: () => setPendingDeleteColId(null),
+                    children: t("deleteCollectionCancel")
+                  }
+                )
+              ] })
+            ] }, col.id);
+          }
+          return /* @__PURE__ */ jsxs15(
+            "div",
+            {
+              className: "as-project-item",
+              "data-active": isActive,
+              children: [
+                /* @__PURE__ */ jsxs15(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitemradio",
+                    "aria-checked": isActive,
+                    className: "as-project-item-btn",
+                    onClick: () => {
+                      actions.selectCollection(col.id);
+                      setSwitcherOpen(false);
+                      setPendingDeleteColId(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx15("span", { className: "as-project-check", "aria-hidden": "true", children: isActive && /* @__PURE__ */ jsx15(Check, { size: 12 }) }),
+                      /* @__PURE__ */ jsx15("span", { className: "as-project-item-name", title: col.name, children: col.name }),
+                      /* @__PURE__ */ jsx15("span", { className: "as-project-item-count as-tabular", children: col.endpoints.length })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsxs15("div", { className: "as-project-item-actions", children: [
+                  /* @__PURE__ */ jsx15(
+                    "button",
+                    {
+                      type: "button",
+                      className: "as-project-act-btn",
+                      title: t("runCollection"),
+                      "aria-label": `${t("runCollection")} ${col.name}`,
+                      onClick: () => {
+                        setSwitcherOpen(false);
+                        void actions.runCollectionStream(col.id, null);
+                      },
+                      children: /* @__PURE__ */ jsx15(Play, { size: 11, "aria-hidden": "true" })
+                    }
+                  ),
+                  /* @__PURE__ */ jsx15(
+                    "button",
+                    {
+                      type: "button",
+                      className: "as-project-act-btn",
+                      title: t("exportCollection"),
+                      "aria-label": `${t("exportCollection")} ${col.name}`,
+                      onClick: () => {
+                        setSwitcherOpen(false);
+                        actions.openExportCollectionModal(col.id);
+                      },
+                      children: /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" })
+                    }
+                  ),
+                  /* @__PURE__ */ jsx15(
+                    "button",
+                    {
+                      type: "button",
+                      className: "as-project-act-btn as-project-act-danger",
+                      title: t("deleteCollection"),
+                      "aria-label": `${t("deleteCollection")} ${col.name}`,
+                      onClick: () => setPendingDeleteColId(col.id),
+                      children: /* @__PURE__ */ jsx15(Trash, { size: 11, "aria-hidden": "true" })
+                    }
+                  )
+                ] })
+              ]
+            },
+            col.id
+          );
+        }) }),
+        /* @__PURE__ */ jsxs15("div", { className: "as-project-footer", children: [
+          /* @__PURE__ */ jsxs15(
+            "button",
+            {
+              type: "button",
+              className: "as-project-footer-btn",
+              onClick: () => {
+                setSwitcherOpen(false);
+                setPendingDeleteColId(null);
+                setInlinePrompt({ kind: "collection", value: "" });
+              },
+              children: [
+                /* @__PURE__ */ jsx15(Plus, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("newProjectBtn") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs15(
+            "button",
+            {
+              type: "button",
+              className: "as-project-footer-btn",
+              onClick: () => {
+                setSwitcherOpen(false);
+                setPendingDeleteColId(null);
+                actions.setActiveModal("import-hub");
+              },
+              children: [
+                /* @__PURE__ */ jsx15(Globe, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: "API Hub" })
+              ]
+            }
+          )
+        ] })
+      ] })
+    ] }),
     /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-search", children: [
       /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-search-wrap", children: [
         /* @__PURE__ */ jsx15(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
@@ -18909,6 +19110,21 @@ function Sidebar({
           children: [
             /* @__PURE__ */ jsx15(Plus, { size: 11, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx15("span", { children: t("importBtn") })
+          ]
+        }
+      )
+    ] }) : activeCollection && activeCollection.endpoints.length === 0 && activeCollection.folders.length === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx15("p", { className: "as-sidebar-empty-text", children: t("emptyActiveCollection") }),
+      /* @__PURE__ */ jsxs15(
+        Button,
+        {
+          type: "button",
+          variant: "outline",
+          size: "xs",
+          onClick: handleCreateHttp,
+          children: [
+            /* @__PURE__ */ jsx15(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: t("createMenuHttp") })
           ]
         }
       )
@@ -20499,6 +20715,13 @@ var MESSAGES = {
     importUrlFetching: "\u62C9\u53D6\u4E2D\u2026",
     importOrDivider: "\u6216\u4E0A\u4F20\u672C\u5730\u6587\u4EF6 / \u7C98\u8D34\u6587\u672C",
     exportCollection: "\u5BFC\u51FA\u96C6\u5408",
+    projectSwitcherTitle: "\u5207\u6362\u9879\u76EE / \u96C6\u5408",
+    projectSwitcherEmpty: "\u6682\u65E0\u9879\u76EE",
+    deleteCollection: "\u5220\u9664\u9879\u76EE",
+    deleteCollectionConfirm: "\u786E\u8BA4\u5220\u9664",
+    deleteCollectionCancel: "\u53D6\u6D88",
+    newProjectBtn: "\u65B0\u5EFA\u9879\u76EE",
+    emptyActiveCollection: "\u5F53\u524D\u9879\u76EE\u6682\u65E0\u63A5\u53E3",
     exportModalTitle: "\u5BFC\u51FA API \u96C6\u5408",
     exportFormatLabel: "\u5BFC\u51FA\u683C\u5F0F",
     exportFormatOpenApi: "OpenAPI 3.0 JSON",
@@ -21018,6 +21241,13 @@ var MESSAGES = {
     importUrlFetching: "Fetching\u2026",
     importOrDivider: "Or upload a local file / paste raw spec",
     exportCollection: "Export Collection",
+    projectSwitcherTitle: "Switch Project / Collection",
+    projectSwitcherEmpty: "No Projects",
+    deleteCollection: "Delete Project",
+    deleteCollectionConfirm: "Delete",
+    deleteCollectionCancel: "Cancel",
+    newProjectBtn: "New Project",
+    emptyActiveCollection: "No endpoints in this project yet",
     exportModalTitle: "Export API Collection",
     exportFormatLabel: "Export format",
     exportFormatOpenApi: "OpenAPI 3.0 JSON",
@@ -21519,6 +21749,7 @@ function createApiStudioStore(sdk) {
     activeModal: null,
     exportCollectionId: null,
     collections: [],
+    activeCollectionId: null,
     environments: [createDefaultEnvironment()],
     activeEnvId: "env-local",
     history: [],
@@ -21653,8 +21884,13 @@ function createApiStudioStore(sdk) {
   let collectionsVersion = 0;
   function applySnapshot(snapshot, options) {
     const envs = snapshot.environments && snapshot.environments.length > 0 ? snapshot.environments : [createDefaultEnvironment()];
+    const nextCols = options?.preserveCollections ? state.collections : snapshot.collections ?? [];
+    const activeColStillExists = state.activeCollectionId !== null && nextCols.some((c) => c.id === state.activeCollectionId);
     setState({
-      ...options?.preserveCollections ? {} : { collections: snapshot.collections ?? [] },
+      ...options?.preserveCollections ? {} : {
+        collections: nextCols,
+        activeCollectionId: activeColStillExists ? state.activeCollectionId : nextCols[0]?.id ?? null
+      },
       environments: envs,
       activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
       history: snapshot.history ?? [],
@@ -22205,11 +22441,20 @@ function createApiStudioStore(sdk) {
       applySnapshot(snapshot);
       await persistState(snapshot);
     },
+    selectCollection(collectionId) {
+      if (collectionId === null) {
+        setState({ activeCollectionId: null });
+        return;
+      }
+      if (state.collections.some((c) => c.id === collectionId)) {
+        setState({ activeCollectionId: collectionId });
+      }
+    },
     async createNewCollection(name) {
       const trimmed = name.trim();
       if (!trimmed) return;
       const col = {
-        id: `col-${Date.now().toString(36)}`,
+        id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         name: trimmed,
         folders: [],
         endpoints: [],
@@ -22217,8 +22462,32 @@ function createApiStudioStore(sdk) {
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       const next = [...state.collections, col];
-      setState({ collections: next });
+      collectionsVersion += 1;
+      setState({ collections: next, activeCollectionId: col.id });
       await syncToWorker(next);
+    },
+    async deleteCollection(collectionId) {
+      const target = state.collections.find((c) => c.id === collectionId);
+      if (!target) return;
+      const next = state.collections.filter((c) => c.id !== collectionId);
+      const remainingTabs = state.tabs.filter((t) => t.collectionId !== collectionId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
+      const nextActiveColId = state.activeCollectionId === collectionId ? next[0]?.id ?? null : state.activeCollectionId;
+      collectionsVersion += 1;
+      setState({
+        collections: next,
+        activeCollectionId: nextActiveColId,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0].tabId,
+        exportCollectionId: state.exportCollectionId === collectionId ? null : state.exportCollectionId
+      });
+      await syncToWorker(next);
+      sdk.ui.toast({
+        message: `Deleted collection "${target.name}"`,
+        tone: "info",
+        durationMs: 2200
+      });
     },
     async createNewFolder(collectionId, name) {
       const trimmed = name.trim();
@@ -22367,6 +22636,7 @@ function createApiStudioStore(sdk) {
         return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
       }
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
@@ -22386,6 +22656,7 @@ function createApiStudioStore(sdk) {
       }
       const res = await sdk.worker.call("import.fetchUrl", { url: trimmed }, { projectId: state.projectId });
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
@@ -22418,6 +22689,7 @@ function createApiStudioStore(sdk) {
         };
       }
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
@@ -29303,6 +29575,277 @@ var styles_default = `/**
 [data-plugin-id="community.api-studio"] .as-jtv-val {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Project / Collection Switcher (pinned top of sidebar) */
+.as-project-switcher {
+  position: relative;
+  padding: 8px 8px 4px;
+  border-bottom: 1px solid var(--ui-border);
+  flex-shrink: 0;
+}
+
+.as-project-trigger {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.as-project-trigger:hover,
+.as-project-trigger[aria-expanded='true'] {
+  background: var(--ui-accent);
+  border-color: var(--ui-primary);
+}
+
+.as-project-icon {
+  color: var(--ui-primary);
+  flex-shrink: 0;
+}
+
+.as-project-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-count {
+  flex-shrink: 0;
+  padding: 0 6px;
+  height: 18px;
+  line-height: 18px;
+  border-radius: 999px;
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.as-project-chevron {
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+}
+
+.as-project-popover {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 8px;
+  right: 8px;
+  z-index: 40;
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.as-project-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.as-project-popover-empty {
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ui-muted-foreground);
+}
+
+.as-project-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.as-project-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+  transition: background 120ms ease;
+}
+
+.as-project-item:hover,
+.as-project-item:focus-within {
+  background: var(--ui-accent);
+}
+
+.as-project-item[data-active='true'] {
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+}
+
+.as-project-item-btn {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.as-project-check {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-primary);
+  flex-shrink: 0;
+}
+
+.as-project-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-item-count {
+  font-size: 11px;
+  color: var(--ui-muted-foreground);
+  flex-shrink: 0;
+}
+
+.as-project-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-right: 4px;
+  flex-shrink: 0;
+}
+
+.as-project-act-btn {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.as-project-act-btn:hover {
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+.as-project-act-danger:hover {
+  background: color-mix(in srgb, var(--ui-destructive) 16%, transparent);
+  color: var(--ui-destructive);
+}
+
+.as-project-delete-confirm {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-destructive) 10%, var(--ui-card));
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 35%, var(--ui-border));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.as-project-delete-label {
+  font-size: 11.5px;
+  color: var(--ui-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-project-delete-btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.as-project-confirm-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: var(--ui-destructive);
+  color: var(--ui-destructive-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.as-project-cancel-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 5px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.as-project-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.as-project-footer-btn {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.as-project-footer-btn:hover {
+  background: var(--ui-accent);
+  border-color: var(--ui-primary);
 }
 `;
 

@@ -5655,7 +5655,7 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
   assert.equal(findHubTemplateById('non-existent-template'), undefined);
 
   // 2. fetchRemoteSpecSafely: supports >5 MiB up to 12 MiB when requested, fast-fails >12 MiB Content-Length
-  assert.equal(MAX_OFFICIAL_HUB_SPEC_BYTES, 12 * 1024 * 1024);
+  assert.equal(MAX_OFFICIAL_HUB_SPEC_BYTES, 25 * 1024 * 1024);
   const sixMbPayload = '{"openapi":"3.1.0","info":{"title":"Large"},"paths":{}}' + ' '.repeat(6 * 1024 * 1024);
   const fetched6Mb = await fetchRemoteSpecSafely({
     url: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
@@ -5706,7 +5706,7 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
             },
           ),
       }),
-    /12 MB size safety limit/i,
+    /25 MB size safety limit/i,
   );
   assert.equal(streamCancelled, true, 'Content-Length fast-fail should cancel oversized stream');
 
@@ -5744,7 +5744,7 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
           return new Response(
             new ReadableStream({
               pull(controller) {
-                if (sent < 13) {
+                if (sent < 26) {
                   sent += 1;
                   controller.enqueue(chunk);
                 } else {
@@ -5756,7 +5756,7 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
           );
         },
       }),
-    /12 MB size safety limit/i,
+    /25 MB size safety limit/i,
   );
 
   // 4. Stress test: 1,050 synthetic endpoints across 35 tags
@@ -6129,4 +6129,107 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
   assert.equal(clampedWin.virtualized, true);
   assert.ok(clampedWin.startIndex < clampedWin.endIndex);
   assert.equal(clampedWin.endIndex, 200);
+});
+
+test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, omitCollectionHeader, and deleteCollection lifecycle', async () => {
+  const { createOfficialHubSpecCache } = await import('../examples/plugins/api-studio/src/worker/http-executor.js');
+  const { buildSidebarFlatRows } = await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.js');
+  const createApiStudioStore = await loadCreateApiStudioStore();
+
+  // 1. Cache byte-budget eviction prevents memory bloat when caching multiple large official specs
+  const byteCache = createOfficialHubSpecCache({ ttlMs: 60_000, maxEntries: 4, maxTotalBytes: 20_000 });
+  byteCache.set('spec-a', { text: 'a', finalUrl: 'https://a', sizeBytes: 12_000 }, 1000);
+  byteCache.set('spec-b', { text: 'b', finalUrl: 'https://b', sizeBytes: 12_000 }, 1100);
+  assert.equal(byteCache.size(), 1, 'Adding 12KB entry over 20KB byte budget must evict oldest entry');
+  assert.equal(byteCache.get('spec-a', 1200), null);
+  assert.ok(byteCache.get('spec-b', 1200));
+  // Single entry larger than maxTotalBytes is safely skipped without clearing existing live entries
+  byteCache.set('spec-huge', { text: 'h', finalUrl: 'https://h', sizeBytes: 25_000 }, 1300);
+  assert.equal(byteCache.get('spec-huge', 1400), null);
+  assert.ok(byteCache.get('spec-b', 1400));
+
+  // 2. omitCollectionHeader renders folders & root endpoints at depth 0 without collection wrapper row
+  const col = {
+    id: 'col-single',
+    name: 'OpenAI API',
+    folders: [{ id: 'fld-chat', name: 'Chat', parentId: null }],
+    endpoints: [
+      createEmptyEndpoint({ id: 'ep-1', name: 'Create Chat', folderId: 'fld-chat' }),
+      createEmptyEndpoint({ id: 'ep-2', name: 'Health', folderId: null }),
+    ],
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+  const singleFlat = buildSidebarFlatRows([col], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: { 'col-single': true },
+    collapsedFolders: {},
+    expandedCaseEndpoints: {},
+    omitCollectionHeader: true,
+  });
+  assert.equal(singleFlat.rows.some((r) => r.kind === 'collection'), false);
+  assert.equal(singleFlat.rows[0]?.kind, 'folder');
+  assert.equal(singleFlat.rows[0]?.depth, 0);
+  assert.equal(singleFlat.rows[1]?.kind, 'endpoint');
+  assert.equal(singleFlat.rows[1]?.depth, 1);
+  assert.equal(singleFlat.rows[2]?.kind, 'endpoint');
+  assert.equal(singleFlat.rows[2]?.depth, 0);
+
+  // 3. store.ts selectCollection & deleteCollection prune tabs and update activeCollectionId cleanly
+  let persistedCols: unknown[] = [];
+  const mockSdk = {
+    context: { getActiveProjectId: () => 'proj-switch' },
+    storage: {
+      get: async () => null,
+      put: async (_k: string, val: { collections?: unknown[] }) => {
+        persistedCols = val.collections ?? [];
+      },
+    },
+    worker: {
+      call: async (_method: string, payload?: { collections?: unknown[] }) => {
+        if (payload?.collections) {
+          persistedCols = payload.collections;
+        }
+        return {
+          collections: persistedCols,
+          environments: [],
+          activeEnvId: null,
+          history: [],
+          cookies: [],
+          cliTools: [],
+          mock: { running: false, port: 0, baseUrl: null, routeCount: 0 },
+        };
+      },
+    },
+    events: { subscribe: () => () => {} },
+    ui: { toast: () => {} },
+  };
+
+  const store = createApiStudioStore(mockSdk as never);
+  await store.actions.createNewCollection('Alpha API');
+  const alphaId = store.getState().activeCollectionId!;
+  await store.actions.createNewEndpointInCollection(alphaId, null, { name: 'Alpha Ping' });
+  await store.actions.createNewCollection('Beta API');
+  const betaId = store.getState().activeCollectionId!;
+  assert.notEqual(alphaId, betaId);
+  assert.equal(store.getState().activeCollectionId, betaId);
+
+  store.actions.selectCollection(alphaId);
+  assert.equal(store.getState().activeCollectionId, alphaId);
+
+  await store.actions.deleteCollection(alphaId);
+  assert.equal(store.getState().collections.length, 1);
+  assert.equal(store.getState().activeCollectionId, betaId, 'deleting active collection must select next remaining collection');
+  assert.equal(
+    store.getState().tabs.some((t: { collectionId: string | null }) => t.collectionId === alphaId),
+    false,
+    'deleting collection must close all tabs belonging to it',
+  );
+  assert.ok(store.getState().tabs.length >= 1, 'at least one scratch tab must remain open');
+
+  await store.actions.deleteCollection(betaId);
+  assert.equal(store.getState().collections.length, 0);
+  assert.equal(store.getState().activeCollectionId, null);
 });

@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Braces,
+  Check,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -82,6 +83,8 @@ export function Sidebar({
   const [deprecatedFilter, setDeprecatedFilter] = useState<DeprecatedFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [pendingDeleteColId, setPendingDeleteColId] = useState<string | null>(null);
   const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection'; value: string }>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
@@ -96,6 +99,8 @@ export function Sidebar({
   const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
   const createWrapRef = useRef<HTMLDivElement | null>(null);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const switcherWrapRef = useRef<HTMLDivElement | null>(null);
+  const switcherTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastHandledSeqRef = useRef(0);
 
   useEffect(() => {
@@ -119,7 +124,7 @@ export function Sidebar({
       el.scrollTop = 0;
     }
     setScrollTop(0);
-  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId]);
+  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId, store.activeCollectionId]);
 
   useEffect(() => {
     if (store.sidebarCollapsed) return;
@@ -158,7 +163,7 @@ export function Sidebar({
   }, [focusSearchSeq, store.sidebarCollapsed]);
 
   useEffect(() => {
-    if (!filterOpen && !createMenuOpen) return;
+    if (!filterOpen && !createMenuOpen && !switcherOpen) return;
     const onDocMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
       if (filterOpen && filterWrapRef.current && !filterWrapRef.current.contains(target)) {
@@ -167,9 +172,21 @@ export function Sidebar({
       if (createMenuOpen && createWrapRef.current && !createWrapRef.current.contains(target)) {
         setCreateMenuOpen(false);
       }
+      if (switcherOpen && switcherWrapRef.current && !switcherWrapRef.current.contains(target)) {
+        setSwitcherOpen(false);
+        setPendingDeleteColId(null);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (switcherOpen) {
+          if (pendingDeleteColId) {
+            setPendingDeleteColId(null);
+          } else {
+            setSwitcherOpen(false);
+            switcherTriggerRef.current?.focus();
+          }
+        }
         if (filterOpen) {
           setFilterOpen(false);
           filterTriggerRef.current?.focus();
@@ -186,23 +203,33 @@ export function Sidebar({
       document.removeEventListener('mousedown', onDocMouseDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [filterOpen, createMenuOpen]);
+  }, [filterOpen, createMenuOpen, switcherOpen, pendingDeleteColId]);
 
   const keyword = debouncedSearch.trim().toLowerCase();
   const hasActiveFilter = methodFilter !== 'ALL' || deprecatedFilter !== 'all';
 
+  const activeCollection = useMemo(() => {
+    if (store.collections.length === 0) return null;
+    if (store.activeCollectionId) {
+      const found = store.collections.find((c) => c.id === store.activeCollectionId);
+      if (found) return found;
+    }
+    return store.collections[0] ?? null;
+  }, [store.collections, store.activeCollectionId]);
+
   const flatTree = useMemo(
     () =>
-      buildSidebarFlatRows(store.collections, {
+      buildSidebarFlatRows(activeCollection ? [activeCollection] : [], {
         keyword,
         methodFilter,
         deprecatedFilter,
         collapsedCols,
         collapsedFolders,
         expandedCaseEndpoints,
+        omitCollectionHeader: true,
       }),
     [
-      store.collections,
+      activeCollection,
       keyword,
       methodFilter,
       deprecatedFilter,
@@ -244,7 +271,7 @@ export function Sidebar({
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
   const activeCaseId = activeTab?.activeCaseId ?? null;
-  const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
+  const targetCollectionId = activeCollection?.id ?? activeTab?.collectionId ?? store.collections[0]?.id ?? null;
 
   const resetAllFilters = () => {
     setSearch('');
@@ -491,6 +518,175 @@ export function Sidebar({
 
   return (
     <aside className="as-sidebar" aria-label="API Collections & History">
+      {store.sidebarMode === 'collections' && (
+        <div className="as-project-switcher" ref={switcherWrapRef}>
+          <button
+            ref={switcherTriggerRef}
+            type="button"
+            className="as-project-trigger"
+            aria-haspopup="menu"
+            aria-expanded={switcherOpen}
+            title={activeCollection ? activeCollection.name : t('projectSwitcherTitle')}
+            onClick={() => {
+              setSwitcherOpen((v) => !v);
+              setPendingDeleteColId(null);
+              setFilterOpen(false);
+              setCreateMenuOpen(false);
+            }}
+          >
+            <Layers size={13} aria-hidden="true" className="as-project-icon" />
+            <span className="as-project-name">
+              {activeCollection ? activeCollection.name : t('projectSwitcherEmpty')}
+            </span>
+            {activeCollection && (
+              <span className="as-project-count as-tabular">
+                {activeCollection.endpoints.length}
+              </span>
+            )}
+            <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
+          </button>
+
+          {switcherOpen && (
+            <div className="as-project-popover" role="menu" aria-label={t('projectSwitcherTitle')}>
+              <div className="as-project-popover-head">
+                <span>{t('projectSwitcherTitle')}</span>
+                <span className="as-tabular">{store.collections.length}</span>
+              </div>
+
+              {store.collections.length === 0 ? (
+                <div className="as-project-popover-empty">{t('projectSwitcherEmpty')}</div>
+              ) : (
+                <div className="as-project-list">
+                  {store.collections.map((col) => {
+                    const isActive = col.id === activeCollection?.id;
+                    const isConfirming = pendingDeleteColId === col.id;
+                    if (isConfirming) {
+                      return (
+                        <div key={col.id} className="as-project-delete-confirm">
+                          <span className="as-project-delete-label" title={col.name}>
+                            {t('deleteCollectionConfirm')}「{col.name}」?
+                          </span>
+                          <div className="as-project-delete-btns">
+                            <button
+                              type="button"
+                              className="as-project-confirm-btn"
+                              onClick={() => {
+                                setPendingDeleteColId(null);
+                                void actions.deleteCollection(col.id);
+                              }}
+                            >
+                              {t('deleteCollectionConfirm')}
+                            </button>
+                            <button
+                              type="button"
+                              className="as-project-cancel-btn"
+                              onClick={() => setPendingDeleteColId(null)}
+                            >
+                              {t('deleteCollectionCancel')}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div
+                        key={col.id}
+                        className="as-project-item"
+                        data-active={isActive}
+                      >
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isActive}
+                          className="as-project-item-btn"
+                          onClick={() => {
+                            actions.selectCollection(col.id);
+                            setSwitcherOpen(false);
+                            setPendingDeleteColId(null);
+                          }}
+                        >
+                          <span className="as-project-check" aria-hidden="true">
+                            {isActive && <Check size={12} />}
+                          </span>
+                          <span className="as-project-item-name" title={col.name}>
+                            {col.name}
+                          </span>
+                          <span className="as-project-item-count as-tabular">
+                            {col.endpoints.length}
+                          </span>
+                        </button>
+                        <div className="as-project-item-actions">
+                          <button
+                            type="button"
+                            className="as-project-act-btn"
+                            title={t('runCollection')}
+                            aria-label={`${t('runCollection')} ${col.name}`}
+                            onClick={() => {
+                              setSwitcherOpen(false);
+                              void actions.runCollectionStream(col.id, null);
+                            }}
+                          >
+                            <Play size={11} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="as-project-act-btn"
+                            title={t('exportCollection')}
+                            aria-label={`${t('exportCollection')} ${col.name}`}
+                            onClick={() => {
+                              setSwitcherOpen(false);
+                              actions.openExportCollectionModal(col.id);
+                            }}
+                          >
+                            <Download size={11} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="as-project-act-btn as-project-act-danger"
+                            title={t('deleteCollection')}
+                            aria-label={`${t('deleteCollection')} ${col.name}`}
+                            onClick={() => setPendingDeleteColId(col.id)}
+                          >
+                            <Trash2 size={11} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="as-project-footer">
+                <button
+                  type="button"
+                  className="as-project-footer-btn"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    setPendingDeleteColId(null);
+                    setInlinePrompt({ kind: 'collection', value: '' });
+                  }}
+                >
+                  <Plus size={12} aria-hidden="true" />
+                  <span>{t('newProjectBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  className="as-project-footer-btn"
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    setPendingDeleteColId(null);
+                    actions.setActiveModal('import-hub');
+                  }}
+                >
+                  <Globe size={12} aria-hidden="true" />
+                  <span>API Hub</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="as-sidebar-search">
         <div className="as-sidebar-search-wrap">
           <Search size={12} className="as-sidebar-search-icon" aria-hidden="true" />
@@ -746,6 +942,19 @@ export function Sidebar({
               >
                 <Plus size={11} aria-hidden="true" />
                 <span>{t('importBtn')}</span>
+              </Button>
+            </div>
+          ) : activeCollection && activeCollection.endpoints.length === 0 && activeCollection.folders.length === 0 ? (
+            <div className="as-sidebar-empty">
+              <p className="as-sidebar-empty-text">{t('emptyActiveCollection')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleCreateHttp}
+              >
+                <Plus size={11} aria-hidden="true" />
+                <span>{t('createMenuHttp')}</span>
               </Button>
             </div>
           ) : (keyword || hasActiveFilter) && flatTree.totalMatchedEndpoints === 0 ? (

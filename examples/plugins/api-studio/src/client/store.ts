@@ -134,6 +134,7 @@ export interface ApiStudioStoreState {
   activeModal: ActiveModalKind;
   exportCollectionId: string | null;
   collections: ApiCollection[];
+  activeCollectionId: string | null;
   environments: ApiEnvironment[];
   activeEnvId: string | null;
   history: HistoryEntry[];
@@ -266,7 +267,9 @@ export interface ApiStudioStoreController {
     upsertCookie(entry: Omit<CookieJarEntry, 'id' | 'updatedAt'> & { id?: string }): Promise<void>;
     deleteCookie(id: string): Promise<void>;
     clearCookies(domain?: string): Promise<void>;
+    selectCollection(collectionId: string | null): void;
     createNewCollection(name: string): Promise<void>;
+    deleteCollection(collectionId: string): Promise<void>;
     createNewFolder(collectionId: string, name: string): Promise<void>;
     createNewEndpointInCollection(
       collectionId: string,
@@ -356,6 +359,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     activeModal: null,
     exportCollectionId: null,
     collections: [],
+    activeCollectionId: null,
     environments: [createDefaultEnvironment()],
     activeEnvId: 'env-local',
     history: [],
@@ -521,8 +525,18 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       snapshot.environments && snapshot.environments.length > 0
         ? snapshot.environments
         : [createDefaultEnvironment()];
+    const nextCols = options?.preserveCollections ? state.collections : (snapshot.collections ?? []);
+    const activeColStillExists =
+      state.activeCollectionId !== null && nextCols.some((c) => c.id === state.activeCollectionId);
     setState({
-      ...(options?.preserveCollections ? {} : { collections: snapshot.collections ?? [] }),
+      ...(options?.preserveCollections
+        ? {}
+        : {
+            collections: nextCols,
+            activeCollectionId: activeColStillExists
+              ? state.activeCollectionId
+              : (nextCols[0]?.id ?? null),
+          }),
       environments: envs,
       activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
       history: snapshot.history ?? [],
@@ -1153,11 +1167,20 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       applySnapshot(snapshot);
       await persistState(snapshot);
     },
+    selectCollection(collectionId) {
+      if (collectionId === null) {
+        setState({ activeCollectionId: null });
+        return;
+      }
+      if (state.collections.some((c) => c.id === collectionId)) {
+        setState({ activeCollectionId: collectionId });
+      }
+    },
     async createNewCollection(name) {
       const trimmed = name.trim();
       if (!trimmed) return;
       const col: ApiCollection = {
-        id: `col-${Date.now().toString(36)}`,
+        id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         name: trimmed,
         folders: [],
         endpoints: [],
@@ -1165,8 +1188,35 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         updatedAt: new Date().toISOString(),
       };
       const next = [...state.collections, col];
-      setState({ collections: next });
+      collectionsVersion += 1;
+      setState({ collections: next, activeCollectionId: col.id });
       await syncToWorker(next);
+    },
+    async deleteCollection(collectionId) {
+      const target = state.collections.find((c) => c.id === collectionId);
+      if (!target) return;
+      const next = state.collections.filter((c) => c.id !== collectionId);
+      const remainingTabs = state.tabs.filter((t) => t.collectionId !== collectionId);
+      const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
+      const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
+      const nextActiveColId =
+        state.activeCollectionId === collectionId
+          ? (next[0]?.id ?? null)
+          : state.activeCollectionId;
+      collectionsVersion += 1;
+      setState({
+        collections: next,
+        activeCollectionId: nextActiveColId,
+        tabs: nextTabs,
+        activeTabId: activeStillExists ? state.activeTabId : nextTabs[0]!.tabId,
+        exportCollectionId: state.exportCollectionId === collectionId ? null : state.exportCollectionId,
+      });
+      await syncToWorker(next);
+      sdk.ui.toast({
+        message: `Deleted collection "${target.name}"`,
+        tone: 'info',
+        durationMs: 2200,
+      });
     },
     async createNewFolder(collectionId, name) {
       const trimmed = name.trim();
@@ -1347,6 +1397,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       }
 
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
@@ -1375,6 +1426,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       }>('import.fetchUrl', { url: trimmed }, { projectId: state.projectId });
 
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
@@ -1422,6 +1474,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       }
 
       applySnapshot(res.snapshot);
+      setState({ activeCollectionId: res.collectionId });
       await persistState(res.snapshot);
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {

@@ -412,7 +412,7 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     endpointCount: 3,
     officialSpecUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
     officialEndpointEstimate: '1,000+',
-    officialSpecSizeHint: '~11 MB',
+    officialSpecSizeHint: '~15 MB',
     description: {
       zh: '仓库详情、Issue 列表分页查询与创建 Issue 常用开发协作接口。',
       en: 'Repository metadata, paginated issue queries, and issue creation endpoints.',
