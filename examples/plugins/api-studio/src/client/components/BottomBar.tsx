@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 底部状态栏（对标 Apifox 底部紧凑工作台控制条）。
  * @implementation 左侧提供侧栏折叠按钮与「文档模式 | 调试模式」快捷切换，右侧提供 Cookie 管理器入口与本地 Mock 服务状态指示。
- * @updated 2026-12-19T06:30:00-08:00
+ * @updated 2026-12-19T07:32:00-08:00
  */
 import React from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -29,12 +29,14 @@ export function BottomBar({
   store,
   activeTab,
   actions,
-  sdk,
+  sdk: _sdk,
   t,
 }: BottomBarProps): React.ReactElement {
+  const jarCookieCount = store.cookies.length;
   const responseCookieCount = activeTab?.response
     ? parseSetCookieHeaders(activeTab.response.headers).length
     : 0;
+  const badgeCookieCount = jarCookieCount || responseCookieCount;
   const activeSubView = activeTab?.subView ?? store.viewMode;
 
   return (
@@ -82,19 +84,13 @@ export function BottomBar({
         <button
           type="button"
           className="as-bottom-btn"
-          onClick={() =>
-            sdk.ui.toast({
-              message: t('cookieManagerComingSoon'),
-              tone: 'info',
-              durationMs: 3200,
-            })
-          }
-          title={t('cookieManager')}
+          onClick={() => actions.setActiveModal('cookies')}
+          title={t('cookieManagerTitle')}
         >
           <Cookie size={12} aria-hidden="true" />
           <span>
             {t('cookieManager')}
-            {responseCookieCount > 0 ? ` (${responseCookieCount})` : ''}
+            {badgeCookieCount > 0 ? ` (${badgeCookieCount})` : ''}
           </span>
         </button>
 

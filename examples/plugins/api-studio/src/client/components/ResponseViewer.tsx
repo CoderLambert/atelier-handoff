@@ -1,7 +1,7 @@
 /**
  * @file 渲染响应展示、OpenAPI 契约高亮、流式批量回归汇总与 AI 诊断联动区。
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
- * @updated 2026-12-19T06:48:00-08:00
+ * @updated 2026-12-19T07:36:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -11,6 +11,7 @@ import {
   Columns2,
   Copy,
   Download,
+  FileCode2,
   Loader2,
   RotateCcw,
   Rows2,
@@ -35,6 +36,8 @@ import {
 } from '../../shared/redaction.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import { inferJsonSchemaFromValue } from '../../shared/schema-engine.js';
+import { JsonTreeViewer } from './JsonTreeViewer.js';
 import type { HostUiKit } from './ui-types.js';
 
 type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'assertions' | 'schema';
@@ -516,6 +519,49 @@ export function ResponseViewer({
     schemaFailed;
 
   const formattedBody = formatBodyForDisplay(resp.body, resp.contentType);
+
+  let parsedRespJson: { ok: true; value: unknown } | { ok: false } = { ok: false };
+  if (resp.body.trim().startsWith('{') || resp.body.trim().startsWith('[') || resp.contentType.includes('json')) {
+    try {
+      parsedRespJson = { ok: true, value: JSON.parse(resp.body) };
+    } catch {
+      parsedRespJson = { ok: false };
+    }
+  }
+
+  const handleExtractToSpec = () => {
+    if (!parsedRespJson.ok) return;
+    const statusKey = resp.status !== null ? String(resp.status) : '200';
+    const inferredSchema = inferJsonSchemaFromValue(parsedRespJson.value);
+    const contentType = resp.contentType.split(';')[0]?.trim() || 'application/json';
+    actions.updateActiveEndpoint((cur) => {
+      const existingResponses = cur.docMeta?.responses ?? [];
+      const nextEntry = {
+        statusCode: statusKey,
+        description: resp.statusText || (statusKey.startsWith('2') ? 'OK' : `HTTP ${statusKey}`),
+        contentType,
+        schema: inferredSchema,
+        example: parsedRespJson.value,
+      };
+      const hasStatus = existingResponses.some((r) => r.statusCode === statusKey);
+      const nextResponses = hasStatus
+        ? existingResponses.map((r) => (r.statusCode === statusKey ? { ...r, ...nextEntry } : r))
+        : [...existingResponses, nextEntry];
+      return {
+        ...cur,
+        ...(statusKey.startsWith('2') ? { responseSchema: inferredSchema } : {}),
+        docMeta: {
+          ...(cur.docMeta ?? {}),
+          responses: nextResponses,
+        },
+      };
+    });
+    sdk.ui.toast({
+      message: t('extractToSpecDone').replace('{status}', statusKey),
+      tone: 'success',
+      durationMs: 2400,
+    });
+  };
   const headersText = Object.entries(resp.headers)
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n');
@@ -708,12 +754,23 @@ export function ResponseViewer({
       {/* Response Sub-Tab Content */}
       <div className="as-pane-scroll">
         {subTab === 'body' && (
-          <CodeViewer
-            code={formattedBody.code || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
-            language={formattedBody.language}
-            showLineNumbers
-            wrapLines
-            maxHeightClassName="max-h-96"
+          <JsonTreeViewer
+            body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
+            contentType={resp.contentType}
+            t={t}
+            extraToolbar={
+              parsedRespJson.ok ? (
+                <button
+                  type="button"
+                  className="as-jtv-extract-btn"
+                  onClick={handleExtractToSpec}
+                  title={t('extractToSpecTitle')}
+                >
+                  <FileCode2 size={11} aria-hidden="true" />
+                  <span>{t('extractToSpec')}</span>
+                </button>
+              ) : null
+            }
           />
         )}
 
@@ -773,6 +830,22 @@ export function ResponseViewer({
             </div>
           ) : (
             <div className="as-actual-req">
+              {resp.preProcessorResults && resp.preProcessorResults.length > 0 && (
+                <div className="as-actual-section">
+                  <div className="as-actual-section-title">
+                    {t('preReqResultsTitle')} ({resp.preProcessorResults.length})
+                  </div>
+                  <div className="as-prereq-log-list">
+                    {resp.preProcessorResults.map((pr, idx) => (
+                      <div key={`${pr.stepId}-${idx}`} className="as-prereq-log-row" data-ok={pr.ok}>
+                        <span className="as-prereq-log-status">{pr.ok ? '✓' : '✕'}</span>
+                        <span className="as-prereq-log-summary">{pr.summary}</span>
+                        <span className="as-prereq-log-ms as-tabular">{pr.durationMs}ms</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="as-actual-section">
                 <div className="as-actual-section-title">{t('actualReqUrl')}</div>
                 <div className="as-actual-url-line">

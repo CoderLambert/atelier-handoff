@@ -1,7 +1,7 @@
 /**
  * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
  * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
- * @updated 2026-12-18T23:36:00-08:00
+ * @updated 2026-12-19T07:38:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -98,6 +98,12 @@ export function TryItDrawer({
   const [respTab, setRespTab] = useState<DrawerRespTab>('body');
   const [bodyView, setBodyView] = useState<'pretty' | 'raw'>('pretty');
   const [copiedCurl, setCopiedCurl] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<{
+    query: boolean;
+    headers: boolean;
+    cookies: boolean;
+    body: boolean;
+  }>({ query: false, headers: false, cookies: false, body: false });
   const [cookieRows, setCookieRows] = useState<CookieDraftRow[]>(() =>
     parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
       id: `ck-init-${idx}`,
@@ -120,6 +126,7 @@ export function TryItDrawer({
     setRespTab('body');
     setBodyView('pretty');
     setShowSecret(false);
+    setExpandedSections({ query: false, headers: false, cookies: false, body: false });
     const parsed = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
       id: `ck-${ep.id}-${idx}`,
       ...item,
@@ -181,7 +188,11 @@ export function TryItDrawer({
     });
   };
 
+  const showQuerySection = ep.params.length > 0 || expandedSections.query;
+  const showHeadersSection = ep.headers.length > 0 || expandedSections.headers;
+  const showCookiesSection = cookieRows.length > 0 || expandedSections.cookies;
   const showBodyEditor =
+    expandedSections.body ||
     ep.body.mode !== 'none' ||
     ep.method === 'POST' ||
     ep.method === 'PUT' ||
@@ -563,7 +574,74 @@ export function TryItDrawer({
           </div>
         )}
 
+        {/* Compact Optional Section Chips */}
+        {(!showQuerySection || !showHeadersSection || !showCookiesSection || !showBodyEditor) && (
+          <div className="as-tryit-chip-bar" role="group" aria-label="Add request sections">
+            {!showQuerySection && (
+              <button
+                type="button"
+                className="as-tryit-chip"
+                onClick={() => {
+                  setExpandedSections((s) => ({ ...s, query: true }));
+                  updateRows('params', (list) => [
+                    ...list,
+                    { id: makeRowId('p'), key: '', value: '', enabled: true },
+                  ]);
+                }}
+              >
+                {t('tryItChipQuery')}
+              </button>
+            )}
+            {!showHeadersSection && (
+              <button
+                type="button"
+                className="as-tryit-chip"
+                onClick={() => {
+                  setExpandedSections((s) => ({ ...s, headers: true }));
+                  updateRows('headers', (list) => [
+                    ...list,
+                    { id: makeRowId('h'), key: '', value: '', enabled: true },
+                  ]);
+                }}
+              >
+                {t('tryItChipHeader')}
+              </button>
+            )}
+            {!showCookiesSection && (
+              <button
+                type="button"
+                className="as-tryit-chip"
+                onClick={() => {
+                  setExpandedSections((s) => ({ ...s, cookies: true }));
+                  updateCookieRows((list) => [
+                    ...list,
+                    { id: makeRowId('ck'), key: '', value: '', enabled: true },
+                  ]);
+                }}
+              >
+                {t('tryItChipCookie')}
+              </button>
+            )}
+            {!showBodyEditor && (
+              <button
+                type="button"
+                className="as-tryit-chip"
+                onClick={() => {
+                  setExpandedSections((s) => ({ ...s, body: true }));
+                  actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    body: cur.body.mode === 'none' ? { ...cur.body, mode: 'json' } : cur.body,
+                  }));
+                }}
+              >
+                {t('tryItChipBody')}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Query Params */}
+        {showQuerySection && (
         <div className="as-tryit-section">
           <div className="as-tryit-sec-head">
             <span>{t('docQueryParams')}</span>
@@ -617,17 +695,22 @@ export function TryItDrawer({
                 type="button"
                 className="as-tryit-del-btn"
                 aria-label={t('tryItRemoveRow')}
-                onClick={() =>
-                  updateRows('params', (list) => list.filter((r) => r.id !== row.id))
-                }
+                onClick={() => {
+                  if (ep.params.length <= 1) {
+                    setExpandedSections((s) => ({ ...s, query: false }));
+                  }
+                  updateRows('params', (list) => list.filter((r) => r.id !== row.id));
+                }}
               >
                 <Trash2 size={11} aria-hidden="true" />
               </button>
             </div>
           ))}
         </div>
+        )}
 
         {/* Headers */}
+        {showHeadersSection && (
         <div className="as-tryit-section">
           <div className="as-tryit-sec-head">
             <span>{t('tabHeaders')}</span>
@@ -681,17 +764,22 @@ export function TryItDrawer({
                 type="button"
                 className="as-tryit-del-btn"
                 aria-label={t('tryItRemoveRow')}
-                onClick={() =>
-                  updateRows('headers', (list) => list.filter((r) => r.id !== row.id))
-                }
+                onClick={() => {
+                  if (ep.headers.length <= 1) {
+                    setExpandedSections((s) => ({ ...s, headers: false }));
+                  }
+                  updateRows('headers', (list) => list.filter((r) => r.id !== row.id));
+                }}
               >
                 <Trash2 size={11} aria-hidden="true" />
               </button>
             </div>
           ))}
         </div>
+        )}
 
         {/* Request Cookies (syncs with Cookie header) */}
+        {showCookiesSection && (
         <div className="as-tryit-section">
           <div className="as-tryit-sec-head">
             <span>{t('tryItCookies')}</span>
@@ -745,15 +833,19 @@ export function TryItDrawer({
                 type="button"
                 className="as-tryit-del-btn"
                 aria-label={t('tryItRemoveRow')}
-                onClick={() =>
-                  updateCookieRows((list) => list.filter((r) => r.id !== row.id))
-                }
+                onClick={() => {
+                  if (cookieRows.length <= 1) {
+                    setExpandedSections((s) => ({ ...s, cookies: false }));
+                  }
+                  updateCookieRows((list) => list.filter((r) => r.id !== row.id));
+                }}
               >
                 <Trash2 size={11} aria-hidden="true" />
               </button>
             </div>
           ))}
         </div>
+        )}
 
         {/* Compact Body Editor */}
         {showBodyEditor && (

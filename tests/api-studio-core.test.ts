@@ -1,10 +1,19 @@
 /**
  * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
  * @implementation 覆盖 cURL/OpenAPI/Swagger/Postman/YAML 导入与幂等合并、{{var}} 模板替换与循环防护、JSONPath 提取与断言、OpenAPI 响应契约校验、敏感信息脱敏、SSRF 云元数据拦截、Apifox 同步器与本地 Mock Server 路由编译。
- * @updated 2026-12-19T06:50:00-08:00
+ * @updated 2026-12-19T07:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  applySetCookiesToJar,
+  domainMatchesCookie,
+  matchCookiesForUrl,
+  parseSetCookiesForUrl,
+  pathMatchesCookie,
+  sanitizeCookieJarEntries,
+} from '../examples/plugins/api-studio/src/shared/cookie-jar.js';
+import { inferJsonSchemaFromValue } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
 import { WebSocketServer } from 'ws';
 import {
   GRAPHQL_INTROSPECTION_QUERY,
@@ -4475,4 +4484,413 @@ test('Sprint 1 review regressions: actualRequest scrubs literal secrets in JSON,
   assert.equal(res.response.schemaValidation?.checked, true);
   assert.equal(res.response.schemaValidation?.valid, true);
   assert.equal(res.response.schemaValidation?.statusCode, undefined);
+});
+
+test('Sprint 2 (P2-02): Cookie Jar domain/path/Secure/expiry matching, Set-Cookie ingestion & redaction', async () => {
+  assert.equal(domainMatchesCookie('example.com', 'api.example.com', false), true);
+  assert.equal(domainMatchesCookie('example.com', 'notexample.com', false), false);
+  assert.equal(domainMatchesCookie('example.com', 'api.example.com', true), false);
+  assert.equal(domainMatchesCookie('127.0.0.1', '127.0.0.1', false), true);
+  assert.equal(pathMatchesCookie('/api', '/api/v1/users'), true);
+  assert.equal(pathMatchesCookie('/api', '/apiv2/users'), false);
+
+  const now = Date.parse('2026-06-01T00:00:00Z');
+  const parsed = parseSetCookiesForUrl(
+    [
+      'sid=secret-session-xyz; Domain=example.com; Path=/api; HttpOnly; Secure; Expires=Wed, 21 Oct 2035 07:28:00 GMT',
+      'evil=hijack; Domain=other.com; Path=/',
+      'temp=old; Path=/; Max-Age=0',
+    ],
+    'https://api.example.com/api/login',
+    now,
+  );
+  assert.equal(parsed.length, 2, 'cross-domain cookie must be rejected');
+  assert.equal(parsed[0]!.entry.name, 'sid');
+  assert.equal(parsed[0]!.entry.secure, true);
+  assert.equal(parsed[0]!.deleted, false);
+  assert.equal(parsed[1]!.entry.name, 'temp');
+  assert.equal(parsed[1]!.deleted, true);
+
+  const jar = applySetCookiesToJar([], parsed, now);
+  assert.equal(jar.length, 1);
+  assert.equal(matchCookiesForUrl(jar, 'https://api.example.com/api/me', now).length, 1);
+  assert.equal(matchCookiesForUrl(jar, 'http://api.example.com/api/me', now).length, 0);
+  assert.equal(matchCookiesForUrl(jar, 'https://api.example.com/other', now).length, 0);
+
+  const seenCookies: string[] = [];
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const hdrs = (init?.headers ?? {}) as Record<string, string>;
+    seenCookies.push(hdrs.Cookie ?? hdrs.cookie ?? '');
+    if (url.endsWith('/login')) {
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
+          'set-cookie': 'session_tok=super-secret-cookie-999; Path=/; HttpOnly',
+        },
+      });
+    }
+    return new Response(JSON.stringify({ user: 'alice' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+
+  const loginRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({ name: 'Login', method: 'POST', url: 'https://app.test/login' }),
+    environment: null,
+    secrets: noopSecrets,
+    cookieJar: [],
+    fetchImpl: mockFetch,
+  });
+  assert.equal(loginRes.updatedCookieJar?.length, 1);
+  assert.equal(loginRes.updatedCookieJar?.[0]?.name, 'session_tok');
+
+  const profileRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'Profile',
+      method: 'GET',
+      url: 'https://app.test/me',
+      cookies: [{ id: 'c1', key: 'theme', value: 'dark-secret-val', enabled: true }],
+    }),
+    environment: null,
+    secrets: noopSecrets,
+    cookieJar: loginRes.updatedCookieJar,
+    fetchImpl: mockFetch,
+  });
+  assert.match(seenCookies[1] ?? '', /session_tok=super-secret-cookie-999/);
+  assert.match(seenCookies[1] ?? '', /theme=dark-secret-val/);
+  const serializedActual = JSON.stringify(profileRes.response.actualRequest);
+  assert.doesNotMatch(serializedActual, /super-secret-cookie-999/);
+  assert.doesNotMatch(serializedActual, /dark-secret-val/);
+  assert.doesNotMatch(profileRes.response.redactedCurl ?? '', /super-secret-cookie-999/);
+  assert.equal(profileRes.response.actualRequest?.cookies.every((c) => c.value === '***REDACTED***'), true);
+});
+
+test('Sprint 2 (P2-03): Pre-Request pipeline (setVar, wait, runEndpoint) enforces cycle guard & secret scrubbing', async () => {
+  const vault = new Map<string, string>();
+  const env: ApiEnvironment = {
+    id: 'env-pre',
+    name: 'PreEnv',
+    baseUrl: 'https://pre.test',
+    variables: [],
+    updatedAt: new Date().toISOString(),
+  };
+  const secrets = {
+    async getEnvSecret(envId: string, key: string) {
+      return vault.get(`${envId}:${key}`) ?? null;
+    },
+    async setEnvSecret(envId: string, key: string, val: string) {
+      vault.set(`${envId}:${key}`, val);
+    },
+  };
+
+  const loginEp = createEmptyEndpoint({
+    id: 'ep-login',
+    name: 'Auth Login',
+    method: 'POST',
+    url: 'https://pre.test/auth/login',
+    preProcessors: [{ id: 'nested', enabled: true, type: 'runEndpoint', endpointId: 'ep-main' }],
+    extractions: [
+      { id: 'ext-1', enabled: true, source: 'jsonpath', expression: '$.token', targetVar: 'authToken', secret: true },
+    ],
+  });
+
+  const mainEp = createEmptyEndpoint({
+    id: 'ep-main',
+    name: 'Fetch Data',
+    method: 'GET',
+    url: 'https://pre.test/data?trace={{traceId}}',
+    auth: { type: 'bearer', token: '{{authToken}}' },
+    preProcessors: [
+      { id: 'p1', enabled: true, type: 'setVar', targetVar: 'traceId', value: 'tr-101', secret: false },
+      { id: 'p2', enabled: true, type: 'setVar', targetVar: 'apiKeySecret', value: 'sk-pre-secret-777', secret: true },
+      { id: 'p3', enabled: true, type: 'wait', delayMs: 5 },
+      { id: 'p4', enabled: true, type: 'runEndpoint', endpointId: 'ep-login' },
+      { id: 'p5', enabled: true, type: 'runEndpoint', endpointId: 'ep-main' },
+    ],
+  });
+
+  let seenAuth = '';
+  let seenUrl = '';
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const hdrs = (init?.headers ?? {}) as Record<string, string>;
+    if (url.endsWith('/auth/login')) {
+      return new Response(JSON.stringify({ token: 'jwt-live-secret-token-888' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    seenAuth = hdrs.Authorization ?? '';
+    seenUrl = url;
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  const res = await executeHttpRequest({
+    endpoint: mainEp,
+    environment: env,
+    secrets,
+    resolveEndpointById: (id) => (id === 'ep-login' ? loginEp : id === 'ep-main' ? mainEp : null),
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(seenAuth, 'Bearer jwt-live-secret-token-888');
+  assert.match(seenUrl, /trace=tr-101/);
+  assert.equal(res.response.preProcessorResults?.length, 5);
+  assert.equal(res.response.preProcessorResults?.[4]?.ok, false, 'self-referential runEndpoint must fail');
+  const logJson = JSON.stringify(res.response.preProcessorResults);
+  assert.doesNotMatch(logJson, /sk-pre-secret-777/);
+  assert.doesNotMatch(logJson, /jwt-live-secret-token-888/);
+  assert.doesNotMatch(JSON.stringify(res.response.actualRequest), /jwt-live-secret-token-888/);
+});
+
+test('Sprint 2 (P2-04 & P2-05): Request settings (followRedirects, encodePath, useCookieJar) & inferJsonSchemaFromValue', async () => {
+  const seenUrls: string[] = [];
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    seenUrls.push(url);
+    if (url.includes('/redirect')) {
+      return new Response('', {
+        status: 302,
+        headers: { location: 'https://settings.test/final' },
+      });
+    }
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'set-cookie': 'ignored=val; Path=/' },
+    });
+  };
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+
+  const noRedirRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'NoRedirect',
+      method: 'GET',
+      url: 'https://settings.test/redirect',
+      settings: { followRedirects: false },
+    }),
+    environment: null,
+    secrets: noopSecrets,
+    fetchImpl: mockFetch,
+  });
+  assert.equal(noRedirRes.response.status, 302);
+  assert.equal(noRedirRes.response.headers.location, 'https://settings.test/final');
+
+  const rawPathRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'RawPath',
+      method: 'GET',
+      url: 'https://settings.test/files/{filePath}',
+      pathParams: [{ id: 'p1', key: 'filePath', value: 'docs/readme.md', enabled: true }],
+      settings: { encodePath: false, useCookieJar: false },
+    }),
+    environment: null,
+    secrets: noopSecrets,
+    cookieJar: [],
+    fetchImpl: mockFetch,
+  });
+  assert.equal(seenUrls[seenUrls.length - 1], 'https://settings.test/files/docs/readme.md');
+  assert.equal(rawPathRes.updatedCookieJar?.length, 0);
+
+  const inferred = inferJsonSchemaFromValue({
+    id: '550e8400-e29b-41d4-a716-446655440000',
+    email: 'dev@example.com',
+    createdAt: '2026-12-19T07:00:00Z',
+    count: 42,
+    score: 9.5,
+    active: true,
+    tags: ['api', 'studio'],
+  });
+  assert.equal(inferred.type, 'object');
+  const props = inferred.properties as Record<string, Record<string, unknown>>;
+  assert.equal(props.id?.format, 'uuid');
+  assert.equal(props.email?.format, 'email');
+  assert.equal(props.createdAt?.format, 'date-time');
+  assert.equal(props.count?.type, 'integer');
+  assert.equal(props.score?.type, 'number');
+  assert.equal(props.active?.type, 'boolean');
+  assert.equal((props.tags?.items as Record<string, unknown>)?.type, 'string');
+});
+
+test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath injection/traversal, __proto__ safety, redirect cookies, blocked pre-op preservation & jar sanitization', async () => {
+  // 1. Pre-request setVar cannot downgrade a referenced secret or sensitive var name into non-secret storage
+  const vaultSecrets = new Map<string, string>([['env-sec:apiToken', 'sk-super-secret-9999']]);
+  const nonSecretWrites: Array<{ key: string; value: string }> = [];
+  const secEnv = {
+    id: 'env-sec',
+    name: 'Prod',
+    baseUrl: 'https://sec.test',
+    variables: [
+      { id: 'v1', key: 'apiToken', value: '', enabled: true, secret: true, hasStoredSecret: true },
+    ],
+  };
+  const secretResolver = {
+    async getEnvSecret(envId: string, key: string) {
+      return vaultSecrets.get(`${envId}:${key}`) ?? null;
+    },
+    async setEnvSecret(envId: string, key: string, value: string) {
+      vaultSecrets.set(`${envId}:${key}`, value);
+    },
+  };
+  const noopFetch: typeof fetch = async () =>
+    new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  const downgradeRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'SecretGuard',
+      method: 'GET',
+      url: 'https://sec.test/check',
+      preProcessors: [
+        { id: 's1', enabled: true, type: 'setVar', targetVar: 'copiedVal', value: 'prefix-{{apiToken}}', secret: false },
+        { id: 's2', enabled: true, type: 'setVar', targetVar: 'authToken', value: 'tok-inline-1234', secret: false },
+      ],
+    }),
+    environment: secEnv,
+    secrets: secretResolver,
+    fetchImpl: noopFetch,
+    onNonSecretExtracted: (_envId, key, value) => {
+      nonSecretWrites.push({ key, value });
+    },
+  });
+  assert.equal(nonSecretWrites.length, 0, 'secret-derived or sensitive-named setVar must never write to non-secret store');
+  assert.equal(downgradeRes.extractedNonSecrets.length, 0);
+  assert.ok(downgradeRes.extractedSecrets.includes('copiedVal'));
+  assert.ok(downgradeRes.extractedSecrets.includes('authToken'));
+  assert.equal(vaultSecrets.get('env-sec:copiedVal'), 'prefix-sk-super-secret-9999');
+  assert.doesNotMatch(JSON.stringify(downgradeRes.response.preProcessorResults), /sk-super-secret-9999|tok-inline-1234/);
+
+  // 2. encodePath: false still escapes ?, #, CR/LF, backslash, and .. traversal segments
+  const injectedUrl = applyPathParamsToUrl(
+    'https://files.test/v1/{filePath}/info',
+    [{ id: 'p1', key: 'filePath', value: '../../etc/passwd?admin=1#frag', enabled: true }],
+    (v) => v,
+    false,
+  );
+  assert.equal(
+    injectedUrl,
+    'https://files.test/v1/etc/passwd%3Fadmin=1%23frag/info',
+  );
+  const parsedInjected = new URL(injectedUrl);
+  assert.equal(parsedInjected.search, '', 'encodePath: false must not allow query injection');
+  assert.equal(parsedInjected.hash, '', 'encodePath: false must not allow fragment injection');
+  assert.ok(parsedInjected.pathname.startsWith('/v1/'), 'encodePath: false must prevent .. path traversal');
+
+  // 3. inferJsonSchemaFromValue __proto__ safety
+  const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"id":123}');
+  const protoSchema = inferJsonSchemaFromValue(protoPayload);
+  const protoProps = protoSchema.properties as Record<string, unknown>;
+  assert.equal(Object.getPrototypeOf(protoProps), Object.prototype, 'properties prototype must not be mutated');
+  assert.equal(Object.prototype.hasOwnProperty.call(protoProps, '__proto__'), true);
+  assert.equal((protoProps as Record<string, Record<string, unknown>>).id?.type, 'integer');
+
+  // 4. Same-origin 3xx redirect preserves manual + endpoint cookies; cross-origin strips them
+  const seenCookieHeaders: Array<{ url: string; cookie: string | null }> = [];
+  const redirectFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const hdrs = new Headers(init?.headers);
+    seenCookieHeaders.push({ url, cookie: hdrs.get('cookie') });
+    if (url === 'https://origin-a.test/start') {
+      return new Response('', {
+        status: 302,
+        headers: {
+          location: 'https://origin-a.test/hop2',
+          'set-cookie': 'jar_sid=from_hop1; Path=/',
+        },
+      });
+    }
+    if (url === 'https://origin-a.test/hop2') {
+      return new Response('', {
+        status: 302,
+        headers: { location: 'https://origin-b.test/final' },
+      });
+    }
+    return new Response(JSON.stringify({ done: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+  await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'RedirectCookies',
+      method: 'GET',
+      url: 'https://origin-a.test/start',
+      headers: [{ id: 'h1', key: 'Cookie', value: 'manual_ck=man1', enabled: true }],
+      cookies: [{ id: 'c1', key: 'ep_ck', value: 'ep1', enabled: true }],
+      settings: { followRedirects: true, useCookieJar: true },
+    }),
+    environment: null,
+    secrets: { async getEnvSecret() { return null; }, async setEnvSecret() {} },
+    cookieJar: [
+      {
+        id: 'origin-b.test|/|_b',
+        domain: 'origin-b.test',
+        path: '/',
+        name: 'b_only',
+        value: 'bval',
+        secure: false,
+        httpOnly: false,
+        enabled: true,
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    blockCloudMetadata: false,
+    fetchImpl: redirectFetch,
+  });
+  const hop2Cookie = seenCookieHeaders.find((x) => x.url === 'https://origin-a.test/hop2')?.cookie ?? '';
+  assert.ok(hop2Cookie.includes('jar_sid=from_hop1'), 'same-origin hop must include jar cookie');
+  assert.ok(hop2Cookie.includes('manual_ck=man1'), 'same-origin hop must preserve manual Cookie header');
+  assert.ok(hop2Cookie.includes('ep_ck=ep1'), 'same-origin hop must preserve per-endpoint cookie');
+
+  const finalCookie = seenCookieHeaders.find((x) => x.url === 'https://origin-b.test/final')?.cookie ?? '';
+  assert.equal(finalCookie, 'b_only=bval', 'cross-origin hop must strip origin-a manual/endpoint cookies and send only origin-b jar cookies');
+
+  // 5. makeBlockedResult retains preProcessorResults & updatedCookieJar
+  const blockedRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'BlockedAfterPre',
+      method: 'GET',
+      url: 'http://169.254.169.254/latest/meta-data/',
+      preProcessors: [
+        { id: 'pre1', enabled: true, type: 'setVar', targetVar: 'traceTag', value: 'ok-1', secret: false },
+      ],
+    }),
+    environment: secEnv,
+    secrets: secretResolver,
+    blockCloudMetadata: true,
+    fetchImpl: noopFetch,
+  });
+  assert.equal(blockedRes.response.status, null);
+  assert.equal(blockedRes.response.preProcessorResults?.length, 1);
+  assert.equal(blockedRes.response.preProcessorResults?.[0]?.ok, true);
+  assert.ok(Array.isArray(blockedRes.updatedCookieJar));
+
+  // 6. sanitizeCookieJarEntries validates, prunes expired, deduplicates, and caps at 500
+  const rawEntries: unknown[] = [
+    null,
+    'bad',
+    { domain: '', name: 'x', value: '1' },
+    { domain: 'api.test', name: 'expired', value: 'old', expires: '2000-01-01T00:00:00.000Z' },
+  ];
+  for (let i = 0; i < 520; i += 1) {
+    rawEntries.push({
+      domain: 'api.test',
+      path: '/',
+      name: `ck_${i}`,
+      value: `v_${i}`,
+      enabled: true,
+      updatedAt: new Date(1_700_000_000_000 + i * 1000).toISOString(),
+    });
+  }
+  const sanitized = sanitizeCookieJarEntries(rawEntries);
+  assert.equal(sanitized.length, 500, 'sanitizeCookieJarEntries must enforce 500-entry cap');
+  assert.equal(sanitized.some((c) => c.name === 'expired'), false, 'expired entries must be pruned');
 });

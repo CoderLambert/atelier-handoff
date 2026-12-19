@@ -1,15 +1,23 @@
 /**
  * @file 实现基于 Node 24 原生 fetch 的 HTTP 代理执行引擎。
  * @implementation 支持环境变量与加密 Secret 模板替换、端点凭据库注入、SSRF 云元数据拦截（含 3xx 重定向逐跳校验、跨源剥离凭据头与 DNS 解析 IP 校验）、对齐宿主 RPC 的安全超时、512 KB 响应体安全流式截断、JSONPath 后置提取、断言评估与 OpenAPI 响应契约校验。
- * @updated 2026-12-19T06:42:00-08:00
+ * @updated 2026-12-19T07:25:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookupDefault } from 'node:dns/promises';
+import {
+  applySetCookiesToJar,
+  buildMergedCookieHeader,
+  matchCookiesForUrl,
+  parseSetCookiesForUrl,
+  splitCombinedSetCookieHeader,
+} from '../shared/cookie-jar.js';
 import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/graphql.js';
 import { runAssertions, runExtractions } from '../shared/jsonpath.js';
 import {
   buildRedactedActualRequest,
   buildRedactedCurl,
+  isSensitiveEnvKey,
   isSensitiveQueryKey,
   isSensitiveHeaderName,
   redactExecutionResponse,
@@ -31,8 +39,10 @@ import {
   MAX_RPC_HTTP_TIMEOUT_MS,
   type ApiEndpoint,
   type ApiEnvironment,
+  type CookieJarEntry,
   type HistoryEntry,
   type HttpResponseRecord,
+  type PreProcessorResult,
 } from '../shared/types.js';
 
 const MAX_SSRF_REDIRECTS = 5;
@@ -53,6 +63,9 @@ export interface ExecuteHttpRequestOptions {
   endpoint: ApiEndpoint;
   environment: ApiEnvironment | null;
   secrets: SecretResolver;
+  cookieJar?: readonly CookieJarEntry[];
+  resolveEndpointById?: (endpointId: string) => ApiEndpoint | null;
+  preProcessorDepth?: number;
   timeoutMs?: number;
   allowLongTimeout?: boolean;
   blockCloudMetadata?: boolean;
@@ -67,6 +80,7 @@ export interface ExecuteHttpRequestResult {
   extractedNonSecrets: Array<{ key: string; value: string }>;
   extractedSecrets: string[];
   secretValues: string[];
+  updatedCookieJar?: CookieJarEntry[];
 }
 
 async function checkResolvedDnsSafety(
@@ -186,6 +200,21 @@ function resolveTargetResponseSchema(
   return null;
 }
 
+
+function extractRawSetCookies(res: Response): string[] {
+  const headersWithGetSetCookie = res.headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof headersWithGetSetCookie.getSetCookie === 'function') {
+    const list = headersWithGetSetCookie.getSetCookie();
+    if (Array.isArray(list) && list.length > 0) return list;
+  }
+  const combined = res.headers.get('set-cookie');
+  return combined ? splitCombinedSetCookieHeader(combined) : [];
+}
+
+function getManualCookieHeaderKey(headers: Record<string, string>): string | undefined {
+  return Object.keys(headers).find((k) => k.toLowerCase() === 'cookie');
+}
+
 function stripSensitiveHeadersForCrossOrigin(
   headers: Readonly<Record<string, string>>,
 ): Record<string, string> {
@@ -214,11 +243,25 @@ export async function executeHttpRequest(
   const dnsLookup =
     options.dnsLookup ?? (fetchImpl === fetch ? (dnsLookupDefault as DnsLookupFn) : undefined);
 
+  const settings = endpoint.settings ?? {};
   const maxAllowedTimeout = allowLongTimeout ? 30_000 : MAX_RPC_HTTP_TIMEOUT_MS;
-  const timeoutMs = Math.max(
-    500,
-    Math.min(maxAllowedTimeout, Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS),
-  );
+  const requestedTimeout =
+    typeof settings.timeoutMs === 'number' && Number.isFinite(settings.timeoutMs) && settings.timeoutMs > 0
+      ? settings.timeoutMs
+      : Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS;
+  const timeoutMs = Math.max(500, Math.min(maxAllowedTimeout, requestedTimeout));
+  const followRedirects = settings.followRedirects !== false;
+  const maxRedirects =
+    typeof settings.maxRedirects === 'number' && Number.isFinite(settings.maxRedirects)
+      ? Math.max(0, Math.min(10, Math.trunc(settings.maxRedirects)))
+      : MAX_SSRF_REDIRECTS;
+  const encodePath = settings.encodePath !== false;
+  const useCookieJar = settings.useCookieJar !== false;
+  const preProcessorDepth = options.preProcessorDepth ?? 0;
+
+  let workingJar: CookieJarEntry[] = Array.isArray(options.cookieJar) ? [...options.cookieJar] : [];
+  const preExtractedNonSecrets: Array<{ key: string; value: string }> = [];
+  const preExtractedSecrets: string[] = [];
 
   // 1. Build variable map (non-secret + decrypted vault secrets)
   const variables: Record<string, string> = {};
@@ -249,6 +292,203 @@ export async function executeHttpRequest(
   const tplCtx = { variables, secretKeys };
   const resolveStr = (s: string) => resolveTemplateString(s, tplCtx);
 
+  // 1.5 Execute declarative pre-request operations (sandbox-safe, cycle-guarded, time-budgeted)
+  const preProcessorResults: PreProcessorResult[] = [];
+  const preBudgetMs = Math.min(timeoutMs, 8_000);
+  const preStart = Date.now();
+  const templateRefRe = /\{\{\s*([^}\s]+)\s*\}\}/gu;
+  const valueReferencesSecret = (rawTemplate: string, resolved: string): boolean => {
+    for (const match of rawTemplate.matchAll(templateRefRe)) {
+      const refKey = match[1]?.trim();
+      if (refKey && secretKeys.has(refKey)) return true;
+    }
+    if (resolved) {
+      for (const sv of secretValues) {
+        const trimmed = sv.trim();
+        if (trimmed.length >= 4 && resolved.includes(trimmed)) return true;
+      }
+    }
+    return false;
+  };
+
+  if (Array.isArray(endpoint.preProcessors) && endpoint.preProcessors.length > 0) {
+    for (const step of endpoint.preProcessors) {
+      if (!step.enabled) continue;
+      const stepStart = Date.now();
+      const remainingBudgetMs = preBudgetMs - (stepStart - preStart);
+      if (step.type === 'setVar') {
+        const varName = step.targetVar.trim();
+        if (!varName) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'setVar',
+            ok: false,
+            durationMs: 0,
+            summary: 'Skipped empty variable name',
+            error: 'Target variable name is empty.',
+          });
+          continue;
+        }
+        const resolvedVal = resolveStr(step.value);
+        variables[varName] = resolvedVal;
+        const mustTreatAsSecret =
+          Boolean(step.secret) ||
+          secretKeys.has(varName) ||
+          isSensitiveEnvKey(varName) ||
+          valueReferencesSecret(step.value, resolvedVal);
+        if (mustTreatAsSecret) {
+          secretKeys.add(varName);
+          if (resolvedVal && !secretValues.includes(resolvedVal)) {
+            secretValues.push(resolvedVal);
+          }
+          if (environment) {
+            await secrets.setEnvSecret(environment.id, varName, resolvedVal);
+            preExtractedSecrets.push(varName);
+          }
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'setVar',
+            ok: true,
+            durationMs: Math.max(0, Date.now() - stepStart),
+            summary: `Set secret {{${varName}}}`,
+          });
+        } else {
+          if (environment) {
+            onNonSecretExtracted?.(environment.id, varName, resolvedVal);
+            preExtractedNonSecrets.push({ key: varName, value: resolvedVal });
+          }
+          const safePreview = redactSecretsInString(resolvedVal, secretValues);
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'setVar',
+            ok: true,
+            durationMs: Math.max(0, Date.now() - stepStart),
+            summary: `Set {{${varName}}} = ${safePreview.slice(0, 60)}`,
+          });
+        }
+      } else if (step.type === 'wait') {
+        if (remainingBudgetMs <= 0) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'wait',
+            ok: false,
+            durationMs: 0,
+            summary: 'Skipped wait (pre-request time budget exhausted)',
+            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`,
+          });
+          continue;
+        }
+        const requestedMs = Math.max(0, Math.min(5_000, Math.trunc(Number(step.delayMs) || 0)));
+        const clampedMs = Math.min(requestedMs, remainingBudgetMs);
+        if (clampedMs > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, clampedMs));
+        }
+        preProcessorResults.push({
+          stepId: step.id,
+          type: 'wait',
+          ok: true,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: `Waited ${clampedMs}ms`,
+        });
+      } else if (step.type === 'runEndpoint') {
+        if (remainingBudgetMs <= 0) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'runEndpoint',
+            ok: false,
+            durationMs: 0,
+            summary: 'Skipped prerequisite endpoint (pre-request time budget exhausted)',
+            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`,
+          });
+          continue;
+        }
+        if (preProcessorDepth >= 1) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'runEndpoint',
+            ok: false,
+            durationMs: 0,
+            summary: 'Blocked nested pre-request endpoint (max depth 1)',
+            error: 'Pre-request runEndpoint max recursion depth (1) reached.',
+          });
+          continue;
+        }
+        if (!step.endpointId || step.endpointId === endpoint.id) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'runEndpoint',
+            ok: false,
+            durationMs: 0,
+            summary: 'Blocked self-referential pre-request endpoint',
+            error: 'Cannot invoke the same endpoint as its own pre-processor.',
+          });
+          continue;
+        }
+        const prereqEp = options.resolveEndpointById?.(step.endpointId) ?? null;
+        if (!prereqEp) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: 'runEndpoint',
+            ok: false,
+            durationMs: 0,
+            summary: `Endpoint not found (${step.endpointId})`,
+            error: `Prerequisite endpoint "${step.endpointId}" could not be found.`,
+          });
+          continue;
+        }
+        const subResult = await executeHttpRequest({
+          endpoint: prereqEp,
+          environment,
+          secrets,
+          cookieJar: workingJar,
+          resolveEndpointById: options.resolveEndpointById,
+          preProcessorDepth: preProcessorDepth + 1,
+          timeoutMs: Math.max(500, Math.min(timeoutMs, remainingBudgetMs)),
+          allowLongTimeout,
+          blockCloudMetadata,
+          fetchImpl,
+          dnsLookup,
+          onNonSecretExtracted,
+        });
+        for (const sv of subResult.secretValues) {
+          if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+        }
+        if (subResult.updatedCookieJar) {
+          workingJar = subResult.updatedCookieJar;
+        }
+        for (const item of subResult.extractedNonSecrets) {
+          variables[item.key] = item.value;
+          preExtractedNonSecrets.push(item);
+        }
+        for (const key of subResult.extractedSecrets) {
+          secretKeys.add(key);
+          preExtractedSecrets.push(key);
+          if (environment) {
+            const val = await secrets.getEnvSecret(environment.id, key);
+            if (typeof val === 'string' && val.length > 0) {
+              variables[key] = val;
+              if (!secretValues.includes(val)) secretValues.push(val);
+            }
+          }
+        }
+        const subOk = subResult.response.ok;
+        preProcessorResults.push({
+          stepId: step.id,
+          type: 'runEndpoint',
+          ok: subOk,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: redactSecretsInString(
+            `${prereqEp.method} ${prereqEp.name} → ${subResult.response.status ?? subResult.response.statusText}`,
+            secretValues,
+          ),
+          ...(subResult.response.error
+            ? { error: redactSecretsInString(subResult.response.error, secretValues) }
+            : {}),
+        });
+      }
+    }
+  }
+
   const makeBlockedResult = (reason: string, rawUrl: string): ExecuteHttpRequestResult => {
     const timestamp = new Date().toISOString();
     const safeUrl = redactUrl(rawUrl || endpoint.url, secretValues);
@@ -265,6 +505,7 @@ export async function executeHttpRequest(
       error: redactSecretsInString(reason, secretValues),
       assertions: [],
       extractions: [],
+      ...(preProcessorResults.length > 0 ? { preProcessorResults } : {}),
       resolvedUrl: safeUrl,
       redactedCurl: buildRedactedCurl(endpoint, safeUrl, secretValues),
       timestamp,
@@ -273,9 +514,10 @@ export async function executeHttpRequest(
     return {
       response,
       historyEntry,
-      extractedNonSecrets: [],
-      extractedSecrets: [],
+      extractedNonSecrets: preExtractedNonSecrets,
+      extractedSecrets: preExtractedSecrets,
       secretValues,
+      updatedCookieJar: workingJar,
     };
   };
 
@@ -296,6 +538,7 @@ export async function executeHttpRequest(
     resolveStr(endpoint.url.trim()),
     effectivePathParams,
     resolveStr,
+    encodePath,
   );
   const urlCheck = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
   if (!urlCheck.allowed || !urlCheck.parsed) {
@@ -359,6 +602,26 @@ export async function executeHttpRequest(
     }
   }
 
+  // 3.5 Attach Cookie Jar + per-endpoint cookies (all values registered as secrets)
+  const manualCookieKey = getManualCookieHeaderKey(headers);
+  const manualCookieHeader = manualCookieKey ? headers[manualCookieKey] : '';
+  const jarMatches = useCookieJar ? matchCookiesForUrl(workingJar, targetUrl.toString()) : [];
+  const mergedCookies = buildMergedCookieHeader({
+    jarCookies: jarMatches,
+    endpointCookies: endpoint.cookies,
+    manualCookieHeader,
+    resolveValue: resolveStr,
+  });
+  for (const ckSecret of mergedCookies.cookieSecretValues) {
+    if (ckSecret && !secretValues.includes(ckSecret)) {
+      secretValues.push(ckSecret);
+    }
+  }
+  if (mergedCookies.cookieHeader) {
+    if (manualCookieKey) delete headers[manualCookieKey];
+    headers.Cookie = mergedCookies.cookieHeader;
+  }
+
   // 4. Resolve body
   let bodyPayload: string | undefined;
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
@@ -412,7 +675,7 @@ export async function executeHttpRequest(
     let currentBody = bodyPayload;
     let res: Response;
 
-    if (blockCloudMetadata) {
+    if (blockCloudMetadata || !followRedirects || useCookieJar) {
       let hops = 0;
       while (true) {
         lastOutboundMethod = currentMethod;
@@ -426,31 +689,64 @@ export async function executeHttpRequest(
           redirect: 'manual',
           signal: deadlineSignal,
         });
-        if (!REDIRECT_STATUSES.has(res.status)) break;
+        if (useCookieJar) {
+          const hopSetCookies = extractRawSetCookies(res);
+          if (hopSetCookies.length > 0) {
+            const parsedHopCookies = parseSetCookiesForUrl(hopSetCookies, currentUrl);
+            if (parsedHopCookies.length > 0) {
+              workingJar = applySetCookiesToJar(workingJar, parsedHopCookies);
+            }
+          }
+        }
+        if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
         const location = res.headers.get('location');
         if (!location) break;
         hops += 1;
-        if (hops > MAX_SSRF_REDIRECTS) {
-          throw new Error(`Too many redirects (exceeded ${MAX_SSRF_REDIRECTS} hops).`);
+        if (hops > maxRedirects) {
+          throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
         }
         const nextUrlObj = new URL(location, currentUrl);
-        const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
-        if (!hopCheck.allowed || !hopCheck.parsed) {
-          return makeBlockedResult(
-            hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
-            nextUrlObj.toString(),
-          );
+        if (blockCloudMetadata) {
+          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
+          if (!hopCheck.allowed || !hopCheck.parsed) {
+            return makeBlockedResult(
+              hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
+              nextUrlObj.toString(),
+            );
+          }
+          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
+          if (!hopDnsCheck.allowed) {
+            return makeBlockedResult(
+              hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
+              nextUrlObj.toString(),
+            );
+          }
         }
-        const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
-        if (!hopDnsCheck.allowed) {
-          return makeBlockedResult(
-            hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
-            nextUrlObj.toString(),
-          );
-        }
-        if (nextUrlObj.origin !== currentOrigin) {
+        const isSameOrigin = nextUrlObj.origin === currentOrigin;
+        if (!isSameOrigin) {
           currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
           currentOrigin = nextUrlObj.origin;
+        }
+        if (useCookieJar) {
+          const nextJarMatches = matchCookiesForUrl(workingJar, nextUrlObj.toString());
+          const ckKey = getManualCookieHeaderKey(currentHeaders);
+          if (ckKey) delete currentHeaders[ckKey];
+          const nextMerged = buildMergedCookieHeader(
+            isSameOrigin
+              ? {
+                  jarCookies: nextJarMatches,
+                  endpointCookies: endpoint.cookies,
+                  manualCookieHeader,
+                  resolveValue: resolveStr,
+                }
+              : { jarCookies: nextJarMatches },
+          );
+          for (const sv of nextMerged.cookieSecretValues) {
+            if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+          }
+          if (nextMerged.cookieHeader) {
+            currentHeaders = { ...currentHeaders, Cookie: nextMerged.cookieHeader };
+          }
         }
         if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST')) {
           currentMethod = 'GET';
@@ -575,6 +871,7 @@ export async function executeHttpRequest(
       resolvedUrl: safeResolvedUrl,
       redactedCurl,
       actualRequest,
+      ...(preProcessorResults.length > 0 ? { preProcessorResults } : {}),
       timestamp,
     };
 
@@ -582,9 +879,10 @@ export async function executeHttpRequest(
     return {
       response: responseRecord,
       historyEntry,
-      extractedNonSecrets,
-      extractedSecrets,
+      extractedNonSecrets: [...preExtractedNonSecrets, ...extractedNonSecrets],
+      extractedSecrets: [...preExtractedSecrets, ...extractedSecrets],
       secretValues,
+      updatedCookieJar: workingJar,
     };
   } catch (err) {
     const durationMs = Math.max(0, Date.now() - start);
@@ -622,6 +920,7 @@ export async function executeHttpRequest(
         body: lastOutboundBody,
         secretValues,
       }),
+      ...(preProcessorResults.length > 0 ? { preProcessorResults } : {}),
       timestamp,
     };
 
@@ -629,9 +928,10 @@ export async function executeHttpRequest(
     return {
       response: responseRecord,
       historyEntry,
-      extractedNonSecrets: [],
-      extractedSecrets: [],
+      extractedNonSecrets: preExtractedNonSecrets,
+      extractedSecrets: preExtractedSecrets,
       secretValues,
+      updatedCookieJar: workingJar,
     };
   }
 }

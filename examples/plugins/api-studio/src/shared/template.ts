@@ -1,7 +1,7 @@
 /**
  * @file 提供 {{var}} 模板变量替换、内置动态变量（$timestamp/$uuid）与防循环引用保护。
  * @implementation 支持递归深度限制（默认 5 层）与环路检测，同时提供前端芯片高亮与脱敏预览所需的 token 解析工具。
- * @updated 2026-12-19T06:42:00-08:00
+ * @updated 2026-12-19T07:22:00-08:00
  */
 
 import { PARAM_VALUE_TYPES, type EndpointParameterDoc, type KeyValueRow, type ParamValueType } from './types.js';
@@ -280,6 +280,7 @@ export function applyPathParamsToUrl(
   url: string,
   pathParams: readonly KeyValueRow[] | undefined,
   resolveValue: (raw: string) => string = (v) => v,
+  encodePath = true,
 ): string {
   if (!url || !pathParams || pathParams.length === 0) return url;
   const { origin, path, suffix } = splitUrlParts(url);
@@ -295,13 +296,30 @@ export function applyPathParamsToUrl(
   }
   if (valueMap.size === 0) return url;
 
+  const sanitizeRawPathSegment = (val: string): string => {
+    const escaped = val
+      .replace(/\?/gu, '%3F')
+      .replace(/#/gu, '%23')
+      .replace(/\r/gu, '%0D')
+      .replace(/\n/gu, '%0A')
+      .replace(/\\/gu, '%5C');
+    // Strip dot-segments (`..` and `%2e` variants) so WHATWG URL parsing cannot traverse upward
+    return escaped
+      .split('/')
+      .filter((seg) => {
+        const norm = seg.replace(/%2e/giu, '.');
+        return norm !== '..';
+      })
+      .join('/');
+  };
+  const formatVal = (val: string) => (encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val));
   let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name: string) => {
     const val = valueMap.get(name);
-    return val !== undefined ? encodeURIComponent(val) : full;
+    return val !== undefined ? formatVal(val) : full;
   });
   nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name: string) => {
     const val = valueMap.get(name);
-    return val !== undefined ? encodeURIComponent(val) : full;
+    return val !== undefined ? formatVal(val) : full;
   });
 
   return `${origin}${nextPath}${suffix}`;

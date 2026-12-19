@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 弹窗套件：环境变量与加密 Secret 管理、cURL/OpenAPI/Postman 导入、本地 Mock 与外部 CLI 终端桥接、以及 Apifox/语言设置。
  * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
- * @updated 2026-12-19T01:46:00-08:00
+ * @updated 2026-12-19T07:32:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -50,6 +50,7 @@ import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, ImportPreviewResult } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { CookieManagerModal } from './CookieManagerModal.js';
 import { SseModalContent } from './SseModal.js';
 import { WebSocketModalContent } from './WebSocketModal.js';
 
@@ -197,6 +198,18 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   }, [exportCollectionTarget, exportFormat]);
 
   if (!store.activeModal) return null;
+
+  if (store.activeModal === 'cookies') {
+    return (
+      <CookieManagerModal
+        cookies={store.cookies}
+        actions={actions}
+        ui={ui}
+        t={t}
+        onClose={() => actions.setActiveModal(null)}
+      />
+    );
+  }
 
   const close = () => actions.setActiveModal(null);
 

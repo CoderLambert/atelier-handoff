@@ -11069,6 +11069,299 @@ var require_websocket_server = __commonJS({
 // examples/plugins/api-studio/src/worker/index.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 
+// examples/plugins/api-studio/src/shared/cookie-jar.ts
+var MAX_COOKIE_JAR_ENTRIES = 500;
+var IP_LITERAL_RE = /^(\d{1,3}\.){3}\d{1,3}$|^\[?[0-9a-fA-F:]+\]?$/u;
+function normalizeCookieDomain(raw) {
+  return raw.trim().replace(/^\.+/u, "").toLowerCase();
+}
+function normalizeCookiePath(raw) {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed || !trimmed.startsWith("/")) return "/";
+  return trimmed;
+}
+function defaultCookiePathFromUrl(pathname) {
+  if (!pathname || !pathname.startsWith("/")) return "/";
+  const lastSlash = pathname.lastIndexOf("/");
+  if (lastSlash <= 0) return "/";
+  return pathname.slice(0, lastSlash);
+}
+function domainMatchesCookie(cookieDomain, requestHost, hostOnly = false) {
+  const cd = normalizeCookieDomain(cookieDomain);
+  const rh = requestHost.trim().toLowerCase();
+  if (!cd || !rh) return false;
+  if (cd === rh) return true;
+  if (hostOnly) return false;
+  if (IP_LITERAL_RE.test(rh) || IP_LITERAL_RE.test(cd)) return false;
+  return rh.endsWith(`.${cd}`);
+}
+function pathMatchesCookie(cookiePath, requestPath) {
+  const cp = normalizeCookiePath(cookiePath);
+  const rp = requestPath && requestPath.startsWith("/") ? requestPath : "/";
+  if (cp === rp) return true;
+  if (rp.startsWith(cp)) {
+    if (cp.endsWith("/")) return true;
+    if (rp.charAt(cp.length) === "/") return true;
+  }
+  return false;
+}
+function isCookieExpired(entry, nowMs = Date.now()) {
+  if (!entry.expires) return false;
+  const ts = Date.parse(entry.expires);
+  if (Number.isNaN(ts)) return false;
+  return ts <= nowMs;
+}
+function splitCombinedSetCookieHeader(combined) {
+  const trimmed = combined.trim();
+  if (!trimmed) return [];
+  const parts = [];
+  let start = 0;
+  let inExpires = false;
+  const lower = trimmed.toLowerCase();
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === ";") {
+      inExpires = false;
+      continue;
+    }
+    if (!inExpires && lower.startsWith("expires=", i)) {
+      const prev = i === 0 ? ";" : trimmed[i - 1];
+      if (prev === ";" || prev === " " || prev === "	") {
+        inExpires = true;
+      }
+      continue;
+    }
+    if (ch === "," && !inExpires) {
+      const rest = trimmed.slice(i + 1).trimStart();
+      const eqIdx = rest.indexOf("=");
+      const semiIdx = rest.indexOf(";");
+      if (eqIdx > 0 && (semiIdx < 0 || eqIdx < semiIdx)) {
+        parts.push(trimmed.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+  }
+  const tail = trimmed.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+function parseSetCookiesForUrl(rawSetCookieValues, requestUrl, nowMs = Date.now()) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(requestUrl);
+  } catch {
+    return [];
+  }
+  const requestHost = parsedUrl.hostname.toLowerCase();
+  const defaultPath = defaultCookiePathFromUrl(parsedUrl.pathname);
+  const results = [];
+  const nowIso = new Date(nowMs).toISOString();
+  for (const rawLine of rawSetCookieValues) {
+    const segments = rawLine.split(";").map((s) => s.trim()).filter(Boolean);
+    if (segments.length === 0) continue;
+    const first = segments[0] ?? "";
+    const eqIdx = first.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const name = first.slice(0, eqIdx).trim();
+    const value = first.slice(eqIdx + 1).trim();
+    if (!name) continue;
+    let domain = requestHost;
+    let hostOnly = true;
+    let path = defaultPath;
+    let expires;
+    let maxAgeSeconds;
+    let httpOnly = false;
+    let secure = false;
+    let sameSite;
+    for (let i = 1; i < segments.length; i += 1) {
+      const seg = segments[i] ?? "";
+      const attrEq = seg.indexOf("=");
+      const attrName = (attrEq >= 0 ? seg.slice(0, attrEq) : seg).trim().toLowerCase();
+      const attrVal = attrEq >= 0 ? seg.slice(attrEq + 1).trim() : "";
+      if (attrName === "domain" && attrVal) {
+        const normalized = normalizeCookieDomain(attrVal);
+        if (normalized) {
+          domain = normalized;
+          hostOnly = false;
+        }
+      } else if (attrName === "path" && attrVal.startsWith("/")) {
+        path = attrVal;
+      } else if (attrName === "max-age" && attrVal) {
+        const n = Number(attrVal);
+        if (Number.isFinite(n)) {
+          maxAgeSeconds = Math.trunc(n);
+        }
+      } else if (attrName === "expires" && attrVal) {
+        const ts = Date.parse(attrVal);
+        if (!Number.isNaN(ts)) {
+          expires = new Date(ts).toISOString();
+        }
+      } else if (attrName === "httponly") {
+        httpOnly = true;
+      } else if (attrName === "secure") {
+        secure = true;
+      } else if (attrName === "samesite" && attrVal) {
+        sameSite = attrVal;
+      }
+    }
+    if (!hostOnly && !domainMatchesCookie(domain, requestHost, false)) {
+      continue;
+    }
+    let deleted = false;
+    if (maxAgeSeconds !== void 0) {
+      if (maxAgeSeconds <= 0) {
+        deleted = true;
+        expires = new Date(nowMs - 1e3).toISOString();
+      } else {
+        expires = new Date(nowMs + maxAgeSeconds * 1e3).toISOString();
+      }
+    } else if (expires && isCookieExpired({ expires }, nowMs)) {
+      deleted = true;
+    }
+    const id = `ck:${domain}:${path}:${name}`;
+    results.push({
+      deleted,
+      entry: {
+        id,
+        domain,
+        hostOnly,
+        path,
+        name,
+        value,
+        ...expires ? { expires } : {},
+        ...httpOnly ? { httpOnly: true } : {},
+        ...secure ? { secure: true } : {},
+        ...sameSite ? { sameSite } : {},
+        enabled: true,
+        updatedAt: nowIso
+      }
+    });
+  }
+  return results;
+}
+function applySetCookiesToJar(jar, updates, nowMs = Date.now()) {
+  const byKey = /* @__PURE__ */ new Map();
+  for (const item of jar) {
+    if (isCookieExpired(item, nowMs)) continue;
+    const key = `${normalizeCookieDomain(item.domain)}|${normalizeCookiePath(item.path)}|${item.name}`;
+    byKey.set(key, item);
+  }
+  for (const upd of updates) {
+    const key = `${normalizeCookieDomain(upd.entry.domain)}|${normalizeCookiePath(upd.entry.path)}|${upd.entry.name}`;
+    if (upd.deleted) {
+      byKey.delete(key);
+    } else {
+      byKey.set(key, upd.entry);
+    }
+  }
+  const next = [...byKey.values()];
+  if (next.length > MAX_COOKIE_JAR_ENTRIES) {
+    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return next.slice(0, MAX_COOKIE_JAR_ENTRIES);
+  }
+  return next;
+}
+function matchCookiesForUrl(jar, rawUrl, nowMs = Date.now()) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return [];
+  }
+  const isHttps = parsed.protocol === "https:";
+  const host = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname || "/";
+  const matched = jar.filter((item) => {
+    if (!item.enabled || !item.name.trim()) return false;
+    if (isCookieExpired(item, nowMs)) return false;
+    if (item.secure && !isHttps) return false;
+    if (!domainMatchesCookie(item.domain, host, Boolean(item.hostOnly))) return false;
+    if (!pathMatchesCookie(item.path, pathname)) return false;
+    return true;
+  });
+  matched.sort((a, b) => normalizeCookiePath(b.path).length - normalizeCookiePath(a.path).length);
+  return matched;
+}
+function buildMergedCookieHeader(options) {
+  const { jarCookies, endpointCookies = [], manualCookieHeader = "", resolveValue = (v) => v } = options;
+  const pairs = /* @__PURE__ */ new Map();
+  const secretValues = [];
+  if (manualCookieHeader.trim()) {
+    for (const part of manualCookieHeader.split(";")) {
+      const trimmed = part.trim();
+      const eqIdx = trimmed.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const name = trimmed.slice(0, eqIdx).trim();
+      const val = trimmed.slice(eqIdx + 1).trim();
+      if (name) {
+        pairs.set(name, val);
+        if (val) secretValues.push(val);
+      }
+    }
+  }
+  const ordered = /* @__PURE__ */ new Map();
+  for (const ck of jarCookies) {
+    if (!ck.enabled || !ck.name.trim()) continue;
+    ordered.set(ck.name.trim(), ck.value);
+    if (ck.value) secretValues.push(ck.value);
+  }
+  for (const [k, v] of pairs.entries()) {
+    ordered.set(k, v);
+  }
+  for (const row of endpointCookies) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolvedKey = resolveValue(row.key.trim());
+    const resolvedVal = resolveValue(row.value);
+    if (!resolvedKey) continue;
+    ordered.set(resolvedKey, resolvedVal);
+    if (resolvedVal) secretValues.push(resolvedVal);
+  }
+  if (ordered.size === 0) {
+    return { cookieHeader: null, cookieSecretValues: secretValues };
+  }
+  const serialized = [...ordered.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+  return { cookieHeader: serialized, cookieSecretValues: secretValues };
+}
+function sanitizeCookieJarEntries(rawEntries, nowMs = Date.now()) {
+  const byKey = /* @__PURE__ */ new Map();
+  const nowIso = new Date(nowMs).toISOString();
+  for (const raw of rawEntries) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw;
+    const rawDomain = typeof item.domain === "string" ? item.domain.trim() : "";
+    const rawName = typeof item.name === "string" ? item.name.trim() : "";
+    if (!rawDomain || !rawName) continue;
+    const domain = normalizeCookieDomain(rawDomain);
+    if (!domain) continue;
+    const path = normalizeCookiePath(typeof item.path === "string" ? item.path : "/");
+    const expires = typeof item.expires === "string" && item.expires.trim() ? item.expires.trim() : void 0;
+    const sameSite = item.sameSite === "Strict" || item.sameSite === "Lax" || item.sameSite === "None" ? item.sameSite : void 0;
+    const key = `${domain}|${path}|${rawName}`;
+    const entry = {
+      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : key,
+      domain,
+      path,
+      name: rawName,
+      value: typeof item.value === "string" ? item.value : String(item.value ?? ""),
+      ...item.secure ? { secure: true } : {},
+      ...item.httpOnly ? { httpOnly: true } : {},
+      ...sameSite ? { sameSite } : {},
+      ...expires ? { expires } : {},
+      ...item.hostOnly !== void 0 ? { hostOnly: Boolean(item.hostOnly) } : {},
+      enabled: item.enabled !== false,
+      updatedAt: typeof item.updatedAt === "string" && item.updatedAt.trim() ? item.updatedAt : nowIso
+    };
+    if (isCookieExpired(entry, nowMs)) continue;
+    byKey.set(key, entry);
+  }
+  const next = [...byKey.values()];
+  if (next.length > MAX_COOKIE_JAR_ENTRIES) {
+    next.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return next.slice(0, MAX_COOKIE_JAR_ENTRIES);
+  }
+  return next;
+}
+
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
 var MAX_HISTORY_ENTRIES = 50;
@@ -11103,6 +11396,9 @@ function createEmptyEndpoint(overrides) {
     ...overrides?.pathParams ? { pathParams: overrides.pathParams } : {},
     params: overrides?.params ?? [],
     headers: overrides?.headers ?? [],
+    ...overrides?.cookies ? { cookies: overrides.cookies } : {},
+    ...overrides?.preProcessors ? { preProcessors: overrides.preProcessors } : {},
+    ...overrides?.settings ? { settings: overrides.settings } : {},
     auth: overrides?.auth ?? { type: "none" },
     body: overrides?.body ?? { mode: "none", content: "" },
     extractions: overrides?.extractions ?? [],
@@ -11378,19 +11674,19 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
 var MAX_ACTUAL_REQUEST_BODY_CHARS = 64 * 1024;
 function parseOutboundCookieHeader(cookieHeader) {
   if (!cookieHeader || !cookieHeader.trim()) return [];
-  const cookies = [];
+  const cookies2 = [];
   for (const part of cookieHeader.split(";")) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const eq = trimmed.indexOf("=");
     const name = (eq >= 0 ? trimmed.slice(0, eq) : trimmed).trim();
     if (!name) continue;
-    cookies.push({
+    cookies2.push({
       name,
       value: REDACTED_VALUE
     });
   }
-  return cookies;
+  return cookies2;
 }
 function isSensitiveBodyKey(key) {
   return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
@@ -14064,7 +14360,7 @@ function syncPathParams(url, existing, docParams) {
     };
   });
 }
-function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v) {
+function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePath = true) {
   if (!url || !pathParams || pathParams.length === 0) return url;
   const { origin, path, suffix } = splitUrlParts(url);
   if (!path) return url;
@@ -14077,13 +14373,21 @@ function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v) {
     }
   }
   if (valueMap.size === 0) return url;
+  const sanitizeRawPathSegment = (val) => {
+    const escaped = val.replace(/\?/gu, "%3F").replace(/#/gu, "%23").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A").replace(/\\/gu, "%5C");
+    return escaped.split("/").filter((seg) => {
+      const norm = seg.replace(/%2e/giu, ".");
+      return norm !== "..";
+    }).join("/");
+  };
+  const formatVal = (val) => encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
   let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
     const val = valueMap.get(name);
-    return val !== void 0 ? encodeURIComponent(val) : full;
+    return val !== void 0 ? formatVal(val) : full;
   });
   nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
     const val = valueMap.get(name);
-    return val !== void 0 ? encodeURIComponent(val) : full;
+    return val !== void 0 ? formatVal(val) : full;
   });
   return `${origin}${nextPath}${suffix}`;
 }
@@ -14191,6 +14495,18 @@ function resolveTargetResponseSchema(endpoint, actualStatus) {
   }
   return null;
 }
+function extractRawSetCookies(res) {
+  const headersWithGetSetCookie = res.headers;
+  if (typeof headersWithGetSetCookie.getSetCookie === "function") {
+    const list = headersWithGetSetCookie.getSetCookie();
+    if (Array.isArray(list) && list.length > 0) return list;
+  }
+  const combined = res.headers.get("set-cookie");
+  return combined ? splitCombinedSetCookieHeader(combined) : [];
+}
+function getManualCookieHeaderKey(headers) {
+  return Object.keys(headers).find((k) => k.toLowerCase() === "cookie");
+}
 function stripSensitiveHeadersForCrossOrigin(headers) {
   const next = {};
   for (const [key, val] of Object.entries(headers)) {
@@ -14211,11 +14527,18 @@ async function executeHttpRequest(options) {
     onNonSecretExtracted
   } = options;
   const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault : void 0);
+  const settings = endpoint.settings ?? {};
   const maxAllowedTimeout = allowLongTimeout ? 3e4 : MAX_RPC_HTTP_TIMEOUT_MS;
-  const timeoutMs = Math.max(
-    500,
-    Math.min(maxAllowedTimeout, Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS)
-  );
+  const requestedTimeout = typeof settings.timeoutMs === "number" && Number.isFinite(settings.timeoutMs) && settings.timeoutMs > 0 ? settings.timeoutMs : Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS;
+  const timeoutMs = Math.max(500, Math.min(maxAllowedTimeout, requestedTimeout));
+  const followRedirects = settings.followRedirects !== false;
+  const maxRedirects = typeof settings.maxRedirects === "number" && Number.isFinite(settings.maxRedirects) ? Math.max(0, Math.min(10, Math.trunc(settings.maxRedirects))) : MAX_SSRF_REDIRECTS;
+  const encodePath = settings.encodePath !== false;
+  const useCookieJar = settings.useCookieJar !== false;
+  const preProcessorDepth = options.preProcessorDepth ?? 0;
+  let workingJar = Array.isArray(options.cookieJar) ? [...options.cookieJar] : [];
+  const preExtractedNonSecrets = [];
+  const preExtractedSecrets = [];
   const variables = {};
   const secretKeys = /* @__PURE__ */ new Set();
   const secretValues = [];
@@ -14241,6 +14564,194 @@ async function executeHttpRequest(options) {
   }
   const tplCtx = { variables, secretKeys };
   const resolveStr = (s) => resolveTemplateString(s, tplCtx);
+  const preProcessorResults = [];
+  const preBudgetMs = Math.min(timeoutMs, 8e3);
+  const preStart = Date.now();
+  const templateRefRe = /\{\{\s*([^}\s]+)\s*\}\}/gu;
+  const valueReferencesSecret = (rawTemplate, resolved) => {
+    for (const match of rawTemplate.matchAll(templateRefRe)) {
+      const refKey = match[1]?.trim();
+      if (refKey && secretKeys.has(refKey)) return true;
+    }
+    if (resolved) {
+      for (const sv of secretValues) {
+        const trimmed = sv.trim();
+        if (trimmed.length >= 4 && resolved.includes(trimmed)) return true;
+      }
+    }
+    return false;
+  };
+  if (Array.isArray(endpoint.preProcessors) && endpoint.preProcessors.length > 0) {
+    for (const step of endpoint.preProcessors) {
+      if (!step.enabled) continue;
+      const stepStart = Date.now();
+      const remainingBudgetMs = preBudgetMs - (stepStart - preStart);
+      if (step.type === "setVar") {
+        const varName = step.targetVar.trim();
+        if (!varName) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "setVar",
+            ok: false,
+            durationMs: 0,
+            summary: "Skipped empty variable name",
+            error: "Target variable name is empty."
+          });
+          continue;
+        }
+        const resolvedVal = resolveStr(step.value);
+        variables[varName] = resolvedVal;
+        const mustTreatAsSecret = Boolean(step.secret) || secretKeys.has(varName) || isSensitiveEnvKey(varName) || valueReferencesSecret(step.value, resolvedVal);
+        if (mustTreatAsSecret) {
+          secretKeys.add(varName);
+          if (resolvedVal && !secretValues.includes(resolvedVal)) {
+            secretValues.push(resolvedVal);
+          }
+          if (environment) {
+            await secrets.setEnvSecret(environment.id, varName, resolvedVal);
+            preExtractedSecrets.push(varName);
+          }
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "setVar",
+            ok: true,
+            durationMs: Math.max(0, Date.now() - stepStart),
+            summary: `Set secret {{${varName}}}`
+          });
+        } else {
+          if (environment) {
+            onNonSecretExtracted?.(environment.id, varName, resolvedVal);
+            preExtractedNonSecrets.push({ key: varName, value: resolvedVal });
+          }
+          const safePreview = redactSecretsInString(resolvedVal, secretValues);
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "setVar",
+            ok: true,
+            durationMs: Math.max(0, Date.now() - stepStart),
+            summary: `Set {{${varName}}} = ${safePreview.slice(0, 60)}`
+          });
+        }
+      } else if (step.type === "wait") {
+        if (remainingBudgetMs <= 0) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "wait",
+            ok: false,
+            durationMs: 0,
+            summary: "Skipped wait (pre-request time budget exhausted)",
+            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
+          });
+          continue;
+        }
+        const requestedMs = Math.max(0, Math.min(5e3, Math.trunc(Number(step.delayMs) || 0)));
+        const clampedMs = Math.min(requestedMs, remainingBudgetMs);
+        if (clampedMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, clampedMs));
+        }
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "wait",
+          ok: true,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: `Waited ${clampedMs}ms`
+        });
+      } else if (step.type === "runEndpoint") {
+        if (remainingBudgetMs <= 0) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "runEndpoint",
+            ok: false,
+            durationMs: 0,
+            summary: "Skipped prerequisite endpoint (pre-request time budget exhausted)",
+            error: `Pre-request aggregate time budget (${preBudgetMs}ms) exhausted.`
+          });
+          continue;
+        }
+        if (preProcessorDepth >= 1) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "runEndpoint",
+            ok: false,
+            durationMs: 0,
+            summary: "Blocked nested pre-request endpoint (max depth 1)",
+            error: "Pre-request runEndpoint max recursion depth (1) reached."
+          });
+          continue;
+        }
+        if (!step.endpointId || step.endpointId === endpoint.id) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "runEndpoint",
+            ok: false,
+            durationMs: 0,
+            summary: "Blocked self-referential pre-request endpoint",
+            error: "Cannot invoke the same endpoint as its own pre-processor."
+          });
+          continue;
+        }
+        const prereqEp = options.resolveEndpointById?.(step.endpointId) ?? null;
+        if (!prereqEp) {
+          preProcessorResults.push({
+            stepId: step.id,
+            type: "runEndpoint",
+            ok: false,
+            durationMs: 0,
+            summary: `Endpoint not found (${step.endpointId})`,
+            error: `Prerequisite endpoint "${step.endpointId}" could not be found.`
+          });
+          continue;
+        }
+        const subResult = await executeHttpRequest({
+          endpoint: prereqEp,
+          environment,
+          secrets,
+          cookieJar: workingJar,
+          resolveEndpointById: options.resolveEndpointById,
+          preProcessorDepth: preProcessorDepth + 1,
+          timeoutMs: Math.max(500, Math.min(timeoutMs, remainingBudgetMs)),
+          allowLongTimeout,
+          blockCloudMetadata,
+          fetchImpl,
+          dnsLookup,
+          onNonSecretExtracted
+        });
+        for (const sv of subResult.secretValues) {
+          if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+        }
+        if (subResult.updatedCookieJar) {
+          workingJar = subResult.updatedCookieJar;
+        }
+        for (const item of subResult.extractedNonSecrets) {
+          variables[item.key] = item.value;
+          preExtractedNonSecrets.push(item);
+        }
+        for (const key of subResult.extractedSecrets) {
+          secretKeys.add(key);
+          preExtractedSecrets.push(key);
+          if (environment) {
+            const val = await secrets.getEnvSecret(environment.id, key);
+            if (typeof val === "string" && val.length > 0) {
+              variables[key] = val;
+              if (!secretValues.includes(val)) secretValues.push(val);
+            }
+          }
+        }
+        const subOk = subResult.response.ok;
+        preProcessorResults.push({
+          stepId: step.id,
+          type: "runEndpoint",
+          ok: subOk,
+          durationMs: Math.max(0, Date.now() - stepStart),
+          summary: redactSecretsInString(
+            `${prereqEp.method} ${prereqEp.name} \u2192 ${subResult.response.status ?? subResult.response.statusText}`,
+            secretValues
+          ),
+          ...subResult.response.error ? { error: redactSecretsInString(subResult.response.error, secretValues) } : {}
+        });
+      }
+    }
+  }
   const makeBlockedResult = (reason, rawUrl) => {
     const timestamp2 = (/* @__PURE__ */ new Date()).toISOString();
     const safeUrl = redactUrl(rawUrl || endpoint.url, secretValues);
@@ -14257,6 +14768,7 @@ async function executeHttpRequest(options) {
       error: redactSecretsInString(reason, secretValues),
       assertions: [],
       extractions: [],
+      ...preProcessorResults.length > 0 ? { preProcessorResults } : {},
       resolvedUrl: safeUrl,
       redactedCurl: buildRedactedCurl(endpoint, safeUrl, secretValues),
       timestamp: timestamp2
@@ -14265,9 +14777,10 @@ async function executeHttpRequest(options) {
     return {
       response,
       historyEntry,
-      extractedNonSecrets: [],
-      extractedSecrets: [],
-      secretValues
+      extractedNonSecrets: preExtractedNonSecrets,
+      extractedSecrets: preExtractedSecrets,
+      secretValues,
+      updatedCookieJar: workingJar
     };
   };
   const effectivePathParams = syncPathParams(
@@ -14285,7 +14798,8 @@ async function executeHttpRequest(options) {
   let resolvedUrl = applyPathParamsToUrl(
     resolveStr(endpoint.url.trim()),
     effectivePathParams,
-    resolveStr
+    resolveStr,
+    encodePath
   );
   const urlCheck = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
   if (!urlCheck.allowed || !urlCheck.parsed) {
@@ -14337,6 +14851,24 @@ async function executeHttpRequest(options) {
       headers[k] = v;
     }
   }
+  const manualCookieKey = getManualCookieHeaderKey(headers);
+  const manualCookieHeader = manualCookieKey ? headers[manualCookieKey] : "";
+  const jarMatches = useCookieJar ? matchCookiesForUrl(workingJar, targetUrl.toString()) : [];
+  const mergedCookies = buildMergedCookieHeader({
+    jarCookies: jarMatches,
+    endpointCookies: endpoint.cookies,
+    manualCookieHeader,
+    resolveValue: resolveStr
+  });
+  for (const ckSecret of mergedCookies.cookieSecretValues) {
+    if (ckSecret && !secretValues.includes(ckSecret)) {
+      secretValues.push(ckSecret);
+    }
+  }
+  if (mergedCookies.cookieHeader) {
+    if (manualCookieKey) delete headers[manualCookieKey];
+    headers.Cookie = mergedCookies.cookieHeader;
+  }
   let bodyPayload;
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
   if (endpoint.method !== "GET" && endpoint.method !== "HEAD") {
@@ -14386,7 +14918,7 @@ async function executeHttpRequest(options) {
     let currentHeaders = headers;
     let currentBody = bodyPayload;
     let res;
-    if (blockCloudMetadata) {
+    if (blockCloudMetadata || !followRedirects || useCookieJar) {
       let hops = 0;
       while (true) {
         lastOutboundMethod = currentMethod;
@@ -14400,31 +14932,62 @@ async function executeHttpRequest(options) {
           redirect: "manual",
           signal: deadlineSignal
         });
-        if (!REDIRECT_STATUSES.has(res.status)) break;
+        if (useCookieJar) {
+          const hopSetCookies = extractRawSetCookies(res);
+          if (hopSetCookies.length > 0) {
+            const parsedHopCookies = parseSetCookiesForUrl(hopSetCookies, currentUrl);
+            if (parsedHopCookies.length > 0) {
+              workingJar = applySetCookiesToJar(workingJar, parsedHopCookies);
+            }
+          }
+        }
+        if (!followRedirects || !REDIRECT_STATUSES.has(res.status)) break;
         const location = res.headers.get("location");
         if (!location) break;
         hops += 1;
-        if (hops > MAX_SSRF_REDIRECTS) {
-          throw new Error(`Too many redirects (exceeded ${MAX_SSRF_REDIRECTS} hops).`);
+        if (hops > maxRedirects) {
+          throw new Error(`Too many redirects (exceeded ${maxRedirects} hops).`);
         }
         const nextUrlObj = new URL(location, currentUrl);
-        const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
-        if (!hopCheck.allowed || !hopCheck.parsed) {
-          return makeBlockedResult(
-            hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
-            nextUrlObj.toString()
-          );
+        if (blockCloudMetadata) {
+          const hopCheck = validateRequestUrlSafety(nextUrlObj.toString(), { blockCloudMetadata: true });
+          if (!hopCheck.allowed || !hopCheck.parsed) {
+            return makeBlockedResult(
+              hopCheck.reason || `Blocked SSRF redirect target "${nextUrlObj.hostname}".`,
+              nextUrlObj.toString()
+            );
+          }
+          const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
+          if (!hopDnsCheck.allowed) {
+            return makeBlockedResult(
+              hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
+              nextUrlObj.toString()
+            );
+          }
         }
-        const hopDnsCheck = await checkResolvedDnsSafety(hopCheck.parsed, dnsLookup);
-        if (!hopDnsCheck.allowed) {
-          return makeBlockedResult(
-            hopDnsCheck.reason || `Blocked SSRF redirect DNS target "${nextUrlObj.hostname}".`,
-            nextUrlObj.toString()
-          );
-        }
-        if (nextUrlObj.origin !== currentOrigin) {
+        const isSameOrigin = nextUrlObj.origin === currentOrigin;
+        if (!isSameOrigin) {
           currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders);
           currentOrigin = nextUrlObj.origin;
+        }
+        if (useCookieJar) {
+          const nextJarMatches = matchCookiesForUrl(workingJar, nextUrlObj.toString());
+          const ckKey = getManualCookieHeaderKey(currentHeaders);
+          if (ckKey) delete currentHeaders[ckKey];
+          const nextMerged = buildMergedCookieHeader(
+            isSameOrigin ? {
+              jarCookies: nextJarMatches,
+              endpointCookies: endpoint.cookies,
+              manualCookieHeader,
+              resolveValue: resolveStr
+            } : { jarCookies: nextJarMatches }
+          );
+          for (const sv of nextMerged.cookieSecretValues) {
+            if (sv && !secretValues.includes(sv)) secretValues.push(sv);
+          }
+          if (nextMerged.cookieHeader) {
+            currentHeaders = { ...currentHeaders, Cookie: nextMerged.cookieHeader };
+          }
         }
         if (res.status === 303 || (res.status === 301 || res.status === 302) && currentMethod === "POST") {
           currentMethod = "GET";
@@ -14526,15 +15089,17 @@ async function executeHttpRequest(options) {
       resolvedUrl: safeResolvedUrl,
       redactedCurl,
       actualRequest,
+      ...preProcessorResults.length > 0 ? { preProcessorResults } : {},
       timestamp
     };
     const historyEntry = buildHistoryEntry(endpoint, responseRecord, secretValues);
     return {
       response: responseRecord,
       historyEntry,
-      extractedNonSecrets,
-      extractedSecrets,
-      secretValues
+      extractedNonSecrets: [...preExtractedNonSecrets, ...extractedNonSecrets],
+      extractedSecrets: [...preExtractedSecrets, ...extractedSecrets],
+      secretValues,
+      updatedCookieJar: workingJar
     };
   } catch (err) {
     const durationMs = Math.max(0, Date.now() - start);
@@ -14569,15 +15134,17 @@ async function executeHttpRequest(options) {
         body: lastOutboundBody,
         secretValues
       }),
+      ...preProcessorResults.length > 0 ? { preProcessorResults } : {},
       timestamp
     };
     const historyEntry = buildHistoryEntry(endpoint, responseRecord, secretValues);
     return {
       response: responseRecord,
       historyEntry,
-      extractedNonSecrets: [],
-      extractedSecrets: [],
-      secretValues
+      extractedNonSecrets: preExtractedNonSecrets,
+      extractedSecrets: preExtractedSecrets,
+      secretValues,
+      updatedCookieJar: workingJar
     };
   }
 }
@@ -16858,6 +17425,7 @@ var collections = [];
 var environments = [];
 var activeEnvId = null;
 var history = [];
+var cookies = [];
 var cliTools = [];
 var apifoxConfig = {
   baseUrl: "https://api.apifox.com",
@@ -16973,6 +17541,7 @@ async function buildSafeSnapshot() {
     environments: safeEnvs,
     activeEnvId,
     history,
+    cookies,
     apifox: apifoxConfig,
     mock: mockServer.getState(),
     cliTools
@@ -17073,11 +17642,16 @@ async function executeCollectionRun(params) {
       endpoint: ep,
       environment: env,
       secrets: secretResolver,
+      cookieJar: cookies,
+      resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
       timeoutMs: remainingTimeoutMs,
       allowLongTimeout: params.allowLongTimeout,
       blockCloudMetadata: params.blockCloudMetadata ?? false,
       onNonSecretExtracted: upsertNonSecretEnvVar
     });
+    if (execRes.updatedCookieJar) {
+      cookies = execRes.updatedCookieJar;
+    }
     pushHistory(execRes.historyEntry);
     const safeAssertions = redactAssertions(execRes.response.assertions, execRes.secretValues);
     const failedAssertions = safeAssertions.filter((a) => !a.passed);
@@ -17230,6 +17804,9 @@ async function handleRpc(method, rawParams) {
       }
       if (Array.isArray(input.history)) {
         history = input.history.slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (Array.isArray(input.cookies)) {
+        cookies = sanitizeCookieJarEntries(input.cookies);
       }
       if (input.apifox && typeof input.apifox === "object") {
         const cfg = input.apifox;
@@ -17429,6 +18006,43 @@ async function handleRpc(method, rawParams) {
         snapshot
       };
     }
+    case "cookies.upsert": {
+      const domain = normalizeCookieDomain(String(input.domain ?? ""));
+      const name = String(input.name ?? "").trim();
+      const value = String(input.value ?? "");
+      const path = normalizeCookiePath(typeof input.path === "string" ? input.path : "/");
+      if (!domain || !name) {
+        throw new Error("domain and name are required.");
+      }
+      const entry = {
+        id: typeof input.id === "string" && input.id.trim() ? input.id.trim() : `ck:${domain}:${path}:${name}`,
+        domain,
+        hostOnly: input.hostOnly === true,
+        path,
+        name,
+        value,
+        ...typeof input.expires === "string" && input.expires.trim() ? { expires: input.expires.trim() } : {},
+        ...input.httpOnly === true ? { httpOnly: true } : {},
+        ...input.secure === true ? { secure: true } : {},
+        ...typeof input.sameSite === "string" && input.sameSite.trim() ? { sameSite: input.sameSite.trim() } : {},
+        enabled: input.enabled !== false,
+        updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+      };
+      cookies = applySetCookiesToJar(cookies, [{ entry, deleted: false }]);
+      return await buildSafeSnapshot();
+    }
+    case "cookies.delete": {
+      const id = String(input.id ?? "").trim();
+      if (id) {
+        cookies = cookies.filter((c) => c.id !== id);
+      }
+      return await buildSafeSnapshot();
+    }
+    case "cookies.clear": {
+      const domain = typeof input.domain === "string" ? normalizeCookieDomain(input.domain) : "";
+      cookies = domain ? cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      return await buildSafeSnapshot();
+    }
     case "http.send": {
       const endpoint = input.endpoint;
       if (!endpoint || typeof endpoint !== "object") {
@@ -17440,10 +18054,15 @@ async function handleRpc(method, rawParams) {
         endpoint,
         environment: env,
         secrets: secretResolver,
+        cookieJar: cookies,
+        resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
         blockCloudMetadata: Boolean(input.blockCloudMetadata),
         onNonSecretExtracted: upsertNonSecretEnvVar
       });
+      if (result.updatedCookieJar) {
+        cookies = result.updatedCookieJar;
+      }
       pushHistory(result.historyEntry);
       const snapshot = await buildSafeSnapshot();
       return {

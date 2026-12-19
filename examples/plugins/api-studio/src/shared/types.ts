@@ -1,7 +1,7 @@
 /**
  * @file 定义 API Studio 插件前后端共享的统一数据模型与契约类型。
  * @implementation 一次到位覆盖 Phase 1～3 与文档模式所需的集合/目录/接口定义、结构化 OpenAPI 文档元数据（参数/多状态响应/鉴权说明）、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
- * @updated 2026-12-19T06:42:00-08:00
+ * @updated 2026-12-19T07:22:00-08:00
  */
 
 export const PLUGIN_ID = 'community.api-studio' as const;
@@ -90,6 +90,61 @@ export interface AssertionRule {
   expected: string;
 }
 
+export type PreProcessorStep =
+  | {
+      id: string;
+      enabled: boolean;
+      type: 'setVar';
+      targetVar: string;
+      value: string;
+      secret?: boolean;
+    }
+  | {
+      id: string;
+      enabled: boolean;
+      type: 'wait';
+      delayMs: number;
+    }
+  | {
+      id: string;
+      enabled: boolean;
+      type: 'runEndpoint';
+      endpointId: string;
+    };
+
+export interface PreProcessorResult {
+  stepId: string;
+  type: PreProcessorStep['type'];
+  ok: boolean;
+  durationMs: number;
+  summary: string;
+  error?: string;
+}
+
+export interface EndpointRequestSettings {
+  timeoutMs?: number;
+  followRedirects?: boolean;
+  maxRedirects?: number;
+  encodePath?: boolean;
+  useCookieJar?: boolean;
+}
+
+export interface CookieJarEntry {
+  id: string;
+  domain: string;
+  hostOnly?: boolean;
+  path: string;
+  name: string;
+  value: string;
+  expires?: string;
+  httpOnly?: boolean;
+  secure?: boolean;
+  sameSite?: string;
+  enabled: boolean;
+  updatedAt: string;
+}
+
+
 export interface EndpointSourceMeta {
   kind: 'manual' | 'curl' | 'openapi' | 'postman' | 'apifox' | 'workspace-scan';
   origin?: string;
@@ -153,6 +208,9 @@ export interface ApiEndpoint {
   pathParams?: KeyValueRow[];
   params: KeyValueRow[];
   headers: KeyValueRow[];
+  cookies?: KeyValueRow[];
+  preProcessors?: PreProcessorStep[];
+  settings?: EndpointRequestSettings;
   auth: AuthConfig;
   body: BodyConfig;
   extractions: ExtractionRule[];
@@ -275,6 +333,7 @@ export interface HttpResponseRecord {
   resolvedUrl: string;
   redactedCurl?: string;
   actualRequest?: ActualRequestSnapshot;
+  preProcessorResults?: PreProcessorResult[];
   timestamp: string;
 }
 
@@ -516,6 +575,7 @@ export interface PersistedPluginState {
   environments: ApiEnvironment[];
   activeEnvId: string | null;
   apifox: ApifoxConfig;
+  cookies?: CookieJarEntry[];
 }
 
 export interface WorkspaceSnapshot extends PersistedPluginState {
@@ -536,6 +596,9 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
     ...(overrides?.pathParams ? { pathParams: overrides.pathParams } : {}),
     params: overrides?.params ?? [],
     headers: overrides?.headers ?? [],
+    ...(overrides?.cookies ? { cookies: overrides.cookies } : {}),
+    ...(overrides?.preProcessors ? { preProcessors: overrides.preProcessors } : {}),
+    ...(overrides?.settings ? { settings: overrides.settings } : {}),
     auth: overrides?.auth ?? { type: 'none' },
     body: overrides?.body ?? { mode: 'none', content: '' },
     extractions: overrides?.extractions ?? [],

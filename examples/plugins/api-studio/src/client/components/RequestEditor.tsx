@@ -43,9 +43,10 @@ import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import { GraphqlSchemaExplorer } from './GraphqlSchemaExplorer.js';
 import { ParamGrid } from './ParamGrid.js';
+import { CookiesTabPanel, PreRequestTabPanel, RequestSettingsTabPanel } from './RequestSubPanels.js';
 import type { HostUiKit } from './ui-types.js';
 
-type RequestSubTab = 'params' | 'headers' | 'auth' | 'body' | 'rules';
+type RequestSubTab = 'params' | 'body' | 'headers' | 'cookies' | 'auth' | 'prereq' | 'rules' | 'settings';
 
 interface RequestEditorProps {
   store: ApiStudioStoreState;
@@ -482,7 +483,7 @@ export function RequestEditor({
           className="as-subtabs-left"
           role="tablist"
           onKeyDown={(e) => {
-            const order: RequestSubTab[] = ['params', 'headers', 'auth', 'body', 'rules'];
+            const order: RequestSubTab[] = ['params', 'body', 'headers', 'cookies', 'auth', 'prereq', 'rules', 'settings'];
             const idx = order.indexOf(subTab);
             let next: RequestSubTab | null = null;
             if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
@@ -503,10 +504,19 @@ export function RequestEditor({
                 'params',
                 `${t('tabParams')} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`,
               ],
-              ['headers', `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
-              ['auth', `${t('tabAuth')}${ep.auth.type !== 'none' ? ` · ${ep.auth.type}` : ''}`],
               ['body', t('tabBody')],
+              ['headers', `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
+              [
+                'cookies',
+                `${t('cookiesTab')}${(ep.cookies ?? []).filter((c) => c.enabled && c.key).length > 0 ? ` (${(ep.cookies ?? []).filter((c) => c.enabled && c.key).length})` : ''}`,
+              ],
+              ['auth', `${t('tabAuth')}${ep.auth.type !== 'none' ? ` · ${ep.auth.type}` : ''}`],
+              [
+                'prereq',
+                `${t('preRequestTab')}${(ep.preProcessors ?? []).filter((s) => s.enabled).length > 0 ? ` (${(ep.preProcessors ?? []).filter((s) => s.enabled).length})` : ''}`,
+              ],
               ['rules', `${t('tabRules')} (${activeExtractionCount + activeAssertionCount})`],
+              ['settings', t('settingsTab')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -594,6 +604,36 @@ export function RequestEditor({
               actions.updateActiveEndpoint((cur) => ({ ...cur, headers: nextRows }))
             }
             ariaLabel={t('tabHeaders')}
+          />
+        )}
+
+        {subTab === 'cookies' && (
+          <CookiesTabPanel
+            ep={ep}
+            activeEnv={activeEnv}
+            cookieJar={store.cookies}
+            actions={actions}
+            ui={ui}
+            t={t}
+          />
+        )}
+
+        {subTab === 'prereq' && (
+          <PreRequestTabPanel
+            ep={ep}
+            collections={store.collections}
+            actions={actions}
+            ui={ui}
+            t={t}
+          />
+        )}
+
+        {subTab === 'settings' && (
+          <RequestSettingsTabPanel
+            ep={ep}
+            actions={actions}
+            ui={ui}
+            t={t}
           />
         )}
 

@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Apifox 风格的交互式接口文档视图（Doc Mode）。
  * @implementation 展示目录面包屑、接口标题与弃用标识、Method+路径栏、鉴权说明卡片、按 Path/Query/Header/Cookie 分组的参数表、复用宿主 SchemaViewer/CodeViewer 的请求体与多状态码返回响应结构。
- * @updated 2026-12-18T23:28:00-08:00
+ * @updated 2026-12-19T07:38:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -113,6 +113,73 @@ function buildFallbackSecurity(ep: ApiEndpoint): EndpointSecurityDoc[] {
     }];
   }
   return [];
+}
+
+
+interface FlatSchemaField {
+  name: string;
+  typeLabel: string;
+  required: boolean;
+  description?: string;
+}
+
+function extractTopLevelFields(schema: Record<string, unknown> | undefined): FlatSchemaField[] {
+  if (!schema || typeof schema !== 'object') return [];
+  const target =
+    schema.type === 'array' && schema.items && typeof schema.items === 'object'
+      ? (schema.items as Record<string, unknown>)
+      : schema;
+  const mergedProps: Record<string, unknown> = {};
+  const reqSet = new Set<string>();
+  const collectFrom = (node: Record<string, unknown>) => {
+    if (Array.isArray(node.required)) {
+      for (const x of node.required) {
+        if (typeof x === 'string') reqSet.add(x);
+      }
+    }
+    if (node.properties && typeof node.properties === 'object' && !Array.isArray(node.properties)) {
+      for (const [k, v] of Object.entries(node.properties as Record<string, unknown>)) {
+        Object.defineProperty(mergedProps, k, {
+          value: v,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+    }
+    if (Array.isArray(node.allOf)) {
+      for (const sub of node.allOf) {
+        if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+          collectFrom(sub as Record<string, unknown>);
+        }
+      }
+    }
+  };
+  collectFrom(target);
+  const propEntries = Object.entries(mergedProps);
+  if (propEntries.length === 0) return [];
+  const out: FlatSchemaField[] = [];
+  for (const [name, rawProp] of propEntries) {
+    const p = rawProp && typeof rawProp === 'object' ? (rawProp as Record<string, unknown>) : {};
+    const rawType = Array.isArray(p.type)
+      ? p.type.filter((x) => x !== 'null').join(' | ') || 'any'
+      : typeof p.type === 'string'
+        ? p.type
+        : p.properties
+          ? 'object'
+          : p.items
+            ? 'array'
+            : 'any';
+    const fmt = typeof p.format === 'string' && p.format ? ` <${p.format}>` : '';
+    const desc = typeof p.description === 'string' && p.description.trim() ? p.description.trim() : undefined;
+    out.push({
+      name,
+      typeLabel: `${rawType}${fmt}`,
+      required: reqSet.has(name),
+      description: desc,
+    });
+  }
+  return out;
 }
 
 function formatExampleJson(example: unknown): string {
@@ -859,11 +926,35 @@ export function DocView({
 
                   <div className="as-doc-schema-wrap">
                     {activeResponse.schema && respViewMode === 'schema' ? (
-                      <SchemaViewer
-                        schema={activeResponse.schema}
-                        contentType={activeResponse.contentType || 'application/json'}
-                        defaultExpandDepth={2}
-                      />
+                      <>
+                        {(() => {
+                          const flatFields = extractTopLevelFields(activeResponse.schema);
+                          if (flatFields.length === 0) return null;
+                          return (
+                            <div className="as-doc-flat-fields" role="list" aria-label="Response fields">
+                              {flatFields.map((f) => (
+                                <div key={f.name} className="as-doc-flat-row" role="listitem">
+                                  <div className="as-doc-flat-main">
+                                    <code className="as-doc-flat-name">{f.name}</code>
+                                    <span className="as-doc-flat-type">{f.typeLabel}</span>
+                                    {f.description && (
+                                      <span className="as-doc-flat-desc">{f.description}</span>
+                                    )}
+                                  </div>
+                                  {f.required && (
+                                    <span className="as-doc-flat-req">{t('docFlatRequired')}</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                        <SchemaViewer
+                          schema={activeResponse.schema}
+                          contentType={activeResponse.contentType || 'application/json'}
+                          defaultExpandDepth={2}
+                        />
+                      </>
                     ) : resolvedResponseExample !== undefined ? (
                       <div className="as-doc-example-box">
                         {isAutoResponseExample && (

@@ -1,7 +1,7 @@
 /**
  * @file 管理 API Studio 前端响应式状态、多标签页、宿主 storage 持久化、Worker RPC/流式通信与 Mock 保活心跳。
  * @implementation 严格按 projectId 隔离存储非敏感集合/环境/历史数据，敏感 Secret 仅经 Worker 写入宿主 credentials 加密库；在内置 Mock 运行期间每 4 分钟发送保活 ping 防止 Worker 空闲回收。
- * @updated 2026-12-19T06:45:00-08:00
+ * @updated 2026-12-19T07:28:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -23,6 +23,7 @@ import {
   type CollectionRunItemResult,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
+  type CookieJarEntry,
   type HistoryEntry,
   type HttpResponseRecord,
   type KeyValueRow,
@@ -90,6 +91,7 @@ export type ActiveModalKind =
   | 'mock'
   | 'ws'
   | 'sse'
+  | 'cookies'
   | 'settings';
 
 export interface SseDraftConfig {
@@ -126,6 +128,7 @@ export interface ApiStudioStoreState {
   environments: ApiEnvironment[];
   activeEnvId: string | null;
   history: HistoryEntry[];
+  cookies: CookieJarEntry[];
   apifox: ApifoxConfig;
   mock: MockServerState;
   ws: WsSessionState;
@@ -247,6 +250,9 @@ export interface ApiStudioStoreController {
     closeTab(tabId: string): void;
     updateActiveEndpoint(updater: (ep: ApiEndpoint) => ApiEndpoint): void;
     saveActiveEndpoint(): Promise<void>;
+    upsertCookie(entry: Omit<CookieJarEntry, 'id' | 'updatedAt'> & { id?: string }): Promise<void>;
+    deleteCookie(id: string): Promise<void>;
+    clearCookies(domain?: string): Promise<void>;
     createNewCollection(name: string): Promise<void>;
     createNewFolder(collectionId: string, name: string): Promise<void>;
     createNewEndpointInCollection(
@@ -335,6 +341,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     environments: [createDefaultEnvironment()],
     activeEnvId: 'env-local',
     history: [],
+    cookies: [],
     apifox: {
       baseUrl: 'https://api.apifox.com',
       projectId: '',
@@ -447,6 +454,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       environments: stripSecretsFromEnvs(next?.environments ?? state.environments),
       activeEnvId: next?.activeEnvId !== undefined ? next.activeEnvId : state.activeEnvId,
       apifox: next?.apifox ?? state.apifox,
+      cookies: next?.cookies ?? state.cookies,
     };
     try {
       await sdk.storage.put(STORAGE_STATE_KEY, payload, scope);
@@ -472,6 +480,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       environments: envs,
       activeEnvId: snapshot.activeEnvId ?? envs[0]?.id ?? null,
       history: snapshot.history ?? [],
+      cookies: snapshot.cookies ?? state.cookies,
       apifox: snapshot.apifox ?? state.apifox,
       mock: snapshot.mock ?? state.mock,
       cliTools: snapshot.cliTools ?? state.cliTools,
@@ -546,6 +555,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           environments: stripSecretsFromEnvs(envs),
           activeEnvId: stored?.activeEnvId ?? envs[0]?.id ?? null,
           history: storedHistory,
+          cookies: Array.isArray(stored?.cookies) ? stored.cookies : [],
           apifox: stored?.apifox ?? state.apifox,
         },
         { projectId },
@@ -854,6 +864,33 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({ tabs: nextTabs, collections: nextCollections });
       await syncToWorker(nextCollections);
       sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: 'success', durationMs: 2000 });
+    },
+    async upsertCookie(entry) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'cookies.upsert',
+        entry,
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async deleteCookie(id) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'cookies.delete',
+        { id },
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
+    },
+    async clearCookies(domain) {
+      const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
+        'cookies.clear',
+        domain ? { domain } : {},
+        { projectId: state.projectId },
+      );
+      applySnapshot(snapshot);
+      await persistState(snapshot);
     },
     async createNewCollection(name) {
       const trimmed = name.trim();

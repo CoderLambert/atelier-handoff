@@ -1,9 +1,10 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-19T04:46:00-08:00
+ * @updated 2026-12-19T07:26:00-08:00
  */
 import { randomUUID } from 'node:crypto';
+import { applySetCookiesToJar, normalizeCookieDomain, normalizeCookiePath, sanitizeCookieJarEntries } from '../shared/cookie-jar.js';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
 import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
 import { redactAssertions, redactEndpointForExternal, redactSchemaViolations, redactSecretsInString, redactUrl } from '../shared/redaction.js';
@@ -19,6 +20,7 @@ import {
   type CollectionRunItemResult,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
+  type CookieJarEntry,
   type HistoryEntry,
   type HttpMethod,
   type WorkspaceCliTool,
@@ -53,6 +55,7 @@ let collections: ApiCollection[] = [];
 let environments: ApiEnvironment[] = [];
 let activeEnvId: string | null = null;
 let history: HistoryEntry[] = [];
+let cookies: CookieJarEntry[] = [];
 let cliTools: WorkspaceCliTool[] = [];
 let apifoxConfig: ApifoxConfig = {
   baseUrl: 'https://api.apifox.com',
@@ -180,6 +183,7 @@ async function buildSafeSnapshot(): Promise<WorkspaceSnapshot> {
     environments: safeEnvs,
     activeEnvId,
     history,
+    cookies,
     apifox: apifoxConfig,
     mock: mockServer.getState(),
     cliTools,
@@ -327,11 +331,16 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
       endpoint: ep,
       environment: env,
       secrets: secretResolver,
+      cookieJar: cookies,
+      resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
       timeoutMs: remainingTimeoutMs,
       allowLongTimeout: params.allowLongTimeout,
       blockCloudMetadata: params.blockCloudMetadata ?? false,
       onNonSecretExtracted: upsertNonSecretEnvVar,
     });
+    if (execRes.updatedCookieJar) {
+      cookies = execRes.updatedCookieJar;
+    }
     pushHistory(execRes.historyEntry);
 
     const safeAssertions = redactAssertions(execRes.response.assertions, execRes.secretValues);
@@ -526,6 +535,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       if (Array.isArray(input.history)) {
         history = (input.history as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (Array.isArray(input.cookies)) {
+        cookies = sanitizeCookieJarEntries(input.cookies);
       }
       if (input.apifox && typeof input.apifox === 'object') {
         const cfg = input.apifox as Partial<ApifoxConfig>;
@@ -740,6 +752,46 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       };
     }
 
+    case 'cookies.upsert': {
+      const domain = normalizeCookieDomain(String(input.domain ?? ''));
+      const name = String(input.name ?? '').trim();
+      const value = String(input.value ?? '');
+      const path = normalizeCookiePath(typeof input.path === 'string' ? input.path : '/');
+      if (!domain || !name) {
+        throw new Error('domain and name are required.');
+      }
+      const entry: CookieJarEntry = {
+        id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : `ck:${domain}:${path}:${name}`,
+        domain,
+        hostOnly: input.hostOnly === true,
+        path,
+        name,
+        value,
+        ...(typeof input.expires === 'string' && input.expires.trim() ? { expires: input.expires.trim() } : {}),
+        ...(input.httpOnly === true ? { httpOnly: true } : {}),
+        ...(input.secure === true ? { secure: true } : {}),
+        ...(typeof input.sameSite === 'string' && input.sameSite.trim() ? { sameSite: input.sameSite.trim() } : {}),
+        enabled: input.enabled !== false,
+        updatedAt: new Date().toISOString(),
+      };
+      cookies = applySetCookiesToJar(cookies, [{ entry, deleted: false }]);
+      return await buildSafeSnapshot();
+    }
+
+    case 'cookies.delete': {
+      const id = String(input.id ?? '').trim();
+      if (id) {
+        cookies = cookies.filter((c) => c.id !== id);
+      }
+      return await buildSafeSnapshot();
+    }
+
+    case 'cookies.clear': {
+      const domain = typeof input.domain === 'string' ? normalizeCookieDomain(input.domain) : '';
+      cookies = domain ? cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      return await buildSafeSnapshot();
+    }
+
     case 'http.send': {
       const endpoint = input.endpoint as ApiEndpoint | undefined;
       if (!endpoint || typeof endpoint !== 'object') {
@@ -751,10 +803,15 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         endpoint,
         environment: env,
         secrets: secretResolver,
+        cookieJar: cookies,
+        resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
         blockCloudMetadata: Boolean(input.blockCloudMetadata),
         onNonSecretExtracted: upsertNonSecretEnvVar,
       });
+      if (result.updatedCookieJar) {
+        cookies = result.updatedCookieJar;
+      }
       pushHistory(result.historyEntry);
       const snapshot = await buildSafeSnapshot();
       return {
