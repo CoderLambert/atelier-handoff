@@ -4,6 +4,8 @@
  * @updated 2026-12-18T12:22:00-08:00
  */
 
+import type { EndpointParameterDoc, KeyValueRow } from './types.js';
+
 const VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
 export const MAX_TEMPLATE_DEPTH = 5;
 
@@ -122,4 +124,174 @@ export function extractTemplateTokens(input: string, ctx: TemplateContext): Temp
     });
   }
   return tokens;
+}
+
+/* ── Path Parameter Detection & Substitution ({param} / :param) ── */
+
+const BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
+const COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
+
+function splitUrlParts(url: string): { origin: string; path: string; suffix: string } {
+  if (!url) return { origin: '', path: '', suffix: '' };
+  let suffixIdx = url.length;
+  const qIdx = url.indexOf('?');
+  const hIdx = url.indexOf('#');
+  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
+  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
+
+  const beforeSuffix = url.slice(0, suffixIdx);
+  const suffix = url.slice(suffixIdx);
+
+  const schemeIdx = beforeSuffix.indexOf('://');
+  if (schemeIdx >= 0) {
+    const slashIdx = beforeSuffix.indexOf('/', schemeIdx + 3);
+    if (slashIdx < 0) {
+      return { origin: beforeSuffix, path: '', suffix };
+    }
+    return {
+      origin: beforeSuffix.slice(0, slashIdx),
+      path: beforeSuffix.slice(slashIdx),
+      suffix,
+    };
+  }
+
+  // Handle leading {{baseUrl}}/repos/{owner}/{repo}
+  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
+  if (leadingVarMatch) {
+    const prefixLen = leadingVarMatch[0].length;
+    return {
+      origin: beforeSuffix.slice(0, prefixLen),
+      path: beforeSuffix.slice(prefixLen),
+      suffix,
+    };
+  }
+
+  return { origin: '', path: beforeSuffix, suffix };
+}
+
+/**
+ * Extracts unique path parameter names in order of appearance from the URL pathname.
+ * Supports OpenAPI `{param}` and Express/Postman `/:param` syntax while ignoring
+ * `{{envVar}}`, scheme/host/port, query strings, and hash fragments.
+ */
+export function extractPathParamNames(url: string): string[] {
+  const { path } = splitUrlParts(url);
+  if (!path) return [];
+
+  const matches: Array<{ index: number; name: string }> = [];
+  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === 'number') {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === 'number') {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const item of matches) {
+    if (!seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+
+/**
+ * Synchronizes URL path placeholders against existing saved pathParams rows,
+ * falling back to OpenAPI docMeta path parameter examples/descriptions when a
+ * parameter has not been explicitly saved yet.
+ */
+export function syncPathParams(
+  url: string,
+  existing?: readonly KeyValueRow[],
+  docParams?: readonly EndpointParameterDoc[],
+): KeyValueRow[] {
+  const names = extractPathParamNames(url);
+  if (names.length === 0) return [];
+
+  const existingByKey = new Map<string, KeyValueRow>();
+  if (existing) {
+    for (const row of existing) {
+      if (row.key && !existingByKey.has(row.key)) {
+        existingByKey.set(row.key, row);
+      }
+    }
+  }
+
+  const docByKey = new Map<string, EndpointParameterDoc>();
+  if (docParams) {
+    for (const p of docParams) {
+      if (p.in === 'path' && p.name && !docByKey.has(p.name)) {
+        docByKey.set(p.name, p);
+      }
+    }
+  }
+
+  return names.map((name) => {
+    const prev = existingByKey.get(name);
+    const doc = docByKey.get(name);
+    if (prev) {
+      return {
+        ...prev,
+        key: name,
+        required: prev.required ?? doc?.required ?? true,
+        ...(prev.description ? {} : doc?.description ? { description: doc.description } : {}),
+      };
+    }
+    const initialValue =
+      doc?.example !== undefined && doc.example !== ''
+        ? String(doc.example)
+        : doc?.defaultValue !== undefined && doc.defaultValue !== ''
+          ? String(doc.defaultValue)
+          : '';
+    return {
+      id: `path-${name}`,
+      key: name,
+      value: initialValue,
+      enabled: true,
+      required: doc?.required ?? true,
+      ...(doc?.description ? { description: doc.description } : {}),
+    };
+  });
+}
+
+/**
+ * Substitutes enabled, non-empty path parameters into the URL pathname only,
+ * applying `encodeURIComponent` so values cannot inject host/query/fragment syntax.
+ */
+export function applyPathParamsToUrl(
+  url: string,
+  pathParams: readonly KeyValueRow[] | undefined,
+  resolveValue: (raw: string) => string = (v) => v,
+): string {
+  if (!url || !pathParams || pathParams.length === 0) return url;
+  const { origin, path, suffix } = splitUrlParts(url);
+  if (!path) return url;
+
+  const valueMap = new Map<string, string>();
+  for (const row of pathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolved = resolveValue(row.value);
+    if (resolved !== '') {
+      valueMap.set(row.key.trim(), resolved);
+    }
+  }
+  if (valueMap.size === 0) return url;
+
+  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name: string) => {
+    const val = valueMap.get(name);
+    return val !== undefined ? encodeURIComponent(val) : full;
+  });
+  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name: string) => {
+    const val = valueMap.get(name);
+    return val !== undefined ? encodeURIComponent(val) : full;
+  });
+
+  return `${origin}${nextPath}${suffix}`;
 }

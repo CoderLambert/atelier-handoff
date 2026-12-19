@@ -804,6 +804,7 @@ export function importOpenApiDocument(
         }
       }
 
+      const pathParams: KeyValueRow[] = [];
       const queryParams: KeyValueRow[] = [];
       const headers: KeyValueRow[] = [];
       const parameterDocs: EndpointParameterDoc[] = [];
@@ -846,7 +847,9 @@ export function importOpenApiDocument(
           });
         }
 
-        if (pIn === 'query' && pName) {
+        if (pIn === 'path' && pName) {
+          pathParams.push(kvRow(pName, exampleVal, true, pDesc, true));
+        } else if (pIn === 'query' && pName) {
           queryParams.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
         } else if (pIn === 'header' && pName) {
           headers.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
@@ -959,6 +962,7 @@ export function importOpenApiDocument(
           method: upper as HttpMethod,
           url: `${baseUrl}${normalizedPath}`,
           description: typeof operation.description === 'string' ? operation.description.trim() : undefined,
+          ...(pathParams.length > 0 ? { pathParams } : {}),
           params: queryParams,
           headers,
           auth: inferredAuth,
@@ -1057,12 +1061,23 @@ export function importPostmanCollection(
       const req = item.request as Record<string, unknown>;
       const method = normalizeMethod(typeof req.method === 'string' ? req.method : 'GET');
       let url = '';
+      const pathParams: KeyValueRow[] = [];
       const params: KeyValueRow[] = [];
       if (typeof req.url === 'string') {
         url = req.url;
       } else if (req.url && typeof req.url === 'object') {
         const urlObj = req.url as Record<string, unknown>;
         url = typeof urlObj.raw === 'string' ? urlObj.raw : '';
+        if (Array.isArray(urlObj.variable)) {
+          for (const v of urlObj.variable) {
+            if (!v || typeof v !== 'object') continue;
+            const vObj = v as Record<string, unknown>;
+            if (typeof vObj.key === 'string' && vObj.key.trim()) {
+              const desc = typeof vObj.description === 'string' ? vObj.description : undefined;
+              pathParams.push(kvRow(vObj.key.trim(), String(vObj.value ?? ''), vObj.disabled !== true, desc, true));
+            }
+          }
+        }
         if (Array.isArray(urlObj.query)) {
           for (const q of urlObj.query) {
             if (!q || typeof q !== 'object') continue;
@@ -1116,6 +1131,7 @@ export function importPostmanCollection(
           method,
           url,
           description: typeof req.description === 'string' ? req.description : undefined,
+          ...(pathParams.length > 0 ? { pathParams } : {}),
           params,
           headers,
           auth: extractPostmanAuth(req.auth),

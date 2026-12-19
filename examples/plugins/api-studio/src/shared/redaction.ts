@@ -263,6 +263,7 @@ export function redactEndpointForExternal(
   return {
     ...endpoint,
     url: redactUrl(endpoint.url, secretValues),
+    ...(endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) } : {}),
     params: redactKeyValueRows(endpoint.params, 'query', secretValues),
     headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
     auth,

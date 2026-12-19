@@ -9,6 +9,7 @@ import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/g
 import { runAssertions, runExtractions } from '../shared/jsonpath.js';
 import {
   buildRedactedCurl,
+  isSensitiveQueryKey,
   isSensitiveHeaderName,
   redactExecutionResponse,
   redactHeadersRecord,
@@ -22,7 +23,7 @@ import {
   isIpLiteralHost,
   validateRequestUrlSafety,
 } from '../shared/ssrf.js';
-import { resolveTemplateString } from '../shared/template.js';
+import { applyPathParamsToUrl, resolveTemplateString, syncPathParams } from '../shared/template.js';
 import {
   DEFAULT_HTTP_TIMEOUT_MS,
   MAX_RESPONSE_BYTES,
@@ -248,8 +249,24 @@ export async function executeHttpRequest(
     };
   };
 
-  // 2. Resolve URL & query parameters
-  let resolvedUrl = resolveStr(endpoint.url.trim());
+  // 2. Resolve URL, path parameters & query parameters
+  const effectivePathParams = syncPathParams(
+    endpoint.url,
+    endpoint.pathParams,
+    endpoint.docMeta?.parameters,
+  );
+  for (const row of effectivePathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolvedVal = resolveStr(row.value);
+    if (resolvedVal && isSensitiveQueryKey(row.key)) {
+      secretValues.push(resolvedVal);
+    }
+  }
+  let resolvedUrl = applyPathParamsToUrl(
+    resolveStr(endpoint.url.trim()),
+    effectivePathParams,
+    resolveStr,
+  );
   const urlCheck = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
   if (!urlCheck.allowed || !urlCheck.parsed) {
     return makeBlockedResult(urlCheck.reason || 'Invalid or blocked request URL.', resolvedUrl);
@@ -579,6 +596,7 @@ function buildHistoryEntry(
       method: endpoint.method,
       url: redactUrl(endpoint.url, secretValues),
       headers: redactKeyValueRows(endpoint.headers, 'header', secretValues),
+      ...(endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, 'query', secretValues) } : {}),
       params: redactKeyValueRows(endpoint.params, 'query', secretValues),
       body: {
         ...endpoint.body,

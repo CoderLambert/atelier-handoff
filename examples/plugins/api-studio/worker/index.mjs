@@ -11099,6 +11099,7 @@ function createEmptyEndpoint(overrides) {
     method: overrides?.method ?? "GET",
     url: overrides?.url ?? "",
     description: overrides?.description,
+    ...overrides?.pathParams ? { pathParams: overrides.pathParams } : {},
     params: overrides?.params ?? [],
     headers: overrides?.headers ?? [],
     auth: overrides?.auth ?? { type: "none" },
@@ -11305,6 +11306,7 @@ function redactEndpointForExternal(endpoint, secretValues = []) {
   return {
     ...endpoint,
     url: redactUrl(endpoint.url, secretValues),
+    ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
     params: redactKeyValueRows(endpoint.params, "query", secretValues),
     headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
     auth,
@@ -12654,6 +12656,7 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           dedupedParamsMap.set(`${pIn}:${pName}`, param);
         }
       }
+      const pathParams = [];
       const queryParams = [];
       const headers = [];
       const parameterDocs = [];
@@ -12684,7 +12687,9 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
             ...param.deprecated === true ? { deprecated: true } : {}
           });
         }
-        if (pIn === "query" && pName) {
+        if (pIn === "path" && pName) {
+          pathParams.push(kvRow(pName, exampleVal, true, pDesc, true));
+        } else if (pIn === "query" && pName) {
           queryParams.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
         } else if (pIn === "header" && pName) {
           headers.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
@@ -12775,6 +12780,7 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           method: upper,
           url: `${baseUrl}${normalizedPath}`,
           description: typeof operation.description === "string" ? operation.description.trim() : void 0,
+          ...pathParams.length > 0 ? { pathParams } : {},
           params: queryParams,
           headers,
           auth: inferredAuth,
@@ -12861,12 +12867,23 @@ function importPostmanCollection(rawOrDoc, origin = "postman") {
       const req = item.request;
       const method = normalizeMethod(typeof req.method === "string" ? req.method : "GET");
       let url = "";
+      const pathParams = [];
       const params = [];
       if (typeof req.url === "string") {
         url = req.url;
       } else if (req.url && typeof req.url === "object") {
         const urlObj = req.url;
         url = typeof urlObj.raw === "string" ? urlObj.raw : "";
+        if (Array.isArray(urlObj.variable)) {
+          for (const v of urlObj.variable) {
+            if (!v || typeof v !== "object") continue;
+            const vObj = v;
+            if (typeof vObj.key === "string" && vObj.key.trim()) {
+              const desc = typeof vObj.description === "string" ? vObj.description : void 0;
+              pathParams.push(kvRow(vObj.key.trim(), String(vObj.value ?? ""), vObj.disabled !== true, desc, true));
+            }
+          }
+        }
         if (Array.isArray(urlObj.query)) {
           for (const q of urlObj.query) {
             if (!q || typeof q !== "object") continue;
@@ -12915,6 +12932,7 @@ function importPostmanCollection(rawOrDoc, origin = "postman") {
           method,
           url,
           description: typeof req.description === "string" ? req.description : void 0,
+          ...pathParams.length > 0 ? { pathParams } : {},
           params,
           headers,
           auth: extractPostmanAuth(req.auth),
@@ -13822,6 +13840,129 @@ function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
   }
   return expand(input, 0, /* @__PURE__ */ new Set());
 }
+var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
+var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
+function splitUrlParts(url) {
+  if (!url) return { origin: "", path: "", suffix: "" };
+  let suffixIdx = url.length;
+  const qIdx = url.indexOf("?");
+  const hIdx = url.indexOf("#");
+  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
+  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
+  const beforeSuffix = url.slice(0, suffixIdx);
+  const suffix = url.slice(suffixIdx);
+  const schemeIdx = beforeSuffix.indexOf("://");
+  if (schemeIdx >= 0) {
+    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
+    if (slashIdx < 0) {
+      return { origin: beforeSuffix, path: "", suffix };
+    }
+    return {
+      origin: beforeSuffix.slice(0, slashIdx),
+      path: beforeSuffix.slice(slashIdx),
+      suffix
+    };
+  }
+  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
+  if (leadingVarMatch) {
+    const prefixLen = leadingVarMatch[0].length;
+    return {
+      origin: beforeSuffix.slice(0, prefixLen),
+      path: beforeSuffix.slice(prefixLen),
+      suffix
+    };
+  }
+  return { origin: "", path: beforeSuffix, suffix };
+}
+function extractPathParamNames(url) {
+  const { path } = splitUrlParts(url);
+  if (!path) return [];
+  const matches = [];
+  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+  const seen = /* @__PURE__ */ new Set();
+  const names = [];
+  for (const item of matches) {
+    if (!seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+function syncPathParams(url, existing, docParams) {
+  const names = extractPathParamNames(url);
+  if (names.length === 0) return [];
+  const existingByKey = /* @__PURE__ */ new Map();
+  if (existing) {
+    for (const row of existing) {
+      if (row.key && !existingByKey.has(row.key)) {
+        existingByKey.set(row.key, row);
+      }
+    }
+  }
+  const docByKey = /* @__PURE__ */ new Map();
+  if (docParams) {
+    for (const p of docParams) {
+      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
+        docByKey.set(p.name, p);
+      }
+    }
+  }
+  return names.map((name) => {
+    const prev = existingByKey.get(name);
+    const doc = docByKey.get(name);
+    if (prev) {
+      return {
+        ...prev,
+        key: name,
+        required: prev.required ?? doc?.required ?? true,
+        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
+      };
+    }
+    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
+    return {
+      id: `path-${name}`,
+      key: name,
+      value: initialValue,
+      enabled: true,
+      required: doc?.required ?? true,
+      ...doc?.description ? { description: doc.description } : {}
+    };
+  });
+}
+function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v) {
+  if (!url || !pathParams || pathParams.length === 0) return url;
+  const { origin, path, suffix } = splitUrlParts(url);
+  if (!path) return url;
+  const valueMap = /* @__PURE__ */ new Map();
+  for (const row of pathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolved = resolveValue(row.value);
+    if (resolved !== "") {
+      valueMap.set(row.key.trim(), resolved);
+    }
+  }
+  if (valueMap.size === 0) return url;
+  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? encodeURIComponent(val) : full;
+  });
+  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? encodeURIComponent(val) : full;
+  });
+  return `${origin}${nextPath}${suffix}`;
+}
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
 var MAX_SSRF_REDIRECTS = 5;
@@ -13980,7 +14121,23 @@ async function executeHttpRequest(options) {
       secretValues
     };
   };
-  let resolvedUrl = resolveStr(endpoint.url.trim());
+  const effectivePathParams = syncPathParams(
+    endpoint.url,
+    endpoint.pathParams,
+    endpoint.docMeta?.parameters
+  );
+  for (const row of effectivePathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolvedVal = resolveStr(row.value);
+    if (resolvedVal && isSensitiveQueryKey(row.key)) {
+      secretValues.push(resolvedVal);
+    }
+  }
+  let resolvedUrl = applyPathParamsToUrl(
+    resolveStr(endpoint.url.trim()),
+    effectivePathParams,
+    resolveStr
+  );
   const urlCheck = validateRequestUrlSafety(resolvedUrl, { blockCloudMetadata });
   if (!urlCheck.allowed || !urlCheck.parsed) {
     return makeBlockedResult(urlCheck.reason || "Invalid or blocked request URL.", resolvedUrl);
@@ -14265,6 +14422,7 @@ function buildHistoryEntry(endpoint, response, secretValues) {
       method: endpoint.method,
       url: redactUrl(endpoint.url, secretValues),
       headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
+      ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
       params: redactKeyValueRows(endpoint.params, "query", secretValues),
       body: {
         ...endpoint.body,

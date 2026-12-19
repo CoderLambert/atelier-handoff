@@ -1194,6 +1194,7 @@ function createEmptyEndpoint(overrides) {
     method: overrides?.method ?? "GET",
     url: overrides?.url ?? "",
     description: overrides?.description,
+    ...overrides?.pathParams ? { pathParams: overrides.pathParams } : {},
     params: overrides?.params ?? [],
     headers: overrides?.headers ?? [],
     auth: overrides?.auth ?? { type: "none" },
@@ -2236,6 +2237,220 @@ function buildCollectionFailurePrompt(summary, locale = "zh") {
   return lines.join("\n");
 }
 
+// examples/plugins/api-studio/src/shared/template.ts
+var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
+var MAX_TEMPLATE_DEPTH = 5;
+function defaultUuid() {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === "x" ? r : r & 3 | 8;
+    return v.toString(16);
+  });
+}
+function resolveBuiltin(name, ctx) {
+  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
+  switch (name) {
+    case "$timestamp":
+      return String(Math.floor(now / 1e3));
+    case "$timestampMs":
+      return String(now);
+    case "$isoTimestamp":
+      return new Date(now).toISOString();
+    case "$uuid":
+    case "$guid":
+      return ctx.uuid ? ctx.uuid() : defaultUuid();
+    case "$randomInt":
+      return String(Math.floor(Math.random() * 1e4));
+    default:
+      return null;
+  }
+}
+function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
+  if (!input || !input.includes("{{")) return input;
+  function expand(text, depth, stack) {
+    if (depth >= maxDepth || !text.includes("{{")) return text;
+    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
+      const name = rawName.trim();
+      const builtin = resolveBuiltin(name, ctx);
+      if (builtin !== null) return builtin;
+      if (stack.has(name)) {
+        return fullMatch;
+      }
+      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
+        return fullMatch;
+      }
+      const nextVal = ctx.variables[name] ?? "";
+      if (!nextVal.includes("{{")) return nextVal;
+      const nextStack = new Set(stack);
+      nextStack.add(name);
+      return expand(nextVal, depth + 1, nextStack);
+    });
+  }
+  return expand(input, 0, /* @__PURE__ */ new Set());
+}
+function extractTemplateTokens(input, ctx) {
+  if (!input || !input.includes("{{")) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const tokens = [];
+  for (const match of input.matchAll(VAR_PATTERN)) {
+    const raw = match[0];
+    const name = (match[1] ?? "").trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    const isBuiltin = name.startsWith("$");
+    const isSecret = Boolean(ctx.secretKeys?.has(name));
+    if (isBuiltin) {
+      const preview = resolveBuiltin(name, ctx);
+      tokens.push({
+        raw,
+        name,
+        isBuiltin: true,
+        isSecret: false,
+        resolved: preview !== null,
+        preview: preview ?? "unknown builtin"
+      });
+      continue;
+    }
+    const exists = Object.prototype.hasOwnProperty.call(ctx.variables, name) || isSecret;
+    const resolvedVal = exists && !isSecret ? resolveTemplateString(ctx.variables[name] ?? "", ctx) : "";
+    tokens.push({
+      raw,
+      name,
+      isBuiltin: false,
+      isSecret,
+      resolved: exists,
+      preview: isSecret ? "\u2022\u2022\u2022 (encrypted secret)" : exists ? resolvedVal || "(empty)" : "undefined"
+    });
+  }
+  return tokens;
+}
+var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
+var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
+function splitUrlParts(url) {
+  if (!url) return { origin: "", path: "", suffix: "" };
+  let suffixIdx = url.length;
+  const qIdx = url.indexOf("?");
+  const hIdx = url.indexOf("#");
+  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
+  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
+  const beforeSuffix = url.slice(0, suffixIdx);
+  const suffix = url.slice(suffixIdx);
+  const schemeIdx = beforeSuffix.indexOf("://");
+  if (schemeIdx >= 0) {
+    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
+    if (slashIdx < 0) {
+      return { origin: beforeSuffix, path: "", suffix };
+    }
+    return {
+      origin: beforeSuffix.slice(0, slashIdx),
+      path: beforeSuffix.slice(slashIdx),
+      suffix
+    };
+  }
+  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
+  if (leadingVarMatch) {
+    const prefixLen = leadingVarMatch[0].length;
+    return {
+      origin: beforeSuffix.slice(0, prefixLen),
+      path: beforeSuffix.slice(prefixLen),
+      suffix
+    };
+  }
+  return { origin: "", path: beforeSuffix, suffix };
+}
+function extractPathParamNames(url) {
+  const { path } = splitUrlParts(url);
+  if (!path) return [];
+  const matches = [];
+  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+  const seen = /* @__PURE__ */ new Set();
+  const names = [];
+  for (const item of matches) {
+    if (!seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+function syncPathParams(url, existing, docParams) {
+  const names = extractPathParamNames(url);
+  if (names.length === 0) return [];
+  const existingByKey = /* @__PURE__ */ new Map();
+  if (existing) {
+    for (const row of existing) {
+      if (row.key && !existingByKey.has(row.key)) {
+        existingByKey.set(row.key, row);
+      }
+    }
+  }
+  const docByKey = /* @__PURE__ */ new Map();
+  if (docParams) {
+    for (const p of docParams) {
+      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
+        docByKey.set(p.name, p);
+      }
+    }
+  }
+  return names.map((name) => {
+    const prev = existingByKey.get(name);
+    const doc = docByKey.get(name);
+    if (prev) {
+      return {
+        ...prev,
+        key: name,
+        required: prev.required ?? doc?.required ?? true,
+        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
+      };
+    }
+    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
+    return {
+      id: `path-${name}`,
+      key: name,
+      value: initialValue,
+      enabled: true,
+      required: doc?.required ?? true,
+      ...doc?.description ? { description: doc.description } : {}
+    };
+  });
+}
+function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v) {
+  if (!url || !pathParams || pathParams.length === 0) return url;
+  const { origin, path, suffix } = splitUrlParts(url);
+  if (!path) return url;
+  const valueMap = /* @__PURE__ */ new Map();
+  for (const row of pathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolved = resolveValue(row.value);
+    if (resolved !== "") {
+      valueMap.set(row.key.trim(), resolved);
+    }
+  }
+  if (valueMap.size === 0) return url;
+  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? encodeURIComponent(val) : full;
+  });
+  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? encodeURIComponent(val) : full;
+  });
+  return `${origin}${nextPath}${suffix}`;
+}
+
 // examples/plugins/api-studio/src/shared/exporters.ts
 var MAX_TS_DEPTH = 8;
 var MAX_TS_PROPS = 80;
@@ -2343,6 +2558,9 @@ function collectEndpointSecrets(ep) {
   for (const row of ep.headers) {
     if (isSensitiveHeaderName(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
+  for (const row of ep.pathParams ?? []) {
+    if (isSensitiveQueryKey(row.key)) pushSecretIfLiteral(secrets, row.value);
+  }
   for (const row of ep.params) {
     if (isSensitiveQueryKey(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
@@ -2428,6 +2646,17 @@ function getEffectiveParams(ep) {
     return ep.docMeta.parameters;
   }
   const out = [];
+  for (const row of syncPathParams(ep.url, ep.pathParams)) {
+    if (!row.enabled || !row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: "path",
+      required: true,
+      type: "string",
+      description: row.description,
+      example: isSensitiveQueryKey(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : void 0 : row.value || void 0
+    });
+  }
   for (const row of ep.params) {
     if (!row.enabled || !row.key.trim()) continue;
     out.push({
@@ -2743,7 +2972,15 @@ function redactEndpointBodyConfig(ep) {
   };
 }
 function buildEndpointCurl(ep) {
-  const safeUrl = redactEndpointUrl(ep);
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+  const secretsForPath = collectEndpointSecrets(ep);
+  const safeUrl = applyPathParamsToUrl(
+    redactEndpointUrl(ep),
+    effectivePathParams.map((row) => ({
+      ...row,
+      value: isSensitiveQueryKey(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secretsForPath)
+    }))
+  );
   const secrets = collectEndpointSecrets(ep);
   const safeBody = redactEndpointBodyConfig(ep);
   return buildRedactedCurl({ ...ep, url: safeUrl, body: safeBody }, safeUrl, secrets);
@@ -2856,7 +3093,16 @@ function buildResponseDownloadFilename(endpointName, contentType) {
   return `${slug}.${ext}`;
 }
 function buildSampleRequestUrl(ep) {
-  const full = redactEndpointUrl(ep);
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+  const secretsForPath = collectEndpointSecrets(ep);
+  const urlWithPath = applyPathParamsToUrl(
+    redactEndpointUrl(ep),
+    effectivePathParams.map((row) => ({
+      ...row,
+      value: isSensitiveQueryKey(row.key) ? isTemplatePlaceholder2(row.value) ? row.value : REDACTED_VALUE : redactSecretsInString(row.value, secretsForPath)
+    }))
+  );
+  const full = urlWithPath;
   const hashIdx = full.indexOf("#");
   const base = hashIdx >= 0 ? full.slice(0, hashIdx) : full;
   const hashPart = hashIdx >= 0 ? full.slice(hashIdx) : "";
@@ -11410,97 +11656,6 @@ ${toolsDesc}
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
 import { useMemo as useMemo7, useState as useState6 } from "react";
 
-// examples/plugins/api-studio/src/shared/template.ts
-var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
-var MAX_TEMPLATE_DEPTH = 5;
-function defaultUuid() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    const v = c === "x" ? r : r & 3 | 8;
-    return v.toString(16);
-  });
-}
-function resolveBuiltin(name, ctx) {
-  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
-  switch (name) {
-    case "$timestamp":
-      return String(Math.floor(now / 1e3));
-    case "$timestampMs":
-      return String(now);
-    case "$isoTimestamp":
-      return new Date(now).toISOString();
-    case "$uuid":
-    case "$guid":
-      return ctx.uuid ? ctx.uuid() : defaultUuid();
-    case "$randomInt":
-      return String(Math.floor(Math.random() * 1e4));
-    default:
-      return null;
-  }
-}
-function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
-  if (!input || !input.includes("{{")) return input;
-  function expand(text, depth, stack) {
-    if (depth >= maxDepth || !text.includes("{{")) return text;
-    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
-      const name = rawName.trim();
-      const builtin = resolveBuiltin(name, ctx);
-      if (builtin !== null) return builtin;
-      if (stack.has(name)) {
-        return fullMatch;
-      }
-      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
-        return fullMatch;
-      }
-      const nextVal = ctx.variables[name] ?? "";
-      if (!nextVal.includes("{{")) return nextVal;
-      const nextStack = new Set(stack);
-      nextStack.add(name);
-      return expand(nextVal, depth + 1, nextStack);
-    });
-  }
-  return expand(input, 0, /* @__PURE__ */ new Set());
-}
-function extractTemplateTokens(input, ctx) {
-  if (!input || !input.includes("{{")) return [];
-  const seen = /* @__PURE__ */ new Set();
-  const tokens = [];
-  for (const match of input.matchAll(VAR_PATTERN)) {
-    const raw = match[0];
-    const name = (match[1] ?? "").trim();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    const isBuiltin = name.startsWith("$");
-    const isSecret = Boolean(ctx.secretKeys?.has(name));
-    if (isBuiltin) {
-      const preview = resolveBuiltin(name, ctx);
-      tokens.push({
-        raw,
-        name,
-        isBuiltin: true,
-        isSecret: false,
-        resolved: preview !== null,
-        preview: preview ?? "unknown builtin"
-      });
-      continue;
-    }
-    const exists = Object.prototype.hasOwnProperty.call(ctx.variables, name) || isSecret;
-    const resolvedVal = exists && !isSecret ? resolveTemplateString(ctx.variables[name] ?? "", ctx) : "";
-    tokens.push({
-      raw,
-      name,
-      isBuiltin: false,
-      isSecret,
-      resolved: exists,
-      preview: isSecret ? "\u2022\u2022\u2022 (encrypted secret)" : exists ? resolvedVal || "(empty)" : "undefined"
-    });
-  }
-  return tokens;
-}
-
 // examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx
 import { useMemo as useMemo6, useRef as useRef5, useState as useState5 } from "react";
 import { Fragment as Fragment4, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
@@ -12060,6 +12215,19 @@ function RequestEditor({
     }
     return extractTemplateTokens(ep.url, { variables: vars, secretKeys });
   }, [ep.url, activeEnv]);
+  const effectivePathParams = useMemo7(
+    () => syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters),
+    [ep.url, ep.pathParams, ep.docMeta?.parameters]
+  );
+  const updatePathParamValue = (key, value) => {
+    actions.updateActiveEndpoint((cur) => {
+      const synced = syncPathParams(cur.url, cur.pathParams, cur.docMeta?.parameters);
+      return {
+        ...cur,
+        pathParams: synced.map((row) => row.key === key ? { ...row, value, enabled: true } : row)
+      };
+    });
+  };
   const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
   const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
   const updateRows = (field, updater) => {
@@ -12292,7 +12460,7 @@ function RequestEditor({
     )) }),
     /* @__PURE__ */ jsxs6("div", { className: "as-subtabs", children: [
       /* @__PURE__ */ jsx6("div", { className: "as-subtabs-left", role: "tablist", children: [
-        ["params", `${t("tabParams")} (${ep.params.filter((p) => p.enabled && p.key).length})`],
+        ["params", `${t("tabParams")} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`],
         ["headers", `${t("tabHeaders")} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
         ["auth", `${t("tabAuth")}${ep.auth.type !== "none" ? ` \xB7 ${ep.auth.type}` : ""}`],
         ["body", t("tabBody")],
@@ -12322,7 +12490,44 @@ function RequestEditor({
       ] })
     ] }),
     /* @__PURE__ */ jsxs6("div", { className: "as-pane-scroll", children: [
-      subTab === "params" && renderKvEditor(ep.params, "params"),
+      subTab === "params" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+        effectivePathParams.length > 0 && /* @__PURE__ */ jsxs6("div", { className: "as-kv-grid", "aria-label": t("docPathParams"), children: [
+          /* @__PURE__ */ jsxs6("div", { className: "as-param-section-head", children: [
+            /* @__PURE__ */ jsx6("span", { children: t("docPathParams") }),
+            /* @__PURE__ */ jsx6("span", { className: "as-param-section-count", children: effectivePathParams.length })
+          ] }),
+          effectivePathParams.map((row) => /* @__PURE__ */ jsxs6("div", { className: "as-kv-row", children: [
+            /* @__PURE__ */ jsxs6(
+              "div",
+              {
+                className: "as-path-param-key",
+                title: row.description ? `${row.key}: ${row.description}` : row.key,
+                children: [
+                  /* @__PURE__ */ jsx6("span", { className: "font-mono", children: `{${row.key}}` }),
+                  row.required !== false && /* @__PURE__ */ jsx6("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx6(
+              Input,
+              {
+                value: row.value,
+                placeholder: row.description || "Value (supports {{var}})",
+                "aria-label": `Path param ${row.key}`,
+                className: "h-7 flex-1 font-mono text-xs",
+                onChange: (e) => updatePathParamValue(row.key, e.target.value)
+              }
+            )
+          ] }, row.key))
+        ] }),
+        /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+          effectivePathParams.length > 0 && /* @__PURE__ */ jsxs6("div", { className: "as-param-section-head", children: [
+            /* @__PURE__ */ jsx6("span", { children: t("docQueryParams") }),
+            /* @__PURE__ */ jsx6("span", { className: "as-param-section-count", children: ep.params.filter((p) => p.enabled && p.key).length })
+          ] }),
+          renderKvEditor(ep.params, "params")
+        ] })
+      ] }),
       subTab === "headers" && renderKvEditor(ep.headers, "headers"),
       subTab === "auth" && /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 8, maxWidth: 460 }, children: [
         /* @__PURE__ */ jsxs6(
@@ -13875,6 +14080,7 @@ function Sidebar({
               method: item.requestSnapshot.method,
               url: item.requestSnapshot.url,
               headers: item.requestSnapshot.headers,
+              ...item.requestSnapshot.pathParams ? { pathParams: item.requestSnapshot.pathParams } : {},
               params: item.requestSnapshot.params,
               body: item.requestSnapshot.body
             }),
@@ -14411,6 +14617,16 @@ function TryItDrawer({
     () => ep.responseSchema ? ["body", "cookies", "headers", "schema"] : ["body", "cookies", "headers"],
     [ep.responseSchema]
   );
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+  const updatePathParamValue = (key, value) => {
+    actions.updateActiveEndpoint((cur) => {
+      const synced = syncPathParams(cur.url, cur.pathParams, cur.docMeta?.parameters);
+      return {
+        ...cur,
+        pathParams: synced.map((row) => row.key === key ? { ...row, value, enabled: true } : row)
+      };
+    });
+  };
   const updateRows = (field, updater) => {
     actions.updateActiveEndpoint((cur) => ({ ...cur, [field]: updater(cur[field]) }));
   };
@@ -14671,6 +14887,32 @@ function TryItDrawer({
             }
           )
         ] })
+      ] }),
+      effectivePathParams.length > 0 && /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsx10("div", { className: "as-tryit-sec-head", children: /* @__PURE__ */ jsx10("span", { children: t("docPathParams") }) }),
+        effectivePathParams.map((row) => /* @__PURE__ */ jsxs10("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsxs10(
+            "div",
+            {
+              className: "as-path-param-key as-path-param-key-compact",
+              title: row.description ? `${row.key}: ${row.description}` : row.key,
+              children: [
+                /* @__PURE__ */ jsx10("span", { className: "font-mono", children: `{${row.key}}` }),
+                row.required !== false && /* @__PURE__ */ jsx10("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsx10(
+            Input,
+            {
+              value: row.value,
+              placeholder: row.description || t("tryItValuePlaceholder"),
+              "aria-label": `Path param ${row.key}`,
+              className: "h-7 flex-1 font-mono text-xs",
+              onChange: (e) => updatePathParamValue(row.key, e.target.value)
+            }
+          )
+        ] }, row.key))
       ] }),
       /* @__PURE__ */ jsxs10("div", { className: "as-tryit-section", children: [
         /* @__PURE__ */ jsxs10("div", { className: "as-tryit-sec-head", children: [
@@ -16866,6 +17108,7 @@ function createApiStudioStore(sdk) {
         sseDraft: {
           method: ep.method,
           url: ep.url,
+          ...ep.pathParams ? { pathParams: ep.pathParams.map((p) => ({ ...p })) } : {},
           params: ep.params.map((p) => ({ ...p })),
           headers: ep.headers.map((h) => ({ ...h })),
           auth: ep.auth ? { ...ep.auth } : { type: "none" },
@@ -21018,6 +21261,55 @@ var styles_default = `/**
 ):focus-visible {
   outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
   outline-offset: 1px;
+}
+
+.as-param-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.as-param-section-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+}
+
+.as-path-param-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-path-param-key-compact {
+  min-width: 96px;
+  max-width: 140px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.as-path-param-req {
+  color: var(--danger-color, #ef4444);
+  font-weight: 700;
 }
 `;
 

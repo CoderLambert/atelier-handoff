@@ -3968,3 +3968,52 @@
   outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
   outline-offset: 1px;
 }
+
+.as-param-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.as-param-section-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  color: var(--text-muted);
+}
+
+.as-path-param-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.as-path-param-key-compact {
+  min-width: 96px;
+  max-width: 140px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.as-path-param-req {
+  color: var(--danger-color, #ef4444);
+  font-weight: 700;
+}

@@ -89,8 +89,11 @@ import {
   validateRequestUrlSafety,
 } from '../examples/plugins/api-studio/src/shared/ssrf.js';
 import {
+  applyPathParamsToUrl,
+  extractPathParamNames,
   extractTemplateTokens,
   resolveTemplateString,
+  syncPathParams,
 } from '../examples/plugins/api-studio/src/shared/template.js';
 import {
   REDACTED_VALUE,
@@ -4080,4 +4083,124 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
   disposeClient.dispose();
   await new Promise((r) => setTimeout(r, 180));
   assert.equal(eventsAfterDispose, 0, 'no events emitted after dispose() cancels reconnect timer');
+});
+
+test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, and executor/cURL support', async () => {
+  // 1. Extraction supports {param} and /:param while ignoring {{envVar}}, ports, queries, hashes, and custom method suffixes
+  assert.deepEqual(
+    extractPathParamNames('https://api.github.com:443/repos/{owner}/{repo}/issues/:issue_number?filter={ignored}#{hash}'),
+    ['owner', 'repo', 'issue_number'],
+  );
+  assert.deepEqual(
+    extractPathParamNames('{{baseUrl}}/v1/projects/{projectId}:cancel'),
+    ['projectId'],
+  );
+  assert.deepEqual(extractPathParamNames('https://{{host}}/plain/path'), []);
+
+  // 2. Sync falls back to docMeta examples when unset, but respects explicit user edits (including clearing to empty)
+  const docParams = [
+    { name: 'owner', in: 'path' as const, required: true, type: 'string', example: 'octocat', description: 'Repo owner' },
+    { name: 'repo', in: 'path' as const, required: true, type: 'string', example: 'Hello-World' },
+  ];
+  const initialSynced = syncPathParams('https://api.github.com/repos/{owner}/{repo}', undefined, docParams);
+  assert.deepEqual(
+    initialSynced.map((r) => [r.key, r.value, r.description]),
+    [
+      ['owner', 'octocat', 'Repo owner'],
+      ['repo', 'Hello-World', undefined],
+    ],
+  );
+
+  const userCleared = syncPathParams(
+    'https://api.github.com/repos/{owner}/{repo}',
+    [
+      { id: 'p1', key: 'owner', value: '', enabled: true },
+      { id: 'p2', key: 'repo', value: 'atelier-handoff', enabled: true },
+    ],
+    docParams,
+  );
+  assert.equal(userCleared[0]?.value, '');
+  assert.equal(userCleared[1]?.value, 'atelier-handoff');
+
+  // 3. Substitution encodes special characters and expands {{var}} inside path values
+  const substituted = applyPathParamsToUrl(
+    'https://api.example.com/repos/{owner}/{repo}?tab=readme#top',
+    [
+      { id: 'p1', key: 'owner', value: '{{org}}', enabled: true },
+      { id: 'p2', key: 'repo', value: 'a/b?c#d', enabled: true },
+    ],
+    (raw) => resolveTemplateString(raw, { variables: { org: 'CoderLambert' } }),
+  );
+  assert.equal(substituted, 'https://api.example.com/repos/CoderLambert/a%2Fb%3Fc%23d?tab=readme#top');
+
+  // 4. OpenAPI import populates pathParams and cURL exporter substitutes them cleanly
+  const imported = importOpenApiDocument(
+    {
+      openapi: '3.0.3',
+      info: { title: 'GitHub Mini', version: '1.0.0' },
+      servers: [{ url: 'https://api.github.com' }],
+      paths: {
+        '/repos/{owner}/{repo}': {
+          get: {
+            summary: 'Get Repo',
+            parameters: [
+              { name: 'owner', in: 'path', required: true, schema: { type: 'string' }, example: 'octocat' },
+              { name: 'repo', in: 'path', required: true, schema: { type: 'string' }, example: 'Hello-World' },
+            ],
+            responses: { '200': { description: 'OK' } },
+          },
+        },
+      },
+    },
+    'github-mini.json',
+  );
+  const repoEp = imported.endpoints[0]!;
+  assert.deepEqual(
+    repoEp.pathParams?.map((r) => [r.key, r.value]),
+    [
+      ['owner', 'octocat'],
+      ['repo', 'Hello-World'],
+    ],
+  );
+  const curl = buildEndpointCurl(repoEp);
+  assert.ok(curl.includes('https://api.github.com/repos/octocat/Hello-World'), `Expected substituted path in cURL, got: ${curl}`);
+
+  // 5. HTTP executor resolves {{baseUrl}} + {owner}/{repo} + docMeta fallback & redacts sensitive path params
+  let capturedUrl = '';
+  const result = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      method: 'GET',
+      url: '{{baseUrl}}/repos/{owner}/{repo}/secret/{token}',
+      pathParams: [
+        { id: 'p1', key: 'owner', value: '{{myOwner}}', enabled: true },
+        { id: 'p2', key: 'repo', value: 'my repo', enabled: true },
+        { id: 'p3', key: 'token', value: 'super-secret-path-tok', enabled: true },
+      ],
+    }),
+    environment: {
+      id: 'env-1',
+      name: 'Test',
+      variables: [
+        { id: 'v1', key: 'baseUrl', value: 'https://api.github.com', secret: false, enabled: true },
+        { id: 'v2', key: 'myOwner', value: 'octocat', secret: false, enabled: true },
+      ],
+      updatedAt: '2026-12-19T00:00:00.000Z',
+    },
+    secrets: {
+      getEnvSecret: async () => null,
+      getEndpointAuthSecret: async () => null,
+    },
+    blockCloudMetadata: false,
+    fetchImpl: (async (input: string | URL | Request) => {
+      capturedUrl = String(input);
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch,
+  });
+
+  assert.equal(capturedUrl, 'https://api.github.com/repos/octocat/my%20repo/secret/super-secret-path-tok');
+  assert.equal(result.response.ok, true);
+  assert.equal(result.historyEntry.url.includes('super-secret-path-tok'), false);
 });

@@ -1386,6 +1386,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         sseDraft: {
           method: ep.method,
           url: ep.url,
+          ...(ep.pathParams ? { pathParams: ep.pathParams.map((p) => ({ ...p })) } : {}),
           params: ep.params.map((p) => ({ ...p })),
           headers: ep.headers.map((h) => ({ ...h })),
           auth: ep.auth ? { ...ep.auth } : { type: 'none' },

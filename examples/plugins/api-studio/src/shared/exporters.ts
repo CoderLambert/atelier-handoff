@@ -12,6 +12,7 @@ import {
   redactUrl,
 } from './redaction.js';
 import { buildRedactedGraphqlPayload, extractGraphqlVariableSecrets, redactGraphqlBodyConfig } from './graphql.js';
+import { applyPathParamsToUrl, syncPathParams } from './template.js';
 import { REDACTED_VALUE } from './types.js';
 import type {
   ApiCollection,
@@ -199,6 +200,9 @@ function collectEndpointSecrets(ep: ApiEndpoint): string[] {
   for (const row of ep.headers) {
     if (isSensitiveHeaderName(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
+  for (const row of ep.pathParams ?? []) {
+    if (isSensitiveQueryKey(row.key)) pushSecretIfLiteral(secrets, row.value);
+  }
   for (const row of ep.params) {
     if (isSensitiveQueryKey(row.key)) pushSecretIfLiteral(secrets, row.value);
   }
@@ -302,6 +306,17 @@ function getEffectiveParams(ep: ApiEndpoint): EndpointParameterDoc[] {
     return ep.docMeta.parameters;
   }
   const out: EndpointParameterDoc[] = [];
+  for (const row of syncPathParams(ep.url, ep.pathParams)) {
+    if (!row.enabled || !row.key.trim()) continue;
+    out.push({
+      name: row.key.trim(),
+      in: 'path',
+      required: true,
+      type: 'string',
+      description: row.description,
+      example: isSensitiveQueryKey(row.key) ? (isTemplatePlaceholder(row.value) ? row.value : undefined) : row.value || undefined,
+    });
+  }
   for (const row of ep.params) {
     if (!row.enabled || !row.key.trim()) continue;
     out.push({
@@ -666,7 +681,19 @@ function redactEndpointBodyConfig(ep: ApiEndpoint): ApiEndpoint['body'] {
 }
 
 export function buildEndpointCurl(ep: ApiEndpoint): string {
-  const safeUrl = redactEndpointUrl(ep);
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+  const secretsForPath = collectEndpointSecrets(ep);
+  const safeUrl = applyPathParamsToUrl(
+    redactEndpointUrl(ep),
+    effectivePathParams.map((row) => ({
+      ...row,
+      value: isSensitiveQueryKey(row.key)
+        ? isTemplatePlaceholder(row.value)
+          ? row.value
+          : REDACTED_VALUE
+        : redactSecretsInString(row.value, secretsForPath),
+    })),
+  );
   const secrets = collectEndpointSecrets(ep);
   const safeBody = redactEndpointBodyConfig(ep);
   return buildRedactedCurl({ ...ep, url: safeUrl, body: safeBody }, safeUrl, secrets);
@@ -808,7 +835,20 @@ export function buildResponseDownloadFilename(endpointName: string, contentType:
 /* ── Multi-Language Code Samples (Strictly Redacted) ── */
 
 function buildSampleRequestUrl(ep: ApiEndpoint): string {
-  const full = redactEndpointUrl(ep);
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+  const secretsForPath = collectEndpointSecrets(ep);
+  const urlWithPath = applyPathParamsToUrl(
+    redactEndpointUrl(ep),
+    effectivePathParams.map((row) => ({
+      ...row,
+      value: isSensitiveQueryKey(row.key)
+        ? isTemplatePlaceholder(row.value)
+          ? row.value
+          : REDACTED_VALUE
+        : redactSecretsInString(row.value, secretsForPath),
+    })),
+  );
+  const full = urlWithPath;
   const hashIdx = full.indexOf('#');
   const base = hashIdx >= 0 ? full.slice(0, hashIdx) : full;
   const hashPart = hashIdx >= 0 ? full.slice(hashIdx) : '';

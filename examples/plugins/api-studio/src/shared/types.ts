@@ -145,6 +145,7 @@ export interface ApiEndpoint {
   method: HttpMethod;
   url: string;
   description?: string;
+  pathParams?: KeyValueRow[];
   params: KeyValueRow[];
   headers: KeyValueRow[];
   auth: AuthConfig;
@@ -270,6 +271,7 @@ export interface HistoryEntry {
     method: HttpMethod;
     url: string;
     headers: KeyValueRow[];
+    pathParams?: KeyValueRow[];
     params: KeyValueRow[];
     body: BodyConfig;
   };
@@ -508,6 +510,7 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
     method: overrides?.method ?? 'GET',
     url: overrides?.url ?? '',
     description: overrides?.description,
+    ...(overrides?.pathParams ? { pathParams: overrides.pathParams } : {}),
     params: overrides?.params ?? [],
     headers: overrides?.headers ?? [],
     auth: overrides?.auth ?? { type: 'none' },

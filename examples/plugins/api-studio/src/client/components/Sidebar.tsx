@@ -370,6 +370,7 @@ export function Sidebar({
                       method: item.requestSnapshot.method,
                       url: item.requestSnapshot.url,
                       headers: item.requestSnapshot.headers,
+                      ...(item.requestSnapshot.pathParams ? { pathParams: item.requestSnapshot.pathParams } : {}),
                       params: item.requestSnapshot.params,
                       body: item.requestSnapshot.body,
                     })

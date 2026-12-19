@@ -26,6 +26,7 @@ import {
 } from '../../shared/exporters.js';
 import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
 import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
+import { syncPathParams } from '../../shared/template.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
@@ -210,6 +211,18 @@ export function TryItDrawer({
         : ['body', 'cookies', 'headers'],
     [ep.responseSchema],
   );
+
+  const effectivePathParams = syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters);
+
+  const updatePathParamValue = (key: string, value: string) => {
+    actions.updateActiveEndpoint((cur) => {
+      const synced = syncPathParams(cur.url, cur.pathParams, cur.docMeta?.parameters);
+      return {
+        ...cur,
+        pathParams: synced.map((row) => (row.key === key ? { ...row, value, enabled: true } : row)),
+      };
+    });
+  };
 
   const updateRows = (
     field: 'params' | 'headers',
@@ -520,6 +533,35 @@ export function TryItDrawer({
             </div>
           )}
         </div>
+
+        {/* Path Params */}
+        {effectivePathParams.length > 0 && (
+          <div className="as-tryit-section">
+            <div className="as-tryit-sec-head">
+              <span>{t('docPathParams')}</span>
+            </div>
+            {effectivePathParams.map((row) => (
+              <div key={row.key} className="as-tryit-kv-row">
+                <div
+                  className="as-path-param-key as-path-param-key-compact"
+                  title={row.description ? `${row.key}: ${row.description}` : row.key}
+                >
+                  <span className="font-mono">{`{${row.key}}`}</span>
+                  {row.required !== false && (
+                    <span className="as-path-param-req" aria-hidden="true">*</span>
+                  )}
+                </div>
+                <Input
+                  value={row.value}
+                  placeholder={row.description || t('tryItValuePlaceholder')}
+                  aria-label={`Path param ${row.key}`}
+                  className="h-7 flex-1 font-mono text-xs"
+                  onChange={(e) => updatePathParamValue(row.key, e.target.value)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Query Params */}
         <div className="as-tryit-section">

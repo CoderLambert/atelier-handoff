@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
-import { extractTemplateTokens } from '../../shared/template.js';
+import { extractTemplateTokens, syncPathParams } from '../../shared/template.js';
 import {
   HTTP_METHODS,
   type AssertionRule,
@@ -75,6 +75,21 @@ export function RequestEditor({
     }
     return extractTemplateTokens(ep.url, { variables: vars, secretKeys });
   }, [ep.url, activeEnv]);
+
+  const effectivePathParams = useMemo(
+    () => syncPathParams(ep.url, ep.pathParams, ep.docMeta?.parameters),
+    [ep.url, ep.pathParams, ep.docMeta?.parameters],
+  );
+
+  const updatePathParamValue = (key: string, value: string) => {
+    actions.updateActiveEndpoint((cur) => {
+      const synced = syncPathParams(cur.url, cur.pathParams, cur.docMeta?.parameters);
+      return {
+        ...cur,
+        pathParams: synced.map((row) => (row.key === key ? { ...row, value, enabled: true } : row)),
+      };
+    });
+  };
 
   const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
   const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
@@ -321,7 +336,7 @@ export function RequestEditor({
         <div className="as-subtabs-left" role="tablist">
           {(
             [
-              ['params', `${t('tabParams')} (${ep.params.filter((p) => p.enabled && p.key).length})`],
+              ['params', `${t('tabParams')} (${effectivePathParams.length + ep.params.filter((p) => p.enabled && p.key).length})`],
               ['headers', `${t('tabHeaders')} (${ep.headers.filter((h) => h.enabled && h.key).length})`],
               ['auth', `${t('tabAuth')}${ep.auth.type !== 'none' ? ` · ${ep.auth.type}` : ''}`],
               ['body', t('tabBody')],
@@ -358,7 +373,49 @@ export function RequestEditor({
 
       {/* Sub-Tab Content */}
       <div className="as-pane-scroll">
-        {subTab === 'params' && renderKvEditor(ep.params, 'params')}
+        {subTab === 'params' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {effectivePathParams.length > 0 && (
+              <div className="as-kv-grid" aria-label={t('docPathParams')}>
+                <div className="as-param-section-head">
+                  <span>{t('docPathParams')}</span>
+                  <span className="as-param-section-count">{effectivePathParams.length}</span>
+                </div>
+                {effectivePathParams.map((row) => (
+                  <div key={row.key} className="as-kv-row">
+                    <div
+                      className="as-path-param-key"
+                      title={row.description ? `${row.key}: ${row.description}` : row.key}
+                    >
+                      <span className="font-mono">{`{${row.key}}`}</span>
+                      {row.required !== false && (
+                        <span className="as-path-param-req" aria-hidden="true">*</span>
+                      )}
+                    </div>
+                    <Input
+                      value={row.value}
+                      placeholder={row.description || 'Value (supports {{var}})'}
+                      aria-label={`Path param ${row.key}`}
+                      className="h-7 flex-1 font-mono text-xs"
+                      onChange={(e) => updatePathParamValue(row.key, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {effectivePathParams.length > 0 && (
+                <div className="as-param-section-head">
+                  <span>{t('docQueryParams')}</span>
+                  <span className="as-param-section-count">
+                    {ep.params.filter((p) => p.enabled && p.key).length}
+                  </span>
+                </div>
+              )}
+              {renderKvEditor(ep.params, 'params')}
+            </div>
+          </div>
+        )}
         {subTab === 'headers' && renderKvEditor(ep.headers, 'headers')}
 
         {subTab === 'auth' && (
