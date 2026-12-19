@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 受信宿主插件注册的 UI Slot、Command 与活跃项目上下文注册表。
  * @implementation 提供按职责分离（Slot / Command / 活跃项目）的版本缓存快照供 useSyncExternalStore 零抖动订阅，避免项目切换或命令注册误清空 Slot 缓存，并支持按 pluginId 确定性卸载全部贡献点。
- * @updated 2026-12-17T21:48:00+08:00
+ * @updated 2026-12-19T20:58:00+08:00
  */
 import type {
   PluginCommandRegistration,
@@ -141,7 +141,7 @@ export class TrustedPluginContributionRegistry {
     }
   }
 
-  getSlotItems(slotId: PluginSlotId): readonly RegisteredPluginSlotItem[] {
+  getSlotItems = (slotId: PluginSlotId): readonly RegisteredPluginSlotItem[] => {
     const cached = this.slotCache.get(slotId);
     if (cached) return cached;
 
@@ -165,9 +165,9 @@ export class TrustedPluginContributionRegistry {
     const frozen = Object.freeze(collected);
     this.slotCache.set(slotId, frozen);
     return frozen;
-  }
+  };
 
-  getCommands(): readonly RegisteredPluginCommandItem[] {
+  getCommands = (): readonly RegisteredPluginCommandItem[] => {
     if (this.commandsCache) return this.commandsCache;
     const collected: RegisteredPluginCommandItem[] = [];
     for (const items of this.commandsByPlugin.values()) {
@@ -180,7 +180,7 @@ export class TrustedPluginContributionRegistry {
     const frozen = Object.freeze(collected);
     this.commandsCache = frozen;
     return frozen;
-  }
+  };
 
   clearAll(): void {
     const hadSlots = this.slotsByPlugin.size > 0;

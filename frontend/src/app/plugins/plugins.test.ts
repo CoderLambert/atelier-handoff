@@ -2517,3 +2517,76 @@ test('PluginSurfaceRegistry requestOpenSurface queues cold-start opens until reg
   });
   assert.equal(surfaces.getTabCount(), 1);
 });
+
+test('TrustedPluginContributionRegistry snapshot and subscribe methods stay bound when detached for useSyncExternalStore', () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const {
+    subscribe,
+    subscribeSlots,
+    subscribeCommands,
+    subscribeActiveProject,
+    getVersion,
+    getActiveProjectId,
+    getSlotItems,
+    getCommands,
+  } = registry;
+
+  assert.equal(getVersion(), 0);
+  assert.equal(getActiveProjectId(), null);
+  assert.equal(getCommands().length, 0);
+  assert.equal(getSlotItems('status-bar').length, 0);
+
+  let commandEvents = 0;
+  let slotEvents = 0;
+  let projectEvents = 0;
+  let allEvents = 0;
+  const unsubCommands = subscribeCommands(() => {
+    commandEvents += 1;
+  });
+  const unsubSlots = subscribeSlots(() => {
+    slotEvents += 1;
+  });
+  const unsubProject = subscribeActiveProject(() => {
+    projectEvents += 1;
+  });
+  const unsubAll = subscribe(() => {
+    allEvents += 1;
+  });
+
+  const disposeCmd = registry.registerCommand('community.demo', {
+    id: 'run',
+    title: 'Run Demo',
+    run: () => undefined,
+  });
+  const snap1 = getCommands();
+  assert.equal(snap1.length, 1);
+  assert.equal(snap1[0]?.id, 'run');
+  assert.equal(getCommands(), snap1);
+  assert.equal(commandEvents, 1);
+  assert.equal(allEvents, 1);
+
+  const disposeSlot = registry.registerSlot('community.demo', {
+    slot: 'status-bar',
+    id: 'badge',
+    render: () => null,
+  });
+  const slotSnap1 = getSlotItems('status-bar');
+  assert.equal(slotSnap1.length, 1);
+  assert.equal(getSlotItems('status-bar'), slotSnap1);
+  assert.equal(slotEvents, 1);
+
+  registry.setActiveProjectId('proj-1');
+  assert.equal(getActiveProjectId(), 'proj-1');
+  assert.equal(projectEvents, 1);
+  assert.equal(getVersion(), 3);
+
+  disposeCmd();
+  disposeSlot();
+  assert.equal(getCommands().length, 0);
+  assert.equal(getSlotItems('status-bar').length, 0);
+
+  unsubCommands();
+  unsubSlots();
+  unsubProject();
+  unsubAll();
+});
