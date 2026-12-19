@@ -5909,3 +5909,213 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   assert.equal(store.getState().projectId, 'proj-other');
   assert.equal(persistedCount, persistedBeforeSwitch, 'Stale project response must not persist over new project');
 });
+
+test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse, and virtual window clamping', async () => {
+  const {
+    buildSidebarFlatRows,
+    computeVirtualWindow,
+    SIDEBAR_ROW_HEIGHT,
+    SIDEBAR_VIRTUALIZE_THRESHOLD,
+  } = await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.ts');
+
+  const folders = Array.from({ length: 40 }, (_, i) => ({
+    id: `fld-${i}`,
+    name: `Group ${i}`,
+    parentId: null,
+  }));
+  const endpoints = Array.from({ length: 1200 }, (_, i) => ({
+    id: `ep-${i}`,
+    name: i === 777 ? 'Searchable Special Endpoint' : `Endpoint ${i}`,
+    method: (i % 5 === 0 ? 'POST' : 'GET') as 'GET' | 'POST',
+    url: `https://api.example.com/v1/items/${i}`,
+    folderId: i < 1180 ? `fld-${i % 40}` : i === 1199 ? 'fld-orphan-missing' : null,
+    params: [],
+    headers: [],
+    body: { mode: 'none' as const },
+    auth: { type: 'none' as const },
+    extractors: [],
+    assertions: [],
+    docMeta: {
+      tags: [`tag-${i % 40}`],
+      deprecated: i % 100 === 0,
+    },
+    cases:
+      i === 0
+        ? [
+            {
+              id: 'case-1',
+              name: 'Happy Case',
+              params: [],
+              headers: [],
+              body: { mode: 'none' as const },
+              assertions: [],
+              createdAt: '2026-12-19T00:00:00.000Z',
+              updatedAt: '2026-12-19T00:00:00.000Z',
+            },
+          ]
+        : [],
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  }));
+  const col = {
+    id: 'col-big',
+    name: 'Big Official API',
+    folders,
+    endpoints,
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  // 1. Full 1,200-endpoint flattening performance & exact row count (1 col + 40 folders + 1200 eps + 1 expanded case = 1242)
+  const t0 = Date.now();
+  const full = buildSidebarFlatRows([col], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: {},
+    collapsedFolders: {},
+    expandedCaseEndpoints: { 'ep-0': true },
+  });
+  const flattenMs = Date.now() - t0;
+  assert.equal(full.totalMatchedEndpoints, 1200);
+  assert.equal(full.rows.length, 1242);
+  assert.ok(flattenMs < 200, `Flattening 1,200 endpoints should be fast, took ${flattenMs}ms`);
+  // Orphan folderId falls back to root depth 1
+  const orphanRow = full.rows.find((r) => r.kind === 'endpoint' && r.endpoint.id === 'ep-1199');
+  assert.equal(orphanRow?.depth, 1);
+
+  // 2. Folder collapse & collection collapse hide descendants cleanly
+  const fldCollapsed = buildSidebarFlatRows([col], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: {},
+    collapsedFolders: { 'fld-0': true },
+    expandedCaseEndpoints: { 'ep-0': true },
+  });
+  assert.ok(fldCollapsed.rows.length < full.rows.length);
+  assert.equal(
+    fldCollapsed.rows.some((r) => r.kind === 'endpoint' && r.endpoint.folderId === 'fld-0'),
+    false,
+  );
+  const colCollapsed = buildSidebarFlatRows([col], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: { 'col-big': true },
+    collapsedFolders: {},
+    expandedCaseEndpoints: {},
+  });
+  assert.equal(colCollapsed.rows.length, 1, 'Collapsed collection should render only its header row');
+  assert.equal(colCollapsed.rows[0]?.kind, 'collection');
+
+  // 3. Keyword + method + deprecated filtering hides empty folders & empty collections
+  const filtered = buildSidebarFlatRows([col], {
+    keyword: 'searchable special',
+    methodFilter: 'GET',
+    deprecatedFilter: 'hide',
+    collapsedCols: {},
+    collapsedFolders: {},
+    expandedCaseEndpoints: {},
+  });
+  assert.equal(filtered.totalMatchedEndpoints, 1);
+  assert.equal(filtered.rows.length, 3, 'Should contain 1 collection + 1 matching folder + 1 matching endpoint');
+  const matchedFolder = filtered.rows[1];
+  assert.equal(matchedFolder?.kind, 'folder');
+  if (matchedFolder?.kind === 'folder') {
+    assert.equal(matchedFolder.displayCount, 1, 'Filtered folder displayCount must reflect matched count');
+  }
+
+  const noMatch = buildSidebarFlatRows([col], {
+    keyword: '__does_not_exist__',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: {},
+    collapsedFolders: {},
+    expandedCaseEndpoints: {},
+  });
+  assert.equal(noMatch.totalMatchedEndpoints, 0);
+  assert.equal(noMatch.rows.length, 0, 'Empty collection under active filter must be hidden');
+
+  // 3b. Nested parentId folders with recursive counts & cycle guard
+  const nestedCol = {
+    ...col,
+    id: 'col-nested',
+    folders: [
+      { id: 'f-parent', name: 'Parent', parentId: null },
+      { id: 'f-child', name: 'Child', parentId: 'f-parent' },
+      { id: 'f-cyc-a', name: 'CycleA', parentId: 'f-cyc-b' },
+      { id: 'f-cyc-b', name: 'CycleB', parentId: 'f-cyc-a' },
+    ],
+    endpoints: [
+      { ...endpoints[1]!, id: 'ep-nested-1', folderId: 'f-child' },
+      { ...endpoints[2]!, id: 'ep-cyc-1', folderId: 'f-cyc-a' },
+    ],
+  };
+  const nestedOpen = buildSidebarFlatRows([nestedCol], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: {},
+    collapsedFolders: {},
+    expandedCaseEndpoints: {},
+  });
+  const parentRow = nestedOpen.rows.find((r) => r.kind === 'folder' && r.folder.id === 'f-parent');
+  const childRow = nestedOpen.rows.find((r) => r.kind === 'folder' && r.folder.id === 'f-child');
+  assert.equal(parentRow?.depth, 1);
+  assert.equal(childRow?.depth, 2);
+  if (parentRow?.kind === 'folder') {
+    assert.equal(parentRow.displayCount, 1, 'Parent folder count should aggregate nested child endpoints');
+  }
+  const nestedParentCollapsed = buildSidebarFlatRows([nestedCol], {
+    keyword: '',
+    methodFilter: 'ALL',
+    deprecatedFilter: 'all',
+    collapsedCols: {},
+    collapsedFolders: { 'f-parent': true },
+    expandedCaseEndpoints: {},
+  });
+  assert.equal(
+    nestedParentCollapsed.rows.some((r) => r.kind === 'folder' && r.folder.id === 'f-child'),
+    false,
+    'Collapsing parent folder must hide nested child folders',
+  );
+
+  // 4. Virtual window math: below threshold, exact threshold, negative scroll / zero viewport, overscroll clamp
+  const smallWin = computeVirtualWindow({
+    totalCount: SIDEBAR_VIRTUALIZE_THRESHOLD - 1,
+    scrollTop: 0,
+    viewportHeight: 480,
+  });
+  assert.equal(smallWin.virtualized, false);
+  assert.equal(smallWin.startIndex, 0);
+  assert.equal(smallWin.endIndex, SIDEBAR_VIRTUALIZE_THRESHOLD - 1);
+
+  const exactThresholdWin = computeVirtualWindow({
+    totalCount: SIDEBAR_VIRTUALIZE_THRESHOLD,
+    scrollTop: -50,
+    viewportHeight: 0,
+  });
+  assert.equal(exactThresholdWin.virtualized, true);
+  assert.equal(exactThresholdWin.startIndex, 0);
+  assert.ok(exactThresholdWin.endIndex > 0 && exactThresholdWin.endIndex <= SIDEBAR_VIRTUALIZE_THRESHOLD);
+
+  const midWin = computeVirtualWindow({
+    totalCount: full.rows.length,
+    scrollTop: 14_000,
+    viewportHeight: 480,
+  });
+  assert.equal(midWin.virtualized, true);
+  assert.equal(midWin.totalHeight, full.rows.length * SIDEBAR_ROW_HEIGHT);
+  assert.equal(midWin.offsetY, midWin.startIndex * SIDEBAR_ROW_HEIGHT);
+  assert.ok(midWin.endIndex - midWin.startIndex <= 45, 'Rendered DOM slice must stay small');
+
+  const clampedWin = computeVirtualWindow({
+    totalCount: 200,
+    scrollTop: 999_999,
+    viewportHeight: 480,
+  });
+  assert.equal(clampedWin.virtualized, true);
+  assert.ok(clampedWin.startIndex < clampedWin.endIndex);
+  assert.equal(clampedWin.endIndex, 200);
+});

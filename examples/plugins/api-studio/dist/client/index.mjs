@@ -17984,8 +17984,253 @@ function ResponseViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/Sidebar.tsx
-import { useEffect as useEffect12, useRef as useRef12, useState as useState14 } from "react";
+import { useEffect as useEffect12, useMemo as useMemo13, useRef as useRef12, useState as useState14 } from "react";
+
+// examples/plugins/api-studio/src/shared/sidebar-virtual.ts
+var SIDEBAR_ROW_HEIGHT = 28;
+var SIDEBAR_OVERSCAN = 10;
+var SIDEBAR_VIRTUALIZE_THRESHOLD = 120;
+function matchesSidebarEndpointFilter(ep, keyword, methodFilter, deprecatedFilter) {
+  if (methodFilter !== "ALL" && ep.method !== methodFilter) return false;
+  const isDep = Boolean(ep.docMeta?.deprecated);
+  if (deprecatedFilter === "only" && !isDep) return false;
+  if (deprecatedFilter === "hide" && isDep) return false;
+  if (!keyword) return true;
+  if (ep.name.toLowerCase().includes(keyword)) return true;
+  if (ep.url.toLowerCase().includes(keyword)) return true;
+  if (ep.method.toLowerCase().includes(keyword)) return true;
+  const tags = ep.docMeta?.tags;
+  if (tags && tags.length > 0) {
+    for (let i = 0; i < tags.length; i += 1) {
+      if (tags[i].toLowerCase().includes(keyword)) return true;
+    }
+  }
+  return false;
+}
+function pushEndpointWithCases(rows, collectionId, ep, depth, expandedCaseEndpoints) {
+  const cases = ep.cases ?? [];
+  const casesExpanded = Boolean(expandedCaseEndpoints[ep.id]);
+  rows.push({
+    kind: "endpoint",
+    key: `ep:${collectionId}:${ep.id}`,
+    depth,
+    collectionId,
+    endpoint: ep,
+    casesCount: cases.length,
+    casesExpanded
+  });
+  if (cases.length > 0 && casesExpanded) {
+    for (let ki = 0; ki < cases.length; ki += 1) {
+      const tc = cases[ki];
+      rows.push({
+        kind: "case",
+        key: `case:${collectionId}:${ep.id}:${tc.id}`,
+        depth: depth + 1,
+        collectionId,
+        endpoint: ep,
+        testCase: tc
+      });
+    }
+  }
+}
+function buildSidebarFlatRows(collections, options) {
+  const keyword = options.keyword.trim().toLowerCase();
+  const hasActiveFilter = keyword.length > 0 || options.methodFilter !== "ALL" || options.deprecatedFilter !== "all";
+  const rows = [];
+  let totalMatchedEndpoints = 0;
+  for (let ci = 0; ci < collections.length; ci += 1) {
+    const col = collections[ci];
+    const folderById = /* @__PURE__ */ new Map();
+    for (let fi = 0; fi < col.folders.length; fi += 1) {
+      const f = col.folders[fi];
+      folderById.set(f.id, f);
+    }
+    const rootFolders = [];
+    const childFoldersByParent = /* @__PURE__ */ new Map();
+    for (let fi = 0; fi < col.folders.length; fi += 1) {
+      const f = col.folders[fi];
+      const pid = f.parentId && f.parentId !== f.id && folderById.has(f.parentId) ? f.parentId : null;
+      if (!pid) {
+        rootFolders.push(f);
+      } else {
+        let list = childFoldersByParent.get(pid);
+        if (!list) {
+          list = [];
+          childFoldersByParent.set(pid, list);
+        }
+        list.push(f);
+      }
+    }
+    const totalByFolder = /* @__PURE__ */ new Map();
+    const visibleByFolder = /* @__PURE__ */ new Map();
+    const rootEndpoints = [];
+    let visibleCount = 0;
+    for (let ei = 0; ei < col.endpoints.length; ei += 1) {
+      const ep = col.endpoints[ei];
+      const folderId = ep.folderId && folderById.has(ep.folderId) ? ep.folderId : null;
+      if (folderId) {
+        totalByFolder.set(folderId, (totalByFolder.get(folderId) ?? 0) + 1);
+      }
+      if (!matchesSidebarEndpointFilter(
+        ep,
+        keyword,
+        options.methodFilter,
+        options.deprecatedFilter
+      )) {
+        continue;
+      }
+      visibleCount += 1;
+      if (folderId) {
+        let list = visibleByFolder.get(folderId);
+        if (!list) {
+          list = [];
+          visibleByFolder.set(folderId, list);
+        }
+        list.push(ep);
+      } else {
+        rootEndpoints.push(ep);
+      }
+    }
+    totalMatchedEndpoints += visibleCount;
+    if (hasActiveFilter && visibleCount === 0) {
+      continue;
+    }
+    const colCollapsed = Boolean(options.collapsedCols[col.id]);
+    rows.push({
+      kind: "collection",
+      key: `col:${col.id}`,
+      depth: 0,
+      collection: col,
+      visibleCount,
+      collapsed: colCollapsed
+    });
+    if (colCollapsed) continue;
+    const subtreeTotalCache = /* @__PURE__ */ new Map();
+    const subtreeVisibleCache = /* @__PURE__ */ new Map();
+    const computeSubtreeCounts = (folderId, activePath) => {
+      if (subtreeTotalCache.has(folderId)) {
+        return {
+          total: subtreeTotalCache.get(folderId),
+          visible: subtreeVisibleCache.get(folderId)
+        };
+      }
+      if (activePath.has(folderId)) {
+        return { total: 0, visible: 0 };
+      }
+      activePath.add(folderId);
+      let total = totalByFolder.get(folderId) ?? 0;
+      let visible = (visibleByFolder.get(folderId) ?? []).length;
+      const children = childFoldersByParent.get(folderId);
+      if (children) {
+        for (let i = 0; i < children.length; i += 1) {
+          const childCounts = computeSubtreeCounts(children[i].id, activePath);
+          total += childCounts.total;
+          visible += childCounts.visible;
+        }
+      }
+      activePath.delete(folderId);
+      subtreeTotalCache.set(folderId, total);
+      subtreeVisibleCache.set(folderId, visible);
+      return { total, visible };
+    };
+    const emittedFolders = /* @__PURE__ */ new Set();
+    const walkFolder = (folder, depth) => {
+      if (emittedFolders.has(folder.id)) return;
+      const counts = computeSubtreeCounts(folder.id, /* @__PURE__ */ new Set());
+      if (hasActiveFilter && counts.visible === 0) {
+        return;
+      }
+      emittedFolders.add(folder.id);
+      const fldCollapsed = Boolean(options.collapsedFolders[folder.id]);
+      rows.push({
+        kind: "folder",
+        key: `fld:${col.id}:${folder.id}`,
+        depth,
+        collectionId: col.id,
+        folder,
+        displayCount: hasActiveFilter ? counts.visible : counts.total,
+        collapsed: fldCollapsed
+      });
+      if (fldCollapsed) return;
+      const children = childFoldersByParent.get(folder.id);
+      if (children) {
+        for (let i = 0; i < children.length; i += 1) {
+          walkFolder(children[i], depth + 1);
+        }
+      }
+      const directEndpoints = visibleByFolder.get(folder.id) ?? [];
+      for (let ei = 0; ei < directEndpoints.length; ei += 1) {
+        pushEndpointWithCases(
+          rows,
+          col.id,
+          directEndpoints[ei],
+          depth + 1,
+          options.expandedCaseEndpoints
+        );
+      }
+    };
+    const reachableFromRoot = /* @__PURE__ */ new Set();
+    const markQueue = [...rootFolders];
+    while (markQueue.length > 0) {
+      const cur = markQueue.pop();
+      if (reachableFromRoot.has(cur.id)) continue;
+      reachableFromRoot.add(cur.id);
+      const children = childFoldersByParent.get(cur.id);
+      if (children) {
+        for (let i = 0; i < children.length; i += 1) {
+          markQueue.push(children[i]);
+        }
+      }
+    }
+    for (let fi = 0; fi < rootFolders.length; fi += 1) {
+      walkFolder(rootFolders[fi], 1);
+    }
+    for (let fi = 0; fi < col.folders.length; fi += 1) {
+      const f = col.folders[fi];
+      if (!reachableFromRoot.has(f.id) && !emittedFolders.has(f.id)) {
+        walkFolder(f, 1);
+      }
+    }
+    for (let ei = 0; ei < rootEndpoints.length; ei += 1) {
+      pushEndpointWithCases(rows, col.id, rootEndpoints[ei], 1, options.expandedCaseEndpoints);
+    }
+  }
+  return { rows, totalMatchedEndpoints };
+}
+function computeVirtualWindow(params) {
+  const rowHeight = Math.max(1, params.rowHeight ?? SIDEBAR_ROW_HEIGHT);
+  const overscan = Math.max(0, params.overscan ?? SIDEBAR_OVERSCAN);
+  const threshold = Math.max(1, params.threshold ?? SIDEBAR_VIRTUALIZE_THRESHOLD);
+  const totalCount = Math.max(0, Math.floor(params.totalCount));
+  const totalHeight = totalCount * rowHeight;
+  if (totalCount < threshold) {
+    return {
+      virtualized: false,
+      startIndex: 0,
+      endIndex: totalCount,
+      totalHeight,
+      offsetY: 0
+    };
+  }
+  const safeViewport = Math.max(rowHeight, params.viewportHeight > 0 ? params.viewportHeight : 480);
+  const maxScrollTop = Math.max(0, totalHeight - safeViewport);
+  const clampedScrollTop = Math.max(0, Math.min(params.scrollTop || 0, maxScrollTop));
+  const firstVisible = Math.floor(clampedScrollTop / rowHeight);
+  const visibleCount = Math.ceil(safeViewport / rowHeight);
+  const startIndex = Math.max(0, firstVisible - overscan);
+  const endIndex = Math.min(totalCount, firstVisible + visibleCount + overscan);
+  return {
+    virtualized: true,
+    startIndex,
+    endIndex,
+    totalHeight,
+    offsetY: startIndex * rowHeight
+  };
+}
+
+// examples/plugins/api-studio/src/client/components/Sidebar.tsx
 import { jsx as jsx15, jsxs as jsxs15 } from "react/jsx-runtime";
+var SEARCH_DEBOUNCE_MS = 120;
 var FILTER_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 function isMacPlatform() {
   if (typeof navigator === "undefined") return false;
@@ -18012,6 +18257,7 @@ function Sidebar({
 }) {
   const { Button } = ui;
   const [search, setSearch] = useState14("");
+  const [debouncedSearch, setDebouncedSearch] = useState14("");
   const [methodFilter, setMethodFilter] = useState14("ALL");
   const [deprecatedFilter, setDeprecatedFilter] = useState14("all");
   const [filterOpen, setFilterOpen] = useState14(false);
@@ -18020,12 +18266,59 @@ function Sidebar({
   const [collapsedCols, setCollapsedCols] = useState14({});
   const [collapsedFolders, setCollapsedFolders] = useState14({});
   const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState14({});
+  const [scrollTop, setScrollTop] = useState14(0);
+  const [viewportHeight, setViewportHeight] = useState14(480);
   const searchInputRef = useRef12(null);
+  const listRef = useRef12(null);
+  const scrollRafRef = useRef12(null);
   const filterWrapRef = useRef12(null);
   const filterTriggerRef = useRef12(null);
   const createWrapRef = useRef12(null);
   const createTriggerRef = useRef12(null);
   const lastHandledSeqRef = useRef12(0);
+  useEffect12(() => {
+    if (!search) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+  useEffect12(() => {
+    if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+    const el = listRef.current;
+    if (el) {
+      el.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId]);
+  useEffect12(() => {
+    if (store.sidebarCollapsed) return;
+    const el = listRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      if (el.clientHeight > 0) {
+        setViewportHeight(el.clientHeight);
+      }
+    };
+    syncHeight();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [store.sidebarCollapsed, store.sidebarMode]);
+  useEffect12(() => {
+    return () => {
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
   useEffect12(() => {
     if (focusSearchSeq > 0 && focusSearchSeq !== lastHandledSeqRef.current && !store.sidebarCollapsed) {
       lastHandledSeqRef.current = focusSearchSeq;
@@ -18063,74 +18356,103 @@ function Sidebar({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [filterOpen, createMenuOpen]);
+  const keyword = debouncedSearch.trim().toLowerCase();
+  const hasActiveFilter = methodFilter !== "ALL" || deprecatedFilter !== "all";
+  const flatTree = useMemo13(
+    () => buildSidebarFlatRows(store.collections, {
+      keyword,
+      methodFilter,
+      deprecatedFilter,
+      collapsedCols,
+      collapsedFolders,
+      expandedCaseEndpoints
+    }),
+    [
+      store.collections,
+      keyword,
+      methodFilter,
+      deprecatedFilter,
+      collapsedCols,
+      collapsedFolders,
+      expandedCaseEndpoints
+    ]
+  );
+  useEffect12(() => {
+    const maxScroll = Math.max(0, flatTree.rows.length * SIDEBAR_ROW_HEIGHT - viewportHeight);
+    if (scrollTop > maxScroll) {
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+      const el = listRef.current;
+      if (el && el.scrollTop > maxScroll) {
+        el.scrollTop = maxScroll;
+      }
+      setScrollTop(maxScroll);
+    }
+  }, [flatTree.rows.length, viewportHeight, scrollTop]);
+  const virtualWindow = useMemo13(
+    () => computeVirtualWindow({
+      totalCount: flatTree.rows.length,
+      scrollTop,
+      viewportHeight,
+      rowHeight: SIDEBAR_ROW_HEIGHT
+    }),
+    [flatTree.rows.length, scrollTop, viewportHeight]
+  );
   if (store.sidebarCollapsed) return null;
   const shortcutLabel = isMacPlatform() ? "\u2318K" : "Ctrl+K";
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
   const activeCaseId = activeTab?.activeCaseId ?? null;
-  const renderEndpointNode = (colId, ep) => {
-    const isDep = Boolean(ep.docMeta?.deprecated);
-    const cases = ep.cases ?? [];
-    const hasCases = cases.length > 0;
-    const casesExpanded = Boolean(expandedCaseEndpoints[ep.id]);
-    return /* @__PURE__ */ jsxs15("div", { className: "as-tree-ep-wrap", children: [
-      /* @__PURE__ */ jsxs15("div", { className: "as-tree-ep-row", children: [
-        /* @__PURE__ */ jsx15(
-          "button",
-          {
-            type: "button",
-            className: "as-tree-row as-tree-item-btn",
-            style: { flex: 1 },
-            "data-active": ep.id === activeEndpointId && !activeCaseId,
-            "data-deprecated": isDep,
-            onClick: () => actions.openEndpointTab(colId, ep),
-            children: /* @__PURE__ */ jsxs15("span", { className: "as-tree-main", children: [
-              /* @__PURE__ */ jsx15(
-                "span",
-                {
-                  className: "as-method-text",
-                  "data-method": ep.method,
-                  "data-deprecated": isDep,
-                  children: formatShortMethod(ep.method)
-                }
-              ),
-              /* @__PURE__ */ jsx15(
-                "span",
-                {
-                  className: "as-tree-label",
-                  title: isDep ? `${ep.url} (${t("deprecatedBadge")})` : ep.url,
-                  children: ep.name
-                }
-              )
-            ] })
-          }
-        ),
-        hasCases && /* @__PURE__ */ jsxs15(
-          "button",
-          {
-            type: "button",
-            className: "as-case-toggle-pill as-tabular",
-            "aria-expanded": casesExpanded,
-            title: `${cases.length} cases`,
-            onClick: () => setExpandedCaseEndpoints((prev) => ({ ...prev, [ep.id]: !prev[ep.id] })),
-            children: [
-              /* @__PURE__ */ jsx15(FlaskConical, { size: 10, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx15("span", { children: cases.length })
-            ]
-          }
-        )
-      ] }),
-      hasCases && casesExpanded && /* @__PURE__ */ jsx15("div", { className: "as-tree-cases-list", children: cases.map((tc) => /* @__PURE__ */ jsxs15("div", { className: "as-tree-case-row", children: [
+  const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
+  const resetAllFilters = () => {
+    setSearch("");
+    setDebouncedSearch("");
+    setMethodFilter("ALL");
+    setDeprecatedFilter("all");
+  };
+  const handleListScroll = (e) => {
+    const nextTop = e.currentTarget.scrollTop;
+    if (typeof requestAnimationFrame !== "function") {
+      setScrollTop(nextTop);
+      return;
+    }
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      setScrollTop(nextTop);
+    });
+  };
+  const totalFlatRows = flatTree.rows.length;
+  const renderFlatRow = (row, rowIndex) => {
+    const indentPx = Math.min(row.depth, 6) * 10;
+    const treeItemAria = {
+      role: "treeitem",
+      "aria-level": row.depth + 1,
+      "aria-setsize": totalFlatRows,
+      "aria-posinset": rowIndex + 1
+    };
+    if (row.kind === "collection") {
+      const { collection: col, collapsed: colCollapsed, visibleCount } = row;
+      return /* @__PURE__ */ jsx15("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs15("div", { className: "as-tree-row", children: [
         /* @__PURE__ */ jsxs15(
           "button",
           {
             type: "button",
-            className: "as-tree-row as-tree-item-btn as-tree-case-btn",
-            "data-active": ep.id === activeEndpointId && activeCaseId === tc.id,
-            onClick: () => actions.openEndpointCaseTab(colId, ep, tc),
+            className: "as-tree-toggle",
+            "aria-expanded": !colCollapsed,
+            onClick: () => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] })),
             children: [
-              /* @__PURE__ */ jsx15(FlaskConical, { size: 11, "aria-hidden": "true", className: "as-case-icon" }),
-              /* @__PURE__ */ jsx15("span", { className: "as-tree-label", children: tc.name })
+              colCollapsed ? /* @__PURE__ */ jsx15(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(ChevronDown, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx15("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
+              /* @__PURE__ */ jsxs15("span", { className: "as-tree-count as-tabular", children: [
+                "(",
+                visibleCount,
+                ")"
+              ] })
             ]
           }
         ),
@@ -18139,30 +18461,145 @@ function Sidebar({
           {
             type: "button",
             className: "as-hover-run",
-            title: t("caseDeleteAria"),
-            "aria-label": `${t("caseDeleteAria")} ${tc.name}`,
-            onClick: () => void actions.deleteEndpointCase(colId, ep.id, tc.id),
-            children: /* @__PURE__ */ jsx15(X, { size: 10, "aria-hidden": "true" })
+            title: t("exportCollection"),
+            "aria-label": `${t("exportCollection")} ${col.name}`,
+            onClick: () => {
+              actions.openExportCollectionModal(col.id);
+            },
+            children: /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" })
+          }
+        ),
+        /* @__PURE__ */ jsx15(
+          "button",
+          {
+            type: "button",
+            className: "as-hover-run",
+            title: t("runCollection"),
+            "aria-label": `${t("runCollection")} ${col.name}`,
+            onClick: () => {
+              void actions.runCollectionStream(col.id, null);
+            },
+            children: /* @__PURE__ */ jsx15(Play, { size: 11, "aria-hidden": "true" })
           }
         )
-      ] }, tc.id)) })
-    ] }, ep.id);
-  };
-  const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
-  const keyword = search.trim().toLowerCase();
-  const hasActiveFilter = methodFilter !== "ALL" || deprecatedFilter !== "all";
-  const matchesFilters = (ep) => {
-    if (methodFilter !== "ALL" && ep.method !== methodFilter) return false;
-    const isDep = Boolean(ep.docMeta?.deprecated);
-    if (deprecatedFilter === "only" && !isDep) return false;
-    if (deprecatedFilter === "hide" && isDep) return false;
-    if (!keyword) return true;
-    return ep.name.toLowerCase().includes(keyword) || ep.url.toLowerCase().includes(keyword) || ep.method.toLowerCase().includes(keyword) || (ep.docMeta?.tags ?? []).some((tag) => tag.toLowerCase().includes(keyword));
-  };
-  const resetAllFilters = () => {
-    setSearch("");
-    setMethodFilter("ALL");
-    setDeprecatedFilter("all");
+      ] }) }, row.key);
+    }
+    if (row.kind === "folder") {
+      const { collectionId: collectionId2, folder, displayCount, collapsed: fldCollapsed } = row;
+      return /* @__PURE__ */ jsx15("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs15("div", { className: "as-tree-row", children: [
+        /* @__PURE__ */ jsxs15(
+          "button",
+          {
+            type: "button",
+            className: "as-tree-toggle",
+            "aria-expanded": !fldCollapsed,
+            onClick: () => setCollapsedFolders((prev) => ({
+              ...prev,
+              [folder.id]: !prev[folder.id]
+            })),
+            children: [
+              fldCollapsed ? /* @__PURE__ */ jsx15(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(FolderOpen, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx15("span", { className: "as-tree-label", children: folder.name }),
+              /* @__PURE__ */ jsxs15("span", { className: "as-tree-count as-tabular", children: [
+                "(",
+                displayCount,
+                ")"
+              ] })
+            ]
+          }
+        ),
+        /* @__PURE__ */ jsx15(
+          "button",
+          {
+            type: "button",
+            className: "as-hover-run",
+            title: t("runFolder"),
+            "aria-label": `${t("runFolder")} ${folder.name}`,
+            onClick: () => {
+              void actions.runCollectionStream(collectionId2, folder.id);
+            },
+            children: /* @__PURE__ */ jsx15(Play, { size: 11, "aria-hidden": "true" })
+          }
+        )
+      ] }) }, row.key);
+    }
+    if (row.kind === "endpoint") {
+      const { collectionId: collectionId2, endpoint: ep2, casesCount, casesExpanded } = row;
+      const isDep = Boolean(ep2.docMeta?.deprecated);
+      return /* @__PURE__ */ jsx15("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs15("div", { className: "as-tree-ep-row", children: [
+        /* @__PURE__ */ jsx15(
+          "button",
+          {
+            type: "button",
+            className: "as-tree-row as-tree-item-btn",
+            style: { flex: 1 },
+            "data-active": ep2.id === activeEndpointId && !activeCaseId,
+            "data-deprecated": isDep,
+            onClick: () => actions.openEndpointTab(collectionId2, ep2),
+            children: /* @__PURE__ */ jsxs15("span", { className: "as-tree-main", children: [
+              /* @__PURE__ */ jsx15(
+                "span",
+                {
+                  className: "as-method-text",
+                  "data-method": ep2.method,
+                  "data-deprecated": isDep,
+                  children: formatShortMethod(ep2.method)
+                }
+              ),
+              /* @__PURE__ */ jsx15(
+                "span",
+                {
+                  className: "as-tree-label",
+                  title: isDep ? `${ep2.url} (${t("deprecatedBadge")})` : ep2.url,
+                  children: ep2.name
+                }
+              )
+            ] })
+          }
+        ),
+        casesCount > 0 && /* @__PURE__ */ jsxs15(
+          "button",
+          {
+            type: "button",
+            className: "as-case-toggle-pill as-tabular",
+            "aria-expanded": casesExpanded,
+            title: `${casesCount} cases`,
+            onClick: () => setExpandedCaseEndpoints((prev) => ({ ...prev, [ep2.id]: !prev[ep2.id] })),
+            children: [
+              /* @__PURE__ */ jsx15(FlaskConical, { size: 10, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx15("span", { children: casesCount })
+            ]
+          }
+        )
+      ] }) }, row.key);
+    }
+    const { collectionId, endpoint: ep, testCase: tc } = row;
+    return /* @__PURE__ */ jsx15("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs15("div", { className: "as-tree-case-row", children: [
+      /* @__PURE__ */ jsxs15(
+        "button",
+        {
+          type: "button",
+          className: "as-tree-row as-tree-item-btn as-tree-case-btn",
+          "data-active": ep.id === activeEndpointId && activeCaseId === tc.id,
+          onClick: () => actions.openEndpointCaseTab(collectionId, ep, tc),
+          children: [
+            /* @__PURE__ */ jsx15(FlaskConical, { size: 11, "aria-hidden": "true", className: "as-case-icon" }),
+            /* @__PURE__ */ jsx15("span", { className: "as-tree-label", children: tc.name })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsx15(
+        "button",
+        {
+          type: "button",
+          className: "as-hover-run",
+          title: t("caseDeleteAria"),
+          "aria-label": `${t("caseDeleteAria")} ${tc.name}`,
+          onClick: () => void actions.deleteEndpointCase(collectionId, ep.id, tc.id),
+          children: /* @__PURE__ */ jsx15(X, { size: 10, "aria-hidden": "true" })
+        }
+      )
+    ] }) }, row.key);
   };
   const handleCreateHttp = () => {
     setCreateMenuOpen(false);
@@ -18460,7 +18897,7 @@ function Sidebar({
         }
       )
     ] }),
-    /* @__PURE__ */ jsx15("div", { className: "as-sidebar-list", children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-empty", children: [
+    /* @__PURE__ */ jsx15("div", { className: "as-sidebar-list", ref: listRef, onScroll: handleListScroll, children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-empty", children: [
       /* @__PURE__ */ jsx15("p", { className: "as-sidebar-empty-text", children: t("emptyCollections") }),
       /* @__PURE__ */ jsxs15(
         Button,
@@ -18475,7 +18912,7 @@ function Sidebar({
           ]
         }
       )
-    ] }) : (keyword || hasActiveFilter) && !store.collections.some((c) => c.endpoints.some(matchesFilters)) ? /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-empty", children: [
+    ] }) : (keyword || hasActiveFilter) && flatTree.totalMatchedEndpoints === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-sidebar-empty", children: [
       /* @__PURE__ */ jsx15("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
       /* @__PURE__ */ jsx15(
         Button,
@@ -18490,112 +18927,34 @@ function Sidebar({
           children: /* @__PURE__ */ jsx15("span", { children: t("sidebarFilterReset") })
         }
       )
-    ] }) : store.collections.map((col) => {
-      const colCollapsed = Boolean(collapsedCols[col.id]);
-      const visibleEndpoints = col.endpoints.filter(matchesFilters);
-      if ((keyword || hasActiveFilter) && visibleEndpoints.length === 0) return null;
-      const rootEndpoints = visibleEndpoints.filter((ep) => !ep.folderId);
-      return /* @__PURE__ */ jsxs15("div", { style: { display: "flex", flexDirection: "column", gap: 1 }, children: [
-        /* @__PURE__ */ jsxs15("div", { className: "as-tree-row", children: [
-          /* @__PURE__ */ jsxs15(
-            "button",
-            {
-              type: "button",
-              className: "as-tree-toggle",
-              "aria-expanded": !colCollapsed,
-              onClick: () => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] })),
-              children: [
-                colCollapsed ? /* @__PURE__ */ jsx15(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(ChevronDown, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx15("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
-                /* @__PURE__ */ jsxs15("span", { className: "as-tree-count as-tabular", children: [
-                  "(",
-                  visibleEndpoints.length,
-                  ")"
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsx15(
-            "button",
-            {
-              type: "button",
-              className: "as-hover-run",
-              title: t("exportCollection"),
-              "aria-label": `${t("exportCollection")} ${col.name}`,
-              onClick: () => {
-                actions.openExportCollectionModal(col.id);
-              },
-              children: /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" })
-            }
-          ),
-          /* @__PURE__ */ jsx15(
-            "button",
-            {
-              type: "button",
-              className: "as-hover-run",
-              title: t("runCollection"),
-              "aria-label": `${t("runCollection")} ${col.name}`,
-              onClick: () => {
-                void actions.runCollectionStream(col.id, null);
-              },
-              children: /* @__PURE__ */ jsx15(Play, { size: 11, "aria-hidden": "true" })
-            }
-          )
-        ] }),
-        !colCollapsed && /* @__PURE__ */ jsxs15("div", { style: { paddingLeft: 10, display: "flex", flexDirection: "column", gap: 1 }, children: [
-          col.folders.map((folder) => {
-            const folderEndpoints = visibleEndpoints.filter(
-              (ep) => ep.folderId === folder.id
-            );
-            const totalInFolder = col.endpoints.filter(
-              (ep) => ep.folderId === folder.id
-            ).length;
-            if ((keyword || hasActiveFilter) && folderEndpoints.length === 0) return null;
-            const fldCollapsed = Boolean(collapsedFolders[folder.id]);
-            return /* @__PURE__ */ jsxs15("div", { children: [
-              /* @__PURE__ */ jsxs15("div", { className: "as-tree-row", children: [
-                /* @__PURE__ */ jsxs15(
-                  "button",
-                  {
-                    type: "button",
-                    className: "as-tree-toggle",
-                    "aria-expanded": !fldCollapsed,
-                    onClick: () => setCollapsedFolders((prev) => ({
-                      ...prev,
-                      [folder.id]: !prev[folder.id]
-                    })),
-                    children: [
-                      fldCollapsed ? /* @__PURE__ */ jsx15(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(FolderOpen, { size: 12, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx15("span", { className: "as-tree-label", children: folder.name }),
-                      /* @__PURE__ */ jsxs15("span", { className: "as-tree-count as-tabular", children: [
-                        "(",
-                        keyword || hasActiveFilter ? folderEndpoints.length : totalInFolder,
-                        ")"
-                      ] })
-                    ]
-                  }
-                ),
-                /* @__PURE__ */ jsx15(
-                  "button",
-                  {
-                    type: "button",
-                    className: "as-hover-run",
-                    title: t("runFolder"),
-                    "aria-label": `${t("runFolder")} ${folder.name}`,
-                    onClick: () => {
-                      void actions.runCollectionStream(col.id, folder.id);
-                    },
-                    children: /* @__PURE__ */ jsx15(Play, { size: 11, "aria-hidden": "true" })
-                  }
-                )
-              ] }),
-              !fldCollapsed && /* @__PURE__ */ jsx15("div", { style: { paddingLeft: 12 }, children: folderEndpoints.map((ep) => renderEndpointNode(col.id, ep)) })
-            ] }, folder.id);
-          }),
-          rootEndpoints.map((ep) => renderEndpointNode(col.id, ep))
-        ] })
-      ] }, col.id);
-    }) : store.history.length === 0 ? /* @__PURE__ */ jsx15("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
+    ] }) : virtualWindow.virtualized ? /* @__PURE__ */ jsx15(
+      "div",
+      {
+        role: "tree",
+        "aria-label": t("collections"),
+        className: "as-virtual-spacer",
+        "data-virtualized": "true",
+        "data-total-rows": flatTree.rows.length,
+        style: { height: virtualWindow.totalHeight },
+        children: /* @__PURE__ */ jsx15(
+          "div",
+          {
+            className: "as-virtual-window",
+            style: { transform: `translateY(${virtualWindow.offsetY}px)` },
+            children: flatTree.rows.slice(virtualWindow.startIndex, virtualWindow.endIndex).map((row, sliceIdx) => renderFlatRow(row, virtualWindow.startIndex + sliceIdx))
+          }
+        )
+      }
+    ) : /* @__PURE__ */ jsx15(
+      "div",
+      {
+        role: "tree",
+        "aria-label": t("collections"),
+        className: "as-virtual-plain",
+        "data-virtualized": "false",
+        children: flatTree.rows.map((row, idx) => renderFlatRow(row, idx))
+      }
+    ) : store.history.length === 0 ? /* @__PURE__ */ jsx15("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
       const filteredHistory = store.history.filter(
         (h) => (methodFilter === "ALL" || h.method === methodFilter) && (!keyword || h.url.toLowerCase().includes(keyword) || (h.endpointName ?? "").toLowerCase().includes(keyword))
       );
@@ -18972,7 +19331,7 @@ function TopBar({
 }
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
-import { useEffect as useEffect14, useMemo as useMemo13, useRef as useRef14, useState as useState16 } from "react";
+import { useEffect as useEffect14, useMemo as useMemo14, useRef as useRef14, useState as useState16 } from "react";
 import { Fragment as Fragment9, jsx as jsx17, jsxs as jsxs17 } from "react/jsx-runtime";
 function makeRowId3(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -19009,7 +19368,7 @@ function TryItDrawer({
   const { Button, CodeViewer, Input, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
-  const currentCookieHeaderValue = useMemo13(
+  const currentCookieHeaderValue = useMemo14(
     () => ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === "cookie")?.value ?? "",
     [ep.headers]
   );
@@ -19098,23 +19457,23 @@ function TryItDrawer({
   const showHeadersSection = ep.headers.length > 0 || expandedSections.headers;
   const showCookiesSection = cookieRows.length > 0 || expandedSections.cookies;
   const showBodyEditor = expandedSections.body || ep.body.mode !== "none" || ep.method === "POST" || ep.method === "PUT" || ep.method === "PATCH";
-  const respLang = useMemo13(
+  const respLang = useMemo14(
     () => resp ? detectLanguage(resp.contentType, resp.body) : "text",
     [resp]
   );
-  const respFormatted = useMemo13(
+  const respFormatted = useMemo14(
     () => resp ? formatBodyForDisplay2(resp.body, respLang) : "",
     [resp, respLang]
   );
-  const headerEntries = useMemo13(
+  const headerEntries = useMemo14(
     () => resp ? Object.entries(resp.headers) : [],
     [resp]
   );
-  const parsedCookies = useMemo13(
+  const parsedCookies = useMemo14(
     () => resp ? parseSetCookieHeaders(resp.headers) : [],
     [resp]
   );
-  const availableRespTabs = useMemo13(
+  const availableRespTabs = useMemo14(
     () => ep.responseSchema ? ["body", "cookies", "headers", "schema"] : ["body", "cookies", "headers"],
     [ep.responseSchema]
   );
@@ -22767,10 +23126,47 @@ var styles_default = `/**
 [data-plugin-id="community.api-studio"] .as-sidebar-list {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-spacer {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-plain {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-row {
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-row,
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-ep-row,
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-case-row {
+  width: 100%;
+  min-width: 0;
 }
 
 [data-plugin-id="community.api-studio"] .as-sidebar-footer {

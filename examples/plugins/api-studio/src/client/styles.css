@@ -179,10 +179,47 @@
 [data-plugin-id="community.api-studio"] .as-sidebar-list {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-spacer {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-plain {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-row {
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+}
+
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-row,
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-ep-row,
+[data-plugin-id="community.api-studio"] .as-virtual-row > .as-tree-case-row {
+  width: 100%;
+  min-width: 0;
 }
 
 [data-plugin-id="community.api-studio"] .as-sidebar-footer {

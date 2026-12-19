@@ -1,9 +1,9 @@
 /**
  * @file 渲染可折叠左侧栏：搜索框（Ctrl+K / ⌘K）、筛选漏斗（Method / 已弃用）、紧凑「+」新建菜单（HTTP/GraphQL/WS/SSE/目录/集合）、纯文本彩色短 Method 目录树与底部「集合 | 历史」切换。
  * @implementation 对标 Apifox 侧栏高密度扫视体验：使用 GET/POST/DEL/PUT/PAT 纯文本彩色标识、目录接口计数、deprecated 灰色删除线样式、筛选漏斗与悬停一键批量回归。
- * @updated 2026-12-19T06:32:00-08:00
+ * @updated 2026-12-19T09:08:00-08:00
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Braces,
@@ -25,6 +25,13 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  buildSidebarFlatRows,
+  computeVirtualWindow,
+  SIDEBAR_ROW_HEIGHT,
+  type SidebarDeprecatedFilter,
+  type SidebarFlatRow,
+} from '../../shared/sidebar-virtual.js';
 import type { ApiEndpoint, HttpMethod } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
@@ -38,7 +45,8 @@ interface SidebarProps {
   focusSearchSeq?: number;
 }
 
-type DeprecatedFilter = 'all' | 'only' | 'hide';
+type DeprecatedFilter = SidebarDeprecatedFilter;
+const SEARCH_DEBOUNCE_MS = 120;
 
 const FILTER_METHODS: ReadonlyArray<HttpMethod> = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -69,6 +77,7 @@ export function Sidebar({
 }: SidebarProps): React.ReactElement | null {
   const { Button } = ui;
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState<HttpMethod | 'ALL'>('ALL');
   const [deprecatedFilter, setDeprecatedFilter] = useState<DeprecatedFilter>('all');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -77,13 +86,64 @@ export function Sidebar({
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState<Record<string, boolean>>({});
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(480);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const filterWrapRef = useRef<HTMLDivElement | null>(null);
   const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
   const createWrapRef = useRef<HTMLDivElement | null>(null);
   const createTriggerRef = useRef<HTMLButtonElement | null>(null);
   const lastHandledSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!search) {
+      setDebouncedSearch('');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+    const el = listRef.current;
+    if (el) {
+      el.scrollTop = 0;
+    }
+    setScrollTop(0);
+  }, [debouncedSearch, methodFilter, deprecatedFilter, store.sidebarMode, store.projectId]);
+
+  useEffect(() => {
+    if (store.sidebarCollapsed) return;
+    const el = listRef.current;
+    if (!el) return;
+    const syncHeight = () => {
+      if (el.clientHeight > 0) {
+        setViewportHeight(el.clientHeight);
+      }
+    };
+    syncHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [store.sidebarCollapsed, store.sidebarMode]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -128,112 +188,259 @@ export function Sidebar({
     };
   }, [filterOpen, createMenuOpen]);
 
+  const keyword = debouncedSearch.trim().toLowerCase();
+  const hasActiveFilter = methodFilter !== 'ALL' || deprecatedFilter !== 'all';
+
+  const flatTree = useMemo(
+    () =>
+      buildSidebarFlatRows(store.collections, {
+        keyword,
+        methodFilter,
+        deprecatedFilter,
+        collapsedCols,
+        collapsedFolders,
+        expandedCaseEndpoints,
+      }),
+    [
+      store.collections,
+      keyword,
+      methodFilter,
+      deprecatedFilter,
+      collapsedCols,
+      collapsedFolders,
+      expandedCaseEndpoints,
+    ],
+  );
+
+  useEffect(() => {
+    const maxScroll = Math.max(0, flatTree.rows.length * SIDEBAR_ROW_HEIGHT - viewportHeight);
+    if (scrollTop > maxScroll) {
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+      const el = listRef.current;
+      if (el && el.scrollTop > maxScroll) {
+        el.scrollTop = maxScroll;
+      }
+      setScrollTop(maxScroll);
+    }
+  }, [flatTree.rows.length, viewportHeight, scrollTop]);
+
+  const virtualWindow = useMemo(
+    () =>
+      computeVirtualWindow({
+        totalCount: flatTree.rows.length,
+        scrollTop,
+        viewportHeight,
+        rowHeight: SIDEBAR_ROW_HEIGHT,
+      }),
+    [flatTree.rows.length, scrollTop, viewportHeight],
+  );
+
   if (store.sidebarCollapsed) return null;
 
   const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
   const activeCaseId = activeTab?.activeCaseId ?? null;
-
-  const renderEndpointNode = (colId: string, ep: ApiEndpoint) => {
-    const isDep = Boolean(ep.docMeta?.deprecated);
-    const cases = ep.cases ?? [];
-    const hasCases = cases.length > 0;
-    const casesExpanded = Boolean(expandedCaseEndpoints[ep.id]);
-    return (
-      <div key={ep.id} className="as-tree-ep-wrap">
-        <div className="as-tree-ep-row">
-          <button
-            type="button"
-            className="as-tree-row as-tree-item-btn"
-            style={{ flex: 1 }}
-            data-active={ep.id === activeEndpointId && !activeCaseId}
-            data-deprecated={isDep}
-            onClick={() => actions.openEndpointTab(colId, ep)}
-          >
-            <span className="as-tree-main">
-              <span
-                className="as-method-text"
-                data-method={ep.method}
-                data-deprecated={isDep}
-              >
-                {formatShortMethod(ep.method)}
-              </span>
-              <span
-                className="as-tree-label"
-                title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
-              >
-                {ep.name}
-              </span>
-            </span>
-          </button>
-          {hasCases && (
-            <button
-              type="button"
-              className="as-case-toggle-pill as-tabular"
-              aria-expanded={casesExpanded}
-              title={`${cases.length} cases`}
-              onClick={() =>
-                setExpandedCaseEndpoints((prev) => ({ ...prev, [ep.id]: !prev[ep.id] }))
-              }
-            >
-              <FlaskConical size={10} aria-hidden="true" />
-              <span>{cases.length}</span>
-            </button>
-          )}
-        </div>
-        {hasCases && casesExpanded && (
-          <div className="as-tree-cases-list">
-            {cases.map((tc) => (
-              <div key={tc.id} className="as-tree-case-row">
-                <button
-                  type="button"
-                  className="as-tree-row as-tree-item-btn as-tree-case-btn"
-                  data-active={ep.id === activeEndpointId && activeCaseId === tc.id}
-                  onClick={() => actions.openEndpointCaseTab(colId, ep, tc)}
-                >
-                  <FlaskConical size={11} aria-hidden="true" className="as-case-icon" />
-                  <span className="as-tree-label">{tc.name}</span>
-                </button>
-                <button
-                  type="button"
-                  className="as-hover-run"
-                  title={t('caseDeleteAria')}
-                  aria-label={`${t('caseDeleteAria')} ${tc.name}`}
-                  onClick={() => void actions.deleteEndpointCase(colId, ep.id, tc.id)}
-                >
-                  <X size={10} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
-  };
   const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
-
-  const keyword = search.trim().toLowerCase();
-  const hasActiveFilter = methodFilter !== 'ALL' || deprecatedFilter !== 'all';
-
-  const matchesFilters = (ep: ApiEndpoint): boolean => {
-    if (methodFilter !== 'ALL' && ep.method !== methodFilter) return false;
-    const isDep = Boolean(ep.docMeta?.deprecated);
-    if (deprecatedFilter === 'only' && !isDep) return false;
-    if (deprecatedFilter === 'hide' && isDep) return false;
-    if (!keyword) return true;
-    return (
-      ep.name.toLowerCase().includes(keyword) ||
-      ep.url.toLowerCase().includes(keyword) ||
-      ep.method.toLowerCase().includes(keyword) ||
-      (ep.docMeta?.tags ?? []).some((tag) => tag.toLowerCase().includes(keyword))
-    );
-  };
 
   const resetAllFilters = () => {
     setSearch('');
+    setDebouncedSearch('');
     setMethodFilter('ALL');
     setDeprecatedFilter('all');
+  };
+
+  const handleListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const nextTop = e.currentTarget.scrollTop;
+    if (typeof requestAnimationFrame !== 'function') {
+      setScrollTop(nextTop);
+      return;
+    }
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      setScrollTop(nextTop);
+    });
+  };
+
+  const totalFlatRows = flatTree.rows.length;
+  const renderFlatRow = (row: SidebarFlatRow, rowIndex: number) => {
+    const indentPx = Math.min(row.depth, 6) * 10;
+    const treeItemAria = {
+      role: 'treeitem' as const,
+      'aria-level': row.depth + 1,
+      'aria-setsize': totalFlatRows,
+      'aria-posinset': rowIndex + 1,
+    };
+    if (row.kind === 'collection') {
+      const { collection: col, collapsed: colCollapsed, visibleCount } = row;
+      return (
+        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+          <div className="as-tree-row">
+            <button
+              type="button"
+              className="as-tree-toggle"
+              aria-expanded={!colCollapsed}
+              onClick={() =>
+                setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
+              }
+            >
+              {colCollapsed ? (
+                <ChevronRight size={12} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={12} aria-hidden="true" />
+              )}
+              <span className="as-tree-label" style={{ fontWeight: 600 }}>
+                {col.name}
+              </span>
+              <span className="as-tree-count as-tabular">({visibleCount})</span>
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
+              title={t('exportCollection')}
+              aria-label={`${t('exportCollection')} ${col.name}`}
+              onClick={() => {
+                actions.openExportCollectionModal(col.id);
+              }}
+            >
+              <Download size={11} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
+              title={t('runCollection')}
+              aria-label={`${t('runCollection')} ${col.name}`}
+              onClick={() => {
+                void actions.runCollectionStream(col.id, null);
+              }}
+            >
+              <Play size={11} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (row.kind === 'folder') {
+      const { collectionId, folder, displayCount, collapsed: fldCollapsed } = row;
+      return (
+        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+          <div className="as-tree-row">
+            <button
+              type="button"
+              className="as-tree-toggle"
+              aria-expanded={!fldCollapsed}
+              onClick={() =>
+                setCollapsedFolders((prev) => ({
+                  ...prev,
+                  [folder.id]: !prev[folder.id],
+                }))
+              }
+            >
+              {fldCollapsed ? (
+                <Folder size={12} aria-hidden="true" />
+              ) : (
+                <FolderOpen size={12} aria-hidden="true" />
+              )}
+              <span className="as-tree-label">{folder.name}</span>
+              <span className="as-tree-count as-tabular">({displayCount})</span>
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
+              title={t('runFolder')}
+              aria-label={`${t('runFolder')} ${folder.name}`}
+              onClick={() => {
+                void actions.runCollectionStream(collectionId, folder.id);
+              }}
+            >
+              <Play size={11} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (row.kind === 'endpoint') {
+      const { collectionId, endpoint: ep, casesCount, casesExpanded } = row;
+      const isDep = Boolean(ep.docMeta?.deprecated);
+      return (
+        <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+          <div className="as-tree-ep-row">
+            <button
+              type="button"
+              className="as-tree-row as-tree-item-btn"
+              style={{ flex: 1 }}
+              data-active={ep.id === activeEndpointId && !activeCaseId}
+              data-deprecated={isDep}
+              onClick={() => actions.openEndpointTab(collectionId, ep)}
+            >
+              <span className="as-tree-main">
+                <span
+                  className="as-method-text"
+                  data-method={ep.method}
+                  data-deprecated={isDep}
+                >
+                  {formatShortMethod(ep.method)}
+                </span>
+                <span
+                  className="as-tree-label"
+                  title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
+                >
+                  {ep.name}
+                </span>
+              </span>
+            </button>
+            {casesCount > 0 && (
+              <button
+                type="button"
+                className="as-case-toggle-pill as-tabular"
+                aria-expanded={casesExpanded}
+                title={`${casesCount} cases`}
+                onClick={() =>
+                  setExpandedCaseEndpoints((prev) => ({ ...prev, [ep.id]: !prev[ep.id] }))
+                }
+              >
+                <FlaskConical size={10} aria-hidden="true" />
+                <span>{casesCount}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    const { collectionId, endpoint: ep, testCase: tc } = row;
+    return (
+      <div key={row.key} className="as-virtual-row" style={{ paddingLeft: indentPx }} {...treeItemAria}>
+        <div className="as-tree-case-row">
+          <button
+            type="button"
+            className="as-tree-row as-tree-item-btn as-tree-case-btn"
+            data-active={ep.id === activeEndpointId && activeCaseId === tc.id}
+            onClick={() => actions.openEndpointCaseTab(collectionId, ep, tc)}
+          >
+            <FlaskConical size={11} aria-hidden="true" className="as-case-icon" />
+            <span className="as-tree-label">{tc.name}</span>
+          </button>
+          <button
+            type="button"
+            className="as-hover-run"
+            title={t('caseDeleteAria')}
+            aria-label={`${t('caseDeleteAria')} ${tc.name}`}
+            onClick={() => void actions.deleteEndpointCase(collectionId, ep.id, tc.id)}
+          >
+            <X size={10} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const handleCreateHttp = () => {
@@ -526,7 +733,7 @@ export function Sidebar({
         </form>
       )}
 
-      <div className="as-sidebar-list">
+      <div className="as-sidebar-list" ref={listRef} onScroll={handleListScroll}>
         {store.sidebarMode === 'collections' ? (
           store.collections.length === 0 ? (
             <div className="as-sidebar-empty">
@@ -541,8 +748,7 @@ export function Sidebar({
                 <span>{t('importBtn')}</span>
               </Button>
             </div>
-          ) : (keyword || hasActiveFilter) &&
-            !store.collections.some((c) => c.endpoints.some(matchesFilters)) ? (
+          ) : (keyword || hasActiveFilter) && flatTree.totalMatchedEndpoints === 0 ? (
             <div className="as-sidebar-empty">
               <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
               <Button
@@ -557,125 +763,33 @@ export function Sidebar({
                 <span>{t('sidebarFilterReset')}</span>
               </Button>
             </div>
+          ) : virtualWindow.virtualized ? (
+            <div
+              role="tree"
+              aria-label={t('collections')}
+              className="as-virtual-spacer"
+              data-virtualized="true"
+              data-total-rows={flatTree.rows.length}
+              style={{ height: virtualWindow.totalHeight }}
+            >
+              <div
+                className="as-virtual-window"
+                style={{ transform: `translateY(${virtualWindow.offsetY}px)` }}
+              >
+                {flatTree.rows
+                  .slice(virtualWindow.startIndex, virtualWindow.endIndex)
+                  .map((row, sliceIdx) => renderFlatRow(row, virtualWindow.startIndex + sliceIdx))}
+              </div>
+            </div>
           ) : (
-            store.collections.map((col) => {
-              const colCollapsed = Boolean(collapsedCols[col.id]);
-              const visibleEndpoints = col.endpoints.filter(matchesFilters);
-              if ((keyword || hasActiveFilter) && visibleEndpoints.length === 0) return null;
-
-              const rootEndpoints = visibleEndpoints.filter((ep) => !ep.folderId);
-
-              return (
-                <div key={col.id} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <div className="as-tree-row">
-                    <button
-                      type="button"
-                      className="as-tree-toggle"
-                      aria-expanded={!colCollapsed}
-                      onClick={() =>
-                        setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
-                      }
-                    >
-                      {colCollapsed ? (
-                        <ChevronRight size={12} aria-hidden="true" />
-                      ) : (
-                        <ChevronDown size={12} aria-hidden="true" />
-                      )}
-                      <span className="as-tree-label" style={{ fontWeight: 600 }}>
-                        {col.name}
-                      </span>
-                      <span className="as-tree-count as-tabular">
-                        ({visibleEndpoints.length})
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className="as-hover-run"
-                      title={t('exportCollection')}
-                      aria-label={`${t('exportCollection')} ${col.name}`}
-                      onClick={() => {
-                        actions.openExportCollectionModal(col.id);
-                      }}
-                    >
-                      <Download size={11} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="as-hover-run"
-                      title={t('runCollection')}
-                      aria-label={`${t('runCollection')} ${col.name}`}
-                      onClick={() => {
-                        void actions.runCollectionStream(col.id, null);
-                      }}
-                    >
-                      <Play size={11} aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  {!colCollapsed && (
-                    <div style={{ paddingLeft: 10, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                      {col.folders.map((folder) => {
-                        const folderEndpoints = visibleEndpoints.filter(
-                          (ep) => ep.folderId === folder.id,
-                        );
-                        const totalInFolder = col.endpoints.filter(
-                          (ep) => ep.folderId === folder.id,
-                        ).length;
-                        if ((keyword || hasActiveFilter) && folderEndpoints.length === 0) return null;
-                        const fldCollapsed = Boolean(collapsedFolders[folder.id]);
-
-                        return (
-                          <div key={folder.id}>
-                            <div className="as-tree-row">
-                              <button
-                                type="button"
-                                className="as-tree-toggle"
-                                aria-expanded={!fldCollapsed}
-                                onClick={() =>
-                                  setCollapsedFolders((prev) => ({
-                                    ...prev,
-                                    [folder.id]: !prev[folder.id],
-                                  }))
-                                }
-                              >
-                                {fldCollapsed ? (
-                                  <Folder size={12} aria-hidden="true" />
-                                ) : (
-                                  <FolderOpen size={12} aria-hidden="true" />
-                                )}
-                                <span className="as-tree-label">{folder.name}</span>
-                                <span className="as-tree-count as-tabular">
-                                  ({keyword || hasActiveFilter ? folderEndpoints.length : totalInFolder})
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                className="as-hover-run"
-                                title={t('runFolder')}
-                                aria-label={`${t('runFolder')} ${folder.name}`}
-                                onClick={() => {
-                                  void actions.runCollectionStream(col.id, folder.id);
-                                }}
-                              >
-                                <Play size={11} aria-hidden="true" />
-                              </button>
-                            </div>
-
-                            {!fldCollapsed && (
-                              <div style={{ paddingLeft: 12 }}>
-                                {folderEndpoints.map((ep) => renderEndpointNode(col.id, ep))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-
-                      {rootEndpoints.map((ep) => renderEndpointNode(col.id, ep))}
-                    </div>
-                  )}
-                </div>
-              );
-            })
+            <div
+              role="tree"
+              aria-label={t('collections')}
+              className="as-virtual-plain"
+              data-virtualized="false"
+            >
+              {flatTree.rows.map((row, idx) => renderFlatRow(row, idx))}
+            </div>
           )
         ) : store.history.length === 0 ? (
           <div style={{ padding: '16px 8px', color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
