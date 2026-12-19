@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookupDefault } from 'node:dns/promises';
+import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/graphql.js';
 import { runAssertions, runExtractions } from '../shared/jsonpath.js';
 import {
   buildRedactedCurl,
@@ -315,7 +316,18 @@ export async function executeHttpRequest(
   let bodyPayload: string | undefined;
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
   if (endpoint.method !== 'GET' && endpoint.method !== 'HEAD') {
-    if (endpoint.body.mode === 'json') {
+    if (endpoint.body.mode === 'graphql') {
+      if (!hasContentType) headers['Content-Type'] = 'application/json';
+      const built = buildGraphqlRequestPayload(
+        endpoint.body.graphql,
+        endpoint.body.content,
+        resolveStr,
+      );
+      if (!built.ok) {
+        return makeBlockedResult(built.error, targetUrl.toString());
+      }
+      bodyPayload = built.json;
+    } else if (endpoint.body.mode === 'json') {
       if (!hasContentType) headers['Content-Type'] = 'application/json';
       bodyPayload = resolveStr(endpoint.body.content);
     } else if (endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
@@ -573,6 +585,16 @@ function buildHistoryEntry(
         content: redactSecretsInString(endpoint.body.content, secretValues).slice(0, 2048),
         formRows: endpoint.body.formRows
           ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
+          : undefined,
+        graphql: endpoint.body.graphql
+          ? (() => {
+              const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
+              return {
+                query: safe.query.slice(0, 2048),
+                ...(safe.variables ? { variables: safe.variables.slice(0, 2048) } : {}),
+                ...(safe.operationName ? { operationName: safe.operationName.slice(0, 256) } : {}),
+              };
+            })()
           : undefined,
       },
     },

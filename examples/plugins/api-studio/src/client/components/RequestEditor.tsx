@@ -15,6 +15,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import { GRAPHQL_INTROSPECTION_QUERY } from '../../shared/graphql.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import { extractTemplateTokens } from '../../shared/template.js';
 import {
@@ -472,8 +473,8 @@ export function RequestEditor({
 
         {subTab === 'body' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {(['none', 'json', 'text', 'form-urlencoded'] as BodyMode[]).map((mode) => (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              {(['none', 'json', 'graphql', 'text', 'form-urlencoded'] as BodyMode[]).map((mode) => (
                 <label key={mode} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
                   <input
                     type="radio"
@@ -482,16 +483,168 @@ export function RequestEditor({
                     onChange={() =>
                       actions.updateActiveEndpoint((cur) => ({
                         ...cur,
-                        body: { ...cur.body, mode },
+                        method: mode === 'graphql' && cur.method === 'GET' ? 'POST' : cur.method,
+                        body: {
+                          ...cur.body,
+                          mode,
+                          ...(mode === 'graphql' && !cur.body.graphql
+                            ? { graphql: { query: '', variables: '' } }
+                            : {}),
+                        },
                       }))
                     }
                   />
-                  <span>{mode}</span>
+                  <span>{mode === 'graphql' ? 'GraphQL' : mode}</span>
                 </label>
               ))}
             </div>
 
-            {ep.body.mode === 'json' || ep.body.mode === 'text' || ep.body.mode === 'raw' ? (
+            {ep.body.mode === 'graphql' ? (
+              (() => {
+                const gql = ep.body.graphql ?? { query: '', variables: '', operationName: '' };
+                let varsError: string | null = null;
+                if (gql.variables && gql.variables.trim()) {
+                  try {
+                    const parsed = JSON.parse(gql.variables) as unknown;
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                      varsError = t('gqlVariablesObjectError');
+                    }
+                  } catch (err) {
+                    varsError = err instanceof Error ? err.message : t('gqlVariablesInvalidJson');
+                  }
+                }
+                return (
+                  <div className="as-gql-editor">
+                    <div className="as-gql-toolbar">
+                      <Input
+                        value={gql.operationName ?? ''}
+                        placeholder={t('gqlOperationNamePlaceholder')}
+                        aria-label={t('gqlOperationNameLabel')}
+                        spellCheck={false}
+                        className="h-7 flex-1 font-mono text-xs"
+                        onChange={(e) =>
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            body: {
+                              ...cur.body,
+                              graphql: {
+                                query: cur.body.graphql?.query ?? '',
+                                variables: cur.body.graphql?.variables ?? '',
+                                operationName: e.target.value,
+                              },
+                            },
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="as-icon-btn"
+                        title={t('gqlIntrospectTooltip')}
+                        onClick={() =>
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            method: cur.method === 'GET' ? 'POST' : cur.method,
+                            body: {
+                              ...cur.body,
+                              mode: 'graphql',
+                              graphql: {
+                                query: GRAPHQL_INTROSPECTION_QUERY,
+                                variables: cur.body.graphql?.variables ?? '',
+                                operationName: 'IntrospectionQuery',
+                              },
+                            },
+                          }))
+                        }
+                      >
+                        <span>{t('gqlIntrospectBtn')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="as-icon-btn"
+                        disabled={!gql.variables?.trim() || Boolean(varsError)}
+                        onClick={() => {
+                          if (!gql.variables?.trim()) return;
+                          try {
+                            const formatted = JSON.stringify(JSON.parse(gql.variables), null, 2);
+                            actions.updateActiveEndpoint((cur) => ({
+                              ...cur,
+                              body: {
+                                ...cur.body,
+                                graphql: {
+                                  query: cur.body.graphql?.query ?? '',
+                                  variables: formatted,
+                                  operationName: cur.body.graphql?.operationName,
+                                },
+                              },
+                            }));
+                          } catch {
+                            /* disabled when invalid */
+                          }
+                        }}
+                      >
+                        <span>{t('gqlFormatVarsBtn')}</span>
+                      </button>
+                    </div>
+
+                    <div className="as-gql-split">
+                      <div className="as-gql-pane">
+                        <div className="as-gql-pane-label">{t('gqlQueryLabel')}</div>
+                        <textarea
+                          className="as-textarea as-gql-textarea"
+                          spellCheck={false}
+                          autoComplete="off"
+                          aria-label={t('gqlQueryLabel')}
+                          placeholder={'query GetUser($id: ID!) {\n  user(id: $id) {\n    id\n    name\n  }\n}'}
+                          value={gql.query}
+                          onChange={(e) =>
+                            actions.updateActiveEndpoint((cur) => ({
+                              ...cur,
+                              body: {
+                                ...cur.body,
+                                graphql: {
+                                  query: e.target.value,
+                                  variables: cur.body.graphql?.variables ?? '',
+                                  operationName: cur.body.graphql?.operationName,
+                                },
+                              },
+                            }))
+                          }
+                        />
+                      </div>
+                      <div className="as-gql-pane">
+                        <div className="as-gql-pane-label">{t('gqlVariablesLabel')}</div>
+                        <textarea
+                          className="as-textarea as-gql-textarea"
+                          spellCheck={false}
+                          autoComplete="off"
+                          aria-label={t('gqlVariablesLabel')}
+                          placeholder={'{\n  "id": "1"\n}'}
+                          value={gql.variables ?? ''}
+                          onChange={(e) =>
+                            actions.updateActiveEndpoint((cur) => ({
+                              ...cur,
+                              body: {
+                                ...cur.body,
+                                graphql: {
+                                  query: cur.body.graphql?.query ?? '',
+                                  variables: e.target.value,
+                                  operationName: cur.body.graphql?.operationName,
+                                },
+                              },
+                            }))
+                          }
+                        />
+                        {varsError && (
+                          <div className="as-ws-inline-error" role="alert">
+                            {varsError}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : ep.body.mode === 'json' || ep.body.mode === 'text' || ep.body.mode === 'raw' ? (
               <textarea
                 className="as-textarea"
                 spellCheck={false}

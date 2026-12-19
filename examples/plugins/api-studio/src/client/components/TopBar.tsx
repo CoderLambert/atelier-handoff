@@ -20,6 +20,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Play,
+  PlugZap,
   Plus,
   Radio,
   Rows2,
@@ -296,6 +297,19 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
             )}
           </button>
         )}
+
+        {/* WebSocket Real-Time Workbench Button */}
+        <button
+          type="button"
+          className="as-icon-btn"
+          data-ws={store.ws.status}
+          onClick={() => actions.setActiveModal('ws')}
+          title={t('wsModalTitle')}
+          aria-label={t('wsModalTitle')}
+        >
+          <PlugZap size={12} aria-hidden="true" />
+          <span>{t('wsBtn')}</span>
+        </button>
 
         {/* Mock Server Status Button */}
         <button

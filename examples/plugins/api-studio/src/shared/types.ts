@@ -9,6 +9,8 @@ export const STORAGE_STATE_KEY = 'api-studio:state:v1' as const;
 export const STORAGE_HISTORY_KEY = 'api-studio:history:v1' as const;
 export const MAX_HISTORY_ENTRIES = 50;
 export const MAX_RESPONSE_BYTES = 512 * 1024;
+export const MAX_WS_MESSAGES = 200;
+export const MAX_WS_FRAME_CHARS = 65_536;
 export const DEFAULT_HTTP_TIMEOUT_MS = 8_500;
 export const MAX_RPC_HTTP_TIMEOUT_MS = 9_000;
 export const REDACTED_VALUE = '***REDACTED***';
@@ -40,13 +42,20 @@ export type AuthConfig =
   | { type: 'basic'; username: string; password: string; hasStoredSecret?: boolean }
   | { type: 'apikey'; key: string; value: string; in: 'header' | 'query'; hasStoredSecret?: boolean };
 
-export type BodyMode = 'none' | 'json' | 'text' | 'form-urlencoded' | 'raw';
+export type BodyMode = 'none' | 'json' | 'graphql' | 'text' | 'form-urlencoded' | 'raw';
+
+export interface GraphqlBodyConfig {
+  query: string;
+  variables?: string;
+  operationName?: string;
+}
 
 export interface BodyConfig {
   mode: BodyMode;
   content: string;
   contentType?: string;
   formRows?: KeyValueRow[];
+  graphql?: GraphqlBodyConfig;
 }
 
 export interface ExtractionRule {
@@ -290,6 +299,31 @@ export interface MockServerState {
   lastRequestAt: string | null;
   requestCount: number;
 }
+
+export type WsConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+export interface WsFrameRecord {
+  id: string;
+  direction: 'sent' | 'received' | 'system';
+  payload: string;
+  sizeBytes: number;
+  truncated?: boolean;
+  timestamp: string;
+}
+
+export interface WsSessionState {
+  status: WsConnectionStatus;
+  url: string;
+  redactedUrl: string;
+  protocol?: string;
+  connectedAt?: string;
+  lastError?: string;
+  messages: WsFrameRecord[];
+}
+
+export type WsEventPayload =
+  | { type: 'state'; state: WsSessionState }
+  | { type: 'frame'; frame: WsFrameRecord };
 
 export interface WorkspaceCliTool {
   kind: 'bruno' | 'apifox';

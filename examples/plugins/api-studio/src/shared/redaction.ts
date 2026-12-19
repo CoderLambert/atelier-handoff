@@ -12,6 +12,7 @@ import {
   type KeyValueRow,
   type SchemaViolation,
 } from './types.js';
+import { buildRedactedGraphqlPayload, redactGraphqlBodyConfig } from './graphql.js';
 
 const SENSITIVE_HEADER_NAMES = new Set([
   'authorization',
@@ -271,6 +272,9 @@ export function redactEndpointForExternal(
       formRows: endpoint.body.formRows
         ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
         : undefined,
+      graphql: endpoint.body.graphql
+        ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues)
+        : undefined,
     },
   };
 }
@@ -307,7 +311,17 @@ export function buildRedactedCurl(
     parts.push('-H', shellQuote(`${key}: ${val}`));
   }
 
-  if (endpoint.body.mode === 'json' || endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
+  if (endpoint.body.mode === 'graphql') {
+    const safeGql = buildRedactedGraphqlPayload(
+      endpoint.body.graphql,
+      endpoint.body.content,
+      secretValues,
+    );
+    if (![...headerMap.keys()].some((k) => k.toLowerCase() === 'content-type')) {
+      parts.push('-H', shellQuote('Content-Type: application/json'));
+    }
+    parts.push('--data-raw', shellQuote(safeGql));
+  } else if (endpoint.body.mode === 'json' || endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
     if (endpoint.body.content) {
       if (
         endpoint.body.mode === 'json' &&
@@ -351,7 +365,11 @@ export function buildAskAiDiagnosticPrompt(input: {
   const safeUrl = redactUrl(safeResp.resolvedUrl || input.endpoint.url, secrets);
   const safeHeaders = safeResp.headers;
   const safeBody = safeResp.body.slice(0, 4000);
-  const safeReqBody = redactSecretsInString(input.endpoint.body.content || '', secrets).slice(0, 2000);
+  const safeReqBody = (
+    input.endpoint.body.mode === 'graphql'
+      ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets)
+      : redactSecretsInString(input.endpoint.body.content || '', secrets)
+  ).slice(0, 2000);
 
   const lines: string[] = [
     isEn

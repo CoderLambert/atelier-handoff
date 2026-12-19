@@ -36,6 +36,7 @@ import {
   type SecretResolver,
 } from './http-executor.js';
 import { createLocalMockServer } from './mock-server.js';
+import { createWsClientManager } from './ws-client.js';
 import { scanWorkspaceSpecs } from './workspace-scanner.js';
 
 const PROJECT_ID = process.env.ATELIER_PROJECT_ID || 'global';
@@ -58,6 +59,10 @@ let apifoxConfig: ApifoxConfig = {
 
 const mockServer = createLocalMockServer((mockState) => {
   bridge.emitEvent('mock.status', mockState);
+});
+
+const wsClient = createWsClientManager((wsEvent) => {
+  bridge.emitEvent('ws.event', wsEvent);
 });
 
 /* ── Credentials & Secret Helpers ── */
@@ -767,6 +772,47 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       return mockServer.getState();
     }
 
+    /* ── WebSocket Real-Time Debugger ── */
+
+    case 'ws.getState':
+    case 'ws.keepalive': {
+      return wsClient.getState();
+    }
+
+    case 'ws.connect': {
+      const url = typeof input.url === 'string' ? input.url : '';
+      const headers = Array.isArray(input.headers)
+        ? (input.headers as Array<{ id: string; key: string; value: string; enabled: boolean }>)
+        : [];
+      const protocols = Array.isArray(input.protocols)
+        ? input.protocols.filter((p): p is string => typeof p === 'string')
+        : [];
+      const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      return await wsClient.connect({
+        url,
+        headers,
+        protocols,
+        environment: env,
+        secrets: secretResolver,
+        blockCloudMetadata: true,
+      });
+    }
+
+    case 'ws.send': {
+      const payload = typeof input.payload === 'string' ? input.payload : '';
+      return wsClient.send(payload);
+    }
+
+    case 'ws.disconnect': {
+      const code = typeof input.code === 'number' ? input.code : undefined;
+      const reason = typeof input.reason === 'string' ? input.reason : undefined;
+      return wsClient.disconnect(code, reason);
+    }
+
+    case 'ws.clear': {
+      return wsClient.clear();
+    }
+
     /* ── Slash Commands ── */
 
     case 'commands.apiScan': {
@@ -1023,5 +1069,6 @@ process.on('message', async (msg: unknown) => {
 });
 
 process.on('beforeExit', () => {
+  wsClient.dispose();
   void mockServer.stop();
 });

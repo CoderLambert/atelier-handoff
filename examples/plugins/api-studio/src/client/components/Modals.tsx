@@ -50,6 +50,7 @@ import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, ImportPreviewResult } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { WebSocketModalContent } from './WebSocketModal.js';
 
 interface ModalsProps {
   store: ApiStudioStoreState;
@@ -1617,6 +1618,14 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           )}
         </div>
       </>,
+    );
+  }
+
+  /* ── 3.5. WebSocket Live Debugger Modal ── */
+  if (store.activeModal === 'ws') {
+    return renderModalShell(
+      t('wsModalTitle'),
+      <WebSocketModalContent store={store} actions={actions} sdk={sdk} ui={ui} t={t} />,
     );
   }
 

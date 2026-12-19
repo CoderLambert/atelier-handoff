@@ -102,7 +102,7 @@ export interface UrlSafetyResult {
 
 export function validateRequestUrlSafety(
   rawUrl: string,
-  options?: { blockCloudMetadata?: boolean },
+  options?: { blockCloudMetadata?: boolean; allowedProtocols?: readonly string[] },
 ): UrlSafetyResult {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -116,10 +116,12 @@ export function validateRequestUrlSafety(
     return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  const allowedProtocols = options?.allowedProtocols ?? ['http:', 'https:'];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    const label = allowedProtocols.map((p) => `${p}//`).join(' and ');
     return {
       allowed: false,
-      reason: `Unsupported URL protocol "${parsed.protocol}". Only http:// and https:// are allowed.`,
+      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`,
     };
   }
 
@@ -149,4 +151,14 @@ export function validateRequestUrlSafety(
   }
 
   return { allowed: true, parsed };
+}
+
+export function validateWebSocketUrlSafety(
+  rawUrl: string,
+  options?: { blockCloudMetadata?: boolean },
+): UrlSafetyResult {
+  return validateRequestUrlSafety(rawUrl, {
+    blockCloudMetadata: options?.blockCloudMetadata,
+    allowedProtocols: ['ws:', 'wss:'],
+  });
 }

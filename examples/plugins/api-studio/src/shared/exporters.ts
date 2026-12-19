@@ -11,6 +11,7 @@ import {
   redactSecretsInString,
   redactUrl,
 } from './redaction.js';
+import { buildRedactedGraphqlPayload, redactGraphqlBodyConfig } from './graphql.js';
 import { REDACTED_VALUE } from './types.js';
 import type {
   ApiCollection,
@@ -610,10 +611,14 @@ function redactEndpointBodyConfig(ep: ApiEndpoint): ApiEndpoint['body'] {
             : redactSecretsInString(row.value, secrets),
       }))
     : ep.body.formRows;
+  const safeGraphql = ep.body.graphql
+    ? redactGraphqlBodyConfig(ep.body.graphql, secrets)
+    : ep.body.graphql;
   return {
     ...ep.body,
     content: safeContent,
     ...(safeFormRows !== undefined ? { formRows: safeFormRows } : {}),
+    ...(safeGraphql !== undefined ? { graphql: safeGraphql } : {}),
   };
 }
 
@@ -836,7 +841,7 @@ function buildSampleHeaders(ep: ApiEndpoint, hasBody: boolean): Array<[string, s
   }
 
   if (hasBody && !seenLower.has('content-type')) {
-    if (ep.body.mode === 'json') {
+    if (ep.body.mode === 'json' || ep.body.mode === 'graphql') {
       headers.push(['Content-Type', 'application/json']);
     } else if (ep.body.mode === 'form-urlencoded') {
       headers.push(['Content-Type', 'application/x-www-form-urlencoded']);
@@ -848,6 +853,10 @@ function buildSampleHeaders(ep: ApiEndpoint, hasBody: boolean): Array<[string, s
 
 function buildRedactedSampleBody(ep: ApiEndpoint): string {
   if (!ep.body || ep.body.mode === 'none') return '';
+  if (ep.body.mode === 'graphql') {
+    const secrets = collectEndpointSecrets(ep);
+    return buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets);
+  }
   if (ep.body.mode === 'form-urlencoded' && Array.isArray(ep.body.formRows) && ep.body.formRows.length > 0) {
     const secrets = collectEndpointSecrets(ep);
     const pairs: string[] = [];
@@ -887,7 +896,7 @@ export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguag
       opts.push('  },');
     }
     if (hasBody) {
-      if (ep.body.mode === 'json') {
+      if (ep.body.mode === 'json' || ep.body.mode === 'graphql') {
         try {
           const parsed = JSON.parse(rawBody) as unknown;
           const indented = JSON.stringify(parsed, null, 2)
@@ -1257,6 +1266,25 @@ export function exportCollectionAsOpenApiJson(collection: ApiCollection): string
           },
         },
       };
+    } else if (ep.body.mode === 'graphql') {
+      const safeGql = buildRedactedGraphqlPayload(
+        ep.body.graphql,
+        ep.body.content,
+        secrets,
+      );
+      let exampleVal: unknown = safeGql;
+      try {
+        exampleVal = JSON.parse(safeGql);
+      } catch {
+        /* keep string */
+      }
+      requestBody = {
+        content: {
+          'application/json': {
+            example: exampleVal,
+          },
+        },
+      };
     } else if (ep.body.mode === 'json' && ep.body.content.trim()) {
       const safeBody = redactBodyContent(ep.body.content, ep);
       let exampleVal: unknown = safeBody;
@@ -1390,7 +1418,16 @@ function buildRedactedPostmanItem(ep: ApiEndpoint): Record<string, unknown> {
   }
 
   let body: Record<string, unknown> | undefined;
-  if (safeBodyCfg.mode === 'json' && safeBodyCfg.content.trim()) {
+  if (safeBodyCfg.mode === 'graphql') {
+    const gql = redactGraphqlBodyConfig(safeBodyCfg.graphql, secrets);
+    body = {
+      mode: 'graphql',
+      graphql: {
+        query: gql.query || safeBodyCfg.content || '',
+        variables: gql.variables ?? '',
+      },
+    };
+  } else if (safeBodyCfg.mode === 'json' && safeBodyCfg.content.trim()) {
     body = {
       mode: 'raw',
       raw: safeBodyCfg.content,

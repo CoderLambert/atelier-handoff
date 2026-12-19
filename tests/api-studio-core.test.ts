@@ -5,6 +5,16 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { WebSocketServer } from 'ws';
+import {
+  GRAPHQL_INTROSPECTION_QUERY,
+  buildGraphqlRequestPayload,
+  buildRedactedGraphqlPayload,
+  redactGraphqlVariablesString,
+} from '../examples/plugins/api-studio/src/shared/graphql.js';
+import { buildEndpointCodeSample } from '../examples/plugins/api-studio/src/shared/exporters.js';
+import { validateWebSocketUrlSafety } from '../examples/plugins/api-studio/src/shared/ssrf.js';
+import { createWsClientManager } from '../examples/plugins/api-studio/src/worker/ws-client.js';
 import {
   buildCollectionDownloadFilename,
   buildEndpointAiPrompt,
@@ -2542,4 +2552,300 @@ test('Step 7 review edge cases: template/relative/username-only URL redaction, d
   const ids = selectiveMerged.collections[0]!.endpoints.map((e) => e.source?.externalId);
   assert.ok(ids.includes('op-synced-keep'), 'unmatched synced endpoint must be preserved');
   assert.ok(ids.includes('op-synced-new'), 'newly selected endpoint must be added');
+});
+
+test('GraphQL payload builder, variables validation, redaction, and multi-language/Postman/OpenAPI exporters', () => {
+  assert.ok(GRAPHQL_INTROSPECTION_QUERY.includes('__schema'));
+
+  // 1. Valid GraphQL payload with template substitution
+  const built = buildGraphqlRequestPayload(
+    {
+      query: 'query GetUser($id: ID!) { user(id: $id) { id name } }',
+      variables: '{"id": "{{userId}}"}',
+      operationName: 'GetUser',
+    },
+    '',
+    (s) => s.replace('{{userId}}', '42'),
+  );
+  assert.equal(built.ok, true);
+  if (built.ok) {
+    assert.deepEqual(JSON.parse(built.json), {
+      query: 'query GetUser($id: ID!) { user(id: $id) { id name } }',
+      variables: { id: '42' },
+      operationName: 'GetUser',
+    });
+  }
+
+  // 2. Reject invalid JSON and non-object JSON variables
+  const badJson = buildGraphqlRequestPayload({ query: '{ health }', variables: '{bad' });
+  assert.equal(badJson.ok, false);
+  const arrayVars = buildGraphqlRequestPayload({ query: '{ health }', variables: '[1, 2]' });
+  assert.equal(arrayVars.ok, false);
+
+  // 3. Redact sensitive keys in both valid JSON and malformed/partial JSON variables, preserving {{var}}
+  const redactedValid = redactGraphqlVariablesString(
+    '{"id":"1","api_key":"sk_live_secret999","token":"{{authToken}}","nested":{"password":"pw_secret_value"}}',
+    ['sk_live_secret999'],
+  );
+  assert.ok(!redactedValid.includes('sk_live_secret999'));
+  assert.ok(!redactedValid.includes('pw_secret_value'));
+  assert.ok(redactedValid.includes('***REDACTED***'));
+  assert.ok(redactedValid.includes('{{authToken}}'));
+
+  const redactedMalformed = redactGraphqlVariablesString(
+    '{"id":"1", "password": "raw_partial_secret", "token": "{{keepMe}}"',
+    [],
+  );
+  assert.ok(!redactedMalformed.includes('raw_partial_secret'));
+  assert.ok(redactedMalformed.includes('***REDACTED***'));
+  assert.ok(redactedMalformed.includes('{{keepMe}}'));
+
+  // 4. Exporters (cURL, JS, Python, Go, OpenAPI, Postman) redact GraphQL secrets
+  const gqlEp = createEmptyEndpoint({
+    name: 'Login Mutation',
+    method: 'POST',
+    url: 'https://api.example.com/graphql',
+    auth: { type: 'bearer', token: 'bearer_gql_secret_12345' },
+    body: {
+      mode: 'graphql',
+      content: '',
+      graphql: {
+        query: 'mutation Login($password: String!) { login(password: $password) { token } }',
+        variables: '{"password": "super_secret_password"}',
+        operationName: 'Login',
+      },
+    },
+  });
+
+  const payload = buildRedactedGraphqlPayload(gqlEp.body.graphql, '', ['bearer_gql_secret_12345']);
+  assert.ok(!payload.includes('super_secret_password'));
+  assert.ok(payload.includes('***REDACTED***'));
+
+  for (const lang of ['curl', 'javascript', 'python', 'go'] as const) {
+    const sample = buildEndpointCodeSample(gqlEp, lang);
+    assert.ok(!sample.includes('super_secret_password'), `${lang} sample leaked GraphQL variable secret`);
+    assert.ok(!sample.includes('bearer_gql_secret_12345'), `${lang} sample leaked bearer token`);
+    assert.ok(sample.includes('application/json'), `${lang} sample should include application/json`);
+  }
+
+  const col = {
+    id: 'col-gql',
+    name: 'GQL Collection',
+    folders: [],
+    endpoints: [gqlEp],
+    updatedAt: new Date().toISOString(),
+  };
+  const postmanJson = exportCollectionAsPostmanJson(col);
+  assert.ok(!postmanJson.includes('super_secret_password'));
+  const postman = JSON.parse(postmanJson) as { item: Array<{ request: { body: { mode: string; graphql: { query: string; variables: string } } } }> };
+  assert.equal(postman.item[0]!.request.body.mode, 'graphql');
+  assert.ok(postman.item[0]!.request.body.graphql.variables.includes('***REDACTED***'));
+
+  const openApiJson = exportCollectionAsOpenApiJson(col);
+  assert.ok(!openApiJson.includes('super_secret_password'));
+  assert.ok(openApiJson.includes('Login'));
+});
+
+test('executeHttpRequest executes GraphQL POST payload, redacts history snapshot, and blocks invalid variables', async () => {
+  let capturedBody: string | undefined;
+  let capturedContentType: string | null = null;
+  let fetchCalled = false;
+
+  const env = {
+    id: 'env-gql',
+    name: 'Local',
+    baseUrl: 'https://gql.example.com',
+    variables: [
+      { id: 'v1', key: 'gqlSecret', value: '', secret: true, enabled: true, hasSecret: true },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+
+  const secrets = {
+    async getEnvSecret(_envId: string, key: string) {
+      return key === 'gqlSecret' ? 'gql_vault_secret_xyz' : null;
+    },
+    async setEnvSecret() {},
+  };
+
+  const ep = createEmptyEndpoint({
+    name: 'Fetch Profile',
+    method: 'POST',
+    url: 'https://gql.example.com/graphql',
+    body: {
+      mode: 'graphql',
+      content: '',
+      graphql: {
+        query: 'query Me($token: String!) { me(token: $token) { id } }',
+        variables: '{"token": "{{gqlSecret}}"}',
+        operationName: 'Me',
+      },
+    },
+  });
+
+  const res = await executeHttpRequest({
+    endpoint: ep,
+    environment: env,
+    secrets,
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async (_url, init) => {
+      fetchCalled = true;
+      capturedBody = String(init?.body ?? '');
+      capturedContentType = new Headers(init?.headers).get('content-type');
+      return new Response(JSON.stringify({ data: { me: { id: 'u1' } } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+
+  assert.equal(fetchCalled, true);
+  assert.equal(capturedContentType, 'application/json');
+  assert.deepEqual(JSON.parse(capturedBody!), {
+    query: 'query Me($token: String!) { me(token: $token) { id } }',
+    variables: { token: 'gql_vault_secret_xyz' },
+    operationName: 'Me',
+  });
+  assert.equal(res.response.status, 200);
+  // History snapshot and redacted cURL must never contain the vault secret
+  assert.ok(!JSON.stringify(res.historyEntry).includes('gql_vault_secret_xyz'));
+  assert.ok(!(res.response.redactedCurl ?? '').includes('gql_vault_secret_xyz'));
+
+  // Invalid GraphQL variables JSON must fail before hitting network
+  fetchCalled = false;
+  const badEp = createEmptyEndpoint({
+    name: 'Bad Vars',
+    method: 'POST',
+    url: 'https://gql.example.com/graphql',
+    body: {
+      mode: 'graphql',
+      content: '',
+      graphql: {
+        query: '{ health }',
+        variables: '{invalid-json',
+      },
+    },
+  });
+  const badRes = await executeHttpRequest({
+    endpoint: badEp,
+    environment: env,
+    secrets,
+    dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+    fetchImpl: async () => {
+      fetchCalled = true;
+      return new Response('{}');
+    },
+  });
+  assert.equal(fetchCalled, false);
+  assert.equal(badRes.response.ok, false);
+  assert.match(badRes.response.error ?? '', /Invalid GraphQL variables JSON/i);
+});
+
+test('WebSocket SSRF validation, DNS rebinding block, live echo roundtrip, and secret redaction', async () => {
+  // 1. Static protocol & SSRF validation
+  assert.equal(validateWebSocketUrlSafety('ws://127.0.0.1:8080/ws').allowed, true);
+  assert.equal(validateWebSocketUrlSafety('wss://echo.example.com/socket').allowed, true);
+  assert.equal(validateWebSocketUrlSafety('http://127.0.0.1:8080').allowed, false);
+  assert.equal(validateWebSocketUrlSafety('file:///etc/passwd').allowed, false);
+  assert.equal(validateWebSocketUrlSafety('ws://169.254.169.254/latest/meta-data').allowed, false);
+  assert.equal(validateWebSocketUrlSafety('wss://metadata.google.internal/ws').allowed, false);
+  assert.equal(validateWebSocketUrlSafety('ws://[::ffff:169.254.169.254]/ws').allowed, false);
+
+  const events: unknown[] = [];
+  const mgr = createWsClientManager((ev) => events.push(ev));
+
+  const env = {
+    id: 'env-ws',
+    name: 'Local',
+    baseUrl: 'http://127.0.0.1',
+    variables: [
+      { id: 'v-ws', key: 'wsToken', value: '', secret: true, enabled: true, hasSecret: true },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+  const secrets = {
+    async getEnvSecret(_envId: string, key: string) {
+      return key === 'wsToken' ? 'ws_secret_token_98765' : null;
+    },
+    async setEnvSecret() {},
+  };
+
+  // 2. DNS-rebinding block
+  const rebindState = await mgr.connect({
+    url: 'ws://rebind.evil.test/socket',
+    environment: env,
+    secrets,
+    dnsLookup: async () => [{ address: '169.254.169.254', family: 4 }],
+  });
+  assert.equal(rebindState.status, 'error');
+  assert.match(rebindState.lastError ?? '', /Blocked SSRF/i);
+
+  // 3. Live local WebSocket echo server on 127.0.0.1 ephemeral port
+  let receivedAuthHeader: string | undefined;
+  let receivedProtocol: string | undefined;
+  const wss = new WebSocketServer({
+    host: '127.0.0.1',
+    port: 0,
+    handleProtocols: (protocols) => (protocols.has('graphql-transport-ws') ? 'graphql-transport-ws' : false),
+  });
+
+  await new Promise<void>((resolve) => wss.once('listening', resolve));
+  const addr = wss.address();
+  assert.ok(addr && typeof addr === 'object');
+  const port = addr.port;
+
+  wss.on('connection', (sock, req) => {
+    receivedAuthHeader = req.headers.authorization;
+    receivedProtocol = sock.protocol;
+    sock.on('message', (data) => {
+      sock.send(`echo:${data.toString('utf8')}`);
+    });
+  });
+
+  try {
+    const connected = await mgr.connect({
+      url: `ws://127.0.0.1:${port}/stream?token={{wsToken}}`,
+      headers: [
+        { id: 'h1', key: 'Authorization', value: 'Bearer {{wsToken}}', enabled: true },
+      ],
+      protocols: ['graphql-transport-ws'],
+      environment: env,
+      secrets,
+    });
+
+    assert.equal(connected.status, 'connected');
+    assert.equal(connected.protocol, 'graphql-transport-ws');
+    assert.ok(!connected.redactedUrl.includes('ws_secret_token_98765'));
+    assert.ok(connected.redactedUrl.includes('***REDACTED***'));
+    assert.equal(receivedAuthHeader, 'Bearer ws_secret_token_98765');
+    assert.equal(receivedProtocol, 'graphql-transport-ws');
+
+    // Send message containing secret and await echoed frame
+    const sendRes = mgr.send(JSON.stringify({ msg: 'hello', leak: 'ws_secret_token_98765' }));
+    assert.equal(sendRes.ok, true);
+    assert.ok(sendRes.frame);
+    assert.ok(!sendRes.frame!.payload.includes('ws_secret_token_98765'));
+    assert.ok(sendRes.frame!.payload.includes('***REDACTED***'));
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    const afterRecv = mgr.getState();
+    const recvFrames = afterRecv.messages.filter((m) => m.direction === 'received');
+    assert.equal(recvFrames.length, 1);
+    assert.ok(recvFrames[0]!.payload.startsWith('echo:'));
+    assert.ok(!recvFrames[0]!.payload.includes('ws_secret_token_98765'));
+    assert.ok(recvFrames[0]!.payload.includes('***REDACTED***'));
+
+    // Disconnect & verify send fails cleanly when disconnected
+    const disconnected = mgr.disconnect();
+    assert.equal(disconnected.status, 'disconnected');
+    const failedSend = mgr.send('should fail');
+    assert.equal(failedSend.ok, false);
+
+    // Clear message buffer
+    const cleared = mgr.clear();
+    assert.equal(cleared.messages.length, 0);
+  } finally {
+    mgr.dispose();
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
 });

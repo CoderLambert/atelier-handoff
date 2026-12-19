@@ -10,6 +10,7 @@ import type {
 } from '@atelier/plugin-sdk';
 import {
   MAX_HISTORY_ENTRIES,
+  MAX_WS_MESSAGES,
   STORAGE_HISTORY_KEY,
   STORAGE_STATE_KEY,
   createEmptyEndpoint,
@@ -22,10 +23,14 @@ import {
   type CollectionRunSummary,
   type HistoryEntry,
   type HttpResponseRecord,
+  type KeyValueRow,
   type MockServerState,
   type PersistedPluginState,
   type WorkspaceCliTool,
   type WorkspaceSnapshot,
+  type WsEventPayload,
+  type WsFrameRecord,
+  type WsSessionState,
 } from '../shared/types.js';
 import type { CollectionMergeDiffSummary } from '../shared/importers.js';
 import { detectDefaultLocale, type StudioLocale } from './i18n.js';
@@ -68,6 +73,7 @@ export type ActiveModalKind =
   | 'import-hub'
   | 'export-collection'
   | 'mock'
+  | 'ws'
   | 'settings';
 
 export interface ApiStudioStoreState {
@@ -88,6 +94,7 @@ export interface ApiStudioStoreState {
   history: HistoryEntry[];
   apifox: ApifoxConfig;
   mock: MockServerState;
+  ws: WsSessionState;
   cliTools: WorkspaceCliTool[];
   tabs: RequestTabState[];
   activeTabId: string | null;
@@ -224,6 +231,10 @@ export interface ApiStudioStoreController {
     startMockServer(port?: number): Promise<void>;
     stopMockServer(): Promise<void>;
     applyMockBaseUrlToActiveEnv(): Promise<void>;
+    wsConnect(opts: { url: string; headers?: KeyValueRow[]; protocols?: string[] }): Promise<WsSessionState>;
+    wsSend(payload: string): Promise<{ ok: boolean; frame?: WsFrameRecord; error?: string }>;
+    wsDisconnect(): Promise<WsSessionState>;
+    wsClear(): Promise<WsSessionState>;
     clearHistory(): Promise<void>;
   };
 }
@@ -261,6 +272,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       lastRequestAt: null,
       requestCount: 0,
     },
+    ws: {
+      status: 'disconnected',
+      url: '',
+      redactedUrl: '',
+      messages: [],
+    },
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -288,19 +305,27 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
   }
 
   function syncMockKeepalive(): void {
-    if (state.mock.running && !mockKeepaliveTimer && !disposed) {
+    const needsKeepalive =
+      state.mock.running || state.ws.status === 'connected' || state.ws.status === 'connecting';
+    if (needsKeepalive && !mockKeepaliveTimer && !disposed) {
       mockKeepaliveTimer = setInterval(() => {
-        if (disposed || !state.mock.running) return;
-        void sdk.worker
-          .call<MockServerState>('mock.keepalive', {}, { projectId: state.projectId })
-          .then((mock) => {
-            if (mock && typeof mock.running === 'boolean') {
-              setState({ mock });
-            }
-          })
-          .catch(() => undefined);
+        if (disposed) return;
+        if (state.mock.running) {
+          void sdk.worker
+            .call<MockServerState>('mock.keepalive', {}, { projectId: state.projectId })
+            .then((mock) => {
+              if (mock && typeof mock.running === 'boolean') {
+                setState({ mock });
+              }
+            })
+            .catch(() => undefined);
+        } else if (state.ws.status === 'connected' || state.ws.status === 'connecting') {
+          void sdk.worker
+            .call<WsSessionState>('ws.keepalive', {}, { projectId: state.projectId })
+            .catch(() => undefined);
+        }
       }, 4 * 60 * 1000);
-    } else if (!state.mock.running && mockKeepaliveTimer) {
+    } else if (!needsKeepalive && mockKeepaliveTimer) {
       clearInterval(mockKeepaliveTimer);
       mockKeepaliveTimer = null;
     }
@@ -405,6 +430,14 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
 
       if (disposed || seq !== hydrateSeq) return;
       applySnapshot(snapshot);
+      void sdk.worker
+        .call<WsSessionState>('ws.getState', {}, { projectId })
+        .then((ws) => {
+          if (!disposed && seq === hydrateSeq && ws && typeof ws.status === 'string') {
+            setState({ ws });
+          }
+        })
+        .catch(() => undefined);
       setState({ loading: false });
 
       unsubWorkerEvents = await sdk.worker
@@ -413,6 +446,21 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             if (disposed) return;
             if (ev.event === 'mock.status' && ev.payload && typeof ev.payload === 'object') {
               setState({ mock: ev.payload as MockServerState });
+            } else if (ev.event === 'ws.event' && ev.payload && typeof ev.payload === 'object') {
+              const wsEv = ev.payload as WsEventPayload;
+              if (wsEv.type === 'state' && wsEv.state) {
+                setState({ ws: wsEv.state });
+              } else if (wsEv.type === 'frame' && wsEv.frame) {
+                const exists = state.ws.messages.some((m) => m.id === wsEv.frame.id);
+                if (!exists) {
+                  setState({
+                    ws: {
+                      ...state.ws,
+                      messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES),
+                    },
+                  });
+                }
+              }
             } else if (ev.event === 'state.updated') {
               void sdk.worker
                 .call<WorkspaceSnapshot>('state.get', {}, { projectId })
@@ -1067,6 +1115,51 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         tone: 'success',
         durationMs: 2500,
       });
+    },
+    async wsConnect(opts) {
+      const next = await sdk.worker.call<WsSessionState>(
+        'ws.connect',
+        {
+          url: opts.url,
+          headers: opts.headers ?? [],
+          protocols: opts.protocols ?? [],
+          envId: state.activeEnvId,
+        },
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ ws: next });
+      }
+      return next;
+    },
+    async wsSend(payload) {
+      return await sdk.worker.call<{ ok: boolean; frame?: WsFrameRecord; error?: string }>(
+        'ws.send',
+        { payload },
+        { projectId: state.projectId },
+      );
+    },
+    async wsDisconnect() {
+      const next = await sdk.worker.call<WsSessionState>(
+        'ws.disconnect',
+        {},
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ ws: next });
+      }
+      return next;
+    },
+    async wsClear() {
+      const next = await sdk.worker.call<WsSessionState>(
+        'ws.clear',
+        {},
+        { projectId: state.projectId },
+      );
+      if (next && typeof next.status === 'string') {
+        setState({ ws: next });
+      }
+      return next;
     },
     async clearHistory() {
       setState({ history: [] });
