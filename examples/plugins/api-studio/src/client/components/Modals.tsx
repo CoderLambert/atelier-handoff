@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 弹窗套件：环境变量与加密 Secret 管理、cURL/OpenAPI/Postman 导入、本地 Mock 与外部 CLI 终端桥接、以及 Apifox/语言设置。
  * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
- * @updated 2026-12-18T12:44:00-08:00
+ * @updated 2026-12-19T01:33:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -76,9 +76,17 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!store.activeModal) return;
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!store.activeModal) {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
+      return;
+    }
+    if (!previousFocusRef.current && document.activeElement instanceof HTMLElement) {
+      previousFocusRef.current = document.activeElement;
+    }
     modalRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -90,11 +98,6 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev && prev.isConnected) {
-        prev.focus();
-      }
     };
   }, [store.activeModal, actions]);
 
@@ -103,10 +106,6 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     if (store.activeModal === 'env') {
       setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? '');
       setSecretDrafts({});
-    } else if (store.activeModal === 'import-hub') {
-      setHubQuery('');
-      setHubCategory('all');
-      setHubImportingId(null);
     } else if (store.activeModal === 'settings') {
       setApifoxBaseUrl(store.apifox.baseUrl || 'https://api.apifox.com');
       setApifoxProjectId(store.apifox.projectId || '');
@@ -115,6 +114,14 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setApifoxTokenInput('');
     }
   }, [store.activeModal, store.projectId, store.activeEnvId, store.environments, store.apifox]);
+
+  useEffect(() => {
+    if (store.activeModal === 'import-hub') {
+      setHubQuery('');
+      setHubCategory('all');
+      setHubImportingId(null);
+    }
+  }, [store.activeModal, store.projectId]);
 
   if (!store.activeModal) return null;
 
@@ -493,7 +500,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       t('hubModalTitle'),
       <>
         <div className="as-hub-toolbar">
-          <div className="as-search-box as-hub-search">
+          <div className="as-hub-search">
             <Search size={12} aria-hidden="true" />
             <input
               type="text"
@@ -506,7 +513,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             {hubQuery && (
               <button
                 type="button"
-                className="as-search-clear"
+                className="as-search-clear-btn"
                 aria-label={t('clearSearch')}
                 title={t('clearSearch')}
                 onClick={() => setHubQuery('')}
@@ -538,6 +545,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           </div>
         </div>
 
+        <div role="tabpanel" aria-label={categoryLabel(hubCategory)}>
         {filteredTemplates.length === 0 ? (
           <div className="as-empty as-hub-empty">
             <div>{t('hubNoMatch')}</div>
@@ -604,7 +612,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                       <CloudDownload size={11} aria-hidden="true" />
                       <span>
                         {isBusy
-                          ? t('sending')
+                          ? t('hubImporting')
                           : alreadyImported
                             ? t('hubReimport')
                             : t('hubImportOneClick')}
@@ -616,6 +624,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
             })}
           </div>
         )}
+        </div>
       </>,
       true,
     );

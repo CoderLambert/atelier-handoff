@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 前端中英双语自适应文案字典。
  * @implementation 自动检测宿主 document.documentElement.lang 或浏览器语言，并允许在设置中手动切换中英文。
- * @updated 2026-12-18T23:22:00-08:00
+ * @updated 2026-12-19T01:33:00-08:00
  */
 
 export type StudioLocale = 'zh' | 'en';
@@ -177,6 +177,7 @@ const MESSAGES = {
     hubCategoryDemo: '演示沙盒',
     hubCategoryLabel: '模板分类',
     hubImportOneClick: '一键导入',
+    hubImporting: '导入中…',
     hubReimport: '更新导入',
     hubImportedBadge: '已导入',
     hubEndpointsUnit: '个接口',
@@ -340,6 +341,7 @@ const MESSAGES = {
     hubCategoryDemo: 'Sandboxes',
     hubCategoryLabel: 'Template categories',
     hubImportOneClick: 'Import',
+    hubImporting: 'Importing…',
     hubReimport: 'Re-import',
     hubImportedBadge: 'Imported',
     hubEndpointsUnit: 'endpoints',

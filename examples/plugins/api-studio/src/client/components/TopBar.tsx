@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 紧凑单行顶栏（适配 700px 窄分屏不换行）。
  * @implementation 包含侧栏折叠按钮、API Studio 标题、「文档 / 调试」双模式切换、带加密锁的环境切换器、统一「+ 导入 ▾」下拉菜单、分栏/在线运行抽屉开关、Mock 开关与设置按钮。
- * @updated 2026-12-18T23:25:00-08:00
+ * @updated 2026-12-19T01:33:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -206,6 +206,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
                 className="as-dropdown-item"
                 onClick={() => {
                   setImportOpen(false);
+                  importTriggerRef.current?.focus();
                   actions.setActiveModal('import-curl');
                 }}
               >
@@ -218,6 +219,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
                 className="as-dropdown-item"
                 onClick={() => {
                   setImportOpen(false);
+                  importTriggerRef.current?.focus();
                   actions.setActiveModal('import-spec');
                 }}
               >
@@ -230,6 +232,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
                 className="as-dropdown-item"
                 onClick={() => {
                   setImportOpen(false);
+                  importTriggerRef.current?.focus();
                   actions.setActiveModal('import-hub');
                 }}
               >

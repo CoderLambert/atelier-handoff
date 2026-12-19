@@ -1784,6 +1784,8 @@
   .as-tryit-del-btn,
   .as-tryit-tab,
   .as-search-clear-btn,
+  .as-hub-jump-btn,
+  .as-hub-cat-btn,
   .as-status-pill,
   .as-textarea,
   .as-tryit-textarea
@@ -1833,7 +1835,31 @@
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-search:focus-within {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 12px;
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-cats {
