@@ -1,7 +1,7 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-18T11:15:00+08:00
+ * @updated 2026-12-19T10:30:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -59,6 +59,7 @@ export interface CreateExternalPluginInstallerOptions {
   emitEvent(runId: string, sessionId: string, type: string, payload: Record<string, unknown>): void;
   fetchImpl?: typeof fetch;
   localAuth?: LocalPluginAuthorization;
+  terminatePluginWorkers?(pluginId: string): Promise<void> | void;
   onPluginUninstalled?(pluginId: string): Promise<void> | void;
 }
 
@@ -81,7 +82,7 @@ function githubUrlFromSource(source: Extract<ExternalPluginSource, { kind: 'gith
 export function createExternalPluginInstallerService(
   options: CreateExternalPluginInstallerOptions,
 ): ExternalPluginInstallerService {
-  const { dataDir, repo, lifecycle, transaction, emitEvent, onPluginUninstalled } = options;
+  const { dataDir, repo, lifecycle, transaction, emitEvent, terminatePluginWorkers, onPluginUninstalled } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const authorizedLocalPaths = new Set<string>();
   const pluginsRootDir = join(dataDir, 'plugins');
@@ -361,8 +362,9 @@ export function createExternalPluginInstallerService(
       throw new AppError('PLUGIN_NOT_FOUND', `未找到已安装的外部插件「${pluginId}」。`, 404);
     }
 
-    // Terminate active worker/hooks before removing files and DB record.
+    // Terminate active worker/hooks and cancel pending spawns before removing files and DB record.
     await lifecycle.notifyPluginDisabled(pluginId);
+    await terminatePluginWorkers?.(pluginId);
 
     const clearedStorageItems = transaction(() => {
       repo.deleteInstalled(pluginId);
@@ -384,7 +386,7 @@ export function createExternalPluginInstallerService(
         force: true,
         maxRetries: 5,
         retryDelay: 80,
-      }).catch(() => undefined);
+      });
     }
     await onPluginUninstalled?.(pluginId);
 

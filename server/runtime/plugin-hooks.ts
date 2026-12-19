@@ -212,6 +212,11 @@ export function createWorkbenchPluginRuntime(options: {
     }
     return baseFetch(input, init);
   };
+  const externalPluginWorkerHost = createExternalPluginWorkerHost({
+    dataDir,
+    lifecycle: pluginLifecycle,
+    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
+  });
   const externalPluginInstaller = createExternalPluginInstallerService({
     dataDir,
     repo: store.plugins,
@@ -219,12 +224,8 @@ export function createWorkbenchPluginRuntime(options: {
     transaction: (work) => store.transaction(work),
     emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
     fetchImpl: pluginFetch,
+    terminatePluginWorkers: (id) => externalPluginWorkerHost.terminateAndWait(id),
     onPluginUninstalled: (id) => clearPluginSecrets?.(id),
-  });
-  const externalPluginWorkerHost = createExternalPluginWorkerHost({
-    dataDir,
-    lifecycle: pluginLifecycle,
-    emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
   });
   return {
     pluginLifecycle,

@@ -1,7 +1,7 @@
 /**
  * @file 实现 Tier 2 受信宿主插件的隔离持久化数据目录适配器（PluginHostPluginDataPort）。
- * @implementation 将每个 (pluginId, projectId) 锁定至 $ATELIER_DATA_DIR/plugin-data 独立子目录，实施防路径穿越与防符号链接逃逸校验、单插件磁盘配额核算、O_NOFOLLOW 原子落盘与带重试的卸载清理。
- * @updated 2026-12-19T10:00:00-08:00
+ * @implementation 将每个 (pluginId, projectId) 锁定至 $ATELIER_DATA_DIR/plugin-data 独立子目录，实施防路径穿越与防符号链接逃逸校验、单插件异步写锁与 fail-closed 配额核算、mkdir 后真实路径复检、O_NOFOLLOW 原子落盘与带重试的卸载清理。
+ * @updated 2026-12-19T10:30:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -94,7 +94,7 @@ async function computeDirectoryUsageBytes(rootDir: string): Promise<number> {
   let total = 0;
   let visited = 0;
   const queue = [rootDir];
-  while (queue.length > 0 && visited < MAX_WALK_ENTRIES) {
+  while (queue.length > 0) {
     const current = queue.pop();
     if (!current) continue;
     let entries;
@@ -106,7 +106,13 @@ async function computeDirectoryUsageBytes(rootDir: string): Promise<number> {
     }
     for (const entry of entries) {
       visited += 1;
-      if (visited > MAX_WALK_ENTRIES) break;
+      if (visited > MAX_WALK_ENTRIES) {
+        throw new AppError(
+          'PLUGIN_DATA_QUOTA_EXCEEDED',
+          `插件数据目录条目数超出安全上限（${MAX_WALK_ENTRIES}），已拒绝操作。`,
+          413,
+        );
+      }
       const fullPath = join(current, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
@@ -120,10 +126,21 @@ async function computeDirectoryUsageBytes(rootDir: string): Promise<number> {
   return total;
 }
 
-async function atomicWritePluginDataFile(targetPath: string, payload: Buffer): Promise<void> {
+async function atomicWritePluginDataFile(
+  scopeDir: string,
+  targetPath: string,
+  payload: Buffer,
+): Promise<void> {
   const dir = dirname(targetPath);
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const tmpPath = join(dir, `.atelier-pdata-tmp-${process.pid}-${randomUUID()}`);
+  const [canonicalScope, canonicalDir] = await Promise.all([
+    canonicalPathAsync(scopeDir),
+    canonicalPathAsync(dir),
+  ]);
+  if (canonicalDir !== canonicalScope && !isPathInside(canonicalScope, canonicalDir)) {
+    throw new AppError('PATH_DENIED', '写入目标目录超出插件隔离数据目录边界。', 403);
+  }
+  const tmpPath = join(canonicalDir, `.atelier-pdata-tmp-${process.pid}-${randomUUID()}`);
   const flags =
     constants.O_CREAT |
     constants.O_EXCL |
@@ -149,6 +166,26 @@ export function createPluginHostPluginDataAdapter(options: {
 }): PluginHostPluginDataPort {
   const { dataDir } = options;
   const quotaBytes = options.quotaBytes ?? DEFAULT_PLUGIN_DATA_QUOTA_BYTES;
+  const pluginLocks = new Map<string, Promise<void>>();
+
+  async function withPluginLock<T>(pluginId: string, work: () => Promise<T>): Promise<T> {
+    const previous = pluginLocks.get(pluginId) ?? Promise.resolve();
+    let releaseLock!: () => void;
+    const current = new Promise<void>((resolveLock) => {
+      releaseLock = resolveLock;
+    });
+    const chained = previous.then(() => current);
+    pluginLocks.set(pluginId, chained);
+    await previous;
+    try {
+      return await work();
+    } finally {
+      releaseLock();
+      if (pluginLocks.get(pluginId) === chained) {
+        pluginLocks.delete(pluginId);
+      }
+    }
+  }
 
   return {
     async getInfo(pluginId: string, projectId: string | null): Promise<PluginDataInfo> {
@@ -197,22 +234,24 @@ export function createPluginHostPluginDataAdapter(options: {
       if (payload.byteLength > MAX_PLUGIN_DATA_SINGLE_FILE_BYTES) {
         throw new AppError('PLUGIN_DATA_TOO_LARGE', '单次写入内容超出插件数据文件上限。', 413);
       }
-      const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, projectId);
-      const target = await resolveSafeTargetPath(dirs.dataDir, relativePath, false);
-      const existingSize = await stat(target)
-        .then((s) => (s.isFile() ? s.size : 0))
-        .catch(() => 0);
-      const currentUsage = await computeDirectoryUsageBytes(dirs.pluginRoot);
-      const projectedUsage = Math.max(0, currentUsage - existingSize) + payload.byteLength;
-      if (projectedUsage > quotaBytes) {
-        throw new AppError(
-          'PLUGIN_DATA_QUOTA_EXCEEDED',
-          `插件数据目录空间将超出配额上限（${Math.floor(quotaBytes / (1024 * 1024))} MiB）。`,
-          413,
-        );
-      }
-      await atomicWritePluginDataFile(target, payload);
-      return { bytesWritten: payload.byteLength };
+      return withPluginLock(pluginId, async () => {
+        const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, projectId);
+        const target = await resolveSafeTargetPath(dirs.dataDir, relativePath, false);
+        const existingSize = await stat(target)
+          .then((s) => (s.isFile() ? s.size : 0))
+          .catch(() => 0);
+        const currentUsage = await computeDirectoryUsageBytes(dirs.pluginRoot);
+        const projectedUsage = Math.max(0, currentUsage - existingSize) + payload.byteLength;
+        if (projectedUsage > quotaBytes) {
+          throw new AppError(
+            'PLUGIN_DATA_QUOTA_EXCEEDED',
+            `插件数据目录空间将超出配额上限（${Math.floor(quotaBytes / (1024 * 1024))} MiB）。`,
+            413,
+          );
+        }
+        await atomicWritePluginDataFile(dirs.dataDir, target, payload);
+        return { bytesWritten: payload.byteLength };
+      });
     },
 
     async deleteFile(
@@ -220,17 +259,19 @@ export function createPluginHostPluginDataAdapter(options: {
       projectId: string | null,
       relativePath: string,
     ): Promise<{ deleted: boolean }> {
-      const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, projectId);
-      const target = await resolveSafeTargetPath(dirs.dataDir, relativePath, false);
-      try {
-        await unlink(target);
-        return { deleted: true };
-      } catch (error) {
-        if (isErrnoException(error) && error.code === 'ENOENT') {
-          return { deleted: false };
+      return withPluginLock(pluginId, async () => {
+        const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, projectId);
+        const target = await resolveSafeTargetPath(dirs.dataDir, relativePath, false);
+        try {
+          await unlink(target);
+          return { deleted: true };
+        } catch (error) {
+          if (isErrnoException(error) && error.code === 'ENOENT') {
+            return { deleted: false };
+          }
+          throw error;
         }
-        throw error;
-      }
+      });
     },
 
     async listFiles(
@@ -266,13 +307,15 @@ export function createPluginHostPluginDataAdapter(options: {
     },
 
     async clearPlugin(pluginId: string): Promise<void> {
-      const root = resolvePluginDataRoot(dataDir, pluginId);
-      await rm(root, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 80,
-      }).catch(() => undefined);
+      await withPluginLock(pluginId, async () => {
+        const root = resolvePluginDataRoot(dataDir, pluginId);
+        await rm(root, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 80,
+        });
+      });
     },
   };
 }

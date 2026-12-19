@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase 1 插件隔离持久化数据目录底座（路径隔离、符号链接与越权拦截、磁盘配额、Worker 环境注入、优雅退出与卸载清理）。
  * @implementation 覆盖 plugin-data-paths、createPluginHostPluginDataAdapter、ExternalPluginWorkerHost 的真实子进程 node:sqlite WAL 读写与 onShutdown 优雅关闭，以及 installer clearData 生命周期。
- * @updated 2026-12-19T10:02:00-08:00
+ * @updated 2026-12-19T10:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -259,6 +259,127 @@ test('ExternalPluginWorkerHost: injects ATELIER_PLUGIN_DATA_DIR, runs node:sqlit
     });
     await installer.uninstall(pluginId, { clearData: true });
     assert.equal(existsSync(resolvePluginDataRoot(root, pluginId)), false);
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('createPluginHostPluginDataAdapter: concurrent writeFileAtomic respects per-plugin quota lock', async () => {
+  const root = createTempDir('atelier-pdata-race-');
+  try {
+    const adapter = createPluginHostPluginDataAdapter({
+      dataDir: root,
+      quotaBytes: 1024,
+    });
+    const chunk = 'x'.repeat(400);
+    const settled = await Promise.allSettled([
+      adapter.writeFileAtomic('community.api-studio', 'proj-1', 'f1.txt', chunk),
+      adapter.writeFileAtomic('community.api-studio', 'proj-1', 'f2.txt', chunk),
+      adapter.writeFileAtomic('community.api-studio', 'proj-1', 'f3.txt', chunk),
+      adapter.writeFileAtomic('community.api-studio', 'proj-1', 'f4.txt', chunk),
+    ]);
+    const fulfilled = settled.filter((r) => r.status === 'fulfilled');
+    const rejected = settled.filter((r) => r.status === 'rejected');
+    assert.equal(fulfilled.length, 2, 'at most two 400B writes fit in 1024B quota');
+    assert.equal(rejected.length, 2, 'remaining concurrent writes must fail quota check');
+    const info = await adapter.getInfo('community.api-studio', 'proj-1');
+    assert.ok(info.usageBytes <= 1024, `final usage ${info.usageBytes} must stay within quota`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('installer.uninstall: stops running worker before clearData=true and preserves data when clearData=false', async () => {
+  const root = createTempDir('atelier-pdata-uninstall-race-');
+  const store = new Store(root);
+  try {
+    const lifecycle = createPluginLifecycleService({
+      repo: store.plugins,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => {},
+    });
+    await lifecycle.updateTrustPolicy({ allowTrustedHostPlugins: true });
+
+    const installProbePlugin = (pluginId: string) => {
+      const pluginDir = join(root, 'plugins', pluginId, '1.0.0');
+      mkdirSync(pluginDir, { recursive: true });
+      const workerCode = `
+        import { writeFileSync } from 'node:fs';
+        import { join } from 'node:path';
+        const dataDir = process.env.ATELIER_PLUGIN_DATA_DIR || '';
+        globalThis.__ATELIER_WORKER_HOST__?.onShutdown(() => {
+          if (dataDir) writeFileSync(join(dataDir, 'shutdown.ok'), 'yes', 'utf8');
+        });
+        process.on('message', (msg) => {
+          if (!msg || typeof msg !== 'object' || !msg.id) return;
+          if (msg.method === 'write') {
+            writeFileSync(join(dataDir, 'state.txt'), 'alive', 'utf8');
+            process.send({ id: msg.id, ok: true, result: { dataDir } });
+          }
+        });
+      `;
+      writeFileSync(join(pluginDir, 'worker.mjs'), workerCode, 'utf8');
+      const digest = sha256Hex(workerCode);
+      const now = new Date().toISOString();
+      store.plugins.upsertInstalled({
+        id: pluginId,
+        manifest: {
+          id: pluginId,
+          name: pluginId,
+          description: 'Uninstall race probe',
+          version: '1.0.0',
+          apiVersion: 1,
+          trustLevel: 'trusted-host',
+          icon: 'box',
+          defaultEnabled: true,
+          permissions: ['storage', 'backend-worker'],
+          uiEntry: 'ui/index.html',
+          serverEntry: 'worker.mjs',
+          contributes: {},
+        },
+        source: { kind: 'local', path: pluginDir },
+        installDir: pluginDir,
+        grantedPermissions: ['storage', 'backend-worker'],
+        trustLevel: 'trusted-host',
+        packageDigest: digest,
+        trustedApprovedDigest: digest,
+        trustedApprovedAt: now,
+        installedAt: now,
+        updatedAt: now,
+      });
+    };
+
+    const workerHost = createExternalPluginWorkerHost({
+      dataDir: root,
+      lifecycle,
+      gracefulShutdownTimeoutMs: 1_500,
+    });
+    const installer = createExternalPluginInstallerService({
+      dataDir: root,
+      repo: store.plugins,
+      lifecycle,
+      transaction: (work) => store.transaction(work),
+      emitEvent: () => {},
+      terminatePluginWorkers: (id) => workerHost.terminateAndWait(id, 1_500),
+    });
+
+    // Case 1: clearData: true while worker is STILL running
+    installProbePlugin('community.probe-clear');
+    await workerHost.call('community.probe-clear', 'write', {}, { projectId: 'p1' });
+    assert.equal(workerHost.isRunning('community.probe-clear'), true);
+    await installer.uninstall('community.probe-clear', { clearData: true });
+    assert.equal(workerHost.isRunning('community.probe-clear'), false);
+    assert.equal(existsSync(resolvePluginDataRoot(root, 'community.probe-clear')), false);
+
+    // Case 2: clearData: false while worker is running preserves plugin-data
+    installProbePlugin('community.probe-keep');
+    const keepRes = (await workerHost.call('community.probe-keep', 'write', {}, { projectId: 'p1' })) as {
+      dataDir: string;
+    };
+    await installer.uninstall('community.probe-keep', { clearData: false });
+    assert.equal(workerHost.isRunning('community.probe-keep'), false);
+    assert.equal(existsSync(join(keepRes.dataDir, 'state.txt')), true);
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });

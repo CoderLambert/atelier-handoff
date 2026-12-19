@@ -321,10 +321,12 @@ export function createExternalPluginWorkerHost(
     if (child.exitCode === null && child.signalCode === null) {
       await new Promise<void>((resolveExit) => {
         let settled = false;
+        let forceExitTimer: ReturnType<typeof setTimeout> | undefined;
         const finish = () => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
+          if (forceExitTimer) clearTimeout(forceExitTimer);
           child.off('exit', finish);
           resolveExit();
         };
@@ -333,9 +335,11 @@ export function createExternalPluginWorkerHost(
           try {
             child.kill('SIGKILL');
           } catch {
-            /* Already exited. */
+            finish();
+            return;
           }
-          finish();
+          forceExitTimer = setTimeout(finish, 500);
+          forceExitTimer.unref?.();
         }, Math.max(20, timeoutMs));
         timer.unref?.();
         if (worker.isTier2 && child.connected) {
@@ -439,7 +443,7 @@ export function createExternalPluginWorkerHost(
         503,
       );
     }
-    killWorkerByKey(lruVictim.key, lruVictim.pluginId, undefined, 'lru-evicted');
+    void gracefulStopWorkerByKey(lruVictim.key, lruVictim.pluginId, undefined, 'lru-evicted');
   }
 
   async function ensureWorker(pluginId: string, projectId?: string | null): Promise<ActiveWorker> {
@@ -625,7 +629,7 @@ export function createExternalPluginWorkerHost(
             sendSafe(active.child, { kind: 'ping', ts });
           }
           if (!isWorkerBusy(active) && ts - active.lastActiveAt >= idleTtlMs) {
-            killWorkerByKey(key, pluginId, undefined, 'idle-ttl');
+            void gracefulStopWorkerByKey(key, pluginId, undefined, 'idle-ttl');
           }
         }, tickMs);
         active.monitorTimer.unref?.();

@@ -819,18 +819,21 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
   let collectionsVersion = 0;
 
   function applySnapshot(
-    snapshot: WorkspaceSnapshot,
+    snapshot: Omit<WorkspaceSnapshot, 'collections'> & { collections?: ApiCollection[] },
     options?: { preserveCollections?: boolean },
   ): void {
     const envs =
       snapshot.environments && snapshot.environments.length > 0
         ? snapshot.environments
         : [createDefaultEnvironment()];
-    const nextCols = options?.preserveCollections ? state.collections : (snapshot.collections ?? []);
+    const preserveCols =
+      Boolean(options?.preserveCollections) ||
+      (workerStorageMode === 'sqlite' && !Array.isArray(snapshot.collections));
+    const nextCols = preserveCols ? state.collections : (snapshot.collections ?? []);
     const activeColStillExists =
       state.activeCollectionId !== null && nextCols.some((c) => c.id === state.activeCollectionId);
     setState({
-      ...(options?.preserveCollections
+      ...(preserveCols
         ? {}
         : {
             collections: nextCols,
@@ -846,6 +849,41 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       mock: snapshot.mock ?? state.mock,
       cliTools: snapshot.cliTools ?? state.cliTools,
     });
+  }
+
+  function applyCompactCollectionUpdate(
+    summaries: CollectionSummary[],
+    activeIndex: CollectionIndexPayload | null | undefined,
+    preferredActiveId?: string | null,
+  ): ApiCollection[] {
+    const targetActiveId =
+      preferredActiveId !== undefined
+        ? preferredActiveId
+        : (activeIndex?.collection.id ?? state.activeCollectionId ?? summaries[0]?.id ?? null);
+    if (activeIndex?.collection.id) {
+      loadedCollectionIndexIds.add(activeIndex.collection.id);
+      for (const ep of activeIndex.endpoints) {
+        hydratedEndpointIds.delete(ep.id);
+      }
+    }
+    const counts: Record<string, number> = {};
+    const projectedCols = summaries.map((summary) => {
+      counts[summary.id] = summary.endpointCount;
+      if (activeIndex && summary.id === activeIndex.collection.id) {
+        return summaryToCollection(summary, activeIndex);
+      }
+      const existing = state.collections.find((c) => c.id === summary.id);
+      return existing && loadedCollectionIndexIds.has(summary.id)
+        ? existing
+        : summaryToCollection(summary, null);
+    });
+    collectionsVersion += 1;
+    setState({
+      collections: projectedCols,
+      collectionEndpointCounts: counts,
+      activeCollectionId: targetActiveId,
+    });
+    return projectedCols;
   }
 
   async function hydrateForProject(projectId: string | null): Promise<void> {
@@ -943,30 +981,51 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             }
             legacyCols = loaded;
           }
-          if (legacyCols.length > 0 || legacyHistory.length > 0) {
+          const legacyEnvs = Array.isArray(legacyStored?.environments)
+            ? stripSecretsFromEnvs(legacyStored.environments)
+            : [];
+          const legacyCookies = Array.isArray(legacyStored?.cookies) ? legacyStored.cookies : [];
+          if (
+            legacyCols.length > 0 ||
+            legacyHistory.length > 0 ||
+            legacyEnvs.length > 0 ||
+            legacyCookies.length > 0
+          ) {
             const migPayload = {
               collections: legacyCols,
-              environments: Array.isArray(legacyStored?.environments) ? stripSecretsFromEnvs(legacyStored.environments) : [],
+              environments: legacyEnvs,
               activeEnvironmentId: legacyStored?.activeEnvId ?? null,
-              cookies: Array.isArray(legacyStored?.cookies) ? legacyStored.cookies : [],
+              cookies: legacyCookies,
               history: legacyHistory,
               apifoxConfig: legacyStored?.apifox,
             };
             const migJson = JSON.stringify(migPayload);
             let migrated: WorkspaceBootstrapPayload | null = null;
-            if (utf8ByteLength(migJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
-              migrated = await sdk.worker
-                .call<WorkspaceBootstrapPayload>('state.migrateFromKv', migPayload, { projectId })
-                .catch(() => null);
-            } else {
-              const syncId = `mig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-              const chunks = splitStringForJsonStorage(migJson, WORKER_SYNC_CHUNK_MAX_BYTES);
-              for (let i = 0; i < chunks.length; i += 1) {
-                await sdk.worker.call('state.syncChunk', { syncId, index: i, total: chunks.length, data: chunks[i] }, { projectId });
+            try {
+              if (utf8ByteLength(migJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+                migrated = await sdk.worker.call<WorkspaceBootstrapPayload>(
+                  'state.migrateFromKv',
+                  migPayload,
+                  { projectId },
+                );
+              } else {
+                const syncId = `mig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+                const chunks = splitStringForJsonStorage(migJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+                for (let i = 0; i < chunks.length; i += 1) {
+                  await sdk.worker.call(
+                    'state.syncChunk',
+                    { syncId, index: i, total: chunks.length, data: chunks[i] },
+                    { projectId },
+                  );
+                }
+                migrated = await sdk.worker.call<WorkspaceBootstrapPayload>(
+                  'state.migrateFromKv',
+                  { syncId },
+                  { projectId },
+                );
               }
-              migrated = await sdk.worker
-                .call<WorkspaceBootstrapPayload>('state.migrateFromKv', { syncId }, { projectId })
-                .catch(() => null);
+            } catch {
+              migrated = null;
             }
             if (migrated) {
               activeBootstrap = migrated;
@@ -1198,6 +1257,17 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     nextHistory = state.history,
   ): Promise<void> {
     collectionsVersion += 1;
+    if (workerStorageMode === 'sqlite') {
+      await sdk.worker.call(
+        'environments.save',
+        {
+          environments: stripSecretsFromEnvs(nextEnvs),
+          activeEnvironmentId: nextActiveEnvId,
+        },
+        { projectId: state.projectId },
+      );
+      return;
+    }
     await persistState(
       { collections: nextCollections, environments: nextEnvs, activeEnvId: nextActiveEnvId },
       nextHistory,
@@ -1267,7 +1337,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     async setActiveEnv(envId) {
       setState({ activeEnvId: envId });
-      await syncToWorker(state.collections, state.environments, envId);
+      if (workerStorageMode === 'sqlite') {
+        await sdk.worker.call(
+          'environments.save',
+          { activeEnvironmentId: envId },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(state.collections, state.environments, envId);
+      }
     },
     openEndpointTab(collectionId, endpoint) {
       const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
@@ -1387,8 +1465,16 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({ tabs: nextTabs });
     },
     async saveActiveEndpoint() {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab) return;
+      const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!initialTab) return;
+      if (
+        workerStorageMode === 'sqlite' &&
+        initialTab.collectionId &&
+        !hydratedEndpointIds.has(initialTab.endpoint.id)
+      ) {
+        await ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+      }
+      const tab = state.tabs.find((t) => t.tabId === initialTab.tabId) ?? initialTab;
 
       // If editing an active saved case, update only that case without mutating the base endpoint spec
       if (tab.activeCaseId && tab.collectionId) {
@@ -1398,15 +1484,20 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           { id: tab.activeCaseId },
         );
         const nowIso = nextCase.updatedAt;
+        let updatedBaseEp: ApiEndpoint | null = null;
         const nextCollections = state.collections.map((c) => {
           if (c.id !== tab.collectionId) return c;
           return {
             ...c,
-            endpoints: c.endpoints.map((e) =>
-              e.id === tab.endpoint.id
-                ? { ...e, cases: upsertEndpointCase(e.cases, nextCase), updatedAt: nowIso }
-                : e,
-            ),
+            endpoints: c.endpoints.map((e) => {
+              if (e.id !== tab.endpoint.id) return e;
+              updatedBaseEp = {
+                ...e,
+                cases: upsertEndpointCase(e.cases, nextCase),
+                updatedAt: nowIso,
+              };
+              return updatedBaseEp;
+            }),
             updatedAt: nowIso,
           };
         });
@@ -1414,7 +1505,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           t.tabId === tab.tabId ? { ...t, dirty: false } : t,
         );
         setState({ tabs: nextTabs, collections: nextCollections });
-        await syncToWorker(nextCollections);
+        if (workerStorageMode === 'sqlite' && updatedBaseEp) {
+          await sdk.worker.call(
+            'endpoints.upsert',
+            { collectionId: tab.collectionId, endpoint: updatedBaseEp },
+            { projectId: state.projectId },
+          );
+        } else {
+          await syncToWorker(nextCollections);
+        }
         sdk.ui.toast({
           message: `${state.locale === 'zh' ? '已更新用例' : 'Updated case'}: ${nextCase.name}`,
           tone: 'success',
@@ -1430,6 +1529,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
 
       let nextCollections = [...state.collections];
       let targetColId = tab.collectionId;
+      let createdDefaultCol: ApiCollection | null = null;
+      let isNewEndpoint = false;
 
       if (!targetColId) {
         if (nextCollections.length === 0) {
@@ -1441,10 +1542,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             source: { kind: 'manual' },
             updatedAt: updatedEp.updatedAt,
           };
+          createdDefaultCol = defaultCol;
           nextCollections = [defaultCol];
           targetColId = defaultCol.id;
+          isNewEndpoint = true;
         } else {
           targetColId = nextCollections[0]!.id;
+          isNewEndpoint = true;
           nextCollections = nextCollections.map((c) =>
             c.id === targetColId
               ? { ...c, endpoints: [...c.endpoints, updatedEp], updatedAt: updatedEp.updatedAt }
@@ -1455,6 +1559,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         nextCollections = nextCollections.map((c) => {
           if (c.id !== targetColId) return c;
           const exists = c.endpoints.some((e) => e.id === updatedEp.id);
+          if (!exists) isNewEndpoint = true;
           return {
             ...c,
             endpoints: exists
@@ -1470,24 +1575,58 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false }
           : t,
       );
-      setState({ tabs: nextTabs, collections: nextCollections });
+      const nextCounts = { ...state.collectionEndpointCounts };
+      if (targetColId && isNewEndpoint) {
+        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
+      }
+      setState({
+        tabs: nextTabs,
+        collections: nextCollections,
+        collectionEndpointCounts: nextCounts,
+        ...(createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}),
+      });
       if (workerStorageMode === 'sqlite' && targetColId) {
         hydratedEndpointIds.add(updatedEp.id);
-        await sdk.worker.call('endpoints.upsert', { collectionId: targetColId, endpoint: updatedEp }, { projectId: state.projectId });
+        if (createdDefaultCol) {
+          loadedCollectionIndexIds.add(createdDefaultCol.id);
+          await sdk.worker.call(
+            'collections.upsert',
+            { collection: createdDefaultCol },
+            { projectId: state.projectId },
+          );
+        } else {
+          await sdk.worker.call(
+            'endpoints.upsert',
+            { collectionId: targetColId, endpoint: updatedEp },
+            { projectId: state.projectId },
+          );
+        }
       } else {
         await syncToWorker(nextCollections);
       }
       sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: 'success', durationMs: 2000 });
     },
     async saveActiveAsCase(caseName) {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab) return;
+      const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!initialTab) return;
       const cleanName = caseName.trim();
       if (!cleanName) return;
+
+      if (
+        workerStorageMode === 'sqlite' &&
+        initialTab.collectionId &&
+        !hydratedEndpointIds.has(initialTab.endpoint.id)
+      ) {
+        await ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+      }
+      const tab = state.tabs.find((t) => t.tabId === initialTab.tabId) ?? initialTab;
 
       // Ensure endpoint exists in a collection first
       let nextCollections = [...state.collections];
       let targetColId = tab.collectionId;
+      let createdDefaultCol: ApiCollection | null = null;
+      let targetBaseEp: ApiEndpoint | null = null;
+      let isNewEndpoint = false;
       const nowIso = new Date().toISOString();
       const newCase = createCaseFromEndpoint(tab.endpoint, cleanName, { nowIso });
 
@@ -1497,6 +1636,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           cases: [newCase],
           updatedAt: nowIso,
         };
+        targetBaseEp = baseEp;
+        isNewEndpoint = true;
         if (nextCollections.length === 0) {
           const defaultCol: ApiCollection = {
             id: 'col-default',
@@ -1506,6 +1647,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             source: { kind: 'manual' },
             updatedAt: nowIso,
           };
+          createdDefaultCol = defaultCol;
           nextCollections = [defaultCol];
           targetColId = defaultCol.id;
         } else {
@@ -1520,15 +1662,23 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         nextCollections = nextCollections.map((c) => {
           if (c.id !== targetColId) return c;
           const exists = c.endpoints.some((e) => e.id === tab.endpoint.id);
+          if (!exists) isNewEndpoint = true;
           return {
             ...c,
             endpoints: exists
-              ? c.endpoints.map((e) =>
-                  e.id === tab.endpoint.id
-                    ? { ...e, cases: upsertEndpointCase(e.cases, newCase), updatedAt: nowIso }
-                    : e,
-                )
-              : [...c.endpoints, { ...tab.endpoint, cases: [newCase], updatedAt: nowIso }],
+              ? c.endpoints.map((e) => {
+                  if (e.id !== tab.endpoint.id) return e;
+                  targetBaseEp = {
+                    ...e,
+                    cases: upsertEndpointCase(e.cases, newCase),
+                    updatedAt: nowIso,
+                  };
+                  return targetBaseEp;
+                })
+              : (() => {
+                  targetBaseEp = { ...tab.endpoint, cases: [newCase], updatedAt: nowIso };
+                  return [...c.endpoints, targetBaseEp];
+                })(),
             updatedAt: nowIso,
           };
         });
@@ -1548,9 +1698,37 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             }
           : t,
       );
+      const nextCounts = { ...state.collectionEndpointCounts };
+      if (targetColId && isNewEndpoint) {
+        nextCounts[targetColId] = (nextCounts[targetColId] ?? 0) + 1;
+      }
       collectionsVersion += 1;
-      setState({ tabs: nextTabs, activeTabId: nextTabId, collections: nextCollections });
-      await syncToWorker(nextCollections);
+      setState({
+        tabs: nextTabs,
+        activeTabId: nextTabId,
+        collections: nextCollections,
+        collectionEndpointCounts: nextCounts,
+        ...(createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}),
+      });
+      if (workerStorageMode === 'sqlite' && targetColId) {
+        if (createdDefaultCol) {
+          loadedCollectionIndexIds.add(createdDefaultCol.id);
+          await sdk.worker.call(
+            'collections.upsert',
+            { collection: createdDefaultCol },
+            { projectId: state.projectId },
+          );
+        } else if (targetBaseEp) {
+          hydratedEndpointIds.add(targetBaseEp.id);
+          await sdk.worker.call(
+            'endpoints.upsert',
+            { collectionId: targetColId, endpoint: targetBaseEp },
+            { projectId: state.projectId },
+          );
+        }
+      } else {
+        await syncToWorker(nextCollections);
+      }
       sdk.ui.toast({
         message: `${state.locale === 'zh' ? '已保存用例' : 'Saved test case'}: ${newCase.name}`,
         tone: 'success',
@@ -1558,6 +1736,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       });
     },
     async deleteEndpointCase(collectionId, endpointId, caseId) {
+      if (workerStorageMode === 'sqlite' && !hydratedEndpointIds.has(endpointId)) {
+        await ensureEndpointHydrated(collectionId, endpointId);
+      }
       const nowIso = new Date().toISOString();
       const nextCollections = state.collections.map((c) => {
         if (c.id !== collectionId) return c;
@@ -1599,7 +1780,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       }
       collectionsVersion += 1;
       setState({ collections: nextCollections, tabs: nextTabs, activeTabId: nextActiveTabId });
-      await syncToWorker(nextCollections);
+      if (workerStorageMode === 'sqlite' && baseEp) {
+        await sdk.worker.call(
+          'endpoints.upsert',
+          { collectionId, endpoint: baseEp },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(nextCollections);
+      }
       sdk.ui.toast({
         message: state.locale === 'zh' ? '已删除用例' : 'Deleted test case',
         tone: 'info',
@@ -1738,19 +1927,25 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     async createNewFolder(collectionId, name) {
       const trimmed = name.trim();
       if (!trimmed) return;
-      const next = state.collections.map((c) =>
-        c.id === collectionId
-          ? {
-              ...c,
-              folders: [
-                ...c.folders,
-                { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null },
-              ],
-            }
-          : c,
-      );
+      let updatedFolders: ApiCollection['folders'] | null = null;
+      const next = state.collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        updatedFolders = [
+          ...c.folders,
+          { id: `fld-${Date.now().toString(36)}`, name: trimmed, parentId: null },
+        ];
+        return { ...c, folders: updatedFolders };
+      });
       setState({ collections: next });
-      await syncToWorker(next);
+      if (workerStorageMode === 'sqlite' && updatedFolders) {
+        await sdk.worker.call(
+          'folders.upsert',
+          { collectionId, folders: updatedFolders },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(next);
+      }
     },
     async createNewEndpointInCollection(collectionId, folderId = null, preset) {
       const ep = createEmptyEndpoint({
@@ -1765,9 +1960,22 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ? { ...c, endpoints: [...c.endpoints, ep], updatedAt: ep.updatedAt }
           : c,
       );
-      setState({ collections: next });
+      const nextCounts = {
+        ...state.collectionEndpointCounts,
+        [collectionId]: (state.collectionEndpointCounts?.[collectionId] ?? 0) + 1,
+      };
+      hydratedEndpointIds.add(ep.id);
+      setState({ collections: next, collectionEndpointCounts: nextCounts });
       actions.openEndpointTab(collectionId, ep);
-      await syncToWorker(next);
+      if (workerStorageMode === 'sqlite') {
+        await sdk.worker.call(
+          'endpoints.upsert',
+          { collectionId, endpoint: ep },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(next);
+      }
     },
     async deleteEndpoint(collectionId, endpointId) {
       const next = state.collections.map((c) =>
@@ -1778,18 +1986,32 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const remainingTabs = state.tabs.filter((t) => t.endpoint.id !== endpointId);
       const nextTabs = remainingTabs.length > 0 ? remainingTabs : [createScratchTab()];
       const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
+      const nextCounts = {
+        ...state.collectionEndpointCounts,
+        [collectionId]: Math.max(0, (state.collectionEndpointCounts?.[collectionId] ?? 1) - 1),
+      };
+      hydratedEndpointIds.delete(endpointId);
       collectionsVersion += 1;
       setState({
         collections: next,
+        collectionEndpointCounts: nextCounts,
         tabs: nextTabs,
         activeTabId: activeStillExists ? state.activeTabId : nextTabs[0]!.tabId,
       });
-      await syncToWorker(next);
+      if (workerStorageMode === 'sqlite') {
+        await sdk.worker.call(
+          'endpoints.delete',
+          { collectionId, endpointId },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(next);
+      }
     },
     async sendActiveRequest() {
-      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
-      if (!tab || tab.sending) return;
-      const tabId = tab.tabId;
+      const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!initialTab || initialTab.sending) return;
+      const tabId = initialTab.tabId;
       const startCollectionsVersion = collectionsVersion;
 
       setState({
@@ -1799,6 +2021,14 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       });
 
       try {
+        if (
+          workerStorageMode === 'sqlite' &&
+          initialTab.collectionId &&
+          !hydratedEndpointIds.has(initialTab.endpoint.id)
+        ) {
+          await ensureEndpointHydrated(initialTab.collectionId, initialTab.endpoint.id);
+        }
+        const tab = state.tabs.find((t) => t.tabId === tabId) ?? initialTab;
         const res = await sdk.worker.call<{
           response: HttpResponseRecord;
           historyEntry: HistoryEntry;
@@ -1860,7 +2090,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
                     error: msg,
                     assertions: [],
                     extractions: [],
-                    resolvedUrl: tab.endpoint.url,
+                    resolvedUrl: t.endpoint.url,
                     timestamp: new Date().toISOString(),
                   },
                 }
@@ -1913,10 +2143,25 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         return { message: `Imported cURL: ${res.endpoint.method} ${res.endpoint.name}` };
       }
 
-      applySnapshot(res.snapshot);
-      setState({ activeCollectionId: res.collectionId });
-      await persistState(res.snapshot);
-      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      let firstEp: ApiEndpoint | undefined;
+      const compactRes = res as typeof res & {
+        collections?: CollectionSummary[];
+        collectionIndex?: CollectionIndexPayload | null;
+      };
+      if (workerStorageMode === 'sqlite' && Array.isArray(compactRes.collections)) {
+        const projected = applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId,
+        );
+        applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        applySnapshot(res.snapshot);
+        setState({ activeCollectionId: res.collectionId });
+        await persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
       if (firstEp) {
         actions.openEndpointTab(res.collectionId, firstEp);
         if (res.kind === 'openapi') {
@@ -1942,10 +2187,25 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         snapshot: WorkspaceSnapshot;
       }>('import.fetchUrl', { url: trimmed }, { projectId: state.projectId });
 
-      applySnapshot(res.snapshot);
-      setState({ activeCollectionId: res.collectionId });
-      await persistState(res.snapshot);
-      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      let firstEp: ApiEndpoint | undefined;
+      const compactRes = res as typeof res & {
+        collections?: CollectionSummary[];
+        collectionIndex?: CollectionIndexPayload | null;
+      };
+      if (workerStorageMode === 'sqlite' && Array.isArray(compactRes.collections)) {
+        const projected = applyCompactCollectionUpdate(
+          compactRes.collections,
+          compactRes.collectionIndex,
+          res.collectionId,
+        );
+        applySnapshot(res.snapshot, { preserveCollections: true });
+        firstEp = projected.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else {
+        applySnapshot(res.snapshot);
+        setState({ activeCollectionId: res.collectionId });
+        await persistState(res.snapshot);
+        firstEp = res.snapshot.collections?.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
       if (firstEp) {
         actions.openEndpointTab(res.collectionId, firstEp);
         if (res.kind === 'openapi') {
@@ -2043,17 +2303,32 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         updated: number;
         discoveredFiles: string[];
         cliTools: WorkspaceCliTool[];
+        collections?: CollectionSummary[];
+        activeCollectionIndex?: CollectionIndexPayload | null;
         snapshot: WorkspaceSnapshot;
       }>('workspace.scan', {}, { projectId: state.projectId });
-      applySnapshot(res.snapshot);
-      await persistState(res.snapshot);
+      if (workerStorageMode === 'sqlite' && Array.isArray(res.collections)) {
+        applyCompactCollectionUpdate(res.collections, res.activeCollectionIndex);
+        applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        applySnapshot(res.snapshot);
+        await persistState(res.snapshot);
+      }
       return {
         message: `Scanned ${res.discoveredFiles.length} specs (+${res.added} new, ${res.updated} updated, ${res.cliTools.length} CLI configs)`,
       };
     },
     async saveEnvironments(envs, activeId) {
       setState({ environments: envs, activeEnvId: activeId });
-      await syncToWorker(state.collections, envs, activeId);
+      if (workerStorageMode === 'sqlite') {
+        await sdk.worker.call(
+          'environments.save',
+          { environments: stripSecretsFromEnvs(envs), activeEnvironmentId: activeId },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(state.collections, envs, activeId);
+      }
     },
     async setEnvSecret(envId, key, value) {
       const snapshot = await sdk.worker.call<WorkspaceSnapshot>(
@@ -2084,13 +2359,21 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     async syncApifox() {
       const res = await sdk.worker.call<{
+        collectionId?: string;
         collectionName: string;
         added: number;
         updated: number;
+        collections?: CollectionSummary[];
+        collectionIndex?: CollectionIndexPayload | null;
         snapshot: WorkspaceSnapshot;
       }>('apifox.sync', {}, { projectId: state.projectId });
-      applySnapshot(res.snapshot);
-      await persistState(res.snapshot);
+      if (workerStorageMode === 'sqlite' && Array.isArray(res.collections)) {
+        applyCompactCollectionUpdate(res.collections, res.collectionIndex, res.collectionId);
+        applySnapshot(res.snapshot, { preserveCollections: true });
+      } else {
+        applySnapshot(res.snapshot);
+        await persistState(res.snapshot);
+      }
       return {
         message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`,
       };
@@ -2330,6 +2613,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ? collectionId
           : (nextCollections[0]?.id ?? null);
 
+      let createdDefaultCol: ApiCollection | null = null;
+      let nextWsSessions: ApiCollection['wsSessions'] | null = null;
       if (!targetColId) {
         const defaultCol: ApiCollection = {
           id: 'col-default',
@@ -2340,6 +2625,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           source: { kind: 'manual' },
           updatedAt: now,
         };
+        createdDefaultCol = defaultCol;
         nextCollections = [defaultCol];
         targetColId = defaultCol.id;
       } else {
@@ -2347,18 +2633,39 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           if (c.id !== targetColId) return c;
           const prevList = c.wsSessions ?? [];
           const exists = prevList.some((s) => s.id === safeSession.id);
+          nextWsSessions = exists
+            ? prevList.map((s) => (s.id === safeSession.id ? safeSession : s))
+            : [...prevList, safeSession];
           return {
             ...c,
-            wsSessions: exists
-              ? prevList.map((s) => (s.id === safeSession.id ? safeSession : s))
-              : [...prevList, safeSession],
+            wsSessions: nextWsSessions,
             updatedAt: now,
           };
         });
       }
 
-      setState({ collections: nextCollections });
-      await syncToWorker(nextCollections);
+      setState({
+        collections: nextCollections,
+        ...(createdDefaultCol ? { activeCollectionId: createdDefaultCol.id } : {}),
+      });
+      if (workerStorageMode === 'sqlite') {
+        if (createdDefaultCol) {
+          loadedCollectionIndexIds.add(createdDefaultCol.id);
+          await sdk.worker.call(
+            'collections.upsert',
+            { collection: createdDefaultCol },
+            { projectId: state.projectId },
+          );
+        } else if (nextWsSessions) {
+          await sdk.worker.call(
+            'collections.updateMeta',
+            { collectionId: targetColId, wsSessions: nextWsSessions },
+            { projectId: state.projectId },
+          );
+        }
+      } else {
+        await syncToWorker(nextCollections);
+      }
       sdk.ui.toast({
         message: `Saved WS session "${safeSession.name}"`,
         tone: 'success',
@@ -2368,16 +2675,26 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     async deleteWsSession(collectionId, sessionId) {
       const now = new Date().toISOString();
+      let nextWsSessions: ApiCollection['wsSessions'] | null = null;
       const nextCollections = state.collections.map((c) => {
         if (c.id !== collectionId) return c;
+        nextWsSessions = (c.wsSessions ?? []).filter((s) => s.id !== sessionId);
         return {
           ...c,
-          wsSessions: (c.wsSessions ?? []).filter((s) => s.id !== sessionId),
+          wsSessions: nextWsSessions,
           updatedAt: now,
         };
       });
       setState({ collections: nextCollections });
-      await syncToWorker(nextCollections);
+      if (workerStorageMode === 'sqlite' && nextWsSessions) {
+        await sdk.worker.call(
+          'collections.updateMeta',
+          { collectionId, wsSessions: nextWsSessions },
+          { projectId: state.projectId },
+        );
+      } else {
+        await syncToWorker(nextCollections);
+      }
       sdk.ui.toast({ message: 'Deleted WS session', tone: 'info', durationMs: 2000 });
     },
     openSseFromEndpoint(ep) {
@@ -2555,7 +2872,11 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     async clearHistory() {
       setState({ history: [] });
-      await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+      if (workerStorageMode === 'sqlite') {
+        await sdk.worker.call('history.clear', {}, { projectId: state.projectId });
+      } else {
+        await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+      }
     },
     async hydrateProject(projectId) {
       await hydrateForProject(projectId);

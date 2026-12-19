@@ -55,7 +55,9 @@ my-plugin/
 - 环境变量仅保留 `PATH`、`NODE_ENV` 与 `ATELIER_PLUGIN_ID`（不透传宿主密钥）；
 - `cwd` 锁定为插件安装目录，内存上限 `--max-old-space-size=256`；
 - 通过 Node IPC 接收 `{ id, method, params }` 并返回 `{ id, ok, result | error }`；
-- 调用超时、插件停用或卸载时由宿主立即 `SIGKILL` 回收。
+- **Tier 2 受信宿主插件隔离持久化数据目录（`pluginData`）**：当 Tier 2 插件声明 `storage` 权限时，宿主自动分配 `$ATELIER_DATA_DIR/plugin-data/<pluginId>/global/`（全局）与 `$ATELIER_DATA_DIR/plugin-data/<pluginId>/projects/<sha256(projectId)>/`（项目级），并通过环境变量 `ATELIER_PLUGIN_DATA_DIR`、`ATELIER_PLUGIN_GLOBAL_DATA_DIR`、`ATELIER_PLUGIN_DATA_QUOTA_BYTES`（默认 512 MiB）注入 Worker，同时提供 `host.call('pluginData.getInfo' | 'readFile' | 'writeFileAtomic' | 'deleteFile' | 'listFiles')` 宿主能力；插件可在该目录直接使用 Node 24 内置 `node:sqlite`（WAL + FTS5）存储超大规模数据。
+- **优雅停机与卸载清理**：Tier 2 Worker 可通过 `host.onShutdown(handler)` 注册停机钩子；插件禁用、卸载、LRU 回收或空闲超时回收时，宿主先下发 `shutdown` 信号等待 `onShutdown` 完成（默认 3 秒超时后 `SIGKILL`），确保 SQLite WAL 安全 checkpoint 落盘；卸载时若勾选 `clearData: true`，宿主会先等待 Worker 完全退出再删除对应 `plugin-data/<pluginId>/`。
+- Tier 1 沙箱 Worker 在调用超时、插件停用或卸载时由宿主直接回收。
 
 ## 5. 安装、更新与本地开发调试
 

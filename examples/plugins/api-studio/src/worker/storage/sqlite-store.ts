@@ -44,6 +44,19 @@ export interface ApiStudioDb {
   getFullCollection(collectionId: string): ApiCollection | null;
   loadAllFullCollections(): ApiCollection[];
   upsertCollection(collection: ApiCollection): void;
+  replaceCollectionFolders(collectionId: string, folders: ApiFolder[]): void;
+  updateCollectionMeta(
+    collectionId: string,
+    patch: {
+      name?: string;
+      version?: string;
+      description?: string;
+      servers?: ApiCollection['servers'];
+      wsSessions?: ApiCollection['wsSessions'];
+      source?: ApiCollection['source'];
+      updatedAt?: string;
+    },
+  ): void;
   deleteCollection(collectionId: string): boolean;
   getEndpoint(endpointId: string): {
     collectionId: string;
@@ -566,6 +579,74 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       });
     },
 
+    replaceCollectionFolders(collectionId: string, folders: ApiFolder[]): void {
+      runInTransaction(() => {
+        db.prepare('DELETE FROM folders WHERE collection_id = ?').run(collectionId);
+        const insertFolder = db.prepare(
+          'INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+        );
+        folders.forEach((folder, idx) => {
+          insertFolder.run(
+            folder.id,
+            collectionId,
+            folder.parentId ?? null,
+            folder.name,
+            folder.source ? JSON.stringify(folder.source) : null,
+            idx,
+          );
+        });
+        db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(
+          new Date().toISOString(),
+          collectionId,
+        );
+      });
+    },
+
+    updateCollectionMeta(collectionId, patch): void {
+      runInTransaction(() => {
+        const row = db
+          .prepare(
+            'SELECT name, version, description, meta_json, updated_at FROM collections WHERE id = ?',
+          )
+          .get(collectionId) as
+          | {
+              name: string;
+              version: string | null;
+              description: string;
+              meta_json: string;
+              updated_at: string;
+            }
+          | undefined;
+        if (!row) return;
+        const currentMeta = safeJsonParse<Record<string, unknown>>(row.meta_json, {});
+        const nextMeta: Record<string, unknown> = { ...currentMeta };
+        if ('servers' in patch) {
+          if (patch.servers) nextMeta.servers = patch.servers;
+          else delete nextMeta.servers;
+        }
+        if ('wsSessions' in patch) {
+          if (patch.wsSessions) nextMeta.wsSessions = patch.wsSessions;
+          else delete nextMeta.wsSessions;
+        }
+        if ('source' in patch) {
+          if (patch.source) nextMeta.source = patch.source;
+          else delete nextMeta.source;
+        }
+        db.prepare(
+          `UPDATE collections
+           SET name = ?, version = ?, description = ?, meta_json = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(
+          patch.name ?? row.name,
+          patch.version !== undefined ? patch.version : row.version,
+          patch.description !== undefined ? patch.description : row.description,
+          JSON.stringify(nextMeta),
+          patch.updatedAt ?? new Date().toISOString(),
+          collectionId,
+        );
+      });
+    },
+
     deleteCollection(collectionId: string): boolean {
       return runInTransaction(() => {
         db.prepare('DELETE FROM endpoints_fts WHERE collection_id = ?').run(collectionId);
@@ -597,9 +678,16 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     upsertEndpoint(collectionId: string, endpoint: ApiEndpoint): void {
       runInTransaction(() => {
-        const existingOrderRow = db
-          .prepare('SELECT sort_order FROM endpoints WHERE id = ? AND collection_id = ?')
-          .get(endpoint.id, collectionId) as { sort_order?: number } | undefined;
+        const existingOwner = db
+          .prepare('SELECT collection_id, sort_order FROM endpoints WHERE id = ?')
+          .get(endpoint.id) as { collection_id?: string; sort_order?: number } | undefined;
+        if (existingOwner?.collection_id && existingOwner.collection_id !== collectionId) {
+          throw new Error(
+            `Endpoint "${endpoint.id}" already belongs to collection "${existingOwner.collection_id}".`,
+          );
+        }
+        const existingOrderRow =
+          existingOwner?.collection_id === collectionId ? existingOwner : undefined;
         const sortOrder =
           existingOrderRow?.sort_order !== undefined
             ? existingOrderRow.sort_order
@@ -652,7 +740,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           updatedAt,
         );
 
-        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ?').run(endpoint.id);
+        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?').run(endpoint.id, collectionId);
         db.prepare(
           `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -675,7 +763,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     deleteEndpoint(collectionId: string, endpointId: string): boolean {
       return runInTransaction(() => {
-        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ?').run(endpointId);
+        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ? AND collection_id = ?').run(
+          endpointId,
+          collectionId,
+        );
         const res = db
           .prepare('DELETE FROM endpoints WHERE id = ? AND collection_id = ?')
           .run(endpointId, collectionId);
@@ -709,7 +800,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
             `SELECT e.collection_id, c.name AS collection_name, e.id AS endpoint_id,
                     e.name, e.method, e.url, e.description, e.has_response_schema
              FROM endpoints_fts
-             JOIN endpoints e ON e.id = endpoints_fts.endpoint_id
+             JOIN endpoints e ON e.id = endpoints_fts.endpoint_id AND e.collection_id = endpoints_fts.collection_id
              JOIN collections c ON c.id = e.collection_id
              WHERE ${conditions.join(' AND ')}
              ORDER BY bm25(endpoints_fts) ASC, e.sort_order ASC
@@ -752,9 +843,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         params.push(method);
       }
       if (query) {
-        const pattern = `%${query.toLowerCase()}%`;
+        const escapedQuery = query.toLowerCase().replace(/[\\%_]/g, '\\$&');
+        const pattern = `%${escapedQuery}%`;
         conditions.push(
-          '(LOWER(e.name) LIKE ? OR LOWER(e.url) LIKE ? OR LOWER(e.description) LIKE ?)',
+          "(LOWER(e.name) LIKE ? ESCAPE '\\' OR LOWER(e.url) LIKE ? ESCAPE '\\' OR LOWER(e.description) LIKE ? ESCAPE '\\')",
         );
         params.push(pattern, pattern, pattern);
       }
@@ -956,6 +1048,11 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
     close(): void {
       if (closed) return;
       closed = true;
+      try {
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch {
+        /* Ignore checkpoint failure during shutdown. */
+      }
       db.close();
     },
   };
