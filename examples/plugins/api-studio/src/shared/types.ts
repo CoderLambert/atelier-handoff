@@ -153,10 +153,17 @@ export interface ApiFolder {
   source?: EndpointSourceMeta;
 }
 
+export interface ApiServerSpec {
+  url: string;
+  description?: string;
+}
+
 export interface ApiCollection {
   id: string;
   name: string;
+  version?: string;
   description?: string;
+  servers?: ApiServerSpec[];
   folders: ApiFolder[];
   endpoints: ApiEndpoint[];
   source?: EndpointSourceMeta;

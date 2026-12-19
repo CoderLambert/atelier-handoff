@@ -1351,3 +1351,224 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
   assert.ok(createTranslator('zh')('docInsertFailed').length > 0);
   assert.ok(createTranslator('en')('docInsertFailed').length > 0);
 });
+
+test('Step 3.5: OpenAPI version/servers extraction, multi-server URL swap, redacted multi-lang code samples, request cookies, and SSR UI', async () => {
+  const {
+    buildEndpointCodeSample,
+    matchEndpointServerUrl,
+    parseRequestCookieHeader,
+    replaceEndpointServerUrl,
+    serializeRequestCookieHeader,
+  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+
+  const multiServerYaml = `
+openapi: 3.0.3
+info:
+  title: Payments API
+  version: 2.4.0
+  description: Core billing and payouts API
+servers:
+  - url: https://api.payments.example.com/{env}
+    description: Production
+    variables:
+      env:
+        default: v2
+  - url: https://sandbox.payments.example.com/v2
+    description: Sandbox
+paths:
+  /charges/{id}:
+    post:
+      summary: Capture Charge
+      responses:
+        '200':
+          description: Captured
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  chargeId: { type: string }
+                  amount: { type: integer }
+`;
+
+  const col = importOpenApiDocument(multiServerYaml, 'payments.yaml');
+  assert.equal(col.version, '2.4.0');
+  assert.equal(col.description, 'Core billing and payouts API');
+  assert.equal(col.servers?.length, 2);
+  assert.equal(col.servers?.[0]?.url, 'https://api.payments.example.com/v2');
+  assert.equal(col.servers?.[0]?.description, 'Production');
+  assert.equal(col.servers?.[1]?.url, 'https://sandbox.payments.example.com/v2');
+
+  // Swagger 2.0 multi-scheme servers
+  const swagger2 = importOpenApiDocument(
+    JSON.stringify({
+      swagger: '2.0',
+      info: { title: 'Legacy API', version: '1.2' },
+      host: 'legacy.example.com',
+      basePath: '/api',
+      schemes: ['https', 'http'],
+      paths: { '/ping': { get: { responses: { '200': { description: 'OK' } } } } },
+    }),
+    'legacy.json',
+  );
+  assert.equal(swagger2.version, '1.2');
+  assert.deepEqual(
+    swagger2.servers?.map((s) => s.url),
+    ['https://legacy.example.com/api', 'http://legacy.example.com/api'],
+  );
+
+  // Merge preserves/updates version & servers
+  const merged = mergeImportedCollection([{ ...col, version: '2.0.0', servers: undefined }], col);
+  assert.equal(merged.collections[0]?.version, '2.4.0');
+  assert.equal(merged.collections[0]?.servers?.length, 2);
+
+  // Server URL matching and replacement preserves path, template braces, and query
+  const servers = col.servers!;
+  const origUrl = 'https://api.payments.example.com/v2/charges/{id}?expand=receipt';
+  assert.equal(matchEndpointServerUrl(origUrl, servers), 'https://api.payments.example.com/v2');
+  assert.equal(
+    replaceEndpointServerUrl(origUrl, servers, 'https://sandbox.payments.example.com/v2'),
+    'https://sandbox.payments.example.com/v2/charges/{id}?expand=receipt',
+  );
+  assert.equal(
+    replaceEndpointServerUrl('{{baseUrl}}/charges/{id}', servers, 'https://sandbox.payments.example.com/v2'),
+    'https://sandbox.payments.example.com/v2/charges/{id}',
+  );
+
+  // Multi-language code samples strictly redact every secret channel
+  const secretEp = createEmptyEndpoint({
+    name: 'Capture Charge',
+    method: 'POST',
+    url: 'https://user:urlpass-1@api.payments.example.com/v2/charges/ch_1?api_key=qsec-2',
+    params: [
+      { id: 'p1', key: 'expand', value: 'receipt', enabled: true },
+      { id: 'p2', key: 'access_token', value: 'qsec-3', enabled: true },
+    ],
+    headers: [
+      { id: 'h1', key: 'X-Trace', value: 'tr-1', enabled: true },
+      { id: 'h2', key: 'Cookie', value: 'sid=cksec-4', enabled: true },
+    ],
+    auth: { type: 'bearer', token: 'bsec-5' },
+    body: { mode: 'json', content: '{"amount":100,"client_secret":"bodysec-6"}' },
+  });
+
+  for (const lang of ['curl', 'javascript', 'python', 'go'] as const) {
+    const code = buildEndpointCodeSample(secretEp, lang);
+    for (const secret of ['urlpass-1', 'qsec-2', 'qsec-3', 'cksec-4', 'bsec-5', 'bodysec-6']) {
+      assert.equal(code.includes(secret), false, `${lang} sample leaked ${secret}`);
+    }
+    assert.ok(code.includes('***REDACTED***'), `${lang} sample should contain redacted markers`);
+  }
+  assert.ok(buildEndpointCodeSample(secretEp, 'javascript').includes('await fetch('));
+  assert.ok(buildEndpointCodeSample(secretEp, 'python').includes('requests.request('));
+  assert.ok(buildEndpointCodeSample(secretEp, 'go').includes('http.NewRequest('));
+
+  // Request Cookie parse & serialize (with header injection sanitization)
+  const parsedCookies = parseRequestCookieHeader('sid=abc123; theme=dark; empty=');
+  assert.equal(parsedCookies.length, 3);
+  assert.equal(parsedCookies[0]?.key, 'sid');
+  assert.equal(parsedCookies[0]?.value, 'abc123');
+  const serialized = serializeRequestCookieHeader([
+    { key: 'sid', value: 'abc;evil\r\nX-Bad: 1', enabled: true },
+    { key: 'ignored', value: 'off', enabled: false },
+    { key: 'theme', value: 'dark', enabled: true },
+  ]);
+  assert.equal(serialized.includes('\r'), false);
+  assert.equal(serialized.includes('\n'), false);
+  assert.equal(serialized, 'sid=abcevilX-Bad: 1; theme=dark');
+
+  // SSR render of DocView & TryItDrawer for Step 3.5 UI
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  const { DocView } = (await import(
+    pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/DocView.tsx')).href
+  )) as { DocView: React.ComponentType<Record<string, unknown>> };
+  const { TryItDrawer } = (await import(
+    pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/TryItDrawer.tsx')).href
+  )) as { TryItDrawer: React.ComponentType<Record<string, unknown>> };
+  const { createTranslator } = await import('../examples/plugins/api-studio/src/client/i18n.js');
+
+  const tZh = createTranslator('zh');
+  const stubEl = (tag: string) =>
+    function Stub(props: Record<string, unknown>) {
+      return React.createElement(tag, null, props.children as React.ReactNode);
+    };
+  const ui = {
+    Button: stubEl('button'),
+    Badge: stubEl('span'),
+    Input: stubEl('input'),
+    Switch: stubEl('input'),
+    CodeViewer: stubEl('pre'),
+    SchemaViewer: stubEl('div'),
+  } as never;
+  const sdk = {
+    ui: { toast: () => {} },
+    workbench: { chat: { insertToComposer: async () => ({ ok: true }) } },
+  };
+
+  const docHtml = renderToStaticMarkup(
+    React.createElement(DocView, {
+      store: { locale: 'zh', collections: [col], tryItDrawerOpen: false },
+      activeTab: {
+        tabId: 'tab-1',
+        collectionId: col.id,
+        endpoint: col.endpoints[0]!,
+        dirty: false,
+        sending: false,
+        response: null,
+      },
+      actions: {
+        updateActiveEndpoint: () => {},
+        toggleTryItDrawer: () => {},
+        setViewMode: () => {},
+      },
+      sdk,
+      ui,
+      t: tZh,
+    }),
+  );
+  assert.ok(docHtml.includes('v2.4.0'), 'DocView should show collection version badge');
+  assert.ok(docHtml.includes('as-doc-server-select'), 'DocView should render multi-server select');
+  assert.ok(docHtml.includes('代码示例'), 'DocView should render Code Samples section');
+  assert.ok(docHtml.includes('JavaScript') && docHtml.includes('Python') && docHtml.includes('Go'));
+  assert.ok(docHtml.includes('示例'), 'DocView should offer Schema | Example toggle when schema exists');
+
+  const tryHtml = renderToStaticMarkup(
+    React.createElement(TryItDrawer, {
+      activeTab: {
+        tabId: 'tab-1',
+        collectionId: col.id,
+        endpoint: secretEp,
+        dirty: false,
+        sending: false,
+        response: {
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          durationMs: 18,
+          sizeBytes: 24,
+          truncated: false,
+          headers: { 'content-type': 'application/json' },
+          body: '{"ok":true}',
+          contentType: 'application/json',
+          assertions: [],
+          extractions: [],
+          resolvedUrl: 'https://api.payments.example.com/v2/charges/ch_1',
+          timestamp: new Date().toISOString(),
+        },
+      },
+      actions: {
+        updateActiveEndpoint: () => {},
+        toggleTryItDrawer: () => {},
+        sendActiveRequest: async () => {},
+      },
+      sdk,
+      ui,
+      t: tZh,
+    }),
+  );
+  assert.ok(tryHtml.includes('添加 Cookie'), 'TryItDrawer should render + Cookie editor');
+  assert.ok(tryHtml.includes('Pretty') && tryHtml.includes('Raw'), 'TryItDrawer should render Pretty/Raw toggle');
+});

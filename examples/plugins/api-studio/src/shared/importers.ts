@@ -11,6 +11,7 @@ import {
   type ApiCollection,
   type ApiEndpoint,
   type ApiFolder,
+  type ApiServerSpec,
   type AuthConfig,
   type BodyConfig,
   type EndpointDocMeta,
@@ -337,25 +338,66 @@ export function parseStructuredDocument(rawText: string): Record<string, unknown
 
 /* ── 3. OpenAPI 3.0 / Swagger 2.0 Importer ── */
 
-function extractOpenApiBaseUrl(doc: Record<string, unknown>): string {
-  // OpenAPI 3.x servers
-  if (Array.isArray(doc.servers) && doc.servers.length > 0) {
-    const first = doc.servers[0];
-    if (first && typeof first === 'object' && typeof (first as Record<string, unknown>).url === 'string') {
-      const serverUrl = ((first as Record<string, unknown>).url as string).trim();
-      if (serverUrl && serverUrl !== '/') {
-        return serverUrl.replace(/\/+$/u, '');
-      }
+function substituteServerVariables(rawUrl: string, rawVars: unknown): string {
+  if (!rawVars || typeof rawVars !== 'object' || Array.isArray(rawVars)) return rawUrl;
+  let resolved = rawUrl;
+  for (const [varName, rawDef] of Object.entries(rawVars as Record<string, unknown>)) {
+    if (!rawDef || typeof rawDef !== 'object' || Array.isArray(rawDef)) continue;
+    const defVal = (rawDef as Record<string, unknown>).default;
+    if (defVal !== undefined && defVal !== null) {
+      resolved = resolved.split(`{${varName}}`).join(String(defVal));
     }
   }
+  return resolved;
+}
+
+export function extractOpenApiServers(doc: Record<string, unknown>): ApiServerSpec[] {
+  const seen = new Set<string>();
+  const servers: ApiServerSpec[] = [];
+  const pushServer = (rawUrl: string, desc?: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+    const normalized = trimmed === '/' ? '/' : trimmed.replace(/\/+$/u, '');
+    if (!normalized || seen.has(normalized)) return;
+    seen.add(normalized);
+    servers.push({
+      url: normalized,
+      ...(desc && desc.trim() ? { description: desc.trim() } : {}),
+    });
+  };
+
+  // OpenAPI 3.x servers
+  if (Array.isArray(doc.servers) && doc.servers.length > 0) {
+    for (const rawItem of doc.servers) {
+      if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
+      const item = rawItem as Record<string, unknown>;
+      if (typeof item.url !== 'string') continue;
+      const resolvedUrl = substituteServerVariables(item.url, item.variables);
+      const desc = typeof item.description === 'string' ? item.description : undefined;
+      pushServer(resolvedUrl, desc);
+    }
+    if (servers.length > 0) return servers;
+  }
+
   // Swagger 2.0 host + basePath
   if (typeof doc.host === 'string' && doc.host.trim()) {
-    const schemes = Array.isArray(doc.schemes) ? doc.schemes : ['https'];
-    const scheme = typeof schemes[0] === 'string' ? schemes[0] : 'https';
-    const basePath = typeof doc.basePath === 'string' ? doc.basePath : '';
-    return `${scheme}://${doc.host.trim()}${basePath}`.replace(/\/+$/u, '');
+    const rawSchemes = Array.isArray(doc.schemes)
+      ? doc.schemes.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
+    const schemes = rawSchemes.length > 0 ? rawSchemes : ['https'];
+    const basePath = typeof doc.basePath === 'string' ? doc.basePath.trim() : '';
+    for (const scheme of schemes) {
+      pushServer(`${scheme.trim()}://${doc.host.trim()}${basePath}`);
+    }
   }
-  return '{{baseUrl}}';
+
+  return servers;
+}
+
+function extractOpenApiBaseUrl(doc: Record<string, unknown>): string {
+  const servers = extractOpenApiServers(doc);
+  const firstUsable = servers.find((s) => s.url !== '/');
+  return firstUsable ? firstUsable.url : '{{baseUrl}}';
 }
 
 
@@ -702,7 +744,9 @@ export function importOpenApiDocument(
 
   const info = (doc.info && typeof doc.info === 'object' ? doc.info : {}) as Record<string, unknown>;
   const title = typeof info.title === 'string' && info.title.trim() ? info.title.trim() : 'OpenAPI Collection';
-  const description = typeof info.description === 'string' ? info.description.trim() : undefined;
+  const version = typeof info.version === 'string' && info.version.trim() ? info.version.trim() : undefined;
+  const description = typeof info.description === 'string' && info.description.trim() ? info.description.trim() : undefined;
+  const servers = extractOpenApiServers(doc);
   const baseUrl = extractOpenApiBaseUrl(doc);
   const now = new Date().toISOString();
 
@@ -935,7 +979,9 @@ export function importOpenApiDocument(
   return {
     id: makeId('col', `${sourceKind}:${origin}:${title}`),
     name: title,
+    ...(version ? { version } : {}),
     description,
+    ...(servers.length > 0 ? { servers } : {}),
     folders: [...folderMap.values()],
     endpoints,
     source: {
@@ -1191,7 +1237,9 @@ export function mergeImportedCollection(
   const mergedCollection: ApiCollection = {
     ...current,
     name: incoming.name,
+    version: incoming.version ?? current.version,
     description: incoming.description ?? current.description,
+    servers: incoming.servers && incoming.servers.length > 0 ? incoming.servers : current.servers,
     folders: [...folderMap.values()],
     endpoints: mergedEndpoints,
     source: incoming.source ?? current.source,

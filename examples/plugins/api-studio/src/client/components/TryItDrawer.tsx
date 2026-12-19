@@ -20,7 +20,9 @@ import {
 } from 'lucide-react';
 import {
   buildResponseDownloadFilename,
+  parseRequestCookieHeader,
   parseSetCookieHeaders,
+  serializeRequestCookieHeader,
 } from '../../shared/exporters.js';
 import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
 import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
@@ -78,9 +80,30 @@ export function TryItDrawer({
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
 
+  interface CookieDraftRow {
+    id: string;
+    key: string;
+    value: string;
+    enabled: boolean;
+  }
+
+  const currentCookieHeaderValue = useMemo(
+    () =>
+      ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === 'cookie')?.value ?? '',
+    [ep.headers],
+  );
+
   const [showSecret, setShowSecret] = useState(false);
   const [respTab, setRespTab] = useState<DrawerRespTab>('body');
+  const [bodyView, setBodyView] = useState<'pretty' | 'raw'>('pretty');
   const [copiedCurl, setCopiedCurl] = useState(false);
+  const [cookieRows, setCookieRows] = useState<CookieDraftRow[]>(() =>
+    parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+      id: `ck-init-${idx}`,
+      ...item,
+    })),
+  );
+  const lastSyncedCookieRef = useRef<string>(currentCookieHeaderValue);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -92,8 +115,45 @@ export function TryItDrawer({
 
   useEffect(() => {
     setRespTab('body');
+    setBodyView('pretty');
     setShowSecret(false);
+    const parsed = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+      id: `ck-${ep.id}-${idx}`,
+      ...item,
+    }));
+    setCookieRows(parsed);
+    lastSyncedCookieRef.current = currentCookieHeaderValue;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ep.id]);
+
+  useEffect(() => {
+    if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
+    lastSyncedCookieRef.current = currentCookieHeaderValue;
+    setCookieRows(
+      parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+        id: `ck-ext-${idx}-${item.key}`,
+        ...item,
+      })),
+    );
+  }, [currentCookieHeaderValue]);
+
+  const updateCookieRows = (updater: (rows: CookieDraftRow[]) => CookieDraftRow[]) => {
+    const next = updater(cookieRows);
+    setCookieRows(next);
+    const serialized = serializeRequestCookieHeader(next);
+    lastSyncedCookieRef.current = serialized;
+    actions.updateActiveEndpoint((cur) => {
+      const nonCookie = cur.headers.filter((h) => h.key.trim().toLowerCase() !== 'cookie');
+      if (!serialized) {
+        return { ...cur, headers: nonCookie };
+      }
+      const existing = cur.headers.find((h) => h.key.trim().toLowerCase() === 'cookie');
+      const nextCookieHeader: KeyValueRow = existing
+        ? { ...existing, key: existing.key.trim() || 'Cookie', value: serialized, enabled: true }
+        : { id: makeRowId('h'), key: 'Cookie', value: serialized, enabled: true };
+      return { ...cur, headers: [...nonCookie, nextCookieHeader] };
+    });
+  };
 
   const showBodyEditor =
     ep.body.mode !== 'none' ||
@@ -557,6 +617,70 @@ export function TryItDrawer({
           ))}
         </div>
 
+        {/* Request Cookies (syncs with Cookie header) */}
+        <div className="as-tryit-section">
+          <div className="as-tryit-sec-head">
+            <span>{t('tryItCookies')}</span>
+            <button
+              type="button"
+              className="as-tryit-link-btn"
+              onClick={() =>
+                updateCookieRows((list) => [
+                  ...list,
+                  { id: makeRowId('ck'), key: '', value: '', enabled: true },
+                ])
+              }
+            >
+              <Plus size={11} aria-hidden="true" />
+              <span>{t('tryItAddCookie')}</span>
+            </button>
+          </div>
+          {cookieRows.map((row) => (
+            <div key={row.id} className="as-tryit-kv-row">
+              <input
+                type="checkbox"
+                checked={row.enabled}
+                aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
+                onChange={(e) =>
+                  updateCookieRows((list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.key}
+                placeholder={t('tryItCookiePlaceholder')}
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateCookieRows((list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.value}
+                placeholder={t('tryItValuePlaceholder')}
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateCookieRows((list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="as-tryit-del-btn"
+                aria-label={t('tryItRemoveRow')}
+                onClick={() =>
+                  updateCookieRows((list) => list.filter((r) => r.id !== row.id))
+                }
+              >
+                <Trash2 size={11} aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+
         {/* Compact Body Editor */}
         {showBodyEditor && (
           <div className="as-tryit-section">
@@ -732,11 +856,39 @@ export function TryItDrawer({
               )}
 
               {respTab === 'body' && (
-                <CodeViewer
-                  code={respFormatted || t('tryItEmptyBody')}
-                  language={respLang}
-                  maxHeightClassName="max-h-64"
-                />
+                <div className="as-tryit-body-wrap">
+                  <div className="as-tryit-body-toolbar">
+                    <div className="as-doc-mini-seg" role="group" aria-label={t('respViewModeLabel')}>
+                      <button
+                        type="button"
+                        className="as-doc-mini-seg-btn"
+                        data-active={bodyView === 'pretty'}
+                        aria-pressed={bodyView === 'pretty'}
+                        onClick={() => setBodyView('pretty')}
+                      >
+                        {t('respPretty')}
+                      </button>
+                      <button
+                        type="button"
+                        className="as-doc-mini-seg-btn"
+                        data-active={bodyView === 'raw'}
+                        aria-pressed={bodyView === 'raw'}
+                        onClick={() => setBodyView('raw')}
+                      >
+                        {t('respRaw')}
+                      </button>
+                    </div>
+                  </div>
+                  <CodeViewer
+                    code={
+                      bodyView === 'pretty'
+                        ? respFormatted || t('tryItEmptyBody')
+                        : resp.body || t('tryItEmptyBody')
+                    }
+                    language={bodyView === 'pretty' ? respLang : 'text'}
+                    maxHeightClassName="max-h-64"
+                  />
+                </div>
               )}
 
               {respTab === 'cookies' && (

@@ -1752,10 +1752,383 @@ function buildResponseDownloadFilename(endpointName, contentType) {
   const ext = lowerCt.includes("json") ? "json" : lowerCt.includes("html") ? "html" : lowerCt.includes("xml") ? "xml" : lowerCt.includes("csv") ? "csv" : "txt";
   return `${slug}.${ext}`;
 }
+function buildSampleRequestUrl(ep) {
+  const base = redactEndpointUrl(ep);
+  const secrets = collectEndpointSecrets(ep);
+  const existingKeys = /* @__PURE__ */ new Set();
+  const qIdx = base.indexOf("?");
+  if (qIdx >= 0) {
+    for (const pair of base.slice(qIdx + 1).split("&")) {
+      const eq = pair.indexOf("=");
+      const rawKey = eq >= 0 ? pair.slice(0, eq) : pair;
+      if (rawKey) {
+        try {
+          existingKeys.add(decodeURIComponent(rawKey).toLowerCase());
+        } catch {
+          existingKeys.add(rawKey.toLowerCase());
+        }
+      }
+    }
+  }
+  const extraPairs = [];
+  for (const row of ep.params) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const k = row.key.trim();
+    if (existingKeys.has(k.toLowerCase())) continue;
+    existingKeys.add(k.toLowerCase());
+    const val = isSensitiveQueryKey(k) ? REDACTED_VALUE : redactSecretsInString(row.value, secrets);
+    extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(val)}`);
+  }
+  if (ep.auth.type === "apikey" && ep.auth.in === "query") {
+    const k = (ep.auth.key || "api_key").trim();
+    if (k && !existingKeys.has(k.toLowerCase())) {
+      extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(REDACTED_VALUE)}`);
+    }
+  }
+  if (extraPairs.length === 0) return base;
+  const sep = base.includes("?") ? base.endsWith("?") || base.endsWith("&") ? "" : "&" : "?";
+  return `${base}${sep}${extraPairs.join("&")}`;
+}
+function buildSampleHeaders(ep, hasBody) {
+  const secrets = collectEndpointSecrets(ep);
+  const headers = [];
+  const seenLower = /* @__PURE__ */ new Set();
+  for (const row of ep.headers) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const key = row.key.trim();
+    const lower = key.toLowerCase();
+    seenLower.add(lower);
+    const val = isSensitiveHeaderName(key) ? REDACTED_VALUE : redactSecretsInString(row.value, secrets);
+    headers.push([key, val]);
+  }
+  if (ep.auth.type === "bearer" && !seenLower.has("authorization")) {
+    headers.push(["Authorization", `Bearer ${REDACTED_VALUE}`]);
+    seenLower.add("authorization");
+  } else if (ep.auth.type === "basic" && !seenLower.has("authorization")) {
+    headers.push(["Authorization", `Basic ${REDACTED_VALUE}`]);
+    seenLower.add("authorization");
+  } else if (ep.auth.type === "apikey" && ep.auth.in === "header") {
+    const key = (ep.auth.key || "X-API-Key").trim() || "X-API-Key";
+    if (!seenLower.has(key.toLowerCase())) {
+      headers.push([key, REDACTED_VALUE]);
+      seenLower.add(key.toLowerCase());
+    }
+  }
+  if (hasBody && ep.body.mode === "json" && !seenLower.has("content-type")) {
+    headers.push(["Content-Type", "application/json"]);
+  }
+  return headers;
+}
+function buildEndpointCodeSample(ep, lang) {
+  if (lang === "curl") {
+    return buildEndpointCurl(ep);
+  }
+  const url = buildSampleRequestUrl(ep);
+  const rawBody = ep.body && ep.body.mode !== "none" && (ep.body.content ?? "").trim() ? redactBodyContent(ep.body.content.trim(), ep) : "";
+  const hasBody = rawBody.length > 0 && ep.method !== "GET" && ep.method !== "HEAD";
+  const headers = buildSampleHeaders(ep, hasBody);
+  if (lang === "javascript") {
+    const opts = [`  method: ${JSON.stringify(ep.method)},`];
+    if (headers.length > 0) {
+      opts.push("  headers: {");
+      for (const [k, v] of headers) {
+        opts.push(`    ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+      }
+      opts.push("  },");
+    }
+    if (hasBody) {
+      if (ep.body.mode === "json") {
+        try {
+          const parsed = JSON.parse(rawBody);
+          const indented = JSON.stringify(parsed, null, 2).split("\n").map((line, i) => i === 0 ? line : `  ${line}`).join("\n");
+          opts.push(`  body: JSON.stringify(${indented}),`);
+        } catch {
+          opts.push(`  body: ${JSON.stringify(rawBody)},`);
+        }
+      } else {
+        opts.push(`  body: ${JSON.stringify(rawBody)},`);
+      }
+    }
+    return [
+      `const response = await fetch(${JSON.stringify(url)}, {`,
+      ...opts,
+      "});",
+      "const data = await response.json();",
+      "console.log(data);"
+    ].join("\n");
+  }
+  if (lang === "python") {
+    const lines2 = ["import requests", "", `url = ${JSON.stringify(url)}`];
+    const callArgs = ["url"];
+    if (headers.length > 0) {
+      lines2.push("headers = {");
+      for (const [k, v] of headers) {
+        lines2.push(`    ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+      }
+      lines2.push("}");
+      callArgs.push("headers=headers");
+    }
+    if (hasBody) {
+      lines2.push(`payload = ${JSON.stringify(rawBody)}`);
+      callArgs.push("data=payload");
+    }
+    lines2.push("");
+    lines2.push(`response = requests.request(${JSON.stringify(ep.method)}, ${callArgs.join(", ")})`);
+    lines2.push("print(response.status_code, response.text)");
+    return lines2.join("\n");
+  }
+  const imports = ['"fmt"', '"io"', '"net/http"'];
+  if (hasBody) imports.push('"strings"');
+  const lines = [
+    "package main",
+    "",
+    "import (",
+    ...imports.map((imp) => `	${imp}`),
+    ")",
+    "",
+    "func main() {"
+  ];
+  if (hasBody) {
+    lines.push(`	payload := strings.NewReader(${JSON.stringify(rawBody)})`);
+    lines.push(`	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, payload)`);
+  } else {
+    lines.push(`	req, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, nil)`);
+  }
+  lines.push("	if err != nil {");
+  lines.push("		panic(err)");
+  lines.push("	}");
+  for (const [k, v] of headers) {
+    lines.push(`	req.Header.Add(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+  }
+  lines.push("	res, err := http.DefaultClient.Do(req)");
+  lines.push("	if err != nil {");
+  lines.push("		panic(err)");
+  lines.push("	}");
+  lines.push("	defer res.Body.Close()");
+  lines.push("	body, _ := io.ReadAll(res.Body)");
+  lines.push("	fmt.Println(res.StatusCode, string(body))");
+  lines.push("}");
+  return lines.join("\n");
+}
+function parseRequestCookieHeader(raw) {
+  if (!raw || !raw.trim()) return [];
+  const items = [];
+  for (const segment of raw.split(";")) {
+    const trimmed = segment.trim();
+    if (!trimmed) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim();
+    if (key) {
+      items.push({ key, value, enabled: true });
+    }
+  }
+  return items;
+}
+function serializeRequestCookieHeader(items) {
+  const parts = [];
+  for (const item of items) {
+    if (!item.enabled) continue;
+    const key = item.key.replace(/[;\r\n=]/gu, "").trim();
+    if (!key) continue;
+    const value = item.value.replace(/[;\r\n]/gu, "").trim();
+    parts.push(`${key}=${value}`);
+  }
+  return parts.join("; ");
+}
+function matchEndpointServerUrl(currentUrl, knownServers) {
+  const sorted = [...knownServers].map((s) => s.url.trim().replace(/\/+$/u, "") || "/").filter((u) => u && u !== "/").sort((a, b) => b.length - a.length);
+  for (const base of sorted) {
+    if (currentUrl === base) return base;
+    if (currentUrl.startsWith(base)) {
+      const nextChar = currentUrl.charAt(base.length);
+      if (nextChar === "/" || nextChar === "?" || nextChar === "#") {
+        return base;
+      }
+    }
+  }
+  return knownServers[0]?.url ?? "";
+}
+function replaceEndpointServerUrl(currentUrl, knownServers, nextServerUrl) {
+  const nextBase = nextServerUrl.trim().replace(/\/+$/u, "");
+  if (!nextBase) return currentUrl;
+  const trimmed = currentUrl.trim();
+  if (!trimmed) return nextBase;
+  const sorted = [...knownServers].map((s) => s.url.trim().replace(/\/+$/u, "")).filter((u) => u && u !== "/").sort((a, b) => b.length - a.length);
+  for (const base of sorted) {
+    if (trimmed === base) return nextBase;
+    if (trimmed.startsWith(base)) {
+      const rest = trimmed.slice(base.length);
+      if (!rest || rest.startsWith("/") || rest.startsWith("?") || rest.startsWith("#")) {
+        return `${nextBase}${rest}`;
+      }
+    }
+  }
+  if (trimmed.startsWith("{{baseUrl}}")) {
+    const rest = trimmed.slice("{{baseUrl}}".length);
+    if (!rest || rest.startsWith("/") || rest.startsWith("?") || rest.startsWith("#")) {
+      return `${nextBase}${rest}`;
+    }
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const tail = `${parsed.pathname}${parsed.search}${parsed.hash}`.replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+    return `${nextBase}${tail === "/" ? "" : tail}`;
+  } catch {
+    return trimmed.startsWith("/") ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
+  }
+}
+
+// examples/plugins/api-studio/src/shared/schema-engine.ts
+function asSchemaObject(val) {
+  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+}
+function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) {
+  const obj = asSchemaObject(schema);
+  if (!obj) return null;
+  const ref = obj.$ref;
+  if (typeof ref === "string" && ref.startsWith("#/") && rootDoc) {
+    if (visited.has(ref)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(ref);
+    const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
+    let cursor = rootDoc;
+    for (const part of parts) {
+      if (cursor && typeof cursor === "object" && !Array.isArray(cursor)) {
+        cursor = cursor[part];
+      } else {
+        cursor = void 0;
+        break;
+      }
+    }
+    return resolveSchemaRef(cursor, rootDoc, nextVisited);
+  }
+  return obj;
+}
+function mergeAllOf(schemas, rootDoc, depth = 0) {
+  const merged = { type: "object", properties: {}, required: [] };
+  const mergedProps = {};
+  const mergedReq = /* @__PURE__ */ new Set();
+  for (const item of schemas) {
+    const resolved = resolveSchemaRef(item, rootDoc);
+    if (!resolved) continue;
+    if (resolved.properties && typeof resolved.properties === "object") {
+      Object.assign(mergedProps, resolved.properties);
+    }
+    if (Array.isArray(resolved.required)) {
+      for (const req of resolved.required) {
+        if (typeof req === "string") mergedReq.add(req);
+      }
+    }
+    if (Array.isArray(resolved.allOf) && depth < 4) {
+      const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
+      if (sub.properties && typeof sub.properties === "object") {
+        Object.assign(mergedProps, sub.properties);
+      }
+      if (Array.isArray(sub.required)) {
+        for (const req of sub.required) {
+          if (typeof req === "string") mergedReq.add(req);
+        }
+      }
+    }
+  }
+  merged.properties = mergedProps;
+  merged.required = [...mergedReq];
+  return merged;
+}
+function sampleStringForFormat(format, fieldHint) {
+  const hint = (fieldHint ?? "").toLowerCase();
+  switch (format) {
+    case "email":
+      return "user@example.com";
+    case "uuid":
+    case "guid":
+      return "550e8400-e29b-41d4-a716-446655440000";
+    case "date-time":
+      return "2026-01-15T09:30:00Z";
+    case "date":
+      return "2026-01-15";
+    case "uri":
+    case "url":
+      return "https://api.example.com/resource";
+    case "ipv4":
+      return "127.0.0.1";
+    default:
+      if (hint.includes("email")) return "user@example.com";
+      if (hint.includes("id")) return "id_1001";
+      if (hint.includes("name") || hint.includes("title")) return "Sample Name";
+      if (hint.includes("url") || hint.includes("avatar")) return "https://example.com/item";
+      if (hint.includes("phone")) return "+1-415-555-0100";
+      if (hint.includes("token")) return "sample_token_value";
+      return "string";
+  }
+}
+function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
+  if (depth > 6) return null;
+  const schema = resolveSchemaRef(rawSchema, rootDoc);
+  if (!schema) return {};
+  if (schema.example !== void 0) return schema.example;
+  if (schema.default !== void 0) return schema.default;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
+    return generateExampleFromSchema(merged, rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    return generateExampleFromSchema(schema.oneOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    return generateExampleFromSchema(schema.anyOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  const rawType = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") ?? schema.type[0] : schema.type;
+  const inferredType = typeof rawType === "string" ? rawType : schema.properties ? "object" : schema.items ? "array" : "string";
+  switch (inferredType) {
+    case "object": {
+      const result = {};
+      const props = asSchemaObject(schema.properties);
+      if (props) {
+        for (const [key, propSchema] of Object.entries(props)) {
+          result[key] = generateExampleFromSchema(propSchema, rootDoc, depth + 1, key);
+        }
+      }
+      return result;
+    }
+    case "array": {
+      const itemExample = generateExampleFromSchema(schema.items, rootDoc, depth + 1, fieldHint);
+      return [itemExample];
+    }
+    case "integer": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 1;
+      return Math.ceil(min);
+    }
+    case "number": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 12.5;
+      return min;
+    }
+    case "boolean":
+      return true;
+    case "null":
+      return null;
+    case "string":
+    default:
+      return sampleStringForFormat(
+        typeof schema.format === "string" ? schema.format : void 0,
+        fieldHint
+      );
+  }
+}
 
 // examples/plugins/api-studio/src/client/components/DocView.tsx
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 var PARAM_LOCATION_ORDER = ["path", "query", "header", "cookie"];
+var EMPTY_SERVERS = [];
+var CODE_SAMPLE_LANGS = [
+  { id: "curl", label: "cURL", highlight: "bash" },
+  { id: "javascript", label: "JavaScript", highlight: "javascript" },
+  { id: "python", label: "Python", highlight: "python" },
+  { id: "go", label: "Go", highlight: "go" }
+];
 function statusTone(code) {
   if (/^2\d\d$/u.test(code)) return "2xx";
   if (/^3\d\d$/u.test(code)) return "3xx";
@@ -1834,6 +2207,9 @@ function DocView({
   const copyMenuRef = useRef(null);
   const copyTriggerRef = useRef(null);
   const respTabRefs = useRef({});
+  const codeTabRefs = useRef({});
+  const [respViewMode, setRespViewMode] = useState("schema");
+  const [codeLang, setCodeLang] = useState("curl");
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -1860,15 +2236,23 @@ function DocView({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [copyMenuOpen]);
+  const activeCollection = useMemo2(
+    () => activeTab.collectionId ? store.collections.find((c) => c.id === activeTab.collectionId) ?? null : null,
+    [store.collections, activeTab.collectionId]
+  );
   const breadcrumb = useMemo2(() => {
-    const col = activeTab.collectionId ? store.collections.find((c) => c.id === activeTab.collectionId) : null;
-    const folder = col && ep.folderId ? col.folders.find((f) => f.id === ep.folderId) : null;
+    const folder = activeCollection && ep.folderId ? activeCollection.folders.find((f) => f.id === ep.folderId) : null;
     const parts = [];
-    if (col?.name) parts.push(col.name);
+    if (activeCollection?.name) parts.push(activeCollection.name);
     if (folder?.name) parts.push(folder.name);
     else if (docMeta?.tags?.[0]) parts.push(docMeta.tags[0]);
     return parts;
-  }, [store.collections, activeTab.collectionId, ep.folderId, docMeta?.tags]);
+  }, [activeCollection, ep.folderId, docMeta?.tags]);
+  const collectionServers = activeCollection?.servers ?? EMPTY_SERVERS;
+  const activeServerUrl = useMemo2(
+    () => collectionServers.length > 0 ? matchEndpointServerUrl(ep.url, collectionServers) : "",
+    [ep.url, collectionServers]
+  );
   const allParams = useMemo2(() => {
     if (docMeta?.parameters && docMeta.parameters.length > 0) {
       return docMeta.parameters;
@@ -1912,8 +2296,24 @@ function DocView({
   );
   useEffect(() => {
     setSelectedStatus(responseDocs[0]?.statusCode ?? "200");
+    setRespViewMode("schema");
   }, [ep.id, responseDocs]);
+  useEffect(() => {
+    setRespViewMode("schema");
+  }, [selectedStatus]);
   const activeResponse = responseDocs.find((r) => r.statusCode === selectedStatus) ?? responseDocs[0] ?? null;
+  const autoGeneratedExample = useMemo2(() => {
+    if (!activeResponse || activeResponse.example !== void 0 || !activeResponse.schema) {
+      return void 0;
+    }
+    return generateExampleFromSchema(activeResponse.schema);
+  }, [activeResponse]);
+  const resolvedResponseExample = activeResponse?.example !== void 0 ? activeResponse.example : autoGeneratedExample;
+  const isAutoResponseExample = activeResponse?.example === void 0 && autoGeneratedExample !== void 0;
+  const codeSampleText = useMemo2(
+    () => buildEndpointCodeSample(ep, codeLang),
+    [ep, codeLang]
+  );
   const hasBodyDoc = Boolean(
     ep.requestSchema || ep.body.mode !== "none" && ep.body.content.trim()
   );
@@ -2113,6 +2513,32 @@ function DocView({
             )
           ] })
         ] })
+      ] })
+    ] }),
+    activeCollection && (activeCollection.version || activeCollection.description || collectionServers.length > 1) && /* @__PURE__ */ jsxs("div", { className: "as-doc-overview", children: [
+      /* @__PURE__ */ jsxs("div", { className: "as-doc-overview-main", children: [
+        /* @__PURE__ */ jsx("span", { className: "as-doc-overview-name", children: activeCollection.name }),
+        activeCollection.version && /* @__PURE__ */ jsx("span", { className: "as-doc-version-badge", children: /^[vV]/u.test(activeCollection.version) ? activeCollection.version : `v${activeCollection.version}` }),
+        activeCollection.description && /* @__PURE__ */ jsx("span", { className: "as-doc-overview-desc", title: activeCollection.description, children: activeCollection.description })
+      ] }),
+      collectionServers.length > 1 && /* @__PURE__ */ jsxs("label", { className: "as-doc-server-picker", children: [
+        /* @__PURE__ */ jsx("span", { className: "as-muted", children: t("docServerLabel") }),
+        /* @__PURE__ */ jsx(
+          "select",
+          {
+            "aria-label": t("docServerLabel"),
+            className: "as-doc-server-select",
+            value: activeServerUrl,
+            onChange: (e) => {
+              const nextServer = e.target.value;
+              actions.updateActiveEndpoint((cur) => ({
+                ...cur,
+                url: replaceEndpointServerUrl(cur.url, collectionServers, nextServer)
+              }));
+            },
+            children: collectionServers.map((srv) => /* @__PURE__ */ jsx("option", { value: srv.url, children: srv.description ? `${srv.description} (${srv.url})` : srv.url }, srv.url))
+          }
+        )
       ] })
     ] }),
     /* @__PURE__ */ jsx("div", { className: "as-doc-header", children: /* @__PURE__ */ jsxs("h1", { className: "as-doc-title", children: [
@@ -2341,27 +2767,122 @@ function DocView({
                     activeResponse.description ? ` \xB7 ${activeResponse.description}` : ` ${t("docResponseFallback")}`
                   ] })
                 ] }),
-                activeResponse.contentType && /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: activeResponse.contentType })
+                /* @__PURE__ */ jsxs("div", { className: "as-doc-card-badges", children: [
+                  activeResponse.contentType && /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: activeResponse.contentType }),
+                  activeResponse.schema && resolvedResponseExample !== void 0 && /* @__PURE__ */ jsxs("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
+                    /* @__PURE__ */ jsx(
+                      "button",
+                      {
+                        type: "button",
+                        className: "as-doc-mini-seg-btn",
+                        "data-active": respViewMode === "schema",
+                        "aria-pressed": respViewMode === "schema",
+                        onClick: () => setRespViewMode("schema"),
+                        children: t("docSchemaTab")
+                      }
+                    ),
+                    /* @__PURE__ */ jsx(
+                      "button",
+                      {
+                        type: "button",
+                        className: "as-doc-mini-seg-btn",
+                        "data-active": respViewMode === "example",
+                        "aria-pressed": respViewMode === "example",
+                        onClick: () => setRespViewMode("example"),
+                        children: t("docExampleTab")
+                      }
+                    )
+                  ] })
+                ] })
               ] }),
-              /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: activeResponse.schema ? /* @__PURE__ */ jsx(
+              /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: activeResponse.schema && respViewMode === "schema" ? /* @__PURE__ */ jsx(
                 SchemaViewer,
                 {
                   schema: activeResponse.schema,
                   contentType: activeResponse.contentType || "application/json",
                   defaultExpandDepth: 2
                 }
-              ) : activeResponse.example !== void 0 ? /* @__PURE__ */ jsx(
-                CodeViewer,
-                {
-                  code: formatExampleJson(activeResponse.example),
-                  language: activeResponse.contentType?.includes("json") ? "json" : "text",
-                  maxHeightClassName: "max-h-80"
-                }
-              ) : /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
+              ) : resolvedResponseExample !== void 0 ? /* @__PURE__ */ jsxs("div", { className: "as-doc-example-box", children: [
+                isAutoResponseExample && /* @__PURE__ */ jsx("div", { className: "as-doc-auto-hint", children: /* @__PURE__ */ jsx("span", { className: "as-doc-chip-muted", children: t("docAutoExample") }) }),
+                /* @__PURE__ */ jsx(
+                  CodeViewer,
+                  {
+                    code: formatExampleJson(resolvedResponseExample),
+                    language: !activeResponse.contentType || activeResponse.contentType.includes("json") ? "json" : "text",
+                    maxHeightClassName: "max-h-80"
+                  }
+                )
+              ] }) : /* @__PURE__ */ jsx("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
             ]
           }
         )
       ] })
+    ] }),
+    /* @__PURE__ */ jsxs("section", { className: "as-doc-section", "aria-label": t("docCodeSamples"), children: [
+      /* @__PURE__ */ jsxs("div", { className: "as-doc-sec-row", children: [
+        /* @__PURE__ */ jsx("h2", { className: "as-doc-h2", children: t("docCodeSamples") }),
+        /* @__PURE__ */ jsx(
+          "div",
+          {
+            className: "as-doc-code-tabs",
+            role: "tablist",
+            "aria-label": t("docCodeSamples"),
+            onKeyDown: (e) => {
+              const curIdx = CODE_SAMPLE_LANGS.findIndex((item) => item.id === codeLang);
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                const next = CODE_SAMPLE_LANGS[(curIdx + 1) % CODE_SAMPLE_LANGS.length];
+                setCodeLang(next.id);
+                codeTabRefs.current[next.id]?.focus();
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                const prev = CODE_SAMPLE_LANGS[(curIdx - 1 + CODE_SAMPLE_LANGS.length) % CODE_SAMPLE_LANGS.length];
+                setCodeLang(prev.id);
+                codeTabRefs.current[prev.id]?.focus();
+              }
+            },
+            children: CODE_SAMPLE_LANGS.map((item) => {
+              const active = codeLang === item.id;
+              return /* @__PURE__ */ jsx(
+                "button",
+                {
+                  ref: (el) => {
+                    codeTabRefs.current[item.id] = el;
+                  },
+                  id: `as-doc-code-tab-${ep.id}-${item.id}`,
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": active,
+                  "aria-controls": `as-doc-code-panel-${ep.id}`,
+                  tabIndex: active ? 0 : -1,
+                  className: "as-doc-code-tab",
+                  "data-active": active,
+                  onClick: () => setCodeLang(item.id),
+                  children: item.label
+                },
+                item.id
+              );
+            })
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsx(
+        "div",
+        {
+          id: `as-doc-code-panel-${ep.id}`,
+          role: "tabpanel",
+          "aria-labelledby": `as-doc-code-tab-${ep.id}-${codeLang}`,
+          className: "as-doc-card",
+          children: /* @__PURE__ */ jsx("div", { className: "as-doc-schema-wrap", children: /* @__PURE__ */ jsx(
+            CodeViewer,
+            {
+              code: codeSampleText,
+              language: CODE_SAMPLE_LANGS.find((item) => item.id === codeLang)?.highlight ?? "bash",
+              maxHeightClassName: "max-h-80"
+            }
+          ) })
+        }
+      )
     ] })
   ] }) });
 }
@@ -3091,145 +3612,6 @@ ${toolsDesc}
 
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
 import { useMemo as useMemo3, useState as useState3 } from "react";
-
-// examples/plugins/api-studio/src/shared/schema-engine.ts
-function asSchemaObject(val) {
-  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
-}
-function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) {
-  const obj = asSchemaObject(schema);
-  if (!obj) return null;
-  const ref = obj.$ref;
-  if (typeof ref === "string" && ref.startsWith("#/") && rootDoc) {
-    if (visited.has(ref)) return null;
-    const nextVisited = new Set(visited);
-    nextVisited.add(ref);
-    const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
-    let cursor = rootDoc;
-    for (const part of parts) {
-      if (cursor && typeof cursor === "object" && !Array.isArray(cursor)) {
-        cursor = cursor[part];
-      } else {
-        cursor = void 0;
-        break;
-      }
-    }
-    return resolveSchemaRef(cursor, rootDoc, nextVisited);
-  }
-  return obj;
-}
-function mergeAllOf(schemas, rootDoc, depth = 0) {
-  const merged = { type: "object", properties: {}, required: [] };
-  const mergedProps = {};
-  const mergedReq = /* @__PURE__ */ new Set();
-  for (const item of schemas) {
-    const resolved = resolveSchemaRef(item, rootDoc);
-    if (!resolved) continue;
-    if (resolved.properties && typeof resolved.properties === "object") {
-      Object.assign(mergedProps, resolved.properties);
-    }
-    if (Array.isArray(resolved.required)) {
-      for (const req of resolved.required) {
-        if (typeof req === "string") mergedReq.add(req);
-      }
-    }
-    if (Array.isArray(resolved.allOf) && depth < 4) {
-      const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
-      if (sub.properties && typeof sub.properties === "object") {
-        Object.assign(mergedProps, sub.properties);
-      }
-      if (Array.isArray(sub.required)) {
-        for (const req of sub.required) {
-          if (typeof req === "string") mergedReq.add(req);
-        }
-      }
-    }
-  }
-  merged.properties = mergedProps;
-  merged.required = [...mergedReq];
-  return merged;
-}
-function sampleStringForFormat(format, fieldHint) {
-  const hint = (fieldHint ?? "").toLowerCase();
-  switch (format) {
-    case "email":
-      return "user@example.com";
-    case "uuid":
-    case "guid":
-      return "550e8400-e29b-41d4-a716-446655440000";
-    case "date-time":
-      return "2026-01-15T09:30:00Z";
-    case "date":
-      return "2026-01-15";
-    case "uri":
-    case "url":
-      return "https://api.example.com/resource";
-    case "ipv4":
-      return "127.0.0.1";
-    default:
-      if (hint.includes("email")) return "user@example.com";
-      if (hint.includes("id")) return "id_1001";
-      if (hint.includes("name") || hint.includes("title")) return "Sample Name";
-      if (hint.includes("url") || hint.includes("avatar")) return "https://example.com/item";
-      if (hint.includes("phone")) return "+1-415-555-0100";
-      if (hint.includes("token")) return "sample_token_value";
-      return "string";
-  }
-}
-function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
-  if (depth > 6) return null;
-  const schema = resolveSchemaRef(rawSchema, rootDoc);
-  if (!schema) return {};
-  if (schema.example !== void 0) return schema.example;
-  if (schema.default !== void 0) return schema.default;
-  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
-  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
-    const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
-    return generateExampleFromSchema(merged, rootDoc, depth + 1, fieldHint);
-  }
-  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    return generateExampleFromSchema(schema.oneOf[0], rootDoc, depth + 1, fieldHint);
-  }
-  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
-    return generateExampleFromSchema(schema.anyOf[0], rootDoc, depth + 1, fieldHint);
-  }
-  const rawType = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") ?? schema.type[0] : schema.type;
-  const inferredType = typeof rawType === "string" ? rawType : schema.properties ? "object" : schema.items ? "array" : "string";
-  switch (inferredType) {
-    case "object": {
-      const result = {};
-      const props = asSchemaObject(schema.properties);
-      if (props) {
-        for (const [key, propSchema] of Object.entries(props)) {
-          result[key] = generateExampleFromSchema(propSchema, rootDoc, depth + 1, key);
-        }
-      }
-      return result;
-    }
-    case "array": {
-      const itemExample = generateExampleFromSchema(schema.items, rootDoc, depth + 1, fieldHint);
-      return [itemExample];
-    }
-    case "integer": {
-      const min = typeof schema.minimum === "number" ? schema.minimum : 1;
-      return Math.ceil(min);
-    }
-    case "number": {
-      const min = typeof schema.minimum === "number" ? schema.minimum : 12.5;
-      return min;
-    }
-    case "boolean":
-      return true;
-    case "null":
-      return null;
-    case "string":
-    default:
-      return sampleStringForFormat(
-        typeof schema.format === "string" ? schema.format : void 0,
-        fieldHint
-      );
-  }
-}
 
 // examples/plugins/api-studio/src/shared/template.ts
 var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
@@ -5071,9 +5453,21 @@ function TryItDrawer({
   const { Button, CodeViewer, Input, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const resp = activeTab.response;
+  const currentCookieHeaderValue = useMemo4(
+    () => ep.headers.find((h) => h.enabled && h.key.trim().toLowerCase() === "cookie")?.value ?? "",
+    [ep.headers]
+  );
   const [showSecret, setShowSecret] = useState7(false);
   const [respTab, setRespTab] = useState7("body");
+  const [bodyView, setBodyView] = useState7("pretty");
   const [copiedCurl, setCopiedCurl] = useState7(false);
+  const [cookieRows, setCookieRows] = useState7(
+    () => parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+      id: `ck-init-${idx}`,
+      ...item
+    }))
+  );
+  const lastSyncedCookieRef = useRef5(currentCookieHeaderValue);
   const copyTimerRef = useRef5(null);
   const tabRefs = useRef5({});
   useEffect5(() => {
@@ -5083,8 +5477,40 @@ function TryItDrawer({
   }, []);
   useEffect5(() => {
     setRespTab("body");
+    setBodyView("pretty");
     setShowSecret(false);
+    const parsed = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+      id: `ck-${ep.id}-${idx}`,
+      ...item
+    }));
+    setCookieRows(parsed);
+    lastSyncedCookieRef.current = currentCookieHeaderValue;
   }, [ep.id]);
+  useEffect5(() => {
+    if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
+    lastSyncedCookieRef.current = currentCookieHeaderValue;
+    setCookieRows(
+      parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+        id: `ck-ext-${idx}-${item.key}`,
+        ...item
+      }))
+    );
+  }, [currentCookieHeaderValue]);
+  const updateCookieRows = (updater) => {
+    const next = updater(cookieRows);
+    setCookieRows(next);
+    const serialized = serializeRequestCookieHeader(next);
+    lastSyncedCookieRef.current = serialized;
+    actions.updateActiveEndpoint((cur) => {
+      const nonCookie = cur.headers.filter((h) => h.key.trim().toLowerCase() !== "cookie");
+      if (!serialized) {
+        return { ...cur, headers: nonCookie };
+      }
+      const existing = cur.headers.find((h) => h.key.trim().toLowerCase() === "cookie");
+      const nextCookieHeader = existing ? { ...existing, key: existing.key.trim() || "Cookie", value: serialized, enabled: true } : { id: makeRowId2("h"), key: "Cookie", value: serialized, enabled: true };
+      return { ...cur, headers: [...nonCookie, nextCookieHeader] };
+    });
+  };
   const showBodyEditor = ep.body.mode !== "none" || ep.method === "POST" || ep.method === "PUT" || ep.method === "PATCH";
   const respLang = useMemo4(
     () => resp ? detectLanguage(resp.contentType, resp.body) : "text",
@@ -5496,6 +5922,71 @@ function TryItDrawer({
           )
         ] }, row.id))
       ] }),
+      /* @__PURE__ */ jsxs7("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs7("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx7("span", { children: t("tryItCookies") }),
+          /* @__PURE__ */ jsxs7(
+            "button",
+            {
+              type: "button",
+              className: "as-tryit-link-btn",
+              onClick: () => updateCookieRows((list) => [
+                ...list,
+                { id: makeRowId2("ck"), key: "", value: "", enabled: true }
+              ]),
+              children: [
+                /* @__PURE__ */ jsx7(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx7("span", { children: t("tryItAddCookie") })
+              ]
+            }
+          )
+        ] }),
+        cookieRows.map((row) => /* @__PURE__ */ jsxs7("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx7(
+            "input",
+            {
+              type: "checkbox",
+              checked: row.enabled,
+              "aria-label": `${t("tryItEnableRow")} ${row.key || ""}`.trim(),
+              onChange: (e) => updateCookieRows(
+                (list) => list.map((r) => r.id === row.id ? { ...r, enabled: e.target.checked } : r)
+              )
+            }
+          ),
+          /* @__PURE__ */ jsx7(
+            Input,
+            {
+              value: row.key,
+              placeholder: t("tryItCookiePlaceholder"),
+              className: "h-7 flex-1 font-mono text-xs",
+              onChange: (e) => updateCookieRows(
+                (list) => list.map((r) => r.id === row.id ? { ...r, key: e.target.value } : r)
+              )
+            }
+          ),
+          /* @__PURE__ */ jsx7(
+            Input,
+            {
+              value: row.value,
+              placeholder: t("tryItValuePlaceholder"),
+              className: "h-7 flex-1 font-mono text-xs",
+              onChange: (e) => updateCookieRows(
+                (list) => list.map((r) => r.id === row.id ? { ...r, value: e.target.value } : r)
+              )
+            }
+          ),
+          /* @__PURE__ */ jsx7(
+            "button",
+            {
+              type: "button",
+              className: "as-tryit-del-btn",
+              "aria-label": t("tryItRemoveRow"),
+              onClick: () => updateCookieRows((list) => list.filter((r) => r.id !== row.id)),
+              children: /* @__PURE__ */ jsx7(Trash, { size: 11, "aria-hidden": "true" })
+            }
+          )
+        ] }, row.id))
+      ] }),
       showBodyEditor && /* @__PURE__ */ jsxs7("div", { className: "as-tryit-section", children: [
         /* @__PURE__ */ jsxs7("div", { className: "as-tryit-sec-head", children: [
           /* @__PURE__ */ jsx7("span", { children: t("tabBody") }),
@@ -5679,14 +6170,40 @@ function TryItDrawer({
                 }
               )
             ] }),
-            respTab === "body" && /* @__PURE__ */ jsx7(
-              CodeViewer,
-              {
-                code: respFormatted || t("tryItEmptyBody"),
-                language: respLang,
-                maxHeightClassName: "max-h-64"
-              }
-            ),
+            respTab === "body" && /* @__PURE__ */ jsxs7("div", { className: "as-tryit-body-wrap", children: [
+              /* @__PURE__ */ jsx7("div", { className: "as-tryit-body-toolbar", children: /* @__PURE__ */ jsxs7("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
+                /* @__PURE__ */ jsx7(
+                  "button",
+                  {
+                    type: "button",
+                    className: "as-doc-mini-seg-btn",
+                    "data-active": bodyView === "pretty",
+                    "aria-pressed": bodyView === "pretty",
+                    onClick: () => setBodyView("pretty"),
+                    children: t("respPretty")
+                  }
+                ),
+                /* @__PURE__ */ jsx7(
+                  "button",
+                  {
+                    type: "button",
+                    className: "as-doc-mini-seg-btn",
+                    "data-active": bodyView === "raw",
+                    "aria-pressed": bodyView === "raw",
+                    onClick: () => setBodyView("raw"),
+                    children: t("respRaw")
+                  }
+                )
+              ] }) }),
+              /* @__PURE__ */ jsx7(
+                CodeViewer,
+                {
+                  code: bodyView === "pretty" ? respFormatted || t("tryItEmptyBody") : resp.body || t("tryItEmptyBody"),
+                  language: bodyView === "pretty" ? respLang : "text",
+                  maxHeightClassName: "max-h-64"
+                }
+              )
+            ] }),
             respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx7("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs7("div", { className: "as-tryit-header-row", children: [
               /* @__PURE__ */ jsx7("code", { className: "as-tryit-header-k", children: c.name }),
               /* @__PURE__ */ jsxs7("span", { className: "as-tryit-header-v", children: [
@@ -5864,7 +6381,18 @@ var MESSAGES = {
     cookieName: "\u540D\u79F0",
     cookieValue: "\u503C",
     cookiePath: "\u8DEF\u5F84 / \u57DF",
-    cookieFlags: "\u5C5E\u6027"
+    cookieFlags: "\u5C5E\u6027",
+    docServerLabel: "\u670D\u52A1\u5730\u5740",
+    docCodeSamples: "\u4EE3\u7801\u793A\u4F8B",
+    docSchemaTab: "\u7ED3\u6784",
+    docExampleTab: "\u793A\u4F8B",
+    docAutoExample: "\u81EA\u52A8\u751F\u6210",
+    tryItCookies: "Cookie",
+    tryItAddCookie: "\u6DFB\u52A0 Cookie",
+    tryItCookiePlaceholder: "Cookie \u540D",
+    respPretty: "Pretty",
+    respRaw: "Raw",
+    respViewModeLabel: "\u54CD\u5E94\u89C6\u56FE\u683C\u5F0F"
   },
   en: {
     appTitle: "API Studio",
@@ -5998,7 +6526,18 @@ var MESSAGES = {
     cookieName: "Name",
     cookieValue: "Value",
     cookiePath: "Path / Domain",
-    cookieFlags: "Flags"
+    cookieFlags: "Flags",
+    docServerLabel: "Server",
+    docCodeSamples: "Code Samples",
+    docSchemaTab: "Schema",
+    docExampleTab: "Example",
+    docAutoExample: "Auto-generated",
+    tryItCookies: "Cookies",
+    tryItAddCookie: "Add Cookie",
+    tryItCookiePlaceholder: "Cookie name",
+    respPretty: "Pretty",
+    respRaw: "Raw",
+    respViewModeLabel: "Response view format"
   }
 };
 function createTranslator(locale) {
@@ -6782,7 +7321,7 @@ function createApiStudioStore(sdk) {
 }
 
 // examples/plugins/api-studio/src/client/styles.css
-var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n';
+var styles_default = '/**\n * @file API Studio V2 \u4E09\u680F\u539F\u751F\u4E3B\u9898\u6837\u5F0F\u8868\uFF08\u4E25\u683C\u4F5C\u7528\u57DF\u9694\u79BB\u4E8E community.api-studio\uFF09\u3002\n * @implementation \u590D\u7528\u5BBF\u4E3B\u660E\u6697 CSS \u53D8\u91CF\uFF08--ui-* / --radius-* / --font-*\uFF09\uFF0C\u9002\u914D 700px \u7A84\u5206\u5C4F\u4E0D\u6362\u884C\u9876\u680F\u3001\u53EF\u6298\u53E0\u4FA7\u680F\u3001\u591A Tab \u7F16\u6392\u3001{{var}} \u53D8\u91CF\u82AF\u7247\u9AD8\u4EAE\u4E0E\u7D27\u51D1\u7EA2\u8272 AI \u8BCA\u65AD\u6761\u3002\n * @updated 2026-12-18T12:35:00-08:00\n */\n\n[data-plugin-id="community.api-studio"] .as-scope {\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-body, system-ui, -apple-system, sans-serif);\n  font-size: 12px;\n  line-height: 1.4;\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-scope * {\n  box-sizing: border-box;\n}\n\n[data-plugin-id="community.api-studio"] .as-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 360px;\n  min-width: 0;\n  background: var(--ui-background, #f4f5f8);\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Top Bar (700px split-safe, single row, never wraps) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-topbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  height: 40px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: visible;\n}\n\n[data-plugin-id="community.api-studio"] .as-topbar-group {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-brand {\n  font-weight: 600;\n  font-size: 12.5px;\n  letter-spacing: -0.01em;\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  height: 26px;\n  padding: 0 7px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-icon-btn[data-mock="running"] {\n  border-color: #16a34a;\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-env-select {\n  height: 26px;\n  max-width: 145px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-wrap {\n  position: relative;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-menu {\n  position: absolute;\n  top: 30px;\n  right: 0;\n  min-width: 210px;\n  padding: 4px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);\n  z-index: 60;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: var(--radius-sm, 5px);\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-dropdown-item:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n/* \u2500\u2500 Main Split Workspace \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-body {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n}\n\n/* \u2500\u2500 Left Sidebar (~25%, collapsible) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-sidebar {\n  width: 24%;\n  min-width: 190px;\n  max-width: 290px;\n  display: flex;\n  flex-direction: column;\n  border-right: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 7px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 6px;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-footer {\n  padding: 6px 8px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  justify-content: center;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented {\n  display: inline-flex;\n  width: 100%;\n  padding: 2px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn {\n  flex: 1;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-segmented-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 6px;\n  border-radius: 5px;\n  cursor: pointer;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover {\n  background: var(--ui-accent, #e9ebef);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row[data-active="true"] {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-label {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run {\n  opacity: 0;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tree-row:hover .as-hover-run {\n  opacity: 1;\n}\n\n[data-plugin-id="community.api-studio"] .as-hover-run:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 15%, transparent);\n}\n\n/* \u2500\u2500 Method Badges \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-method {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  font-weight: 700;\n  padding: 1px 4px;\n  border-radius: 4px;\n  flex-shrink: 0;\n  text-align: center;\n  min-width: 34px;\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="GET"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="POST"] {\n  color: #b45309;\n  background: color-mix(in srgb, #f59e0b 16%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PUT"] {\n  color: #1d4ed8;\n  background: color-mix(in srgb, #2563eb 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="PATCH"] {\n  color: #6d28d9;\n  background: color-mix(in srgb, #7c3aed 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="DELETE"] {\n  color: #b91c1c;\n  background: color-mix(in srgb, #dc2626 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-method[data-method="HEAD"],\n[data-plugin-id="community.api-studio"] .as-method[data-method="OPTIONS"] {\n  color: var(--ui-muted-foreground, #595d66);\n  background: var(--ui-muted, #eceef3);\n}\n\n/* \u2500\u2500 Right Pane: Tabs + Request / Response Split \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-main {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-tabbar {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  padding: 4px 8px 0;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #eceef3);\n  overflow-x: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  max-width: 190px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-req-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  border-color: var(--ui-border, #e4e5e9);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.api-studio"] .as-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ui-primary, #2563eb);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] {\n  flex-direction: row;\n}\n\n[data-plugin-id="community.api-studio"] .as-pane {\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="vertical"] .as-pane + .as-pane {\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-workspace-split[data-dir="horizontal"] .as-pane + .as-pane {\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n}\n\n/* \u2500\u2500 Request Bar & Template Chips \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-url-bar {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 10px 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-method-select {\n  height: 30px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 700;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding: 0 10px 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 11%, transparent);\n  color: var(--ui-primary, #2563eb);\n  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-var-chip[data-resolved="false"] {\n  background: color-mix(in srgb, #dc2626 10%, transparent);\n  color: #b91c1c;\n  border-color: color-mix(in srgb, #dc2626 28%, transparent);\n}\n\n/* \u2500\u2500 Sub-tabs & Editors \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-subtabs {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 0 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtabs-left {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  overflow-x: auto;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn {\n  padding: 6px 8px;\n  border: none;\n  border-bottom: 2px solid transparent;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-subtab-btn[data-active="true"] {\n  color: var(--ui-foreground, #141518);\n  border-bottom-color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-pane-scroll {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-textarea {\n  width: 100%;\n  min-height: 110px;\n  height: 100%;\n  padding: 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-rules-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 4px 10px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  flex-shrink: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* \u2500\u2500 Response & Diagnostic Bar \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-diag-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);\n  border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);\n  color: var(--ui-destructive, #b91c1c);\n  font-size: 11.5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-resp-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-grid {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n/* \u2500\u2500 Modals \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-modal-backdrop {\n  position: fixed;\n  inset: 0;\n  background: rgb(0 0 0 / 0.45);\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 80;\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal {\n  width: 100%;\n  max-width: 580px;\n  max-height: 85vh;\n  display: flex;\n  flex-direction: column;\n  border-radius: var(--radius-md, 10px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  box-shadow: 0 20px 50px rgb(0 0 0 / 0.25);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-weight: 600;\n  font-size: 13px;\n}\n\n[data-plugin-id="community.api-studio"] .as-modal-body {\n  padding: 12px 14px;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n/* \u2500\u2500 Status Bar Slot (Minimal / Hidden when Mock Idle) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-status-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 20px;\n  padding: 0 7px;\n  border: 1px solid transparent;\n  border-radius: 999px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-status-pill[data-running="true"] {\n  color: #15803d;\n  background: color-mix(in srgb, #16a34a 14%, transparent);\n  border-color: color-mix(in srgb, #16a34a 35%, transparent);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-mock-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #16a34a;\n}\n\n@keyframes as-spin {\n  from { transform: rotate(0deg); }\n  to { transform: rotate(360deg); }\n}\n\n[data-plugin-id="community.api-studio"] .as-spin {\n  animation: as-spin 1s linear infinite;\n}\n\n/* \u2500\u2500 Doc / Debug Mode Switcher \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-mode-switch {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px;\n  margin-left: 4px;\n  border-radius: var(--radius-sm, 6px);\n  background: var(--ui-muted, #eceef3);\n  border: 1px solid var(--ui-border, #e4e5e9);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn:hover {\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-mode-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n/* \u2500\u2500 Doc Mode Two-Pane Layout (Doc + Collapsible Try-It-Out Drawer) \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-layout {\n  display: flex;\n  flex: 1;\n  min-height: 0;\n  min-width: 0;\n  overflow: hidden;\n  background: var(--ui-background, #f4f5f8);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pane {\n  flex: 1;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-inner {\n  max-width: 820px;\n  padding: 18px 22px 32px;\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-breadcrumb {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-crumb-sep {\n  opacity: 0.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-title {\n  margin: 0;\n  font-size: 18px;\n  font-weight: 650;\n  line-height: 1.3;\n  letter-spacing: -0.015em;\n  color: var(--ui-foreground, #141518);\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-deprecated {\n  font-size: 10px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 999px;\n  color: var(--ui-warning, #b45309);\n  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 14%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-pathbar {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 7px 10px;\n  border-radius: var(--radius-md, 8px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f6f7f9);\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-url {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 24px;\n  height: 24px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-copy-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-desc {\n  margin: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--ui-muted-foreground, #595d66);\n  white-space: pre-wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-h2 {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 650;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-empty-hint {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-md, 8px);\n  background: var(--ui-card, #ffffff);\n  overflow: hidden;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  width: 100%;\n  padding: 8px 12px;\n  border: none;\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-foreground, #141518);\n  font-size: 12px;\n  font-weight: 600;\n  cursor: pointer;\n  text-align: left;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head:hover {\n  background: var(--ui-accent, #eceef2);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 12px;\n  background: var(--ui-muted, #f7f8fa);\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-head-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-card-body {\n  padding: 10px 12px;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-chip-muted {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 1px 6px;\n  border-radius: 4px;\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-item {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-text {\n  margin: 0;\n  font-size: 12px;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-example code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  padding: 2px 6px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-list {\n  display: flex;\n  flex-direction: column;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-row:last-child {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-main {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-name {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11.5px;\n  font-weight: 600;\n  padding: 1px 6px;\n  border-radius: 4px;\n  color: var(--ui-info, #0284c7);\n  background: color-mix(in srgb, var(--ui-info, #0284c7) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-type {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req {\n  font-size: 11px;\n  font-weight: 500;\n  flex-shrink: 0;\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-req[data-required="true"] {\n  color: var(--ui-warning, #d97706);\n  font-weight: 600;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-desc {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  line-height: 1.5;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-param-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 5px;\n  margin-top: 2px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip {\n  font-size: 10.5px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ui-muted, #f3f4f6);\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-meta-chip code {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-body-desc {\n  margin: 0;\n  padding: 8px 12px 0;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-schema-wrap {\n  padding: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-tabs {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 4px 9px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  max-width: 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill:hover {\n  background: var(--ui-accent, #eceef3);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 8%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-resp-pill-desc {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 400;\n  opacity: 0.8;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  flex-shrink: 0;\n  background: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {\n  background: var(--ui-success, #16a34a);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {\n  background: var(--ui-info, #0284c7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="4xx"] {\n  background: var(--ui-warning, #d97706);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="5xx"] {\n  background: var(--ui-destructive, #dc2626);\n}\n\n/* \u2500\u2500 Collapsible Right-Hand Try-It-Out Drawer \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-tryit-drawer {\n  width: 39%;\n  min-width: 290px;\n  max-width: 440px;\n  display: flex;\n  flex-direction: column;\n  border-left: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  min-height: 0;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sendbar {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-inputs {\n  flex: 1;\n  min-height: 110px;\n  overflow-y: auto;\n  padding: 10px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-section {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-sec-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-mini-select {\n  height: 22px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-auth-row,\n[data-plugin-id="community.api-studio"] .as-tryit-kv-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  border: none;\n  background: transparent;\n  color: var(--ui-primary, #2563eb);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 2px 4px;\n  border-radius: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-link-btn:hover {\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ui-muted-foreground, #6b7280);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-del-btn:hover {\n  background: var(--ui-accent, #e9ebef);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-textarea {\n  width: 100%;\n  padding: 7px 8px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f8f9fb);\n  color: var(--ui-foreground, #141518);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 11px;\n  line-height: 1.45;\n  resize: vertical;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp {\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ui-border, #e4e5e9);\n  height: 46%;\n  min-height: 170px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 5px 10px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f7f8fa);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 2px 6px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-body {\n  flex: 1;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-resp-empty {\n  flex: 1;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #6b7280);\n  padding: 16px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-radius: 6px;\n  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 10%, transparent);\n  color: var(--ui-destructive, #dc2626);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-err-text {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-headers-list {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-row {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  padding: 3px 4px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  font-size: 11px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-k {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-header-v {\n  font-family: var(--font-mono, ui-monospace, monospace);\n  color: var(--ui-muted-foreground, #595d66);\n  word-break: break-all;\n}\n\n/* \u2500\u2500 Step 3: Doc Top Actions, Cookie Table & Sidebar Shortcut Search \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-root:focus {\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-toprow {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-top-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  flex: 1;\n  min-width: 0;\n  height: 28px;\n  padding: 0 6px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-background, #f4f5f8);\n  gap: 5px;\n  transition: border-color 120ms ease, background-color 120ms ease;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-wrap:focus-within {\n  border-color: var(--ui-ring, var(--ui-primary, #2563eb));\n  background: var(--ui-card, #ffffff);\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-icon {\n  color: var(--ui-muted-foreground, #6b7280);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input {\n  flex: 1;\n  min-width: 0;\n  border: none;\n  background: transparent;\n  color: var(--ui-foreground, #141518);\n  font-size: 11.5px;\n  outline: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-sidebar-search-input::placeholder {\n  color: var(--ui-muted-foreground, #6b7280);\n}\n\n[data-plugin-id="community.api-studio"] .as-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #d8dbe2);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #6b7280);\n  font-family: var(--font-mono, ui-monospace, monospace);\n  font-size: 9.5px;\n  line-height: 1;\n  flex-shrink: 0;\n  pointer-events: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table-wrap {\n  width: 100%;\n  overflow-x: auto;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  border-radius: var(--radius-sm, 6px);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table {\n  width: 100%;\n  border-collapse: collapse;\n  font-size: 11.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th,\n[data-plugin-id="community.api-studio"] .as-cookie-table td {\n  text-align: left;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ui-border, #e4e5e9);\n  vertical-align: top;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table th {\n  background: var(--ui-muted, #f7f8fa);\n  color: var(--ui-muted-foreground, #595d66);\n  font-weight: 600;\n  font-size: 10.5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-table tbody tr:last-child td {\n  border-bottom: none;\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-val {\n  max-width: 240px;\n  word-break: break-all;\n  font-family: var(--font-mono, ui-monospace, monospace);\n}\n\n[data-plugin-id="community.api-studio"] .as-cookie-flags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* \u2500\u2500 Step 3.5: Collection Overview, Multi-Server, Code Samples, Pretty/Raw \u2500\u2500 */\n\n[data-plugin-id="community.api-studio"] .as-doc-overview {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 8px 10px;\n  border-radius: var(--radius-sm, 6px);\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n  margin-bottom: 12px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-main {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 220px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ui-foreground, #141518);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-version-badge {\n  font-size: 10.5px;\n  font-weight: 600;\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 12%, transparent);\n  color: var(--ui-primary, #2563eb);\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-overview-desc {\n  font-size: 11.5px;\n  color: var(--ui-muted-foreground, #595d66);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-picker {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-server-select {\n  height: 24px;\n  max-width: 260px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  font-size: 11px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px;\n  border-radius: 5px;\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-muted, #f4f5f7);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn {\n  border: none;\n  background: transparent;\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 10.5px;\n  font-weight: 500;\n  padding: 2px 7px;\n  border-radius: 4px;\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-mini-seg-btn[data-active="true"] {\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-foreground, #141518);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-example-box {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-auto-hint {\n  display: flex;\n  justify-content: flex-end;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-sec-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab {\n  border: 1px solid var(--ui-border, #e4e5e9);\n  background: var(--ui-card, #ffffff);\n  color: var(--ui-muted-foreground, #595d66);\n  font-size: 11px;\n  font-weight: 500;\n  padding: 3px 8px;\n  border-radius: var(--radius-sm, 6px);\n  cursor: pointer;\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab:hover {\n  background: var(--ui-accent, #eceef3);\n  color: var(--ui-foreground, #141518);\n}\n\n[data-plugin-id="community.api-studio"] .as-doc-code-tab[data-active="true"] {\n  border-color: var(--ui-primary, #2563eb);\n  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);\n  color: var(--ui-primary, #2563eb);\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-wrap {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id="community.api-studio"] .as-tryit-body-toolbar {\n  display: flex;\n  justify-content: flex-end;\n}\n';
 
 // examples/plugins/api-studio/src/client/index.tsx
 import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";

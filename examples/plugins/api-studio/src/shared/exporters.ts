@@ -13,10 +13,19 @@ import {
 import { REDACTED_VALUE } from './types.js';
 import type {
   ApiEndpoint,
+  ApiServerSpec,
   EndpointParameterDoc,
   EndpointResponseDoc,
   EndpointSecurityDoc,
 } from './types.js';
+
+export type CodeSampleLanguage = 'curl' | 'javascript' | 'python' | 'go';
+
+export interface RequestCookieItem {
+  key: string;
+  value: string;
+  enabled: boolean;
+}
 
 export interface ParsedCookie {
   name: string;
@@ -681,4 +690,288 @@ export function buildResponseDownloadFilename(endpointName: string, contentType:
           ? 'csv'
           : 'txt';
   return `${slug}.${ext}`;
+}
+
+/* ── Multi-Language Code Samples (Strictly Redacted) ── */
+
+function buildSampleRequestUrl(ep: ApiEndpoint): string {
+  const base = redactEndpointUrl(ep);
+  const secrets = collectEndpointSecrets(ep);
+  const existingKeys = new Set<string>();
+  const qIdx = base.indexOf('?');
+  if (qIdx >= 0) {
+    for (const pair of base.slice(qIdx + 1).split('&')) {
+      const eq = pair.indexOf('=');
+      const rawKey = eq >= 0 ? pair.slice(0, eq) : pair;
+      if (rawKey) {
+        try {
+          existingKeys.add(decodeURIComponent(rawKey).toLowerCase());
+        } catch {
+          existingKeys.add(rawKey.toLowerCase());
+        }
+      }
+    }
+  }
+
+  const extraPairs: string[] = [];
+  for (const row of ep.params) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const k = row.key.trim();
+    if (existingKeys.has(k.toLowerCase())) continue;
+    existingKeys.add(k.toLowerCase());
+    const val = isSensitiveQueryKey(k)
+      ? REDACTED_VALUE
+      : redactSecretsInString(row.value, secrets);
+    extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(val)}`);
+  }
+
+  if (ep.auth.type === 'apikey' && ep.auth.in === 'query') {
+    const k = (ep.auth.key || 'api_key').trim();
+    if (k && !existingKeys.has(k.toLowerCase())) {
+      extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(REDACTED_VALUE)}`);
+    }
+  }
+
+  if (extraPairs.length === 0) return base;
+  const sep = base.includes('?') ? (base.endsWith('?') || base.endsWith('&') ? '' : '&') : '?';
+  return `${base}${sep}${extraPairs.join('&')}`;
+}
+
+function buildSampleHeaders(ep: ApiEndpoint, hasBody: boolean): Array<[string, string]> {
+  const secrets = collectEndpointSecrets(ep);
+  const headers: Array<[string, string]> = [];
+  const seenLower = new Set<string>();
+
+  for (const row of ep.headers) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const key = row.key.trim();
+    const lower = key.toLowerCase();
+    seenLower.add(lower);
+    const val = isSensitiveHeaderName(key)
+      ? REDACTED_VALUE
+      : redactSecretsInString(row.value, secrets);
+    headers.push([key, val]);
+  }
+
+  if (ep.auth.type === 'bearer' && !seenLower.has('authorization')) {
+    headers.push(['Authorization', `Bearer ${REDACTED_VALUE}`]);
+    seenLower.add('authorization');
+  } else if (ep.auth.type === 'basic' && !seenLower.has('authorization')) {
+    headers.push(['Authorization', `Basic ${REDACTED_VALUE}`]);
+    seenLower.add('authorization');
+  } else if (ep.auth.type === 'apikey' && ep.auth.in === 'header') {
+    const key = (ep.auth.key || 'X-API-Key').trim() || 'X-API-Key';
+    if (!seenLower.has(key.toLowerCase())) {
+      headers.push([key, REDACTED_VALUE]);
+      seenLower.add(key.toLowerCase());
+    }
+  }
+
+  if (hasBody && ep.body.mode === 'json' && !seenLower.has('content-type')) {
+    headers.push(['Content-Type', 'application/json']);
+  }
+
+  return headers;
+}
+
+export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguage): string {
+  if (lang === 'curl') {
+    return buildEndpointCurl(ep);
+  }
+
+  const url = buildSampleRequestUrl(ep);
+  const rawBody =
+    ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()
+      ? redactBodyContent(ep.body.content.trim(), ep)
+      : '';
+  const hasBody = rawBody.length > 0 && ep.method !== 'GET' && ep.method !== 'HEAD';
+  const headers = buildSampleHeaders(ep, hasBody);
+
+  if (lang === 'javascript') {
+    const opts: string[] = [`  method: ${JSON.stringify(ep.method)},`];
+    if (headers.length > 0) {
+      opts.push('  headers: {');
+      for (const [k, v] of headers) {
+        opts.push(`    ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+      }
+      opts.push('  },');
+    }
+    if (hasBody) {
+      if (ep.body.mode === 'json') {
+        try {
+          const parsed = JSON.parse(rawBody) as unknown;
+          const indented = JSON.stringify(parsed, null, 2)
+            .split('\n')
+            .map((line, i) => (i === 0 ? line : `  ${line}`))
+            .join('\n');
+          opts.push(`  body: JSON.stringify(${indented}),`);
+        } catch {
+          opts.push(`  body: ${JSON.stringify(rawBody)},`);
+        }
+      } else {
+        opts.push(`  body: ${JSON.stringify(rawBody)},`);
+      }
+    }
+    return [
+      `const response = await fetch(${JSON.stringify(url)}, {`,
+      ...opts,
+      '});',
+      'const data = await response.json();',
+      'console.log(data);',
+    ].join('\n');
+  }
+
+  if (lang === 'python') {
+    const lines: string[] = ['import requests', '', `url = ${JSON.stringify(url)}`];
+    const callArgs: string[] = ['url'];
+    if (headers.length > 0) {
+      lines.push('headers = {');
+      for (const [k, v] of headers) {
+        lines.push(`    ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+      }
+      lines.push('}');
+      callArgs.push('headers=headers');
+    }
+    if (hasBody) {
+      lines.push(`payload = ${JSON.stringify(rawBody)}`);
+      callArgs.push('data=payload');
+    }
+    lines.push('');
+    lines.push(`response = requests.request(${JSON.stringify(ep.method)}, ${callArgs.join(', ')})`);
+    lines.push('print(response.status_code, response.text)');
+    return lines.join('\n');
+  }
+
+  // Go (net/http)
+  const imports = ['"fmt"', '"io"', '"net/http"'];
+  if (hasBody) imports.push('"strings"');
+  const lines: string[] = [
+    'package main',
+    '',
+    'import (',
+    ...imports.map((imp) => `\t${imp}`),
+    ')',
+    '',
+    'func main() {',
+  ];
+  if (hasBody) {
+    lines.push(`\tpayload := strings.NewReader(${JSON.stringify(rawBody)})`);
+    lines.push(`\treq, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, payload)`);
+  } else {
+    lines.push(`\treq, err := http.NewRequest(${JSON.stringify(ep.method)}, ${JSON.stringify(url)}, nil)`);
+  }
+  lines.push('\tif err != nil {');
+  lines.push('\t\tpanic(err)');
+  lines.push('\t}');
+  for (const [k, v] of headers) {
+    lines.push(`\treq.Header.Add(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+  }
+  lines.push('\tres, err := http.DefaultClient.Do(req)');
+  lines.push('\tif err != nil {');
+  lines.push('\t\tpanic(err)');
+  lines.push('\t}');
+  lines.push('\tdefer res.Body.Close()');
+  lines.push('\tbody, _ := io.ReadAll(res.Body)');
+  lines.push('\tfmt.Println(res.StatusCode, string(body))');
+  lines.push('}');
+  return lines.join('\n');
+}
+
+/* ── Request Cookie Header Helpers ── */
+
+export function parseRequestCookieHeader(raw: string): RequestCookieItem[] {
+  if (!raw || !raw.trim()) return [];
+  const items: RequestCookieItem[] = [];
+  for (const segment of raw.split(';')) {
+    const trimmed = segment.trim();
+    if (!trimmed) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const value = trimmed.slice(eqIdx + 1).trim();
+    if (key) {
+      items.push({ key, value, enabled: true });
+    }
+  }
+  return items;
+}
+
+export function serializeRequestCookieHeader(items: readonly RequestCookieItem[]): string {
+  const parts: string[] = [];
+  for (const item of items) {
+    if (!item.enabled) continue;
+    const key = item.key.replace(/[;\r\n=]/gu, '').trim();
+    if (!key) continue;
+    const value = item.value.replace(/[;\r\n]/gu, '').trim();
+    parts.push(`${key}=${value}`);
+  }
+  return parts.join('; ');
+}
+
+/* ── Multi-Server URL Switcher Helper ── */
+
+export function matchEndpointServerUrl(
+  currentUrl: string,
+  knownServers: readonly ApiServerSpec[],
+): string {
+  const sorted = [...knownServers]
+    .map((s) => s.url.trim().replace(/\/+$/u, '') || '/')
+    .filter((u) => u && u !== '/')
+    .sort((a, b) => b.length - a.length);
+  for (const base of sorted) {
+    if (currentUrl === base) return base;
+    if (currentUrl.startsWith(base)) {
+      const nextChar = currentUrl.charAt(base.length);
+      if (nextChar === '/' || nextChar === '?' || nextChar === '#') {
+        return base;
+      }
+    }
+  }
+  return knownServers[0]?.url ?? '';
+}
+
+export function replaceEndpointServerUrl(
+  currentUrl: string,
+  knownServers: readonly ApiServerSpec[],
+  nextServerUrl: string,
+): string {
+  const nextBase = nextServerUrl.trim().replace(/\/+$/u, '');
+  if (!nextBase) return currentUrl;
+
+  const trimmed = currentUrl.trim();
+  if (!trimmed) return nextBase;
+
+  // 1. Match longest known server prefix first (preserves base paths like /v2)
+  const sorted = [...knownServers]
+    .map((s) => s.url.trim().replace(/\/+$/u, ''))
+    .filter((u) => u && u !== '/')
+    .sort((a, b) => b.length - a.length);
+  for (const base of sorted) {
+    if (trimmed === base) return nextBase;
+    if (trimmed.startsWith(base)) {
+      const rest = trimmed.slice(base.length);
+      if (!rest || rest.startsWith('/') || rest.startsWith('?') || rest.startsWith('#')) {
+        return `${nextBase}${rest}`;
+      }
+    }
+  }
+
+  // 2. Match {{baseUrl}} template prefix
+  if (trimmed.startsWith('{{baseUrl}}')) {
+    const rest = trimmed.slice('{{baseUrl}}'.length);
+    if (!rest || rest.startsWith('/') || rest.startsWith('?') || rest.startsWith('#')) {
+      return `${nextBase}${rest}`;
+    }
+  }
+
+  // 3. Fallback: replace origin of any valid absolute URL
+  try {
+    const parsed = new URL(trimmed);
+    const tail = `${parsed.pathname}${parsed.search}${parsed.hash}`
+      .replace(/%7B/giu, '{')
+      .replace(/%7D/giu, '}');
+    return `${nextBase}${tail === '/' ? '' : tail}`;
+  } catch {
+    return trimmed.startsWith('/') ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
+  }
 }
