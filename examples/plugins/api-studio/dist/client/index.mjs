@@ -315,35 +315,54 @@ var __iconData6 = {
 __iconData6.node;
 var BookOpen = createLucideIcon(__iconData6);
 
-// node_modules/lucide-react/dist/esm/icons/check.mjs
+// node_modules/lucide-react/dist/esm/icons/bookmark-plus.mjs
 var __iconData7 = {
+  name: "bookmark-plus",
+  size: 24,
+  node: [
+    ["path", { d: "M12 7v6", key: "lw1j43" }],
+    ["path", { d: "M15 10H9", key: "o6yqo3" }],
+    [
+      "path",
+      {
+        d: "M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z",
+        key: "oz39mx"
+      }
+    ]
+  ]
+};
+__iconData7.node;
+var BookmarkPlus = createLucideIcon(__iconData7);
+
+// node_modules/lucide-react/dist/esm/icons/check.mjs
+var __iconData8 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData7.node;
-var Check = createLucideIcon(__iconData7);
+__iconData8.node;
+var Check = createLucideIcon(__iconData8);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData8 = {
+var __iconData9 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData8.node;
-var ChevronDown = createLucideIcon(__iconData8);
+__iconData9.node;
+var ChevronDown = createLucideIcon(__iconData9);
 
 // node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData9.node;
-var ChevronRight = createLucideIcon(__iconData9);
+__iconData10.node;
+var ChevronRight = createLucideIcon(__iconData10);
 
 // node_modules/lucide-react/dist/esm/icons/circle-check.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "circle-check",
   size: 24,
   node: [
@@ -352,11 +371,11 @@ var __iconData10 = {
   ],
   aliases: ["check-circle-2"]
 };
-__iconData10.node;
-var CircleCheck = createLucideIcon(__iconData10);
+__iconData11.node;
+var CircleCheck = createLucideIcon(__iconData11);
 
 // node_modules/lucide-react/dist/esm/icons/circle-x.mjs
-var __iconData11 = {
+var __iconData12 = {
   name: "circle-x",
   size: 24,
   node: [
@@ -366,11 +385,11 @@ var __iconData11 = {
   ],
   aliases: ["x-circle"]
 };
-__iconData11.node;
-var CircleX = createLucideIcon(__iconData11);
+__iconData12.node;
+var CircleX = createLucideIcon(__iconData12);
 
 // node_modules/lucide-react/dist/esm/icons/clock.mjs
-var __iconData12 = {
+var __iconData13 = {
   name: "clock",
   size: 24,
   node: [
@@ -378,11 +397,11 @@ var __iconData12 = {
     ["path", { d: "M12 6v6l4 2", key: "mmk7yg" }]
   ]
 };
-__iconData12.node;
-var Clock = createLucideIcon(__iconData12);
+__iconData13.node;
+var Clock = createLucideIcon(__iconData13);
 
 // node_modules/lucide-react/dist/esm/icons/cloud-download.mjs
-var __iconData13 = {
+var __iconData14 = {
   name: "cloud-download",
   size: 24,
   node: [
@@ -395,11 +414,11 @@ var __iconData13 = {
   ],
   aliases: ["download-cloud"]
 };
-__iconData13.node;
-var CloudDownload = createLucideIcon(__iconData13);
+__iconData14.node;
+var CloudDownload = createLucideIcon(__iconData14);
 
 // node_modules/lucide-react/dist/esm/icons/code-xml.mjs
-var __iconData14 = {
+var __iconData15 = {
   name: "code-xml",
   size: 24,
   node: [
@@ -409,11 +428,11 @@ var __iconData14 = {
   ],
   aliases: ["code-2"]
 };
-__iconData14.node;
-var CodeXml = createLucideIcon(__iconData14);
+__iconData15.node;
+var CodeXml = createLucideIcon(__iconData15);
 
 // node_modules/lucide-react/dist/esm/icons/columns-2.mjs
-var __iconData15 = {
+var __iconData16 = {
   name: "columns-2",
   size: 24,
   node: [
@@ -422,11 +441,11 @@ var __iconData15 = {
   ],
   aliases: ["columns"]
 };
-__iconData15.node;
-var Columns2 = createLucideIcon(__iconData15);
+__iconData16.node;
+var Columns2 = createLucideIcon(__iconData16);
 
 // node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData16 = {
+var __iconData17 = {
   name: "copy",
   size: 24,
   node: [
@@ -434,11 +453,11 @@ var __iconData16 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData16.node;
-var Copy = createLucideIcon(__iconData16);
+__iconData17.node;
+var Copy = createLucideIcon(__iconData17);
 
 // node_modules/lucide-react/dist/esm/icons/download.mjs
-var __iconData17 = {
+var __iconData18 = {
   name: "download",
   size: 24,
   node: [
@@ -447,11 +466,11 @@ var __iconData17 = {
     ["path", { d: "m7 10 5 5 5-5", key: "brsn70" }]
   ]
 };
-__iconData17.node;
-var Download = createLucideIcon(__iconData17);
+__iconData18.node;
+var Download = createLucideIcon(__iconData18);
 
 // node_modules/lucide-react/dist/esm/icons/eye-off.mjs
-var __iconData18 = {
+var __iconData19 = {
   name: "eye-off",
   size: 24,
   node: [
@@ -473,11 +492,11 @@ var __iconData18 = {
     ["path", { d: "m2 2 20 20", key: "1ooewy" }]
   ]
 };
-__iconData18.node;
-var EyeOff = createLucideIcon(__iconData18);
+__iconData19.node;
+var EyeOff = createLucideIcon(__iconData19);
 
 // node_modules/lucide-react/dist/esm/icons/eye.mjs
-var __iconData19 = {
+var __iconData20 = {
   name: "eye",
   size: 24,
   node: [
@@ -491,11 +510,11 @@ var __iconData19 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData19.node;
-var Eye = createLucideIcon(__iconData19);
+__iconData20.node;
+var Eye = createLucideIcon(__iconData20);
 
 // node_modules/lucide-react/dist/esm/icons/file-braces.mjs
-var __iconData20 = {
+var __iconData21 = {
   name: "file-braces",
   size: 24,
   node: [
@@ -518,11 +537,11 @@ var __iconData20 = {
   ],
   aliases: ["file-json"]
 };
-__iconData20.node;
-var FileBraces = createLucideIcon(__iconData20);
+__iconData21.node;
+var FileBraces = createLucideIcon(__iconData21);
 
 // node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData21 = {
+var __iconData22 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -539,11 +558,11 @@ var __iconData21 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData21.node;
-var FileCodeCorner = createLucideIcon(__iconData21);
+__iconData22.node;
+var FileCodeCorner = createLucideIcon(__iconData22);
 
 // node_modules/lucide-react/dist/esm/icons/file-text.mjs
-var __iconData22 = {
+var __iconData23 = {
   name: "file-text",
   size: 24,
   node: [
@@ -560,11 +579,11 @@ var __iconData22 = {
     ["path", { d: "M16 17H8", key: "z1uh3a" }]
   ]
 };
-__iconData22.node;
-var FileText = createLucideIcon(__iconData22);
+__iconData23.node;
+var FileText = createLucideIcon(__iconData23);
 
 // node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData23 = {
+var __iconData24 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -577,11 +596,11 @@ var __iconData23 = {
     ]
   ]
 };
-__iconData23.node;
-var FolderOpen = createLucideIcon(__iconData23);
+__iconData24.node;
+var FolderOpen = createLucideIcon(__iconData24);
 
 // node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData24 = {
+var __iconData25 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -596,11 +615,11 @@ var __iconData24 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData24.node;
-var FolderSearch = createLucideIcon(__iconData24);
+__iconData25.node;
+var FolderSearch = createLucideIcon(__iconData25);
 
 // node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData25 = {
+var __iconData26 = {
   name: "folder",
   size: 24,
   node: [
@@ -613,11 +632,11 @@ var __iconData25 = {
     ]
   ]
 };
-__iconData25.node;
-var Folder = createLucideIcon(__iconData25);
+__iconData26.node;
+var Folder = createLucideIcon(__iconData26);
 
 // node_modules/lucide-react/dist/esm/icons/globe.mjs
-var __iconData26 = {
+var __iconData27 = {
   name: "globe",
   size: 24,
   node: [
@@ -626,11 +645,11 @@ var __iconData26 = {
     ["path", { d: "M2 12h20", key: "9i4pu4" }]
   ]
 };
-__iconData26.node;
-var Globe = createLucideIcon(__iconData26);
+__iconData27.node;
+var Globe = createLucideIcon(__iconData27);
 
 // node_modules/lucide-react/dist/esm/icons/info.mjs
-var __iconData27 = {
+var __iconData28 = {
   name: "info",
   size: 24,
   node: [
@@ -639,11 +658,11 @@ var __iconData27 = {
     ["path", { d: "M12 8h.01", key: "e9boi3" }]
   ]
 };
-__iconData27.node;
-var Info = createLucideIcon(__iconData27);
+__iconData28.node;
+var Info = createLucideIcon(__iconData28);
 
 // node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData28 = {
+var __iconData29 = {
   name: "layers",
   size: 24,
   node: [
@@ -671,11 +690,11 @@ var __iconData28 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData28.node;
-var Layers = createLucideIcon(__iconData28);
+__iconData29.node;
+var Layers = createLucideIcon(__iconData29);
 
 // node_modules/lucide-react/dist/esm/icons/library.mjs
-var __iconData29 = {
+var __iconData30 = {
   name: "library",
   size: 24,
   node: [
@@ -685,21 +704,21 @@ var __iconData29 = {
     ["path", { d: "M4 4v16", key: "6qkkli" }]
   ]
 };
-__iconData29.node;
-var Library = createLucideIcon(__iconData29);
+__iconData30.node;
+var Library = createLucideIcon(__iconData30);
 
 // node_modules/lucide-react/dist/esm/icons/loader-circle.mjs
-var __iconData30 = {
+var __iconData31 = {
   name: "loader-circle",
   size: 24,
   node: [["path", { d: "M21 12a9 9 0 1 1-6.219-8.56", key: "13zald" }]],
   aliases: ["loader-2"]
 };
-__iconData30.node;
-var LoaderCircle = createLucideIcon(__iconData30);
+__iconData31.node;
+var LoaderCircle = createLucideIcon(__iconData31);
 
 // node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData31 = {
+var __iconData32 = {
   name: "lock",
   size: 24,
   node: [
@@ -707,11 +726,11 @@ var __iconData31 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData31.node;
-var Lock = createLucideIcon(__iconData31);
+__iconData32.node;
+var Lock = createLucideIcon(__iconData32);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-close.mjs
-var __iconData32 = {
+var __iconData33 = {
   name: "panel-left-close",
   size: 24,
   node: [
@@ -721,11 +740,11 @@ var __iconData32 = {
   ],
   aliases: ["sidebar-close"]
 };
-__iconData32.node;
-var PanelLeftClose = createLucideIcon(__iconData32);
+__iconData33.node;
+var PanelLeftClose = createLucideIcon(__iconData33);
 
 // node_modules/lucide-react/dist/esm/icons/panel-left-open.mjs
-var __iconData33 = {
+var __iconData34 = {
   name: "panel-left-open",
   size: 24,
   node: [
@@ -735,11 +754,11 @@ var __iconData33 = {
   ],
   aliases: ["sidebar-open"]
 };
-__iconData33.node;
-var PanelLeftOpen = createLucideIcon(__iconData33);
+__iconData34.node;
+var PanelLeftOpen = createLucideIcon(__iconData34);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-close.mjs
-var __iconData34 = {
+var __iconData35 = {
   name: "panel-right-close",
   size: 24,
   node: [
@@ -748,11 +767,11 @@ var __iconData34 = {
     ["path", { d: "m8 9 3 3-3 3", key: "12hl5m" }]
   ]
 };
-__iconData34.node;
-var PanelRightClose = createLucideIcon(__iconData34);
+__iconData35.node;
+var PanelRightClose = createLucideIcon(__iconData35);
 
 // node_modules/lucide-react/dist/esm/icons/panel-right-open.mjs
-var __iconData35 = {
+var __iconData36 = {
   name: "panel-right-open",
   size: 24,
   node: [
@@ -761,11 +780,11 @@ var __iconData35 = {
     ["path", { d: "m10 15-3-3 3-3", key: "1pgupc" }]
   ]
 };
-__iconData35.node;
-var PanelRightOpen = createLucideIcon(__iconData35);
+__iconData36.node;
+var PanelRightOpen = createLucideIcon(__iconData36);
 
 // node_modules/lucide-react/dist/esm/icons/pause.mjs
-var __iconData36 = {
+var __iconData37 = {
   name: "pause",
   size: 24,
   node: [
@@ -773,11 +792,11 @@ var __iconData36 = {
     ["rect", { x: "5", y: "3", width: "5", height: "18", rx: "1", key: "1wsw3u" }]
   ]
 };
-__iconData36.node;
-var Pause = createLucideIcon(__iconData36);
+__iconData37.node;
+var Pause = createLucideIcon(__iconData37);
 
 // node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData37 = {
+var __iconData38 = {
   name: "play",
   size: 24,
   node: [
@@ -790,11 +809,11 @@ var __iconData37 = {
     ]
   ]
 };
-__iconData37.node;
-var Play = createLucideIcon(__iconData37);
+__iconData38.node;
+var Play = createLucideIcon(__iconData38);
 
 // node_modules/lucide-react/dist/esm/icons/plug-zap.mjs
-var __iconData38 = {
+var __iconData39 = {
   name: "plug-zap",
   size: 24,
   node: [
@@ -809,11 +828,11 @@ var __iconData38 = {
   ],
   aliases: ["plug-zap-2"]
 };
-__iconData38.node;
-var PlugZap = createLucideIcon(__iconData38);
+__iconData39.node;
+var PlugZap = createLucideIcon(__iconData39);
 
 // node_modules/lucide-react/dist/esm/icons/plug.mjs
-var __iconData39 = {
+var __iconData40 = {
   name: "plug",
   size: 24,
   node: [
@@ -826,11 +845,11 @@ var __iconData39 = {
     ["path", { d: "M9 8V2", key: "14iosj" }]
   ]
 };
-__iconData39.node;
-var Plug = createLucideIcon(__iconData39);
+__iconData40.node;
+var Plug = createLucideIcon(__iconData40);
 
 // node_modules/lucide-react/dist/esm/icons/plus.mjs
-var __iconData40 = {
+var __iconData41 = {
   name: "plus",
   size: 24,
   node: [
@@ -838,11 +857,11 @@ var __iconData40 = {
     ["path", { d: "M12 5v14", key: "s699le" }]
   ]
 };
-__iconData40.node;
-var Plus = createLucideIcon(__iconData40);
+__iconData41.node;
+var Plus = createLucideIcon(__iconData41);
 
 // node_modules/lucide-react/dist/esm/icons/radio.mjs
-var __iconData41 = {
+var __iconData42 = {
   name: "radio",
   size: 24,
   node: [
@@ -853,11 +872,11 @@ var __iconData41 = {
     ["circle", { cx: "12", cy: "12", r: "2", key: "1c9p78" }]
   ]
 };
-__iconData41.node;
-var Radio = createLucideIcon(__iconData41);
+__iconData42.node;
+var Radio = createLucideIcon(__iconData42);
 
 // node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData42 = {
+var __iconData43 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -867,11 +886,11 @@ var __iconData42 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData42.node;
-var RefreshCw = createLucideIcon(__iconData42);
+__iconData43.node;
+var RefreshCw = createLucideIcon(__iconData43);
 
 // node_modules/lucide-react/dist/esm/icons/rotate-ccw.mjs
-var __iconData43 = {
+var __iconData44 = {
   name: "rotate-ccw",
   size: 24,
   node: [
@@ -879,11 +898,11 @@ var __iconData43 = {
     ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
   ]
 };
-__iconData43.node;
-var RotateCcw = createLucideIcon(__iconData43);
+__iconData44.node;
+var RotateCcw = createLucideIcon(__iconData44);
 
 // node_modules/lucide-react/dist/esm/icons/rows-2.mjs
-var __iconData44 = {
+var __iconData45 = {
   name: "rows-2",
   size: 24,
   node: [
@@ -892,11 +911,11 @@ var __iconData44 = {
   ],
   aliases: ["rows"]
 };
-__iconData44.node;
-var Rows2 = createLucideIcon(__iconData44);
+__iconData45.node;
+var Rows2 = createLucideIcon(__iconData45);
 
 // node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData45 = {
+var __iconData46 = {
   name: "save",
   size: 24,
   node: [
@@ -911,11 +930,11 @@ var __iconData45 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData45.node;
-var Save = createLucideIcon(__iconData45);
+__iconData46.node;
+var Save = createLucideIcon(__iconData46);
 
 // node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData46 = {
+var __iconData47 = {
   name: "search",
   size: 24,
   node: [
@@ -923,11 +942,11 @@ var __iconData46 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData46.node;
-var Search = createLucideIcon(__iconData46);
+__iconData47.node;
+var Search = createLucideIcon(__iconData47);
 
 // node_modules/lucide-react/dist/esm/icons/send.mjs
-var __iconData47 = {
+var __iconData48 = {
   name: "send",
   size: 24,
   node: [
@@ -941,11 +960,11 @@ var __iconData47 = {
     ["path", { d: "m21.854 2.147-10.94 10.939", key: "12cjpa" }]
   ]
 };
-__iconData47.node;
-var Send = createLucideIcon(__iconData47);
+__iconData48.node;
+var Send = createLucideIcon(__iconData48);
 
 // node_modules/lucide-react/dist/esm/icons/settings.mjs
-var __iconData48 = {
+var __iconData49 = {
   name: "settings",
   size: 24,
   node: [
@@ -959,11 +978,11 @@ var __iconData48 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData48.node;
-var Settings = createLucideIcon(__iconData48);
+__iconData49.node;
+var Settings = createLucideIcon(__iconData49);
 
 // node_modules/lucide-react/dist/esm/icons/shield-check.mjs
-var __iconData49 = {
+var __iconData50 = {
   name: "shield-check",
   size: 24,
   node: [
@@ -977,11 +996,11 @@ var __iconData49 = {
     ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
   ]
 };
-__iconData49.node;
-var ShieldCheck = createLucideIcon(__iconData49);
+__iconData50.node;
+var ShieldCheck = createLucideIcon(__iconData50);
 
 // node_modules/lucide-react/dist/esm/icons/shield-exclamation-point.mjs
-var __iconData50 = {
+var __iconData51 = {
   name: "shield-exclamation-point",
   size: 24,
   node: [
@@ -997,11 +1016,11 @@ var __iconData50 = {
   ],
   aliases: ["shield-alert"]
 };
-__iconData50.node;
-var ShieldExclamationPoint = createLucideIcon(__iconData50);
+__iconData51.node;
+var ShieldExclamationPoint = createLucideIcon(__iconData51);
 
 // node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData51 = {
+var __iconData52 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -1018,20 +1037,20 @@ var __iconData51 = {
   ],
   aliases: ["stars"]
 };
-__iconData51.node;
-var Sparkles = createLucideIcon(__iconData51);
+__iconData52.node;
+var Sparkles = createLucideIcon(__iconData52);
 
 // node_modules/lucide-react/dist/esm/icons/square.mjs
-var __iconData52 = {
+var __iconData53 = {
   name: "square",
   size: 24,
   node: [["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", key: "afitv7" }]]
 };
-__iconData52.node;
-var Square = createLucideIcon(__iconData52);
+__iconData53.node;
+var Square = createLucideIcon(__iconData53);
 
 // node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData53 = {
+var __iconData54 = {
   name: "terminal",
   size: 24,
   node: [
@@ -1039,11 +1058,11 @@ var __iconData53 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData53.node;
-var Terminal = createLucideIcon(__iconData53);
+__iconData54.node;
+var Terminal = createLucideIcon(__iconData54);
 
 // node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData54 = {
+var __iconData55 = {
   name: "trash",
   size: 24,
   node: [
@@ -1055,11 +1074,11 @@ var __iconData54 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData54.node;
-var Trash = createLucideIcon(__iconData54);
+__iconData55.node;
+var Trash = createLucideIcon(__iconData55);
 
 // node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData55 = {
+var __iconData56 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -1075,11 +1094,11 @@ var __iconData55 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData55.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData55);
+__iconData56.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData56);
 
 // node_modules/lucide-react/dist/esm/icons/upload.mjs
-var __iconData56 = {
+var __iconData57 = {
   name: "upload",
   size: 24,
   node: [
@@ -1088,11 +1107,11 @@ var __iconData56 = {
     ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }]
   ]
 };
-__iconData56.node;
-var Upload = createLucideIcon(__iconData56);
+__iconData57.node;
+var Upload = createLucideIcon(__iconData57);
 
 // node_modules/lucide-react/dist/esm/icons/wand-sparkles.mjs
-var __iconData57 = {
+var __iconData58 = {
   name: "wand-sparkles",
   size: 24,
   node: [
@@ -1113,11 +1132,11 @@ var __iconData57 = {
   ],
   aliases: ["wand-2"]
 };
-__iconData57.node;
-var WandSparkles = createLucideIcon(__iconData57);
+__iconData58.node;
+var WandSparkles = createLucideIcon(__iconData58);
 
 // node_modules/lucide-react/dist/esm/icons/webhook.mjs
-var __iconData58 = {
+var __iconData59 = {
   name: "webhook",
   size: 24,
   node: [
@@ -1132,11 +1151,11 @@ var __iconData58 = {
     ["path", { d: "m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8", key: "qlwsc0" }]
   ]
 };
-__iconData58.node;
-var Webhook = createLucideIcon(__iconData58);
+__iconData59.node;
+var Webhook = createLucideIcon(__iconData59);
 
 // node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData59 = {
+var __iconData60 = {
   name: "x",
   size: 24,
   node: [
@@ -1144,8 +1163,8 @@ var __iconData59 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData59.node;
-var X = createLucideIcon(__iconData59);
+__iconData60.node;
+var X = createLucideIcon(__iconData60);
 
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
@@ -3578,6 +3597,165 @@ function exportCollectionRunAsJson(summary) {
 function buildRunReportDownloadFilename(collectionName, format) {
   const slug = slugifyDownloadName(collectionName, "collection-run");
   return format === "markdown" ? `${slug}-run-report.md` : `${slug}-run-report.json`;
+}
+function redactWsUrlPreserveTemplates(rawUrl, extraSecrets = []) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  let clean = redactUrl(trimmed, extraSecrets).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
+  const hashIdx = clean.indexOf("#");
+  let hashPart = "";
+  if (hashIdx >= 0) {
+    hashPart = `#${redactQueryLikePairs(clean.slice(hashIdx + 1))}`;
+    clean = clean.slice(0, hashIdx);
+  }
+  const qIdx = clean.indexOf("?");
+  if (qIdx >= 0) {
+    const base = clean.slice(0, qIdx);
+    const query = clean.slice(qIdx + 1);
+    clean = `${base}?${redactQueryLikePairs(query)}`;
+  }
+  return `${clean}${hashPart}`;
+}
+function redactWsPayloadText(raw, secrets) {
+  let clean = redactSecretsInString(raw, secrets);
+  clean = clean.replace(/\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+  try {
+    const parsed = JSON.parse(clean);
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+      (full, key, sep, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `"${key}"${sep}"${REDACTED_VALUE}"`;
+        }
+        return full;
+      }
+    );
+    return clean;
+  }
+}
+function sanitizeWsSessionForSave(session) {
+  const literalSecrets = [];
+  for (const row of session.headers ?? []) {
+    if (isSensitiveHeaderName(row.key)) {
+      pushSecretIfLiteral(literalSecrets, row.value);
+    }
+  }
+  const safeHeaders = (session.headers ?? []).map((row) => {
+    if (isSensitiveHeaderName(row.key)) {
+      const trimmed = row.value.trim();
+      if (!trimmed) return { ...row };
+      const stripped = trimmed.replace(/^(?:Bearer|Basic)\s+/iu, "").trim();
+      if (isTemplatePlaceholder2(trimmed) || isTemplatePlaceholder2(stripped)) {
+        return { ...row };
+      }
+      return { ...row, value: REDACTED_VALUE };
+    }
+    return { ...row };
+  });
+  const safeUrl = redactWsUrlPreserveTemplates(session.url || "", literalSecrets);
+  const safeHeartbeat = session.heartbeat ? {
+    ...session.heartbeat,
+    ...typeof session.heartbeat.payload === "string" && session.heartbeat.payload.trim() ? { payload: redactWsPayloadText(session.heartbeat.payload, literalSecrets) } : {}
+  } : void 0;
+  const safeSamplePayload = typeof session.samplePayload === "string" && session.samplePayload.trim() ? redactWsPayloadText(session.samplePayload, literalSecrets) : session.samplePayload;
+  return {
+    ...session,
+    name: session.name.trim() || "WebSocket Session",
+    url: safeUrl,
+    protocols: (session.protocols ?? []).map((p) => p.trim()).filter(Boolean),
+    headers: safeHeaders,
+    ...safeHeartbeat ? { heartbeat: safeHeartbeat } : {},
+    ...session.reconnect ? { reconnect: { ...session.reconnect } } : {},
+    ...safeSamplePayload !== void 0 ? { samplePayload: safeSamplePayload } : {}
+  };
+}
+function escapeMarkdownFence(text) {
+  return text.replace(/```/gu, "\\`\\`\\`");
+}
+function sanitizeWsTranscriptText(text) {
+  return text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+}
+function exportWsTranscriptAsMarkdown(ws, frames = ws.messages) {
+  const safeUrl = redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || "");
+  const lines = [
+    "# WebSocket Transcript",
+    "",
+    `- **URL**: \`${safeUrl || "\u2014"}\``,
+    `- **Status**: ${ws.status}`
+  ];
+  if (ws.protocol) {
+    lines.push(`- **Subprotocol**: \`${ws.protocol}\``);
+  }
+  if (ws.connectedAt) {
+    lines.push(`- **Connected At**: ${ws.connectedAt}`);
+  }
+  if (ws.heartbeat?.enabled) {
+    const rttPart = typeof ws.lastRttMs === "number" ? `, Last RTT: ${ws.lastRttMs} ms` : "";
+    lines.push(
+      `- **Heartbeat**: ${ws.heartbeat.mode} every ${ws.heartbeat.intervalMs} ms (Sent: ${ws.pingsSent ?? 0}, Pong: ${ws.pongsReceived ?? 0}${rttPart})`
+    );
+  }
+  lines.push(`- **Exported Frames**: ${frames.length}`, "");
+  if (frames.length === 0) {
+    lines.push("_No frames captured._", "");
+    return `${lines.join("\n").trimEnd()}
+`;
+  }
+  for (let i = 0; i < frames.length; i += 1) {
+    const f = frames[i];
+    const safePayload = sanitizeWsTranscriptText(f.payload);
+    const trimmed = safePayload.trim();
+    const lang = trimmed.startsWith("{") || trimmed.startsWith("[") ? "json" : "text";
+    lines.push(
+      `### ${i + 1}. [${f.direction.toUpperCase()}] ${f.timestamp} (${f.sizeBytes} B)${f.truncated ? " [truncated]" : ""}`,
+      "",
+      `\`\`\`${lang}`,
+      escapeMarkdownFence(safePayload),
+      "```",
+      ""
+    );
+  }
+  return `${lines.join("\n").trimEnd()}
+`;
+}
+function exportWsTranscriptAsJson(ws, frames = ws.messages) {
+  const doc = {
+    exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    url: redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || ""),
+    status: ws.status,
+    ...ws.protocol ? { protocol: ws.protocol } : {},
+    ...ws.connectedAt ? { connectedAt: ws.connectedAt } : {},
+    ...ws.heartbeat ? { heartbeat: { ...ws.heartbeat, payload: void 0 } } : {},
+    ...typeof ws.pingsSent === "number" ? { pingsSent: ws.pingsSent } : {},
+    ...typeof ws.pongsReceived === "number" ? { pongsReceived: ws.pongsReceived } : {},
+    ...typeof ws.lastRttMs === "number" ? { lastRttMs: ws.lastRttMs } : {},
+    frameCount: frames.length,
+    frames: frames.map((f) => ({
+      id: f.id,
+      direction: f.direction,
+      timestamp: f.timestamp,
+      sizeBytes: f.sizeBytes,
+      ...f.truncated ? { truncated: true } : {},
+      payload: sanitizeWsTranscriptText(f.payload)
+    }))
+  };
+  return `${safeJsonStringify(doc)}
+`;
+}
+function buildWsTranscriptFilename(url, format) {
+  let label = "websocket";
+  try {
+    const parsed = new URL(url);
+    const hostPath = `${parsed.hostname}${parsed.pathname === "/" ? "" : parsed.pathname}`;
+    label = hostPath || "websocket";
+  } catch {
+    label = url.replace(/^[a-zA-Z]+:\/\//u, "").split(/[?#]/u)[0] || "websocket";
+  }
+  const slug = slugifyDownloadName(label, "websocket");
+  return format === "markdown" ? `${slug}-ws-transcript.md` : `${slug}-ws-transcript.json`;
 }
 
 // examples/plugins/api-studio/src/shared/schema-engine.ts
@@ -8480,6 +8658,18 @@ import { useEffect as useEffect3, useMemo as useMemo4, useRef as useRef3, useSta
 import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 var DIRECTION_FILTERS = ["all", "sent", "received", "system"];
 var PAYLOAD_MODES = ["text", "json"];
+var DEFAULT_HEARTBEAT = {
+  enabled: false,
+  intervalMs: 3e4,
+  mode: "ping",
+  payload: '{"type": "ping"}'
+};
+var DEFAULT_RECONNECT = {
+  enabled: false,
+  maxAttempts: 5,
+  initialDelayMs: 1e3,
+  maxDelayMs: 3e4
+};
 function makeHeaderRow() {
   return {
     id: `wsh-${Math.random().toString(36).slice(2, 8)}`,
@@ -8514,6 +8704,21 @@ function tryPrettyJson(raw) {
     return raw;
   }
 }
+function parsePositiveInt(raw, fallback) {
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+function triggerFileDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
 function WebSocketModalContent({
   store,
   actions,
@@ -8525,17 +8730,31 @@ function WebSocketModalContent({
   const ws = store.ws;
   const isConnected = ws.status === "connected";
   const isConnecting = ws.status === "connecting";
+  const isReconnecting = ws.status === "reconnecting";
+  const isActiveSocket = isConnected || isConnecting || isReconnecting;
   const [urlInput, setUrlInput] = useState3(ws.redactedUrl || "ws://127.0.0.1:8080");
   const [protocolsInput, setProtocolsInput] = useState3("");
-  const [headersOpen, setHeadersOpen] = useState3(false);
+  const [optionsOpen, setOptionsOpen] = useState3(false);
   const [headers, setHeaders] = useState3([]);
+  const [heartbeat, setHeartbeat] = useState3(
+    ws.heartbeat ? { ...DEFAULT_HEARTBEAT, ...ws.heartbeat } : DEFAULT_HEARTBEAT
+  );
+  const [reconnect, setReconnect] = useState3(
+    ws.reconnect ? { ...DEFAULT_RECONNECT, ...ws.reconnect } : DEFAULT_RECONNECT
+  );
   const [payloadMode, setPayloadMode] = useState3("json");
   const [messageInput, setMessageInput] = useState3('{\n  "type": "ping"\n}');
   const [jsonError2, setJsonError] = useState3(null);
   const [filter, setFilter] = useState3("all");
+  const [searchQuery, setSearchQuery] = useState3("");
   const [copiedId, setCopiedId] = useState3(null);
   const [copiedAll, setCopiedAll] = useState3(false);
   const [busy, setBusy] = useState3(false);
+  const [selectedSessionKey, setSelectedSessionKey] = useState3("");
+  const [savePanelOpen, setSavePanelOpen] = useState3(false);
+  const [saveName, setSaveName] = useState3("");
+  const [saveCollectionId, setSaveCollectionId] = useState3(store.collections[0]?.id ?? "");
+  const [savingSession, setSavingSession] = useState3(false);
   const listEndRef = useRef3(null);
   const copyTimerRef = useRef3(null);
   useEffect3(() => {
@@ -8546,10 +8765,37 @@ function WebSocketModalContent({
   useEffect3(() => {
     listEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
   }, [ws.messages.length]);
+  useEffect3(() => {
+    if (!saveCollectionId && store.collections.length > 0) {
+      setSaveCollectionId(store.collections[0].id);
+    }
+  }, [store.collections, saveCollectionId]);
+  const savedSessionOptions = useMemo4(() => {
+    const out = [];
+    for (const col of store.collections) {
+      for (const s of col.wsSessions ?? []) {
+        out.push({
+          compositeKey: `${col.id}::${s.id}`,
+          collectionId: col.id,
+          collectionName: col.name,
+          session: s
+        });
+      }
+    }
+    return out;
+  }, [store.collections]);
+  const selectedSavedOption = useMemo4(
+    () => savedSessionOptions.find((o) => o.compositeKey === selectedSessionKey) ?? null,
+    [savedSessionOptions, selectedSessionKey]
+  );
+  const normalizedSearch = searchQuery.trim().toLowerCase();
   const filteredMessages = useMemo4(() => {
-    if (filter === "all") return ws.messages;
-    return ws.messages.filter((m) => m.direction === filter);
-  }, [ws.messages, filter]);
+    return ws.messages.filter((m) => {
+      if (filter !== "all" && m.direction !== filter) return false;
+      if (normalizedSearch && !m.payload.toLowerCase().includes(normalizedSearch)) return false;
+      return true;
+    });
+  }, [ws.messages, filter, normalizedSearch]);
   const counts = useMemo4(() => {
     let sent = 0;
     let received = 0;
@@ -8561,6 +8807,71 @@ function WebSocketModalContent({
     }
     return { all: ws.messages.length, sent, received, system };
   }, [ws.messages]);
+  const activeOptionsCount = useMemo4(() => {
+    let count = headers.filter((h) => h.enabled && h.key.trim()).length;
+    if (protocolsInput.trim()) count += 1;
+    if (heartbeat.enabled) count += 1;
+    if (reconnect.enabled) count += 1;
+    return count;
+  }, [headers, protocolsInput, heartbeat.enabled, reconnect.enabled]);
+  const handleLoadSession = (compositeKey) => {
+    setSelectedSessionKey(compositeKey);
+    const found = savedSessionOptions.find((o) => o.compositeKey === compositeKey);
+    if (!found) return;
+    const s = found.session;
+    setUrlInput(s.url);
+    setProtocolsInput((s.protocols ?? []).join(", "));
+    setHeaders((s.headers ?? []).map((h) => ({ ...h })));
+    setHeartbeat(s.heartbeat ? { ...DEFAULT_HEARTBEAT, ...s.heartbeat } : DEFAULT_HEARTBEAT);
+    setReconnect(s.reconnect ? { ...DEFAULT_RECONNECT, ...s.reconnect } : DEFAULT_RECONNECT);
+    if (typeof s.samplePayload === "string" && s.samplePayload.trim()) {
+      setMessageInput(s.samplePayload);
+      setJsonError(null);
+    }
+    setSaveName(s.name);
+    setSaveCollectionId(found.collectionId);
+  };
+  const handleSaveSession = async () => {
+    const trimmedUrl = urlInput.trim();
+    if (!trimmedUrl || savingSession) return;
+    setSavingSession(true);
+    try {
+      const protocols = protocolsInput.split(",").map((p) => p.trim()).filter(Boolean);
+      const targetColId = saveCollectionId || store.collections[0]?.id || null;
+      const existingId = selectedSavedOption && selectedSavedOption.collectionId === targetColId && selectedSavedOption.session.name.trim() === saveName.trim() ? selectedSavedOption.session.id : void 0;
+      const saved = await actions.saveWsSession(targetColId, {
+        ...existingId ? { id: existingId } : {},
+        name: saveName.trim() || trimmedUrl.replace(/^wss?:\/\//iu, "").slice(0, 40) || "WebSocket Session",
+        url: trimmedUrl,
+        protocols,
+        headers: headers.filter((h) => h.key.trim()),
+        heartbeat: { ...heartbeat },
+        reconnect: { ...reconnect },
+        samplePayload: messageInput
+      });
+      const resolvedColId = targetColId || "col-default";
+      setSelectedSessionKey(`${resolvedColId}::${saved.id}`);
+      setSaveName(saved.name);
+      setSavePanelOpen(false);
+    } catch (err) {
+      sdk.ui.toast({
+        message: err instanceof Error ? err.message : String(err),
+        tone: "error"
+      });
+    } finally {
+      setSavingSession(false);
+    }
+  };
+  const handleDeleteSelectedSession = async () => {
+    if (!selectedSavedOption || savingSession) return;
+    setSavingSession(true);
+    try {
+      await actions.deleteWsSession(selectedSavedOption.collectionId, selectedSavedOption.session.id);
+      setSelectedSessionKey("");
+    } finally {
+      setSavingSession(false);
+    }
+  };
   const handleConnect = async () => {
     const trimmed = urlInput.trim();
     if (!trimmed || busy) return;
@@ -8570,7 +8881,9 @@ function WebSocketModalContent({
       const next = await actions.wsConnect({
         url: trimmed,
         headers: headers.filter((h) => h.enabled && h.key.trim()),
-        protocols
+        protocols,
+        heartbeat,
+        reconnect
       });
       if (next.status === "error" && next.lastError) {
         sdk.ui.toast({ message: next.lastError, tone: "error", durationMs: 3500 });
@@ -8641,6 +8954,13 @@ function WebSocketModalContent({
     );
     void copyText(lines.join("\n"), "all");
   };
+  const handleExportTranscript = (format) => {
+    if (filteredMessages.length === 0) return;
+    const content = format === "markdown" ? exportWsTranscriptAsMarkdown(ws, filteredMessages) : exportWsTranscriptAsJson(ws, filteredMessages);
+    const filename = buildWsTranscriptFilename(ws.redactedUrl || urlInput || "websocket", format);
+    const mime = format === "markdown" ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8";
+    triggerFileDownload(content, filename, mime);
+  };
   const focusSiblingTab = (e, nextIdx) => {
     const tabs = e.currentTarget.parentElement?.querySelectorAll('[role="tab"]');
     tabs?.[nextIdx]?.focus();
@@ -8678,8 +8998,8 @@ function WebSocketModalContent({
       focusSiblingTab(e, nextIdx);
     }
   };
-  const statusTone2 = ws.status === "connected" ? "ok" : ws.status === "error" ? "err" : ws.status === "connecting" ? "warn" : "idle";
-  const statusLabel = ws.status === "connected" ? t("wsStatusConnected") : ws.status === "connecting" ? t("wsStatusConnecting") : ws.status === "error" ? t("wsStatusError") : t("wsStatusDisconnected");
+  const statusTone2 = ws.status === "connected" ? "ok" : ws.status === "error" ? "err" : ws.status === "connecting" || ws.status === "reconnecting" ? "warn" : "idle";
+  const statusLabel = ws.status === "connected" ? t("wsStatusConnected") : ws.status === "connecting" ? t("wsStatusConnecting") : ws.status === "reconnecting" ? `${t("wsStatusReconnecting")} (${ws.reconnectAttempt ?? 1}/${ws.reconnect?.maxAttempts ?? 5})` : ws.status === "error" ? t("wsStatusError") : t("wsStatusDisconnected");
   const filterLabel = (dir) => {
     if (dir === "sent") return t("wsFilterSent");
     if (dir === "received") return t("wsFilterReceived");
@@ -8687,10 +9007,114 @@ function WebSocketModalContent({
     return t("wsFilterAll");
   };
   return /* @__PURE__ */ jsxs3("div", { className: "as-ws-shell", children: [
+    /* @__PURE__ */ jsxs3("div", { className: "as-ws-saved-bar", children: [
+      /* @__PURE__ */ jsxs3(
+        "select",
+        {
+          className: "as-ws-select",
+          "aria-label": t("wsSavedSessionsLabel"),
+          value: selectedSessionKey,
+          disabled: isActiveSocket,
+          onChange: (e) => handleLoadSession(e.target.value),
+          children: [
+            /* @__PURE__ */ jsx3("option", { value: "", children: t("wsSavedSessionsNone") }),
+            savedSessionOptions.map((opt) => /* @__PURE__ */ jsxs3("option", { value: opt.compositeKey, children: [
+              opt.collectionName,
+              " / ",
+              opt.session.name
+            ] }, opt.compositeKey))
+          ]
+        }
+      ),
+      selectedSavedOption && /* @__PURE__ */ jsx3(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          disabled: isActiveSocket || savingSession,
+          onClick: () => void handleDeleteSelectedSession(),
+          "aria-label": t("wsDeleteSession"),
+          title: t("wsDeleteSession"),
+          children: /* @__PURE__ */ jsx3(Trash, { size: 11, "aria-hidden": "true" })
+        }
+      ),
+      /* @__PURE__ */ jsxs3(
+        "button",
+        {
+          type: "button",
+          className: "as-icon-btn",
+          "aria-expanded": savePanelOpen,
+          onClick: () => {
+            setSavePanelOpen((v) => !v);
+            if (!saveName.trim()) {
+              setSaveName(
+                selectedSavedOption?.session.name || urlInput.trim().replace(/^wss?:\/\//iu, "").slice(0, 32) || ""
+              );
+            }
+          },
+          children: [
+            /* @__PURE__ */ jsx3(BookmarkPlus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx3("span", { children: t("wsSaveSessionBtn") })
+          ]
+        }
+      )
+    ] }),
+    savePanelOpen && /* @__PURE__ */ jsxs3("div", { className: "as-ws-save-panel", children: [
+      /* @__PURE__ */ jsx3(
+        Input,
+        {
+          value: saveName,
+          onChange: (e) => setSaveName(e.target.value),
+          placeholder: t("wsSessionNamePlaceholder"),
+          "aria-label": t("wsSessionNamePlaceholder"),
+          className: "h-7 flex-1 text-xs",
+          onKeyDown: (e) => {
+            if (e.key === "Enter" && urlInput.trim()) {
+              e.preventDefault();
+              void handleSaveSession();
+            }
+          }
+        }
+      ),
+      store.collections.length > 0 && /* @__PURE__ */ jsx3(
+        "select",
+        {
+          className: "as-ws-select as-ws-select--compact",
+          "aria-label": t("wsTargetCollectionLabel"),
+          value: saveCollectionId,
+          onChange: (e) => setSaveCollectionId(e.target.value),
+          children: store.collections.map((c) => /* @__PURE__ */ jsx3("option", { value: c.id, children: c.name }, c.id))
+        }
+      ),
+      /* @__PURE__ */ jsxs3(
+        Button,
+        {
+          type: "button",
+          variant: "default",
+          size: "xs",
+          disabled: savingSession || !urlInput.trim(),
+          onClick: () => void handleSaveSession(),
+          children: [
+            /* @__PURE__ */ jsx3(Check, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx3("span", { children: t("wsConfirmSaveSession") })
+          ]
+        }
+      ),
+      /* @__PURE__ */ jsx3(
+        "button",
+        {
+          type: "button",
+          className: "as-tryit-del-btn",
+          "aria-label": t("close"),
+          onClick: () => setSavePanelOpen(false),
+          children: /* @__PURE__ */ jsx3(X, { size: 12, "aria-hidden": "true" })
+        }
+      )
+    ] }),
     /* @__PURE__ */ jsxs3("div", { className: "as-ws-connect-row", children: [
       /* @__PURE__ */ jsxs3("span", { className: "as-ws-status-pill", "data-tone": statusTone2, children: [
         /* @__PURE__ */ jsx3("span", { className: "as-ws-status-dot", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx3("span", { children: statusLabel })
+        /* @__PURE__ */ jsx3("span", { className: "as-tabular", children: statusLabel })
       ] }),
       /* @__PURE__ */ jsx3(
         Input,
@@ -8698,7 +9122,7 @@ function WebSocketModalContent({
           value: urlInput,
           onChange: (e) => setUrlInput(e.target.value),
           onKeyDown: (e) => {
-            if (e.key === "Enter" && !isConnected && !isConnecting && urlInput.trim()) {
+            if (e.key === "Enter" && !isActiveSocket && urlInput.trim()) {
               e.preventDefault();
               void handleConnect();
             }
@@ -8706,11 +9130,11 @@ function WebSocketModalContent({
           placeholder: t("wsUrlPlaceholder"),
           "aria-label": t("wsUrlLabel"),
           spellCheck: false,
-          disabled: isConnected || isConnecting,
+          disabled: isActiveSocket,
           className: "h-8 flex-1 font-mono text-xs"
         }
       ),
-      isConnected || isConnecting ? /* @__PURE__ */ jsxs3(
+      isActiveSocket ? /* @__PURE__ */ jsxs3(
         Button,
         {
           type: "button",
@@ -8720,7 +9144,7 @@ function WebSocketModalContent({
           onClick: () => void handleDisconnect(),
           children: [
             /* @__PURE__ */ jsx3(Plug, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx3("span", { children: t("wsDisconnect") })
+            /* @__PURE__ */ jsx3("span", { children: isReconnecting ? t("wsCancelReconnect") : t("wsDisconnect") })
           ]
         }
       ) : /* @__PURE__ */ jsxs3(
@@ -8744,22 +9168,40 @@ function WebSocketModalContent({
         {
           type: "button",
           className: "as-ws-toggle-btn",
-          "aria-expanded": headersOpen,
-          onClick: () => setHeadersOpen((v) => !v),
+          "aria-expanded": optionsOpen,
+          onClick: () => setOptionsOpen((v) => !v),
           children: [
-            headersOpen ? /* @__PURE__ */ jsx3(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx3(ChevronRight, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx3("span", { children: t("wsHandshakeOptions") }),
-            headers.filter((h) => h.enabled && h.key.trim()).length > 0 && /* @__PURE__ */ jsx3("span", { className: "as-ws-count-chip", children: headers.filter((h) => h.enabled && h.key.trim()).length })
+            optionsOpen ? /* @__PURE__ */ jsx3(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx3(ChevronRight, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx3("span", { children: t("wsOptionsTitle") }),
+            activeOptionsCount > 0 && /* @__PURE__ */ jsx3("span", { className: "as-ws-count-chip", children: activeOptionsCount })
           ]
         }
       ),
-      ws.protocol && /* @__PURE__ */ jsxs3("span", { className: "as-ws-proto-badge", children: [
-        t("wsSubprotocolLabel"),
-        ": ",
-        ws.protocol
+      /* @__PURE__ */ jsxs3("div", { className: "as-ws-telemetry", children: [
+        ws.protocol && /* @__PURE__ */ jsxs3("span", { className: "as-ws-proto-badge", children: [
+          t("wsSubprotocolLabel"),
+          ": ",
+          ws.protocol
+        ] }),
+        ws.heartbeat?.enabled && /* @__PURE__ */ jsxs3("span", { className: "as-ws-metric-chip", children: [
+          /* @__PURE__ */ jsx3(Activity, { size: 10, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx3("span", { children: ws.heartbeat.mode === "ping" ? `Ping ${ws.pingsSent ?? 0}/${ws.pongsReceived ?? 0}` : `HB ${ws.pingsSent ?? 0}` }),
+          typeof ws.lastRttMs === "number" && /* @__PURE__ */ jsxs3("span", { className: "as-ws-rtt-badge", children: [
+            ws.lastRttMs,
+            " ms"
+          ] })
+        ] }),
+        ws.reconnect?.enabled && /* @__PURE__ */ jsxs3("span", { className: "as-ws-metric-chip", children: [
+          /* @__PURE__ */ jsx3(RefreshCw, { size: 10, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsxs3("span", { children: [
+            ws.reconnectAttempt ?? 0,
+            "/",
+            ws.reconnect.maxAttempts
+          ] })
+        ] })
       ] })
     ] }),
-    headersOpen && /* @__PURE__ */ jsxs3("div", { className: "as-ws-options-panel", children: [
+    optionsOpen && /* @__PURE__ */ jsxs3("div", { className: "as-ws-options-panel", children: [
       /* @__PURE__ */ jsxs3("div", { className: "as-ws-proto-row", children: [
         /* @__PURE__ */ jsx3("span", { className: "as-ws-field-label", children: t("wsSubprotocols") }),
         /* @__PURE__ */ jsx3(
@@ -8770,11 +9212,149 @@ function WebSocketModalContent({
             onChange: (e) => setProtocolsInput(e.target.value),
             placeholder: "graphql-transport-ws, json",
             spellCheck: false,
-            disabled: isConnected || isConnecting,
+            disabled: isActiveSocket,
             className: "h-7 flex-1 font-mono text-xs"
           }
         )
       ] }),
+      /* @__PURE__ */ jsxs3("div", { className: "as-ws-policy-section", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "as-ws-policy-row", children: [
+          /* @__PURE__ */ jsxs3("label", { className: "as-ws-checkbox-label", children: [
+            /* @__PURE__ */ jsx3(
+              "input",
+              {
+                type: "checkbox",
+                checked: heartbeat.enabled,
+                disabled: isActiveSocket,
+                onChange: (e) => setHeartbeat((prev) => ({ ...prev, enabled: e.target.checked }))
+              }
+            ),
+            /* @__PURE__ */ jsx3("span", { children: t("wsHeartbeatEnable") })
+          ] }),
+          heartbeat.enabled && /* @__PURE__ */ jsxs3("div", { className: "as-ws-policy-controls", children: [
+            /* @__PURE__ */ jsxs3(
+              "select",
+              {
+                className: "as-ws-select as-ws-select--compact",
+                "aria-label": t("wsHeartbeatModeLabel"),
+                value: heartbeat.mode,
+                disabled: isActiveSocket,
+                onChange: (e) => setHeartbeat((prev) => ({
+                  ...prev,
+                  mode: e.target.value === "payload" ? "payload" : "ping"
+                })),
+                children: [
+                  /* @__PURE__ */ jsx3("option", { value: "ping", children: t("wsHeartbeatModePing") }),
+                  /* @__PURE__ */ jsx3("option", { value: "payload", children: t("wsHeartbeatModePayload") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs3("label", { className: "as-ws-num-field", children: [
+              /* @__PURE__ */ jsx3("span", { children: t("wsHeartbeatIntervalMs") }),
+              /* @__PURE__ */ jsx3(
+                "input",
+                {
+                  type: "number",
+                  min: 100,
+                  max: 3e5,
+                  step: 1e3,
+                  disabled: isActiveSocket,
+                  value: heartbeat.intervalMs,
+                  onChange: (e) => setHeartbeat((prev) => ({
+                    ...prev,
+                    intervalMs: parsePositiveInt(e.target.value, prev.intervalMs)
+                  })),
+                  className: "as-ws-num-input"
+                }
+              )
+            ] })
+          ] })
+        ] }),
+        heartbeat.enabled && heartbeat.mode === "payload" && /* @__PURE__ */ jsx3(
+          Input,
+          {
+            value: heartbeat.payload ?? "",
+            onChange: (e) => setHeartbeat((prev) => ({ ...prev, payload: e.target.value })),
+            placeholder: t("wsHeartbeatPayloadPlaceholder"),
+            "aria-label": t("wsHeartbeatModePayload"),
+            spellCheck: false,
+            disabled: isActiveSocket,
+            className: "h-7 font-mono text-xs"
+          }
+        )
+      ] }),
+      /* @__PURE__ */ jsx3("div", { className: "as-ws-policy-section", children: /* @__PURE__ */ jsxs3("div", { className: "as-ws-policy-row", children: [
+        /* @__PURE__ */ jsxs3("label", { className: "as-ws-checkbox-label", children: [
+          /* @__PURE__ */ jsx3(
+            "input",
+            {
+              type: "checkbox",
+              checked: reconnect.enabled,
+              disabled: isActiveSocket,
+              onChange: (e) => setReconnect((prev) => ({ ...prev, enabled: e.target.checked }))
+            }
+          ),
+          /* @__PURE__ */ jsx3("span", { children: t("wsReconnectEnable") })
+        ] }),
+        reconnect.enabled && /* @__PURE__ */ jsxs3("div", { className: "as-ws-policy-controls", children: [
+          /* @__PURE__ */ jsxs3("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx3("span", { children: t("wsReconnectMaxAttempts") }),
+            /* @__PURE__ */ jsx3(
+              "input",
+              {
+                type: "number",
+                min: 1,
+                max: 20,
+                disabled: isActiveSocket,
+                value: reconnect.maxAttempts,
+                onChange: (e) => setReconnect((prev) => ({
+                  ...prev,
+                  maxAttempts: parsePositiveInt(e.target.value, prev.maxAttempts)
+                })),
+                className: "as-ws-num-input as-ws-num-input--sm"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs3("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx3("span", { children: t("wsReconnectInitialDelayMs") }),
+            /* @__PURE__ */ jsx3(
+              "input",
+              {
+                type: "number",
+                min: 100,
+                max: 6e4,
+                step: 500,
+                disabled: isActiveSocket,
+                value: reconnect.initialDelayMs,
+                onChange: (e) => setReconnect((prev) => ({
+                  ...prev,
+                  initialDelayMs: parsePositiveInt(e.target.value, prev.initialDelayMs)
+                })),
+                className: "as-ws-num-input"
+              }
+            )
+          ] }),
+          /* @__PURE__ */ jsxs3("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx3("span", { children: t("wsReconnectMaxDelayMs") }),
+            /* @__PURE__ */ jsx3(
+              "input",
+              {
+                type: "number",
+                min: 500,
+                max: 6e4,
+                step: 1e3,
+                disabled: isActiveSocket,
+                value: reconnect.maxDelayMs,
+                onChange: (e) => setReconnect((prev) => ({
+                  ...prev,
+                  maxDelayMs: parsePositiveInt(e.target.value, prev.maxDelayMs)
+                })),
+                className: "as-ws-num-input"
+              }
+            )
+          ] })
+        ] })
+      ] }) }),
       /* @__PURE__ */ jsxs3("div", { className: "as-kv-grid", children: [
         headers.map((row) => /* @__PURE__ */ jsxs3("div", { className: "as-kv-row", children: [
           /* @__PURE__ */ jsx3(
@@ -8782,7 +9362,7 @@ function WebSocketModalContent({
             {
               type: "checkbox",
               checked: row.enabled,
-              disabled: isConnected || isConnecting,
+              disabled: isActiveSocket,
               "aria-label": t("tryItEnableRow"),
               onChange: (e) => setHeaders(
                 (prev) => prev.map((r) => r.id === row.id ? { ...r, enabled: e.target.checked } : r)
@@ -8795,7 +9375,7 @@ function WebSocketModalContent({
               value: row.key,
               placeholder: "Authorization",
               spellCheck: false,
-              disabled: isConnected || isConnecting,
+              disabled: isActiveSocket,
               className: "h-7 flex-1 font-mono text-xs",
               onChange: (e) => setHeaders(
                 (prev) => prev.map((r) => r.id === row.id ? { ...r, key: e.target.value } : r)
@@ -8808,7 +9388,7 @@ function WebSocketModalContent({
               value: row.value,
               placeholder: "Bearer {{token}}",
               spellCheck: false,
-              disabled: isConnected || isConnecting,
+              disabled: isActiveSocket,
               className: "h-7 flex-1 font-mono text-xs",
               onChange: (e) => setHeaders(
                 (prev) => prev.map((r) => r.id === row.id ? { ...r, value: e.target.value } : r)
@@ -8820,7 +9400,7 @@ function WebSocketModalContent({
             {
               type: "button",
               className: "as-tryit-del-btn",
-              disabled: isConnected || isConnecting,
+              disabled: isActiveSocket,
               "aria-label": t("tryItRemoveRow"),
               onClick: () => setHeaders((prev) => prev.filter((r) => r.id !== row.id)),
               children: /* @__PURE__ */ jsx3(X, { size: 12, "aria-hidden": "true" })
@@ -8832,7 +9412,7 @@ function WebSocketModalContent({
           {
             type: "button",
             className: "as-icon-btn",
-            disabled: isConnected || isConnecting,
+            disabled: isActiveSocket,
             onClick: () => setHeaders((prev) => [...prev, makeHeaderRow()]),
             children: [
               /* @__PURE__ */ jsx3(Plus, { size: 11, "aria-hidden": "true" }),
@@ -8968,6 +9548,34 @@ function WebSocketModalContent({
             {
               type: "button",
               className: "as-icon-btn",
+              disabled: filteredMessages.length === 0,
+              onClick: () => handleExportTranscript("markdown"),
+              title: t("wsExportMd"),
+              children: [
+                /* @__PURE__ */ jsx3(Download, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx3("span", { children: t("wsExportMd") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs3(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              disabled: filteredMessages.length === 0,
+              onClick: () => handleExportTranscript("json"),
+              title: t("wsExportJson"),
+              children: [
+                /* @__PURE__ */ jsx3(Download, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx3("span", { children: t("wsExportJson") })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsxs3(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
               disabled: ws.messages.length === 0,
               onClick: () => void actions.wsClear(),
               title: t("wsClearLog"),
@@ -8978,6 +9586,31 @@ function WebSocketModalContent({
             }
           )
         ] })
+      ] }),
+      /* @__PURE__ */ jsxs3("div", { className: "as-ws-search-row", children: [
+        /* @__PURE__ */ jsx3(Search, { size: 12, className: "as-ws-search-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx3(
+          "input",
+          {
+            type: "text",
+            className: "as-ws-search-input",
+            value: searchQuery,
+            onChange: (e) => setSearchQuery(e.target.value),
+            placeholder: t("wsSearchPlaceholder"),
+            "aria-label": t("wsSearchPlaceholder"),
+            spellCheck: false
+          }
+        ),
+        searchQuery && /* @__PURE__ */ jsx3(
+          "button",
+          {
+            type: "button",
+            className: "as-ws-search-clear",
+            "aria-label": t("clearSearch"),
+            onClick: () => setSearchQuery(""),
+            children: /* @__PURE__ */ jsx3(X, { size: 11, "aria-hidden": "true" })
+          }
+        )
       ] }),
       /* @__PURE__ */ jsxs3(
         "div",
@@ -8994,7 +9627,10 @@ function WebSocketModalContent({
                 {
                   type: "button",
                   className: "as-icon-btn",
-                  onClick: () => setFilter("all"),
+                  onClick: () => {
+                    setFilter("all");
+                    setSearchQuery("");
+                  },
                   children: t("clearSearch")
                 }
               )
@@ -14708,6 +15344,29 @@ var MESSAGES = {
     wsCopyFrame: "\u590D\u5236\u6D88\u606F",
     wsEmptyMessages: "\u8FDE\u63A5 WebSocket \u540E\uFF0C\u53CC\u5411\u5B9E\u65F6\u62A5\u6587\u4E0E\u7CFB\u7EDF\u4E8B\u4EF6\u5C06\u663E\u793A\u5728\u6B64\u5904\u3002",
     wsEmptyFiltered: "\u5F53\u524D\u65B9\u5411\u7B5B\u9009\u4E0B\u6682\u65E0\u6D88\u606F\u3002",
+    wsStatusReconnecting: "\u91CD\u8FDE\u4E2D",
+    wsCancelReconnect: "\u505C\u6B62\u91CD\u8FDE",
+    wsOptionsTitle: "\u8FDE\u63A5\u9009\u9879\uFF08\u5B50\u534F\u8BAE / Header / \u5FC3\u8DF3 / \u91CD\u8FDE\uFF09",
+    wsHeartbeatEnable: "\u542F\u7528\u5B9A\u65F6\u5FC3\u8DF3",
+    wsHeartbeatModeLabel: "\u5FC3\u8DF3\u6A21\u5F0F",
+    wsHeartbeatModePing: "Ping \u5E27",
+    wsHeartbeatModePayload: "\u81EA\u5B9A\u4E49\u62A5\u6587",
+    wsHeartbeatIntervalMs: "\u95F4\u9694 (ms)",
+    wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
+    wsReconnectEnable: "\u65AD\u7EBF\u81EA\u52A8\u91CD\u8FDE\uFF08\u6307\u6570\u9000\u907F\uFF09",
+    wsReconnectMaxAttempts: "\u6700\u5927\u91CD\u8BD5",
+    wsReconnectInitialDelayMs: "\u521D\u59CB\u5EF6\u8FDF (ms)",
+    wsReconnectMaxDelayMs: "\u6700\u5927\u5EF6\u8FDF (ms)",
+    wsSavedSessionsLabel: "\u5DF2\u4FDD\u5B58 WS \u4F1A\u8BDD",
+    wsSavedSessionsNone: "\u9009\u62E9\u5DF2\u4FDD\u5B58\u4F1A\u8BDD\u2026",
+    wsSaveSessionBtn: "\u4FDD\u5B58\u4F1A\u8BDD",
+    wsSessionNamePlaceholder: "\u4F1A\u8BDD\u540D\u79F0\uFF08\u5982 Realtime Events\uFF09",
+    wsTargetCollectionLabel: "\u76EE\u6807\u96C6\u5408",
+    wsConfirmSaveSession: "\u786E\u8BA4\u4FDD\u5B58",
+    wsDeleteSession: "\u5220\u9664\u5DF2\u9009\u4F1A\u8BDD",
+    wsSearchPlaceholder: "\u6309\u5173\u952E\u8BCD\u641C\u7D22\u62A5\u6587\u2026",
+    wsExportMd: "\u5BFC\u51FA MD",
+    wsExportJson: "\u5BFC\u51FA JSON",
     sseBtn: "SSE",
     sseModalTitle: "SSE \u5B9E\u65F6\u6D41\u5F0F\u8C03\u8BD5\uFF08Server-Sent Events\uFF09",
     sseStreamCurrent: "\u4EE5 SSE \u6D41\u5F0F\u8C03\u8BD5\u5F53\u524D\u63A5\u53E3",
@@ -15032,6 +15691,29 @@ var MESSAGES = {
     wsCopyFrame: "Copy frame",
     wsEmptyMessages: "Connect to a WebSocket endpoint to inspect live bidirectional frames.",
     wsEmptyFiltered: "No frames match the selected direction filter.",
+    wsStatusReconnecting: "Reconnecting",
+    wsCancelReconnect: "Cancel",
+    wsOptionsTitle: "Connection Options (Protocols / Headers / Heartbeat / Reconnect)",
+    wsHeartbeatEnable: "Enable Heartbeat",
+    wsHeartbeatModeLabel: "Heartbeat Mode",
+    wsHeartbeatModePing: "Ping Frame",
+    wsHeartbeatModePayload: "Payload",
+    wsHeartbeatIntervalMs: "Interval (ms)",
+    wsHeartbeatPayloadPlaceholder: '{"type": "ping"}',
+    wsReconnectEnable: "Auto-Reconnect (Exponential Backoff)",
+    wsReconnectMaxAttempts: "Max Retries",
+    wsReconnectInitialDelayMs: "Initial (ms)",
+    wsReconnectMaxDelayMs: "Max (ms)",
+    wsSavedSessionsLabel: "Saved WS Sessions",
+    wsSavedSessionsNone: "Load saved session\u2026",
+    wsSaveSessionBtn: "Save Session",
+    wsSessionNamePlaceholder: "Session name (e.g. Realtime Events)",
+    wsTargetCollectionLabel: "Target Collection",
+    wsConfirmSaveSession: "Save",
+    wsDeleteSession: "Delete selected session",
+    wsSearchPlaceholder: "Filter frames by keyword\u2026",
+    wsExportMd: "Export MD",
+    wsExportJson: "Export JSON",
     sseBtn: "SSE",
     sseModalTitle: "SSE Live Stream Debugger (Server-Sent Events)",
     sseStreamCurrent: "Stream active endpoint as SSE",
@@ -15127,6 +15809,7 @@ function sanitizeCollectionsForStorage(collections) {
   const extractedSecrets = [];
   const safeCollections = collections.map((col) => ({
     ...col,
+    ...Array.isArray(col.wsSessions) ? { wsSessions: col.wsSessions.map((wsItem) => sanitizeWsSessionForSave(wsItem)) } : {},
     endpoints: col.endpoints.map((ep) => {
       if (ep.auth.type === "bearer" && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
         extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
@@ -15254,7 +15937,7 @@ function createApiStudioStore(sdk) {
     notify();
   }
   function syncMockKeepalive() {
-    const needsKeepalive = state.mock.running || state.ws.status === "connected" || state.ws.status === "connecting";
+    const needsKeepalive = state.mock.running || state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting";
     if (needsKeepalive && !mockKeepaliveTimer && !disposed) {
       mockKeepaliveTimer = setInterval(() => {
         if (disposed) return;
@@ -15264,7 +15947,7 @@ function createApiStudioStore(sdk) {
               setState({ mock });
             }
           }).catch(() => void 0);
-        } else if (state.ws.status === "connected" || state.ws.status === "connecting") {
+        } else if (state.ws.status === "connected" || state.ws.status === "connecting" || state.ws.status === "reconnecting") {
           void sdk.worker.call("ws.keepalive", {}, { projectId: state.projectId }).catch(() => void 0);
         }
       }, 4 * 60 * 1e3);
@@ -16023,6 +16706,8 @@ function createApiStudioStore(sdk) {
           url: opts.url,
           headers: opts.headers ?? [],
           protocols: opts.protocols ?? [],
+          ...opts.heartbeat ? { heartbeat: opts.heartbeat } : {},
+          ...opts.reconnect ? { reconnect: opts.reconnect } : {},
           envId: state.activeEnvId
         },
         { projectId: state.projectId }
@@ -16060,6 +16745,76 @@ function createApiStudioStore(sdk) {
         setState({ ws: next });
       }
       return next;
+    },
+    async saveWsSession(collectionId, rawSession) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const safeSession = sanitizeWsSessionForSave({
+        ...rawSession,
+        id: rawSession.id || `wss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        updatedAt: now
+      });
+      let nextCollections = [...state.collections];
+      let targetColId = collectionId;
+      if (!targetColId || !nextCollections.some((c) => c.id === targetColId)) {
+        if (nextCollections.length === 0) {
+          const defaultCol = {
+            id: "col-default",
+            name: "My APIs",
+            folders: [],
+            endpoints: [],
+            wsSessions: [safeSession],
+            source: { kind: "manual" },
+            updatedAt: now
+          };
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0].id;
+          nextCollections = nextCollections.map((c) => {
+            if (c.id !== targetColId) return c;
+            const prevList = c.wsSessions ?? [];
+            const exists = prevList.some((s) => s.id === safeSession.id);
+            return {
+              ...c,
+              wsSessions: exists ? prevList.map((s) => s.id === safeSession.id ? safeSession : s) : [...prevList, safeSession],
+              updatedAt: now
+            };
+          });
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const prevList = c.wsSessions ?? [];
+          const exists = prevList.some((s) => s.id === safeSession.id);
+          return {
+            ...c,
+            wsSessions: exists ? prevList.map((s) => s.id === safeSession.id ? safeSession : s) : [...prevList, safeSession],
+            updatedAt: now
+          };
+        });
+      }
+      setState({ collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({
+        message: `Saved WS session "${safeSession.name}"`,
+        tone: "success",
+        durationMs: 2200
+      });
+      return safeSession;
+    },
+    async deleteWsSession(collectionId, sessionId) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const nextCollections = state.collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        return {
+          ...c,
+          wsSessions: (c.wsSessions ?? []).filter((s) => s.id !== sessionId),
+          updatedAt: now
+        };
+      });
+      setState({ collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({ message: "Deleted WS session", tone: "info", durationMs: 2e3 });
     },
     openSseFromEndpoint(ep) {
       setState({
@@ -20021,6 +20776,204 @@ var styles_default = `/**
   [data-plugin-id="community.api-studio"] .as-gql-list-item {
     transition: none;
   }
+}
+
+/* \u2500\u2500 Step 11: Advanced WebSocket (Heartbeat, Auto-Reconnect, Saved Sessions, Search & Export) \u2500\u2500 */
+
+[data-plugin-id="community.api-studio"] .as-icon-btn[data-ws="reconnecting"] {
+  border-color: color-mix(in srgb, var(--ui-warning, #f59e0b) 55%, var(--ui-border, #d8dce3));
+  color: var(--ui-warning, #b45309);
+  background: color-mix(in srgb, var(--ui-warning, #f59e0b) 12%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-saved-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-select {
+  height: 28px;
+  min-width: 0;
+  flex: 1;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #d8dce3);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-select--compact {
+  flex: 0 1 auto;
+  height: 26px;
+  max-width: 170px;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-save-panel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #d8dce3);
+  background: var(--ui-muted, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-border, #d8dce3);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-muted-foreground, #595d66);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-rtt-badge {
+  padding-left: 4px;
+  border-left: 1px solid var(--ui-border, #d8dce3);
+  color: var(--ui-success, #15803d);
+  font-weight: 600;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-policy-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border, #e2e5ec);
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-policy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ui-foreground, #141518);
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-policy-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-num-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ui-muted-foreground, #595d66);
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-num-input {
+  width: 74px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #d8dce3);
+  background: var(--ui-card, #ffffff);
+  color: var(--ui-foreground, #141518);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-num-input--sm {
+  width: 52px;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-num-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #d8dce3);
+  background: var(--ui-card, #ffffff);
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-row:focus-within {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-icon {
+  color: var(--ui-muted-foreground, #595d66);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ui-foreground, #141518);
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ui-muted-foreground, #595d66);
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-ws-search-clear:hover {
+  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground, #141518);
+}
+
+[data-plugin-id="community.api-studio"] :is(
+  .as-ws-select,
+  .as-ws-num-input,
+  .as-ws-search-clear
+):focus-visible {
+  outline: 2px solid var(--ui-ring, var(--ui-primary, #2563eb));
+  outline-offset: 1px;
 }
 `;
 

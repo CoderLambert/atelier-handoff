@@ -3632,3 +3632,260 @@ test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, U
   const scrubbedUrl = redactUrl('https://api.example.com/v1/tok-path-secret-999/graphql', ['tok-path-secret-999']);
   assert.equal(scrubbedUrl.includes('tok-path-secret-999'), false);
 });
+
+
+test('Step 11 WebSocket heartbeat: ping/pong RTT measurement & payload mode with secret redaction', async () => {
+  const { WebSocketServer } = await import('ws');
+  const { createWsClientManager } = await import(
+    '../examples/plugins/api-studio/src/worker/ws-client.js'
+  );
+
+  const receivedByServer: string[] = [];
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise<void>((resolve) => wss.once('listening', () => resolve()));
+  const addr = wss.address();
+  assert.ok(addr && typeof addr === 'object');
+  const wsUrl = `ws://127.0.0.1:${addr.port}/hb`;
+
+  wss.on('connection', (sock) => {
+    sock.on('message', (data) => {
+      receivedByServer.push(data.toString('utf8'));
+    });
+  });
+
+  const secrets = {
+    getEnvSecret: async (_envId: string, key: string) =>
+      key === 'hbToken' ? 'hb-vault-secret-999' : null,
+    setEnvSecret: async () => {},
+  };
+  const env = {
+    id: 'env-hb',
+    name: 'HB',
+    variables: [
+      { id: 'v1', key: 'hbToken', value: '', secret: true, enabled: true, hasSecret: true },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+
+  const client = createWsClientManager(() => {});
+  try {
+    // 1. Protocol-level Ping/Pong RTT
+    const st1 = await client.connect({
+      url: wsUrl,
+      heartbeat: { enabled: true, mode: 'ping', intervalMs: 120 },
+      environment: env,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(st1.status, 'connected');
+    await new Promise((r) => setTimeout(r, 320));
+    const afterPing = client.getState();
+    assert.ok((afterPing.pingsSent ?? 0) >= 1, 'should send at least 1 ping frame');
+    assert.ok((afterPing.pongsReceived ?? 0) >= 1, 'should receive at least 1 pong frame');
+    assert.equal(typeof afterPing.lastRttMs, 'number', 'should record lastRttMs on pong');
+    assert.ok((afterPing.lastRttMs ?? -1) >= 0);
+
+    client.disconnect();
+    const pingsAfterDisconnect = client.getState().pingsSent ?? 0;
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(client.getState().pingsSent ?? 0, pingsAfterDisconnect, 'heartbeat must stop after disconnect');
+
+    // 2. Payload mode with secret template redaction
+    const st2 = await client.connect({
+      url: wsUrl,
+      heartbeat: {
+        enabled: true,
+        mode: 'payload',
+        intervalMs: 120,
+        payload: '{"type":"keepalive","token":"{{hbToken}}"}',
+      },
+      environment: env,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(st2.status, 'connected');
+    await new Promise((r) => setTimeout(r, 260));
+    const afterPayload = client.getState();
+    assert.ok(receivedByServer.some((m) => m.includes('hb-vault-secret-999')), 'server receives resolved payload');
+    const sentFrames = afterPayload.messages.filter((m) => m.direction === 'sent');
+    assert.ok(sentFrames.length >= 1, 'sent heartbeat frame recorded');
+    for (const f of sentFrames) {
+      assert.equal(f.payload.includes('hb-vault-secret-999'), false, 'vault secret must be redacted in stored frames');
+      assert.ok(f.payload.includes('***REDACTED***'));
+    }
+    client.disconnect();
+  } finally {
+    client.dispose();
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+});
+
+test('Step 11 WebSocket auto-reconnect: exponential backoff on server drop, suppressed on manual disconnect & SSRF block', async () => {
+  const { WebSocketServer } = await import('ws');
+  const { createWsClientManager } = await import(
+    '../examples/plugins/api-studio/src/worker/ws-client.js'
+  );
+
+  let serverConnections = 0;
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise<void>((resolve) => wss.once('listening', () => resolve()));
+  const addr = wss.address();
+  assert.ok(addr && typeof addr === 'object');
+  const wsUrl = `ws://127.0.0.1:${addr.port}/reconnect`;
+
+  wss.on('connection', (sock) => {
+    serverConnections += 1;
+    if (serverConnections === 1) {
+      // Simulate unexpected server drop right after handshake
+      setTimeout(() => sock.close(1011, 'Server restarting'), 40);
+    }
+  });
+
+  const secrets = {
+    getEnvSecret: async () => null,
+    setEnvSecret: async () => {},
+  };
+
+  const statuses: string[] = [];
+  const client = createWsClientManager((ev) => {
+    if (ev.type === 'state') {
+      statuses.push(ev.state.status);
+    }
+  });
+
+  try {
+    const initial = await client.connect({
+      url: wsUrl,
+      reconnect: { enabled: true, maxAttempts: 3, initialDelayMs: 80, maxDelayMs: 500 },
+      environment: null,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(initial.status, 'connected');
+
+    // Wait for drop + reconnect
+    await new Promise((r) => setTimeout(r, 320));
+    const reconnectedState = client.getState();
+    assert.equal(serverConnections, 2, 'client should automatically reconnect once after server drop');
+    assert.ok(statuses.includes('reconnecting'), 'should emit reconnecting status');
+    assert.equal(reconnectedState.status, 'connected', 'should recover to connected state');
+    assert.equal(reconnectedState.reconnectAttempt, 0, 'reconnectAttempt resets to 0 on open');
+
+    // Explicit manual disconnect must NOT trigger reconnect
+    client.disconnect();
+    await new Promise((r) => setTimeout(r, 220));
+    assert.equal(serverConnections, 2, 'manual disconnect must not trigger reconnect');
+    assert.equal(client.getState().status, 'disconnected');
+
+    // SSRF-blocked target must NEVER schedule reconnect even when reconnect.enabled is true
+    const blocked = await client.connect({
+      url: 'ws://169.254.169.254/latest/meta-data',
+      reconnect: { enabled: true, maxAttempts: 5, initialDelayMs: 50, maxDelayMs: 200 },
+      environment: null,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(blocked.status, 'error');
+    assert.equal(blocked.nextReconnectAt, undefined);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(client.getState().status, 'error', 'SSRF-blocked URL must never enter reconnecting');
+  } finally {
+    client.dispose();
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+});
+
+test('Step 11 WebSocket saved session redaction & Markdown/JSON transcript export', async () => {
+  const {
+    buildWsTranscriptFilename,
+    exportWsTranscriptAsJson,
+    exportWsTranscriptAsMarkdown,
+    sanitizeWsSessionForSave,
+  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+
+  const rawSession = {
+    id: 'wss-1',
+    name: '  Realtime Feed  ',
+    url: 'wss://alice:topsecretpw@realtime.example.com/ws?token=literal-q-tok&room=lobby#access_token=frag-tok',
+    protocols: ['graphql-transport-ws', ''],
+    headers: [
+      { id: 'h1', key: 'Authorization', value: 'Bearer sk-literal-bearer-123', enabled: true },
+      { id: 'h2', key: 'X-Api-Key', value: '{{myApiKey}}', enabled: true },
+      { id: 'h3', key: 'X-Auth-Template', value: 'Bearer {{wsToken}}', enabled: true },
+      { id: 'h4', key: 'X-Client', value: 'api-studio', enabled: true },
+    ],
+    heartbeat: {
+      enabled: true,
+      intervalMs: 15000,
+      mode: 'payload' as const,
+      payload: '{"type":"ping","api_key":"hb-literal-key","keep":"{{hbVar}}"}',
+    },
+    reconnect: {
+      enabled: true,
+      maxAttempts: 5,
+      initialDelayMs: 1000,
+      maxDelayMs: 30000,
+    },
+    samplePayload: '{"action":"auth","password":"body-literal-pw","token":"{{sessionToken}}"}',
+    updatedAt: '2026-12-19T12:00:00.000Z',
+  };
+
+  const sanitized = sanitizeWsSessionForSave(rawSession);
+  assert.equal(sanitized.name, 'Realtime Feed');
+  assert.equal(sanitized.url.includes('topsecretpw'), false, 'URL password must be redacted');
+  assert.equal(sanitized.url.includes('literal-q-tok'), false, 'sensitive query param must be redacted');
+  assert.equal(sanitized.url.includes('frag-tok'), false, 'sensitive fragment param must be redacted');
+  assert.ok(sanitized.url.includes('room=lobby'), 'non-sensitive query param preserved');
+  assert.deepEqual(sanitized.protocols, ['graphql-transport-ws']);
+  assert.equal(sanitized.headers[0]?.value, '***REDACTED***', 'literal Authorization redacted');
+  assert.equal(sanitized.headers[1]?.value, '{{myApiKey}}', 'template header value preserved');
+  assert.equal(sanitized.headers[2]?.value, 'Bearer {{wsToken}}', 'Bearer template preserved');
+  assert.equal(sanitized.headers[3]?.value, 'api-studio', 'non-sensitive header preserved');
+  assert.equal(sanitized.heartbeat?.payload?.includes('hb-literal-key'), false);
+  assert.ok(sanitized.heartbeat?.payload?.includes('{{hbVar}}'));
+  assert.equal(sanitized.samplePayload?.includes('body-literal-pw'), false);
+  assert.ok(sanitized.samplePayload?.includes('{{sessionToken}}'));
+
+  const wsState = {
+    status: 'connected' as const,
+    url: 'wss://realtime.example.com/ws?token=leak-me',
+    redactedUrl: 'wss://realtime.example.com/ws?token=***REDACTED***',
+    protocol: 'graphql-transport-ws',
+    connectedAt: '2026-12-19T12:00:00.000Z',
+    heartbeat: { enabled: true, intervalMs: 30000, mode: 'ping' as const },
+    pingsSent: 4,
+    pongsReceived: 4,
+    lastRttMs: 12,
+    messages: [
+      {
+        id: 'f1',
+        direction: 'sent' as const,
+        payload: '{"auth":"Bearer leak-bearer-777"}',
+        sizeBytes: 34,
+        timestamp: '2026-12-19T12:00:01.000Z',
+      },
+      {
+        id: 'f2',
+        direction: 'received' as const,
+        payload: 'hello ```fence``` world',
+        sizeBytes: 23,
+        timestamp: '2026-12-19T12:00:02.000Z',
+      },
+    ],
+  };
+
+  const md = exportWsTranscriptAsMarkdown(wsState, wsState.messages);
+  assert.ok(md.includes('# WebSocket Transcript'));
+  assert.ok(md.includes('Last RTT: 12 ms'));
+  assert.equal(md.includes('leak-bearer-777'), false, 'MD export must scrub Bearer tokens');
+  assert.ok(md.includes('\\`\\`\\`fence\\`\\`\\`'), 'MD export must escape triple backticks');
+
+  const jsonStr = exportWsTranscriptAsJson(wsState, wsState.messages);
+  const parsedJson = JSON.parse(jsonStr) as { frameCount: number; lastRttMs: number; frames: Array<{ payload: string }> };
+  assert.equal(parsedJson.frameCount, 2);
+  assert.equal(parsedJson.lastRttMs, 12);
+  assert.equal(parsedJson.frames[0]?.payload.includes('leak-bearer-777'), false);
+
+  assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'markdown'), 'realtime-example-com-ws-ws-transcript.md');
+  assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'json'), 'realtime-example-com-ws-ws-transcript.json');
+});

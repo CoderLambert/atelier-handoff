@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-19T01:43:00-08:00
+ * @updated 2026-12-19T04:46:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
@@ -23,6 +23,8 @@ import {
   type HttpMethod,
   type WorkspaceCliTool,
   type WorkspaceSnapshot,
+  type WsHeartbeatConfig,
+  type WsReconnectConfig,
 } from '../shared/types.js';
 import { syncApifoxProject } from './apifox-sync.js';
 import {
@@ -857,11 +859,21 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const protocols = Array.isArray(input.protocols)
         ? input.protocols.filter((p): p is string => typeof p === 'string')
         : [];
+      const heartbeat =
+        input.heartbeat && typeof input.heartbeat === 'object'
+          ? (input.heartbeat as Partial<WsHeartbeatConfig>)
+          : undefined;
+      const reconnect =
+        input.reconnect && typeof input.reconnect === 'object'
+          ? (input.reconnect as Partial<WsReconnectConfig>)
+          : undefined;
       const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
       return await wsClient.connect({
         url,
         headers,
         protocols,
+        heartbeat,
+        reconnect,
         environment: env,
         secrets: secretResolver,
         blockCloudMetadata: true,

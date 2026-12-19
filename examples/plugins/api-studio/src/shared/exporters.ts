@@ -1,7 +1,7 @@
 /**
  * @file 提供接口文档导出（Markdown / OpenAPI 3.0 片段 / TypeScript 类型 / 脱敏 cURL / AI 契约提示词）、Set-Cookie 解析与响应下载文件名生成纯函数。
  * @implementation 所有导出均严格剥离或打码敏感凭据（Bearer/Basic/API Key/敏感 Header），TypeScript 类型生成具备循环引用与深度保护，Set-Cookie 解析避免误切 Expires 日期中的逗号。
- * @updated 2026-12-19T01:43:00-08:00
+ * @updated 2026-12-19T04:45:00-08:00
  */
 import {
   buildRedactedCurl,
@@ -22,6 +22,9 @@ import type {
   EndpointParameterDoc,
   EndpointResponseDoc,
   EndpointSecurityDoc,
+  WsFrameRecord,
+  WsSavedSession,
+  WsSessionState,
 } from './types.js';
 
 export type CodeSampleLanguage = 'curl' | 'javascript' | 'python' | 'go';
@@ -1736,4 +1739,192 @@ export function buildRunReportDownloadFilename(
 ): string {
   const slug = slugifyDownloadName(collectionName, 'collection-run');
   return format === 'markdown' ? `${slug}-run-report.md` : `${slug}-run-report.json`;
+}
+
+/* ── WebSocket Session Sanitization & Transcript Export (Markdown & JSON) ── */
+
+function redactWsUrlPreserveTemplates(rawUrl: string, extraSecrets: readonly string[] = []): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  let clean = redactUrl(trimmed, extraSecrets).replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
+  const hashIdx = clean.indexOf('#');
+  let hashPart = '';
+  if (hashIdx >= 0) {
+    hashPart = `#${redactQueryLikePairs(clean.slice(hashIdx + 1))}`;
+    clean = clean.slice(0, hashIdx);
+  }
+  const qIdx = clean.indexOf('?');
+  if (qIdx >= 0) {
+    const base = clean.slice(0, qIdx);
+    const query = clean.slice(qIdx + 1);
+    clean = `${base}?${redactQueryLikePairs(query)}`;
+  }
+  return `${clean}${hashPart}`;
+}
+
+function redactWsPayloadText(raw: string, secrets: readonly string[]): string {
+  let clean = redactSecretsInString(raw, secrets);
+  clean = clean.replace(/\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+  try {
+    const parsed = JSON.parse(clean) as unknown;
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+      (full, key: string, sep: string, val: string) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder(val)) {
+          return `"${key}"${sep}"${REDACTED_VALUE}"`;
+        }
+        return full;
+      },
+    );
+    return clean;
+  }
+}
+
+export function sanitizeWsSessionForSave(session: WsSavedSession): WsSavedSession {
+  const literalSecrets: string[] = [];
+  for (const row of session.headers ?? []) {
+    if (isSensitiveHeaderName(row.key)) {
+      pushSecretIfLiteral(literalSecrets, row.value);
+    }
+  }
+  const safeHeaders = (session.headers ?? []).map((row) => {
+    if (isSensitiveHeaderName(row.key)) {
+      const trimmed = row.value.trim();
+      if (!trimmed) return { ...row };
+      // Preserve {{var}} or Bearer {{var}} templates; scrub literal secrets
+      const stripped = trimmed.replace(/^(?:Bearer|Basic)\s+/iu, '').trim();
+      if (isTemplatePlaceholder(trimmed) || isTemplatePlaceholder(stripped)) {
+        return { ...row };
+      }
+      return { ...row, value: REDACTED_VALUE };
+    }
+    return { ...row };
+  });
+
+  const safeUrl = redactWsUrlPreserveTemplates(session.url || '', literalSecrets);
+  const safeHeartbeat = session.heartbeat
+    ? {
+        ...session.heartbeat,
+        ...(typeof session.heartbeat.payload === 'string' && session.heartbeat.payload.trim()
+          ? { payload: redactWsPayloadText(session.heartbeat.payload, literalSecrets) }
+          : {}),
+      }
+    : undefined;
+  const safeSamplePayload =
+    typeof session.samplePayload === 'string' && session.samplePayload.trim()
+      ? redactWsPayloadText(session.samplePayload, literalSecrets)
+      : session.samplePayload;
+
+  return {
+    ...session,
+    name: session.name.trim() || 'WebSocket Session',
+    url: safeUrl,
+    protocols: (session.protocols ?? []).map((p) => p.trim()).filter(Boolean),
+    headers: safeHeaders,
+    ...(safeHeartbeat ? { heartbeat: safeHeartbeat } : {}),
+    ...(session.reconnect ? { reconnect: { ...session.reconnect } } : {}),
+    ...(safeSamplePayload !== undefined ? { samplePayload: safeSamplePayload } : {}),
+  };
+}
+
+function escapeMarkdownFence(text: string): string {
+  return text.replace(/```/gu, '\\`\\`\\`');
+}
+
+function sanitizeWsTranscriptText(text: string): string {
+  return text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+}
+
+export function exportWsTranscriptAsMarkdown(
+  ws: WsSessionState,
+  frames: readonly WsFrameRecord[] = ws.messages,
+): string {
+  const safeUrl = redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || '');
+  const lines: string[] = [
+    '# WebSocket Transcript',
+    '',
+    `- **URL**: \`${safeUrl || '—'}\``,
+    `- **Status**: ${ws.status}`,
+  ];
+  if (ws.protocol) {
+    lines.push(`- **Subprotocol**: \`${ws.protocol}\``);
+  }
+  if (ws.connectedAt) {
+    lines.push(`- **Connected At**: ${ws.connectedAt}`);
+  }
+  if (ws.heartbeat?.enabled) {
+    const rttPart = typeof ws.lastRttMs === 'number' ? `, Last RTT: ${ws.lastRttMs} ms` : '';
+    lines.push(
+      `- **Heartbeat**: ${ws.heartbeat.mode} every ${ws.heartbeat.intervalMs} ms (Sent: ${ws.pingsSent ?? 0}, Pong: ${ws.pongsReceived ?? 0}${rttPart})`,
+    );
+  }
+  lines.push(`- **Exported Frames**: ${frames.length}`, '');
+
+  if (frames.length === 0) {
+    lines.push('_No frames captured._', '');
+    return `${lines.join('\n').trimEnd()}\n`;
+  }
+
+  for (let i = 0; i < frames.length; i += 1) {
+    const f = frames[i]!;
+    const safePayload = sanitizeWsTranscriptText(f.payload);
+    const trimmed = safePayload.trim();
+    const lang = trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'text';
+    lines.push(
+      `### ${i + 1}. [${f.direction.toUpperCase()}] ${f.timestamp} (${f.sizeBytes} B)${f.truncated ? ' [truncated]' : ''}`,
+      '',
+      `\`\`\`${lang}`,
+      escapeMarkdownFence(safePayload),
+      '```',
+      '',
+    );
+  }
+
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
+export function exportWsTranscriptAsJson(
+  ws: WsSessionState,
+  frames: readonly WsFrameRecord[] = ws.messages,
+): string {
+  const doc = {
+    exportedAt: new Date().toISOString(),
+    url: redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || ''),
+    status: ws.status,
+    ...(ws.protocol ? { protocol: ws.protocol } : {}),
+    ...(ws.connectedAt ? { connectedAt: ws.connectedAt } : {}),
+    ...(ws.heartbeat ? { heartbeat: { ...ws.heartbeat, payload: undefined } } : {}),
+    ...(typeof ws.pingsSent === 'number' ? { pingsSent: ws.pingsSent } : {}),
+    ...(typeof ws.pongsReceived === 'number' ? { pongsReceived: ws.pongsReceived } : {}),
+    ...(typeof ws.lastRttMs === 'number' ? { lastRttMs: ws.lastRttMs } : {}),
+    frameCount: frames.length,
+    frames: frames.map((f) => ({
+      id: f.id,
+      direction: f.direction,
+      timestamp: f.timestamp,
+      sizeBytes: f.sizeBytes,
+      ...(f.truncated ? { truncated: true } : {}),
+      payload: sanitizeWsTranscriptText(f.payload),
+    })),
+  };
+  return `${safeJsonStringify(doc)}\n`;
+}
+
+export function buildWsTranscriptFilename(
+  url: string,
+  format: 'markdown' | 'json',
+): string {
+  let label = 'websocket';
+  try {
+    const parsed = new URL(url);
+    const hostPath = `${parsed.hostname}${parsed.pathname === '/' ? '' : parsed.pathname}`;
+    label = hostPath || 'websocket';
+  } catch {
+    label = url.replace(/^[a-zA-Z]+:\/\//u, '').split(/[?#]/u)[0] || 'websocket';
+  }
+  const slug = slugifyDownloadName(label, 'websocket');
+  return format === 'markdown' ? `${slug}-ws-transcript.md` : `${slug}-ws-transcript.json`;
 }

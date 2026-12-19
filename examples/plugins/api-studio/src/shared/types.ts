@@ -1,7 +1,7 @@
 /**
  * @file 定义 API Studio 插件前后端共享的统一数据模型与契约类型。
  * @implementation 一次到位覆盖 Phase 1～3 与文档模式所需的集合/目录/接口定义、结构化 OpenAPI 文档元数据（参数/多状态响应/鉴权说明）、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
- * @updated 2026-12-18T23:20:00-08:00
+ * @updated 2026-12-19T04:45:00-08:00
  */
 
 export const PLUGIN_ID = 'community.api-studio' as const;
@@ -178,6 +178,7 @@ export interface ApiCollection {
   servers?: ApiServerSpec[];
   folders: ApiFolder[];
   endpoints: ApiEndpoint[];
+  wsSessions?: WsSavedSession[];
   source?: EndpointSourceMeta;
   updatedAt: string;
 }
@@ -303,7 +304,35 @@ export interface MockServerState {
   requestCount: number;
 }
 
-export type WsConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+export type WsConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
+export type WsHeartbeatMode = 'ping' | 'payload';
+
+export interface WsHeartbeatConfig {
+  enabled: boolean;
+  intervalMs: number;
+  mode: WsHeartbeatMode;
+  payload?: string;
+}
+
+export interface WsReconnectConfig {
+  enabled: boolean;
+  maxAttempts: number;
+  initialDelayMs: number;
+  maxDelayMs: number;
+}
+
+export interface WsSavedSession {
+  id: string;
+  name: string;
+  url: string;
+  protocols: string[];
+  headers: KeyValueRow[];
+  heartbeat?: WsHeartbeatConfig;
+  reconnect?: WsReconnectConfig;
+  samplePayload?: string;
+  updatedAt: string;
+}
 
 export interface WsFrameRecord {
   id: string;
@@ -321,6 +350,13 @@ export interface WsSessionState {
   protocol?: string;
   connectedAt?: string;
   lastError?: string;
+  heartbeat?: WsHeartbeatConfig;
+  reconnect?: WsReconnectConfig;
+  reconnectAttempt?: number;
+  nextReconnectAt?: string;
+  pingsSent?: number;
+  pongsReceived?: number;
+  lastRttMs?: number;
   messages: WsFrameRecord[];
 }
 

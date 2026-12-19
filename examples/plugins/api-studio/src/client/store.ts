@@ -1,7 +1,7 @@
 /**
  * @file 管理 API Studio 前端响应式状态、多标签页、宿主 storage 持久化、Worker RPC/流式通信与 Mock 保活心跳。
  * @implementation 严格按 projectId 隔离存储非敏感集合/环境/历史数据，敏感 Secret 仅经 Worker 写入宿主 credentials 加密库；在内置 Mock 运行期间每 4 分钟发送保活 ping 防止 Worker 空闲回收。
- * @updated 2026-12-19T01:45:00-08:00
+ * @updated 2026-12-19T04:46:00-08:00
  */
 import { useEffect, useState } from 'react';
 import type {
@@ -37,8 +37,12 @@ import {
   type SseSessionState,
   type WsEventPayload,
   type WsFrameRecord,
+  type WsHeartbeatConfig,
+  type WsReconnectConfig,
+  type WsSavedSession,
   type WsSessionState,
 } from '../shared/types.js';
+import { sanitizeWsSessionForSave } from '../shared/exporters.js';
 import { parseGraphqlIntrospection, type GraphqlSchemaModel } from '../shared/graphql.js';
 import type { CollectionMergeDiffSummary } from '../shared/importers.js';
 import { detectDefaultLocale, type StudioLocale } from './i18n.js';
@@ -158,6 +162,9 @@ function sanitizeCollectionsForStorage(collections: readonly ApiCollection[]): {
   const extractedSecrets: Array<{ endpointId: string; value: string }> = [];
   const safeCollections = collections.map((col) => ({
     ...col,
+    ...(Array.isArray(col.wsSessions)
+      ? { wsSessions: col.wsSessions.map((wsItem) => sanitizeWsSessionForSave(wsItem)) }
+      : {}),
     endpoints: col.endpoints.map((ep) => {
       if (ep.auth.type === 'bearer' && ep.auth.token && !isTemplateExpression(ep.auth.token)) {
         extractedSecrets.push({ endpointId: ep.id, value: ep.auth.token });
@@ -262,10 +269,21 @@ export interface ApiStudioStoreController {
     startMockServer(port?: number): Promise<void>;
     stopMockServer(): Promise<void>;
     applyMockBaseUrlToActiveEnv(): Promise<void>;
-    wsConnect(opts: { url: string; headers?: KeyValueRow[]; protocols?: string[] }): Promise<WsSessionState>;
+    wsConnect(opts: {
+      url: string;
+      headers?: KeyValueRow[];
+      protocols?: string[];
+      heartbeat?: WsHeartbeatConfig;
+      reconnect?: WsReconnectConfig;
+    }): Promise<WsSessionState>;
     wsSend(payload: string): Promise<{ ok: boolean; frame?: WsFrameRecord; error?: string }>;
     wsDisconnect(): Promise<WsSessionState>;
     wsClear(): Promise<WsSessionState>;
+    saveWsSession(
+      collectionId: string | null,
+      session: Omit<WsSavedSession, 'id' | 'updatedAt'> & { id?: string },
+    ): Promise<WsSavedSession>;
+    deleteWsSession(collectionId: string, sessionId: string): Promise<void>;
     openSseFromEndpoint(ep: ApiEndpoint): void;
     sseConnect(opts: {
       method?: HttpMethod;
@@ -367,7 +385,10 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
 
   function syncMockKeepalive(): void {
     const needsKeepalive =
-      state.mock.running || state.ws.status === 'connected' || state.ws.status === 'connecting';
+      state.mock.running ||
+      state.ws.status === 'connected' ||
+      state.ws.status === 'connecting' ||
+      state.ws.status === 'reconnecting';
     if (needsKeepalive && !mockKeepaliveTimer && !disposed) {
       mockKeepaliveTimer = setInterval(() => {
         if (disposed) return;
@@ -380,7 +401,11 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
               }
             })
             .catch(() => undefined);
-        } else if (state.ws.status === 'connected' || state.ws.status === 'connecting') {
+        } else if (
+          state.ws.status === 'connected' ||
+          state.ws.status === 'connecting' ||
+          state.ws.status === 'reconnecting'
+        ) {
           void sdk.worker
             .call<WsSessionState>('ws.keepalive', {}, { projectId: state.projectId })
             .catch(() => undefined);
@@ -1251,6 +1276,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           url: opts.url,
           headers: opts.headers ?? [],
           protocols: opts.protocols ?? [],
+          ...(opts.heartbeat ? { heartbeat: opts.heartbeat } : {}),
+          ...(opts.reconnect ? { reconnect: opts.reconnect } : {}),
           envId: state.activeEnvId,
         },
         { projectId: state.projectId },
@@ -1288,6 +1315,82 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         setState({ ws: next });
       }
       return next;
+    },
+    async saveWsSession(collectionId, rawSession) {
+      const now = new Date().toISOString();
+      const safeSession = sanitizeWsSessionForSave({
+        ...rawSession,
+        id: rawSession.id || `wss-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        updatedAt: now,
+      });
+
+      let nextCollections = [...state.collections];
+      let targetColId = collectionId;
+      if (!targetColId || !nextCollections.some((c) => c.id === targetColId)) {
+        if (nextCollections.length === 0) {
+          const defaultCol: ApiCollection = {
+            id: 'col-default',
+            name: 'My APIs',
+            folders: [],
+            endpoints: [],
+            wsSessions: [safeSession],
+            source: { kind: 'manual' },
+            updatedAt: now,
+          };
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0]!.id;
+          nextCollections = nextCollections.map((c) => {
+            if (c.id !== targetColId) return c;
+            const prevList = c.wsSessions ?? [];
+            const exists = prevList.some((s) => s.id === safeSession.id);
+            return {
+              ...c,
+              wsSessions: exists
+                ? prevList.map((s) => (s.id === safeSession.id ? safeSession : s))
+                : [...prevList, safeSession],
+              updatedAt: now,
+            };
+          });
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const prevList = c.wsSessions ?? [];
+          const exists = prevList.some((s) => s.id === safeSession.id);
+          return {
+            ...c,
+            wsSessions: exists
+              ? prevList.map((s) => (s.id === safeSession.id ? safeSession : s))
+              : [...prevList, safeSession],
+            updatedAt: now,
+          };
+        });
+      }
+
+      setState({ collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({
+        message: `Saved WS session "${safeSession.name}"`,
+        tone: 'success',
+        durationMs: 2200,
+      });
+      return safeSession;
+    },
+    async deleteWsSession(collectionId, sessionId) {
+      const now = new Date().toISOString();
+      const nextCollections = state.collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        return {
+          ...c,
+          wsSessions: (c.wsSessions ?? []).filter((s) => s.id !== sessionId),
+          updatedAt: now,
+        };
+      });
+      setState({ collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({ message: 'Deleted WS session', tone: 'info', durationMs: 2000 });
     },
     openSseFromEndpoint(ep) {
       setState({

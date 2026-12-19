@@ -15722,6 +15722,67 @@ var wrapper_default = import_websocket.default;
 // examples/plugins/api-studio/src/worker/ws-client.ts
 var WS_HANDSHAKE_TIMEOUT_MS = 8e3;
 var WS_MAX_PAYLOAD_BYTES = 1024 * 1024;
+var WS_HEARTBEAT_MIN_MS = 100;
+var WS_HEARTBEAT_MAX_MS = 3e5;
+var WS_HEARTBEAT_DEFAULT_MS = 3e4;
+var WS_RECONNECT_MIN_ATTEMPTS = 1;
+var WS_RECONNECT_MAX_ATTEMPTS = 20;
+var WS_RECONNECT_DEFAULT_ATTEMPTS = 5;
+var WS_RECONNECT_MIN_DELAY_MS = 50;
+var WS_RECONNECT_MAX_DELAY_MS = 6e4;
+var WS_RECONNECT_DEFAULT_INITIAL_MS = 1e3;
+var WS_RECONNECT_DEFAULT_MAX_MS = 3e4;
+function clampInt(raw, min, max, fallback) {
+  const num = typeof raw === "number" && Number.isFinite(raw) ? Math.round(raw) : fallback;
+  return Math.min(Math.max(num, min), max);
+}
+function normalizeHeartbeatConfig(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const mode = raw.mode === "payload" ? "payload" : "ping";
+  const intervalMs = clampInt(
+    raw.intervalMs,
+    WS_HEARTBEAT_MIN_MS,
+    WS_HEARTBEAT_MAX_MS,
+    WS_HEARTBEAT_DEFAULT_MS
+  );
+  const payload = typeof raw.payload === "string" ? raw.payload : void 0;
+  return {
+    enabled: Boolean(raw.enabled),
+    intervalMs,
+    mode,
+    ...payload !== void 0 ? { payload } : {}
+  };
+}
+function normalizeReconnectConfig(raw) {
+  if (!raw || typeof raw !== "object") return void 0;
+  const maxAttempts = clampInt(
+    raw.maxAttempts,
+    WS_RECONNECT_MIN_ATTEMPTS,
+    WS_RECONNECT_MAX_ATTEMPTS,
+    WS_RECONNECT_DEFAULT_ATTEMPTS
+  );
+  const initialDelayMs = clampInt(
+    raw.initialDelayMs,
+    WS_RECONNECT_MIN_DELAY_MS,
+    WS_RECONNECT_MAX_DELAY_MS,
+    WS_RECONNECT_DEFAULT_INITIAL_MS
+  );
+  const maxDelayMs = Math.max(
+    initialDelayMs,
+    clampInt(
+      raw.maxDelayMs,
+      WS_RECONNECT_MIN_DELAY_MS,
+      WS_RECONNECT_MAX_DELAY_MS,
+      WS_RECONNECT_DEFAULT_MAX_MS
+    )
+  );
+  return {
+    enabled: Boolean(raw.enabled),
+    maxAttempts,
+    initialDelayMs,
+    maxDelayMs
+  };
+}
 function rawDataToText(data) {
   let buf;
   if (Buffer.isBuffer(data)) {
@@ -15799,6 +15860,10 @@ function createWsClientManager(onEvent) {
   let connSeq = 0;
   let activeSecrets = [];
   let disposed = false;
+  let manualDisconnect = false;
+  let heartbeatTimer = null;
+  let pendingPingSentAt = null;
+  let reconnectTimer = null;
   let state = {
     status: "disconnected",
     url: "",
@@ -15808,12 +15873,27 @@ function createWsClientManager(onEvent) {
   function snapshot() {
     return {
       ...state,
+      ...state.heartbeat ? { heartbeat: { ...state.heartbeat } } : {},
+      ...state.reconnect ? { reconnect: { ...state.reconnect } } : {},
       messages: [...state.messages]
     };
   }
   function emitState() {
     if (disposed) return;
     onEvent({ type: "state", state: snapshot() });
+  }
+  function stopHeartbeat() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    pendingPingSentAt = null;
+  }
+  function cancelReconnectTimer() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
   }
   function pushFrame(direction, rawText, sizeBytes, truncated) {
     const safePayload = redactSecretsInString(rawText, activeSecrets);
@@ -15874,12 +15954,69 @@ function createWsClientManager(onEvent) {
     }
     return { varMap, secretValues };
   }
-  async function connect(options) {
-    const mySeq = ++connSeq;
-    closeExistingSocket(1e3, "Switching WebSocket connection");
+  function startHeartbeat(ws, mySeq, config, resolveStr) {
+    stopHeartbeat();
+    if (!config?.enabled) return;
+    if (config.mode === "ping") {
+      ws.on("pong", () => {
+        if (mySeq !== connSeq || disposed || socket !== ws) return;
+        const rtt = pendingPingSentAt !== null ? Math.max(0, Date.now() - pendingPingSentAt) : void 0;
+        pendingPingSentAt = null;
+        state = {
+          ...state,
+          pongsReceived: (state.pongsReceived ?? 0) + 1,
+          ...rtt !== void 0 ? { lastRttMs: rtt } : {}
+        };
+        emitState();
+      });
+    }
+    heartbeatTimer = setInterval(() => {
+      if (mySeq !== connSeq || disposed || socket !== ws || ws.readyState !== wrapper_default.OPEN) {
+        stopHeartbeat();
+        return;
+      }
+      if (config.mode === "ping") {
+        try {
+          pendingPingSentAt = Date.now();
+          ws.ping();
+          state = {
+            ...state,
+            pingsSent: (state.pingsSent ?? 0) + 1
+          };
+          emitState();
+        } catch {
+          stopHeartbeat();
+        }
+        return;
+      }
+      const rawPayload = config.payload ?? "";
+      const resolvedPayload = resolveStr(rawPayload);
+      if (!resolvedPayload) return;
+      const byteLen = Buffer.byteLength(resolvedPayload, "utf8");
+      if (byteLen > WS_MAX_PAYLOAD_BYTES) return;
+      try {
+        ws.send(resolvedPayload);
+        const truncated = resolvedPayload.length > MAX_WS_FRAME_CHARS;
+        const storedText = truncated ? `${resolvedPayload.slice(0, MAX_WS_FRAME_CHARS)}
+\u2026 [truncated ${byteLen} bytes]` : resolvedPayload;
+        pushFrame("sent", storedText, byteLen, truncated);
+        state = {
+          ...state,
+          pingsSent: (state.pingsSent ?? 0) + 1
+        };
+        emitState();
+      } catch {
+        stopHeartbeat();
+      }
+    }, config.intervalMs);
+  }
+  async function openAttempt(options, mySeq, attempt, heartbeat, reconnect) {
+    if (mySeq !== connSeq || disposed || manualDisconnect) {
+      return snapshot();
+    }
     const blockCloudMetadata = options.blockCloudMetadata !== false;
     const { varMap, secretValues } = await resolveEnvVars(options.environment, options.secrets);
-    if (mySeq !== connSeq || disposed) {
+    if (mySeq !== connSeq || disposed || manualDisconnect) {
       return snapshot();
     }
     const resolveStr = (input) => resolveTemplateString(input, { variables: varMap });
@@ -15911,6 +16048,10 @@ function createWsClientManager(onEvent) {
     const protocols = (options.protocols ?? []).map((p) => resolveStr(p).trim()).filter(Boolean);
     activeSecrets = secretValues;
     const safeUrl = redactUrl(resolvedUrl || rawUrl, secretValues);
+    const safeHeartbeat = heartbeat ? {
+      ...heartbeat,
+      ...heartbeat.payload !== void 0 ? { payload: redactSecretsInString(heartbeat.payload, secretValues) } : {}
+    } : void 0;
     const urlCheck = validateWebSocketUrlSafety(resolvedUrl, { blockCloudMetadata });
     if (!urlCheck.allowed || !urlCheck.parsed) {
       const reason = redactSecretsInString(
@@ -15924,6 +16065,9 @@ function createWsClientManager(onEvent) {
         redactedUrl: safeUrl,
         protocol: void 0,
         connectedAt: void 0,
+        heartbeat: safeHeartbeat,
+        reconnect,
+        nextReconnectAt: void 0,
         lastError: reason
       };
       pushFrame("system", `Connection blocked: ${reason}`);
@@ -15938,7 +16082,7 @@ function createWsClientManager(onEvent) {
       });
       try {
         const records = await lookupImpl(parsedHost, { all: true });
-        if (mySeq !== connSeq || disposed) {
+        if (mySeq !== connSeq || disposed || manualDisconnect) {
           return snapshot();
         }
         for (const rec of records) {
@@ -15951,6 +16095,9 @@ function createWsClientManager(onEvent) {
               redactedUrl: safeUrl,
               protocol: void 0,
               connectedAt: void 0,
+              heartbeat: safeHeartbeat,
+              reconnect,
+              nextReconnectAt: void 0,
               lastError: reason
             };
             pushFrame("system", `Connection blocked: ${reason}`);
@@ -15961,22 +16108,31 @@ function createWsClientManager(onEvent) {
       } catch {
       }
     }
-    if (mySeq !== connSeq || disposed) {
+    if (mySeq !== connSeq || disposed || manualDisconnect) {
       return snapshot();
     }
     state = {
       ...state,
-      status: "connecting",
+      status: attempt > 0 ? "reconnecting" : "connecting",
       url: safeUrl,
       redactedUrl: safeUrl,
       protocol: void 0,
       connectedAt: void 0,
+      heartbeat: safeHeartbeat,
+      reconnect,
+      reconnectAttempt: attempt,
+      nextReconnectAt: void 0,
       lastError: void 0
     };
-    pushFrame("system", `Connecting to ${safeUrl}\u2026`);
+    pushFrame(
+      "system",
+      attempt > 0 ? `Reconnecting to ${safeUrl} (attempt ${attempt}/${reconnect?.maxAttempts ?? attempt})\u2026` : `Connecting to ${safeUrl}\u2026`
+    );
     emitState();
     return await new Promise((resolvePromise) => {
       let settled = false;
+      let didOpen = false;
+      let ssrfBlocked = false;
       const finish = () => {
         if (!settled) {
           settled = true;
@@ -15999,7 +16155,8 @@ function createWsClientManager(onEvent) {
         state = {
           ...state,
           status: "error",
-          lastError: msg
+          lastError: msg,
+          nextReconnectAt: void 0
         };
         pushFrame("system", `Connection failed: ${msg}`);
         emitState();
@@ -16008,22 +16165,26 @@ function createWsClientManager(onEvent) {
       }
       socket = ws;
       ws.on("open", () => {
-        if (mySeq !== connSeq || disposed) {
+        if (mySeq !== connSeq || disposed || manualDisconnect) {
           ws.close(1e3, "Stale connection");
           finish();
           return;
         }
+        didOpen = true;
         state = {
           ...state,
           status: "connected",
           protocol: ws.protocol || void 0,
           connectedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          reconnectAttempt: 0,
+          nextReconnectAt: void 0,
           lastError: void 0
         };
         pushFrame(
           "system",
           `Connected to ${safeUrl}${ws.protocol ? ` (subprotocol: ${ws.protocol})` : ""}`
         );
+        startHeartbeat(ws, mySeq, heartbeat, resolveStr);
         emitState();
         finish();
       });
@@ -16036,6 +16197,10 @@ function createWsClientManager(onEvent) {
         if (mySeq !== connSeq || disposed) {
           finish();
           return;
+        }
+        const code = err.code;
+        if (code === "ERR_SSRF_BLOCKED" || /Blocked SSRF target/iu.test(err.message || "")) {
+          ssrfBlocked = true;
         }
         const msg = redactSecretsInString(err.message || "WebSocket error", secretValues);
         state = {
@@ -16052,24 +16217,77 @@ function createWsClientManager(onEvent) {
           finish();
           return;
         }
+        stopHeartbeat();
         if (socket === ws) {
           socket = null;
         }
         const reason = redactSecretsInString(reasonBuf?.toString("utf8") ?? "", secretValues);
         const wasError = state.status === "error";
+        const baseAttempt = didOpen ? 0 : attempt;
+        const canReconnect = !manualDisconnect && !ssrfBlocked && Boolean(reconnect?.enabled) && baseAttempt < (reconnect?.maxAttempts ?? 0);
+        if (canReconnect && reconnect) {
+          const nextAttempt = baseAttempt + 1;
+          const delayMs = Math.min(
+            reconnect.maxDelayMs,
+            Math.round(reconnect.initialDelayMs * Math.pow(2, baseAttempt))
+          );
+          const nextReconnectAt = new Date(Date.now() + delayMs).toISOString();
+          state = {
+            ...state,
+            status: "reconnecting",
+            connectedAt: void 0,
+            reconnectAttempt: nextAttempt,
+            nextReconnectAt
+          };
+          pushFrame(
+            "system",
+            `Disconnected (code ${code}${reason ? `: ${reason}` : ""}) \u2014 reconnecting in ${delayMs}ms (attempt ${nextAttempt}/${reconnect.maxAttempts})`
+          );
+          emitState();
+          finish();
+          cancelReconnectTimer();
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (mySeq !== connSeq || disposed || manualDisconnect) return;
+            void openAttempt(options, mySeq, nextAttempt, heartbeat, reconnect);
+          }, delayMs);
+          return;
+        }
         state = {
           ...state,
           status: wasError ? "error" : "disconnected",
-          connectedAt: void 0
+          connectedAt: void 0,
+          nextReconnectAt: void 0
         };
+        const exhaustedNote = !manualDisconnect && !ssrfBlocked && reconnect?.enabled && baseAttempt >= reconnect.maxAttempts ? ` (max reconnect attempts ${reconnect.maxAttempts} reached)` : "";
         pushFrame(
           "system",
-          `Disconnected (code ${code}${reason ? `: ${reason}` : ""})`
+          `Disconnected (code ${code}${reason ? `: ${reason}` : ""})${exhaustedNote}`
         );
         emitState();
         finish();
       });
     });
+  }
+  async function connect(options) {
+    const mySeq = ++connSeq;
+    manualDisconnect = false;
+    cancelReconnectTimer();
+    stopHeartbeat();
+    closeExistingSocket(1e3, "Switching WebSocket connection");
+    const heartbeat = normalizeHeartbeatConfig(options.heartbeat);
+    const reconnect = normalizeReconnectConfig(options.reconnect);
+    state = {
+      ...state,
+      heartbeat,
+      reconnect,
+      reconnectAttempt: 0,
+      nextReconnectAt: void 0,
+      pingsSent: 0,
+      pongsReceived: 0,
+      lastRttMs: void 0
+    };
+    return await openAttempt(options, mySeq, 0, heartbeat, reconnect);
   }
   function send(payload) {
     if (!socket || socket.readyState !== wrapper_default.OPEN) {
@@ -16098,17 +16316,25 @@ function createWsClientManager(onEvent) {
     }
   }
   function disconnect(code = 1e3, reason = "Client closed") {
+    manualDisconnect = true;
     connSeq += 1;
+    const wasReconnecting = state.status === "reconnecting" || Boolean(reconnectTimer);
+    cancelReconnectTimer();
+    stopHeartbeat();
     const hadSocket = Boolean(socket);
     closeExistingSocket(code, reason);
     state = {
       ...state,
       status: "disconnected",
       connectedAt: void 0,
+      reconnectAttempt: 0,
+      nextReconnectAt: void 0,
       lastError: void 0
     };
     if (hadSocket) {
       pushFrame("system", `Disconnected by client (code ${code})`);
+    } else if (wasReconnecting) {
+      pushFrame("system", "Auto-reconnect cancelled by client");
     }
     emitState();
     return snapshot();
@@ -16123,7 +16349,10 @@ function createWsClientManager(onEvent) {
   }
   function dispose() {
     disposed = true;
+    manualDisconnect = true;
     connSeq += 1;
+    cancelReconnectTimer();
+    stopHeartbeat();
     closeExistingSocket(1e3, "Worker shutting down");
   }
   return {
@@ -16914,11 +17143,15 @@ async function handleRpc(method, rawParams) {
       const url = typeof input.url === "string" ? input.url : "";
       const headers = Array.isArray(input.headers) ? input.headers : [];
       const protocols = Array.isArray(input.protocols) ? input.protocols.filter((p) => typeof p === "string") : [];
+      const heartbeat = input.heartbeat && typeof input.heartbeat === "object" ? input.heartbeat : void 0;
+      const reconnect = input.reconnect && typeof input.reconnect === "object" ? input.reconnect : void 0;
       const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
       return await wsClient.connect({
         url,
         headers,
         protocols,
+        heartbeat,
+        reconnect,
         environment: env,
         secrets: secretResolver,
         blockCloudMetadata: true
