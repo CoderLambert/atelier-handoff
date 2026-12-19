@@ -3,7 +3,14 @@
  * @implementation 所有导出均严格剥离或打码敏感凭据（Bearer/Basic/API Key/敏感 Header），TypeScript 类型生成具备循环引用与深度保护，Set-Cookie 解析避免误切 Expires 日期中的逗号。
  * @updated 2026-12-18T23:44:00-08:00
  */
-import { buildRedactedCurl, isSensitiveHeaderName } from './redaction.js';
+import {
+  buildRedactedCurl,
+  isSensitiveHeaderName,
+  isSensitiveQueryKey,
+  redactSecretsInString,
+  redactUrl,
+} from './redaction.js';
+import { REDACTED_VALUE } from './types.js';
 import type {
   ApiEndpoint,
   EndpointParameterDoc,
@@ -56,7 +63,7 @@ function schemaToTsType(
   nextVisited.add(schema);
 
   const nullable = schema.nullable === true;
-  const wrapNullable = (t: string): string => (nullable && !t.includes('null') ? `(${t}) | null` : t);
+  const wrapNullable = (t: string): string => (nullable && !/(?:^|\|\s*)null(?:\s*\||$)/u.test(t) ? `(${t}) | null` : t);
 
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
     const union = schema.enum
@@ -152,24 +159,98 @@ function mapParamTsType(typeStr: string): string {
   return 'string';
 }
 
+function collectEndpointSecrets(ep: ApiEndpoint): string[] {
+  const secrets: string[] = [];
+  if (ep.auth.type === 'bearer' && ep.auth.token) secrets.push(ep.auth.token);
+  if (ep.auth.type === 'basic' && ep.auth.password) secrets.push(ep.auth.password);
+  if (ep.auth.type === 'apikey' && ep.auth.value) secrets.push(ep.auth.value);
+  for (const row of ep.headers) {
+    if (isSensitiveHeaderName(row.key) && row.value) secrets.push(row.value);
+  }
+  for (const row of ep.params) {
+    if (isSensitiveQueryKey(row.key) && row.value) secrets.push(row.value);
+  }
+  return secrets;
+}
+
+function redactEndpointUrl(ep: ApiEndpoint): string {
+  const raw = ep.url || '/';
+  const secrets = collectEndpointSecrets(ep);
+  let clean = redactUrl(raw, secrets).replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+  // Handle template URLs (e.g. {{baseUrl}}/items?api_key=secret) where new URL() threw
+  const qIdx = clean.indexOf('?');
+  if (qIdx >= 0) {
+    const base = clean.slice(0, qIdx);
+    const query = clean.slice(qIdx + 1);
+    const redactedQuery = query
+      .split('&')
+      .map((pair) => {
+        const eqIdx = pair.indexOf('=');
+        if (eqIdx < 0) return pair;
+        const k = pair.slice(0, eqIdx);
+        let decodedKey = k;
+        try {
+          decodedKey = decodeURIComponent(k);
+        } catch {
+          /* keep raw key */
+        }
+        return isSensitiveQueryKey(decodedKey) ? `${k}=${REDACTED_VALUE}` : pair;
+      })
+      .join('&');
+    clean = `${base}?${redactedQuery}`;
+  }
+  return clean;
+}
+
+function redactJsonValue(value: unknown, depth = 0): unknown {
+  if (depth > 8 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
+      out[k] = REDACTED_VALUE;
+    } else {
+      out[k] = redactJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+
+function redactBodyContent(raw: string, ep: ApiEndpoint): string {
+  let clean = redactSecretsInString(raw, collectEndpointSecrets(ep));
+  try {
+    const parsed = JSON.parse(clean) as unknown;
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /(^|[&\s])([a-zA-Z0-9_-]+)=([^&\s]+)/gu,
+      (full, prefix: string, key: string) =>
+        isSensitiveQueryKey(key) || isSensitiveHeaderName(key)
+          ? `${prefix}${key}=${REDACTED_VALUE}`
+          : full,
+    );
+    return clean;
+  }
+}
+
 function getEffectiveParams(ep: ApiEndpoint): EndpointParameterDoc[] {
   if (ep.docMeta?.parameters && ep.docMeta.parameters.length > 0) {
     return ep.docMeta.parameters;
   }
   const out: EndpointParameterDoc[] = [];
   for (const row of ep.params) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: 'query',
       required: Boolean(row.required),
       type: 'string',
       description: row.description,
-      example: row.value || undefined,
+      example: isSensitiveQueryKey(row.key) ? undefined : row.value || undefined,
     });
   }
   for (const row of ep.headers) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: 'header',
@@ -265,10 +346,10 @@ export function exportEndpointAsTypeScript(ep: ApiEndpoint): string {
   }
 
   if (blocks.length === 0) {
-    return `// ${ep.method} ${ep.url}\nexport type ${baseName}Response = unknown;\n`;
+    return `// ${ep.method} ${redactEndpointUrl(ep)}\nexport type ${baseName}Response = unknown;\n`;
   }
 
-  return `// Generated from ${ep.method} ${ep.url}\n${blocks.join('\n\n')}\n`;
+  return `// Generated from ${ep.method} ${redactEndpointUrl(ep)}\n${blocks.join('\n\n')}\n`;
 }
 
 export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {
@@ -276,7 +357,7 @@ export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 
   const lines: string[] = [];
   lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
   lines.push('');
-  lines.push(`\`${ep.method}\` \`${ep.url || '/'}\``);
+  lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
   if (ep.docMeta?.deprecated) {
     lines.push('');
     lines.push(`> **${isZh ? '已弃用 (Deprecated)' : 'Deprecated'}**`);
@@ -336,7 +417,7 @@ export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 
     lines.push(`## ${isZh ? '请求体' : 'Request Body'}`);
     lines.push('');
     lines.push(`\`\`\`${ep.body.mode === 'json' ? 'json' : 'text'}`);
-    lines.push((ep.body.content ?? '').trim());
+    lines.push(redactBodyContent((ep.body.content ?? '').trim(), ep));
     lines.push('```');
   }
 
@@ -369,12 +450,14 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
     serverUrl = parsed.origin;
     pathStr = (parsed.pathname || '/').replace(/%7B/giu, '{').replace(/%7D/giu, '}');
   } catch {
-    const match = ep.url.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
+    const cleanTemplate = redactEndpointUrl(ep);
+    const noQuery = cleanTemplate.split('?')[0] ?? cleanTemplate;
+    const match = noQuery.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
     if (match) {
       serverUrl = match[1];
       pathStr = match[2] || '/';
-    } else if (!pathStr.startsWith('/')) {
-      pathStr = `/${pathStr}`;
+    } else {
+      pathStr = noQuery.startsWith('/') ? noQuery : `/${noQuery}`;
     }
   }
 
@@ -510,7 +593,13 @@ function splitSetCookieHeader(raw: string): string[] {
       }
       continue;
     }
-    if (ch === ',' && !inExpires) {
+    if (ch === ',') {
+      if (inExpires) {
+        // Skip the single comma inside HTTP-date (e.g. "Wed, 21 Oct 2026 07:28:00 GMT")
+        // and immediately clear inExpires so a subsequent ", next=val" cookie still splits.
+        inExpires = false;
+        continue;
+      }
       // Only treat comma as cookie delimiter when the next token looks like `name=value`
       const rest = raw.slice(i + 1).trimStart();
       if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {

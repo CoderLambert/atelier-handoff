@@ -3,7 +3,7 @@
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
  * @updated 2026-12-18T12:41:00-08:00
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
@@ -70,6 +70,7 @@ export function ResponseViewer({
 }: ResponseViewerProps): React.ReactElement {
   const { Button, Badge, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
+  const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   /* ── Collection Runner Streaming Summary View ── */
   if (store.batchRun) {
@@ -384,7 +385,25 @@ export function ResponseViewer({
 
       {/* Response Sub-Tabs */}
       <div className="as-subtabs">
-        <div className="as-subtabs-left" role="tablist">
+        <div
+          className="as-subtabs-left"
+          role="tablist"
+          onKeyDown={(e) => {
+            const order: ResponseSubTab[] = ['body', 'cookies', 'headers', 'assertions', 'schema'];
+            const idx = order.indexOf(subTab);
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              const next = order[(idx + 1) % order.length]!;
+              setSubTab(next);
+              subTabRefs.current[next]?.focus();
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              const prev = order[(idx - 1 + order.length) % order.length]!;
+              setSubTab(prev);
+              subTabRefs.current[prev]?.focus();
+            }
+          }}
+        >
           {(
             [
               ['body', t('respBody')],
@@ -399,9 +418,11 @@ export function ResponseViewer({
           ).map(([id, label]) => (
             <button
               key={id}
+              ref={(el) => { subTabRefs.current[id] = el; }}
               type="button"
               role="tab"
               aria-selected={subTab === id}
+              tabIndex={subTab === id ? 0 : -1}
               className="as-subtab-btn"
               data-active={subTab === id}
               onClick={() => setSubTab(id)}
@@ -452,6 +473,7 @@ export function ResponseViewer({
                           {c.secure && <span className="as-doc-meta-chip">Secure</span>}
                           {c.sameSite && <span className="as-doc-meta-chip">SameSite={c.sameSite}</span>}
                           {c.maxAge && <span className="as-doc-meta-chip">Max-Age={c.maxAge}</span>}
+                          {c.expires && <span className="as-doc-meta-chip">Expires={c.expires}</span>}
                         </div>
                       </td>
                     </tr>

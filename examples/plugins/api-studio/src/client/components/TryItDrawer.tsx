@@ -749,9 +749,12 @@ export function TryItDrawer({
                         <code className="as-tryit-header-k">{c.name}</code>
                         <span className="as-tryit-header-v">
                           {c.value}
+                          {c.domain || c.path ? ` · ${[c.domain, c.path].filter(Boolean).join('')}` : ''}
                           {c.httpOnly ? ' · HttpOnly' : ''}
                           {c.secure ? ' · Secure' : ''}
                           {c.sameSite ? ` · SameSite=${c.sameSite}` : ''}
+                          {c.maxAge ? ` · Max-Age=${c.maxAge}` : ''}
+                          {c.expires ? ` · Expires=${c.expires}` : ''}
                         </span>
                       </div>
                     ))}

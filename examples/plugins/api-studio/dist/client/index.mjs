@@ -1238,7 +1238,7 @@ function schemaToTsType(raw, indentLevel = 0, visited = /* @__PURE__ */ new Set(
   const nextVisited = new Set(visited);
   nextVisited.add(schema);
   const nullable = schema.nullable === true;
-  const wrapNullable = (t) => nullable && !t.includes("null") ? `(${t}) | null` : t;
+  const wrapNullable = (t) => nullable && !/(?:^|\|\s*)null(?:\s*\||$)/u.test(t) ? `(${t}) | null` : t;
   if (Array.isArray(schema.enum) && schema.enum.length > 0) {
     const union = schema.enum.slice(0, 30).map((v) => JSON.stringify(v)).join(" | ");
     return wrapNullable(union);
@@ -1305,24 +1305,86 @@ function mapParamTsType(typeStr) {
   }
   return "string";
 }
+function collectEndpointSecrets(ep) {
+  const secrets = [];
+  if (ep.auth.type === "bearer" && ep.auth.token) secrets.push(ep.auth.token);
+  if (ep.auth.type === "basic" && ep.auth.password) secrets.push(ep.auth.password);
+  if (ep.auth.type === "apikey" && ep.auth.value) secrets.push(ep.auth.value);
+  for (const row of ep.headers) {
+    if (isSensitiveHeaderName(row.key) && row.value) secrets.push(row.value);
+  }
+  for (const row of ep.params) {
+    if (isSensitiveQueryKey(row.key) && row.value) secrets.push(row.value);
+  }
+  return secrets;
+}
+function redactEndpointUrl(ep) {
+  const raw = ep.url || "/";
+  const secrets = collectEndpointSecrets(ep);
+  let clean = redactUrl(raw, secrets).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+  const qIdx = clean.indexOf("?");
+  if (qIdx >= 0) {
+    const base = clean.slice(0, qIdx);
+    const query = clean.slice(qIdx + 1);
+    const redactedQuery = query.split("&").map((pair) => {
+      const eqIdx = pair.indexOf("=");
+      if (eqIdx < 0) return pair;
+      const k = pair.slice(0, eqIdx);
+      let decodedKey = k;
+      try {
+        decodedKey = decodeURIComponent(k);
+      } catch {
+      }
+      return isSensitiveQueryKey(decodedKey) ? `${k}=${REDACTED_VALUE}` : pair;
+    }).join("&");
+    clean = `${base}?${redactedQuery}`;
+  }
+  return clean;
+}
+function redactJsonValue(value, depth = 0) {
+  if (depth > 8 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
+      out[k] = REDACTED_VALUE;
+    } else {
+      out[k] = redactJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+function redactBodyContent(raw, ep) {
+  let clean = redactSecretsInString(raw, collectEndpointSecrets(ep));
+  try {
+    const parsed = JSON.parse(clean);
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /(^|[&\s])([a-zA-Z0-9_-]+)=([^&\s]+)/gu,
+      (full, prefix, key) => isSensitiveQueryKey(key) || isSensitiveHeaderName(key) ? `${prefix}${key}=${REDACTED_VALUE}` : full
+    );
+    return clean;
+  }
+}
 function getEffectiveParams(ep) {
   if (ep.docMeta?.parameters && ep.docMeta.parameters.length > 0) {
     return ep.docMeta.parameters;
   }
   const out = [];
   for (const row of ep.params) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: "query",
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: row.value || void 0
+      example: isSensitiveQueryKey(row.key) ? void 0 : row.value || void 0
     });
   }
   for (const row of ep.headers) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: "header",
@@ -1407,11 +1469,11 @@ ${lines.join("\n")}
     blocks.push(`export type ${baseName}Response = ${schemaToTsType(respSchema, 0)};`);
   }
   if (blocks.length === 0) {
-    return `// ${ep.method} ${ep.url}
+    return `// ${ep.method} ${redactEndpointUrl(ep)}
 export type ${baseName}Response = unknown;
 `;
   }
-  return `// Generated from ${ep.method} ${ep.url}
+  return `// Generated from ${ep.method} ${redactEndpointUrl(ep)}
 ${blocks.join("\n\n")}
 `;
 }
@@ -1420,7 +1482,7 @@ function exportEndpointAsMarkdown(ep, locale = "zh") {
   const lines = [];
   lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
   lines.push("");
-  lines.push(`\`${ep.method}\` \`${ep.url || "/"}\``);
+  lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
   if (ep.docMeta?.deprecated) {
     lines.push("");
     lines.push(`> **${isZh ? "\u5DF2\u5F03\u7528 (Deprecated)" : "Deprecated"}**`);
@@ -1468,7 +1530,7 @@ function exportEndpointAsMarkdown(ep, locale = "zh") {
     lines.push(`## ${isZh ? "\u8BF7\u6C42\u4F53" : "Request Body"}`);
     lines.push("");
     lines.push(`\`\`\`${ep.body.mode === "json" ? "json" : "text"}`);
-    lines.push((ep.body.content ?? "").trim());
+    lines.push(redactBodyContent((ep.body.content ?? "").trim(), ep));
     lines.push("```");
   }
   const responses = getEffectiveResponses(ep);
@@ -1499,12 +1561,14 @@ function exportEndpointAsOpenApiSnippet(ep) {
     serverUrl = parsed.origin;
     pathStr = (parsed.pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
   } catch {
-    const match = ep.url.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
+    const cleanTemplate = redactEndpointUrl(ep);
+    const noQuery = cleanTemplate.split("?")[0] ?? cleanTemplate;
+    const match = noQuery.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
     if (match) {
       serverUrl = match[1];
       pathStr = match[2] || "/";
-    } else if (!pathStr.startsWith("/")) {
-      pathStr = `/${pathStr}`;
+    } else {
+      pathStr = noQuery.startsWith("/") ? noQuery : `/${noQuery}`;
     }
   }
   const params = getEffectiveParams(ep).map((p) => ({
@@ -1623,7 +1687,11 @@ function splitSetCookieHeader(raw) {
       }
       continue;
     }
-    if (ch === "," && !inExpires) {
+    if (ch === ",") {
+      if (inExpires) {
+        inExpires = false;
+        continue;
+      }
       const rest = raw.slice(i + 1).trimStart();
       if (/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+=/u.test(rest)) {
         const part = raw.slice(start, i).trim();
@@ -1759,6 +1827,7 @@ function DocView({
   const copyTimerRef = useRef(null);
   const pageCopyTimerRef = useRef(null);
   const copyMenuRef = useRef(null);
+  const copyTriggerRef = useRef(null);
   const respTabRefs = useRef({});
   useEffect(() => {
     return () => {
@@ -1774,7 +1843,10 @@ function DocView({
       }
     };
     const onKeyDown = (e) => {
-      if (e.key === "Escape") setCopyMenuOpen(false);
+      if (e.key === "Escape") {
+        setCopyMenuOpen(false);
+        copyTriggerRef.current?.focus();
+      }
     };
     document.addEventListener("mousedown", onDocMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -1852,7 +1924,10 @@ function DocView({
   const handleCopyExport = async (kind) => {
     setCopyMenuOpen(false);
     const content = kind === "markdown" ? exportEndpointAsMarkdown(ep, store.locale) : kind === "openapi" ? exportEndpointAsOpenApiSnippet(ep) : kind === "curl" ? buildEndpointCurl(ep) : exportEndpointAsTypeScript(ep);
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      sdk.ui.toast({ message: t("docCopyFailed"), tone: "error" });
+      return;
+    }
     try {
       await navigator.clipboard.writeText(content);
       setCopiedPage(true);
@@ -1860,7 +1935,7 @@ function DocView({
       pageCopyTimerRef.current = setTimeout(() => setCopiedPage(false), 1600);
       sdk.ui.toast({ message: t("copied"), tone: "success", durationMs: 1800 });
     } catch {
-      sdk.ui.toast({ message: "Clipboard copy failed", tone: "error" });
+      sdk.ui.toast({ message: t("docCopyFailed"), tone: "error" });
     }
   };
   const handleSendToAi = async () => {
@@ -1873,7 +1948,7 @@ function DocView({
     if (res.ok) {
       sdk.ui.toast({ message: t("docSentToAiToast"), tone: "success", durationMs: 2200 });
     } else {
-      sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: "error" });
+      sdk.ui.toast({ message: res.message || `${t("docInsertFailed")}: ${res.reason}`, tone: "error" });
     }
   };
   const locationLabel = (loc) => {
@@ -1960,6 +2035,7 @@ function DocView({
           /* @__PURE__ */ jsxs(
             "button",
             {
+              ref: copyTriggerRef,
               type: "button",
               className: "as-icon-btn",
               onClick: () => setCopyMenuOpen((v) => !v),
@@ -3946,7 +4022,7 @@ function RequestEditor({
 }
 
 // examples/plugins/api-studio/src/client/components/ResponseViewer.tsx
-import { useState as useState4 } from "react";
+import { useRef as useRef2, useState as useState4 } from "react";
 import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
@@ -3974,6 +4050,7 @@ function ResponseViewer({
 }) {
   const { Button, Badge, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState4("body");
+  const subTabRefs = useRef2({});
   if (store.batchRun) {
     const run = store.batchRun;
     const passed = run.items.filter((i) => i.passed).length;
@@ -4240,28 +4317,54 @@ function ResponseViewer({
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsx4("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx4("div", { className: "as-subtabs-left", role: "tablist", children: [
-      ["body", t("respBody")],
-      ["cookies", `${t("respCookies")}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ""}`],
-      ["headers", `${t("respHeaders")} (${Object.keys(resp.headers).length})`],
-      ["assertions", `${t("respAssertions")} (${resp.assertions.length})`],
-      [
-        "schema",
-        `${t("respSchema")}${resp.schemaValidation?.violations.length ? ` (${resp.schemaValidation.violations.length})` : ""}`
-      ]
-    ].map(([id, label]) => /* @__PURE__ */ jsx4(
-      "button",
+    /* @__PURE__ */ jsx4("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx4(
+      "div",
       {
-        type: "button",
-        role: "tab",
-        "aria-selected": subTab === id,
-        className: "as-subtab-btn",
-        "data-active": subTab === id,
-        onClick: () => setSubTab(id),
-        children: label
-      },
-      id
-    )) }) }),
+        className: "as-subtabs-left",
+        role: "tablist",
+        onKeyDown: (e) => {
+          const order = ["body", "cookies", "headers", "assertions", "schema"];
+          const idx = order.indexOf(subTab);
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = order[(idx + 1) % order.length];
+            setSubTab(next);
+            subTabRefs.current[next]?.focus();
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const prev = order[(idx - 1 + order.length) % order.length];
+            setSubTab(prev);
+            subTabRefs.current[prev]?.focus();
+          }
+        },
+        children: [
+          ["body", t("respBody")],
+          ["cookies", `${t("respCookies")}${parsedCookies.length > 0 ? ` (${parsedCookies.length})` : ""}`],
+          ["headers", `${t("respHeaders")} (${Object.keys(resp.headers).length})`],
+          ["assertions", `${t("respAssertions")} (${resp.assertions.length})`],
+          [
+            "schema",
+            `${t("respSchema")}${resp.schemaValidation?.violations.length ? ` (${resp.schemaValidation.violations.length})` : ""}`
+          ]
+        ].map(([id, label]) => /* @__PURE__ */ jsx4(
+          "button",
+          {
+            ref: (el) => {
+              subTabRefs.current[id] = el;
+            },
+            type: "button",
+            role: "tab",
+            "aria-selected": subTab === id,
+            tabIndex: subTab === id ? 0 : -1,
+            className: "as-subtab-btn",
+            "data-active": subTab === id,
+            onClick: () => setSubTab(id),
+            children: label
+          },
+          id
+        ))
+      }
+    ) }),
     /* @__PURE__ */ jsxs4("div", { className: "as-pane-scroll", children: [
       subTab === "body" && /* @__PURE__ */ jsx4(
         CodeViewer,
@@ -4294,6 +4397,10 @@ function ResponseViewer({
             c.maxAge && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
               "Max-Age=",
               c.maxAge
+            ] }),
+            c.expires && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
+              "Expires=",
+              c.expires
             ] })
           ] }) })
         ] }, `${c.name}-${idx}`)) })
@@ -4375,7 +4482,7 @@ function ResponseViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/Sidebar.tsx
-import { useEffect as useEffect3, useRef as useRef2, useState as useState5 } from "react";
+import { useEffect as useEffect3, useRef as useRef3, useState as useState5 } from "react";
 import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 function isMacPlatform() {
   if (typeof navigator === "undefined") return false;
@@ -4392,8 +4499,8 @@ function Sidebar({
   const [search, setSearch] = useState5("");
   const [collapsedCols, setCollapsedCols] = useState5({});
   const [collapsedFolders, setCollapsedFolders] = useState5({});
-  const searchInputRef = useRef2(null);
-  const lastHandledSeqRef = useRef2(0);
+  const searchInputRef = useRef3(null);
+  const lastHandledSeqRef = useRef3(0);
   useEffect3(() => {
     if (focusSearchSeq > 0 && focusSearchSeq !== lastHandledSeqRef.current && !store.sidebarCollapsed) {
       lastHandledSeqRef.current = focusSearchSeq;
@@ -4647,12 +4754,12 @@ function Sidebar({
 }
 
 // examples/plugins/api-studio/src/client/components/TopBar.tsx
-import { useEffect as useEffect4, useRef as useRef3, useState as useState6 } from "react";
+import { useEffect as useEffect4, useRef as useRef4, useState as useState6 } from "react";
 import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function TopBar({ store, actions, sdk, t }) {
   const [importOpen, setImportOpen] = useState6(false);
   const [busyAction, setBusyAction] = useState6(false);
-  const menuRef = useRef3(null);
+  const menuRef = useRef4(null);
   useEffect4(() => {
     if (!importOpen) return;
     const onDocClick = (e) => {
@@ -4917,7 +5024,7 @@ function TopBar({ store, actions, sdk, t }) {
 }
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
-import { useEffect as useEffect5, useMemo as useMemo4, useRef as useRef4, useState as useState7 } from "react";
+import { useEffect as useEffect5, useMemo as useMemo4, useRef as useRef5, useState as useState7 } from "react";
 import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function makeRowId2(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -4957,8 +5064,8 @@ function TryItDrawer({
   const [showSecret, setShowSecret] = useState7(false);
   const [respTab, setRespTab] = useState7("body");
   const [copiedCurl, setCopiedCurl] = useState7(false);
-  const copyTimerRef = useRef4(null);
-  const tabRefs = useRef4({});
+  const copyTimerRef = useRef5(null);
+  const tabRefs = useRef5({});
   useEffect5(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -5574,9 +5681,12 @@ function TryItDrawer({
               /* @__PURE__ */ jsx7("code", { className: "as-tryit-header-k", children: c.name }),
               /* @__PURE__ */ jsxs7("span", { className: "as-tryit-header-v", children: [
                 c.value,
+                c.domain || c.path ? ` \xB7 ${[c.domain, c.path].filter(Boolean).join("")}` : "",
                 c.httpOnly ? " \xB7 HttpOnly" : "",
                 c.secure ? " \xB7 Secure" : "",
-                c.sameSite ? ` \xB7 SameSite=${c.sameSite}` : ""
+                c.sameSite ? ` \xB7 SameSite=${c.sameSite}` : "",
+                c.maxAge ? ` \xB7 Max-Age=${c.maxAge}` : "",
+                c.expires ? ` \xB7 Expires=${c.expires}` : ""
               ] })
             ] }, `${c.name}-${idx}`)) })),
             respTab === "headers" && /* @__PURE__ */ jsx7("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs7("div", { className: "as-tryit-header-row", children: [

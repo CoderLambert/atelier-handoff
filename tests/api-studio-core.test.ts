@@ -1195,3 +1195,123 @@ test('parseSetCookieHeaders handles multiple cookies with Expires dates and buil
   assert.equal(buildResponseDownloadFilename('Landing Page', 'text/html'), 'landing-page.html');
   assert.equal(buildResponseDownloadFilename('!!!', 'text/plain'), 'response.txt');
 });
+
+test('Exporters redact URL query secrets, userinfo, template URL queries, and raw JSON body credentials; Set-Cookie splits when Expires is last attribute', async () => {
+  const secretUrlEp = createEmptyEndpoint({
+    name: 'Auth Login',
+    method: 'POST',
+    url: 'https://admin:topsecretpass@api.example.com/v1/login?api_key=sk_live_987654&view=full',
+    body: {
+      mode: 'json',
+      content: '{"username":"alice","password":"my-raw-password","api_key":"body-secret-key"}',
+    },
+  });
+
+  const md = exportEndpointAsMarkdown(secretUrlEp, 'en');
+  assert.equal(md.includes('topsecretpass'), false);
+  assert.equal(md.includes('sk_live_987654'), false);
+  assert.equal(md.includes('my-raw-password'), false);
+  assert.equal(md.includes('body-secret-key'), false);
+  assert.ok(md.includes('***REDACTED***'));
+  assert.ok(md.includes('alice'));
+
+  const ts = exportEndpointAsTypeScript(secretUrlEp);
+  assert.equal(ts.includes('topsecretpass'), false);
+  assert.equal(ts.includes('sk_live_987654'), false);
+
+  const ai = buildEndpointAiPrompt(secretUrlEp, 'zh');
+  assert.equal(ai.includes('my-raw-password'), false);
+  assert.equal(ai.includes('sk_live_987654'), false);
+
+  // Template URL with query secret must strip query string in OpenAPI paths key
+  const tplEp = createEmptyEndpoint({
+    name: 'Template Query',
+    method: 'GET',
+    url: '{{baseUrl}}/v1/items?token=secret_tpl_tok',
+  });
+  const oas = JSON.parse(exportEndpointAsOpenApiSnippet(tplEp)) as {
+    paths: Record<string, unknown>;
+  };
+  assert.ok(oas.paths['/v1/items']);
+  assert.equal(JSON.stringify(oas).includes('secret_tpl_tok'), false);
+
+  // Expires as the LAST attribute before ", next=val" must still split both cookies
+  const cookies = parseSetCookieHeaders({
+    'set-cookie': 'a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT, b=2; Path=/app',
+  });
+  assert.equal(cookies.length, 2);
+  assert.equal(cookies[0]?.name, 'a');
+  assert.equal(cookies[0]?.expires, 'Wed, 21 Oct 2026 07:28:00 GMT');
+  assert.equal(cookies[1]?.name, 'b');
+  assert.equal(cookies[1]?.value, '2');
+  assert.equal(cookies[1]?.path, '/app');
+
+  // SSR coverage for ResponseViewer Cookie tab & Download button + Sidebar Ctrl+K kbd badge
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  const rvUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/ResponseViewer.tsx')).href;
+  const sbUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/Sidebar.tsx')).href;
+  const { ResponseViewer } = (await import(rvUrl)) as { ResponseViewer: React.ComponentType<Record<string, unknown>> };
+  const { Sidebar } = (await import(sbUrl)) as { Sidebar: React.ComponentType<Record<string, unknown>> };
+  const { createTranslator } = await import('../examples/plugins/api-studio/src/client/i18n.js');
+  const t = createTranslator('zh');
+  const stubEl = (tag: string) =>
+    function Stub(props: Record<string, unknown>) {
+      return React.createElement(tag, null, props.children as React.ReactNode);
+    };
+  const ui = {
+    Button: stubEl('button'),
+    Badge: stubEl('span'),
+    Input: stubEl('input'),
+    Switch: stubEl('input'),
+    CodeViewer: stubEl('pre'),
+    SchemaViewer: stubEl('div'),
+  } as never;
+
+  const rvHtml = renderToStaticMarkup(
+    React.createElement(ResponseViewer, {
+      store: { batchRun: null, collections: [] },
+      activeTab: {
+        tabId: 't1',
+        collectionId: null,
+        endpoint: secretUrlEp,
+        dirty: false,
+        sending: false,
+        response: {
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          durationMs: 12,
+          sizeBytes: 32,
+          truncated: false,
+          headers: { 'content-type': 'application/json', 'set-cookie': 'sid=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT, theme=dark; Path=/' },
+          body: '{"ok":true}',
+          contentType: 'application/json',
+          assertions: [],
+          extractions: [],
+          resolvedUrl: 'https://api.example.com/v1/login',
+          timestamp: new Date().toISOString(),
+        },
+      },
+      actions: {},
+      sdk: { ui: { toast: () => {} }, workbench: { chat: { insertToComposer: async () => ({ ok: true }) } } },
+      ui,
+      t,
+    }),
+  );
+  assert.ok(rvHtml.includes('Cookie (2)'));
+  assert.ok(rvHtml.includes('下载'));
+
+  const sbHtml = renderToStaticMarkup(
+    React.createElement(Sidebar, {
+      store: { sidebarCollapsed: false, sidebarMode: 'collections', collections: [], history: [], tabs: [], activeTabId: null },
+      actions: {},
+      ui,
+      t,
+    }),
+  );
+  assert.ok(sbHtml.includes('as-kbd-hint'));
+  assert.ok(sbHtml.includes('Ctrl+K') || sbHtml.includes('⌘K'));
+});

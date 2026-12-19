@@ -128,6 +128,7 @@ export function DocView({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pageCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyMenuRef = useRef<HTMLDivElement | null>(null);
+  const copyTriggerRef = useRef<HTMLButtonElement | null>(null);
   const respTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   useEffect(() => {
@@ -145,7 +146,10 @@ export function DocView({
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCopyMenuOpen(false);
+      if (e.key === 'Escape') {
+        setCopyMenuOpen(false);
+        copyTriggerRef.current?.focus();
+      }
     };
     document.addEventListener('mousedown', onDocMouseDown);
     document.addEventListener('keydown', onKeyDown);
@@ -246,7 +250,10 @@ export function DocView({
           : kind === 'curl'
             ? buildEndpointCurl(ep)
             : exportEndpointAsTypeScript(ep);
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+      return;
+    }
     try {
       await navigator.clipboard.writeText(content);
       setCopiedPage(true);
@@ -254,7 +261,7 @@ export function DocView({
       pageCopyTimerRef.current = setTimeout(() => setCopiedPage(false), 1600);
       sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1800 });
     } catch {
-      sdk.ui.toast({ message: 'Clipboard copy failed', tone: 'error' });
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
     }
   };
 
@@ -268,7 +275,7 @@ export function DocView({
     if (res.ok) {
       sdk.ui.toast({ message: t('docSentToAiToast'), tone: 'success', durationMs: 2200 });
     } else {
-      sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: 'error' });
+      sdk.ui.toast({ message: res.message || `${t('docInsertFailed')}: ${res.reason}`, tone: 'error' });
     }
   };
 
@@ -363,6 +370,7 @@ export function DocView({
 
             <div className="as-dropdown-wrap" ref={copyMenuRef}>
               <button
+                ref={copyTriggerRef}
                 type="button"
                 className="as-icon-btn"
                 onClick={() => setCopyMenuOpen((v) => !v)}
