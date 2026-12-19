@@ -1,7 +1,7 @@
 /**
  * @file 定义外部插件安装、更新、卸载与通用插件存储的前后端共享 HTTP 契约。
- * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、Tier 2 高危信任确认、提权识别及卸载数据清理选项。
- * @updated 2026-12-18T11:15:00+08:00
+ * @implementation 区分请求校验（严格）与响应 DTO 类型，覆盖 GitHub 链接/受控本地目录两阶段预览确认、Tier 2 高危信任确认、提权识别及卸载数据清理选项，并声明本机脚本更新窄口的路径与令牌请求头。
+ * @updated 2026-12-19T00:10:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -18,6 +18,10 @@ import {
   type ExternalPluginSource,
   type InstalledExternalPlugin,
 } from './external-manifest.js';
+
+export const externalPluginUpdateAllLocalPath = '/api/plugins/external/update-all-local';
+
+export const externalPluginAutomationTokenHeader = 'x-atelier-automation-token';
 
 export const externalPluginPreviewRequestSchema = z.strictObject({
   source: z.string().trim().min(1).max(2048),

@@ -1,7 +1,7 @@
 /**
  * @file 验证工作台服务、持久化与权限行为。
  * @implementation 利用隔离临时目录、HTTP、SQLite 和运行器替身验证会话、运行、文件、审批和恢复。
- * @updated 2026-11-20T02:00+08:00
+ * @updated 2026-12-19T00:20:00+08:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,6 +31,10 @@ import {
 import type { LiveInput } from '../server/infra/agent/agent.js';
 import { MessageQueue } from '../server/modules/runs/message-queue.js';
 import { desktopPairingHeader } from '../shared/desktop/host.js';
+import {
+  externalPluginAutomationTokenHeader,
+  externalPluginUpdateAllLocalPath,
+} from '../shared/plugins/external-api.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
@@ -201,6 +205,56 @@ test(
       }
     }),
 );
+
+test('local automation token only opens the plugin update path without desktop pairing', async () =>
+  fixture(async (base) => {
+    const token = 'a'.repeat(64);
+    const app = await createApp({
+      root: source,
+      data: join(base, 'data'),
+      desktopPairing: 'automation-fixture',
+      automationToken: token,
+    });
+    try {
+      const { url } = await appClient(app, 'automation-fixture');
+      const call = (headers: Record<string, string>) =>
+        fetch(url + externalPluginUpdateAllLocalPath, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: '{}',
+        });
+      assert.equal((await call({})).status, 403);
+      assert.equal(
+        (
+          await call({
+            [externalPluginAutomationTokenHeader]: token,
+            origin: 'http://evil.example',
+          })
+        ).status,
+        403,
+      );
+      assert.equal(
+        (await call({ [externalPluginAutomationTokenHeader]: 'b'.repeat(64) })).status,
+        403,
+      );
+      const updated = await call({ [externalPluginAutomationTokenHeader]: token });
+      assert.equal(updated.status, 200);
+      const body = (await updated.json()) as { total: number; failedCount: number };
+      assert.equal(body.total, 0);
+      assert.equal(body.failedCount, 0);
+      const otherPath = await fetch(url + '/api/plugins/external/preview', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [externalPluginAutomationTokenHeader]: token,
+        },
+        body: JSON.stringify({ source: 'local:/tmp/atelier-fixture-plugin' }),
+      });
+      assert.equal(otherPath.status, 403);
+    } finally {
+      await app.close();
+    }
+  }));
 
 for (const settings of [
   {
