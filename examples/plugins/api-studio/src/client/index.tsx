@@ -9,6 +9,7 @@ import {
   Columns2,
   PanelRightClose,
   PanelRightOpen,
+  PenTool,
   Play,
   Plus,
   Radio,
@@ -29,6 +30,7 @@ import type {
 } from '@atelier/plugin-sdk';
 import { PLUGIN_ID } from '../shared/types.js';
 import { BottomBar } from './components/BottomBar.js';
+import { DesignView } from './components/DesignView.js';
 import { DocView } from './components/DocView.js';
 import { EndpointMockView } from './components/EndpointMockView.js';
 import { StudioModals } from './components/Modals.js';
@@ -246,6 +248,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
       icon: React.ReactElement;
     }> = [
       { id: 'debug', label: t('subViewDebug'), icon: <Play size={12} aria-hidden="true" /> },
+      { id: 'design', label: t('subViewDesign'), icon: <PenTool size={12} aria-hidden="true" /> },
       { id: 'doc', label: t('subViewDoc'), icon: <BookOpen size={12} aria-hidden="true" /> },
       { id: 'mock', label: t('subViewMock'), icon: <Radio size={12} aria-hidden="true" /> },
     ];
@@ -357,7 +360,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   role="tablist"
                   aria-label={t('workspaceModeLabel')}
                   onKeyDown={(e) => {
-                    const order: EndpointSubView[] = ['debug', 'doc', 'mock'];
+                    const order: EndpointSubView[] = ['debug', 'design', 'doc', 'mock'];
                     const idx = order.indexOf(activeTab.subView);
                     let next: EndpointSubView | null = null;
                     if (e.key === 'ArrowRight') next = order[(idx + 1) % order.length] ?? null;
@@ -441,7 +444,16 @@ export function activate(sdk: AtelierHostSDK): () => void {
             )}
 
             {/* Active View Body */}
-            {activeTab.subView === 'doc' && !store.batchRun ? (
+            {activeTab.subView === 'design' && !store.batchRun ? (
+              <DesignView
+                store={store}
+                activeTab={activeTab}
+                actions={actions}
+                sdk={sdk}
+                ui={ui}
+                t={t}
+              />
+            ) : activeTab.subView === 'doc' && !store.batchRun ? (
               <div className="as-doc-layout">
                 <DocView
                   store={store}

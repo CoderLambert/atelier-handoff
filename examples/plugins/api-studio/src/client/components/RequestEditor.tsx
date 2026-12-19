@@ -14,6 +14,7 @@ import {
   Loader2,
   Lock,
   Plus,
+  FlaskConical,
   Save,
   Send,
   Sparkles,
@@ -74,6 +75,34 @@ export function RequestEditor({
   const [gqlExplorerOpen, setGqlExplorerOpen] = useState(false);
   const [basePopoverOpen, setBasePopoverOpen] = useState(false);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const [saveMenuOpen, setSaveMenuOpen] = useState(false);
+  const [saveCasePromptOpen, setSaveCasePromptOpen] = useState(false);
+  const [caseNameDraft, setCaseNameDraft] = useState('');
+  const saveWrapRef = useRef<HTMLDivElement | null>(null);
+  const saveCaretRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!saveMenuOpen && !saveCasePromptOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (saveWrapRef.current && !saveWrapRef.current.contains(e.target as Node)) {
+        setSaveMenuOpen(false);
+        setSaveCasePromptOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSaveMenuOpen(false);
+        setSaveCasePromptOpen(false);
+        saveCaretRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [saveMenuOpen, saveCasePromptOpen]);
   const baseWrapRef = useRef<HTMLDivElement | null>(null);
   const baseTriggerRef = useRef<HTMLButtonElement | null>(null);
   const sendWrapRef = useRef<HTMLDivElement | null>(null);
@@ -448,16 +477,122 @@ export function RequestEditor({
           )}
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void actions.saveActiveEndpoint()}
-        >
-          <Save size={13} aria-hidden="true" />
-          <span>{t('save')}</span>
-        </Button>
+        <div className="as-split-save" ref={saveWrapRef}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="as-split-save-main"
+            onClick={() => void actions.saveActiveEndpoint()}
+          >
+            <Save size={13} aria-hidden="true" />
+            <span>{activeTab.activeCaseId ? t('saveUpdateCaseAction') : t('save')}</span>
+          </Button>
+          <button
+            ref={saveCaretRef}
+            type="button"
+            className="as-split-save-caret"
+            aria-expanded={saveMenuOpen || saveCasePromptOpen}
+            aria-haspopup="menu"
+            aria-label={t('saveMenuAria')}
+            title={t('saveMenuAria')}
+            onClick={() => {
+              setSaveCasePromptOpen(false);
+              setSaveMenuOpen((v) => !v);
+            }}
+          >
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+
+          {saveMenuOpen && (
+            <div className="as-dropdown-menu" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setSaveMenuOpen(false);
+                  void actions.saveActiveEndpoint();
+                }}
+              >
+                <Save size={13} aria-hidden="true" />
+                <span>{activeTab.activeCaseId ? t('saveUpdateCaseAction') : t('saveEndpointAction')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setSaveMenuOpen(false);
+                  setCaseNameDraft(activeTab.activeCaseName ? `${activeTab.activeCaseName} Copy` : '');
+                  setSaveCasePromptOpen(true);
+                }}
+              >
+                <FlaskConical size={13} aria-hidden="true" />
+                <span>{t('saveAsCaseAction')}</span>
+              </button>
+            </div>
+          )}
+
+          {saveCasePromptOpen && (
+            <form
+              className="as-save-case-popover"
+              role="dialog"
+              aria-label={t('saveAsCaseTitle')}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!caseNameDraft.trim()) return;
+                const name = caseNameDraft.trim();
+                setSaveCasePromptOpen(false);
+                setCaseNameDraft('');
+                void actions.saveActiveAsCase(name);
+              }}
+            >
+              <div className="as-baseurl-popover-title">{t('saveAsCaseTitle')}</div>
+              <input
+                type="text"
+                className="as-design-cell-input"
+                autoFocus
+                value={caseNameDraft}
+                placeholder={t('saveAsCasePlaceholder')}
+                onChange={(e) => setCaseNameDraft(e.target.value)}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 6 }}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setSaveCasePromptOpen(false)}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button type="submit" variant="default" size="xs" disabled={!caseNameDraft.trim()}>
+                  {t('saveAsCaseConfirm')}
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
       </div>
+
+      {/* Active Case Banner */}
+      {activeTab.activeCaseId && (
+        <div className="as-case-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <FlaskConical size={12} aria-hidden="true" />
+            <span>
+              {t('caseBannerLabel')}: <strong>{activeTab.activeCaseName}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="as-link-btn"
+            onClick={() => actions.exitActiveCase()}
+          >
+            {t('caseExitBtn')}
+          </button>
+        </div>
+      )}
 
       {/* Highlighted {{var}} Chips with Hover Resolved Preview */}
       {templateTokens.length > 0 && (

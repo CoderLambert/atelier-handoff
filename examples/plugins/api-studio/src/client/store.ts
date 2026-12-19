@@ -18,6 +18,7 @@ import {
   createEmptyEndpoint,
   type ApiCollection,
   type ApiEndpoint,
+  type ApiEndpointCase,
   type ApiEnvironment,
   type ApifoxConfig,
   type CollectionRunItemResult,
@@ -43,6 +44,12 @@ import {
   type WsSavedSession,
   type WsSessionState,
 } from '../shared/types.js';
+import {
+  createCaseFromEndpoint,
+  deleteEndpointCase as removeCaseFromList,
+  materializeEndpointForCase,
+  upsertEndpointCase,
+} from '../shared/cases.js';
 import { sanitizeWsSessionForSave } from '../shared/exporters.js';
 import { parseGraphqlIntrospection, type GraphqlSchemaModel } from '../shared/graphql.js';
 import type { CollectionMergeDiffSummary } from '../shared/importers.js';
@@ -56,12 +63,14 @@ export interface ImportPreviewResult {
   diff: CollectionMergeDiffSummary;
 }
 
-export type EndpointSubView = 'debug' | 'doc' | 'mock';
+export type EndpointSubView = 'debug' | 'design' | 'doc' | 'mock';
 
 export interface RequestTabState {
   tabId: string;
   collectionId: string | null;
   endpoint: ApiEndpoint;
+  activeCaseId?: string | null;
+  activeCaseName?: string | null;
   subView: EndpointSubView;
   dirty: boolean;
   sending: boolean;
@@ -245,11 +254,15 @@ export interface ApiStudioStoreController {
     openExportCollectionModal(collectionId: string): void;
     setActiveEnv(envId: string | null): Promise<void>;
     openEndpointTab(collectionId: string, endpoint: ApiEndpoint): void;
+    openEndpointCaseTab(collectionId: string, endpoint: ApiEndpoint, testCase: ApiEndpointCase): void;
     openScratchTab(prefill?: Partial<ApiEndpoint>): void;
     selectTab(tabId: string): void;
     closeTab(tabId: string): void;
     updateActiveEndpoint(updater: (ep: ApiEndpoint) => ApiEndpoint): void;
     saveActiveEndpoint(): Promise<void>;
+    saveActiveAsCase(caseName: string): Promise<void>;
+    deleteEndpointCase(collectionId: string, endpointId: string, caseId: string): Promise<void>;
+    exitActiveCase(): void;
     upsertCookie(entry: Omit<CookieJarEntry, 'id' | 'updatedAt'> & { id?: string }): Promise<void>;
     deleteCookie(id: string): Promise<void>;
     clearCookies(domain?: string): Promise<void>;
@@ -724,7 +737,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       await syncToWorker(state.collections, state.environments, envId);
     },
     openEndpointTab(collectionId, endpoint) {
-      const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id);
+      const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
       if (existing) {
         setState({ activeTabId: existing.tabId, batchRun: null });
         return;
@@ -733,7 +746,34 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         tabId: `tab-${endpoint.id}`,
         collectionId,
         endpoint: structuredClone(endpoint),
+        activeCaseId: null,
+        activeCaseName: null,
         subView: state.viewMode,
+        dirty: false,
+        sending: false,
+        response: null,
+      };
+      setState({
+        tabs: [...state.tabs, tab],
+        activeTabId: tab.tabId,
+        batchRun: null,
+      });
+    },
+    openEndpointCaseTab(collectionId, endpoint, testCase) {
+      const tabId = `tab-${endpoint.id}::case::${testCase.id}`;
+      const existing = state.tabs.find((t) => t.tabId === tabId);
+      if (existing) {
+        setState({ activeTabId: existing.tabId, batchRun: null });
+        return;
+      }
+      const materialized = materializeEndpointForCase(structuredClone(endpoint), testCase);
+      const tab: RequestTabState = {
+        tabId,
+        collectionId,
+        endpoint: materialized,
+        activeCaseId: testCase.id,
+        activeCaseName: testCase.name,
+        subView: 'debug',
         dirty: false,
         sending: false,
         response: null,
@@ -814,6 +854,40 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     async saveActiveEndpoint() {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab) return;
+
+      // If editing an active saved case, update only that case without mutating the base endpoint spec
+      if (tab.activeCaseId && tab.collectionId) {
+        const nextCase = createCaseFromEndpoint(
+          tab.endpoint,
+          tab.activeCaseName || 'Case',
+          { id: tab.activeCaseId },
+        );
+        const nowIso = nextCase.updatedAt;
+        const nextCollections = state.collections.map((c) => {
+          if (c.id !== tab.collectionId) return c;
+          return {
+            ...c,
+            endpoints: c.endpoints.map((e) =>
+              e.id === tab.endpoint.id
+                ? { ...e, cases: upsertEndpointCase(e.cases, nextCase), updatedAt: nowIso }
+                : e,
+            ),
+            updatedAt: nowIso,
+          };
+        });
+        const nextTabs = state.tabs.map((t) =>
+          t.tabId === tab.tabId ? { ...t, dirty: false } : t,
+        );
+        setState({ tabs: nextTabs, collections: nextCollections });
+        await syncToWorker(nextCollections);
+        sdk.ui.toast({
+          message: `${state.locale === 'zh' ? '已更新用例' : 'Updated case'}: ${nextCase.name}`,
+          tone: 'success',
+          durationMs: 1800,
+        });
+        return;
+      }
+
       const updatedEp: ApiEndpoint = {
         ...tab.endpoint,
         updatedAt: new Date().toISOString(),
@@ -864,6 +938,135 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({ tabs: nextTabs, collections: nextCollections });
       await syncToWorker(nextCollections);
       sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: 'success', durationMs: 2000 });
+    },
+    async saveActiveAsCase(caseName) {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) return;
+      const cleanName = caseName.trim();
+      if (!cleanName) return;
+
+      // Ensure endpoint exists in a collection first
+      let nextCollections = [...state.collections];
+      let targetColId = tab.collectionId;
+      const nowIso = new Date().toISOString();
+      const newCase = createCaseFromEndpoint(tab.endpoint, cleanName, { nowIso });
+
+      if (!targetColId) {
+        const baseEp: ApiEndpoint = {
+          ...tab.endpoint,
+          cases: [newCase],
+          updatedAt: nowIso,
+        };
+        if (nextCollections.length === 0) {
+          const defaultCol: ApiCollection = {
+            id: 'col-default',
+            name: 'My APIs',
+            folders: [],
+            endpoints: [baseEp],
+            source: { kind: 'manual' },
+            updatedAt: nowIso,
+          };
+          nextCollections = [defaultCol];
+          targetColId = defaultCol.id;
+        } else {
+          targetColId = nextCollections[0]!.id;
+          nextCollections = nextCollections.map((c) =>
+            c.id === targetColId
+              ? { ...c, endpoints: [...c.endpoints, baseEp], updatedAt: nowIso }
+              : c,
+          );
+        }
+      } else {
+        nextCollections = nextCollections.map((c) => {
+          if (c.id !== targetColId) return c;
+          const exists = c.endpoints.some((e) => e.id === tab.endpoint.id);
+          return {
+            ...c,
+            endpoints: exists
+              ? c.endpoints.map((e) =>
+                  e.id === tab.endpoint.id
+                    ? { ...e, cases: upsertEndpointCase(e.cases, newCase), updatedAt: nowIso }
+                    : e,
+                )
+              : [...c.endpoints, { ...tab.endpoint, cases: [newCase], updatedAt: nowIso }],
+            updatedAt: nowIso,
+          };
+        });
+      }
+
+      const nextTabs = state.tabs.map((t) =>
+        t.tabId === tab.tabId
+          ? {
+              ...t,
+              collectionId: targetColId,
+              activeCaseId: newCase.id,
+              activeCaseName: newCase.name,
+              dirty: false,
+            }
+          : t,
+      );
+      setState({ tabs: nextTabs, collections: nextCollections });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({
+        message: `${state.locale === 'zh' ? '已保存用例' : 'Saved test case'}: ${newCase.name}`,
+        tone: 'success',
+        durationMs: 2000,
+      });
+    },
+    async deleteEndpointCase(collectionId, endpointId, caseId) {
+      const nowIso = new Date().toISOString();
+      const nextCollections = state.collections.map((c) => {
+        if (c.id !== collectionId) return c;
+        return {
+          ...c,
+          endpoints: c.endpoints.map((e) =>
+            e.id === endpointId
+              ? { ...e, cases: removeCaseFromList(e.cases, caseId), updatedAt: nowIso }
+              : e,
+          ),
+          updatedAt: nowIso,
+        };
+      });
+      const baseEp = nextCollections
+        .find((c) => c.id === collectionId)
+        ?.endpoints.find((e) => e.id === endpointId);
+      const nextTabs = state.tabs.map((t) =>
+        t.endpoint.id === endpointId && t.activeCaseId === caseId
+          ? {
+              ...t,
+              endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+              activeCaseId: null,
+              activeCaseName: null,
+              dirty: false,
+            }
+          : t,
+      );
+      setState({ collections: nextCollections, tabs: nextTabs });
+      await syncToWorker(nextCollections);
+      sdk.ui.toast({
+        message: state.locale === 'zh' ? '已删除用例' : 'Deleted test case',
+        tone: 'info',
+        durationMs: 1800,
+      });
+    },
+    exitActiveCase() {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab || !tab.activeCaseId) return;
+      const baseEp = state.collections
+        .find((c) => c.id === tab.collectionId)
+        ?.endpoints.find((e) => e.id === tab.endpoint.id);
+      const nextTabs = state.tabs.map((t) =>
+        t.tabId === tab.tabId
+          ? {
+              ...t,
+              endpoint: baseEp ? structuredClone(baseEp) : t.endpoint,
+              activeCaseId: null,
+              activeCaseName: null,
+              dirty: false,
+            }
+          : t,
+      );
+      setState({ tabs: nextTabs });
     },
     async upsertCookie(entry) {
       const snapshot = await sdk.worker.call<WorkspaceSnapshot>(

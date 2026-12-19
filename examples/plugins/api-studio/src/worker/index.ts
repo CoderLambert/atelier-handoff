@@ -4,6 +4,7 @@
  * @updated 2026-12-19T07:26:00-08:00
  */
 import { randomUUID } from 'node:crypto';
+import { expandRunTargetsWithCases } from '../shared/cases.js';
 import { applySetCookiesToJar, normalizeCookieDomain, normalizeCookiePath, sanitizeCookieJarEntries } from '../shared/cookie-jar.js';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
 import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
@@ -297,6 +298,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
   const targetEndpoints = endpointFilter
     ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id))
     : baseEndpoints;
+  const runTargets = expandRunTargetsWithCases(targetEndpoints, true);
 
   const runId = `run-${randomUUID().slice(0, 10)}`;
   const startedAt = new Date().toISOString();
@@ -310,14 +312,14 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     collectionName: col.name,
     folderId: folder?.id ?? params.folderId ?? null,
     folderName: folder?.name ?? null,
-    total: targetEndpoints.length,
+    total: runTargets.length,
   });
 
   const items: CollectionRunItemResult[] = [];
   let passedCount = 0;
   let failedCount = 0;
 
-  for (let i = 0; i < targetEndpoints.length; i++) {
+  for (let i = 0; i < runTargets.length; i++) {
     if (params.isCancelled?.()) break;
     let remainingTimeoutMs: number | undefined;
     if (typeof params.maxDurationMs === 'number') {
@@ -326,7 +328,8 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
       if (remaining < 500) break;
       remainingTimeoutMs = remaining;
     }
-    const ep = targetEndpoints[i]!;
+    const target = runTargets[i]!;
+    const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
       environment: env,
@@ -362,9 +365,11 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
 
     const item: CollectionRunItemResult = {
       index: i + 1,
-      total: targetEndpoints.length,
+      total: runTargets.length,
       endpointId: ep.id,
-      endpointName: ep.name,
+      endpointName: target.caseName ? `${ep.name} · ${target.caseName}` : ep.name,
+      ...(target.caseId ? { caseId: target.caseId } : {}),
+      ...(target.caseName ? { caseName: target.caseName } : {}),
       method: ep.method,
       url: redactUrl(execRes.response.resolvedUrl || ep.url, execRes.secretValues),
       status: execRes.response.status,
@@ -398,7 +403,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     startedAt,
     finishedAt: new Date().toISOString(),
     durationMs: Math.max(0, Date.now() - startMs),
-    total: targetEndpoints.length,
+    total: runTargets.length,
     passed: passedCount,
     failed: failedCount,
     items,

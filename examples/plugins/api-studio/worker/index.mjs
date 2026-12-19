@@ -11069,6 +11069,53 @@ var require_websocket_server = __commonJS({
 // examples/plugins/api-studio/src/worker/index.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
 
+// examples/plugins/api-studio/src/shared/cases.ts
+function cloneRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row) => ({ ...row }));
+}
+function cloneBody(body) {
+  return {
+    ...body,
+    ...body.formRows ? { formRows: body.formRows.map((r) => ({ ...r })) } : {},
+    ...body.graphql ? { graphql: { ...body.graphql } } : {}
+  };
+}
+function cloneAssertions(assertions) {
+  if (!Array.isArray(assertions)) return [];
+  return assertions.map((a) => ({ ...a }));
+}
+function materializeEndpointForCase(baseEndpoint, testCase) {
+  return {
+    ...baseEndpoint,
+    pathParams: testCase.pathParams ? cloneRows(testCase.pathParams) : cloneRows(baseEndpoint.pathParams),
+    params: cloneRows(testCase.params),
+    headers: cloneRows(testCase.headers),
+    cookies: testCase.cookies ? cloneRows(testCase.cookies) : cloneRows(baseEndpoint.cookies),
+    body: cloneBody(testCase.body),
+    assertions: cloneAssertions(testCase.assertions),
+    expectedResponseStatus: testCase.expectedResponseStatus ?? baseEndpoint.expectedResponseStatus
+  };
+}
+function expandRunTargetsWithCases(endpoints, includeCases = true) {
+  const out = [];
+  for (const ep of endpoints) {
+    const cases = includeCases && Array.isArray(ep.cases) ? ep.cases : [];
+    if (cases.length === 0) {
+      out.push({ endpoint: ep });
+      continue;
+    }
+    for (const tc of cases) {
+      out.push({
+        endpoint: materializeEndpointForCase(ep, tc),
+        caseId: tc.id,
+        caseName: tc.name
+      });
+    }
+  }
+  return out;
+}
+
 // examples/plugins/api-studio/src/shared/cookie-jar.ts
 var MAX_COOKIE_JAR_ENTRIES = 500;
 var IP_LITERAL_RE = /^(\d{1,3}\.){3}\d{1,3}$|^\[?[0-9a-fA-F:]+\]?$/u;
@@ -12277,7 +12324,9 @@ function mergeAllOf(schemas, rootDoc, depth = 0) {
     const resolved = resolveSchemaRef(item, rootDoc);
     if (!resolved) continue;
     if (resolved.properties && typeof resolved.properties === "object") {
-      Object.assign(mergedProps, resolved.properties);
+      for (const [k, v] of Object.entries(resolved.properties)) {
+        Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+      }
     }
     if (Array.isArray(resolved.required)) {
       for (const req of resolved.required) {
@@ -12287,7 +12336,9 @@ function mergeAllOf(schemas, rootDoc, depth = 0) {
     if (Array.isArray(resolved.allOf) && depth < 4) {
       const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
       if (sub.properties && typeof sub.properties === "object") {
-        Object.assign(mergedProps, sub.properties);
+        for (const [k, v] of Object.entries(sub.properties)) {
+          Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+        }
       }
       if (Array.isArray(sub.required)) {
         for (const req of sub.required) {
@@ -12352,7 +12403,12 @@ function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
       const props = asSchemaObject(schema.properties);
       if (props) {
         for (const [key, propSchema] of Object.entries(props)) {
-          result[key] = generateExampleFromSchema(propSchema, rootDoc, depth + 1, key);
+          Object.defineProperty(result, key, {
+            value: generateExampleFromSchema(propSchema, rootDoc, depth + 1, key),
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
         }
       }
       return result;
@@ -12396,30 +12452,148 @@ function matchesSchemaType(val, expectedType) {
   }
   return actual === expectedType;
 }
-function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
+var MAX_REGEX_PATTERN_LENGTH = 256;
+var MAX_REGEX_INPUT_LENGTH = 4096;
+function isSafeRegexPattern(pattern) {
+  if (pattern.length === 0 || pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
+  if (/\\(?:[1-9]|k<[^>]+>)/u.test(pattern)) return false;
+  const stack = [];
+  let inCharClass = false;
+  let unboundedCount = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === "]") inCharClass = false;
+      continue;
+    }
+    if (ch === "[") {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === "(") {
+      stack.push({ hasQuantifier: false, hasAlternation: false });
+      continue;
+    }
+    if (ch === "|") {
+      if (stack.length > 0) stack[stack.length - 1].hasAlternation = true;
+      continue;
+    }
+    if (ch === ")") {
+      const frame = stack.pop();
+      if (!frame) continue;
+      const nextCh = pattern[i + 1];
+      const groupQuantified = nextCh === "+" || nextCh === "*" || nextCh === "?" || nextCh === "{";
+      if (groupQuantified && (frame.hasQuantifier || frame.hasAlternation)) {
+        return false;
+      }
+      if (stack.length > 0) {
+        if (frame.hasQuantifier || groupQuantified) stack[stack.length - 1].hasQuantifier = true;
+        if (frame.hasAlternation) stack[stack.length - 1].hasAlternation = true;
+      }
+      continue;
+    }
+    if (ch === "+" || ch === "*" || ch === "{") {
+      const prevCh = i > 0 ? pattern[i - 1] : "";
+      if (prevCh === "+" || prevCh === "*" || prevCh === "?" || prevCh === "}") {
+        return false;
+      }
+      if (ch === "+" || ch === "*") {
+        unboundedCount += 1;
+        if (unboundedCount >= 4) return false;
+      }
+      if (stack.length > 0) {
+        stack[stack.length - 1].hasQuantifier = true;
+      }
+    }
+  }
+  return true;
+}
+function isValidIpv4(val) {
+  const parts = val.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => /^(?:0|[1-9]\d{0,2})$/u.test(p) && Number(p) >= 0 && Number(p) <= 255);
+}
+function matchesStringFormat(val, format) {
+  switch (format) {
+    case "email":
+      return EMAIL_RE.test(val);
+    case "uuid":
+    case "guid":
+      return UUID_RE.test(val);
+    case "date-time":
+      return ISO_DATETIME_RE.test(val);
+    case "date":
+      return ISO_DATE_RE.test(val);
+    case "uri":
+    case "url":
+      return URI_RE.test(val);
+    case "ipv4":
+      return isValidIpv4(val);
+    default:
+      return true;
+  }
+}
+function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
   const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
   if (!rawSchema) {
     return { checked: false, valid: true, violations: [], checkedAt };
   }
   const violations = [];
   const MAX_VIOLATIONS = 40;
-  function walk(val, nodeSchema, path, depth) {
-    if (violations.length >= MAX_VIOLATIONS || depth > 10) return;
+  const strictAdditional = Boolean(options?.strictAdditionalProperties);
+  function walkInto(val, nodeSchema, path, depth, outViolations) {
+    if (outViolations.length >= MAX_VIOLATIONS || depth > 10) return;
     const schema = resolveSchemaRef(nodeSchema, rootDoc);
     if (!schema) return;
     if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
       const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
-      walk(val, merged, path, depth + 1);
+      walkInto(val, merged, path, depth + 1, outViolations);
       return;
     }
     if (val === null && schema.nullable === true) {
+      return;
+    }
+    const matchesSubSchema = (sub, nextDepth) => {
+      if (nextDepth > 10) return true;
+      const subViolations = [];
+      walkInto(val, sub, path, nextDepth, subViolations);
+      return subViolations.length === 0;
+    };
+    if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+      const anyMatch = schema.anyOf.some((sub) => matchesSubSchema(sub, depth + 1));
+      if (!anyMatch) {
+        outViolations.push({
+          path,
+          kind: "type-mismatch",
+          expected: "anyOf schema match",
+          actual: getRuntimeType(val),
+          message: `Value at "${path}" did not satisfy anyOf schemas`
+        });
+      }
+      return;
+    }
+    if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+      const matchCount = schema.oneOf.filter((sub) => matchesSubSchema(sub, depth + 1)).length;
+      if (matchCount !== 1) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: "exactly 1 oneOf match",
+          actual: `${matchCount} matches`,
+          message: `Value at "${path}" matched ${matchCount} oneOf schemas (expected exactly 1)`
+        });
+      }
       return;
     }
     const expectedTypes = Array.isArray(schema.type) ? schema.type.filter((t) => typeof t === "string") : typeof schema.type === "string" ? [schema.type] : schema.properties ? ["object"] : schema.items ? ["array"] : [];
     if (expectedTypes.length > 0) {
       const matched = expectedTypes.some((t) => matchesSchemaType(val, t));
       if (!matched) {
-        violations.push({
+        outViolations.push({
           path,
           kind: "type-mismatch",
           expected: expectedTypes.join(" | "),
@@ -12432,7 +12606,7 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
     if (Array.isArray(schema.enum) && schema.enum.length > 0) {
       const enumHit = schema.enum.some((candidate) => candidate === val);
       if (!enumHit) {
-        violations.push({
+        outViolations.push({
           path,
           kind: "enum-mismatch",
           expected: schema.enum.map((v) => JSON.stringify(v)).join(", "),
@@ -12441,12 +12615,133 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
         });
       }
     }
+    if (typeof val === "string") {
+      if (typeof schema.minLength === "number" && Number.isFinite(schema.minLength) && val.length < schema.minLength) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minLength ${schema.minLength}`,
+          actual: `length ${val.length}`,
+          message: `String length ${val.length} is less than minLength ${schema.minLength}`
+        });
+      }
+      if (typeof schema.maxLength === "number" && Number.isFinite(schema.maxLength) && val.length > schema.maxLength) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxLength ${schema.maxLength}`,
+          actual: `length ${val.length}`,
+          message: `String length ${val.length} exceeds maxLength ${schema.maxLength}`
+        });
+      }
+      if (typeof schema.format === "string" && schema.format.trim() && !matchesStringFormat(val, schema.format.trim())) {
+        outViolations.push({
+          path,
+          kind: "format-mismatch",
+          expected: schema.format.trim(),
+          actual: val.slice(0, 60),
+          message: `String does not match format "${schema.format.trim()}"`
+        });
+      }
+      if (typeof schema.pattern === "string" && schema.pattern.length > 0 && val.length <= MAX_REGEX_INPUT_LENGTH) {
+        if (isSafeRegexPattern(schema.pattern)) {
+          try {
+            const re = new RegExp(schema.pattern, "u");
+            if (!re.test(val)) {
+              outViolations.push({
+                path,
+                kind: "constraint-mismatch",
+                expected: `pattern /${schema.pattern}/`,
+                actual: val.slice(0, 60),
+                message: `String does not match pattern /${schema.pattern}/`
+              });
+            }
+          } catch {
+          }
+        }
+      }
+    }
+    if (typeof val === "number" && Number.isFinite(val)) {
+      if (typeof schema.minimum === "number" && Number.isFinite(schema.minimum)) {
+        const isExcl = schema.exclusiveMinimum === true;
+        if (isExcl ? val <= schema.minimum : val < schema.minimum) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `${isExcl ? ">" : ">="} ${schema.minimum}`,
+            actual: String(val),
+            message: `Number ${val} must be ${isExcl ? ">" : ">="} ${schema.minimum}`
+          });
+        }
+      }
+      if (typeof schema.exclusiveMinimum === "number" && Number.isFinite(schema.exclusiveMinimum) && val <= schema.exclusiveMinimum) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `> ${schema.exclusiveMinimum}`,
+          actual: String(val),
+          message: `Number ${val} must be > ${schema.exclusiveMinimum}`
+        });
+      }
+      if (typeof schema.maximum === "number" && Number.isFinite(schema.maximum)) {
+        const isExcl = schema.exclusiveMaximum === true;
+        if (isExcl ? val >= schema.maximum : val > schema.maximum) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `${isExcl ? "<" : "<="} ${schema.maximum}`,
+            actual: String(val),
+            message: `Number ${val} must be ${isExcl ? "<" : "<="} ${schema.maximum}`
+          });
+        }
+      }
+      if (typeof schema.exclusiveMaximum === "number" && Number.isFinite(schema.exclusiveMaximum) && val >= schema.exclusiveMaximum) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `< ${schema.exclusiveMaximum}`,
+          actual: String(val),
+          message: `Number ${val} must be < ${schema.exclusiveMaximum}`
+        });
+      }
+      if (typeof schema.multipleOf === "number" && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
+        const quotient = val / schema.multipleOf;
+        if (Math.abs(quotient - Math.round(quotient)) > 1e-9) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `multipleOf ${schema.multipleOf}`,
+            actual: String(val),
+            message: `Number ${val} is not a multiple of ${schema.multipleOf}`
+          });
+        }
+      }
+    }
     if (val !== null && typeof val === "object" && !Array.isArray(val)) {
       const objVal = val;
+      const ownKeys = Object.keys(objVal);
+      if (typeof schema.minProperties === "number" && ownKeys.length < schema.minProperties) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minProperties ${schema.minProperties}`,
+          actual: `${ownKeys.length} properties`,
+          message: `Object has ${ownKeys.length} properties (minimum ${schema.minProperties})`
+        });
+      }
+      if (typeof schema.maxProperties === "number" && ownKeys.length > schema.maxProperties) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxProperties ${schema.maxProperties}`,
+          actual: `${ownKeys.length} properties`,
+          message: `Object has ${ownKeys.length} properties (maximum ${schema.maxProperties})`
+        });
+      }
       const required = Array.isArray(schema.required) ? schema.required.filter((r) => typeof r === "string") : [];
       for (const reqKey of required) {
         if (!Object.prototype.hasOwnProperty.call(objVal, reqKey) || objVal[reqKey] === void 0) {
-          violations.push({
+          outViolations.push({
             path: `${path}.${reqKey}`,
             kind: "missing-required",
             expected: "required field",
@@ -12456,21 +12751,73 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
         }
       }
       const props = asSchemaObject(schema.properties);
-      if (props) {
-        for (const [key, propSchema] of Object.entries(props)) {
-          if (Object.prototype.hasOwnProperty.call(objVal, key) && objVal[key] !== void 0) {
-            walk(objVal[key], propSchema, `${path}.${key}`, depth + 1);
+      const disallowExtra = schema.additionalProperties === false || strictAdditional && schema.additionalProperties !== true && props !== null;
+      if (disallowExtra && props) {
+        for (const k of ownKeys) {
+          if (outViolations.length >= MAX_VIOLATIONS) break;
+          if (!Object.prototype.hasOwnProperty.call(props, k)) {
+            outViolations.push({
+              path: `${path}.${k}`,
+              kind: "additional-property",
+              expected: "declared property",
+              actual: k,
+              message: `Unexpected additional property "${k}"`
+            });
           }
         }
       }
-    } else if (Array.isArray(val) && schema.items) {
-      const sampleCount = Math.min(val.length, 20);
-      for (let i = 0; i < sampleCount; i++) {
-        walk(val[i], schema.items, `${path}[${i}]`, depth + 1);
+      if (props) {
+        for (const [key, propSchema] of Object.entries(props)) {
+          if (Object.prototype.hasOwnProperty.call(objVal, key) && objVal[key] !== void 0) {
+            walkInto(objVal[key], propSchema, `${path}.${key}`, depth + 1, outViolations);
+          }
+        }
+      }
+    } else if (Array.isArray(val)) {
+      if (typeof schema.minItems === "number" && Number.isFinite(schema.minItems) && val.length < schema.minItems) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minItems ${schema.minItems}`,
+          actual: `${val.length} items`,
+          message: `Array has ${val.length} items (minimum ${schema.minItems})`
+        });
+      }
+      if (typeof schema.maxItems === "number" && Number.isFinite(schema.maxItems) && val.length > schema.maxItems) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxItems ${schema.maxItems}`,
+          actual: `${val.length} items`,
+          message: `Array has ${val.length} items (maximum ${schema.maxItems})`
+        });
+      }
+      if (schema.uniqueItems === true && val.length <= 100) {
+        const seen = /* @__PURE__ */ new Set();
+        for (let i = 0; i < val.length; i++) {
+          const serialized = JSON.stringify(val[i]);
+          if (seen.has(serialized)) {
+            outViolations.push({
+              path: `${path}[${i}]`,
+              kind: "constraint-mismatch",
+              expected: "unique items",
+              actual: `duplicate at index ${i}`,
+              message: `Duplicate array item at index ${i}`
+            });
+            break;
+          }
+          seen.add(serialized);
+        }
+      }
+      if (schema.items) {
+        const sampleCount = Math.min(val.length, 20);
+        for (let i = 0; i < sampleCount; i++) {
+          walkInto(val[i], schema.items, `${path}[${i}]`, depth + 1, outViolations);
+        }
       }
     }
   }
-  walk(data, rawSchema, "$", 0);
+  walkInto(data, rawSchema, "$", 0, violations);
   return {
     checked: true,
     valid: violations.length === 0,
@@ -12478,6 +12825,11 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
     checkedAt
   };
 }
+var ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+var URI_RE = /^https?:\/\/[^\s]+$/iu;
 
 // examples/plugins/api-studio/src/shared/importers.ts
 var METHOD_SET = new Set(HTTP_METHODS);
@@ -15049,7 +15401,9 @@ async function executeHttpRequest(options) {
     });
     const validationTarget = endpoint.validationEnabled === false ? null : resolveTargetResponseSchema(endpoint, res.status);
     const schemaValidation = validationTarget ? hasJson ? {
-      ...validateResponseAgainstSchema(parsedJson, validationTarget.schema),
+      ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, void 0, {
+        strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
+      }),
       ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}
     } : {
       checked: true,
@@ -17612,6 +17966,7 @@ async function executeCollectionRun(params) {
   const baseEndpoints = params.folderId ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId)) : col.endpoints;
   const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
   const targetEndpoints = endpointFilter ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id)) : baseEndpoints;
+  const runTargets = expandRunTargetsWithCases(targetEndpoints, true);
   const runId = `run-${randomUUID4().slice(0, 10)}`;
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const startMs = Date.now();
@@ -17623,12 +17978,12 @@ async function executeCollectionRun(params) {
     collectionName: col.name,
     folderId: folder?.id ?? params.folderId ?? null,
     folderName: folder?.name ?? null,
-    total: targetEndpoints.length
+    total: runTargets.length
   });
   const items = [];
   let passedCount = 0;
   let failedCount = 0;
-  for (let i = 0; i < targetEndpoints.length; i++) {
+  for (let i = 0; i < runTargets.length; i++) {
     if (params.isCancelled?.()) break;
     let remainingTimeoutMs;
     if (typeof params.maxDurationMs === "number") {
@@ -17637,7 +17992,8 @@ async function executeCollectionRun(params) {
       if (remaining < 500) break;
       remainingTimeoutMs = remaining;
     }
-    const ep = targetEndpoints[i];
+    const target = runTargets[i];
+    const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
       environment: env,
@@ -17662,9 +18018,11 @@ async function executeCollectionRun(params) {
     else failedCount += 1;
     const item = {
       index: i + 1,
-      total: targetEndpoints.length,
+      total: runTargets.length,
       endpointId: ep.id,
-      endpointName: ep.name,
+      endpointName: target.caseName ? `${ep.name} \xB7 ${target.caseName}` : ep.name,
+      ...target.caseId ? { caseId: target.caseId } : {},
+      ...target.caseName ? { caseName: target.caseName } : {},
       method: ep.method,
       url: redactUrl(execRes.response.resolvedUrl || ep.url, execRes.secretValues),
       status: execRes.response.status,
@@ -17694,7 +18052,7 @@ async function executeCollectionRun(params) {
     startedAt,
     finishedAt: (/* @__PURE__ */ new Date()).toISOString(),
     durationMs: Math.max(0, Date.now() - startMs),
-    total: targetEndpoints.length,
+    total: runTargets.length,
     passed: passedCount,
     failed: failedCount,
     items

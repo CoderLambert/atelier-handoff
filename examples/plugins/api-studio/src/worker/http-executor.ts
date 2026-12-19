@@ -827,7 +827,9 @@ export async function executeHttpRequest(
     const schemaValidation = validationTarget
       ? hasJson
         ? {
-            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema),
+            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, undefined, {
+              strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties),
+            }),
             ...(validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}),
           }
         : {

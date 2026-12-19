@@ -127,6 +127,21 @@ export interface EndpointRequestSettings {
   maxRedirects?: number;
   encodePath?: boolean;
   useCookieJar?: boolean;
+  strictAdditionalProperties?: boolean;
+}
+
+export interface ApiEndpointCase {
+  id: string;
+  name: string;
+  description?: string;
+  pathParams?: KeyValueRow[];
+  params: KeyValueRow[];
+  headers: KeyValueRow[];
+  cookies?: KeyValueRow[];
+  body: BodyConfig;
+  assertions: AssertionRule[];
+  expectedResponseStatus?: string;
+  updatedAt: string;
 }
 
 export interface CookieJarEntry {
@@ -219,6 +234,7 @@ export interface ApiEndpoint {
   responseSchema?: Record<string, unknown>;
   validationEnabled?: boolean;
   expectedResponseStatus?: string;
+  cases?: ApiEndpointCase[];
   docMeta?: EndpointDocMeta;
   source?: EndpointSourceMeta;
   updatedAt: string;
@@ -288,7 +304,7 @@ export interface ExtractionResult {
 
 export interface SchemaViolation {
   path: string;
-  kind: 'missing-required' | 'type-mismatch' | 'enum-mismatch' | 'format-mismatch';
+  kind: 'missing-required' | 'type-mismatch' | 'enum-mismatch' | 'format-mismatch' | 'constraint-mismatch' | 'additional-property';
   expected: string;
   actual: string;
   message: string;
@@ -519,6 +535,8 @@ export interface CollectionRunItemResult {
   total: number;
   endpointId: string;
   endpointName: string;
+  caseId?: string;
+  caseName?: string;
   method: HttpMethod;
   url: string;
   status: number | null;

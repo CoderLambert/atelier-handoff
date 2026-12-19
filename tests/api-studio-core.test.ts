@@ -13,6 +13,13 @@ import {
   pathMatchesCookie,
   sanitizeCookieJarEntries,
 } from '../examples/plugins/api-studio/src/shared/cookie-jar.js';
+import {
+  createCaseFromEndpoint,
+  deleteEndpointCase,
+  expandRunTargetsWithCases,
+  materializeEndpointForCase,
+  upsertEndpointCase,
+} from '../examples/plugins/api-studio/src/shared/cases.js';
 import { inferJsonSchemaFromValue } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
 import { WebSocketServer } from 'ws';
 import {
@@ -4893,4 +4900,181 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
   const sanitized = sanitizeCookieJarEntries(rawEntries);
   assert.equal(sanitized.length, 500, 'sanitizeCookieJarEntries must enforce 500-entry cap');
   assert.equal(sanitized.some((c) => c.name === 'expired'), false, 'expired entries must be pruned');
+});
+
+test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/object/format/ReDoS-safe pattern/additionalProperties/anyOf/oneOf)', async () => {
+  const schema: Record<string, unknown> = {
+    type: 'object',
+    required: ['email', 'score', 'tags'],
+    additionalProperties: false,
+    properties: {
+      email: { type: 'string', format: 'email', minLength: 5, maxLength: 50, pattern: '^[a-z0-9._%+-]+@example\\.com$' },
+      id: { type: 'string', format: 'uuid', nullable: true },
+      ip: { type: 'string', format: 'ipv4' },
+      score: { type: 'number', minimum: 0, maximum: 100, multipleOf: 0.5 },
+      age: { type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 150 },
+      tags: { type: 'array', minItems: 1, maxItems: 3, uniqueItems: true, items: { type: 'string' } },
+      status: { oneOf: [{ type: 'string', enum: ['ok'] }, { type: 'integer', minimum: 200 }] },
+    },
+  };
+
+  const validRes = validateResponseAgainstSchema(
+    {
+      email: 'dev@example.com',
+      id: null,
+      ip: '192.168.1.10',
+      score: 95.5,
+      age: 28,
+      tags: ['api', 'v3'],
+      status: 'ok',
+    },
+    schema,
+  );
+  assert.equal(validRes.valid, true, `Expected valid, got: ${JSON.stringify(validRes.violations)}`);
+
+  const invalidRes = validateResponseAgainstSchema(
+    {
+      email: 'bad@other.org',
+      ip: '999.1.1.1',
+      score: 100.3,
+      age: 0,
+      tags: ['dup', 'dup'],
+      status: 100,
+      extraField: 'unexpected',
+    },
+    schema,
+  );
+  assert.equal(invalidRes.valid, false);
+  const kinds = new Set(invalidRes.violations.map((v) => v.kind));
+  assert.ok(kinds.has('format-mismatch'), 'must flag invalid ipv4 format');
+  assert.ok(kinds.has('constraint-mismatch'), 'must flag pattern/multipleOf/exclusiveMin/uniqueItems');
+  assert.ok(kinds.has('additional-property'), 'must flag undeclared additional property');
+
+  // ReDoS catastrophic pattern safety: must complete rapidly without catastrophic backtracking
+  const redosStart = Date.now();
+  const redosRes = validateResponseAgainstSchema(
+    { name: 'a'.repeat(40) + '!' },
+    {
+      type: 'object',
+      properties: { name: { type: 'string', pattern: '^(a+)+$' } },
+    },
+  );
+  assert.ok(Date.now() - redosStart < 200, 'ReDoS pattern must be skipped safely without hanging');
+  assert.equal(redosRes.valid, true, 'unsafe nested quantifier pattern is safely skipped');
+
+
+  // ReDoS bypass hardening: {m,n} inside quantified groups, nested alternations, named backrefs, and sequential unbounded quantifiers
+  for (const unsafePat of ['^(a{1,})+$', '^(a|(b|aa))+$', '^(?<g>a)\\k<g>$', '^\\w+\\w+\\w+\\w+\\w+!$']) {
+    const startMs = Date.now();
+    const r = validateResponseAgainstSchema(
+      { s: 'a'.repeat(35) + '!' },
+      { type: 'object', properties: { s: { type: 'string', pattern: unsafePat } } },
+    );
+    assert.ok(Date.now() - startMs < 200, `Unsafe regex ${unsafePat} must not hang`);
+    assert.equal(r.valid, true, `Unsafe regex ${unsafePat} must be safely skipped`);
+  }
+
+  // anyOf / oneOf depth propagation with self-referential $ref + nullable: true before oneOf
+  const cyclicDoc: Record<string, unknown> = {
+    components: {
+      schemas: {
+        Node: {
+          nullable: true,
+          oneOf: [
+            { type: 'string' },
+            { type: 'object', properties: { child: { $ref: '#/components/schemas/Node' } } },
+          ],
+        },
+      },
+    },
+  };
+  const nullOneOfRes = validateResponseAgainstSchema(null, { $ref: '#/components/schemas/Node' }, cyclicDoc);
+  assert.equal(nullOneOfRes.valid, true, 'nullable: true must pass before oneOf check');
+  const deepCyclic = { child: { child: { child: { child: { child: { child: { child: 'leaf' } } } } } } };
+  const cyclicRes = validateResponseAgainstSchema(deepCyclic, { $ref: '#/components/schemas/Node' }, cyclicDoc);
+  assert.equal(cyclicRes.checked, true, 'cyclic oneOf/$ref must terminate without stack overflow');
+
+  // Prototype safety in generateExampleFromSchema & allOf merge
+  const protoSchemaDoc = JSON.parse('{"allOf":[{"type":"object","properties":{"__proto__":{"type":"string"},"ok":{"type":"boolean"}}}]}');
+  const genEx = generateExampleFromSchema(protoSchemaDoc) as Record<string, unknown>;
+  assert.equal(Object.getPrototypeOf(genEx), Object.prototype, 'generateExampleFromSchema must not mutate prototype');
+  assert.equal(genEx.ok, true);
+
+  // strictAdditionalProperties toggle via executeHttpRequest
+  const mockFetch: typeof fetch = async () =>
+    new Response(JSON.stringify({ id: 1, undeclared: true }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  const strictRes = await executeHttpRequest({
+    endpoint: createEmptyEndpoint({
+      name: 'StrictProps',
+      method: 'GET',
+      url: 'https://strict.test/item',
+      responseSchema: {
+        type: 'object',
+        properties: { id: { type: 'integer' } },
+      },
+      settings: { strictAdditionalProperties: true },
+    }),
+    environment: null,
+    secrets: { async getEnvSecret() { return null; }, async setEnvSecret() {} },
+    fetchImpl: mockFetch,
+  });
+  assert.equal(strictRes.response.schemaValidation?.valid, false);
+  assert.equal(strictRes.response.schemaValidation?.violations[0]?.kind, 'additional-property');
+});
+
+test('Sprint 3 (P3-02): Multi-case CRUD, deep-clone isolation, materialization & Collection Runner expansion', () => {
+  const baseEp = createEmptyEndpoint({
+    id: 'ep-orders',
+    name: 'Create Order',
+    method: 'POST',
+    url: 'https://shop.test/v1/orders/{orgId}',
+    pathParams: [{ id: 'p1', key: 'orgId', value: 'org-1', enabled: true }],
+    params: [{ id: 'q1', key: 'dryRun', value: 'false', enabled: true }],
+    body: { mode: 'json', content: '{"item":"book"}' },
+    assertions: [{ id: 'a1', enabled: true, type: 'status', expected: '201' }],
+  });
+
+  const okCase = createCaseFromEndpoint(baseEp, '正常下单', { id: 'case-ok' });
+  const badEpDraft = {
+    ...baseEp,
+    body: { mode: 'json' as const, content: '{}' },
+    assertions: [{ id: 'a2', enabled: true, type: 'status' as const, expected: '400' }],
+    expectedResponseStatus: '400',
+  };
+  const badCase = createCaseFromEndpoint(badEpDraft, '缺少必填参数', { id: 'case-bad' });
+
+  // Deep clone isolation
+  okCase.params[0]!.value = 'mutated';
+  assert.equal(baseEp.params[0]!.value, 'false', 'mutating case must not mutate base endpoint');
+
+  // Upsert & delete
+  let cases = upsertEndpointCase(baseEp.cases, okCase);
+  cases = upsertEndpointCase(cases, badCase);
+  assert.equal(cases.length, 2);
+  const updatedOk = { ...okCase, name: '正常下单 v2' };
+  cases = upsertEndpointCase(cases, updatedOk);
+  assert.equal(cases.length, 2);
+  assert.equal(cases[0]?.name, '正常下单 v2');
+
+  // Materialization preserves base url/method/id while applying case overrides
+  const materialized = materializeEndpointForCase({ ...baseEp, cases }, badCase);
+  assert.equal(materialized.id, 'ep-orders');
+  assert.equal(materialized.body.content, '{}');
+  assert.equal(materialized.expectedResponseStatus, '400');
+
+  // Collection runner expansion
+  const plainEp = createEmptyEndpoint({ id: 'ep-health', name: 'Health', method: 'GET', url: 'https://shop.test/health' });
+  const targets = expandRunTargetsWithCases([{ ...baseEp, cases }, plainEp], true);
+  assert.equal(targets.length, 3, '2 cases + 1 plain endpoint = 3 run targets');
+  assert.equal(targets[0]?.caseId, 'case-ok');
+  assert.equal(targets[1]?.caseId, 'case-bad');
+  assert.equal(targets[2]?.caseId, undefined);
+
+  // Delete case
+  const afterDel = deleteEndpointCase(cases, 'case-ok');
+  assert.equal(afterDel.length, 1);
+  assert.equal(afterDel[0]?.id, 'case-bad');
 });

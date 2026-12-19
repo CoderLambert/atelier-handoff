@@ -12,6 +12,7 @@ import {
   Clock,
   Download,
   Filter,
+  FlaskConical,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -75,6 +76,7 @@ export function Sidebar({
   const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection'; value: string }>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState<Record<string, boolean>>({});
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const filterWrapRef = useRef<HTMLDivElement | null>(null);
@@ -131,6 +133,84 @@ export function Sidebar({
   const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
   const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
   const activeEndpointId = activeTab?.endpoint.id ?? null;
+  const activeCaseId = activeTab?.activeCaseId ?? null;
+
+  const renderEndpointNode = (colId: string, ep: ApiEndpoint) => {
+    const isDep = Boolean(ep.docMeta?.deprecated);
+    const cases = ep.cases ?? [];
+    const hasCases = cases.length > 0;
+    const casesExpanded = Boolean(expandedCaseEndpoints[ep.id]);
+    return (
+      <div key={ep.id} className="as-tree-ep-wrap">
+        <div className="as-tree-ep-row">
+          <button
+            type="button"
+            className="as-tree-row as-tree-item-btn"
+            style={{ flex: 1 }}
+            data-active={ep.id === activeEndpointId && !activeCaseId}
+            data-deprecated={isDep}
+            onClick={() => actions.openEndpointTab(colId, ep)}
+          >
+            <span className="as-tree-main">
+              <span
+                className="as-method-text"
+                data-method={ep.method}
+                data-deprecated={isDep}
+              >
+                {formatShortMethod(ep.method)}
+              </span>
+              <span
+                className="as-tree-label"
+                title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
+              >
+                {ep.name}
+              </span>
+            </span>
+          </button>
+          {hasCases && (
+            <button
+              type="button"
+              className="as-case-toggle-pill as-tabular"
+              aria-expanded={casesExpanded}
+              title={`${cases.length} cases`}
+              onClick={() =>
+                setExpandedCaseEndpoints((prev) => ({ ...prev, [ep.id]: !prev[ep.id] }))
+              }
+            >
+              <FlaskConical size={10} aria-hidden="true" />
+              <span>{cases.length}</span>
+            </button>
+          )}
+        </div>
+        {hasCases && casesExpanded && (
+          <div className="as-tree-cases-list">
+            {cases.map((tc) => (
+              <div key={tc.id} className="as-tree-case-row">
+                <button
+                  type="button"
+                  className="as-tree-row as-tree-item-btn as-tree-case-btn"
+                  data-active={ep.id === activeEndpointId && activeCaseId === tc.id}
+                  onClick={() => actions.openEndpointCaseTab(colId, ep, tc)}
+                >
+                  <FlaskConical size={11} aria-hidden="true" className="as-case-icon" />
+                  <span className="as-tree-label">{tc.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="as-hover-run"
+                  title={t('caseDeleteAria')}
+                  aria-label={`${t('caseDeleteAria')} ${tc.name}`}
+                  onClick={() => void actions.deleteEndpointCase(colId, ep.id, tc.id)}
+                >
+                  <X size={10} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
   const targetCollectionId = activeTab?.collectionId ?? store.collections[0]?.id ?? null;
 
   const keyword = search.trim().toLowerCase();
@@ -583,74 +663,14 @@ export function Sidebar({
 
                             {!fldCollapsed && (
                               <div style={{ paddingLeft: 12 }}>
-                                {folderEndpoints.map((ep) => {
-                                  const isDep = Boolean(ep.docMeta?.deprecated);
-                                  return (
-                                    <button
-                                      key={ep.id}
-                                      type="button"
-                                      className="as-tree-row as-tree-item-btn"
-                                      data-active={ep.id === activeEndpointId}
-                                      data-deprecated={isDep}
-                                      onClick={() => actions.openEndpointTab(col.id, ep)}
-                                    >
-                                      <span className="as-tree-main">
-                                        <span
-                                          className="as-method-text"
-                                          data-method={ep.method}
-                                          data-deprecated={isDep}
-                                        >
-                                          {formatShortMethod(ep.method)}
-                                        </span>
-                                        <span
-                                          className="as-tree-label"
-                                          title={
-                                            isDep
-                                              ? `${ep.url} (${t('deprecatedBadge')})`
-                                              : ep.url
-                                          }
-                                        >
-                                          {ep.name}
-                                        </span>
-                                      </span>
-                                    </button>
-                                  );
-                                })}
+                                {folderEndpoints.map((ep) => renderEndpointNode(col.id, ep))}
                               </div>
                             )}
                           </div>
                         );
                       })}
 
-                      {rootEndpoints.map((ep) => {
-                        const isDep = Boolean(ep.docMeta?.deprecated);
-                        return (
-                          <button
-                            key={ep.id}
-                            type="button"
-                            className="as-tree-row as-tree-item-btn"
-                            data-active={ep.id === activeEndpointId}
-                            data-deprecated={isDep}
-                            onClick={() => actions.openEndpointTab(col.id, ep)}
-                          >
-                            <span className="as-tree-main">
-                              <span
-                                className="as-method-text"
-                                data-method={ep.method}
-                                data-deprecated={isDep}
-                              >
-                                {formatShortMethod(ep.method)}
-                              </span>
-                              <span
-                                className="as-tree-label"
-                                title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
-                              >
-                                {ep.name}
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })}
+                      {rootEndpoints.map((ep) => renderEndpointNode(col.id, ep))}
                     </div>
                   )}
                 </div>

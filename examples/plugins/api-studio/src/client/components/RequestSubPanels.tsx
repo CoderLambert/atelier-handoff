@@ -520,6 +520,18 @@ export function RequestSettingsTabPanel({
         />
       </div>
 
+      <div className="as-settings-row">
+        <div className="as-settings-meta">
+          <div className="as-settings-label">{t('settingsStrictAdditional')}</div>
+          <div className="as-settings-desc">{t('settingsStrictAdditionalHint')}</div>
+        </div>
+        <Switch
+          checked={Boolean(settings.strictAdditionalProperties)}
+          onCheckedChange={(checked) => updateSettings({ strictAdditionalProperties: checked })}
+          aria-label={t('settingsStrictAdditional')}
+        />
+      </div>
+
       <div className="as-settings-ssl-note">
         <ShieldCheck size={13} aria-hidden="true" />
         <span>{t('settingsSslNote')}</span>
