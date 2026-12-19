@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createApiStudioStore } from '../examples/plugins/api-studio/src/client/store.js';
 /**
  * @file 验证 API Studio 核心纯逻辑模块的单元测试覆盖。
@@ -5368,5 +5370,249 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
     getState().tabs.some((t) => t.endpoint.id === 'ep-store-1'),
     false,
     'deleteEndpoint must prune all open tabs for the deleted endpoint',
+  );
+});
+
+test('Guardrail Contract: every client sdk.worker.call() has a matching worker/index.ts RPC handler', () => {
+  const clientDir = join(process.cwd(), 'examples/plugins/api-studio/src/client');
+  const workerSrc = readFileSync(
+    join(process.cwd(), 'examples/plugins/api-studio/src/worker/index.ts'),
+    'utf8',
+  );
+  const workerCases = new Set<string>();
+  for (const m of workerSrc.matchAll(/case\s+'([^']+)'\s*:/gu)) {
+    if (m[1]) workerCases.add(m[1]);
+  }
+
+  const walk = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walk(full));
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  };
+
+  const missing: string[] = [];
+  let checkedCount = 0;
+  for (const file of walk(clientDir)) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/sdk\.worker\.call(?:<[^>]*>)?\(\s*'([^']+)'/gu)) {
+      const method = m[1];
+      if (!method) continue;
+      checkedCount += 1;
+      if (!workerCases.has(method)) {
+        missing.push(`${method} (${file})`);
+      }
+    }
+  }
+  assert.ok(checkedCount >= 20, `expected >= 20 worker RPC call sites, found ${checkedCount}`);
+  assert.deepEqual(missing, [], `Client calls missing in worker/index.ts: ${missing.join(', ')}`);
+});
+
+test('Guardrail Contract: all JSX .as-* classNames and styles.css var(--*) tokens are defined', () => {
+  const clientDir = join(process.cwd(), 'examples/plugins/api-studio/src/client');
+  const stylesSrc = readFileSync(join(clientDir, 'styles.css'), 'utf8');
+
+  // 1. CSS classes
+  const definedClasses = new Set<string>();
+  for (const m of stylesSrc.matchAll(/\.(as-[a-zA-Z0-9_-]+)/gu)) {
+    if (m[1]) definedClasses.add(m[1]);
+  }
+  const walkTsx = (dir: string): string[] => {
+    const out: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkTsx(full));
+      else if (entry.name.endsWith('.tsx')) out.push(full);
+    }
+    return out;
+  };
+  const missingClasses: string[] = [];
+  for (const file of walkTsx(clientDir)) {
+    const src = readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/className\s*=\s*(?:"([^"]*)"|\{`([^`]*)`\})/gu)) {
+      const raw = (m[1] ?? m[2] ?? '').replace(/\$\{[^}]*\}/gu, ' ');
+      for (const token of raw.split(/\s+/u)) {
+        if (token.startsWith('as-') && !token.endsWith('-') && !definedClasses.has(token)) {
+          missingClasses.push(`.${token} (${file})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(missingClasses, [], `Undefined .as-* classes in JSX: ${missingClasses.join(', ')}`);
+
+  // 2. CSS custom properties (only host --ui-*, --font-*, --radius*, or locally defined)
+  const definedVars = new Set<string>();
+  for (const m of stylesSrc.matchAll(/(--[a-zA-Z0-9_-]+)\s*:/gu)) {
+    if (m[1]) definedVars.add(m[1]);
+  }
+  const unknownVars: string[] = [];
+  for (const m of stylesSrc.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/gu)) {
+    const v = m[1];
+    if (!v) continue;
+    if (
+      !definedVars.has(v) &&
+      !v.startsWith('--ui-') &&
+      !v.startsWith('--font-') &&
+      !v.startsWith('--radius')
+    ) {
+      unknownVars.push(v);
+    }
+  }
+  assert.deepEqual(
+    [...new Set(unknownVars)],
+    [],
+    `Undefined non-host CSS variables in styles.css: ${[...new Set(unknownVars)].join(', ')}`,
+  );
+});
+
+test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and concurrent send preservation', async () => {
+  const storage = new Map<string, unknown>();
+  const savedSecrets = new Map<string, string>();
+  const toasts: Array<{ message: string; tone?: string }> = [];
+  let failNextSecretSave = false;
+  let resolveSend!: (val: unknown) => void;
+
+  const baseEp = createEmptyEndpoint({
+    id: 'ep-guard-1',
+    name: 'Pay Order',
+    method: 'POST',
+    url: 'https://shop.test/pay',
+    auth: { type: 'bearer', token: 'tok-live-secret-999', hasStoredSecret: false },
+    body: { mode: 'json', content: '{"amount":100}' },
+  });
+  const col = {
+    id: 'col-guard',
+    name: 'Payments',
+    folders: [],
+    endpoints: [baseEp],
+    updatedAt: new Date().toISOString(),
+  };
+
+  const fakeSdk = {
+    context: {
+      projectId: 'proj-guard',
+      locale: 'en' as const,
+      getActiveProjectId: () => 'proj-guard',
+      getLocale: () => 'en' as const,
+      onProjectChange: () => () => undefined,
+      onLocaleChange: () => () => undefined,
+      onThemeChange: () => () => undefined,
+    },
+    storage: {
+      async get(k: string) { return storage.get(k) ?? null; },
+      async put(k: string, v: unknown) { storage.set(k, v); },
+    },
+    worker: {
+      async call(method: string, params: Record<string, unknown>) {
+        if (method === 'secrets.setEndpointAuth') {
+          if (failNextSecretSave) throw new Error('Vault locked');
+          savedSecrets.set(String(params.endpointId), String(params.value));
+          return { ok: true, hasStoredSecret: true };
+        }
+        if (method === 'state.sync') {
+          return {
+            collections: params.collections ?? [col],
+            environments: [],
+            activeEnvId: null,
+            history: [],
+            cookies: [],
+            apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+            mock: { running: false, port: 0, url: '', routeCount: 0 },
+            cliTools: [],
+          };
+        }
+        if (method === 'http.send') {
+          return await new Promise((resolve) => {
+            resolveSend = resolve;
+          });
+        }
+        return { ok: true };
+      },
+      async onEvent() { return () => undefined; },
+    },
+    ui: {
+      toast(t: { message: string; tone?: string }) {
+        toasts.push(t);
+      },
+    },
+    capabilities: {},
+  };
+
+  const { actions, getState } = createApiStudioStore(fakeSdk as never);
+  await actions.createNewCollection('Payments');
+  const colId = getState().collections[0]!.id;
+  actions.openEndpointTab(colId, baseEp);
+  await actions.saveActiveEndpoint();
+  assert.equal(savedSecrets.get('ep-guard-1'), 'tok-live-secret-999', 'bearer secret must persist via secrets.setEndpointAuth');
+
+  // Secret write failure must toast and roll back hasStoredSecret: false in persisted storage
+  failNextSecretSave = true;
+  actions.updateActiveEndpoint((cur) => ({
+    ...cur,
+    auth: { type: 'bearer', token: 'tok-fail-secret', hasStoredSecret: false },
+  }));
+  await actions.saveActiveEndpoint();
+  failNextSecretSave = false;
+  assert.ok(
+    toasts.some((t) => t.tone === 'error' && t.message.includes('secret save failed')),
+    'failed secrets.setEndpointAuth must surface error toast',
+  );
+  const storedState = [...storage.values()][0] as { collections: Array<{ endpoints: Array<{ id: string; auth: { hasStoredSecret?: boolean } }> }> };
+  const storedEp = storedState.collections[0]?.endpoints.find((e) => e.id === 'ep-guard-1');
+  assert.equal(storedEp?.auth.hasStoredSecret, false, 'failed secret write must not mark hasStoredSecret: true');
+
+  // Concurrent sendActiveRequest must NOT clobber collection edits made while http.send is in flight
+  const sendPromise = actions.sendActiveRequest();
+  await actions.createNewEndpointInCollection(colId);
+  const countBeforeResolve = getState().collections[0]?.endpoints.length ?? 0;
+  assert.ok(countBeforeResolve >= 2);
+  resolveSend({
+    response: {
+      status: 200,
+      statusText: 'OK',
+      ok: true,
+      durationMs: 10,
+      sizeBytes: 2,
+      headers: {},
+      body: '{}',
+      resolvedUrl: baseEp.url,
+      redactedCurl: 'curl',
+      assertions: [],
+      extractedVariables: [],
+      timestamp: new Date().toISOString(),
+    },
+    historyEntry: {
+      id: 'h1',
+      timestamp: new Date().toISOString(),
+      method: 'POST',
+      url: baseEp.url,
+      status: 200,
+      durationMs: 10,
+      sizeBytes: 2,
+      ok: true,
+      requestSnapshot: { method: 'POST', url: baseEp.url, headers: [], params: [], body: { mode: 'none', content: '' } },
+      responseSummary: { status: 200, statusText: 'OK', headers: {}, bodyPreview: '{}', assertionsPassed: 0, assertionsTotal: 0 },
+    },
+    extractedNonSecrets: [],
+    extractedSecrets: [],
+    snapshot: {
+      collections: [col], // stale snapshot with only 1 endpoint!
+      environments: [],
+      activeEnvId: null,
+      history: [],
+      cookies: [],
+      apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+      mock: { running: false, port: 0, url: '', routeCount: 0 },
+      cliTools: [],
+    },
+  });
+  await sendPromise;
+  assert.equal(
+    getState().collections[0]?.endpoints.length,
+    countBeforeResolve,
+    'stale http.send snapshot must not overwrite concurrent collection edits',
   );
 });
