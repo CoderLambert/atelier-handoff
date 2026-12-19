@@ -73,11 +73,16 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const [selectedDiffKeys, setSelectedDiffKeys] = useState<Set<string>>(() => new Set());
   const [hubQuery, setHubQuery] = useState('');
   const [hubCategory, setHubCategory] = useState<ApiHubCategory>('all');
-  const [hubImportingId, setHubImportingId] = useState<string | null>(null);
+  const [hubImportingKey, setHubImportingKey] = useState<string | null>(null);
+  const [hubOfficialError, setHubOfficialError] = useState<{
+    template: ApiHubTemplate;
+    message: string;
+  } | null>(null);
   const [exportFormat, setExportFormat] = useState<'openapi' | 'postman'>('openapi');
   const [exportCopied, setExportCopied] = useState(false);
   const exportCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewReqIdRef = useRef(0);
+  const hubReqIdRef = useRef(0);
 
   // Environment modal local state
   const [selectedEnvId, setSelectedEnvId] = useState<string>(
@@ -150,10 +155,13 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
 
   useEffect(() => {
     if (store.activeModal === 'import-hub') {
+      hubReqIdRef.current += 1;
       setHubQuery('');
       setHubCategory('all');
-      setHubImportingId(null);
+      setHubImportingKey(null);
+      setHubOfficialError(null);
     } else if (store.activeModal === 'import-spec' || store.activeModal === 'import-curl') {
+      hubReqIdRef.current += 1;
       previewReqIdRef.current += 1;
       setImportText('');
       setImportUrl('');
@@ -163,6 +171,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       setDiffFilter('all');
       setSelectedDiffKeys(new Set());
     } else if (!store.activeModal) {
+      hubReqIdRef.current += 1;
       previewReqIdRef.current += 1;
     } else if (store.activeModal === 'export-collection') {
       if (exportCopyTimerRef.current) {
@@ -1132,27 +1141,77 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     };
 
     const handleImportTemplate = async (tpl: ApiHubTemplate) => {
-      setHubImportingId(tpl.id);
+      const reqId = ++hubReqIdRef.current;
+      setHubOfficialError(null);
+      setHubImportingKey(`${tpl.id}:sample`);
       try {
         const res = await actions.importRawText(
           serializeHubTemplateSpec(tpl),
           `api-hub:${tpl.id}`,
         );
+        if (reqId !== hubReqIdRef.current) return;
         sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
         close();
       } catch (err) {
+        if (reqId !== hubReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: 'error',
         });
       } finally {
-        setHubImportingId(null);
+        if (reqId === hubReqIdRef.current) {
+          setHubImportingKey(null);
+        }
+      }
+    };
+
+    const handleImportOfficialSpec = async (tpl: ApiHubTemplate) => {
+      const reqId = ++hubReqIdRef.current;
+      setHubOfficialError(null);
+      setHubImportingKey(`${tpl.id}:official`);
+      try {
+        const res = await actions.importHubOfficialSpec(tpl.id);
+        if (reqId !== hubReqIdRef.current) return;
+        sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3500 });
+        close();
+      } catch (err) {
+        if (reqId !== hubReqIdRef.current) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setHubOfficialError({ template: tpl, message: msg });
+        sdk.ui.toast({ message: msg, tone: 'error' });
+      } finally {
+        if (reqId === hubReqIdRef.current) {
+          setHubImportingKey(null);
+        }
       }
     };
 
     return renderModalShell(
       t('hubModalTitle'),
       <>
+        <p className="as-hub-hint">{t('hubOfficialHint')}</p>
+
+        {hubOfficialError && (
+          <div className="as-hub-error-banner" role="alert">
+            <div className="as-hub-error-copy">
+              <strong>
+                {t('hubOfficialFailedTitle')} ({hubOfficialError.template.name})
+              </strong>
+              <span>{hubOfficialError.message}</span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={hubImportingKey !== null}
+              onClick={() => void handleImportTemplate(hubOfficialError.template)}
+            >
+              <CloudDownload size={11} aria-hidden="true" />
+              <span>{t('hubFallbackToSample')}</span>
+            </Button>
+          </div>
+        )}
+
         <div className="as-hub-toolbar">
           <div className="as-hub-search">
             <Search size={12} aria-hidden="true" />
@@ -1218,8 +1277,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
         ) : (
           <div className="as-hub-grid">
             {filteredTemplates.map((tpl) => {
-              const alreadyImported = importedOrigins.has(`api-hub:${tpl.id}`);
-              const isBusy = hubImportingId === tpl.id;
+              const officialImported = importedOrigins.has(`api-hub-official:${tpl.id}`);
+              const sampleImported = importedOrigins.has(`api-hub:${tpl.id}`);
+              const anyImported = officialImported || sampleImported;
+              const isOfficialBusy = hubImportingKey === `${tpl.id}:official`;
+              const isSampleBusy = hubImportingKey === `${tpl.id}:sample`;
+              const hasOfficial = Boolean(tpl.officialSpecUrl);
               return (
                 <article key={tpl.id} className="as-hub-card">
                   <div className="as-hub-card-head">
@@ -1228,10 +1291,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                       <strong className="as-hub-title">{tpl.name}</strong>
                     </div>
                     <div className="as-hub-badges">
-                      {alreadyImported && (
+                      {anyImported && (
                         <span className="as-hub-imported">
                           <Check size={10} aria-hidden="true" />
-                          <span>{t('hubImportedBadge')}</span>
+                          <span>
+                            {officialImported ? t('hubOfficialBadge') : t('hubImportedBadge')}
+                          </span>
                         </span>
                       )}
                       <span className="as-hub-version">{tpl.version}</span>
@@ -1246,6 +1311,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                     <code className="as-hub-baseurl" title={tpl.baseUrl}>
                       {tpl.baseUrl}
                     </code>
+                    {hasOfficial && tpl.officialEndpointEstimate && (
+                      <span className="as-hub-official-meta">
+                        {tpl.officialEndpointEstimate} {t('hubEndpointsUnit')}
+                        {tpl.officialSpecSizeHint ? ` · ${tpl.officialSpecSizeHint}` : ''}
+                      </span>
+                    )}
                   </div>
 
                   <div className="as-hub-foot">
@@ -1256,22 +1327,42 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                       <span aria-hidden="true">·</span>
                       <span>{tpl.authSummary}</span>
                     </div>
-                    <Button
-                      type="button"
-                      variant={alreadyImported ? 'outline' : 'default'}
-                      size="xs"
-                      disabled={hubImportingId !== null}
-                      onClick={() => void handleImportTemplate(tpl)}
-                    >
-                      <CloudDownload size={11} aria-hidden="true" />
-                      <span>
-                        {isBusy
-                          ? t('hubImporting')
-                          : alreadyImported
-                            ? t('hubReimport')
-                            : t('hubImportOneClick')}
-                      </span>
-                    </Button>
+                    <div className="as-hub-actions">
+                      {hasOfficial && (
+                        <Button
+                          type="button"
+                          variant={officialImported ? 'outline' : 'default'}
+                          size="xs"
+                          disabled={hubImportingKey !== null}
+                          onClick={() => void handleImportOfficialSpec(tpl)}
+                        >
+                          <Globe size={11} aria-hidden="true" />
+                          <span>
+                            {isOfficialBusy
+                              ? t('hubImportingOfficial')
+                              : t('hubImportOfficial')}
+                          </span>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant={hasOfficial ? 'outline' : sampleImported ? 'outline' : 'default'}
+                        size="xs"
+                        disabled={hubImportingKey !== null}
+                        onClick={() => void handleImportTemplate(tpl)}
+                      >
+                        <CloudDownload size={11} aria-hidden="true" />
+                        <span>
+                          {isSampleBusy
+                            ? t('hubImporting')
+                            : hasOfficial
+                              ? t('hubImportSample')
+                              : sampleImported
+                                ? t('hubReimport')
+                                : t('hubImportOneClick')}
+                        </span>
+                      </Button>
+                    </div>
                   </div>
                 </article>
               );

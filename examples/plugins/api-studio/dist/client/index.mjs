@@ -6814,6 +6814,9 @@ var API_HUB_TEMPLATES = [
     authSummary: "Bearer Token",
     baseUrl: "https://api.openai.com/v1",
     endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
+    officialEndpointEstimate: "100+",
+    officialSpecSizeHint: "~4.5 MB",
     description: {
       zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
       en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
@@ -7174,6 +7177,9 @@ var API_HUB_TEMPLATES = [
     authSummary: "Bearer Token",
     baseUrl: "https://api.github.com",
     endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+    officialEndpointEstimate: "1,000+",
+    officialSpecSizeHint: "~11 MB",
     description: {
       zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
       en: "Repository metadata, paginated issue queries, and issue creation endpoints."
@@ -7312,6 +7318,9 @@ var API_HUB_TEMPLATES = [
     authSummary: "Bearer Token",
     baseUrl: "https://api.stripe.com/v1",
     endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
+    officialEndpointEstimate: "500+",
+    officialSpecSizeHint: "~6.5 MB",
     description: {
       zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
       en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
@@ -7457,6 +7466,9 @@ var API_HUB_TEMPLATES = [
     authSummary: "API Key (api_key)",
     baseUrl: "https://petstore3.swagger.io/api/v3",
     endpointCount: 4,
+    officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
+    officialEndpointEstimate: "19",
+    officialSpecSizeHint: "~35 KB",
     description: {
       zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
       en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
@@ -12111,11 +12123,13 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   const [selectedDiffKeys, setSelectedDiffKeys] = useState7(() => /* @__PURE__ */ new Set());
   const [hubQuery, setHubQuery] = useState7("");
   const [hubCategory, setHubCategory] = useState7("all");
-  const [hubImportingId, setHubImportingId] = useState7(null);
+  const [hubImportingKey, setHubImportingKey] = useState7(null);
+  const [hubOfficialError, setHubOfficialError] = useState7(null);
   const [exportFormat, setExportFormat] = useState7("openapi");
   const [exportCopied, setExportCopied] = useState7(false);
   const exportCopyTimerRef = useRef6(null);
   const previewReqIdRef = useRef6(0);
+  const hubReqIdRef = useRef6(0);
   const [selectedEnvId, setSelectedEnvId] = useState7(
     store.activeEnvId ?? store.environments[0]?.id ?? ""
   );
@@ -12177,10 +12191,13 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   }, [store.activeModal, store.projectId, store.activeEnvId, store.environments, store.apifox]);
   useEffect6(() => {
     if (store.activeModal === "import-hub") {
+      hubReqIdRef.current += 1;
       setHubQuery("");
       setHubCategory("all");
-      setHubImportingId(null);
+      setHubImportingKey(null);
+      setHubOfficialError(null);
     } else if (store.activeModal === "import-spec" || store.activeModal === "import-curl") {
+      hubReqIdRef.current += 1;
       previewReqIdRef.current += 1;
       setImportText("");
       setImportUrl("");
@@ -12190,6 +12207,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       setDiffFilter("all");
       setSelectedDiffKeys(/* @__PURE__ */ new Set());
     } else if (!store.activeModal) {
+      hubReqIdRef.current += 1;
       previewReqIdRef.current += 1;
     } else if (store.activeModal === "export-collection") {
       if (exportCopyTimerRef.current) {
@@ -13123,26 +13141,78 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       }
     };
     const handleImportTemplate = async (tpl) => {
-      setHubImportingId(tpl.id);
+      const reqId = ++hubReqIdRef.current;
+      setHubOfficialError(null);
+      setHubImportingKey(`${tpl.id}:sample`);
       try {
         const res = await actions.importRawText(
           serializeHubTemplateSpec(tpl),
           `api-hub:${tpl.id}`
         );
+        if (reqId !== hubReqIdRef.current) return;
         sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3e3 });
         close();
       } catch (err) {
+        if (reqId !== hubReqIdRef.current) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : String(err),
           tone: "error"
         });
       } finally {
-        setHubImportingId(null);
+        if (reqId === hubReqIdRef.current) {
+          setHubImportingKey(null);
+        }
+      }
+    };
+    const handleImportOfficialSpec = async (tpl) => {
+      const reqId = ++hubReqIdRef.current;
+      setHubOfficialError(null);
+      setHubImportingKey(`${tpl.id}:official`);
+      try {
+        const res = await actions.importHubOfficialSpec(tpl.id);
+        if (reqId !== hubReqIdRef.current) return;
+        sdk.ui.toast({ message: res.message, tone: "success", durationMs: 3500 });
+        close();
+      } catch (err) {
+        if (reqId !== hubReqIdRef.current) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setHubOfficialError({ template: tpl, message: msg });
+        sdk.ui.toast({ message: msg, tone: "error" });
+      } finally {
+        if (reqId === hubReqIdRef.current) {
+          setHubImportingKey(null);
+        }
       }
     };
     return renderModalShell(
       t("hubModalTitle"),
       /* @__PURE__ */ jsxs8(Fragment5, { children: [
+        /* @__PURE__ */ jsx8("p", { className: "as-hub-hint", children: t("hubOfficialHint") }),
+        hubOfficialError && /* @__PURE__ */ jsxs8("div", { className: "as-hub-error-banner", role: "alert", children: [
+          /* @__PURE__ */ jsxs8("div", { className: "as-hub-error-copy", children: [
+            /* @__PURE__ */ jsxs8("strong", { children: [
+              t("hubOfficialFailedTitle"),
+              " (",
+              hubOfficialError.template.name,
+              ")"
+            ] }),
+            /* @__PURE__ */ jsx8("span", { children: hubOfficialError.message })
+          ] }),
+          /* @__PURE__ */ jsxs8(
+            Button,
+            {
+              type: "button",
+              variant: "outline",
+              size: "xs",
+              disabled: hubImportingKey !== null,
+              onClick: () => void handleImportTemplate(hubOfficialError.template),
+              children: [
+                /* @__PURE__ */ jsx8(CloudDownload, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx8("span", { children: t("hubFallbackToSample") })
+              ]
+            }
+          )
+        ] }),
         /* @__PURE__ */ jsxs8("div", { className: "as-hub-toolbar", children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-hub-search", children: [
             /* @__PURE__ */ jsx8(Search, { size: 12, "aria-hidden": "true" }),
@@ -13204,8 +13274,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             }
           )
         ] }) : /* @__PURE__ */ jsx8("div", { className: "as-hub-grid", children: filteredTemplates.map((tpl) => {
-          const alreadyImported = importedOrigins.has(`api-hub:${tpl.id}`);
-          const isBusy = hubImportingId === tpl.id;
+          const officialImported = importedOrigins.has(`api-hub-official:${tpl.id}`);
+          const sampleImported = importedOrigins.has(`api-hub:${tpl.id}`);
+          const anyImported = officialImported || sampleImported;
+          const isOfficialBusy = hubImportingKey === `${tpl.id}:official`;
+          const isSampleBusy = hubImportingKey === `${tpl.id}:sample`;
+          const hasOfficial = Boolean(tpl.officialSpecUrl);
           return /* @__PURE__ */ jsxs8("article", { className: "as-hub-card", children: [
             /* @__PURE__ */ jsxs8("div", { className: "as-hub-card-head", children: [
               /* @__PURE__ */ jsxs8("div", { className: "as-hub-card-title-wrap", children: [
@@ -13213,15 +13287,23 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 /* @__PURE__ */ jsx8("strong", { className: "as-hub-title", children: tpl.name })
               ] }),
               /* @__PURE__ */ jsxs8("div", { className: "as-hub-badges", children: [
-                alreadyImported && /* @__PURE__ */ jsxs8("span", { className: "as-hub-imported", children: [
+                anyImported && /* @__PURE__ */ jsxs8("span", { className: "as-hub-imported", children: [
                   /* @__PURE__ */ jsx8(Check, { size: 10, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx8("span", { children: t("hubImportedBadge") })
+                  /* @__PURE__ */ jsx8("span", { children: officialImported ? t("hubOfficialBadge") : t("hubImportedBadge") })
                 ] }),
                 /* @__PURE__ */ jsx8("span", { className: "as-hub-version", children: tpl.version })
               ] })
             ] }),
             /* @__PURE__ */ jsx8("p", { className: "as-hub-desc", children: store.locale === "zh" ? tpl.description.zh : tpl.description.en }),
-            /* @__PURE__ */ jsx8("div", { className: "as-hub-meta", children: /* @__PURE__ */ jsx8("code", { className: "as-hub-baseurl", title: tpl.baseUrl, children: tpl.baseUrl }) }),
+            /* @__PURE__ */ jsxs8("div", { className: "as-hub-meta", children: [
+              /* @__PURE__ */ jsx8("code", { className: "as-hub-baseurl", title: tpl.baseUrl, children: tpl.baseUrl }),
+              hasOfficial && tpl.officialEndpointEstimate && /* @__PURE__ */ jsxs8("span", { className: "as-hub-official-meta", children: [
+                tpl.officialEndpointEstimate,
+                " ",
+                t("hubEndpointsUnit"),
+                tpl.officialSpecSizeHint ? ` \xB7 ${tpl.officialSpecSizeHint}` : ""
+              ] })
+            ] }),
             /* @__PURE__ */ jsxs8("div", { className: "as-hub-foot", children: [
               /* @__PURE__ */ jsxs8("div", { className: "as-hub-stats", children: [
                 /* @__PURE__ */ jsxs8("span", { className: "as-hub-stat-count", children: [
@@ -13232,20 +13314,36 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 /* @__PURE__ */ jsx8("span", { "aria-hidden": "true", children: "\xB7" }),
                 /* @__PURE__ */ jsx8("span", { children: tpl.authSummary })
               ] }),
-              /* @__PURE__ */ jsxs8(
-                Button,
-                {
-                  type: "button",
-                  variant: alreadyImported ? "outline" : "default",
-                  size: "xs",
-                  disabled: hubImportingId !== null,
-                  onClick: () => void handleImportTemplate(tpl),
-                  children: [
-                    /* @__PURE__ */ jsx8(CloudDownload, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx8("span", { children: isBusy ? t("hubImporting") : alreadyImported ? t("hubReimport") : t("hubImportOneClick") })
-                  ]
-                }
-              )
+              /* @__PURE__ */ jsxs8("div", { className: "as-hub-actions", children: [
+                hasOfficial && /* @__PURE__ */ jsxs8(
+                  Button,
+                  {
+                    type: "button",
+                    variant: officialImported ? "outline" : "default",
+                    size: "xs",
+                    disabled: hubImportingKey !== null,
+                    onClick: () => void handleImportOfficialSpec(tpl),
+                    children: [
+                      /* @__PURE__ */ jsx8(Globe, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx8("span", { children: isOfficialBusy ? t("hubImportingOfficial") : t("hubImportOfficial") })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsxs8(
+                  Button,
+                  {
+                    type: "button",
+                    variant: hasOfficial ? "outline" : sampleImported ? "outline" : "default",
+                    size: "xs",
+                    disabled: hubImportingKey !== null,
+                    onClick: () => void handleImportTemplate(tpl),
+                    children: [
+                      /* @__PURE__ */ jsx8(CloudDownload, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx8("span", { children: isSampleBusy ? t("hubImporting") : hasOfficial ? t("hubImportSample") : sampleImported ? t("hubReimport") : t("hubImportOneClick") })
+                    ]
+                  }
+                )
+              ] })
             ] })
           ] }, tpl.id);
         }) }) })
@@ -20025,6 +20123,13 @@ var MESSAGES = {
     hubImportOneClick: "\u4E00\u952E\u5BFC\u5165",
     hubImporting: "\u5BFC\u5165\u4E2D\u2026",
     hubReimport: "\u66F4\u65B0\u5BFC\u5165",
+    hubImportOfficial: "\u62C9\u53D6\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
+    hubImportingOfficial: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u2026",
+    hubImportSample: "\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B",
+    hubOfficialBadge: "\u5B98\u65B9\u5B8C\u6574\u89C4\u8303",
+    hubOfficialHint: "\u652F\u6301\u4E00\u952E\u62C9\u53D6\u5B8C\u6574\u5B98\u65B9 OpenAPI \u89C4\u8303\uFF08\u81EA\u52A8\u6309\u6807\u7B7E\u5206\u7EC4\u5E76\u672C\u5730\u7F13\u5B58\uFF09\uFF0C\u6216\u76F4\u63A5\u5BFC\u5165\u79BB\u7EBF\u7CBE\u7B80\u793A\u4F8B\u3002",
+    hubOfficialFailedTitle: "\u62C9\u53D6\u5B98\u65B9\u89C4\u8303\u5931\u8D25",
+    hubFallbackToSample: "\u6539\u7528\u79BB\u7EBF\u793A\u4F8B\u5BFC\u5165",
     hubImportedBadge: "\u5DF2\u5BFC\u5165",
     hubEndpointsUnit: "\u4E2A\u63A5\u53E3",
     hubNoMatch: "\u672A\u627E\u5230\u5339\u914D\u7684\u516C\u5171\u6A21\u677F",
@@ -20537,6 +20642,13 @@ var MESSAGES = {
     hubImportOneClick: "Import",
     hubImporting: "Importing\u2026",
     hubReimport: "Re-import",
+    hubImportOfficial: "Fetch Official Spec",
+    hubImportingOfficial: "Fetching Official\u2026",
+    hubImportSample: "Offline Sample",
+    hubOfficialBadge: "Official Full Spec",
+    hubOfficialHint: "Fetch full official OpenAPI specs (auto-grouped by tags with local cache) or import offline samples.",
+    hubOfficialFailedTitle: "Failed to fetch official spec",
+    hubFallbackToSample: "Use Offline Sample",
     hubImportedBadge: "Imported",
     hubEndpointsUnit: "endpoints",
     hubNoMatch: "No matching public templates",
@@ -21927,6 +22039,41 @@ function createApiStudioStore(sdk) {
         message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`
       };
     },
+    async importHubOfficialSpec(templateId, options) {
+      const id = templateId.trim();
+      if (!id) {
+        throw new Error("Hub template ID is required.");
+      }
+      const startProjectId = state.projectId;
+      const res = await sdk.worker.call(
+        "hub.importOfficialSpec",
+        { templateId: id, ...options?.forceRefresh ? { forceRefresh: true } : {} },
+        { projectId: startProjectId }
+      );
+      if (state.projectId !== startProjectId) {
+        return {
+          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
+          cached: res.cached,
+          endpointCount: res.endpointCount,
+          folderCount: res.folderCount
+        };
+      }
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === "openapi") {
+          setState({ viewMode: "doc", tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? " [cached]" : ""}`,
+        cached: res.cached,
+        endpointCount: res.endpointCount,
+        folderCount: res.folderCount
+      };
+    },
     async scanWorkspace() {
       const res = await sdk.worker.call("workspace.scan", {}, { projectId: state.projectId });
       applySnapshot(res.snapshot);
@@ -22402,6 +22549,9 @@ function createApiStudioStore(sdk) {
     async clearHistory() {
       setState({ history: [] });
       await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+    },
+    async hydrateProject(projectId) {
+      await hydrateForProject(projectId);
     }
   };
   function useStore(projectId) {
@@ -24349,6 +24499,7 @@ var styles_default = `/**
 [data-plugin-id="community.api-studio"] .as-hub-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 8px;
   padding: 11px 12px;
   border-radius: var(--radius-md, 8px);
@@ -24393,6 +24544,8 @@ var styles_default = `/**
 [data-plugin-id="community.api-studio"] .as-hub-badges {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -24427,11 +24580,17 @@ var styles_default = `/**
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-baseurl {
   display: block;
+  flex: 1 1 160px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -24444,13 +24603,74 @@ var styles_default = `/**
   color: var(--ui-muted-foreground, #595d66);
 }
 
+[data-plugin-id="community.api-studio"] .as-hub-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  line-height: 1.45;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));
+  color: var(--ui-foreground, #141518);
+  font-size: 12.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy strong {
+  color: var(--ui-destructive, #dc2626);
+  font-size: 12.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy span {
+  color: var(--ui-muted-foreground, #595d66);
+  word-break: break-word;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-official-meta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+  white-space: nowrap;
+}
+
 [data-plugin-id="community.api-studio"] .as-hub-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-stats {

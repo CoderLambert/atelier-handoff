@@ -283,6 +283,10 @@ export interface ApiStudioStoreController {
     previewImportRawText(content: string, origin?: string): Promise<ImportPreviewResult>;
     previewImportFromUrl(url: string): Promise<ImportPreviewResult>;
     importFromUrl(url: string): Promise<{ message: string }>;
+    importHubOfficialSpec(
+      templateId: string,
+      options?: { forceRefresh?: boolean },
+    ): Promise<{ message: string; cached: boolean; endpointCount: number; folderCount: number }>;
     scanWorkspace(): Promise<{ message: string }>;
     saveEnvironments(envs: ApiEnvironment[], activeId: string | null): Promise<void>;
     setEnvSecret(envId: string, key: string, value: string): Promise<void>;
@@ -332,6 +336,7 @@ export interface ApiStudioStoreController {
     loadGraphqlSchemaFromText(raw: string, sourceLabel?: string): { ok: boolean; error?: string };
     clearActiveGraphqlSchema(): void;
     clearHistory(): Promise<void>;
+    hydrateProject(projectId: string | null): Promise<void>;
   };
 }
 
@@ -1382,6 +1387,56 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`,
       };
     },
+    async importHubOfficialSpec(templateId, options) {
+      const id = templateId.trim();
+      if (!id) {
+        throw new Error('Hub template ID is required.');
+      }
+      const startProjectId = state.projectId;
+      const res = await sdk.worker.call<{
+        kind: 'openapi' | 'postman';
+        templateId: string;
+        collectionId: string;
+        collectionName: string;
+        added: number;
+        updated: number;
+        endpointCount: number;
+        folderCount: number;
+        finalUrl: string;
+        sizeBytes: number;
+        cached: boolean;
+        snapshot: WorkspaceSnapshot;
+      }>(
+        'hub.importOfficialSpec',
+        { templateId: id, ...(options?.forceRefresh ? { forceRefresh: true } : {}) },
+        { projectId: startProjectId },
+      );
+
+      if (state.projectId !== startProjectId) {
+        return {
+          message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)`,
+          cached: res.cached,
+          endpointCount: res.endpointCount,
+          folderCount: res.folderCount,
+        };
+      }
+
+      applySnapshot(res.snapshot);
+      await persistState(res.snapshot);
+      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      if (firstEp) {
+        actions.openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === 'openapi') {
+          setState({ viewMode: 'doc', tryItDrawerOpen: true });
+        }
+      }
+      return {
+        message: `Imported ${res.collectionName}: ${res.endpointCount} endpoints (${res.folderCount} groups)${res.cached ? ' [cached]' : ''}`,
+        cached: res.cached,
+        endpointCount: res.endpointCount,
+        folderCount: res.folderCount,
+      };
+    },
     async scanWorkspace() {
       const res = await sdk.worker.call<{
         added: number;
@@ -1901,6 +1956,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     async clearHistory() {
       setState({ history: [] });
       await syncToWorker(state.collections, state.environments, state.activeEnvId, []);
+    },
+    async hydrateProject(projectId) {
+      await hydrateForProject(projectId);
     },
   };
 

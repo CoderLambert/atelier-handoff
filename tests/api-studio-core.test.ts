@@ -5616,3 +5616,296 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
     'stale http.send snapshot must not overwrite concurrent collection edits',
   );
 });
+
+test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,000+ endpoint stress import', async () => {
+  const {
+    API_HUB_TEMPLATES,
+    findHubTemplateById,
+  } = await import('../examples/plugins/api-studio/src/shared/hub-templates.ts');
+  const {
+    createOfficialHubSpecCache,
+    fetchRemoteSpecSafely,
+    MAX_OFFICIAL_HUB_SPEC_BYTES,
+  } = await import('../examples/plugins/api-studio/src/worker/http-executor.ts');
+  const { validateRequestUrlSafety } = await import('../examples/plugins/api-studio/src/shared/ssrf.ts');
+  const { autoImportSpec } = await import('../examples/plugins/api-studio/src/shared/importers.ts');
+
+  // 1. Catalog contract: verified HTTPS officialSpecUrl on core public APIs
+  const withOfficial = API_HUB_TEMPLATES.filter((t) => Boolean(t.officialSpecUrl));
+  assert.ok(withOfficial.length >= 4, 'Expected at least 4 templates with officialSpecUrl');
+  for (const tpl of withOfficial) {
+    assert.equal(findHubTemplateById(tpl.id)?.id, tpl.id);
+    assert.ok(tpl.officialSpecUrl!.startsWith('https://'), `${tpl.id} must use https://`);
+    assert.ok(tpl.officialEndpointEstimate, `${tpl.id} should declare officialEndpointEstimate`);
+    const safety = validateRequestUrlSafety(tpl.officialSpecUrl!, { blockCloudMetadata: true });
+    assert.equal(safety.allowed, true, `${tpl.id} officialSpecUrl should pass URL safety check`);
+  }
+  assert.equal(findHubTemplateById(''), undefined);
+  assert.equal(findHubTemplateById('non-existent-template'), undefined);
+
+  // 2. fetchRemoteSpecSafely: supports >5 MiB up to 12 MiB when requested, fast-fails >12 MiB Content-Length
+  assert.equal(MAX_OFFICIAL_HUB_SPEC_BYTES, 12 * 1024 * 1024);
+  const sixMbPayload = '{"openapi":"3.1.0","info":{"title":"Large"},"paths":{}}' + ' '.repeat(6 * 1024 * 1024);
+  const fetched6Mb = await fetchRemoteSpecSafely({
+    url: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
+    maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
+    dnsLookup: async () => [{ address: '185.199.108.133', family: 4 }],
+    fetchImpl: async () =>
+      new Response(sixMbPayload, {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+  });
+  assert.ok(fetched6Mb.sizeBytes > 6 * 1024 * 1024);
+
+  // Default 2 MiB limit still rejects 6 MiB payload
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
+        dnsLookup: async () => [{ address: '185.199.108.133', family: 4 }],
+        fetchImpl: async () =>
+          new Response(sixMbPayload, {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      }),
+    /size safety limit/i,
+  );
+
+  // Fast-fail Content-Length > 12 MiB cancels body stream immediately
+  let streamCancelled = false;
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+        maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
+        dnsLookup: async () => [{ address: '185.199.108.133', family: 4 }],
+        fetchImpl: async () =>
+          new Response(
+            new ReadableStream({
+              start() {},
+              cancel() {
+                streamCancelled = true;
+              },
+            }),
+            {
+              status: 200,
+              headers: { 'content-length': String(MAX_OFFICIAL_HUB_SPEC_BYTES + 1024) },
+            },
+          ),
+      }),
+    /12 MB size safety limit/i,
+  );
+  assert.equal(streamCancelled, true, 'Content-Length fast-fail should cancel oversized stream');
+
+  // 3. Official Hub Spec Cache: TTL expiry + LRU eviction
+  const cache = createOfficialHubSpecCache({ ttlMs: 5_000, maxEntries: 2 });
+  cache.set('openai-chat', { text: '{}', finalUrl: 'https://a', sizeBytes: 2 }, 1_000);
+  cache.set('github-rest', { text: '{}', finalUrl: 'https://b', sizeBytes: 2 }, 1_500);
+  assert.equal(cache.size(), 2);
+  // Access openai-chat so github-rest becomes LRU
+  assert.ok(cache.get('openai-chat', 2_000));
+  cache.set('stripe-payments', { text: '{}', finalUrl: 'https://c', sizeBytes: 2 }, 2_500);
+  assert.equal(cache.size(), 2);
+  assert.equal(cache.get('github-rest', 2_600), null, 'LRU entry should be evicted');
+  assert.ok(cache.get('openai-chat', 2_600), 'Recently used entry should stay cached');
+  assert.equal(cache.get('openai-chat', 7_000), null, 'Expired entry should be evicted on TTL');
+
+  // Expired entries are purged on set() before evicting live entries
+  const cache2 = createOfficialHubSpecCache({ ttlMs: 5_000, maxEntries: 2 });
+  cache2.set('live-older', { text: '{}', finalUrl: 'https://live', sizeBytes: 2 }, 3_000);
+  cache2.set('expired-newer', { text: '{}', finalUrl: 'https://exp', sizeBytes: 2 }, 1_000);
+  cache2.set('brand-new', { text: '{}', finalUrl: 'https://new', sizeBytes: 2 }, 6_500);
+  assert.ok(cache2.get('live-older', 6_600), 'Live entry must not be evicted when another entry is already expired');
+  assert.equal(cache2.get('expired-newer', 6_600), null, 'Expired entry should be purged on set()');
+
+  // Chunked stream without Content-Length exceeding 12 MiB still rejects via readBodyCapped
+  await assert.rejects(
+    () =>
+      fetchRemoteSpecSafely({
+        url: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+        maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
+        dnsLookup: async () => [{ address: '185.199.108.133', family: 4 }],
+        fetchImpl: async () => {
+          const chunk = new Uint8Array(1024 * 1024).fill(65);
+          let sent = 0;
+          return new Response(
+            new ReadableStream({
+              pull(controller) {
+                if (sent < 13) {
+                  sent += 1;
+                  controller.enqueue(chunk);
+                } else {
+                  controller.close();
+                }
+              },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        },
+      }),
+    /12 MB size safety limit/i,
+  );
+
+  // 4. Stress test: 1,050 synthetic endpoints across 35 tags
+  const paths: Record<string, unknown> = {};
+  for (let i = 0; i < 1050; i += 1) {
+    const tag = `TagGroup-${String(i % 35).padStart(2, '0')}`;
+    paths[`/v1/resources/${i}`] = {
+      get: {
+        tags: [tag],
+        summary: `Get resource ${i}`,
+        responses: { '200': { description: 'OK' } },
+      },
+    };
+  }
+  const t0 = Date.now();
+  const parsed = autoImportSpec(
+    JSON.stringify({
+      openapi: '3.1.0',
+      info: { title: 'Synthetic Large Official Spec', version: '2026-01-01' },
+      servers: [{ url: 'https://api.example.com' }],
+      paths,
+    }),
+    'api-hub-official:github-rest',
+  );
+  const elapsedMs = Date.now() - t0;
+  assert.equal(parsed.kind, 'openapi');
+  assert.equal(parsed.collection.endpoints.length, 1050);
+  assert.equal(parsed.collection.folders.length, 35);
+  assert.ok(elapsedMs < 3000, `1,050-endpoint OpenAPI import took too long: ${elapsedMs}ms`);
+});
+
+test('P4-01: store.ts importHubOfficialSpec success and failure isolation', async () => {
+  const { createApiStudioStore } = await import('../examples/plugins/api-studio/src/client/store.ts');
+  const existingEp = {
+    id: 'ep-existing',
+    name: 'Existing Endpoint',
+    method: 'GET',
+    url: 'https://api.local.test/health',
+    params: [],
+    headers: [],
+    body: { mode: 'none' },
+    auth: { type: 'none' },
+    extractors: [],
+    assertions: [],
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+  const existingCol = {
+    id: 'col-existing',
+    name: 'Local Collection',
+    folders: [],
+    endpoints: [existingEp],
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+  const importedEp = {
+    ...existingEp,
+    id: 'ep-gh-1',
+    name: 'List Repositories',
+    url: 'https://api.github.com/user/repos',
+  };
+  const importedCol = {
+    id: 'col-gh',
+    name: 'GitHub REST API',
+    source: { kind: 'openapi', origin: 'api-hub-official:github-rest', syncedAt: '2026-12-19T00:00:00.000Z' },
+    folders: [{ id: 'fld-repos', name: 'repos', parentId: null }],
+    endpoints: [importedEp],
+    createdAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  let shouldFail = true;
+  let persistedCount = 0;
+  const mockSdk: any = {
+    context: { getActiveProjectId: () => 'proj-p4-test' },
+    storage: {
+      get: async () => ({ collections: [existingCol], environments: [], activeEnvId: null, history: [], cookies: [] }),
+      put: async () => {
+        persistedCount += 1;
+      },
+    },
+    worker: {
+      call: async (method: string, payload: any) => {
+        if (method === 'state.sync' || method === 'state.replace' || method === 'state.hydrate') {
+          return { collections: [existingCol], environments: [], activeEnvId: null, history: [], cookies: [], cliTools: [], mockState: { running: false, port: 0, baseUrl: '', routeCount: 0 } };
+        }
+        if (method === 'hub.importOfficialSpec') {
+          if (shouldFail) {
+            throw new Error('Timed out after 15000ms fetching remote spec.');
+          }
+          assert.equal(payload.templateId, 'github-rest');
+          return {
+            kind: 'openapi',
+            templateId: 'github-rest',
+            collectionId: importedCol.id,
+            collectionName: importedCol.name,
+            added: 1,
+            updated: 0,
+            endpointCount: 1,
+            folderCount: 1,
+            finalUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+            sizeBytes: 1200,
+            cached: false,
+            snapshot: {
+              collections: [existingCol, importedCol],
+              environments: [],
+              activeEnvId: null,
+              history: [],
+              cookies: [],
+              cliTools: [],
+              mockState: { running: false, port: 0, baseUrl: '', routeCount: 0 },
+            },
+          };
+        }
+        throw new Error(`Unexpected worker call: ${method}`);
+      },
+    },
+    events: { subscribe: () => () => {} },
+    ui: { toast: () => {} },
+  };
+
+  const store = createApiStudioStore(mockSdk);
+  await store.actions.createNewCollection('Local Collection');
+  const colsBefore = store.getState().collections.length;
+  const persistedBeforeFail = persistedCount;
+
+  // Failure path: must reject cleanly without mutating collections or persisting
+  await assert.rejects(() => store.actions.importHubOfficialSpec('github-rest'), /Timed out/);
+  assert.equal(store.getState().collections.length, colsBefore);
+  assert.equal(persistedCount, persistedBeforeFail);
+
+  // Success path: applies snapshot, persists, opens first endpoint in doc mode
+  shouldFail = false;
+  const res = await store.actions.importHubOfficialSpec('github-rest');
+  assert.equal(res.endpointCount, 1);
+  assert.equal(res.folderCount, 1);
+  assert.equal(store.getState().collections.length, 2);
+  assert.equal(persistedCount, persistedBeforeFail + 1);
+  assert.equal(store.getState().viewMode, 'doc');
+  assert.equal(store.getState().tryItDrawerOpen, true);
+  assert.equal(store.getState().tabs.some((t) => t.endpoint.id === 'ep-gh-1'), true);
+
+  // Stale-project guard: if projectId changes while official spec is in flight, snapshot must not overwrite new project
+  let resolveSlowFetch: (() => void) | null = null;
+  const origCall = mockSdk.worker.call;
+  mockSdk.worker.call = async (method: string, payload: any) => {
+    if (method === 'hub.importOfficialSpec') {
+      await new Promise<void>((r) => {
+        resolveSlowFetch = r;
+      });
+      return origCall(method, payload);
+    }
+    return origCall(method, payload);
+  };
+  const persistedBeforeSwitch = persistedCount;
+  const slowPromise = store.actions.importHubOfficialSpec('github-rest');
+  // Simulate project switch while request is in flight
+  await store.actions.hydrateProject('proj-other');
+  resolveSlowFetch!();
+  await slowPromise;
+  assert.equal(store.getState().projectId, 'proj-other');
+  assert.equal(persistedCount, persistedBeforeSwitch, 'Stale project response must not persist over new project');
+});

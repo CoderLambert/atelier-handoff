@@ -1911,6 +1911,7 @@
 [data-plugin-id="community.api-studio"] .as-hub-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 8px;
   padding: 11px 12px;
   border-radius: var(--radius-md, 8px);
@@ -1955,6 +1956,8 @@
 [data-plugin-id="community.api-studio"] .as-hub-badges {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 4px;
   flex-shrink: 0;
 }
@@ -1989,11 +1992,17 @@
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-baseurl {
   display: block;
+  flex: 1 1 160px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2006,13 +2015,74 @@
   color: var(--ui-muted-foreground, #595d66);
 }
 
+[data-plugin-id="community.api-studio"] .as-hub-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ui-muted-foreground, #595d66);
+  line-height: 1.45;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 40%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 8%, var(--ui-card, #ffffff));
+  color: var(--ui-foreground, #141518);
+  font-size: 12.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy strong {
+  color: var(--ui-destructive, #dc2626);
+  font-size: 12.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-error-copy span {
+  color: var(--ui-muted-foreground, #595d66);
+  word-break: break-word;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-official-meta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, var(--ui-border, #e4e5e9));
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 10%, transparent);
+  color: var(--ui-primary, #2563eb);
+  white-space: nowrap;
+}
+
 [data-plugin-id="community.api-studio"] .as-hub-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-hub-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
 }
 
 [data-plugin-id="community.api-studio"] .as-hub-stats {

@@ -35,10 +35,14 @@ import {
   createHostBridge,
   envSecretCredentialKey,
 } from './host-bridge.js';
+import { findHubTemplateById } from '../shared/hub-templates.js';
 import {
   buildRedactedResponseForMcp,
+  createOfficialHubSpecCache,
   executeHttpRequest,
   fetchRemoteSpecSafely,
+  MAX_OFFICIAL_HUB_SPEC_BYTES,
+  MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS,
   type SecretResolver,
 } from './http-executor.js';
 import { createLocalMockServer } from './mock-server.js';
@@ -64,6 +68,8 @@ let apifoxConfig: ApifoxConfig = {
   locale: 'zh-CN',
   hasToken: false,
 };
+
+const officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1000, maxEntries: 4 });
 
 const mockServer = createLocalMockServer((mockState) => {
   bridge.emitEvent('mock.status', mockState);
@@ -756,6 +762,78 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         added: merged.added,
         updated: merged.updated,
         finalUrl: safeFinalUrl,
+        snapshot,
+      };
+    }
+
+    case 'hub.importOfficialSpec': {
+      const templateId = String(input.templateId ?? '').trim();
+      const forceRefresh = input.forceRefresh === true;
+      const tpl = findHubTemplateById(templateId);
+      if (!tpl) {
+        throw new Error(`Unknown API Hub template: ${templateId || '(empty)'}.`);
+      }
+      if (!tpl.officialSpecUrl) {
+        throw new Error(`Template "${tpl.name}" does not have an official remote OpenAPI URL.`);
+      }
+
+      let cached = false;
+      let specText: string;
+      let safeFinalUrl: string;
+      let sizeBytes: number;
+
+      const cacheHit = !forceRefresh ? officialHubSpecCache.get(tpl.id) : null;
+      if (cacheHit) {
+        cached = true;
+        specText = cacheHit.text;
+        safeFinalUrl = cacheHit.finalUrl;
+        sizeBytes = cacheHit.sizeBytes;
+      } else {
+        const fetched = await fetchRemoteSpecSafely({
+          url: tpl.officialSpecUrl,
+          blockCloudMetadata: true,
+          maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
+          timeoutMs: MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS,
+        });
+        specText = fetched.text;
+        safeFinalUrl = redactUrl(fetched.finalUrl);
+        sizeBytes = fetched.sizeBytes;
+      }
+
+      const parsed = autoImportSpec(specText, `api-hub-official:${tpl.id}`);
+      if (parsed.kind === 'curl') {
+        throw new Error('Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification.');
+      }
+      if (!cached) {
+        officialHubSpecCache.set(tpl.id, {
+          text: specText,
+          finalUrl: safeFinalUrl,
+          sizeBytes,
+        });
+      }
+      const merged = mergeImportedCollection(collections, parsed.collection);
+      collections = merged.collections;
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(collections);
+      }
+      const snapshot = await buildSafeSnapshot();
+      bridge.emitEvent('state.updated', {
+        reason: 'hub.importOfficialSpec',
+        templateId: tpl.id,
+        collectionId: merged.collectionId,
+      });
+      return {
+        kind: parsed.kind,
+        templateId: tpl.id,
+        collectionId: merged.collectionId,
+        collectionName: parsed.collection.name,
+        added: merged.added,
+        updated: merged.updated,
+        endpointCount: parsed.collection.endpoints.length,
+        folderCount: parsed.collection.folders.length,
+        finalUrl: safeFinalUrl,
+        sizeBytes,
+        cached,
         snapshot,
       };
     }

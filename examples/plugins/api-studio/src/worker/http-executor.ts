@@ -1022,6 +1022,8 @@ export function buildRedactedResponseForMcp(
 }
 
 export const MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
+export const MAX_OFFICIAL_HUB_SPEC_BYTES = 12 * 1024 * 1024;
+export const MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 15_000;
 const DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 
 export interface FetchRemoteSpecOptions {
@@ -1046,8 +1048,14 @@ export async function fetchRemoteSpecSafely(
   const fetchImpl = options.fetchImpl ?? fetch;
   const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
   const blockCloudMetadata = options.blockCloudMetadata !== false;
-  const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, 5 * 1024 * 1024));
-  const timeoutMs = Math.max(1000, Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_RPC_HTTP_TIMEOUT_MS));
+  const maxBytes = Math.max(
+    1024,
+    Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES),
+  );
+  const timeoutMs = Math.max(
+    1000,
+    Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS),
+  );
 
   let currentUrl = options.url.trim();
   const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
@@ -1091,6 +1099,7 @@ export async function fetchRemoteSpecSafely(
         break;
       }
       if (hop >= MAX_SSRF_REDIRECTS) {
+        await response.body?.cancel().catch(() => undefined);
         throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
       }
 
@@ -1118,7 +1127,20 @@ export async function fetchRemoteSpecSafely(
       throw new Error('Failed to fetch remote spec: no response received.');
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
+    }
+
+    const declaredLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      const limitLabel =
+        maxBytes >= 1024 * 1024
+          ? `${Math.round(maxBytes / (1024 * 1024))} MB`
+          : `${Math.round(maxBytes / 1024)} KB`;
+      throw new Error(
+        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`,
+      );
     }
 
     const body = await readBodyCapped(response, maxBytes);
@@ -1149,4 +1171,66 @@ export async function fetchRemoteSpecSafely(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export interface OfficialHubSpecCacheEntry {
+  text: string;
+  finalUrl: string;
+  sizeBytes: number;
+  fetchedAt: number;
+}
+
+export interface OfficialHubSpecCache {
+  get(templateId: string, now?: number): OfficialHubSpecCacheEntry | null;
+  set(templateId: string, entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>, now?: number): void;
+  clear(): void;
+  size(): number;
+}
+
+export function createOfficialHubSpecCache(options?: {
+  ttlMs?: number;
+  maxEntries?: number;
+}): OfficialHubSpecCache {
+  const ttlMs = Math.max(1000, options?.ttlMs ?? 30 * 60 * 1000);
+  const maxEntries = Math.max(1, options?.maxEntries ?? 4);
+  const entries = new Map<string, OfficialHubSpecCacheEntry>();
+
+  return {
+    get(templateId: string, now = Date.now()): OfficialHubSpecCacheEntry | null {
+      const hit = entries.get(templateId);
+      if (!hit) return null;
+      if (now - hit.fetchedAt > ttlMs) {
+        entries.delete(templateId);
+        return null;
+      }
+      entries.delete(templateId);
+      entries.set(templateId, hit);
+      return hit;
+    },
+    set(templateId: string, entry: Omit<OfficialHubSpecCacheEntry, 'fetchedAt'>, now = Date.now()): void {
+      for (const [key, existing] of entries) {
+        if (now - existing.fetchedAt > ttlMs) {
+          entries.delete(key);
+        }
+      }
+      if (entries.has(templateId)) {
+        entries.delete(templateId);
+      } else if (entries.size >= maxEntries) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey !== undefined) {
+          entries.delete(oldestKey);
+        }
+      }
+      entries.set(templateId, {
+        ...entry,
+        fetchedAt: now,
+      });
+    },
+    clear(): void {
+      entries.clear();
+    },
+    size(): number {
+      return entries.size;
+    },
+  };
 }

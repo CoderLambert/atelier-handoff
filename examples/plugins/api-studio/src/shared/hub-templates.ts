@@ -20,6 +20,12 @@ export interface ApiHubTemplate {
     en: string;
   };
   tags: string[];
+  /** Verified official full OpenAPI specification URL (fetched safely via worker with local cache). */
+  officialSpecUrl?: string;
+  /** Human-readable estimate of endpoints in the official full spec (e.g. "1,000+"). */
+  officialEndpointEstimate?: string;
+  /** Human-readable approximate download size for the official full spec. */
+  officialSpecSizeHint?: string;
   openApiSpec: Record<string, unknown>;
 }
 
@@ -41,6 +47,9 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     authSummary: 'Bearer Token',
     baseUrl: 'https://api.openai.com/v1',
     endpointCount: 3,
+    officialSpecUrl: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
+    officialEndpointEstimate: '100+',
+    officialSpecSizeHint: '~4.5 MB',
     description: {
       zh: '对话补全、向量嵌入与模型列表接口，内置官方地址与本地兼容网关双服务切换。',
       en: 'Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets.',
@@ -401,6 +410,9 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     authSummary: 'Bearer Token',
     baseUrl: 'https://api.github.com',
     endpointCount: 3,
+    officialSpecUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+    officialEndpointEstimate: '1,000+',
+    officialSpecSizeHint: '~11 MB',
     description: {
       zh: '仓库详情、Issue 列表分页查询与创建 Issue 常用开发协作接口。',
       en: 'Repository metadata, paginated issue queries, and issue creation endpoints.',
@@ -539,6 +551,9 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     authSummary: 'Bearer Token',
     baseUrl: 'https://api.stripe.com/v1',
     endpointCount: 3,
+    officialSpecUrl: 'https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json',
+    officialEndpointEstimate: '500+',
+    officialSpecSizeHint: '~6.5 MB',
     description: {
       zh: 'PaymentIntent 创建、状态查询与退款标准支付链路，含生产/沙盒双环境配置。',
       en: 'PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers.',
@@ -684,6 +699,9 @@ export const API_HUB_TEMPLATES: readonly ApiHubTemplate[] = [
     authSummary: 'API Key (api_key)',
     baseUrl: 'https://petstore3.swagger.io/api/v3',
     endpointCount: 4,
+    officialSpecUrl: 'https://petstore3.swagger.io/api/v3/openapi.json',
+    officialEndpointEstimate: '19',
+    officialSpecSizeHint: '~35 KB',
     description: {
       zh: '经典 OpenAPI 3.0 宠物商店示例，完整演示嵌套 Schema、枚举查询参数与订单接口。',
       en: 'Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders.',
@@ -970,6 +988,15 @@ export function filterHubTemplates(
       .toLowerCase();
     return haystack.includes(normalized);
   });
+}
+
+export function findHubTemplateById(
+  templateId: string,
+  templates: readonly ApiHubTemplate[] = API_HUB_TEMPLATES,
+): ApiHubTemplate | undefined {
+  const key = templateId.trim();
+  if (!key) return undefined;
+  return templates.find((tpl) => tpl.id === key);
 }
 
 export function serializeHubTemplateSpec(template: ApiHubTemplate): string {

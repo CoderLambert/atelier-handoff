@@ -14138,6 +14138,939 @@ function apifoxTokenCredentialKey(projectId) {
   return `apifox:${sanitizeSegment(projectId)}:token`;
 }
 
+// examples/plugins/api-studio/src/shared/hub-templates.ts
+var API_HUB_TEMPLATES = [
+  {
+    id: "openai-chat",
+    name: "OpenAI Chat & Models API",
+    provider: "OpenAI",
+    category: "ai",
+    version: "v1",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.openai.com/v1",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json",
+    officialEndpointEstimate: "100+",
+    officialSpecSizeHint: "~4.5 MB",
+    description: {
+      zh: "\u5BF9\u8BDD\u8865\u5168\u3001\u5411\u91CF\u5D4C\u5165\u4E0E\u6A21\u578B\u5217\u8868\u63A5\u53E3\uFF0C\u5185\u7F6E\u5B98\u65B9\u5730\u5740\u4E0E\u672C\u5730\u517C\u5BB9\u7F51\u5173\u53CC\u670D\u52A1\u5207\u6362\u3002",
+      en: "Chat completions, embeddings, and model listing with official and local OpenAI-compatible server presets."
+    },
+    tags: ["LLM", "Chat", "OpenAI", "AI", "Embeddings"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "OpenAI Chat & Models API",
+        version: "1.0.0",
+        description: "OpenAI-compatible REST endpoints for chat completions, embeddings, and model discovery."
+      },
+      servers: [
+        { url: "https://api.openai.com/v1", description: "OpenAI Production" },
+        { url: "http://127.0.0.1:11434/v1", description: "Local OpenAI-Compatible Gateway" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: {
+            type: "http",
+            scheme: "bearer",
+            bearerFormat: "API Key"
+          }
+        },
+        schemas: {
+          ChatMessage: {
+            type: "object",
+            required: ["role", "content"],
+            properties: {
+              role: {
+                type: "string",
+                enum: ["system", "user", "assistant"],
+                example: "user"
+              },
+              content: {
+                type: "string",
+                example: "Explain REST idempotency in two sentences."
+              }
+            }
+          },
+          ChatCompletionRequest: {
+            type: "object",
+            required: ["model", "messages"],
+            properties: {
+              model: { type: "string", example: "gpt-4o-mini" },
+              messages: {
+                type: "array",
+                items: { $ref: "#/components/schemas/ChatMessage" }
+              },
+              temperature: { type: "number", default: 0.7, example: 0.7 },
+              max_tokens: { type: "integer", example: 512 },
+              stream: { type: "boolean", default: false, example: false }
+            }
+          },
+          ChatCompletionResponse: {
+            type: "object",
+            required: ["id", "model", "choices"],
+            properties: {
+              id: { type: "string", example: "chatcmpl-9x8y7z" },
+              object: { type: "string", example: "chat.completion" },
+              model: { type: "string", example: "gpt-4o-mini" },
+              choices: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer", example: 0 },
+                    message: { $ref: "#/components/schemas/ChatMessage" },
+                    finish_reason: { type: "string", example: "stop" }
+                  }
+                }
+              },
+              usage: {
+                type: "object",
+                properties: {
+                  prompt_tokens: { type: "integer", example: 24 },
+                  completion_tokens: { type: "integer", example: 48 },
+                  total_tokens: { type: "integer", example: 72 }
+                }
+              }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/chat/completions": {
+          post: {
+            tags: ["Chat"],
+            summary: "Create Chat Completion",
+            description: "Creates a model response for the given chat conversation.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/ChatCompletionRequest" }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Successful completion response",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/ChatCompletionResponse" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/embeddings": {
+          post: {
+            tags: ["Embeddings"],
+            summary: "Create Embeddings",
+            description: "Creates an embedding vector representing the input text.",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "input"],
+                    properties: {
+                      model: { type: "string", example: "text-embedding-3-small" },
+                      input: { type: "string", example: "Semantic search for API documentation" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Embedding vector list",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        model: { type: "string", example: "text-embedding-3-small" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              index: { type: "integer", example: 0 },
+                              embedding: { type: "array", items: { type: "number", example: 0.0123 } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/models": {
+          get: {
+            tags: ["Models"],
+            summary: "List Available Models",
+            description: "Lists the currently available models and their owners.",
+            responses: {
+              "200": {
+                description: "Model catalog",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        object: { type: "string", example: "list" },
+                        data: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              id: { type: "string", example: "gpt-4o-mini" },
+                              owned_by: { type: "string", example: "openai" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "anthropic-messages",
+    name: "Anthropic Messages API",
+    provider: "Anthropic",
+    category: "ai",
+    version: "2023-06-01",
+    authSummary: "API Key (x-api-key)",
+    baseUrl: "https://api.anthropic.com/v1",
+    endpointCount: 2,
+    description: {
+      zh: "Claude Messages \u5BF9\u8BDD\u4E0E Token \u8BA1\u6570\u63A5\u53E3\uFF0C\u542B x-api-key \u9274\u6743\u4E0E\u7248\u672C\u5934\u793A\u4F8B\u3002",
+      en: "Claude Messages generation and token counting endpoints with x-api-key header auth."
+    },
+    tags: ["Claude", "AI", "LLM", "Messages"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Anthropic Messages API",
+        version: "2023-06-01",
+        description: "Send structured messages to Claude models and estimate token counts."
+      },
+      servers: [{ url: "https://api.anthropic.com/v1", description: "Anthropic Production" }],
+      components: {
+        securitySchemes: {
+          apiKeyAuth: {
+            type: "apiKey",
+            in: "header",
+            name: "x-api-key"
+          }
+        }
+      },
+      security: [{ apiKeyAuth: [] }],
+      paths: {
+        "/messages": {
+          post: {
+            tags: ["Messages"],
+            summary: "Create a Message",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" },
+                description: "Anthropic API version header"
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "max_tokens", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      max_tokens: { type: "integer", example: 1024 },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          required: ["role", "content"],
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Summarize OpenAPI 3.1 benefits." }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Generated message",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "msg_01XFDUDYJgAACzvnptvVoYEL" },
+                        type: { type: "string", example: "message" },
+                        role: { type: "string", example: "assistant" },
+                        content: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              type: { type: "string", example: "text" },
+                              text: { type: "string", example: "OpenAPI 3.1 aligns fully with JSON Schema 2020-12." }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/messages/count_tokens": {
+          post: {
+            tags: ["Messages"],
+            summary: "Count Message Tokens",
+            parameters: [
+              {
+                name: "anthropic-version",
+                in: "header",
+                required: true,
+                schema: { type: "string", default: "2023-06-01", example: "2023-06-01" }
+              }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["model", "messages"],
+                    properties: {
+                      model: { type: "string", example: "claude-3-5-sonnet-latest" },
+                      messages: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            role: { type: "string", example: "user" },
+                            content: { type: "string", example: "Hello, Claude!" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Input token count",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        input_tokens: { type: "integer", example: 14 }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "github-rest",
+    name: "GitHub REST API (Repos & Issues)",
+    provider: "GitHub",
+    category: "devtools",
+    version: "2022-11-28",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.github.com",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json",
+    officialEndpointEstimate: "1,000+",
+    officialSpecSizeHint: "~11 MB",
+    description: {
+      zh: "\u4ED3\u5E93\u8BE6\u60C5\u3001Issue \u5217\u8868\u5206\u9875\u67E5\u8BE2\u4E0E\u521B\u5EFA Issue \u5E38\u7528\u5F00\u53D1\u534F\u4F5C\u63A5\u53E3\u3002",
+      en: "Repository metadata, paginated issue queries, and issue creation endpoints."
+    },
+    tags: ["GitHub", "Git", "Issues", "DevTools"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "GitHub REST API (Repos & Issues)",
+        version: "2022-11-28",
+        description: "Core GitHub repository and issue tracking endpoints."
+      },
+      servers: [{ url: "https://api.github.com", description: "GitHub REST API" }],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PAT" }
+        },
+        schemas: {
+          Issue: {
+            type: "object",
+            properties: {
+              id: { type: "integer", example: 1001 },
+              number: { type: "integer", example: 42 },
+              title: { type: "string", example: "Add API Hub template gallery" },
+              state: { type: "string", enum: ["open", "closed"], example: "open" },
+              html_url: { type: "string", example: "https://github.com/octocat/hello-world/issues/42" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/repos/{owner}/{repo}": {
+          get: {
+            tags: ["Repositories"],
+            summary: "Get a Repository",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            responses: {
+              "200": {
+                description: "Repository details",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 1296269 },
+                        full_name: { type: "string", example: "octocat/Hello-World" },
+                        stargazers_count: { type: "integer", example: 2500 },
+                        default_branch: { type: "string", example: "main" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/repos/{owner}/{repo}/issues": {
+          get: {
+            tags: ["Issues"],
+            summary: "List Repository Issues",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } },
+              {
+                name: "state",
+                in: "query",
+                required: false,
+                schema: { type: "string", enum: ["open", "closed", "all"], default: "open", example: "open" }
+              },
+              {
+                name: "per_page",
+                in: "query",
+                required: false,
+                schema: { type: "integer", default: 20, example: 20 }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "List of issues",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Issue" } }
+                  }
+                }
+              }
+            }
+          },
+          post: {
+            tags: ["Issues"],
+            summary: "Create an Issue",
+            parameters: [
+              { name: "owner", in: "path", required: true, schema: { type: "string", example: "octocat" } },
+              { name: "repo", in: "path", required: true, schema: { type: "string", example: "Hello-World" } }
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title"],
+                    properties: {
+                      title: { type: "string", example: "Support offline API templates" },
+                      body: { type: "string", example: "Users should be able to import curated specs with one click." },
+                      labels: { type: "array", items: { type: "string", example: "enhancement" } }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created issue",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/Issue" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "stripe-payments",
+    name: "Stripe Payments API",
+    provider: "Stripe",
+    category: "payments",
+    version: "2024-06-20",
+    authSummary: "Bearer Token",
+    baseUrl: "https://api.stripe.com/v1",
+    endpointCount: 3,
+    officialSpecUrl: "https://raw.githubusercontent.com/stripe/openapi/master/openapi/spec3.json",
+    officialEndpointEstimate: "500+",
+    officialSpecSizeHint: "~6.5 MB",
+    description: {
+      zh: "PaymentIntent \u521B\u5EFA\u3001\u72B6\u6001\u67E5\u8BE2\u4E0E\u9000\u6B3E\u6807\u51C6\u652F\u4ED8\u94FE\u8DEF\uFF0C\u542B\u751F\u4EA7/\u6C99\u76D2\u53CC\u73AF\u5883\u914D\u7F6E\u3002",
+      en: "PaymentIntent creation, retrieval, and refund workflows with live and sandbox servers."
+    },
+    tags: ["Stripe", "Payments", "Checkout", "Billing"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Stripe Payments API",
+        version: "2024-06-20",
+        description: "PaymentIntents and Refunds endpoints for online checkout flows."
+      },
+      servers: [
+        { url: "https://api.stripe.com/v1", description: "Stripe API" },
+        { url: "http://127.0.0.1:12111/v1", description: "Local stripe-mock" }
+      ],
+      components: {
+        securitySchemes: {
+          bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "Secret Key" }
+        },
+        schemas: {
+          PaymentIntent: {
+            type: "object",
+            properties: {
+              id: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+              amount: { type: "integer", example: 2e3, description: "Amount in smallest currency unit (cents)." },
+              currency: { type: "string", example: "usd" },
+              status: { type: "string", example: "requires_payment_method" }
+            }
+          }
+        }
+      },
+      security: [{ bearerAuth: [] }],
+      paths: {
+        "/payment_intents": {
+          post: {
+            tags: ["PaymentIntents"],
+            summary: "Create a PaymentIntent",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["amount", "currency"],
+                    properties: {
+                      amount: { type: "integer", example: 2e3 },
+                      currency: { type: "string", example: "usd" },
+                      description: { type: "string", example: "Pro Plan Monthly Subscription" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Created PaymentIntent",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/payment_intents/{id}": {
+          get: {
+            tags: ["PaymentIntents"],
+            summary: "Retrieve a PaymentIntent",
+            parameters: [
+              {
+                name: "id",
+                in: "path",
+                required: true,
+                schema: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "PaymentIntent object",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/PaymentIntent" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/refunds": {
+          post: {
+            tags: ["Refunds"],
+            summary: "Create a Refund",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["payment_intent"],
+                    properties: {
+                      payment_intent: { type: "string", example: "pi_3Pq1Ab2eZvKYlo2C0xyz" },
+                      amount: { type: "integer", example: 1e3 },
+                      reason: {
+                        type: "string",
+                        enum: ["duplicate", "fraudulent", "requested_by_customer"],
+                        example: "requested_by_customer"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Refund object",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", example: "re_3Pq1Ab2eZvKYlo2C0abc" },
+                        amount: { type: "integer", example: 1e3 },
+                        status: { type: "string", example: "succeeded" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "swagger-petstore-v3",
+    name: "Swagger Petstore v3",
+    provider: "OpenAPI",
+    category: "demo",
+    version: "1.0.19",
+    authSummary: "API Key (api_key)",
+    baseUrl: "https://petstore3.swagger.io/api/v3",
+    endpointCount: 4,
+    officialSpecUrl: "https://petstore3.swagger.io/api/v3/openapi.json",
+    officialEndpointEstimate: "19",
+    officialSpecSizeHint: "~35 KB",
+    description: {
+      zh: "\u7ECF\u5178 OpenAPI 3.0 \u5BA0\u7269\u5546\u5E97\u793A\u4F8B\uFF0C\u5B8C\u6574\u6F14\u793A\u5D4C\u5957 Schema\u3001\u679A\u4E3E\u67E5\u8BE2\u53C2\u6570\u4E0E\u8BA2\u5355\u63A5\u53E3\u3002",
+      en: "Classic OpenAPI 3.0 Petstore showcase with nested schemas, enum query filters, and store orders."
+    },
+    tags: ["OpenAPI", "Petstore", "Demo", "Schema"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "Swagger Petstore v3",
+        version: "1.0.19",
+        description: "Sample Pet Store Server based on the OpenAPI 3.0 specification."
+      },
+      servers: [
+        { url: "https://petstore3.swagger.io/api/v3", description: "Swagger Petstore Public" },
+        { url: "http://127.0.0.1:4010/api/v3", description: "Local Mock Server" }
+      ],
+      components: {
+        securitySchemes: {
+          api_key: { type: "apiKey", in: "header", name: "api_key" }
+        },
+        schemas: {
+          Pet: {
+            type: "object",
+            required: ["name", "photoUrls"],
+            properties: {
+              id: { type: "integer", example: 10 },
+              name: { type: "string", example: "doggie" },
+              status: { type: "string", enum: ["available", "pending", "sold"], example: "available" },
+              photoUrls: { type: "array", items: { type: "string", example: "https://example.com/dog.png" } },
+              category: {
+                type: "object",
+                properties: {
+                  id: { type: "integer", example: 1 },
+                  name: { type: "string", example: "Dogs" }
+                }
+              }
+            }
+          }
+        }
+      },
+      paths: {
+        "/pet/findByStatus": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pets by Status",
+            parameters: [
+              {
+                name: "status",
+                in: "query",
+                required: true,
+                schema: { type: "string", enum: ["available", "pending", "sold"], default: "available", example: "available" }
+              }
+            ],
+            responses: {
+              "200": {
+                description: "Matching pets",
+                content: {
+                  "application/json": {
+                    schema: { type: "array", items: { $ref: "#/components/schemas/Pet" } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/pet/{petId}": {
+          get: {
+            tags: ["Pet"],
+            summary: "Find Pet by ID",
+            security: [{ api_key: [] }],
+            parameters: [
+              { name: "petId", in: "path", required: true, schema: { type: "integer", example: 10 } }
+            ],
+            responses: {
+              "200": {
+                description: "Pet record",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/pet": {
+          post: {
+            tags: ["Pet"],
+            summary: "Add a New Pet",
+            security: [{ api_key: [] }],
+            requestBody: {
+              required: true,
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+            },
+            responses: {
+              "200": {
+                description: "Created pet",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Pet" } } }
+              }
+            }
+          }
+        },
+        "/store/order": {
+          post: {
+            tags: ["Store"],
+            summary: "Place an Order for a Pet",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      petId: { type: "integer", example: 10 },
+                      quantity: { type: "integer", example: 2 },
+                      status: { type: "string", enum: ["placed", "approved", "delivered"], example: "placed" }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "200": {
+                description: "Placed order",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "integer", example: 101 },
+                        petId: { type: "integer", example: 10 },
+                        status: { type: "string", example: "placed" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    id: "jsonplaceholder-demo",
+    name: "JSONPlaceholder Live Sandbox",
+    provider: "JSONPlaceholder",
+    category: "demo",
+    version: "v1",
+    authSummary: "No Auth (Live)",
+    baseUrl: "https://jsonplaceholder.typicode.com",
+    endpointCount: 4,
+    description: {
+      zh: "\u514D\u9274\u6743\u516C\u7F51\u5B9E\u65F6\u6C99\u76D2\uFF0C\u5BFC\u5165\u540E\u5373\u53EF\u5728\u53F3\u4FA7\u300C\u5728\u7EBF\u8FD0\u884C\u300D\u76F4\u63A5\u70B9\u51FB\u53D1\u9001\u4F53\u9A8C\u771F\u5B9E 200 \u54CD\u5E94\u3002",
+      en: "Zero-auth live public REST sandbox ready for instant Try-It-Out requests right after import."
+    },
+    tags: ["Sandbox", "Free", "No Auth", "REST", "Demo"],
+    openApiSpec: {
+      openapi: "3.0.3",
+      info: {
+        title: "JSONPlaceholder Live Sandbox",
+        version: "1.0.0",
+        description: "Free fake REST API for instant testing and prototyping without authentication."
+      },
+      servers: [{ url: "https://jsonplaceholder.typicode.com", description: "Public Live Sandbox" }],
+      components: {
+        schemas: {
+          Post: {
+            type: "object",
+            properties: {
+              userId: { type: "integer", example: 1 },
+              id: { type: "integer", example: 1 },
+              title: { type: "string", example: "sunt aut facere repellat provident" },
+              body: { type: "string", example: "quia et suscipit recusandae consequuntur" }
+            }
+          }
+        }
+      },
+      paths: {
+        "/posts": {
+          get: {
+            tags: ["Posts"],
+            summary: "List Posts",
+            parameters: [
+              { name: "userId", in: "query", required: false, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Array of posts",
+                content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Post" } } } }
+              }
+            }
+          },
+          post: {
+            tags: ["Posts"],
+            summary: "Create a Post",
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["title", "body", "userId"],
+                    properties: {
+                      title: { type: "string", example: "Hello from API Studio" },
+                      body: { type: "string", example: "Testing live POST request." },
+                      userId: { type: "integer", example: 1 }
+                    }
+                  }
+                }
+              }
+            },
+            responses: {
+              "201": {
+                description: "Created post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/posts/{id}": {
+          get: {
+            tags: ["Posts"],
+            summary: "Get Post by ID",
+            parameters: [
+              { name: "id", in: "path", required: true, schema: { type: "integer", example: 1 } }
+            ],
+            responses: {
+              "200": {
+                description: "Single post",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Post" } } }
+              }
+            }
+          }
+        },
+        "/users": {
+          get: {
+            tags: ["Users"],
+            summary: "List Users",
+            responses: {
+              "200": {
+                description: "Array of users",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "integer", example: 1 },
+                          name: { type: "string", example: "Leanne Graham" },
+                          email: { type: "string", example: "Sincere@april.biz" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+];
+function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
+  const key = templateId.trim();
+  if (!key) return void 0;
+  return templates.find((tpl) => tpl.id === key);
+}
+
 // examples/plugins/api-studio/src/worker/http-executor.ts
 import { randomUUID } from "node:crypto";
 import { lookup as dnsLookupDefault } from "node:dns/promises";
@@ -15599,13 +16532,21 @@ function buildRedactedResponseForMcp(response, secretValues) {
   return redactExecutionResponse(response, secretValues);
 }
 var MAX_REMOTE_SPEC_BYTES = 2 * 1024 * 1024;
+var MAX_OFFICIAL_HUB_SPEC_BYTES = 12 * 1024 * 1024;
+var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 15e3;
 var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 async function fetchRemoteSpecSafely(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
   const blockCloudMetadata = options.blockCloudMetadata !== false;
-  const maxBytes = Math.max(1024, Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, 5 * 1024 * 1024));
-  const timeoutMs = Math.max(1e3, Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_RPC_HTTP_TIMEOUT_MS));
+  const maxBytes = Math.max(
+    1024,
+    Math.min(options.maxBytes ?? MAX_REMOTE_SPEC_BYTES, MAX_OFFICIAL_HUB_SPEC_BYTES)
+  );
+  const timeoutMs = Math.max(
+    1e3,
+    Math.min(options.timeoutMs ?? DEFAULT_SPEC_FETCH_TIMEOUT_MS, MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS)
+  );
   let currentUrl = options.url.trim();
   const initialSafety = validateRequestUrlSafety(currentUrl, { blockCloudMetadata });
   if (!initialSafety.allowed || !initialSafety.parsed) {
@@ -15639,6 +16580,7 @@ async function fetchRemoteSpecSafely(options) {
         break;
       }
       if (hop >= MAX_SSRF_REDIRECTS) {
+        await response.body?.cancel().catch(() => void 0);
         throw new Error(`Too many redirects (>${MAX_SSRF_REDIRECTS}) while fetching remote spec.`);
       }
       await response.body?.cancel().catch(() => void 0);
@@ -15660,7 +16602,16 @@ async function fetchRemoteSpecSafely(options) {
       throw new Error("Failed to fetch remote spec: no response received.");
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => void 0);
       throw new Error(`Remote spec returned HTTP ${response.status} (${redactUrl(currentUrl)}).`);
+    }
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      await response.body?.cancel().catch(() => void 0);
+      const limitLabel = maxBytes >= 1024 * 1024 ? `${Math.round(maxBytes / (1024 * 1024))} MB` : `${Math.round(maxBytes / 1024)} KB`;
+      throw new Error(
+        `Remote spec exceeds the ${limitLabel} size safety limit (${redactUrl(currentUrl)}).`
+      );
     }
     const body = await readBodyCapped(response, maxBytes);
     if (body.truncated) {
@@ -15686,6 +16637,49 @@ async function fetchRemoteSpecSafely(options) {
   } finally {
     clearTimeout(timer);
   }
+}
+function createOfficialHubSpecCache(options) {
+  const ttlMs = Math.max(1e3, options?.ttlMs ?? 30 * 60 * 1e3);
+  const maxEntries = Math.max(1, options?.maxEntries ?? 4);
+  const entries = /* @__PURE__ */ new Map();
+  return {
+    get(templateId, now = Date.now()) {
+      const hit = entries.get(templateId);
+      if (!hit) return null;
+      if (now - hit.fetchedAt > ttlMs) {
+        entries.delete(templateId);
+        return null;
+      }
+      entries.delete(templateId);
+      entries.set(templateId, hit);
+      return hit;
+    },
+    set(templateId, entry, now = Date.now()) {
+      for (const [key, existing] of entries) {
+        if (now - existing.fetchedAt > ttlMs) {
+          entries.delete(key);
+        }
+      }
+      if (entries.has(templateId)) {
+        entries.delete(templateId);
+      } else if (entries.size >= maxEntries) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey !== void 0) {
+          entries.delete(oldestKey);
+        }
+      }
+      entries.set(templateId, {
+        ...entry,
+        fetchedAt: now
+      });
+    },
+    clear() {
+      entries.clear();
+    },
+    size() {
+      return entries.size;
+    }
+  };
 }
 
 // examples/plugins/api-studio/src/worker/mock-server.ts
@@ -17835,6 +18829,7 @@ var apifoxConfig = {
   locale: "zh-CN",
   hasToken: false
 };
+var officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1e3, maxEntries: 4 });
 var mockServer = createLocalMockServer((mockState) => {
   bridge.emitEvent("mock.status", mockState);
 });
@@ -18412,6 +19407,74 @@ async function handleRpc(method, rawParams) {
         added: merged.added,
         updated: merged.updated,
         finalUrl: safeFinalUrl,
+        snapshot
+      };
+    }
+    case "hub.importOfficialSpec": {
+      const templateId = String(input.templateId ?? "").trim();
+      const forceRefresh = input.forceRefresh === true;
+      const tpl = findHubTemplateById(templateId);
+      if (!tpl) {
+        throw new Error(`Unknown API Hub template: ${templateId || "(empty)"}.`);
+      }
+      if (!tpl.officialSpecUrl) {
+        throw new Error(`Template "${tpl.name}" does not have an official remote OpenAPI URL.`);
+      }
+      let cached = false;
+      let specText;
+      let safeFinalUrl;
+      let sizeBytes;
+      const cacheHit = !forceRefresh ? officialHubSpecCache.get(tpl.id) : null;
+      if (cacheHit) {
+        cached = true;
+        specText = cacheHit.text;
+        safeFinalUrl = cacheHit.finalUrl;
+        sizeBytes = cacheHit.sizeBytes;
+      } else {
+        const fetched = await fetchRemoteSpecSafely({
+          url: tpl.officialSpecUrl,
+          blockCloudMetadata: true,
+          maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
+          timeoutMs: MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS
+        });
+        specText = fetched.text;
+        safeFinalUrl = redactUrl(fetched.finalUrl);
+        sizeBytes = fetched.sizeBytes;
+      }
+      const parsed = autoImportSpec(specText, `api-hub-official:${tpl.id}`);
+      if (parsed.kind === "curl") {
+        throw new Error("Official Hub spec URL did not return an OpenAPI, Swagger, or Postman specification.");
+      }
+      if (!cached) {
+        officialHubSpecCache.set(tpl.id, {
+          text: specText,
+          finalUrl: safeFinalUrl,
+          sizeBytes
+        });
+      }
+      const merged = mergeImportedCollection(collections, parsed.collection);
+      collections = merged.collections;
+      if (mockServer.getState().running) {
+        mockServer.updateRoutes(collections);
+      }
+      const snapshot = await buildSafeSnapshot();
+      bridge.emitEvent("state.updated", {
+        reason: "hub.importOfficialSpec",
+        templateId: tpl.id,
+        collectionId: merged.collectionId
+      });
+      return {
+        kind: parsed.kind,
+        templateId: tpl.id,
+        collectionId: merged.collectionId,
+        collectionName: parsed.collection.name,
+        added: merged.added,
+        updated: merged.updated,
+        endpointCount: parsed.collection.endpoints.length,
+        folderCount: parsed.collection.folders.length,
+        finalUrl: safeFinalUrl,
+        sizeBytes,
+        cached,
         snapshot
       };
     }
