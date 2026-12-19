@@ -13,7 +13,9 @@ import {
   formatGraphqlTypeRef,
   generateGraphqlFieldSnippet,
   generateGraphqlOperation,
+  getSchemaType,
   hasGraphqlIntrospectionSchema,
+  insertGraphqlFieldSnippet,
   parseGraphqlIntrospection,
   redactGraphqlVariablesString,
   searchGraphqlSchema,
@@ -3534,4 +3536,99 @@ test('GraphQL Schema Explorer: live HTTP introspection round-trip with SSRF guar
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+
+test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, Unknown wrapper fallback, valid snippet insertion & secret URL redaction', () => {
+  // 1. Prototype pollution & Object.prototype collision guard
+  const hostileJson = `{
+    "data": {
+      "__schema": {
+        "queryType": { "name": "Query" },
+        "mutationType": { "name": "Mutation" },
+        "types": [
+          { "kind": "OBJECT", "name": "__proto__", "fields": [] },
+          { "kind": "OBJECT", "name": "constructor", "fields": [] },
+          { "kind": "OBJECT", "name": "prototype", "fields": [] },
+          { "kind": "SCALAR", "name": "String" },
+          {
+            "kind": "INPUT_OBJECT",
+            "name": "FilterInput",
+            "inputFields": [
+              { "name": "keyword", "type": { "kind": "SCALAR", "name": "String" } },
+              {
+                "name": "nested",
+                "type": { "kind": "LIST", "name": null, "ofType": { "kind": "INPUT_OBJECT", "name": "FilterInput" } }
+              },
+              {
+                "name": "truncated",
+                "type": { "kind": "NON_NULL", "name": null, "ofType": null }
+              }
+            ]
+          },
+          {
+            "kind": "OBJECT",
+            "name": "Query",
+            "fields": [
+              {
+                "name": "items",
+                "args": [{ "name": "filter", "type": { "kind": "INPUT_OBJECT", "name": "FilterInput" } }],
+                "type": { "kind": "SCALAR", "name": "String" }
+              }
+            ]
+          },
+          {
+            "kind": "OBJECT",
+            "name": "Mutation",
+            "fields": [
+              {
+                "name": "ping",
+                "args": [{ "name": "msg", "type": { "kind": "NON_NULL", "name": null, "ofType": { "kind": "SCALAR", "name": "String" } } }],
+                "type": { "kind": "SCALAR", "name": "String" }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }`;
+
+  const parsed = parseGraphqlIntrospection(hostileJson);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const { schema } = parsed;
+
+  assert.equal(Object.getPrototypeOf(schema.typeMap), null);
+  assert.equal(getSchemaType(schema, '__proto__'), undefined);
+  assert.equal(getSchemaType(schema, 'constructor'), undefined);
+  assert.equal(getSchemaType(schema, 'toString'), undefined);
+  assert.equal(schema.types.some((t) => t.name === '__proto__' || t.name === 'constructor'), false);
+
+  // 2. Truncated NON_NULL wrapper falls back to Unknown, not String
+  const filterType = getSchemaType(schema, 'FilterInput');
+  assert.ok(filterType);
+  const truncField = filterType.inputFields.find((f) => f.name === 'truncated');
+  assert.ok(truncField);
+  assert.equal(formatGraphqlTypeRef(truncField.type), 'Unknown');
+
+  // 3. Cyclic INPUT_OBJECT terminates cleanly
+  const itemsOp = generateGraphqlOperation(schema, 'query', 'items');
+  assert.ok(itemsOp);
+  const parsedVars = JSON.parse(itemsOp.variables) as { filter: { keyword: string; nested: unknown[] } };
+  assert.equal(parsedVars.filter.keyword, '');
+  assert.ok(Array.isArray(parsedVars.filter.nested));
+
+  // 4. insertGraphqlFieldSnippet wraps mutation with variable decls when empty, and inserts inside closing } when non-empty
+  const mutField = schema.mutations[0]!;
+  const snippet = generateGraphqlFieldSnippet(schema, mutField);
+  const emptyInserted = insertGraphqlFieldSnippet('', snippet, 'mutation', mutField);
+  assert.ok(emptyInserted.startsWith('mutation Ping($msg: String!) {'));
+  assert.ok(emptyInserted.includes('  ping(msg: $msg)'));
+
+  const existingInserted = insertGraphqlFieldSnippet('query Existing {\n  health\n}', 'items(filter: $filter)', 'query');
+  assert.equal(existingInserted, 'query Existing {\n  health\n  items(filter: $filter)\n}');
+
+  // 5. redactUrl with secretValues scrubs secrets embedded in URL path segments
+  const scrubbedUrl = redactUrl('https://api.example.com/v1/tok-path-secret-999/graphql', ['tok-path-secret-999']);
+  assert.equal(scrubbedUrl.includes('tok-path-secret-999'), false);
 });

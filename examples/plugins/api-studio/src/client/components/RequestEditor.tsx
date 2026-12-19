@@ -17,7 +17,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { GRAPHQL_INTROSPECTION_QUERY } from '../../shared/graphql.js';
+import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import { extractTemplateTokens } from '../../shared/template.js';
 import {
@@ -579,6 +579,7 @@ export function RequestEditor({
                         type="button"
                         className={`as-icon-btn ${gqlExplorerOpen ? 'as-gql-schema-btn-active' : ''}`}
                         aria-expanded={gqlExplorerOpen}
+                        aria-controls={gqlExplorerOpen ? 'as-gql-explorer-panel' : undefined}
                         onClick={() => setGqlExplorerOpen((v) => !v)}
                       >
                         <BookOpen size={11} />
@@ -619,11 +620,12 @@ export function RequestEditor({
 
                     {gqlExplorerOpen && (
                       <GraphqlSchemaExplorer
+                        key={activeTab.tabId}
                         ui={ui}
                         t={t}
                         schemaEntry={store.graphqlSchemas[activeTab.tabId] ?? null}
                         introspecting={store.graphqlIntrospectingTabId === activeTab.tabId}
-                        error={store.graphqlSchemaError}
+                        error={store.graphqlSchemaErrors[activeTab.tabId] ?? null}
                         responseBodyText={activeTab.response?.body ?? null}
                         onFetchSchema={actions.introspectActiveGraphql}
                         onLoadSchemaText={actions.loadGraphqlSchemaFromText}
@@ -643,14 +645,13 @@ export function RequestEditor({
                             },
                           }))
                         }
-                        onInsertSnippet={(snippet) =>
+                        onInsertSnippet={(snippet, rootKind, field) =>
                           actions.updateActiveEndpoint((cur) => {
                             const existing = cur.body.graphql?.query ?? '';
-                            const nextQuery = existing.trim()
-                              ? `${existing.trimEnd()}\n\n${snippet}`
-                              : `query {\n  ${snippet.replace(/\n/gu, '\n  ')}\n}`;
+                            const nextQuery = insertGraphqlFieldSnippet(existing, snippet, rootKind, field);
                             return {
                               ...cur,
+                              method: cur.method === 'GET' ? 'POST' : cur.method,
                               body: {
                                 ...cur.body,
                                 mode: 'graphql',

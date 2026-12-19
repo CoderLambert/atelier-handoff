@@ -125,7 +125,7 @@ export interface ApiStudioStoreState {
   sseDraft: SseDraftConfig | null;
   graphqlSchemas: Record<string, GraphqlSchemaCacheEntry>;
   graphqlIntrospectingTabId: string | null;
-  graphqlSchemaError: string | null;
+  graphqlSchemaErrors: Record<string, string>;
   cliTools: WorkspaceCliTool[];
   tabs: RequestTabState[];
   activeTabId: string | null;
@@ -338,7 +338,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     sseDraft: null,
     graphqlSchemas: {},
     graphqlIntrospectingTabId: null,
-    graphqlSchemaError: null,
+    graphqlSchemaErrors: {},
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -479,7 +479,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       sseDraft: null,
       graphqlSchemas: {},
       graphqlIntrospectingTabId: null,
-      graphqlSchemaError: null,
+      graphqlSchemaErrors: {},
     });
     const scope = scopeForProject(projectId);
 
@@ -703,17 +703,33 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       if (idx === -1) return;
       const nextSchemas = { ...state.graphqlSchemas };
       delete nextSchemas[tabId];
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      const nextIntrospecting =
+        state.graphqlIntrospectingTabId === tabId ? null : state.graphqlIntrospectingTabId;
       const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
       if (nextTabs.length === 0) {
         const scratch = createScratchTab();
-        setState({ tabs: [scratch], activeTabId: scratch.tabId, graphqlSchemas: nextSchemas });
+        setState({
+          tabs: [scratch],
+          activeTabId: scratch.tabId,
+          graphqlSchemas: nextSchemas,
+          graphqlSchemaErrors: nextErrors,
+          graphqlIntrospectingTabId: nextIntrospecting,
+        });
         return;
       }
       const nextActive =
         state.activeTabId === tabId
           ? (nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0]!.tabId)
           : state.activeTabId;
-      setState({ tabs: nextTabs, activeTabId: nextActive, graphqlSchemas: nextSchemas });
+      setState({
+        tabs: nextTabs,
+        activeTabId: nextActive,
+        graphqlSchemas: nextSchemas,
+        graphqlSchemaErrors: nextErrors,
+        graphqlIntrospectingTabId: nextIntrospecting,
+      });
     },
     updateActiveEndpoint(updater) {
       if (!state.activeTabId) return;
@@ -1333,14 +1349,18 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     async introspectActiveGraphql() {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab) return { ok: false, error: 'No active request tab.' };
+      const targetTabId = tab.tabId;
       if (!tab.endpoint.url.trim()) {
         const error = 'Please enter a GraphQL endpoint URL first.';
-        setState({ graphqlSchemaError: error });
+        setState({
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: error },
+        });
         return { ok: false, error };
       }
-      const targetTabId = tab.tabId;
       const startHydrateSeq = hydrateSeq;
-      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaError: null });
+      const clearedErrors = { ...state.graphqlSchemaErrors };
+      delete clearedErrors[targetTabId];
+      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaErrors: clearedErrors });
       try {
         const res = await sdk.worker.call<
           | {
@@ -1365,22 +1385,24 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           },
           { projectId: state.projectId },
         );
-        if (disposed || startHydrateSeq !== hydrateSeq) {
-          return { ok: false, error: 'Project switched during introspection.' };
+        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: 'Tab closed or project switched during introspection.' };
         }
         if (!res || !res.ok) {
           const errMsg = res?.error || 'Failed to fetch GraphQL schema.';
           setState({
             graphqlIntrospectingTabId:
               state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-            graphqlSchemaError: errMsg,
+            graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg },
           });
           return { ok: false, error: errMsg };
         }
+        const nextErrors = { ...state.graphqlSchemaErrors };
+        delete nextErrors[targetTabId];
         setState({
           graphqlIntrospectingTabId:
             state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaError: null,
+          graphqlSchemaErrors: nextErrors,
           graphqlSchemas: {
             ...state.graphqlSchemas,
             [targetTabId]: {
@@ -1393,14 +1415,14 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         });
         return { ok: true };
       } catch (err) {
-        if (disposed || startHydrateSeq !== hydrateSeq) {
-          return { ok: false, error: 'Project switched during introspection.' };
+        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: 'Tab closed or project switched during introspection.' };
         }
         const errMsg = err instanceof Error ? err.message : String(err);
         setState({
           graphqlIntrospectingTabId:
             state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaError: errMsg,
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg },
         });
         return { ok: false, error: errMsg };
       }
@@ -1410,11 +1432,15 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       if (!tab) return { ok: false, error: 'No active request tab.' };
       const parsed = parseGraphqlIntrospection(raw);
       if (!parsed.ok) {
-        setState({ graphqlSchemaError: parsed.error });
+        setState({
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [tab.tabId]: parsed.error },
+        });
         return { ok: false, error: parsed.error };
       }
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tab.tabId];
       setState({
-        graphqlSchemaError: null,
+        graphqlSchemaErrors: nextErrors,
         graphqlSchemas: {
           ...state.graphqlSchemas,
           [tab.tabId]: {
@@ -1431,7 +1457,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       if (!tabId) return;
       const next = { ...state.graphqlSchemas };
       delete next[tabId];
-      setState({ graphqlSchemas: next, graphqlSchemaError: null });
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      setState({ graphqlSchemas: next, graphqlSchemaErrors: nextErrors });
     },
     async clearHistory() {
       setState({ history: [] });

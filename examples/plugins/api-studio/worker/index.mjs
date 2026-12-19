@@ -11636,7 +11636,7 @@ function normalizeTypeRef(raw, depth = 0) {
   const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
   const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
   if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
-    return { kind: "SCALAR", name: "String" };
+    return { kind: "SCALAR", name: "Unknown" };
   }
   return { kind, name, ...ofType ? { ofType } : {} };
 }
@@ -11726,14 +11726,14 @@ function parseGraphqlIntrospection(input) {
   const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
   let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
   const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
-  const typeMap = {};
+  const typeMap = /* @__PURE__ */ Object.create(null);
   const userTypes = [];
   for (const rt of rawTypes) {
     if (!rt || typeof rt !== "object") continue;
     const obj = rt;
     const rawKind = typeof obj.kind === "string" ? obj.kind : "";
     const name = typeof obj.name === "string" ? obj.name.trim() : "";
-    if (!name || !VALID_NAMED_KINDS.has(rawKind)) {
+    if (!name || name === "__proto__" || name === "constructor" || name === "prototype" || !VALID_NAMED_KINDS.has(rawKind)) {
       continue;
     }
     const kind = rawKind;
@@ -11794,9 +11794,9 @@ function parseGraphqlIntrospection(input) {
     }
   }
   userTypes.sort((a, b) => a.name.localeCompare(b.name));
-  const queries = queryTypeName ? [...typeMap[queryTypeName]?.fields ?? []] : [];
-  const mutations = mutationTypeName ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
-  const subscriptions = subscriptionTypeName ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
+  const queries = queryTypeName && Object.prototype.hasOwnProperty.call(typeMap, queryTypeName) ? [...typeMap[queryTypeName]?.fields ?? []] : [];
+  const mutations = mutationTypeName && Object.prototype.hasOwnProperty.call(typeMap, mutationTypeName) ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
+  const subscriptions = subscriptionTypeName && Object.prototype.hasOwnProperty.call(typeMap, subscriptionTypeName) ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
   const stats = {
     totalTypes: userTypes.length,
     queries: queries.length,
@@ -16863,10 +16863,10 @@ async function handleRpc(method, rawParams) {
         endpoint: introspectEndpoint,
         environment: env,
         secrets: secretResolver,
-        timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : 15e3,
+        timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.min(Math.max(Math.round(input.timeoutMs), 1e3), 6e4) : 15e3,
         blockCloudMetadata: true
       });
-      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url);
+      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url, result.secretValues);
       if (result.response.error) {
         return {
           ok: false,

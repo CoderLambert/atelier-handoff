@@ -428,7 +428,7 @@ function normalizeTypeRef(raw: unknown, depth = 0): GraphqlTypeRef | null {
   const name = typeof obj.name === 'string' && obj.name.trim() ? obj.name.trim() : null;
   const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
   if ((kind === 'LIST' || kind === 'NON_NULL') && !ofType) {
-    return { kind: 'SCALAR', name: 'String' };
+    return { kind: 'SCALAR', name: 'Unknown' };
   }
   return { kind, name, ...(ofType ? { ofType } : {}) };
 }
@@ -523,7 +523,15 @@ export function hasGraphqlIntrospectionSchema(raw: unknown): boolean {
   let obj: unknown = raw;
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
-    if (!trimmed.startsWith('{') || !trimmed.includes('__schema')) return false;
+    if (
+      trimmed.length === 0 ||
+      trimmed.length > 8_000_000 ||
+      !trimmed.startsWith('{') ||
+      !trimmed.includes('"__schema"') ||
+      !trimmed.includes('"types"')
+    ) {
+      return false;
+    }
     try {
       obj = JSON.parse(trimmed) as unknown;
     } catch {
@@ -535,6 +543,14 @@ export function hasGraphqlIntrospectionSchema(raw: unknown): boolean {
   const data = rec.data && typeof rec.data === 'object' ? (rec.data as Record<string, unknown>) : rec;
   const schema = data.__schema;
   return Boolean(schema && typeof schema === 'object' && Array.isArray((schema as Record<string, unknown>).types));
+}
+
+export function getSchemaType(
+  schema: GraphqlSchemaModel | null | undefined,
+  name: string | null | undefined,
+): GraphqlSchemaType | undefined {
+  if (!schema || !name) return undefined;
+  return Object.prototype.hasOwnProperty.call(schema.typeMap, name) ? schema.typeMap[name] : undefined;
 }
 
 export function parseGraphqlIntrospection(input: unknown): GraphqlSchemaParseResult {
@@ -590,7 +606,7 @@ export function parseGraphqlIntrospection(input: unknown): GraphqlSchemaParseRes
 
   let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
   const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
-  const typeMap: Record<string, GraphqlSchemaType> = {};
+  const typeMap: Record<string, GraphqlSchemaType> = Object.create(null) as Record<string, GraphqlSchemaType>;
   const userTypes: GraphqlSchemaType[] = [];
 
   for (const rt of rawTypes) {
@@ -598,7 +614,13 @@ export function parseGraphqlIntrospection(input: unknown): GraphqlSchemaParseRes
     const obj = rt as Record<string, unknown>;
     const rawKind = typeof obj.kind === 'string' ? obj.kind : '';
     const name = typeof obj.name === 'string' ? obj.name.trim() : '';
-    if (!name || !VALID_NAMED_KINDS.has(rawKind as Exclude<GraphqlTypeKind, 'LIST' | 'NON_NULL'>)) {
+    if (
+      !name ||
+      name === '__proto__' ||
+      name === 'constructor' ||
+      name === 'prototype' ||
+      !VALID_NAMED_KINDS.has(rawKind as Exclude<GraphqlTypeKind, 'LIST' | 'NON_NULL'>)
+    ) {
       continue;
     }
     const kind = rawKind as Exclude<GraphqlTypeKind, 'LIST' | 'NON_NULL'>;
@@ -672,9 +694,9 @@ export function parseGraphqlIntrospection(input: unknown): GraphqlSchemaParseRes
 
   userTypes.sort((a, b) => a.name.localeCompare(b.name));
 
-  const queries = queryTypeName ? [...(typeMap[queryTypeName]?.fields ?? [])] : [];
-  const mutations = mutationTypeName ? [...(typeMap[mutationTypeName]?.fields ?? [])] : [];
-  const subscriptions = subscriptionTypeName ? [...(typeMap[subscriptionTypeName]?.fields ?? [])] : [];
+  const queries = queryTypeName && Object.prototype.hasOwnProperty.call(typeMap, queryTypeName) ? [...(typeMap[queryTypeName]?.fields ?? [])] : [];
+  const mutations = mutationTypeName && Object.prototype.hasOwnProperty.call(typeMap, mutationTypeName) ? [...(typeMap[mutationTypeName]?.fields ?? [])] : [];
+  const subscriptions = subscriptionTypeName && Object.prototype.hasOwnProperty.call(typeMap, subscriptionTypeName) ? [...(typeMap[subscriptionTypeName]?.fields ?? [])] : [];
 
   const stats: GraphqlSchemaStats = {
     totalTypes: userTypes.length,
@@ -729,7 +751,8 @@ function buildSampleValueForTypeRef(
     return [inner];
   }
   const typeName = ref.name ?? '';
-  if (ref.kind === 'SCALAR' || !schema.typeMap[typeName]) {
+  const namedType = getSchemaType(schema, typeName);
+  if (ref.kind === 'SCALAR' || !namedType) {
     switch (typeName) {
       case 'Int':
         return 0;
@@ -746,7 +769,6 @@ function buildSampleValueForTypeRef(
     }
   }
 
-  const namedType = schema.typeMap[typeName];
   if (namedType.kind === 'ENUM') {
     return namedType.enumValues[0]?.name ?? '';
   }
@@ -777,7 +799,7 @@ function parseDefaultOrSample(
       return JSON.parse(raw) as unknown;
     } catch {
       const unwrapped = unwrapGraphqlTypeRef(inputVal.type);
-      const named = schema.typeMap[unwrapped.name];
+      const named = getSchemaType(schema, unwrapped.name);
       if (named?.kind === 'ENUM' && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(raw)) {
         return raw;
       }
@@ -794,7 +816,7 @@ function buildSelectionSetLines(
   visitedTypes: Set<string>,
   budget: { remaining: number },
 ): string[] {
-  const named = schema.typeMap[typeName];
+  const named = getSchemaType(schema, typeName);
   if (!named) return [];
   if (named.kind === 'SCALAR' || named.kind === 'ENUM') return [];
 
@@ -831,7 +853,7 @@ function buildSelectionSetLines(
   const compositeFields: GraphqlSchemaField[] = [];
   for (const field of named.fields) {
     const leaf = unwrapGraphqlTypeRef(field.type);
-    const target = schema.typeMap[leaf.name];
+    const target = getSchemaType(schema, leaf.name);
     if (!target || target.kind === 'SCALAR' || target.kind === 'ENUM') {
       scalarFields.push(field);
     } else if (field.args.length === 0) {
@@ -887,7 +909,7 @@ export function generateGraphqlFieldSnippet(
       ? `(${field.args.map((a) => `${a.name}: $${a.name}`).join(', ')})`
       : '';
   const leaf = unwrapGraphqlTypeRef(field.type);
-  const target = schema.typeMap[leaf.name];
+  const target = getSchemaType(schema, leaf.name);
   if (!target || target.kind === 'SCALAR' || target.kind === 'ENUM') {
     return `${field.name}${argsList}`;
   }
@@ -895,6 +917,33 @@ export function generateGraphqlFieldSnippet(
   const visited = new Set<string>([leaf.name]);
   const subLines = buildSelectionSetLines(schema, leaf.name, 1, maxDepth, visited, budget);
   return `${field.name}${argsList} {\n${subLines.join('\n')}\n}`;
+}
+
+export function insertGraphqlFieldSnippet(
+  existingQuery: string,
+  snippet: string,
+  rootKind: 'query' | 'mutation' | 'subscription' = 'query',
+  field?: GraphqlSchemaField,
+): string {
+  const indented = snippet
+    .split('\n')
+    .map((line) => `  ${line}`)
+    .join('\n');
+  const trimmed = existingQuery.trim();
+  if (!trimmed) {
+    const varDecls = field?.args?.length
+      ? `(${field.args.map((a) => `$${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(', ')})`
+      : '';
+    const opName = field?.name ? ` ${toPascalCase(field.name)}` : '';
+    return `${rootKind}${opName}${varDecls} {\n${indented}\n}`;
+  }
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (lastBrace > 0) {
+    const before = trimmed.slice(0, lastBrace).trimEnd();
+    const after = trimmed.slice(lastBrace);
+    return `${before}\n${indented}\n${after}`;
+  }
+  return `${rootKind} {\n${indented}\n}`;
 }
 
 export function generateGraphqlOperation(
@@ -929,7 +978,7 @@ export function generateGraphqlOperation(
   const callArgs = argBindings.length > 0 ? `(${argBindings.join(', ')})` : '';
 
   const leaf = unwrapGraphqlTypeRef(field.type);
-  const target = schema.typeMap[leaf.name];
+  const target = getSchemaType(schema, leaf.name);
   let query: string;
   if (!target || target.kind === 'SCALAR' || target.kind === 'ENUM') {
     query = `${rootKind} ${operationName}${headerVars} {\n  ${field.name}${callArgs}\n}`;

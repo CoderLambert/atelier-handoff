@@ -18,6 +18,7 @@ import {
 import {
   formatGraphqlTypeRef,
   generateGraphqlFieldSnippet,
+  getSchemaType,
   generateGraphqlOperation,
   hasGraphqlIntrospectionSchema,
   searchGraphqlSchema,
@@ -52,7 +53,7 @@ export interface GraphqlSchemaExplorerProps {
   onLoadSchemaText: (raw: string, sourceLabel?: string) => { ok: boolean; error?: string };
   onClearSchema: () => void;
   onApplyOperation: (generated: GraphqlGeneratedOperation) => void;
-  onInsertSnippet: (snippet: string) => void;
+  onInsertSnippet: (snippet: string, rootKind: 'query' | 'mutation' | 'subscription', field: GraphqlSchemaField) => void;
   onClose: () => void;
 }
 
@@ -109,7 +110,7 @@ export function GraphqlSchemaExplorer({
   };
 
   const handleJumpToType = (typeName: string) => {
-    if (!schema || !schema.typeMap[typeName]) return;
+    if (!getSchemaType(schema, typeName)) return;
     setActiveTab('types');
     selectWithHistory({ kind: 'type', name: typeName });
   };
@@ -155,7 +156,7 @@ export function GraphqlSchemaExplorer({
 
   const activeType: GraphqlSchemaType | null = useMemo(() => {
     if (!schema || !selected || selected.kind !== 'type') return null;
-    return schema.typeMap[selected.name] ?? null;
+    return getSchemaType(schema, selected.name) ?? null;
   }, [schema, selected]);
 
   const handleApplyGenerated = (rootKind: 'query' | 'mutation' | 'subscription', fieldName: string) => {
@@ -165,14 +166,14 @@ export function GraphqlSchemaExplorer({
     onApplyOperation(generated);
   };
 
-  const handleInsertField = (field: GraphqlSchemaField) => {
+  const handleInsertField = (rootKind: 'query' | 'mutation' | 'subscription', field: GraphqlSchemaField) => {
     if (!schema) return;
     const snippet = generateGraphqlFieldSnippet(schema, field, { maxDepth: 2 });
-    onInsertSnippet(snippet);
+    onInsertSnippet(snippet, rootKind, field);
   };
 
   const renderTypeLink = (refTypeName: string, formatted: string) => {
-    const clickable = Boolean(schema?.typeMap[refTypeName]);
+    const clickable = Boolean(getSchemaType(schema, refTypeName));
     if (!clickable) {
       return <span className="as-gql-type-token">{formatted}</span>;
     }
@@ -203,6 +204,7 @@ export function GraphqlSchemaExplorer({
 
   return (
     <section
+      id="as-gql-explorer-panel"
       className="as-gql-explorer"
       aria-label={t('gqlExplorerTitle')}
     >
@@ -368,8 +370,9 @@ export function GraphqlSchemaExplorer({
           </div>
 
           <div
-            id={`as-gql-panel-${effectiveTab}`}
-            role="tabpanel"
+            id={searchQuery.trim() ? 'as-gql-panel-search' : `as-gql-panel-${effectiveTab}`}
+            role={searchQuery.trim() ? 'region' : 'tabpanel'}
+            aria-label={searchQuery.trim() ? t('gqlExplorerSearchPlaceholder') : undefined}
             aria-labelledby={searchQuery.trim() ? undefined : `as-gql-tab-${effectiveTab}`}
             className="as-gql-explorer-body"
           >
@@ -506,7 +509,7 @@ export function GraphqlSchemaExplorer({
                       <button
                         type="button"
                         className="as-icon-btn"
-                        onClick={() => handleInsertField(activeField.field)}
+                        onClick={() => handleInsertField(activeField.rootKind, activeField.field)}
                       >
                         <Plus size={11} />
                         <span>{t('gqlInsertFieldBtn')}</span>

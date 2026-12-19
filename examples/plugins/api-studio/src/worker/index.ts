@@ -790,10 +790,13 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         endpoint: introspectEndpoint,
         environment: env,
         secrets: secretResolver,
-        timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : 15_000,
+        timeoutMs:
+          typeof input.timeoutMs === 'number' && Number.isFinite(input.timeoutMs)
+            ? Math.min(Math.max(Math.round(input.timeoutMs), 1_000), 60_000)
+            : 15_000,
         blockCloudMetadata: true,
       });
-      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url);
+      const sourceUrl = redactUrl(result.response.resolvedUrl || endpoint.url, result.secretValues);
       if (result.response.error) {
         return {
           ok: false,

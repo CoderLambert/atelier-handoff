@@ -1419,7 +1419,7 @@ function normalizeTypeRef(raw, depth = 0) {
   const name = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : null;
   const ofType = obj.ofType ? normalizeTypeRef(obj.ofType, depth + 1) : null;
   if ((kind === "LIST" || kind === "NON_NULL") && !ofType) {
-    return { kind: "SCALAR", name: "String" };
+    return { kind: "SCALAR", name: "Unknown" };
   }
   return { kind, name, ...ofType ? { ofType } : {} };
 }
@@ -1498,7 +1498,9 @@ function hasGraphqlIntrospectionSchema(raw) {
   let obj = raw;
   if (typeof raw === "string") {
     const trimmed = raw.trim();
-    if (!trimmed.startsWith("{") || !trimmed.includes("__schema")) return false;
+    if (trimmed.length === 0 || trimmed.length > 8e6 || !trimmed.startsWith("{") || !trimmed.includes('"__schema"') || !trimmed.includes('"types"')) {
+      return false;
+    }
     try {
       obj = JSON.parse(trimmed);
     } catch {
@@ -1510,6 +1512,10 @@ function hasGraphqlIntrospectionSchema(raw) {
   const data = rec.data && typeof rec.data === "object" ? rec.data : rec;
   const schema4 = data.__schema;
   return Boolean(schema4 && typeof schema4 === "object" && Array.isArray(schema4.types));
+}
+function getSchemaType(schema4, name) {
+  if (!schema4 || !name) return void 0;
+  return Object.prototype.hasOwnProperty.call(schema4.typeMap, name) ? schema4.typeMap[name] : void 0;
 }
 function parseGraphqlIntrospection(input) {
   let root = input;
@@ -1556,14 +1562,14 @@ function parseGraphqlIntrospection(input) {
   const subscriptionTypeName = extractNamed(schemaObj.subscriptionType);
   let truncated = schemaObj.types.length > MAX_SCHEMA_TYPES;
   const rawTypes = schemaObj.types.slice(0, MAX_SCHEMA_TYPES);
-  const typeMap = {};
+  const typeMap = /* @__PURE__ */ Object.create(null);
   const userTypes = [];
   for (const rt of rawTypes) {
     if (!rt || typeof rt !== "object") continue;
     const obj = rt;
     const rawKind = typeof obj.kind === "string" ? obj.kind : "";
     const name = typeof obj.name === "string" ? obj.name.trim() : "";
-    if (!name || !VALID_NAMED_KINDS.has(rawKind)) {
+    if (!name || name === "__proto__" || name === "constructor" || name === "prototype" || !VALID_NAMED_KINDS.has(rawKind)) {
       continue;
     }
     const kind = rawKind;
@@ -1624,9 +1630,9 @@ function parseGraphqlIntrospection(input) {
     }
   }
   userTypes.sort((a, b) => a.name.localeCompare(b.name));
-  const queries = queryTypeName ? [...typeMap[queryTypeName]?.fields ?? []] : [];
-  const mutations = mutationTypeName ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
-  const subscriptions = subscriptionTypeName ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
+  const queries = queryTypeName && Object.prototype.hasOwnProperty.call(typeMap, queryTypeName) ? [...typeMap[queryTypeName]?.fields ?? []] : [];
+  const mutations = mutationTypeName && Object.prototype.hasOwnProperty.call(typeMap, mutationTypeName) ? [...typeMap[mutationTypeName]?.fields ?? []] : [];
+  const subscriptions = subscriptionTypeName && Object.prototype.hasOwnProperty.call(typeMap, subscriptionTypeName) ? [...typeMap[subscriptionTypeName]?.fields ?? []] : [];
   const stats = {
     totalTypes: userTypes.length,
     queries: queries.length,
@@ -1670,7 +1676,8 @@ function buildSampleValueForTypeRef(schema4, ref, visitedInputs, depth = 0) {
     return [inner];
   }
   const typeName = ref.name ?? "";
-  if (ref.kind === "SCALAR" || !schema4.typeMap[typeName]) {
+  const namedType = getSchemaType(schema4, typeName);
+  if (ref.kind === "SCALAR" || !namedType) {
     switch (typeName) {
       case "Int":
         return 0;
@@ -1686,7 +1693,6 @@ function buildSampleValueForTypeRef(schema4, ref, visitedInputs, depth = 0) {
         return "";
     }
   }
-  const namedType = schema4.typeMap[typeName];
   if (namedType.kind === "ENUM") {
     return namedType.enumValues[0]?.name ?? "";
   }
@@ -1711,7 +1717,7 @@ function parseDefaultOrSample(schema4, inputVal, visitedInputs, depth = 0) {
       return JSON.parse(raw);
     } catch {
       const unwrapped = unwrapGraphqlTypeRef(inputVal.type);
-      const named = schema4.typeMap[unwrapped.name];
+      const named = getSchemaType(schema4, unwrapped.name);
       if (named?.kind === "ENUM" && /^[A-Za-z_][A-Za-z0-9_]*$/u.test(raw)) {
         return raw;
       }
@@ -1720,7 +1726,7 @@ function parseDefaultOrSample(schema4, inputVal, visitedInputs, depth = 0) {
   return buildSampleValueForTypeRef(schema4, inputVal.type, visitedInputs, depth);
 }
 function buildSelectionSetLines(schema4, typeName, indentLevel, maxDepth, visitedTypes, budget) {
-  const named = schema4.typeMap[typeName];
+  const named = getSchemaType(schema4, typeName);
   if (!named) return [];
   if (named.kind === "SCALAR" || named.kind === "ENUM") return [];
   const pad = "  ".repeat(indentLevel);
@@ -1753,7 +1759,7 @@ function buildSelectionSetLines(schema4, typeName, indentLevel, maxDepth, visite
   const compositeFields = [];
   for (const field of named.fields) {
     const leaf = unwrapGraphqlTypeRef(field.type);
-    const target = schema4.typeMap[leaf.name];
+    const target = getSchemaType(schema4, leaf.name);
     if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
       scalarFields.push(field);
     } else if (field.args.length === 0) {
@@ -1798,7 +1804,7 @@ function generateGraphqlFieldSnippet(schema4, field, options) {
   const maxDepth = Math.min(Math.max(options?.maxDepth ?? 2, 1), 4);
   const argsList = field.args.length > 0 ? `(${field.args.map((a) => `${a.name}: $${a.name}`).join(", ")})` : "";
   const leaf = unwrapGraphqlTypeRef(field.type);
-  const target = schema4.typeMap[leaf.name];
+  const target = getSchemaType(schema4, leaf.name);
   if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
     return `${field.name}${argsList}`;
   }
@@ -1807,6 +1813,28 @@ function generateGraphqlFieldSnippet(schema4, field, options) {
   const subLines = buildSelectionSetLines(schema4, leaf.name, 1, maxDepth, visited, budget);
   return `${field.name}${argsList} {
 ${subLines.join("\n")}
+}`;
+}
+function insertGraphqlFieldSnippet(existingQuery, snippet, rootKind = "query", field) {
+  const indented = snippet.split("\n").map((line) => `  ${line}`).join("\n");
+  const trimmed = existingQuery.trim();
+  if (!trimmed) {
+    const varDecls = field?.args?.length ? `(${field.args.map((a) => `$${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(", ")})` : "";
+    const opName = field?.name ? ` ${toPascalCase2(field.name)}` : "";
+    return `${rootKind}${opName}${varDecls} {
+${indented}
+}`;
+  }
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (lastBrace > 0) {
+    const before = trimmed.slice(0, lastBrace).trimEnd();
+    const after = trimmed.slice(lastBrace);
+    return `${before}
+${indented}
+${after}`;
+  }
+  return `${rootKind} {
+${indented}
 }`;
 }
 function generateGraphqlOperation(schema4, rootKind, fieldName, options) {
@@ -1826,7 +1854,7 @@ function generateGraphqlOperation(schema4, rootKind, fieldName, options) {
   const headerVars = varDecls.length > 0 ? `(${varDecls.join(", ")})` : "";
   const callArgs = argBindings.length > 0 ? `(${argBindings.join(", ")})` : "";
   const leaf = unwrapGraphqlTypeRef(field.type);
-  const target = schema4.typeMap[leaf.name];
+  const target = getSchemaType(schema4, leaf.name);
   let query;
   if (!target || target.kind === "SCALAR" || target.kind === "ENUM") {
     query = `${rootKind} ${operationName}${headerVars} {
@@ -10829,7 +10857,7 @@ function GraphqlSchemaExplorer({
     setSelected(next);
   };
   const handleJumpToType = (typeName) => {
-    if (!schema4 || !schema4.typeMap[typeName]) return;
+    if (!getSchemaType(schema4, typeName)) return;
     setActiveTab("types");
     selectWithHistory({ kind: "type", name: typeName });
   };
@@ -10865,7 +10893,7 @@ function GraphqlSchemaExplorer({
   }, [schema4, selected]);
   const activeType = useMemo6(() => {
     if (!schema4 || !selected || selected.kind !== "type") return null;
-    return schema4.typeMap[selected.name] ?? null;
+    return getSchemaType(schema4, selected.name) ?? null;
   }, [schema4, selected]);
   const handleApplyGenerated = (rootKind, fieldName) => {
     if (!schema4) return;
@@ -10873,13 +10901,13 @@ function GraphqlSchemaExplorer({
     if (!generated) return;
     onApplyOperation(generated);
   };
-  const handleInsertField = (field) => {
+  const handleInsertField = (rootKind, field) => {
     if (!schema4) return;
     const snippet = generateGraphqlFieldSnippet(schema4, field, { maxDepth: 2 });
-    onInsertSnippet(snippet);
+    onInsertSnippet(snippet, rootKind, field);
   };
   const renderTypeLink = (refTypeName, formatted) => {
-    const clickable = Boolean(schema4?.typeMap[refTypeName]);
+    const clickable = Boolean(getSchemaType(schema4, refTypeName));
     if (!clickable) {
       return /* @__PURE__ */ jsx5("span", { className: "as-gql-type-token", children: formatted });
     }
@@ -10908,6 +10936,7 @@ function GraphqlSchemaExplorer({
   return /* @__PURE__ */ jsxs5(
     "section",
     {
+      id: "as-gql-explorer-panel",
       className: "as-gql-explorer",
       "aria-label": t("gqlExplorerTitle"),
       children: [
@@ -11081,8 +11110,9 @@ function GraphqlSchemaExplorer({
           /* @__PURE__ */ jsxs5(
             "div",
             {
-              id: `as-gql-panel-${effectiveTab}`,
-              role: "tabpanel",
+              id: searchQuery.trim() ? "as-gql-panel-search" : `as-gql-panel-${effectiveTab}`,
+              role: searchQuery.trim() ? "region" : "tabpanel",
+              "aria-label": searchQuery.trim() ? t("gqlExplorerSearchPlaceholder") : void 0,
               "aria-labelledby": searchQuery.trim() ? void 0 : `as-gql-tab-${effectiveTab}`,
               className: "as-gql-explorer-body",
               children: [
@@ -11186,7 +11216,7 @@ function GraphqlSchemaExplorer({
                           {
                             type: "button",
                             className: "as-icon-btn",
-                            onClick: () => handleInsertField(activeField.field),
+                            onClick: () => handleInsertField(activeField.rootKind, activeField.field),
                             children: [
                               /* @__PURE__ */ jsx5(Plus, { size: 11 }),
                               /* @__PURE__ */ jsx5("span", { children: t("gqlInsertFieldBtn") })
@@ -11789,6 +11819,7 @@ function RequestEditor({
                   type: "button",
                   className: `as-icon-btn ${gqlExplorerOpen ? "as-gql-schema-btn-active" : ""}`,
                   "aria-expanded": gqlExplorerOpen,
+                  "aria-controls": gqlExplorerOpen ? "as-gql-explorer-panel" : void 0,
                   onClick: () => setGqlExplorerOpen((v) => !v),
                   children: [
                     /* @__PURE__ */ jsx6(BookOpen, { size: 11 }),
@@ -11832,7 +11863,7 @@ function RequestEditor({
                 t,
                 schemaEntry: store.graphqlSchemas[activeTab.tabId] ?? null,
                 introspecting: store.graphqlIntrospectingTabId === activeTab.tabId,
-                error: store.graphqlSchemaError,
+                error: store.graphqlSchemaErrors[activeTab.tabId] ?? null,
                 responseBodyText: activeTab.response?.body ?? null,
                 onFetchSchema: actions.introspectActiveGraphql,
                 onLoadSchemaText: actions.loadGraphqlSchemaFromText,
@@ -11850,15 +11881,12 @@ function RequestEditor({
                     }
                   }
                 })),
-                onInsertSnippet: (snippet) => actions.updateActiveEndpoint((cur) => {
+                onInsertSnippet: (snippet, rootKind, field) => actions.updateActiveEndpoint((cur) => {
                   const existing = cur.body.graphql?.query ?? "";
-                  const nextQuery = existing.trim() ? `${existing.trimEnd()}
-
-${snippet}` : `query {
-  ${snippet.replace(/\n/gu, "\n  ")}
-}`;
+                  const nextQuery = insertGraphqlFieldSnippet(existing, snippet, rootKind, field);
                   return {
                     ...cur,
+                    method: cur.method === "GET" ? "POST" : cur.method,
                     body: {
                       ...cur.body,
                       mode: "graphql",
@@ -11871,7 +11899,8 @@ ${snippet}` : `query {
                   };
                 }),
                 onClose: () => setGqlExplorerOpen(false)
-              }
+              },
+              activeTab.tabId
             ),
             /* @__PURE__ */ jsxs6("div", { className: "as-gql-split", children: [
               /* @__PURE__ */ jsxs6("div", { className: "as-gql-pane", children: [
@@ -15201,7 +15230,7 @@ function createApiStudioStore(sdk) {
     sseDraft: null,
     graphqlSchemas: {},
     graphqlIntrospectingTabId: null,
-    graphqlSchemaError: null,
+    graphqlSchemaErrors: {},
     cliTools: [],
     tabs: [initialTab],
     activeTabId: initialTab.tabId,
@@ -15322,7 +15351,7 @@ function createApiStudioStore(sdk) {
       sseDraft: null,
       graphqlSchemas: {},
       graphqlIntrospectingTabId: null,
-      graphqlSchemaError: null
+      graphqlSchemaErrors: {}
     });
     const scope = scopeForProject(projectId);
     try {
@@ -15516,14 +15545,29 @@ function createApiStudioStore(sdk) {
       if (idx === -1) return;
       const nextSchemas = { ...state.graphqlSchemas };
       delete nextSchemas[tabId];
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      const nextIntrospecting = state.graphqlIntrospectingTabId === tabId ? null : state.graphqlIntrospectingTabId;
       const nextTabs = state.tabs.filter((t) => t.tabId !== tabId);
       if (nextTabs.length === 0) {
         const scratch = createScratchTab();
-        setState({ tabs: [scratch], activeTabId: scratch.tabId, graphqlSchemas: nextSchemas });
+        setState({
+          tabs: [scratch],
+          activeTabId: scratch.tabId,
+          graphqlSchemas: nextSchemas,
+          graphqlSchemaErrors: nextErrors,
+          graphqlIntrospectingTabId: nextIntrospecting
+        });
         return;
       }
       const nextActive = state.activeTabId === tabId ? nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0].tabId : state.activeTabId;
-      setState({ tabs: nextTabs, activeTabId: nextActive, graphqlSchemas: nextSchemas });
+      setState({
+        tabs: nextTabs,
+        activeTabId: nextActive,
+        graphqlSchemas: nextSchemas,
+        graphqlSchemaErrors: nextErrors,
+        graphqlIntrospectingTabId: nextIntrospecting
+      });
     },
     updateActiveEndpoint(updater) {
       if (!state.activeTabId) return;
@@ -16075,14 +16119,18 @@ function createApiStudioStore(sdk) {
     async introspectActiveGraphql() {
       const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
       if (!tab) return { ok: false, error: "No active request tab." };
+      const targetTabId = tab.tabId;
       if (!tab.endpoint.url.trim()) {
         const error = "Please enter a GraphQL endpoint URL first.";
-        setState({ graphqlSchemaError: error });
+        setState({
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: error }
+        });
         return { ok: false, error };
       }
-      const targetTabId = tab.tabId;
       const startHydrateSeq = hydrateSeq;
-      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaError: null });
+      const clearedErrors = { ...state.graphqlSchemaErrors };
+      delete clearedErrors[targetTabId];
+      setState({ graphqlIntrospectingTabId: targetTabId, graphqlSchemaErrors: clearedErrors });
       try {
         const res = await sdk.worker.call(
           "graphql.introspect",
@@ -16092,20 +16140,22 @@ function createApiStudioStore(sdk) {
           },
           { projectId: state.projectId }
         );
-        if (disposed || startHydrateSeq !== hydrateSeq) {
-          return { ok: false, error: "Project switched during introspection." };
+        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: "Tab closed or project switched during introspection." };
         }
         if (!res || !res.ok) {
           const errMsg = res?.error || "Failed to fetch GraphQL schema.";
           setState({
             graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-            graphqlSchemaError: errMsg
+            graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg }
           });
           return { ok: false, error: errMsg };
         }
+        const nextErrors = { ...state.graphqlSchemaErrors };
+        delete nextErrors[targetTabId];
         setState({
           graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaError: null,
+          graphqlSchemaErrors: nextErrors,
           graphqlSchemas: {
             ...state.graphqlSchemas,
             [targetTabId]: {
@@ -16118,13 +16168,13 @@ function createApiStudioStore(sdk) {
         });
         return { ok: true };
       } catch (err) {
-        if (disposed || startHydrateSeq !== hydrateSeq) {
-          return { ok: false, error: "Project switched during introspection." };
+        if (disposed || startHydrateSeq !== hydrateSeq || !state.tabs.some((t) => t.tabId === targetTabId)) {
+          return { ok: false, error: "Tab closed or project switched during introspection." };
         }
         const errMsg = err instanceof Error ? err.message : String(err);
         setState({
           graphqlIntrospectingTabId: state.graphqlIntrospectingTabId === targetTabId ? null : state.graphqlIntrospectingTabId,
-          graphqlSchemaError: errMsg
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [targetTabId]: errMsg }
         });
         return { ok: false, error: errMsg };
       }
@@ -16134,11 +16184,15 @@ function createApiStudioStore(sdk) {
       if (!tab) return { ok: false, error: "No active request tab." };
       const parsed = parseGraphqlIntrospection(raw);
       if (!parsed.ok) {
-        setState({ graphqlSchemaError: parsed.error });
+        setState({
+          graphqlSchemaErrors: { ...state.graphqlSchemaErrors, [tab.tabId]: parsed.error }
+        });
         return { ok: false, error: parsed.error };
       }
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tab.tabId];
       setState({
-        graphqlSchemaError: null,
+        graphqlSchemaErrors: nextErrors,
         graphqlSchemas: {
           ...state.graphqlSchemas,
           [tab.tabId]: {
@@ -16155,7 +16209,9 @@ function createApiStudioStore(sdk) {
       if (!tabId) return;
       const next = { ...state.graphqlSchemas };
       delete next[tabId];
-      setState({ graphqlSchemas: next, graphqlSchemaError: null });
+      const nextErrors = { ...state.graphqlSchemaErrors };
+      delete nextErrors[tabId];
+      setState({ graphqlSchemas: next, graphqlSchemaErrors: nextErrors });
     },
     async clearHistory() {
       setState({ history: [] });
