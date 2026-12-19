@@ -3626,7 +3626,9 @@ var MESSAGES = {
     saveConfig: "\u4FDD\u5B58\u914D\u7F6E",
     syncNow: "\u7ACB\u5373\u540C\u6B65 Apifox",
     languageLabel: "\u754C\u9762\u8BED\u8A00",
-    unsavedRequest: "\u4E34\u65F6\u8BF7\u6C42"
+    unsavedRequest: "\u4E34\u65F6\u8BF7\u6C42",
+    openStudioTooltip: "\u6253\u5F00 API Studio",
+    mockStatusTooltip: "API Studio Mock \u670D\u52A1\u8FD0\u884C\u4E2D\uFF1A{url}\uFF08{count} \u6761\u8DEF\u7531\uFF09"
   },
   en: {
     appTitle: "API Studio",
@@ -3697,7 +3699,9 @@ var MESSAGES = {
     saveConfig: "Save Config",
     syncNow: "Sync Apifox Now",
     languageLabel: "Language",
-    unsavedRequest: "Scratch Request"
+    unsavedRequest: "Scratch Request",
+    openStudioTooltip: "Open API Studio",
+    mockStatusTooltip: "API Studio Mock Server running at {url} ({count} routes)"
   }
 };
 function createTranslator(locale) {
@@ -4514,7 +4518,9 @@ function activate(sdk) {
   };
   function MockStatusSlot({ projectId }) {
     const store = useStore(projectId);
+    const t = createTranslator(store.locale);
     if (store.mock.running) {
+      const runningTitle = t("mockStatusTooltip").replace("{url}", store.mock.baseUrl).replace("{count}", String(store.mock.routeCount));
       return /* @__PURE__ */ jsxs6(
         "button",
         {
@@ -4522,7 +4528,7 @@ function activate(sdk) {
           className: "as-scope as-status-pill",
           "data-running": "true",
           onClick: openStudioSurface,
-          title: `API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`,
+          title: runningTitle,
           children: [
             /* @__PURE__ */ jsx6("span", { className: "as-mock-dot", "aria-hidden": "true" }),
             /* @__PURE__ */ jsxs6("span", { children: [
@@ -4540,10 +4546,10 @@ function activate(sdk) {
         className: "as-scope as-status-pill",
         "data-running": "false",
         onClick: openStudioSurface,
-        title: "Open API Studio",
+        title: t("openStudioTooltip"),
         children: [
           /* @__PURE__ */ jsx6(Webhook, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx6("span", { children: "API Studio" })
+          /* @__PURE__ */ jsx6("span", { children: t("appTitle") })
         ]
       }
     );

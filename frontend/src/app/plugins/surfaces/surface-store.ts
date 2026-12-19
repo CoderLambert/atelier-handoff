@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
  * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；限制最大并发打开标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-17T23:00:00+08:00
+ * @updated 2026-12-18T21:25:00-08:00
  */
 import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
 
@@ -45,6 +45,7 @@ export function buildSurfaceTabKey(
 
 export class PluginSurfaceRegistry {
   private readonly definitions = new Map<string, RegisteredPluginSurface>();
+  private readonly pendingOpens = new Map<string, OpenPluginSurfaceRequest>();
   private tabs: PluginSurfaceTab[] = [];
   private activeTabKey: string | null = null;
   private snapshot: PluginSurfaceSnapshot = EMPTY_SNAPSHOT;
@@ -77,6 +78,11 @@ export class PluginSurfaceRegistry {
     const key = definitionKey(pluginId, registration.id);
     const entry: RegisteredPluginSurface = { ...registration, pluginId };
     this.definitions.set(key, entry);
+    const pending = this.pendingOpens.get(key);
+    if (pending) {
+      this.pendingOpens.delete(key);
+      this.openSurface(pluginId, pending);
+    }
 
     let disposed = false;
     return () => {
@@ -89,6 +95,17 @@ export class PluginSurfaceRegistry {
         );
       }
     };
+  }
+
+  /** Opens immediately if registered, otherwise queues until the plugin activates and registers the surface. */
+  requestOpenSurface(pluginId: string, request: OpenPluginSurfaceRequest): string | null {
+    const key = definitionKey(pluginId, request.surfaceId);
+    if (this.definitions.has(key)) {
+      this.pendingOpens.delete(key);
+      return this.openSurface(pluginId, request);
+    }
+    this.pendingOpens.set(key, request);
+    return null;
   }
 
   openSurface(pluginId: string, request: OpenPluginSurfaceRequest): string {
@@ -178,12 +195,19 @@ export class PluginSurfaceRegistry {
         this.definitions.delete(key);
       }
     }
+    const prefix = `${pluginId}::`;
+    for (const key of [...this.pendingOpens.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.pendingOpens.delete(key);
+      }
+    }
     return this.removeTabsMatching((tab) => tab.pluginId === pluginId);
   }
 
   clearAll(): void {
     const hadTabs = this.tabs.length > 0;
     this.definitions.clear();
+    this.pendingOpens.clear();
     if (!hadTabs) return;
     this.tabs = [];
     this.activeTabKey = null;

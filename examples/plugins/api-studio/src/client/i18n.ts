@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 前端中英双语自适应文案字典。
  * @implementation 自动检测宿主 document.documentElement.lang 或浏览器语言，并允许在设置中手动切换中英文。
- * @updated 2026-12-18T12:32:00-08:00
+ * @updated 2026-12-18T21:25:00-08:00
  */
 
 export type StudioLocale = 'zh' | 'en';
@@ -90,6 +90,8 @@ const MESSAGES = {
     syncNow: '立即同步 Apifox',
     languageLabel: '界面语言',
     unsavedRequest: '临时请求',
+    openStudioTooltip: '打开 API Studio',
+    mockStatusTooltip: 'API Studio Mock 服务运行中：{url}（{count} 条路由）',
   },
   en: {
     appTitle: 'API Studio',
@@ -161,6 +163,8 @@ const MESSAGES = {
     syncNow: 'Sync Apifox Now',
     languageLabel: 'Language',
     unsavedRequest: 'Scratch Request',
+    openStudioTooltip: 'Open API Studio',
+    mockStatusTooltip: 'API Studio Mock Server running at {url} ({count} routes)',
   },
 } as const;
 

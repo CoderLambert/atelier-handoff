@@ -2475,3 +2475,44 @@ test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal pe
     unregister();
   }
 });
+
+test('PluginSurfaceRegistry requestOpenSurface queues cold-start opens until registerSurface and clears on unregisterPlugin', () => {
+  const surfaces = new PluginSurfaceRegistry();
+
+  // Clicking rail icon before uiBundle activates queues the open without throwing
+  const queued = surfaces.requestOpenSurface('community.api-studio', {
+    surfaceId: 'api-studio',
+    resourceKey: 'api-studio',
+    title: 'API Studio',
+  });
+  assert.equal(queued, null);
+  assert.equal(surfaces.getTabCount(), 0);
+
+  // Once plugin activates and registers its surface, the pending open materializes immediately
+  surfaces.registerSurface('community.api-studio', {
+    id: 'api-studio',
+    title: 'API Studio',
+    singleton: true,
+    render: () => null,
+  });
+  assert.equal(surfaces.getTabCount(), 1);
+  assert.equal(
+    surfaces.getSnapshot().activeTabKey,
+    buildSurfaceTabKey('community.api-studio', 'api-studio', 'singleton'),
+  );
+
+  // Unregistering before activation discards any pending open
+  surfaces.requestOpenSurface('community.other', {
+    surfaceId: 'panel',
+    resourceKey: 'panel',
+    title: 'Other',
+  });
+  surfaces.unregisterPlugin('community.other');
+  surfaces.registerSurface('community.other', {
+    id: 'panel',
+    title: 'Other',
+    singleton: true,
+    render: () => null,
+  });
+  assert.equal(surfaces.getTabCount(), 1);
+});

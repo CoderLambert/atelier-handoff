@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
  * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式并组装三栏 V2 工作台 UI。
- * @updated 2026-12-18T12:45:00-08:00
+ * @updated 2026-12-18T21:25:00-08:00
  */
 import React from 'react';
 import { Webhook } from 'lucide-react';
@@ -74,14 +74,18 @@ export function activate(sdk: AtelierHostSDK): () => void {
   /* ── 1. Low-noise Status Bar Slot (Minimal entry when idle; highlighted while Mock Server is running) ── */
   function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
     const store = useStore(projectId);
+    const t = createTranslator(store.locale);
     if (store.mock.running) {
+      const runningTitle = t('mockStatusTooltip')
+        .replace('{url}', store.mock.baseUrl)
+        .replace('{count}', String(store.mock.routeCount));
       return (
         <button
           type="button"
           className="as-scope as-status-pill"
           data-running="true"
           onClick={openStudioSurface}
-          title={`API Studio Mock Server running at ${store.mock.baseUrl} (${store.mock.routeCount} routes)`}
+          title={runningTitle}
         >
           <span className="as-mock-dot" aria-hidden="true" />
           <span>API · Mock :{store.mock.port}</span>
@@ -94,10 +98,10 @@ export function activate(sdk: AtelierHostSDK): () => void {
         className="as-scope as-status-pill"
         data-running="false"
         onClick={openStudioSurface}
-        title="Open API Studio"
+        title={t('openStudioTooltip')}
       >
         <Webhook size={11} aria-hidden="true" />
-        <span>API Studio</span>
+        <span>{t('appTitle')}</span>
       </button>
     );
   }

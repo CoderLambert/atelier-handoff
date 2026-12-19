@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最左侧的三段式统一插件栏（Activity Rail）与主视图/动态插件保活容器。
  * @implementation 单源消费插件注册表派生的 workspace / tools / manage 三组入口，实施主视图（3px 左竖条 + aria-current）与右侧面板开关（胶囊底色 + aria-pressed）双语义隔离、竖向溢出渐变遮罩及跨视图会话上下文衔接。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-18T21:25:00-08:00
  */
 import {
   lazy,
@@ -148,13 +148,11 @@ export function ActivityRail({
               pluginSurfaceRegistry.focusTab(existingTab.key);
               return;
             }
-            if (pluginSurfaceRegistry.getDefinition(entry.pluginId, surfaceId)) {
-              pluginSurfaceRegistry.openSurface(entry.pluginId, {
-                surfaceId,
-                resourceKey: surfaceId,
-                title: entry.surfaceTitle ?? baseLabel,
-              });
-            }
+            pluginSurfaceRegistry.requestOpenSurface(entry.pluginId, {
+              surfaceId,
+              resourceKey: surfaceId,
+              title: entry.surfaceTitle ?? baseLabel,
+            });
           }}
         >
           <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
