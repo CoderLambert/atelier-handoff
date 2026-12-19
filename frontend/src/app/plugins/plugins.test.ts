@@ -2235,6 +2235,7 @@ test('HOST_UI_COMPONENTS exposes all six frozen Atelier UI primitives', () => {
   assert.equal(Object.isFrozen(HOST_UI_COMPONENTS), true);
   assert.equal(typeof HOST_UI_COMPONENTS.DiffBlock, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.CodeViewer, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.SchemaViewer, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Button, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Badge, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Input, 'function');

@@ -106,6 +106,16 @@ export interface AtelierHostCodeViewerProps {
   };
 }
 
+export interface AtelierHostSchemaViewerProps {
+  readonly schema: unknown;
+  readonly title?: string;
+  readonly contentType?: string;
+  readonly defaultExpandDepth?: number;
+  readonly maxHeightClassName?: string;
+  readonly className?: string;
+  readonly emptyText?: string;
+}
+
 export interface AtelierHostButtonProps {
   readonly variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
   readonly size?: 'xs' | 'sm' | 'default' | 'lg' | 'icon-xs' | 'icon-sm' | 'icon' | 'icon-lg';
@@ -148,6 +158,7 @@ export interface AtelierHostSwitchProps {
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
+  readonly SchemaViewer: (props: AtelierHostSchemaViewerProps) => unknown;
   readonly Button: (props: AtelierHostButtonProps) => unknown;
   readonly Badge: (props: AtelierHostBadgeProps) => unknown;
   readonly Input: (props: AtelierHostInputProps) => unknown;

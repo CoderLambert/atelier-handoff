@@ -63,7 +63,7 @@ export function ResponseViewer({
   ui,
   t,
 }: ResponseViewerProps): React.ReactElement {
-  const { Button, Badge, CodeViewer } = ui;
+  const { Button, Badge, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
 
   /* ── Collection Runner Streaming Summary View ── */
@@ -459,11 +459,11 @@ export function ResponseViewer({
             )}
 
             {activeTab.endpoint.responseSchema && (
-              <CodeViewer
-                code={JSON.stringify(activeTab.endpoint.responseSchema, null, 2)}
-                language="json"
-                showLineNumbers
-                maxHeightClassName="max-h-72"
+              <SchemaViewer
+                schema={activeTab.endpoint.responseSchema}
+                contentType="application/json"
+                defaultExpandDepth={2}
+                maxHeightClassName="max-h-80"
               />
             )}
           </div>

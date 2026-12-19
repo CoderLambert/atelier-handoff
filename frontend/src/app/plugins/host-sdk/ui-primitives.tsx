@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-18T13:15:00+08:00
+ * @updated 2026-12-18T22:45:00-08:00
  */
 import type { ReactNode } from 'react';
 import type {
@@ -12,6 +12,7 @@ import type {
   AtelierHostUiPrimitives,
 } from '@shared/plugins';
 import { CodeViewer } from '@components/code/code-viewer';
+import { SchemaViewer } from '@components/code/schema-viewer';
 import { DiffBlock } from '@components/code/diff-block';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -104,6 +105,7 @@ function HostPluginSwitch({
 export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.freeze({
   DiffBlock,
   CodeViewer,
+  SchemaViewer,
   Button: HostPluginButton,
   Badge: HostPluginBadge,
   Input: HostPluginInput,

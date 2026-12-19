@@ -467,6 +467,7 @@ paths:
           Switch: stubComponent as never,
           CodeViewer: ((p: { code: string }) => React.createElement('pre', null, p.code)) as never,
           DiffBlock: stubComponent as never,
+          SchemaViewer: stubComponent as never,
         },
       },
       workbench: {

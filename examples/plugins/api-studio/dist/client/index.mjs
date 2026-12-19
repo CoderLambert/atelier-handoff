@@ -2749,7 +2749,7 @@ function ResponseViewer({
   ui,
   t
 }) {
-  const { Button, Badge, CodeViewer } = ui;
+  const { Button, Badge, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState3("body");
   if (store.batchRun) {
     const run = store.batchRun;
@@ -3065,12 +3065,12 @@ function ResponseViewer({
           `${v.path}-${idx}`
         )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx3("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : /* @__PURE__ */ jsx3("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }),
         activeTab.endpoint.responseSchema && /* @__PURE__ */ jsx3(
-          CodeViewer,
+          SchemaViewer,
           {
-            code: JSON.stringify(activeTab.endpoint.responseSchema, null, 2),
-            language: "json",
-            showLineNumbers: true,
-            maxHeightClassName: "max-h-72"
+            schema: activeTab.endpoint.responseSchema,
+            contentType: "application/json",
+            defaultExpandDepth: 2,
+            maxHeightClassName: "max-h-80"
           }
         )
       ] })
@@ -4507,7 +4507,8 @@ function activate(sdk) {
     Badge: sdk.ui.components.Badge,
     Input: sdk.ui.components.Input,
     Switch: sdk.ui.components.Switch,
-    CodeViewer: sdk.ui.components.CodeViewer
+    CodeViewer: sdk.ui.components.CodeViewer,
+    SchemaViewer: sdk.ui.components.SchemaViewer
   };
   const openStudioSurface = () => {
     sdk.ui.openSurface({

@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
  * @implementation 注册主工作台 Surface（api-studio，支持分屏）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章（仅在本地 Mock 运行中时高亮显示），注入作用域隔离样式并组装三栏 V2 工作台 UI。
- * @updated 2026-12-18T21:25:00-08:00
+ * @updated 2026-12-18T22:45:00-08:00
  */
 import React from 'react';
 import { Webhook } from 'lucide-react';
@@ -9,6 +9,7 @@ import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostCodeViewerProps,
+  AtelierHostSchemaViewerProps,
   AtelierHostInputProps,
   AtelierHostSDK,
   AtelierHostSwitchProps,
@@ -61,6 +62,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     Input: sdk.ui.components.Input as React.ComponentType<AtelierHostInputProps>,
     Switch: sdk.ui.components.Switch as React.ComponentType<AtelierHostSwitchProps>,
     CodeViewer: sdk.ui.components.CodeViewer as React.ComponentType<AtelierHostCodeViewerProps>,
+    SchemaViewer: sdk.ui.components.SchemaViewer as React.ComponentType<AtelierHostSchemaViewerProps>,
   };
 
   const openStudioSurface = () => {
