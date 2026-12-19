@@ -39,6 +39,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
   const [importOpen, setImportOpen] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const importTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!importOpen) return;
@@ -47,8 +48,18 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
         setImportOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setImportOpen(false);
+        importTriggerRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [importOpen]);
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
@@ -144,6 +155,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
           className="as-icon-btn"
           onClick={() => actions.setActiveModal('env')}
           title={t('manageEnvs')}
+          aria-label={t('manageEnvs')}
           data-active={hasSecrets}
         >
           <Lock size={12} aria-hidden="true" />
@@ -172,6 +184,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
         {/* Unified "+ Import ▾" Dropdown */}
         <div className="as-dropdown-wrap" ref={menuRef}>
           <button
+            ref={importTriggerRef}
             type="button"
             className="as-icon-btn"
             disabled={busyAction}

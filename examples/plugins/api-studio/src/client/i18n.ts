@@ -164,6 +164,9 @@ const MESSAGES = {
     respPretty: 'Pretty',
     respRaw: 'Raw',
     respViewModeLabel: '响应视图格式',
+    clearHistory: '清空',
+    clearSearch: '清除搜索',
+    noMatchingEndpoints: '未找到匹配的接口',
   },
   en: {
     appTitle: 'API Studio',
@@ -309,6 +312,9 @@ const MESSAGES = {
     respPretty: 'Pretty',
     respRaw: 'Raw',
     respViewModeLabel: 'Response view format',
+    clearHistory: 'Clear',
+    clearSearch: 'Clear filter',
+    noMatchingEndpoints: 'No matching endpoints',
   },
 } as const;
 

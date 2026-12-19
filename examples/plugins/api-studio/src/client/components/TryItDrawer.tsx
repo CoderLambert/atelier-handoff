@@ -229,12 +229,18 @@ export function TryItDrawer({
   };
 
   const handleCopyCurl = () => {
-    if (!resp?.redactedCurl || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    if (!resp?.redactedCurl || typeof navigator === 'undefined' || !navigator.clipboard) {
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+      return;
+    }
     void navigator.clipboard.writeText(resp.redactedCurl).then(() => {
       setCopiedCurl(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedCurl(false), 1600);
-    }).catch(() => undefined);
+      sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1600 });
+    }).catch(() => {
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+    });
   };
 
   const handleAskAi = () => {
@@ -299,6 +305,7 @@ export function TryItDrawer({
         </span>
         <Input
           value={ep.url}
+          spellCheck={false}
           aria-label={t('tryItUrlLabel')}
           placeholder="https://api.example.com/..."
           className="h-7 flex-1 font-mono text-xs"
@@ -306,7 +313,7 @@ export function TryItDrawer({
             actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value }))
           }
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !activeTab.sending && ep.url.trim()) {
               e.preventDefault();
               void actions.sendActiveRequest();
             }
@@ -315,11 +322,11 @@ export function TryItDrawer({
         <Button
           size="sm"
           className="h-7 px-2.5 text-xs"
-          disabled={activeTab.sending}
+          disabled={activeTab.sending || !ep.url.trim()}
           onClick={() => void actions.sendActiveRequest()}
         >
           {activeTab.sending ? (
-            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            <Loader2 size={12} className="as-spin" aria-hidden="true" />
           ) : (
             <Send size={12} aria-hidden="true" />
           )}
@@ -716,6 +723,7 @@ export function TryItDrawer({
             <textarea
               className="as-tryit-textarea"
               rows={4}
+              spellCheck={false}
               value={ep.body.content}
               placeholder='{"key": "value"}'
               onChange={(e) =>

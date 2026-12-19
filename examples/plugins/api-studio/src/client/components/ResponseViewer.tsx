@@ -401,6 +401,16 @@ export function ResponseViewer({
               const prev = order[(idx - 1 + order.length) % order.length]!;
               setSubTab(prev);
               subTabRefs.current[prev]?.focus();
+            } else if (e.key === 'Home') {
+              e.preventDefault();
+              const first = order[0]!;
+              setSubTab(first);
+              subTabRefs.current[first]?.focus();
+            } else if (e.key === 'End') {
+              e.preventDefault();
+              const last = order[order.length - 1]!;
+              setSubTab(last);
+              subTabRefs.current[last]?.focus();
             }
           }}
         >

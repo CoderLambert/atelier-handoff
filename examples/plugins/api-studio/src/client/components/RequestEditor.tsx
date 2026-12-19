@@ -238,6 +238,7 @@ export function RequestEditor({
 
         <Input
           value={ep.url}
+          spellCheck={false}
           placeholder="https://api.example.com/v1/users or {{baseUrl}}/items"
           aria-label="Request URL"
           className="h-8 flex-1 font-mono text-xs"
@@ -245,7 +246,7 @@ export function RequestEditor({
             actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value }))
           }
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !activeTab.sending && ep.url.trim()) {
               e.preventDefault();
               void actions.sendActiveRequest();
             }
@@ -492,6 +493,7 @@ export function RequestEditor({
             {ep.body.mode === 'json' || ep.body.mode === 'text' || ep.body.mode === 'raw' ? (
               <textarea
                 className="as-textarea"
+                spellCheck={false}
                 value={ep.body.content}
                 placeholder={ep.body.mode === 'json' ? '{\n  "key": "value"\n}' : 'Raw body…'}
                 onChange={(e) =>
@@ -668,6 +670,8 @@ export function RequestEditor({
                     <button
                       type="button"
                       className="as-icon-btn"
+                      aria-label={t('tryItRemoveRow')}
+                      title={t('tryItRemoveRow')}
                       onClick={() =>
                         actions.updateActiveEndpoint((cur) => ({
                           ...cur,
@@ -675,7 +679,7 @@ export function RequestEditor({
                         }))
                       }
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={11} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -778,6 +782,8 @@ export function RequestEditor({
                     <button
                       type="button"
                       className="as-icon-btn"
+                      aria-label={t('tryItRemoveRow')}
+                      title={t('tryItRemoveRow')}
                       onClick={() =>
                         actions.updateActiveEndpoint((cur) => ({
                           ...cur,
@@ -785,7 +791,7 @@ export function RequestEditor({
                         }))
                       }
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={11} aria-hidden="true" />
                     </button>
                   </div>
                 ))}

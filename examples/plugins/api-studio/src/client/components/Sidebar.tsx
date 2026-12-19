@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import type { ApiEndpoint } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
@@ -93,6 +94,7 @@ export function Sidebar({
           <input
             ref={searchInputRef}
             type="text"
+            spellCheck={false}
             value={search}
             placeholder={t('searchPlaceholder')}
             aria-label={t('searchPlaceholder')}
@@ -105,7 +107,20 @@ export function Sidebar({
               }
             }}
           />
-          {!search && (
+          {search ? (
+            <button
+              type="button"
+              className="as-search-clear-btn"
+              aria-label={t('clearSearch')}
+              title={t('clearSearch')}
+              onClick={() => {
+                setSearch('');
+                searchInputRef.current?.focus();
+              }}
+            >
+              <X size={11} aria-hidden="true" />
+            </button>
+          ) : (
             <kbd className="as-kbd-hint" aria-hidden="true">
               {shortcutLabel}
             </kbd>
@@ -126,8 +141,32 @@ export function Sidebar({
       <div className="as-sidebar-list">
         {store.sidebarMode === 'collections' ? (
           store.collections.length === 0 ? (
-            <div style={{ padding: '16px 8px', color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
-              {t('emptyCollections')}
+            <div className="as-sidebar-empty">
+              <p className="as-sidebar-empty-text">{t('emptyCollections')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => actions.setActiveModal('import-spec')}
+              >
+                <Plus size={11} aria-hidden="true" />
+                <span>{t('importBtn')}</span>
+              </Button>
+            </div>
+          ) : keyword && !store.collections.some((c) => c.endpoints.some(matchesSearch)) ? (
+            <div className="as-sidebar-empty">
+              <p className="as-sidebar-empty-text">{t('noMatchingEndpoints')}</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  setSearch('');
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <span>{t('clearSearch')}</span>
+              </Button>
             </div>
           ) : (
             store.collections.map((col) => {
@@ -141,9 +180,18 @@ export function Sidebar({
                 <div key={col.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <div
                     className="as-tree-row"
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={!colCollapsed}
                     onClick={() =>
                       setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }))
                     }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] }));
+                      }
+                    }}
                   >
                     <div className="as-tree-main">
                       {colCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
@@ -181,12 +229,24 @@ export function Sidebar({
                           <div key={folder.id}>
                             <div
                               className="as-tree-row"
+                              role="button"
+                              tabIndex={0}
+                              aria-expanded={!fldCollapsed}
                               onClick={() =>
                                 setCollapsedFolders((prev) => ({
                                   ...prev,
                                   [folder.id]: !prev[folder.id],
                                 }))
                               }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setCollapsedFolders((prev) => ({
+                                    ...prev,
+                                    [folder.id]: !prev[folder.id],
+                                  }));
+                                }
+                              }}
                             >
                               <div className="as-tree-main">
                                 {fldCollapsed ? (
@@ -216,8 +276,16 @@ export function Sidebar({
                                   <div
                                     key={ep.id}
                                     className="as-tree-row"
+                                    role="button"
+                                    tabIndex={0}
                                     data-active={ep.id === activeEndpointId}
                                     onClick={() => actions.openEndpointTab(col.id, ep)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        actions.openEndpointTab(col.id, ep);
+                                      }
+                                    }}
                                   >
                                     <div className="as-tree-main">
                                       <span className="as-method" data-method={ep.method}>
@@ -239,8 +307,16 @@ export function Sidebar({
                         <div
                           key={ep.id}
                           className="as-tree-row"
+                          role="button"
+                          tabIndex={0}
                           data-active={ep.id === activeEndpointId}
                           onClick={() => actions.openEndpointTab(col.id, ep)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              actions.openEndpointTab(col.id, ep);
+                            }
+                          }}
                         >
                           <div className="as-tree-main">
                             <span className="as-method" data-method={ep.method}>
@@ -269,10 +345,10 @@ export function Sidebar({
                 type="button"
                 className="as-icon-btn"
                 onClick={() => void actions.clearHistory()}
-                title="Clear History"
+                title={t('clearHistory')}
               >
-                <Trash2 size={11} />
-                <span>Clear</span>
+                <Trash2 size={11} aria-hidden="true" />
+                <span>{t('clearHistory')}</span>
               </button>
             </div>
             {store.history

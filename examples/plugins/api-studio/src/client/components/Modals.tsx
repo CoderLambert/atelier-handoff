@@ -59,6 +59,18 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
 
   useEffect(() => {
     if (!store.activeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        actions.setActiveModal(null);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [store.activeModal, actions]);
+
+  useEffect(() => {
+    if (!store.activeModal) return;
     if (store.activeModal === 'env') {
       setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? '');
       setSecretDrafts({});
