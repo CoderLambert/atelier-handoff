@@ -1,7 +1,7 @@
 /**
  * @file 渲染指定 UI 槽位（composer-toolbar / status-bar / sidebar-section / bottom-drawer）中已注册的全部 Tier 2 插件贡献点。
  * @implementation 订阅 TrustedPluginContributionRegistry 与 PluginLayoutStore：为 sidebar-section 提供可折叠手风琴容器、为 bottom-drawer 提供支持 bottom/right/left 三区停靠（快捷键拖拽/把手直拖/快捷切换按钮）、定向尺寸拖拽、最大化与关闭的统一面板，并在 status-bar 右侧提供一键开关插件面板入口。
- * @updated 2026-12-18T15:00:00+08:00
+ * @updated 2026-12-19T21:11:00+08:00
  */
 import {
   type ComponentType,
@@ -141,29 +141,33 @@ export function PluginSlotHost({
       />
     );
 
-    const containerStyle = isSideDock
-      ? layout.bottomDockMaximized
-        ? { width: 'min(72vw, 920px)' }
-        : { width: `${layout.sideDockWidthPx}px` }
-      : layout.bottomDockMaximized
-        ? { height: '72vh' }
+    const isMaximized = layout.bottomDockMaximized;
+    const containerStyle = isMaximized
+      ? undefined
+      : isSideDock
+        ? { width: `${layout.sideDockWidthPx}px` }
         : { height: `${layout.bottomDockHeightPx}px` };
 
     return (
       <section
         data-plugin-slot="bottom-drawer"
         data-plugin-dock-position={effectiveDock}
+        data-plugin-dock-maximized={isMaximized ? 'true' : 'false'}
         aria-label={t('dock.drawerRegion')}
         style={containerStyle}
         className={cn(
           'border-border/80 bg-background flex shrink-0 text-xs',
-          effectiveDock === 'bottom' && 'min-h-44 max-h-[80vh] flex-col border-t',
-          effectiveDock === 'right' && 'h-full min-w-72 max-w-[78vw] flex-row border-l',
-          effectiveDock === 'left' && 'h-full min-w-72 max-w-[78vw] flex-row border-r',
-          className,
+          isMaximized
+            ? 'absolute inset-0 z-20 h-full w-full flex-col'
+            : cn(
+                effectiveDock === 'bottom' && 'min-h-44 max-h-[80vh] flex-col border-t',
+                effectiveDock === 'right' && 'h-full min-w-72 max-w-[78vw] flex-row border-l',
+                effectiveDock === 'left' && 'h-full min-w-72 max-w-[78vw] flex-row border-r',
+                className,
+              ),
         )}
       >
-        {effectiveDock !== 'left' ? resizeHandle : null}
+        {!isMaximized && effectiveDock !== 'left' ? resizeHandle : null}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div
             onPointerDown={(event) => {
@@ -273,7 +277,7 @@ export function PluginSlotHost({
             </PluginErrorBoundary>
           </div>
         </div>
-        {effectiveDock === 'left' ? resizeHandle : null}
+        {!isMaximized && effectiveDock === 'left' ? resizeHandle : null}
       </section>
     );
   }

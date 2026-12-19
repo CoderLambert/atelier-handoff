@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Tier 2 插件打开的多标签工作区 Surface 容器。
  * @implementation 订阅 PluginSurfaceRegistry、PluginLayoutStore 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；支持 bottom/right/left 三区停靠（Alt/Shift 拖拽标题栏、6点把手直拖或快捷切换按钮）、定向拖拽调尺寸、最大化/还原、单标签内联关闭按钮与全部关闭；对已打开标签使用 hidden 保活保留局部滚动与状态。
- * @updated 2026-12-18T15:00:00+08:00
+ * @updated 2026-12-19T21:11:00+08:00
  */
 import {
   type ComponentType,
@@ -215,30 +215,34 @@ export function PluginSurfaceTabs({
     />
   );
 
-  const containerStyle = isSideDock
-    ? layout.bottomDockMaximized
-      ? { width: 'min(72vw, 920px)' }
-      : { width: `${layout.sideDockWidthPx}px` }
-    : layout.bottomDockMaximized
-      ? { height: '72vh' }
+  const isMaximized = layout.bottomDockMaximized;
+  const containerStyle = isMaximized
+    ? undefined
+    : isSideDock
+      ? { width: `${layout.sideDockWidthPx}px` }
       : { height: `${layout.bottomDockHeightPx}px` };
 
   return (
     <section
       ref={containerRef}
       data-plugin-dock-position={effectiveDock}
+      data-plugin-dock-maximized={isMaximized ? 'true' : 'false'}
       aria-label={t('surface.regionLabel')}
       onFocusCapture={handleFocusCapture}
       style={containerStyle}
       className={cn(
         'border-border/80 bg-background flex shrink-0',
-        effectiveDock === 'bottom' && 'min-h-48 max-h-[80vh] flex-col border-t',
-        effectiveDock === 'right' && 'h-full min-w-72 max-w-[78vw] flex-row border-l',
-        effectiveDock === 'left' && 'h-full min-w-72 max-w-[78vw] flex-row border-r',
-        className,
+        isMaximized
+          ? 'absolute inset-0 z-20 h-full w-full flex-col'
+          : cn(
+              effectiveDock === 'bottom' && 'min-h-48 max-h-[80vh] flex-col border-t',
+              effectiveDock === 'right' && 'h-full min-w-72 max-w-[78vw] flex-row border-l',
+              effectiveDock === 'left' && 'h-full min-w-72 max-w-[78vw] flex-row border-r',
+              className,
+            ),
       )}
     >
-      {effectiveDock !== 'left' ? resizeHandle : null}
+      {!isMaximized && effectiveDock !== 'left' ? resizeHandle : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div
           onPointerDown={(event) => {
@@ -336,6 +340,7 @@ export function PluginSurfaceTabs({
               type="button"
               size="icon-xs"
               variant="ghost"
+              title={layout.bottomDockMaximized ? t('surface.restore') : t('surface.maximize')}
               aria-label={layout.bottomDockMaximized ? t('surface.restore') : t('surface.maximize')}
               onClick={() => pluginLayoutStore.toggleBottomDockMaximized()}
             >
@@ -396,7 +401,7 @@ export function PluginSurfaceTabs({
           );
         })}
       </div>
-      {effectiveDock === 'left' ? resizeHandle : null}
+      {!isMaximized && effectiveDock === 'left' ? resizeHandle : null}
     </section>
   );
 }
