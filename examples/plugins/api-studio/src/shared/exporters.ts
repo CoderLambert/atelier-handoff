@@ -487,7 +487,7 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
     pathStr = (parsed.pathname || '/').replace(/%7B/giu, '{').replace(/%7D/giu, '}');
   } catch {
     const cleanTemplate = redactEndpointUrl(ep);
-    const noQuery = cleanTemplate.split('?')[0] ?? cleanTemplate;
+    const noQuery = (cleanTemplate.split('#')[0] ?? cleanTemplate).split('?')[0] ?? cleanTemplate;
     const match = noQuery.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
     if (match) {
       serverUrl = match[1];
@@ -738,7 +738,10 @@ export function buildResponseDownloadFilename(endpointName: string, contentType:
 /* ── Multi-Language Code Samples (Strictly Redacted) ── */
 
 function buildSampleRequestUrl(ep: ApiEndpoint): string {
-  const base = redactEndpointUrl(ep);
+  const full = redactEndpointUrl(ep);
+  const hashIdx = full.indexOf('#');
+  const base = hashIdx >= 0 ? full.slice(0, hashIdx) : full;
+  const hashPart = hashIdx >= 0 ? full.slice(hashIdx) : '';
   const secrets = collectEndpointSecrets(ep);
   const existingKeys = new Set<string>();
   const qIdx = base.indexOf('?');
@@ -775,9 +778,9 @@ function buildSampleRequestUrl(ep: ApiEndpoint): string {
     }
   }
 
-  if (extraPairs.length === 0) return base;
+  if (extraPairs.length === 0) return `${base}${hashPart}`;
   const sep = base.includes('?') ? (base.endsWith('?') || base.endsWith('&') ? '' : '&') : '?';
-  return `${base}${sep}${extraPairs.join('&')}`;
+  return `${base}${sep}${extraPairs.join('&')}${hashPart}`;
 }
 
 function buildSampleHeaders(ep: ApiEndpoint, hasBody: boolean): Array<[string, string]> {

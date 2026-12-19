@@ -1595,8 +1595,9 @@ test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON 
     assert.equal(code.includes('fragsec-1'), false, `${lang} leaked fragment secret`);
     assert.equal(code.includes('qkey-2'), false, `${lang} leaked query apikey`);
     assert.equal(code.includes('malformed-body-sec-3'), false, `${lang} leaked malformed JSON secret`);
-    assert.ok(code.includes('expand=profile'), `${lang} must include enabled query param`);
-    assert.ok(code.includes('api_key='), `${lang} must include redacted query apikey param`);
+    assert.ok(code.includes('?expand=profile&api_key='), `${lang} must append query params before #fragment`);
+    assert.ok(code.includes('#access_token='), `${lang} must preserve redacted #fragment after query params`);
+    assert.ok(code.indexOf('?expand=profile') < code.indexOf('#access_token='), `${lang} query must precede #fragment`);
   }
 
   // 2. form-urlencoded formRows across all 4 languages

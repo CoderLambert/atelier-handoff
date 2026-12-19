@@ -1583,7 +1583,7 @@ function exportEndpointAsOpenApiSnippet(ep) {
     pathStr = (parsed.pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
   } catch {
     const cleanTemplate = redactEndpointUrl(ep);
-    const noQuery = cleanTemplate.split("?")[0] ?? cleanTemplate;
+    const noQuery = (cleanTemplate.split("#")[0] ?? cleanTemplate).split("?")[0] ?? cleanTemplate;
     const match = noQuery.match(/^(\{\{[^}]+\}\})(\/.*)$/u);
     if (match) {
       serverUrl = match[1];
@@ -1786,7 +1786,10 @@ function buildResponseDownloadFilename(endpointName, contentType) {
   return `${slug}.${ext}`;
 }
 function buildSampleRequestUrl(ep) {
-  const base = redactEndpointUrl(ep);
+  const full = redactEndpointUrl(ep);
+  const hashIdx = full.indexOf("#");
+  const base = hashIdx >= 0 ? full.slice(0, hashIdx) : full;
+  const hashPart = hashIdx >= 0 ? full.slice(hashIdx) : "";
   const secrets = collectEndpointSecrets(ep);
   const existingKeys = /* @__PURE__ */ new Set();
   const qIdx = base.indexOf("?");
@@ -1818,9 +1821,9 @@ function buildSampleRequestUrl(ep) {
       extraPairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(REDACTED_VALUE)}`);
     }
   }
-  if (extraPairs.length === 0) return base;
+  if (extraPairs.length === 0) return `${base}${hashPart}`;
   const sep = base.includes("?") ? base.endsWith("?") || base.endsWith("&") ? "" : "&" : "?";
-  return `${base}${sep}${extraPairs.join("&")}`;
+  return `${base}${sep}${extraPairs.join("&")}${hashPart}`;
 }
 function buildSampleHeaders(ep, hasBody) {
   const secrets = collectEndpointSecrets(ep);
@@ -5591,8 +5594,9 @@ function TryItDrawer({
     if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
     lastSyncedCookieRef.current = currentCookieHeaderValue;
     const preservedDrafts = cookieRowsRef.current.filter((r) => !r.enabled || !r.key.trim());
+    const existingActive = cookieRowsRef.current.filter((r) => r.enabled && r.key.trim());
     const parsedActive = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-      id: cookieRowsRef.current[idx]?.id ?? `ck-ext-${idx}`,
+      id: existingActive[idx]?.id ?? makeRowId2("ck"),
       ...item
     }));
     const merged = [...parsedActive, ...preservedDrafts];

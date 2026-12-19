@@ -133,8 +133,9 @@ export function TryItDrawer({
     if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
     lastSyncedCookieRef.current = currentCookieHeaderValue;
     const preservedDrafts = cookieRowsRef.current.filter((r) => !r.enabled || !r.key.trim());
+    const existingActive = cookieRowsRef.current.filter((r) => r.enabled && r.key.trim());
     const parsedActive = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-      id: cookieRowsRef.current[idx]?.id ?? `ck-ext-${idx}`,
+      id: existingActive[idx]?.id ?? makeRowId('ck'),
       ...item,
     }));
     const merged = [...parsedActive, ...preservedDrafts];
