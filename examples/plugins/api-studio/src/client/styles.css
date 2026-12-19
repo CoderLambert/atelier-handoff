@@ -1077,7 +1077,7 @@
 }
 
 [data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="2xx"] {
-  background: #16a34a;
+  background: var(--ui-success, #16a34a);
 }
 
 [data-plugin-id="community.api-studio"] .as-doc-status-dot[data-tone="3xx"] {

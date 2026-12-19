@@ -376,7 +376,18 @@ function dereferenceSchema(
     if (!resolved) return undefined;
     const nextSeen = new Set(seenRefs);
     nextSeen.add(obj.$ref);
-    return dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    if (!derefed) return undefined;
+    // Preserve OpenAPI 3.0/3.1 sibling metadata alongside $ref (e.g. description, nullable, example)
+    const siblings: Record<string, unknown> = {};
+    let hasSiblings = false;
+    for (const [k, v] of Object.entries(obj)) {
+      if (k !== '$ref') {
+        siblings[k] = v;
+        hasSiblings = true;
+      }
+    }
+    return hasSiblings ? { ...derefed, ...siblings } : derefed;
   }
   const out: Record<string, unknown> = { ...obj };
   if (obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)) {
@@ -762,8 +773,8 @@ export function importOpenApiDocument(
           ? param.description.trim()
           : undefined;
         const pRequired = pIn === 'path' ? true : Boolean(param.required);
-        const pSchema = resolveSchemaRef(param.schema, doc);
-        const { type, format, enumValues, defaultValue } = formatParamType(pSchema ?? undefined, param);
+        const pSchema = dereferenceSchema(param.schema, doc);
+        const { type, format, enumValues, defaultValue } = formatParamType(pSchema, param);
         const exampleVal =
           param.example !== undefined
             ? String(param.example)

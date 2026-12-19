@@ -1,7 +1,7 @@
 /**
  * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
- * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
- * @updated 2026-12-18T23:32:00-08:00
+ * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
+ * @updated 2026-12-18T23:36:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -20,11 +20,10 @@ import {
 import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
 import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
-import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import type { ApiStudioStoreController, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 
 interface TryItDrawerProps {
-  store: ApiStudioStoreState;
   activeTab: RequestTabState;
   actions: ApiStudioStoreController['actions'];
   sdk: AtelierHostSDK;
@@ -87,6 +86,7 @@ export function TryItDrawer({
 
   useEffect(() => {
     setRespTab('body');
+    setShowSecret(false);
   }, [ep.id]);
 
   const showBodyEditor =
@@ -108,6 +108,11 @@ export function TryItDrawer({
     [resp],
   );
 
+  const availableRespTabs = useMemo<DrawerRespTab[]>(
+    () => (ep.responseSchema ? ['body', 'headers', 'schema'] : ['body', 'headers']),
+    [ep.responseSchema],
+  );
+
   const updateRows = (
     field: 'params' | 'headers',
     updater: (rows: KeyValueRow[]) => KeyValueRow[],
@@ -116,6 +121,7 @@ export function TryItDrawer({
   };
 
   const setAuthType = (nextType: AuthConfig['type']) => {
+    setShowSecret(false);
     actions.updateActiveEndpoint((cur) => {
       if (nextType === 'none') return { ...cur, auth: { type: 'none' } };
       if (nextType === 'bearer') return { ...cur, auth: { type: 'bearer', token: '' } };
@@ -172,7 +178,7 @@ export function TryItDrawer({
         </span>
         <Input
           value={ep.url}
-          aria-label="Try It Out URL"
+          aria-label={t('tryItUrlLabel')}
           placeholder="https://api.example.com/..."
           className="h-7 flex-1 font-mono text-xs"
           onChange={(e) =>
@@ -226,12 +232,14 @@ export function TryItDrawer({
               <Input
                 type={showSecret ? 'text' : 'password'}
                 value={ep.auth.token}
-                placeholder={ep.auth.hasStoredSecret ? '•••••••• (stored)' : 'Token'}
+                placeholder={
+                  ep.auth.hasStoredSecret ? t('tryItStoredSecretPlaceholder') : 'Token'
+                }
                 className="h-7 flex-1 font-mono text-xs"
                 onChange={(e) =>
                   actions.updateActiveEndpoint((cur) => ({
                     ...cur,
-                    auth: { type: 'bearer', token: e.target.value },
+                    auth: { type: 'bearer', token: e.target.value, hasStoredSecret: false },
                   }))
                 }
               />
@@ -242,8 +250,13 @@ export function TryItDrawer({
                 onClick={() => setShowSecret((v) => !v)}
                 title={t('tryItToggleSecret')}
                 aria-label={t('tryItToggleSecret')}
+                aria-pressed={showSecret}
               >
-                {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                {showSecret ? (
+                  <EyeOff size={12} aria-hidden="true" />
+                ) : (
+                  <Eye size={12} aria-hidden="true" />
+                )}
               </button>
             </div>
           )}
@@ -253,7 +266,7 @@ export function TryItDrawer({
               <div className="as-tryit-auth-row">
                 <Input
                   value={ep.auth.key}
-                  placeholder="Key (e.g. X-API-Key)"
+                  placeholder={t('tryItKeyPlaceholder')}
                   className="h-7 flex-1 font-mono text-xs"
                   onChange={(e) =>
                     actions.updateActiveEndpoint((cur) =>
@@ -264,7 +277,7 @@ export function TryItDrawer({
                   }
                 />
                 <select
-                  aria-label="API Key location"
+                  aria-label={t('tryItApiKeyLocation')}
                   className="as-tryit-mini-select"
                   value={ep.auth.in}
                   onChange={(e) =>
@@ -283,12 +296,23 @@ export function TryItDrawer({
                 <Input
                   type={showSecret ? 'text' : 'password'}
                   value={ep.auth.value}
-                  placeholder={ep.auth.hasStoredSecret ? '•••••••• (stored)' : 'Value'}
+                  placeholder={
+                    ep.auth.hasStoredSecret
+                      ? t('tryItStoredSecretPlaceholder')
+                      : t('tryItValuePlaceholder')
+                  }
                   className="h-7 flex-1 font-mono text-xs"
                   onChange={(e) =>
                     actions.updateActiveEndpoint((cur) =>
                       cur.auth.type === 'apikey'
-                        ? { ...cur, auth: { ...cur.auth, value: e.target.value } }
+                        ? {
+                            ...cur,
+                            auth: {
+                              ...cur.auth,
+                              value: e.target.value,
+                              hasStoredSecret: false,
+                            },
+                          }
                         : cur,
                     )
                   }
@@ -300,8 +324,13 @@ export function TryItDrawer({
                   onClick={() => setShowSecret((v) => !v)}
                   title={t('tryItToggleSecret')}
                   aria-label={t('tryItToggleSecret')}
+                  aria-pressed={showSecret}
                 >
-                  {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                  {showSecret ? (
+                    <EyeOff size={12} aria-hidden="true" />
+                  ) : (
+                    <Eye size={12} aria-hidden="true" />
+                  )}
                 </button>
               </div>
             </div>
@@ -311,7 +340,7 @@ export function TryItDrawer({
             <div className="as-tryit-auth-row">
               <Input
                 value={ep.auth.username}
-                placeholder="Username"
+                placeholder={t('tryItUsernamePlaceholder')}
                 className="h-7 flex-1 text-xs"
                 onChange={(e) =>
                   actions.updateActiveEndpoint((cur) =>
@@ -324,12 +353,23 @@ export function TryItDrawer({
               <Input
                 type={showSecret ? 'text' : 'password'}
                 value={ep.auth.password}
-                placeholder={ep.auth.hasStoredSecret ? '••••••' : 'Password'}
+                placeholder={
+                  ep.auth.hasStoredSecret
+                    ? t('tryItStoredSecretPlaceholder')
+                    : t('tryItPasswordPlaceholder')
+                }
                 className="h-7 flex-1 text-xs"
                 onChange={(e) =>
                   actions.updateActiveEndpoint((cur) =>
                     cur.auth.type === 'basic'
-                      ? { ...cur, auth: { ...cur.auth, password: e.target.value } }
+                      ? {
+                          ...cur,
+                          auth: {
+                            ...cur.auth,
+                            password: e.target.value,
+                            hasStoredSecret: false,
+                          },
+                        }
                       : cur,
                   )
                 }
@@ -341,8 +381,13 @@ export function TryItDrawer({
                 onClick={() => setShowSecret((v) => !v)}
                 title={t('tryItToggleSecret')}
                 aria-label={t('tryItToggleSecret')}
+                aria-pressed={showSecret}
               >
-                {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                {showSecret ? (
+                  <EyeOff size={12} aria-hidden="true" />
+                ) : (
+                  <Eye size={12} aria-hidden="true" />
+                )}
               </button>
             </div>
           )}
@@ -371,7 +416,7 @@ export function TryItDrawer({
               <input
                 type="checkbox"
                 checked={row.enabled}
-                aria-label={`Enable param ${row.key || 'row'}`}
+                aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
                 onChange={(e) =>
                   updateRows('params', (list) =>
                     list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
@@ -380,7 +425,7 @@ export function TryItDrawer({
               />
               <Input
                 value={row.key}
-                placeholder="Key"
+                placeholder={t('tryItKeyPlaceholder')}
                 className="h-7 flex-1 font-mono text-xs"
                 onChange={(e) =>
                   updateRows('params', (list) =>
@@ -390,7 +435,7 @@ export function TryItDrawer({
               />
               <Input
                 value={row.value}
-                placeholder="Value"
+                placeholder={t('tryItValuePlaceholder')}
                 className="h-7 flex-1 font-mono text-xs"
                 onChange={(e) =>
                   updateRows('params', (list) =>
@@ -401,12 +446,12 @@ export function TryItDrawer({
               <button
                 type="button"
                 className="as-tryit-del-btn"
-                aria-label="Remove param"
+                aria-label={t('tryItRemoveRow')}
                 onClick={() =>
                   updateRows('params', (list) => list.filter((r) => r.id !== row.id))
                 }
               >
-                <Trash2 size={11} />
+                <Trash2 size={11} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -435,7 +480,7 @@ export function TryItDrawer({
               <input
                 type="checkbox"
                 checked={row.enabled}
-                aria-label={`Enable header ${row.key || 'row'}`}
+                aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
                 onChange={(e) =>
                   updateRows('headers', (list) =>
                     list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
@@ -444,7 +489,7 @@ export function TryItDrawer({
               />
               <Input
                 value={row.key}
-                placeholder="Header"
+                placeholder={t('tryItHeaderPlaceholder')}
                 className="h-7 flex-1 font-mono text-xs"
                 onChange={(e) =>
                   updateRows('headers', (list) =>
@@ -454,7 +499,7 @@ export function TryItDrawer({
               />
               <Input
                 value={row.value}
-                placeholder="Value"
+                placeholder={t('tryItValuePlaceholder')}
                 className="h-7 flex-1 font-mono text-xs"
                 onChange={(e) =>
                   updateRows('headers', (list) =>
@@ -465,12 +510,12 @@ export function TryItDrawer({
               <button
                 type="button"
                 className="as-tryit-del-btn"
-                aria-label="Remove header"
+                aria-label={t('tryItRemoveRow')}
                 onClick={() =>
                   updateRows('headers', (list) => list.filter((r) => r.id !== row.id))
                 }
               >
-                <Trash2 size={11} />
+                <Trash2 size={11} aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -506,11 +551,30 @@ export function TryItDrawer({
       {/* Compact Live Response Area */}
       <div className="as-tryit-resp">
         <div className="as-tryit-resp-bar">
-          <div className="as-tryit-resp-tabs" role="tablist">
+          <div
+            className="as-tryit-resp-tabs"
+            role="tablist"
+            aria-label={t('docResponses')}
+            onKeyDown={(e) => {
+              const curIdx = availableRespTabs.indexOf(respTab);
+              if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setRespTab(availableRespTabs[(curIdx + 1) % availableRespTabs.length]!);
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setRespTab(
+                  availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length]!,
+                );
+              }
+            }}
+          >
             <button
+              id={`as-tryit-tab-body-${ep.id}`}
               type="button"
               role="tab"
               aria-selected={respTab === 'body'}
+              aria-controls={`as-tryit-panel-${ep.id}`}
+              tabIndex={respTab === 'body' ? 0 : -1}
               className="as-tryit-tab"
               data-active={respTab === 'body'}
               onClick={() => setRespTab('body')}
@@ -518,9 +582,12 @@ export function TryItDrawer({
               {t('respBody')}
             </button>
             <button
+              id={`as-tryit-tab-headers-${ep.id}`}
               type="button"
               role="tab"
               aria-selected={respTab === 'headers'}
+              aria-controls={`as-tryit-panel-${ep.id}`}
+              tabIndex={respTab === 'headers' ? 0 : -1}
               className="as-tryit-tab"
               data-active={respTab === 'headers'}
               onClick={() => setRespTab('headers')}
@@ -530,9 +597,12 @@ export function TryItDrawer({
             </button>
             {ep.responseSchema && (
               <button
+                id={`as-tryit-tab-schema-${ep.id}`}
                 type="button"
                 role="tab"
                 aria-selected={respTab === 'schema'}
+                aria-controls={`as-tryit-panel-${ep.id}`}
+                tabIndex={respTab === 'schema' ? 0 : -1}
                 className="as-tryit-tab"
                 data-active={respTab === 'schema'}
                 onClick={() => setRespTab('schema')}
@@ -557,14 +627,23 @@ export function TryItDrawer({
                   title={t('copyCurl')}
                   aria-label={t('copyCurl')}
                 >
-                  {copiedCurl ? <Check size={11} /> : <Copy size={11} />}
+                  {copiedCurl ? (
+                    <Check size={11} aria-hidden="true" />
+                  ) : (
+                    <Copy size={11} aria-hidden="true" />
+                  )}
                 </button>
               )}
             </div>
           )}
         </div>
 
-        <div className="as-tryit-resp-body">
+        <div
+          id={`as-tryit-panel-${ep.id}`}
+          role="tabpanel"
+          aria-labelledby={`as-tryit-tab-${respTab}-${ep.id}`}
+          className="as-tryit-resp-body"
+        >
           {!resp ? (
             <div className="as-tryit-resp-empty">{t('tryItResponseEmpty')}</div>
           ) : (
@@ -588,7 +667,7 @@ export function TryItDrawer({
 
               {respTab === 'body' && (
                 <CodeViewer
-                  code={respFormatted || '(empty response body)'}
+                  code={respFormatted || t('tryItEmptyBody')}
                   language={respLang}
                   maxHeight="260px"
                 />

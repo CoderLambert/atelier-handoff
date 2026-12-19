@@ -113,7 +113,7 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
         </span>
 
         {/* Doc / Debug Dual-Mode Switcher */}
-        <div className="as-mode-switch" role="group" aria-label="Workspace Mode">
+        <div className="as-mode-switch" role="group" aria-label={t('workspaceModeLabel')}>
           <button
             type="button"
             className="as-mode-btn"

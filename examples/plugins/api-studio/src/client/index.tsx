@@ -155,7 +155,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
                 />
                 {store.tryItDrawerOpen && (
                   <TryItDrawer
-                    store={store}
                     activeTab={activeTab}
                     actions={actions}
                     sdk={sdk}

@@ -7905,7 +7905,17 @@ function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth
     if (!resolved) return void 0;
     const nextSeen = new Set(seenRefs);
     nextSeen.add(obj.$ref);
-    return dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    if (!derefed) return void 0;
+    const siblings = {};
+    let hasSiblings = false;
+    for (const [k, v] of Object.entries(obj)) {
+      if (k !== "$ref") {
+        siblings[k] = v;
+        hasSiblings = true;
+      }
+    }
+    return hasSiblings ? { ...derefed, ...siblings } : derefed;
   }
   const out = { ...obj };
   if (obj.properties && typeof obj.properties === "object" && !Array.isArray(obj.properties)) {
@@ -8175,8 +8185,8 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
         const pName = typeof param.name === "string" ? param.name : "";
         const pDesc = typeof param.description === "string" && param.description.trim() ? param.description.trim() : void 0;
         const pRequired = pIn === "path" ? true : Boolean(param.required);
-        const pSchema = resolveSchemaRef(param.schema, doc);
-        const { type, format, enumValues, defaultValue } = formatParamType(pSchema ?? void 0, param);
+        const pSchema = dereferenceSchema(param.schema, doc);
+        const { type, format, enumValues, defaultValue } = formatParamType(pSchema, param);
         const exampleVal = param.example !== void 0 ? String(param.example) : pSchema?.example !== void 0 ? String(pSchema.example) : defaultValue !== void 0 ? defaultValue : "";
         if (pIn === "path" || pIn === "query" || pIn === "header" || pIn === "cookie") {
           parameterDocs.push({

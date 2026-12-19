@@ -263,7 +263,7 @@ export function DocView({
   };
 
   return (
-    <article className="as-doc-pane" aria-label="API Documentation">
+    <article className="as-doc-pane" aria-label={t('docAriaLabel')}>
       <div className="as-doc-inner">
         {/* Breadcrumb */}
         {breadcrumb.length > 0 && (
@@ -478,15 +478,40 @@ export function DocView({
           ) : (
             <>
               {/* Status Code Selector Pills */}
-              <div className="as-doc-resp-tabs" role="tablist" aria-label={t('docResponses')}>
+              <div
+                className="as-doc-resp-tabs"
+                role="tablist"
+                aria-label={t('docResponses')}
+                onKeyDown={(e) => {
+                  if (responseDocs.length < 2) return;
+                  const curIdx = responseDocs.findIndex(
+                    (r) => r.statusCode === activeResponse?.statusCode,
+                  );
+                  if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    const next = responseDocs[(curIdx + 1) % responseDocs.length];
+                    if (next) setSelectedStatus(next.statusCode);
+                  } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    const prev =
+                      responseDocs[(curIdx - 1 + responseDocs.length) % responseDocs.length];
+                    if (prev) setSelectedStatus(prev.statusCode);
+                  }
+                }}
+              >
                 {responseDocs.map((resp) => {
                   const active = activeResponse?.statusCode === resp.statusCode;
+                  const tabId = `as-doc-resp-tab-${ep.id}-${resp.statusCode}`;
+                  const panelId = `as-doc-resp-panel-${ep.id}-${resp.statusCode}`;
                   return (
                     <button
                       key={resp.statusCode}
+                      id={tabId}
                       type="button"
                       role="tab"
                       aria-selected={active}
+                      aria-controls={panelId}
+                      tabIndex={active ? 0 : -1}
                       className="as-doc-resp-pill"
                       data-active={active}
                       onClick={() => setSelectedStatus(resp.statusCode)}
@@ -506,7 +531,12 @@ export function DocView({
               </div>
 
               {activeResponse && (
-                <div className="as-doc-card">
+                <div
+                  className="as-doc-card"
+                  role="tabpanel"
+                  id={`as-doc-resp-panel-${ep.id}-${activeResponse.statusCode}`}
+                  aria-labelledby={`as-doc-resp-tab-${ep.id}-${activeResponse.statusCode}`}
+                >
                   <div className="as-doc-card-title">
                     <span className="as-doc-card-head-left">
                       <span

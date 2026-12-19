@@ -1009,10 +1009,58 @@ components:
   assert.ok(docHtml.includes('application/json'));
 
   const drawerHtml = renderToStaticMarkup(
-    React.createElement(TryItDrawer, { store, activeTab, actions, sdk, ui, t }),
+    React.createElement(TryItDrawer, { activeTab, actions, sdk, ui, t }),
   );
   assert.ok(drawerHtml.includes('在线运行'));
   assert.ok(drawerHtml.includes('https://api.example.com/items/{id}'));
   assert.ok(drawerHtml.includes('42ms'));
   assert.ok(drawerHtml.includes('Demo'));
+});
+
+test('OpenAPI importer preserves $ref sibling metadata and resolves nested $ref array parameter items', () => {
+  const spec = `
+openapi: 3.0.3
+info: { title: Ref Edge Cases, version: 1.0.0 }
+servers: [{ url: https://api.example.com }]
+paths:
+  /search:
+    get:
+      summary: Search
+      parameters:
+        - name: tags
+          in: query
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/TagName'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  owner:
+                    $ref: '#/components/schemas/User'
+                    description: Overridden owner description
+                    nullable: true
+components:
+  schemas:
+    TagName:
+      type: string
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+`;
+  const col = importOpenApiDocument(spec, 'refs.yaml');
+  const ep = col.endpoints[0]!;
+  const tagsParam = ep.docMeta?.parameters?.find((p) => p.name === 'tags');
+  assert.equal(tagsParam?.type, 'array<string>');
+
+  const ownerProp = (ep.responseSchema?.properties as Record<string, Record<string, unknown>>)?.owner;
+  assert.equal(ownerProp?.type, 'object');
+  assert.equal(ownerProp?.description, 'Overridden owner description');
+  assert.equal(ownerProp?.nullable, true);
 });
