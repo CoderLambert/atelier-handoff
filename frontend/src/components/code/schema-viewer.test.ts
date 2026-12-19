@@ -1,13 +1,17 @@
 /**
  * @file 测试宿主共享 SchemaViewer 及 schema-model 的 OpenAPI / JSON Schema 树形解析与渲染行为。
- * @implementation 覆盖 properties/required、array items、additionalProperties、allOf/oneOf、$ref、循环引用防护、超长字段截断及 SSR 渲染输出。
- * @updated 2026-12-18T22:46:00-08:00
+ * @implementation 覆盖 properties/required、多层 array items、additionalProperties、allOf/oneOf/anyOf、$ref、循环 array.items/allOf/DAG 防护、根节点与子节点截断、假值 default/example、重复键值防护及 SSR 渲染输出。
+ * @updated 2026-12-18T23:09:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MAX_SCHEMA_CHILDREN, normalizeSchemaToTree } from './schema-model';
+import {
+  MAX_SCHEMA_CHILDREN,
+  MAX_UNION_VARIANTS,
+  normalizeSchemaToTree,
+} from './schema-model';
 import { SchemaViewer } from './schema-viewer';
 
 test('normalizeSchemaToTree extracts properties, required flags, format, enum, and nested objects', () => {
@@ -54,23 +58,27 @@ test('normalizeSchemaToTree extracts properties, required flags, format, enum, a
   assert.equal(userNode.children[1]?.defaultValue, 'member');
 });
 
-test('normalizeSchemaToTree supports additionalProperties, array items, allOf, oneOf, and $ref', () => {
+test('normalizeSchemaToTree supports additionalProperties, nested arrays, allOf, oneOf+anyOf, and nullable $ref', () => {
   const mapDoc = normalizeSchemaToTree({
     type: 'object',
+    properties: {
+      '<additionalProperties>': { type: 'string' },
+    },
     additionalProperties: { type: 'integer', format: 'int32' },
   });
   assert.ok(mapDoc);
-  assert.equal(mapDoc.nodes.length, 1);
-  assert.equal(mapDoc.nodes[0]?.isMapKey, true);
-  assert.equal(mapDoc.nodes[0]?.typeLabel, 'integer');
-  assert.equal(mapDoc.nodes[0]?.format, 'int32');
+  assert.equal(mapDoc.nodes.length, 2);
+  assert.notEqual(mapDoc.nodes[0]?.id, mapDoc.nodes[1]?.id);
+  assert.equal(mapDoc.nodes[1]?.isMapKey, true);
+  assert.equal(mapDoc.nodes[1]?.typeLabel, 'integer');
+  assert.equal(mapDoc.nodes[1]?.format, 'int32');
 
   const arrayDoc = normalizeSchemaToTree({
     type: 'array',
     items: {
       allOf: [
         { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
-        { properties: { owner: { $ref: '#/components/schemas/Owner' } } },
+        { properties: { owner: { $ref: '#/components/schemas/Owner', nullable: true } } },
       ],
     },
   });
@@ -79,45 +87,85 @@ test('normalizeSchemaToTree supports additionalProperties, array items, allOf, o
   assert.equal(arrayDoc.nodes.length, 2);
   assert.equal(arrayDoc.nodes[0]?.required, true);
   assert.equal(arrayDoc.nodes[1]?.typeLabel, 'Owner');
+  assert.equal(arrayDoc.nodes[1]?.nullable, true);
 
-  const oneOfDoc = normalizeSchemaToTree({
-    oneOf: [
-      { title: 'Success', type: 'object', properties: { ok: { type: 'boolean' } } },
-      { title: 'Failure', type: 'object', properties: { error: { type: 'string' } } },
-    ],
-  });
-  assert.ok(oneOfDoc);
-  assert.equal(oneOfDoc.nodes.length, 2);
-  assert.equal(oneOfDoc.nodes[0]?.isBranch, true);
-  assert.equal(oneOfDoc.nodes[0]?.name, 'Success');
-});
-
-test('normalizeSchemaToTree guards against circular references and caps huge property maps', () => {
-  const cyclic: Record<string, unknown> = { type: 'object', properties: {} };
-  (cyclic.properties as Record<string, unknown>).self = cyclic;
-
-  const cyclicDoc = normalizeSchemaToTree(cyclic);
-  assert.ok(cyclicDoc);
-  assert.equal(cyclicDoc.nodes.length, 1);
-  assert.equal(cyclicDoc.nodes[0]?.name, 'self');
-  assert.equal(cyclicDoc.nodes[0]?.children.length, 0);
-
-  const hugeProps: Record<string, unknown> = {};
-  for (let i = 0; i < MAX_SCHEMA_CHILDREN + 15; i += 1) {
-    hugeProps[`field_${i}`] = { type: 'string' };
-  }
-  const hugeDoc = normalizeSchemaToTree({
-    type: 'object',
-    properties: {
-      nested: { type: 'object', properties: hugeProps },
+  // Nested array-of-arrays-of-objects unfolds inner object fields
+  const matrixDoc = normalizeSchemaToTree({
+    type: 'array',
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { cell: { type: 'number' } },
+      },
     },
   });
-  assert.ok(hugeDoc);
-  assert.equal(hugeDoc.nodes[0]?.children.length, MAX_SCHEMA_CHILDREN);
-  assert.equal(hugeDoc.nodes[0]?.truncatedChildrenCount, 15);
+  assert.ok(matrixDoc);
+  assert.equal(matrixDoc.rootTypeLabel, 'array<array<object>>');
+  assert.equal(matrixDoc.nodes.length, 1);
+  assert.equal(matrixDoc.nodes[0]?.name, 'cell');
+
+  // Combined oneOf + anyOf + truncation > MAX_UNION_VARIANTS
+  const manyVariants = Array.from({ length: MAX_UNION_VARIANTS + 3 }, (_, i) => ({
+    title: `Variant ${i + 1}`,
+    type: 'object',
+    properties: { v: { type: 'string' } },
+  }));
+  const unionDoc = normalizeSchemaToTree({
+    oneOf: manyVariants,
+    anyOf: [{ title: 'Fallback', type: 'string' }],
+  });
+  assert.ok(unionDoc);
+  assert.equal(unionDoc.nodes.length, MAX_UNION_VARIANTS + 1);
+  assert.equal(unionDoc.truncatedCount, 3);
+  assert.equal(unionDoc.nodes[0]?.name, 'Variant 1');
+  assert.equal(unionDoc.nodes[MAX_UNION_VARIANTS]?.name, 'Fallback');
 });
 
-test('SchemaViewer renders structured field chips, format, required badge, and empty fallback', () => {
+test('normalizeSchemaToTree guards cyclic array.items, cyclic allOf, shared DAG blowup, and root truncation', () => {
+  // Cyclic array.items (root & nested) must not throw RangeError
+  const cyclicArr: Record<string, unknown> = { type: 'array' };
+  cyclicArr.items = cyclicArr;
+  const cyclicArrDoc = normalizeSchemaToTree(cyclicArr);
+  assert.ok(cyclicArrDoc);
+  assert.equal(cyclicArrDoc.rootTypeLabel, 'array<circular>');
+  assert.ok(cyclicArrDoc.rawJson.includes('[Circular]'));
+
+  // Cyclic allOf
+  const cyclicAllOf: Record<string, unknown> = { type: 'object', properties: { id: { type: 'string' } } };
+  cyclicAllOf.allOf = [cyclicAllOf];
+  const cyclicAllOfDoc = normalizeSchemaToTree(cyclicAllOf);
+  assert.ok(cyclicAllOfDoc);
+  assert.equal(cyclicAllOfDoc.nodes[0]?.name, 'id');
+
+  // 20-level shared DAG must finish fast and never hang JSON.stringify
+  let dag: Record<string, unknown> = { type: 'string' };
+  for (let i = 0; i < 20; i += 1) {
+    dag = { type: 'object', properties: { a: dag, b: dag } };
+  }
+  const start = Date.now();
+  const dagDoc = normalizeSchemaToTree(dag);
+  const elapsedMs = Date.now() - start;
+  assert.ok(dagDoc);
+  assert.ok(elapsedMs < 500, `Expected DAG normalization < 500ms, got ${elapsedMs}ms`);
+  assert.ok(dagDoc.rawJson.includes('[Circular]'));
+
+  // Root-level truncation preserves accurate totalTopLevelCount and truncatedCount
+  const hugeRootProps: Record<string, unknown> = {};
+  for (let i = 0; i < MAX_SCHEMA_CHILDREN + 15; i += 1) {
+    hugeRootProps[`field_${i}`] = { type: 'string' };
+  }
+  const hugeRootDoc = normalizeSchemaToTree({
+    type: 'object',
+    properties: hugeRootProps,
+  });
+  assert.ok(hugeRootDoc);
+  assert.equal(hugeRootDoc.nodes.length, MAX_SCHEMA_CHILDREN);
+  assert.equal(hugeRootDoc.truncatedCount, 15);
+  assert.equal(hugeRootDoc.totalTopLevelCount, MAX_SCHEMA_CHILDREN + 15);
+});
+
+test('SchemaViewer renders structured field chips, falsy defaults/examples, duplicate enums, and root truncation', () => {
   const html = renderToStaticMarkup(
     createElement(SchemaViewer, {
       contentType: 'application/json',
@@ -130,8 +178,15 @@ test('SchemaViewer renders structured field chips, format, required badge, and e
             format: 'uri-template',
             description: 'Auth discovery endpoint',
           },
-          legacy_flag: {
-            type: 'boolean',
+          count: {
+            type: 'integer',
+            default: 0,
+            example: false,
+            enum: [1, '1', null, 'null'],
+          },
+          emptyText: {
+            type: 'string',
+            default: '',
             deprecated: true,
           },
         },
@@ -143,8 +198,9 @@ test('SchemaViewer renders structured field chips, format, required badge, and e
   assert.ok(html.includes('authorizations_url'));
   assert.ok(html.includes('&lt;uri-template&gt;'));
   assert.ok(html.includes('Auth discovery endpoint'));
-  assert.ok(html.includes('legacy_flag'));
-  assert.ok(html.includes('JSON'));
+  assert.ok(html.includes('>0<'));
+  assert.ok(html.includes('>false<'));
+  assert.ok(html.includes('emptyText'));
 
   const emptyHtml = renderToStaticMarkup(
     createElement(SchemaViewer, {

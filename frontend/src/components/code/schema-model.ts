@@ -1,7 +1,7 @@
 /**
  * @file 将 OpenAPI / JSON Schema 规范化为可安全渲染的树形文档节点模型。
- * @implementation 位于 frontend/src/components/code/，纯 TypeScript 零 React 依赖；支持 properties/required、array items、additionalProperties、allOf/oneOf/anyOf、$ref、enum/default/example/constraints，并内置循环引用与深度/子节点数量上限防卡死。
- * @updated 2026-12-18T22:45:00-08:00
+ * @implementation 位于 frontend/src/components/code/，纯 TypeScript 零 React 依赖；支持 properties/required、多层 array items、additionalProperties、allOf/oneOf/anyOf、$ref、enum/default/example/constraints，内置循环引用防护、全局节点预算与循环安全的 rawJson 序列化防卡死。
+ * @updated 2026-12-18T23:09:00-08:00
  */
 
 export interface SchemaFieldNode {
@@ -31,14 +31,23 @@ export interface NormalizedSchemaDocument {
   readonly rootDescription?: string;
   readonly nodes: readonly SchemaFieldNode[];
   readonly totalTopLevelCount: number;
+  readonly truncatedCount?: number;
   readonly hasExpandable: boolean;
   readonly rawJson: string;
 }
 
 export const MAX_SCHEMA_DEPTH = 10;
 export const MAX_SCHEMA_CHILDREN = 200;
+export const MAX_TOTAL_SCHEMA_NODES = 1500;
+export const MAX_UNION_VARIANTS = 20;
+const MAX_RAW_JSON_VISITS = 4000;
+const MAX_RAW_JSON_CHARS = 120_000;
 
 type RawSchema = Record<string, unknown>;
+
+interface NodeBudget {
+  remaining: number;
+}
 
 function isRecord(value: unknown): value is RawSchema {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -52,7 +61,7 @@ function formatScalar(value: unknown): string {
     const serialized = JSON.stringify(value);
     return serialized.length > 80 ? `${serialized.slice(0, 77)}...` : serialized;
   } catch {
-    return String(value);
+    return '[Object]';
   }
 }
 
@@ -61,9 +70,40 @@ function extractRefName(ref: string): string {
   return parts[parts.length - 1] || ref;
 }
 
-function mergeAllOf(schema: RawSchema, visited: WeakSet<object>): RawSchema {
+function safeStringifySchema(value: unknown): string {
+  const seen = new WeakSet<object>();
+  let visits = 0;
+  try {
+    const serialized = JSON.stringify(
+      value,
+      (_key, current: unknown) => {
+        if (typeof current === 'object' && current !== null) {
+          visits += 1;
+          if (visits > MAX_RAW_JSON_VISITS) {
+            return '[Truncated]';
+          }
+          if (seen.has(current)) {
+            return '[Circular]';
+          }
+          seen.add(current);
+        }
+        return current;
+      },
+      2,
+    );
+    if (!serialized) return '{}';
+    if (serialized.length > MAX_RAW_JSON_CHARS) {
+      return `${serialized.slice(0, MAX_RAW_JSON_CHARS)}\n// ... truncated`;
+    }
+    return serialized;
+  } catch {
+    return '{}';
+  }
+}
+
+function mergeAllOf(schema: RawSchema, visited: WeakSet<object>, depth = 0): RawSchema {
   const allOf = schema.allOf;
-  if (!Array.isArray(allOf) || allOf.length === 0) return schema;
+  if (!Array.isArray(allOf) || allOf.length === 0 || depth >= MAX_SCHEMA_DEPTH) return schema;
 
   const mergedProps: RawSchema = isRecord(schema.properties) ? { ...schema.properties } : {};
   const mergedRequired = new Set<string>(
@@ -77,7 +117,7 @@ function mergeAllOf(schema: RawSchema, visited: WeakSet<object>): RawSchema {
   for (const part of allOf) {
     if (!isRecord(part) || visited.has(part)) continue;
     visited.add(part);
-    const resolved = mergeAllOf(part, visited);
+    const resolved = mergeAllOf(part, visited, depth + 1);
     if (isRecord(resolved.properties)) {
       Object.assign(mergedProps, resolved.properties);
     }
@@ -103,10 +143,18 @@ function mergeAllOf(schema: RawSchema, visited: WeakSet<object>): RawSchema {
   };
 }
 
-function resolveTypeInfo(schema: RawSchema): {
+function resolveTypeInfo(
+  schema: RawSchema,
+  visited = new WeakSet<object>(),
+  depth = 0,
+): {
   readonly typeLabel: string;
   readonly nullable: boolean;
 } {
+  if (visited.has(schema) || depth >= MAX_SCHEMA_DEPTH) {
+    return { typeLabel: 'circular', nullable: Boolean(schema.nullable) };
+  }
+
   if (typeof schema.$ref === 'string') {
     return { typeLabel: extractRefName(schema.$ref), nullable: Boolean(schema.nullable) };
   }
@@ -142,7 +190,14 @@ function resolveTypeInfo(schema: RawSchema): {
   }
 
   if (baseType === 'array' && isRecord(schema.items)) {
-    const itemType = resolveTypeInfo(mergeAllOf(schema.items, new WeakSet<object>()));
+    visited.add(schema);
+    const mergedItems = visited.has(schema.items)
+      ? schema.items
+      : mergeAllOf(schema.items, new WeakSet<object>([schema]));
+    const itemType = visited.has(schema.items)
+      ? { typeLabel: 'circular', nullable: Boolean(schema.items.nullable) }
+      : resolveTypeInfo(mergedItems, visited, depth + 1);
+    visited.delete(schema);
     const suffix = itemType.nullable ? `${itemType.typeLabel} | null` : itemType.typeLabel;
     return { typeLabel: `array<${suffix}>`, nullable };
   }
@@ -173,12 +228,13 @@ function extractChildren(
   pathPrefix: string,
   depth: number,
   ancestors: WeakSet<object>,
+  budget: NodeBudget,
 ): { readonly children: SchemaFieldNode[]; readonly truncatedCount: number } {
-  if (depth >= MAX_SCHEMA_DEPTH) {
+  if (depth >= MAX_SCHEMA_DEPTH || budget.remaining <= 0) {
     return { children: [], truncatedCount: 0 };
   }
 
-  const schema = mergeAllOf(rawSchema, new WeakSet<object>());
+  const schema = mergeAllOf(rawSchema, new WeakSet<object>([rawSchema]));
   const children: SchemaFieldNode[] = [];
   let truncatedCount = 0;
 
@@ -189,16 +245,17 @@ function extractChildren(
         : [],
     );
     const entries = Object.entries(schema.properties);
-    const limit = Math.min(entries.length, MAX_SCHEMA_CHILDREN);
-    truncatedCount = Math.max(0, entries.length - limit);
+    const limit = Math.min(entries.length, MAX_SCHEMA_CHILDREN, budget.remaining);
+    truncatedCount += Math.max(0, entries.length - limit);
 
     for (let i = 0; i < limit; i += 1) {
       const entry = entries[i];
       if (!entry) continue;
+      budget.remaining -= 1;
       const [propName, propSchema] = entry;
-      const nodePath = `${pathPrefix}.${propName}`;
+      const nodePath = `${pathPrefix}.__prop__:${propName}`;
       children.push(
-        buildFieldNode(propName, propSchema, nodePath, depth + 1, ancestors, {
+        buildFieldNode(propName, propSchema, nodePath, depth + 1, ancestors, budget, {
           required: requiredSet.has(propName),
         }),
       );
@@ -206,47 +263,64 @@ function extractChildren(
   }
 
   if (isRecord(schema.additionalProperties)) {
-    const mapKeyPath = `${pathPrefix}.<additionalProperties>`;
-    children.push(
-      buildFieldNode('<key>', schema.additionalProperties, mapKeyPath, depth + 1, ancestors, {
-        isMapKey: true,
-      }),
-    );
-  }
-
-  if (isRecord(schema.items) && !isRecord(schema.properties)) {
-    const itemSchema = mergeAllOf(schema.items, new WeakSet<object>());
-    if (
-      isRecord(itemSchema.properties) ||
-      isRecord(itemSchema.additionalProperties) ||
-      Array.isArray(itemSchema.oneOf) ||
-      Array.isArray(itemSchema.anyOf)
-    ) {
-      const nested = extractChildren(itemSchema, `${pathPrefix}[]`, depth, ancestors);
-      children.push(...nested.children);
-      truncatedCount += nested.truncatedCount;
+    if (budget.remaining > 0) {
+      budget.remaining -= 1;
+      const mapKeyPath = `${pathPrefix}.__map__`;
+      children.push(
+        buildFieldNode('<key>', schema.additionalProperties, mapKeyPath, depth + 1, ancestors, budget, {
+          isMapKey: true,
+        }),
+      );
+    } else {
+      truncatedCount += 1;
     }
   }
 
-  const branchKeyword = Array.isArray(schema.oneOf)
-    ? 'oneOf'
-    : Array.isArray(schema.anyOf)
-      ? 'anyOf'
-      : null;
-  if (branchKeyword) {
-    const variants = schema[branchKeyword] as unknown[];
-    const limit = Math.min(variants.length, 20);
+  if (isRecord(schema.items) && !isRecord(schema.properties)) {
+    const rawItems = schema.items;
+    if (!ancestors.has(rawItems)) {
+      const itemSchema = mergeAllOf(rawItems, new WeakSet<object>([rawItems]));
+      if (
+        isRecord(itemSchema.properties) ||
+        isRecord(itemSchema.additionalProperties) ||
+        isRecord(itemSchema.items) ||
+        Array.isArray(itemSchema.oneOf) ||
+        Array.isArray(itemSchema.anyOf)
+      ) {
+        ancestors.add(rawItems);
+        const nested = extractChildren(itemSchema, `${pathPrefix}[]`, depth + 1, ancestors, budget);
+        ancestors.delete(rawItems);
+        children.push(...nested.children);
+        truncatedCount += nested.truncatedCount;
+      }
+    }
+  }
+
+  for (const branchKeyword of ['oneOf', 'anyOf'] as const) {
+    const rawVariants = schema[branchKeyword];
+    if (!Array.isArray(rawVariants) || rawVariants.length === 0) continue;
+    const validVariants = rawVariants.filter(isRecord);
+    const limit = Math.min(validVariants.length, MAX_UNION_VARIANTS, budget.remaining);
+    truncatedCount += Math.max(0, validVariants.length - limit);
+
     for (let i = 0; i < limit; i += 1) {
-      const variant = variants[i];
-      if (!isRecord(variant)) continue;
+      const variant = validVariants[i];
+      if (!variant) continue;
+      budget.remaining -= 1;
       const title =
         typeof variant.title === 'string' && variant.title.trim()
           ? variant.title.trim()
           : `${branchKeyword} #${i + 1}`;
       children.push(
-        buildFieldNode(title, variant, `${pathPrefix}.${branchKeyword}[${i}]`, depth + 1, ancestors, {
-          isBranch: true,
-        }),
+        buildFieldNode(
+          title,
+          variant,
+          `${pathPrefix}.__${branchKeyword}__[${i}]`,
+          depth + 1,
+          ancestors,
+          budget,
+          { isBranch: true },
+        ),
       );
     }
   }
@@ -260,6 +334,7 @@ function buildFieldNode(
   id: string,
   depth: number,
   ancestors: WeakSet<object>,
+  budget: NodeBudget,
   flags: { readonly required?: boolean; readonly isMapKey?: boolean; readonly isBranch?: boolean } = {},
 ): SchemaFieldNode {
   if (!isRecord(rawProp)) {
@@ -275,8 +350,8 @@ function buildFieldNode(
   }
 
   const isCyclic = ancestors.has(rawProp);
-  const resolved = isCyclic ? rawProp : mergeAllOf(rawProp, new WeakSet<object>());
-  const { typeLabel, nullable } = resolveTypeInfo(resolved);
+  const resolved = isCyclic ? rawProp : mergeAllOf(rawProp, new WeakSet<object>([rawProp]));
+  const { typeLabel, nullable } = resolveTypeInfo(resolved, new WeakSet<object>(), 0);
   const format = typeof resolved.format === 'string' ? resolved.format : undefined;
   const description = typeof resolved.description === 'string' ? resolved.description.trim() : undefined;
   const enumValues = Array.isArray(resolved.enum)
@@ -291,7 +366,7 @@ function buildFieldNode(
 
   if (!isCyclic) {
     ancestors.add(rawProp);
-    const extracted = extractChildren(resolved, id, depth, ancestors);
+    const extracted = extractChildren(resolved, id, depth, ancestors, budget);
     ancestors.delete(rawProp);
     children = extracted.children;
     truncatedChildrenCount = extracted.truncatedCount;
@@ -336,29 +411,24 @@ export function normalizeSchemaToTree(input: unknown): NormalizedSchemaDocument 
   }
   if (!isRecord(parsed)) return null;
 
-  const resolvedRoot = mergeAllOf(parsed, new WeakSet<object>());
-  const { typeLabel: rootTypeLabel, nullable } = resolveTypeInfo(resolvedRoot);
+  const resolvedRoot = mergeAllOf(parsed, new WeakSet<object>([parsed]));
+  const { typeLabel: rootTypeLabel, nullable } = resolveTypeInfo(resolvedRoot, new WeakSet<object>(), 0);
   const rootFormat = typeof resolvedRoot.format === 'string' ? resolvedRoot.format : undefined;
   const rootDescription =
     typeof resolvedRoot.description === 'string' ? resolvedRoot.description.trim() : undefined;
 
   const ancestors = new WeakSet<object>([parsed]);
-  const { children: nodes } = extractChildren(resolvedRoot, '$', 0, ancestors);
-
-  let rawJson = '{}';
-  try {
-    rawJson = JSON.stringify(parsed, null, 2);
-  } catch {
-    rawJson = '{}';
-  }
+  const budget: NodeBudget = { remaining: MAX_TOTAL_SCHEMA_NODES };
+  const { children: nodes, truncatedCount } = extractChildren(resolvedRoot, '$', 0, ancestors, budget);
 
   return {
     rootTypeLabel: nullable ? `${rootTypeLabel} | null` : rootTypeLabel,
     ...(rootFormat ? { rootFormat } : {}),
     ...(rootDescription ? { rootDescription } : {}),
     nodes,
-    totalTopLevelCount: nodes.length,
+    totalTopLevelCount: nodes.length + truncatedCount,
+    ...(truncatedCount > 0 ? { truncatedCount } : {}),
     hasExpandable: hasAnyExpandable(nodes),
-    rawJson,
+    rawJson: safeStringifySchema(parsed),
   };
 }

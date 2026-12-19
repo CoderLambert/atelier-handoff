@@ -452,16 +452,16 @@ export function ResponseViewer({
               <div style={{ color: '#15803d', fontWeight: 500 }}>
                 ✓ Response matches OpenAPI response schema.
               </div>
-            ) : (
+            ) : !activeTab.endpoint.responseSchema ? (
               <div style={{ color: 'var(--ui-muted-foreground)' }}>
                 No OpenAPI response schema attached to this endpoint.
               </div>
-            )}
+            ) : null}
 
             {activeTab.endpoint.responseSchema && (
               <SchemaViewer
                 schema={activeTab.endpoint.responseSchema}
-                contentType="application/json"
+                contentType={resp.contentType?.split(';')[0]?.trim() || 'application/json'}
                 defaultExpandDepth={2}
                 maxHeightClassName="max-h-80"
               />

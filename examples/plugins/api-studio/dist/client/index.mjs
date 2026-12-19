@@ -3063,12 +3063,12 @@ function ResponseViewer({
             ]
           },
           `${v.path}-${idx}`
-        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx3("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : /* @__PURE__ */ jsx3("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }),
+        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsx3("div", { style: { color: "#15803d", fontWeight: 500 }, children: "\u2713 Response matches OpenAPI response schema." }) : !activeTab.endpoint.responseSchema ? /* @__PURE__ */ jsx3("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }) : null,
         activeTab.endpoint.responseSchema && /* @__PURE__ */ jsx3(
           SchemaViewer,
           {
             schema: activeTab.endpoint.responseSchema,
-            contentType: "application/json",
+            contentType: resp.contentType?.split(";")[0]?.trim() || "application/json",
             defaultExpandDepth: 2,
             maxHeightClassName: "max-h-80"
           }

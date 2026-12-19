@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的结构化 JSON Schema / OpenAPI 字段文档视图（SchemaViewer）原语组件。
  * @implementation 位于 frontend/src/components/code/，对齐 Apifox API Hub 文档排版：蓝色字段名芯片、类型与 <format>、右对齐橙色必需标签、枚举/默认值/示例与约束提示、递归可折叠子树与全部展开/收起，并支持一键切换至宿主 CodeViewer 原始 JSON 视图。
- * @updated 2026-12-18T22:45:00-08:00
+ * @updated 2026-12-18T23:09:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Code2, ListTree } from 'lucide-react';
@@ -40,7 +40,9 @@ function SchemaFieldRow({
 }: SchemaRowProps) {
   const { t } = useUiTranslation('plugins');
   const expandable = node.children.length > 0;
-  const [expanded, setExpanded] = useState(depth < defaultExpandDepth);
+  const [expanded, setExpanded] = useState(() =>
+    expandCommand !== undefined ? expandCommand.expand : depth < defaultExpandDepth,
+  );
   const lastExpandSeqRef = useRef<number | undefined>(expandCommand?.seq);
 
   useEffect(() => {
@@ -49,6 +51,8 @@ function SchemaFieldRow({
       setExpanded(expandCommand.expand);
     }
   }, [expandCommand]);
+
+  const displayName = node.isMapKey ? t('schema.additionalProps') : node.name;
 
   const hasSecondaryDetails =
     Boolean(node.description) ||
@@ -76,7 +80,11 @@ function SchemaFieldRow({
                 type="button"
                 onClick={() => setExpanded((prev) => !prev)}
                 aria-expanded={expanded}
-                aria-label={expanded ? t('schema.collapseNode') : t('schema.expandNode')}
+                aria-label={
+                  expanded
+                    ? t('schema.collapseNode', { name: displayName })
+                    : t('schema.expandNode', { name: displayName })
+                }
                 className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <ChevronRight
@@ -99,9 +107,9 @@ function SchemaFieldRow({
                     : 'bg-info-soft text-info',
                 node.deprecated && 'line-through opacity-65',
               )}
-              title={node.isMapKey ? t('schema.additionalProps') : node.name}
+              title={displayName}
             >
-              {node.isMapKey ? t('schema.additionalProps') : node.name}
+              {displayName}
             </span>
 
             <span className="font-mono text-[11.5px] text-muted-foreground">
@@ -157,9 +165,9 @@ function SchemaFieldRow({
                 {node.enumValues && node.enumValues.length > 0 && (
                   <span className="inline-flex flex-wrap items-center gap-1">
                     <span className="text-muted-foreground/80">{t('schema.enum')}:</span>
-                    {node.enumValues.map((val) => (
+                    {node.enumValues.map((val, idx) => (
                       <code
-                        key={val}
+                        key={`${val}-${idx}`}
                         className="rounded bg-muted px-1 py-0 font-mono text-[10.5px] text-foreground"
                       >
                         {val}
@@ -184,9 +192,9 @@ function SchemaFieldRow({
                   </span>
                 )}
                 {node.constraints &&
-                  node.constraints.map((rule) => (
+                  node.constraints.map((rule, idx) => (
                     <code
-                      key={rule}
+                      key={`${rule}-${idx}`}
                       className="rounded border border-border/60 px-1 py-0 font-mono text-[10px] text-muted-foreground"
                     >
                       {rule}
@@ -232,6 +240,22 @@ export function SchemaViewer({
   const { t } = useUiTranslation('plugins');
   const [viewMode, setViewMode] = useState<'doc' | 'raw'>('doc');
   const [expandCommand, setExpandCommand] = useState<ExpandCommand>();
+  const [schemaResetSeq, setSchemaResetSeq] = useState(0);
+  const prevSchemaRef = useRef<{ schema: unknown; depth: number }>({
+    schema,
+    depth: defaultExpandDepth,
+  });
+
+  useEffect(() => {
+    if (
+      prevSchemaRef.current.schema !== schema ||
+      prevSchemaRef.current.depth !== defaultExpandDepth
+    ) {
+      prevSchemaRef.current = { schema, depth: defaultExpandDepth };
+      setExpandCommand(undefined);
+      setSchemaResetSeq((seq) => seq + 1);
+    }
+  }, [schema, defaultExpandDepth]);
 
   const doc = useMemo(() => normalizeSchemaToTree(schema), [schema]);
 
@@ -356,7 +380,7 @@ export function SchemaViewer({
               {doc.rootFormat ? ` <${doc.rootFormat}>` : ''}
             </div>
           ) : (
-            <div>
+            <div key={schemaResetSeq}>
               {doc.nodes.map((node) => (
                 <SchemaFieldRow
                   key={node.id}
@@ -366,6 +390,11 @@ export function SchemaViewer({
                   expandCommand={expandCommand}
                 />
               ))}
+              {doc.truncatedCount && doc.truncatedCount > 0 ? (
+                <div className="py-1.5 pl-7 text-[11px] italic text-muted-foreground">
+                  {t('schema.moreFields', { count: doc.truncatedCount })}
+                </div>
+              ) : null}
             </div>
           )}
         </div>

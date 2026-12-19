@@ -396,8 +396,8 @@ export const plugins = {
   'schema.fields': ['{{count}} 个字段', '{{count}} fields'],
   'schema.empty': ['暂无 Schema 定义', 'No schema definition available'],
   'schema.additionalProps': ['任意键 <key>', 'additionalProperties <key>'],
-  'schema.expandNode': ['展开字段', 'Expand field'],
-  'schema.collapseNode': ['折叠字段', 'Collapse field'],
+  'schema.expandNode': ['展开字段 {{name}}', 'Expand field {{name}}'],
+  'schema.collapseNode': ['折叠字段 {{name}}', 'Collapse field {{name}}'],
   'schema.moreFields': ['… 其余 {{count}} 个字段未展示', '… +{{count}} more fields'],
   'code.truncated': [
     '文件行数过多，已降级为纯文本预览。',
