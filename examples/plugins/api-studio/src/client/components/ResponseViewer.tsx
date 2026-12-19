@@ -381,7 +381,7 @@ export function ResponseViewer({
         {subTab === 'headers' && (
           <CodeViewer
             code={headersText || '(no response headers)'}
-            language="text"
+            language="http-headers"
             showLineNumbers={false}
             wrapLines
             maxHeightClassName="max-h-96"

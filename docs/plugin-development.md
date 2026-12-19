@@ -69,3 +69,12 @@ my-plugin/
 
 1. **沙箱轨道增强**：开放受控只读项目上下文（`project-read`）、输入框 `/command` 触发器与对话内结构化卡片协议。
 2. **受信任宿主插件轨道（Host Extensions，规划中）**：面向高级用户与全栈 IDE 扩展，采用显式本机授权 + IoC 服务/插槽注册模型，支持 Agent Loop 钩子（工具拦截、自定义压缩、模型 Provider）、原生 React 编辑器/右栏/输入栏插槽与本机运行时扩展。
+
+## 7. 插件 UI 复用与宿主组件库优先原则
+
+为避免每个新插件或新功能反复手写参差不齐的基础渲染（如纯文本 `<pre>` 展示 JSON、各写一套按钮/输入/徽章样式），Atelier 工作台对所有 Tier 2（`trusted-host`）插件执行**宿主通用组件库优先**原则：
+
+1. **优先消费 `sdk.ui.components`**：Tier 2 插件通过 `AtelierHostSDK.ui.components` 直接复用宿主原语（`CodeViewer`、`DiffBlock`、`Button`、`Badge`、`Input`、`Switch`），自动继承明暗主题、无障碍交互、双语文案与对比度规范。
+   - 其中 `CodeViewer`（`frontend/src/components/code/code-viewer.tsx`）已集中内置轻量词法高亮（JSON / HTTP Headers / YAML / HTML / XML / JS / TS）、JSON 自动格式化（Pretty / Raw 切换）、可折叠 JSON 结构树（Code / Tree 切换）、自动换行与一键复制，插件只需传入 `code` 与 `language` 即可直接获得成熟展示体验。
+2. **通用 UI 能力优先沉淀到宿主组件库**：新增插件若需要具有跨插件复用价值的通用展示或交互原语（例如表格、JSON/Schema 查看、Diff 审阅、筛选器等），应先在 `frontend/src/components/` 实现并经 `shared/plugins/host-sdk-contract.ts` 与 `frontend/src/app/plugins/host-sdk/ui-primitives.tsx` 暴露，而不是在插件目录内自造轮子。
+3. **样式边界**：插件自带 CSS 仅用于领域布局（如三栏分屏、请求方法徽章、专用工具栏），颜色、圆角、字体与阴影一律引用宿主 CSS 变量，确保主题切换一致。

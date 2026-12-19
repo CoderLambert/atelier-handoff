@@ -3006,7 +3006,7 @@ function ResponseViewer({
         CodeViewer,
         {
           code: headersText || "(no response headers)",
-          language: "text",
+          language: "http-headers",
           showLineNumbers: false,
           wrapLines: true,
           maxHeightClassName: "max-h-96"
