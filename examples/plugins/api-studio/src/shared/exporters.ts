@@ -179,7 +179,32 @@ function collectEndpointSecrets(ep: ApiEndpoint): string[] {
   for (const row of ep.params) {
     if (isSensitiveQueryKey(row.key) && row.value) secrets.push(row.value);
   }
+  if (Array.isArray(ep.body?.formRows)) {
+    for (const row of ep.body.formRows) {
+      if ((isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key)) && row.value) {
+        secrets.push(row.value);
+      }
+    }
+  }
   return secrets;
+}
+
+function redactQueryLikePairs(segment: string): string {
+  return segment
+    .split('&')
+    .map((pair) => {
+      const eqIdx = pair.indexOf('=');
+      if (eqIdx < 0) return pair;
+      const k = pair.slice(0, eqIdx);
+      let decodedKey = k;
+      try {
+        decodedKey = decodeURIComponent(k);
+      } catch {
+        /* keep raw key */
+      }
+      return isSensitiveQueryKey(decodedKey) ? `${k}=${REDACTED_VALUE}` : pair;
+    })
+    .join('&');
 }
 
 function redactEndpointUrl(ep: ApiEndpoint): string {
@@ -188,29 +213,21 @@ function redactEndpointUrl(ep: ApiEndpoint): string {
   let clean = redactUrl(raw, secrets).replace(/%7B/giu, '{').replace(/%7D/giu, '}');
   // Redact userinfo password even on template URLs where new URL() threw
   clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
+  // Split off fragment (#...) first so query parsing doesn't swallow hash and fragment secrets are also redacted
+  const hashIdx = clean.indexOf('#');
+  let hashPart = '';
+  if (hashIdx >= 0) {
+    hashPart = `#${redactQueryLikePairs(clean.slice(hashIdx + 1))}`;
+    clean = clean.slice(0, hashIdx);
+  }
   // Handle template URLs (e.g. {{baseUrl}}/items?api_key=secret) where new URL() threw
   const qIdx = clean.indexOf('?');
   if (qIdx >= 0) {
     const base = clean.slice(0, qIdx);
     const query = clean.slice(qIdx + 1);
-    const redactedQuery = query
-      .split('&')
-      .map((pair) => {
-        const eqIdx = pair.indexOf('=');
-        if (eqIdx < 0) return pair;
-        const k = pair.slice(0, eqIdx);
-        let decodedKey = k;
-        try {
-          decodedKey = decodeURIComponent(k);
-        } catch {
-          /* keep raw key */
-        }
-        return isSensitiveQueryKey(decodedKey) ? `${k}=${REDACTED_VALUE}` : pair;
-      })
-      .join('&');
-    clean = `${base}?${redactedQuery}`;
+    clean = `${base}?${redactQueryLikePairs(query)}`;
   }
-  return clean;
+  return `${clean}${hashPart}`;
 }
 
 function redactJsonValue(value: unknown, depth = 0): unknown {
@@ -238,6 +255,13 @@ function redactBodyContent(raw: string, ep: ApiEndpoint): string {
       (full, prefix: string, key: string) =>
         isSensitiveQueryKey(key) || isSensitiveHeaderName(key)
           ? `${prefix}${key}=${REDACTED_VALUE}`
+          : full,
+    );
+    clean = clean.replace(
+      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+      (full, key: string, sep: string) =>
+        isSensitiveQueryKey(key) || isSensitiveHeaderName(key)
+          ? `"${key}"${sep}"${REDACTED_VALUE}"`
           : full,
     );
     return clean;
@@ -549,13 +573,32 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
   return `${safeJsonStringify(snippet)}\n`;
 }
 
+function redactEndpointBodyConfig(ep: ApiEndpoint): ApiEndpoint['body'] {
+  if (!ep.body || ep.body.mode === 'none') return ep.body;
+  const secrets = collectEndpointSecrets(ep);
+  const safeContent = (ep.body.content ?? '').trim()
+    ? redactBodyContent(ep.body.content, ep)
+    : ep.body.content;
+  const safeFormRows = Array.isArray(ep.body.formRows)
+    ? ep.body.formRows.map((row) => ({
+        ...row,
+        value:
+          isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key)
+            ? REDACTED_VALUE
+            : redactSecretsInString(row.value, secrets),
+      }))
+    : ep.body.formRows;
+  return {
+    ...ep.body,
+    content: safeContent,
+    ...(safeFormRows !== undefined ? { formRows: safeFormRows } : {}),
+  };
+}
+
 export function buildEndpointCurl(ep: ApiEndpoint): string {
   const safeUrl = redactEndpointUrl(ep);
   const secrets = collectEndpointSecrets(ep);
-  const safeBody =
-    ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()
-      ? { ...ep.body, content: redactBodyContent(ep.body.content, ep) }
-      : ep.body;
+  const safeBody = redactEndpointBodyConfig(ep);
   return buildRedactedCurl({ ...ep, url: safeUrl, body: safeBody }, safeUrl, secrets);
 }
 
@@ -767,23 +810,45 @@ function buildSampleHeaders(ep: ApiEndpoint, hasBody: boolean): Array<[string, s
     }
   }
 
-  if (hasBody && ep.body.mode === 'json' && !seenLower.has('content-type')) {
-    headers.push(['Content-Type', 'application/json']);
+  if (hasBody && !seenLower.has('content-type')) {
+    if (ep.body.mode === 'json') {
+      headers.push(['Content-Type', 'application/json']);
+    } else if (ep.body.mode === 'form-urlencoded') {
+      headers.push(['Content-Type', 'application/x-www-form-urlencoded']);
+    }
   }
 
   return headers;
 }
 
+function buildRedactedSampleBody(ep: ApiEndpoint): string {
+  if (!ep.body || ep.body.mode === 'none') return '';
+  if (ep.body.mode === 'form-urlencoded' && Array.isArray(ep.body.formRows) && ep.body.formRows.length > 0) {
+    const secrets = collectEndpointSecrets(ep);
+    const pairs: string[] = [];
+    for (const row of ep.body.formRows) {
+      if (!row.enabled || !row.key.trim()) continue;
+      const k = row.key.trim();
+      const v =
+        isSensitiveQueryKey(k) || isSensitiveHeaderName(k)
+          ? REDACTED_VALUE
+          : redactSecretsInString(row.value, secrets);
+      pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+    }
+    return pairs.join('&');
+  }
+  return (ep.body.content ?? '').trim() ? redactBodyContent(ep.body.content.trim(), ep) : '';
+}
+
 export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguage): string {
+  const url = buildSampleRequestUrl(ep);
   if (lang === 'curl') {
-    return buildEndpointCurl(ep);
+    const secrets = collectEndpointSecrets(ep);
+    const safeBody = redactEndpointBodyConfig(ep);
+    return buildRedactedCurl({ ...ep, url, body: safeBody }, url, secrets);
   }
 
-  const url = buildSampleRequestUrl(ep);
-  const rawBody =
-    ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()
-      ? redactBodyContent(ep.body.content.trim(), ep)
-      : '';
+  const rawBody = buildRedactedSampleBody(ep);
   const hasBody = rawBody.length > 0 && ep.method !== 'GET' && ep.method !== 'HEAD';
   const headers = buildSampleHeaders(ep, hasBody);
 
@@ -914,8 +979,11 @@ export function matchEndpointServerUrl(
   currentUrl: string,
   knownServers: readonly ApiServerSpec[],
 ): string {
-  const sorted = [...knownServers]
-    .map((s) => s.url.trim().replace(/\/+$/u, '') || '/')
+  const normalizedList = knownServers.map((s) => {
+    const t = s.url.trim();
+    return t === '/' ? '/' : t.replace(/\/+$/u, '');
+  });
+  const sorted = normalizedList
     .filter((u) => u && u !== '/')
     .sort((a, b) => b.length - a.length);
   for (const base of sorted) {
@@ -927,6 +995,9 @@ export function matchEndpointServerUrl(
       }
     }
   }
+  if (currentUrl.startsWith('/') && normalizedList.includes('/')) {
+    return '/';
+  }
   return knownServers[0]?.url ?? '';
 }
 
@@ -935,11 +1006,22 @@ export function replaceEndpointServerUrl(
   knownServers: readonly ApiServerSpec[],
   nextServerUrl: string,
 ): string {
-  const nextBase = nextServerUrl.trim().replace(/\/+$/u, '');
-  if (!nextBase) return currentUrl;
+  const rawNext = nextServerUrl.trim();
+  if (!rawNext) return currentUrl;
+  const isRootRelative = rawNext === '/';
+  const nextBase = isRootRelative ? '' : rawNext.replace(/\/+$/u, '');
+  if (!isRootRelative && !nextBase) return currentUrl;
 
   const trimmed = currentUrl.trim();
-  if (!trimmed) return nextBase;
+  if (!trimmed) return isRootRelative ? '/' : nextBase;
+
+  const joinBase = (rest: string): string => {
+    if (isRootRelative) {
+      if (!rest) return '/';
+      return rest.startsWith('/') ? rest : `/${rest}`;
+    }
+    return `${nextBase}${rest}`;
+  };
 
   // 1. Match longest known server prefix first (preserves base paths like /v2)
   const sorted = [...knownServers]
@@ -947,11 +1029,11 @@ export function replaceEndpointServerUrl(
     .filter((u) => u && u !== '/')
     .sort((a, b) => b.length - a.length);
   for (const base of sorted) {
-    if (trimmed === base) return nextBase;
+    if (trimmed === base) return isRootRelative ? '/' : nextBase;
     if (trimmed.startsWith(base)) {
       const rest = trimmed.slice(base.length);
       if (!rest || rest.startsWith('/') || rest.startsWith('?') || rest.startsWith('#')) {
-        return `${nextBase}${rest}`;
+        return joinBase(rest);
       }
     }
   }
@@ -960,18 +1042,19 @@ export function replaceEndpointServerUrl(
   if (trimmed.startsWith('{{baseUrl}}')) {
     const rest = trimmed.slice('{{baseUrl}}'.length);
     if (!rest || rest.startsWith('/') || rest.startsWith('?') || rest.startsWith('#')) {
-      return `${nextBase}${rest}`;
+      return joinBase(rest);
     }
   }
 
-  // 3. Fallback: replace origin of any valid absolute URL
+  // 3. Fallback: replace origin of any valid absolute URL (unescape template braces on pathname only)
   try {
     const parsed = new URL(trimmed);
-    const tail = `${parsed.pathname}${parsed.search}${parsed.hash}`
-      .replace(/%7B/giu, '{')
-      .replace(/%7D/giu, '}');
+    const decodedPath = parsed.pathname.replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+    const tail = `${decodedPath}${parsed.search}${parsed.hash}`;
+    if (isRootRelative) return tail || '/';
     return `${nextBase}${tail === '/' ? '' : tail}`;
   } catch {
+    if (isRootRelative) return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
     return trimmed.startsWith('/') ? `${nextBase}${trimmed}` : `${nextBase}/${trimmed}`;
   }
 }

@@ -385,7 +385,8 @@ export function extractOpenApiServers(doc: Record<string, unknown>): ApiServerSp
       ? doc.schemes.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
       : [];
     const schemes = rawSchemes.length > 0 ? rawSchemes : ['https'];
-    const basePath = typeof doc.basePath === 'string' ? doc.basePath.trim() : '';
+    const rawBasePath = typeof doc.basePath === 'string' ? doc.basePath.trim() : '';
+    const basePath = rawBasePath && !rawBasePath.startsWith('/') ? `/${rawBasePath}` : rawBasePath;
     for (const scheme of schemes) {
       pushServer(`${scheme.trim()}://${doc.host.trim()}${basePath}`);
     }

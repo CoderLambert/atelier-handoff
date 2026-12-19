@@ -103,6 +103,8 @@ export function TryItDrawer({
       ...item,
     })),
   );
+  const cookieRowsRef = useRef<CookieDraftRow[]>(cookieRows);
+  cookieRowsRef.current = cookieRows;
   const lastSyncedCookieRef = useRef<string>(currentCookieHeaderValue);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -121,6 +123,7 @@ export function TryItDrawer({
       id: `ck-${ep.id}-${idx}`,
       ...item,
     }));
+    cookieRowsRef.current = parsed;
     setCookieRows(parsed);
     lastSyncedCookieRef.current = currentCookieHeaderValue;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -129,29 +132,50 @@ export function TryItDrawer({
   useEffect(() => {
     if (currentCookieHeaderValue === lastSyncedCookieRef.current) return;
     lastSyncedCookieRef.current = currentCookieHeaderValue;
-    setCookieRows(
-      parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
-        id: `ck-ext-${idx}-${item.key}`,
-        ...item,
-      })),
-    );
+    const preservedDrafts = cookieRowsRef.current.filter((r) => !r.enabled || !r.key.trim());
+    const parsedActive = parseRequestCookieHeader(currentCookieHeaderValue).map((item, idx) => ({
+      id: cookieRowsRef.current[idx]?.id ?? `ck-ext-${idx}`,
+      ...item,
+    }));
+    const merged = [...parsedActive, ...preservedDrafts];
+    cookieRowsRef.current = merged;
+    setCookieRows(merged);
   }, [currentCookieHeaderValue]);
 
   const updateCookieRows = (updater: (rows: CookieDraftRow[]) => CookieDraftRow[]) => {
-    const next = updater(cookieRows);
+    const next = updater(cookieRowsRef.current);
+    cookieRowsRef.current = next;
     setCookieRows(next);
     const serialized = serializeRequestCookieHeader(next);
     lastSyncedCookieRef.current = serialized;
     actions.updateActiveEndpoint((cur) => {
-      const nonCookie = cur.headers.filter((h) => h.key.trim().toLowerCase() !== 'cookie');
+      const firstCookieIdx = cur.headers.findIndex(
+        (h) => h.key.trim().toLowerCase() === 'cookie',
+      );
       if (!serialized) {
-        return { ...cur, headers: nonCookie };
+        if (firstCookieIdx < 0) return cur;
+        return {
+          ...cur,
+          headers: cur.headers.filter((_, i) => i !== firstCookieIdx),
+        };
       }
-      const existing = cur.headers.find((h) => h.key.trim().toLowerCase() === 'cookie');
-      const nextCookieHeader: KeyValueRow = existing
-        ? { ...existing, key: existing.key.trim() || 'Cookie', value: serialized, enabled: true }
-        : { id: makeRowId('h'), key: 'Cookie', value: serialized, enabled: true };
-      return { ...cur, headers: [...nonCookie, nextCookieHeader] };
+      if (firstCookieIdx >= 0) {
+        return {
+          ...cur,
+          headers: cur.headers.map((h, i) =>
+            i === firstCookieIdx
+              ? { ...h, key: h.key.trim() || 'Cookie', value: serialized, enabled: true }
+              : h,
+          ),
+        };
+      }
+      return {
+        ...cur,
+        headers: [
+          ...cur.headers,
+          { id: makeRowId('h'), key: 'Cookie', value: serialized, enabled: true },
+        ],
+      };
     });
   };
 
@@ -728,6 +752,16 @@ export function TryItDrawer({
                   availableRespTabs[(curIdx - 1 + availableRespTabs.length) % availableRespTabs.length]!;
                 setRespTab(prev);
                 tabRefs.current[prev]?.focus();
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                const first = availableRespTabs[0]!;
+                setRespTab(first);
+                tabRefs.current[first]?.focus();
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                const last = availableRespTabs[availableRespTabs.length - 1]!;
+                setRespTab(last);
+                tabRefs.current[last]?.focus();
               }
             }}
           >

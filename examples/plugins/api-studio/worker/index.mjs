@@ -7915,7 +7915,8 @@ function extractOpenApiServers(doc) {
   if (typeof doc.host === "string" && doc.host.trim()) {
     const rawSchemes = Array.isArray(doc.schemes) ? doc.schemes.filter((s) => typeof s === "string" && s.trim().length > 0) : [];
     const schemes = rawSchemes.length > 0 ? rawSchemes : ["https"];
-    const basePath = typeof doc.basePath === "string" ? doc.basePath.trim() : "";
+    const rawBasePath = typeof doc.basePath === "string" ? doc.basePath.trim() : "";
+    const basePath = rawBasePath && !rawBasePath.startsWith("/") ? `/${rawBasePath}` : rawBasePath;
     for (const scheme of schemes) {
       pushServer(`${scheme.trim()}://${doc.host.trim()}${basePath}`);
     }

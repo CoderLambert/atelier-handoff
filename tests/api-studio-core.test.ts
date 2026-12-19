@@ -1572,3 +1572,80 @@ paths:
   assert.ok(tryHtml.includes('添加 Cookie'), 'TryItDrawer should render + Cookie editor');
   assert.ok(tryHtml.includes('Pretty') && tryHtml.includes('Raw'), 'TryItDrawer should render Pretty/Raw toggle');
 });
+
+test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON body, curl params/apikey, formRows, and relative "/" server', async () => {
+  const {
+    buildEndpointCodeSample,
+    matchEndpointServerUrl,
+    replaceEndpointServerUrl,
+  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+
+  // 1. URL fragment + malformed JSON body + curl params/apikey parity
+  const edgeEp = createEmptyEndpoint({
+    name: 'OAuth Callback',
+    method: 'POST',
+    url: 'https://api.example.com/v1/oauth#access_token=fragsec-1&state=ok',
+    params: [{ id: 'p1', key: 'expand', value: 'profile', enabled: true }],
+    auth: { type: 'apikey', key: 'api_key', value: 'qkey-2', in: 'query' },
+    body: { mode: 'raw', content: '{"password": "malformed-body-sec-3",}' },
+  });
+
+  for (const lang of ['curl', 'javascript', 'python', 'go'] as const) {
+    const code = buildEndpointCodeSample(edgeEp, lang);
+    assert.equal(code.includes('fragsec-1'), false, `${lang} leaked fragment secret`);
+    assert.equal(code.includes('qkey-2'), false, `${lang} leaked query apikey`);
+    assert.equal(code.includes('malformed-body-sec-3'), false, `${lang} leaked malformed JSON secret`);
+    assert.ok(code.includes('expand=profile'), `${lang} must include enabled query param`);
+    assert.ok(code.includes('api_key='), `${lang} must include redacted query apikey param`);
+  }
+
+  // 2. form-urlencoded formRows across all 4 languages
+  const formEp = createEmptyEndpoint({
+    name: 'Token Exchange',
+    method: 'POST',
+    url: 'https://auth.example.com/oauth/token',
+    body: {
+      mode: 'form-urlencoded',
+      content: '',
+      formRows: [
+        { id: 'f1', key: 'grant_type', value: 'client_credentials', enabled: true },
+        { id: 'f2', key: 'client_secret', value: 'formsec-4', enabled: true },
+      ],
+    },
+  });
+  for (const lang of ['curl', 'javascript', 'python', 'go'] as const) {
+    const code = buildEndpointCodeSample(formEp, lang);
+    assert.equal(code.includes('formsec-4'), false, `${lang} leaked formRows secret`);
+    assert.ok(code.includes('grant_type'), `${lang} must serialize formRows`);
+    assert.ok(code.includes('***REDACTED***'), `${lang} must redact sensitive formRows key`);
+  }
+
+  // 3. Relative '/' server matching & switching + query encoding preservation
+  const relServers = [
+    { url: 'https://api.example.com/v2', description: 'Prod' },
+    { url: '/', description: 'Same Origin' },
+  ];
+  assert.equal(matchEndpointServerUrl('/charges/{id}', relServers), '/');
+  assert.equal(
+    replaceEndpointServerUrl('https://api.example.com/v2/charges/{id}?filter=%7B%22a%22%3A1%7D', relServers, '/'),
+    '/charges/{id}?filter=%7B%22a%22%3A1%7D',
+  );
+  assert.equal(
+    replaceEndpointServerUrl('/charges/{id}?filter=%7B%22a%22%3A1%7D', relServers, 'https://api.example.com/v2'),
+    'https://api.example.com/v2/charges/{id}?filter=%7B%22a%22%3A1%7D',
+  );
+
+  // 4. Swagger 2.0 basePath without leading slash
+  const swaggerNoSlash = importOpenApiDocument(
+    JSON.stringify({
+      swagger: '2.0',
+      info: { title: 'No Slash', version: '1.0' },
+      host: 'api.example.com',
+      basePath: 'v1',
+      schemes: ['https'],
+      paths: { '/ok': { get: { responses: { '200': { description: 'OK' } } } } },
+    }),
+    'noslash.json',
+  );
+  assert.equal(swaggerNoSlash.servers?.[0]?.url, 'https://api.example.com/v1');
+});

@@ -760,6 +760,20 @@ export function DocView({
                       setSelectedStatus(prev.statusCode);
                       respTabRefs.current[prev.statusCode]?.focus();
                     }
+                  } else if (e.key === 'Home') {
+                    e.preventDefault();
+                    const first = responseDocs[0];
+                    if (first) {
+                      setSelectedStatus(first.statusCode);
+                      respTabRefs.current[first.statusCode]?.focus();
+                    }
+                  } else if (e.key === 'End') {
+                    e.preventDefault();
+                    const last = responseDocs[responseDocs.length - 1];
+                    if (last) {
+                      setSelectedStatus(last.statusCode);
+                      respTabRefs.current[last.statusCode]?.focus();
+                    }
                   }
                 }}
               >
@@ -903,6 +917,16 @@ export function DocView({
                     ]!;
                   setCodeLang(prev.id);
                   codeTabRefs.current[prev.id]?.focus();
+                } else if (e.key === 'Home') {
+                  e.preventDefault();
+                  const first = CODE_SAMPLE_LANGS[0]!;
+                  setCodeLang(first.id);
+                  codeTabRefs.current[first.id]?.focus();
+                } else if (e.key === 'End') {
+                  e.preventDefault();
+                  const last = CODE_SAMPLE_LANGS[CODE_SAMPLE_LANGS.length - 1]!;
+                  setCodeLang(last.id);
+                  codeTabRefs.current[last.id]?.focus();
                 }
               }}
             >
