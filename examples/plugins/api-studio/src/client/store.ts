@@ -64,6 +64,8 @@ export interface ApiStudioStoreState {
   locale: StudioLocale;
   sidebarCollapsed: boolean;
   sidebarMode: 'collections' | 'history';
+  viewMode: 'doc' | 'debug';
+  tryItDrawerOpen: boolean;
   splitDirection: 'vertical' | 'horizontal';
   activeModal: ActiveModalKind;
   collections: ApiCollection[];
@@ -164,6 +166,8 @@ export interface ApiStudioStoreController {
     setLocale(locale: StudioLocale): void;
     toggleSidebar(): void;
     setSidebarMode(mode: 'collections' | 'history'): void;
+    setViewMode(mode: 'doc' | 'debug'): void;
+    toggleTryItDrawer(open?: boolean): void;
     toggleSplitDirection(): void;
     setActiveModal(modal: ActiveModalKind): void;
     setActiveEnv(envId: string | null): Promise<void>;
@@ -211,6 +215,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     locale: detectDefaultLocale(),
     sidebarCollapsed: false,
     sidebarMode: 'collections',
+    viewMode: 'debug',
+    tryItDrawerOpen: true,
     splitDirection: 'vertical',
     activeModal: null,
     collections: [],
@@ -439,6 +445,14 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     setSidebarMode(mode) {
       setState({ sidebarMode: mode });
+    },
+    setViewMode(mode) {
+      setState({ viewMode: mode });
+    },
+    toggleTryItDrawer(open) {
+      setState({
+        tryItDrawerOpen: typeof open === 'boolean' ? open : !state.tryItDrawerOpen,
+      });
     },
     toggleSplitDirection() {
       setState({
@@ -730,6 +744,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       if (firstEp) {
         actions.openEndpointTab(res.collectionId, firstEp);
+        if (res.kind === 'openapi') {
+          setState({ viewMode: 'doc', tryItDrawerOpen: true });
+        }
       }
       return {
         message: `Imported ${res.collectionName}: +${res.added} new, ${res.updated} updated`,

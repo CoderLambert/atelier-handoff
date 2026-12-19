@@ -17,11 +17,13 @@ import type {
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import { PLUGIN_ID } from '../shared/types.js';
+import { DocView } from './components/DocView.js';
 import { StudioModals } from './components/Modals.js';
 import { RequestEditor } from './components/RequestEditor.js';
 import { ResponseViewer } from './components/ResponseViewer.js';
 import { Sidebar } from './components/Sidebar.js';
 import { TopBar } from './components/TopBar.js';
+import { TryItDrawer } from './components/TryItDrawer.js';
 import type { HostUiKit } from './components/ui-types.js';
 import { createTranslator } from './i18n.js';
 import { createApiStudioStore, type ApiStudioStoreController } from './store.js';
@@ -142,23 +144,45 @@ export function activate(sdk: AtelierHostSDK): () => void {
           <Sidebar store={store} actions={actions} ui={ui} t={t} />
 
           <main className="as-main">
-            <div className="as-workspace-split" data-dir={store.splitDirection}>
-              <RequestEditor
-                store={store}
-                activeTab={activeTab}
-                actions={actions}
-                ui={ui}
-                t={t}
-              />
-              <ResponseViewer
-                store={store}
-                activeTab={activeTab}
-                actions={actions}
-                sdk={sdk}
-                ui={ui}
-                t={t}
-              />
-            </div>
+            {store.viewMode === 'doc' && !store.batchRun ? (
+              <div className="as-doc-layout">
+                <DocView
+                  store={store}
+                  activeTab={activeTab}
+                  actions={actions}
+                  ui={ui}
+                  t={t}
+                />
+                {store.tryItDrawerOpen && (
+                  <TryItDrawer
+                    store={store}
+                    activeTab={activeTab}
+                    actions={actions}
+                    sdk={sdk}
+                    ui={ui}
+                    t={t}
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="as-workspace-split" data-dir={store.splitDirection}>
+                <RequestEditor
+                  store={store}
+                  activeTab={activeTab}
+                  actions={actions}
+                  ui={ui}
+                  t={t}
+                />
+                <ResponseViewer
+                  store={store}
+                  activeTab={activeTab}
+                  actions={actions}
+                  sdk={sdk}
+                  ui={ui}
+                  t={t}
+                />
+              </div>
+            )}
           </main>
         </div>
 

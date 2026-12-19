@@ -738,3 +738,281 @@ test('redactExecutionResponse scrubs vault secrets from assertions, schema viola
   assert.equal(redacted.schemaValidation?.violations[0]?.actual.includes(vaultSecret), false);
   assert.equal(redacted.schemaValidation?.violations[0]?.message.includes(vaultSecret), false);
 });
+
+test('OpenAPI 3.0 & Swagger 2.0 importer extracts rich docMeta (params, multi-status responses, security, requestBody, deprecated) and merges safely', () => {
+  const openApi3 = `
+openapi: 3.0.3
+info:
+  title: GitHub Sample
+  version: 1.0.0
+servers:
+  - url: https://api.github.com
+security:
+  - BearerAuth: []
+paths:
+  /repos/{owner}/{repo}:
+    parameters:
+      - name: owner
+        in: path
+        required: true
+        description: Path-level owner
+        schema: { type: string }
+      - name: repo
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: updateRepo
+      summary: Update Repository
+      description: Updates repository settings.
+      deprecated: true
+      tags: [repos]
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          description: Operation-level override owner
+          schema: { type: string }
+        - name: expand
+          in: query
+          description: Fields to expand
+          schema:
+            type: array
+            items: { type: string }
+            enum: [permissions, topics]
+        - name: X-GitHub-Api-Version
+          in: header
+          required: true
+          schema: { type: string, default: '2022-11-28' }
+        - name: session_id
+          in: cookie
+          schema: { type: string }
+      requestBody:
+        required: true
+        description: Repository patch payload
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                private: { type: boolean }
+      responses:
+        '404':
+          description: Not Found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { message: { type: string } }
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  full_name: { type: string }
+        '400':
+          description: Validation Failed
+  /meta/public:
+    get:
+      operationId: getPublicMeta
+      summary: Public Meta
+      security: []
+      responses:
+        '200':
+          description: OK
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Personal access token
+`;
+
+  const col = importOpenApiDocument(openApi3, 'github.yaml');
+  assert.equal(col.endpoints.length, 2);
+
+  const patchEp = col.endpoints.find((e) => e.source?.operationId === 'updateRepo')!;
+  assert.ok(patchEp.docMeta);
+  assert.equal(patchEp.docMeta.deprecated, true);
+  assert.deepEqual(patchEp.docMeta.tags, ['repos']);
+  assert.equal(patchEp.docMeta.requestBodyContentType, 'application/json');
+  assert.equal(patchEp.docMeta.requestBodyRequired, true);
+  assert.equal(patchEp.docMeta.requestBodyDescription, 'Repository patch payload');
+
+  // Parameters: operation-level owner overrides path-level owner; 4 locations captured
+  const params = patchEp.docMeta.parameters ?? [];
+  assert.equal(params.length, 5);
+  const ownerParam = params.find((p) => p.in === 'path' && p.name === 'owner');
+  assert.equal(ownerParam?.description, 'Operation-level override owner');
+  const expandParam = params.find((p) => p.in === 'query' && p.name === 'expand');
+  assert.equal(expandParam?.type, 'array<string>');
+  assert.deepEqual(expandParam?.enum, ['permissions', 'topics']);
+  const cookieParam = params.find((p) => p.in === 'cookie' && p.name === 'session_id');
+  assert.ok(cookieParam);
+
+  // Multi-status responses sorted: 200 first, then 400, 404
+  const responses = patchEp.docMeta.responses ?? [];
+  assert.deepEqual(
+    responses.map((r) => r.statusCode),
+    ['200', '400', '404'],
+  );
+  assert.equal(responses[0]?.contentType, 'application/json');
+  assert.ok(responses[0]?.schema);
+  assert.ok(responses[2]?.schema);
+  assert.equal(responses[1]?.schema, undefined);
+
+  // Security inherited from root + inferred bearer auth
+  assert.equal(patchEp.docMeta.security?.length, 1);
+  assert.equal(patchEp.docMeta.security?.[0]?.scheme, 'bearer');
+  assert.equal(patchEp.docMeta.security?.[0]?.bearerFormat, 'JWT');
+  assert.deepEqual(patchEp.auth, { type: 'bearer', token: '' });
+
+  // Operation-level security: [] clears root security
+  const publicEp = col.endpoints.find((e) => e.source?.operationId === 'getPublicMeta')!;
+  assert.equal(publicEp.docMeta?.security, undefined);
+  assert.deepEqual(publicEp.auth, { type: 'none' });
+
+  // Idempotent merge preserves existing user-configured auth token & updates docMeta
+  const withUserToken = {
+    ...col,
+    endpoints: col.endpoints.map((ep) =>
+      ep.id === patchEp.id ? { ...ep, auth: { type: 'bearer' as const, token: 'my-secret-token' } } : ep,
+    ),
+  };
+  const merged = mergeImportedCollection([withUserToken], col);
+  const mergedPatch = merged.collections[0]!.endpoints.find((e) => e.id === patchEp.id)!;
+  assert.deepEqual(mergedPatch.auth, { type: 'bearer', token: 'my-secret-token' });
+  assert.equal(mergedPatch.docMeta?.responses?.length, 3);
+});
+
+test('DocView and TryItDrawer render OpenAPI docMeta (auth, grouped params, multi-status responses, schema, live response) cleanly via SSR', async () => {
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { pathToFileURL } = await import('node:url');
+  const { resolve } = await import('node:path');
+  const docViewUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/DocView.tsx')).href;
+  const drawerUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/TryItDrawer.tsx')).href;
+  const { DocView } = (await import(docViewUrl)) as { DocView: React.ComponentType<Record<string, unknown>> };
+  const { TryItDrawer } = (await import(drawerUrl)) as { TryItDrawer: React.ComponentType<Record<string, unknown>> };
+  const { createTranslator } = await import('../examples/plugins/api-studio/src/client/i18n.js');
+
+  const col = importOpenApiDocument(
+    `openapi: 3.0.3
+info: { title: Sample API, version: 1.0.0 }
+servers: [{ url: https://api.example.com }]
+security: [{ BearerAuth: [] }]
+paths:
+  /items/{id}:
+    get:
+      summary: Get Item
+      description: Fetches a single item.
+      tags: [Items]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: include
+          in: query
+          schema: { type: string, enum: [meta, owner] }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { id: { type: string }, title: { type: string } }
+        '404':
+          description: Not Found
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+`,
+    'sample.yaml',
+  );
+
+  const ep = col.endpoints[0]!;
+  const stubEl = (tag: string) =>
+    function Stub(props: Record<string, unknown>) {
+      return React.createElement(tag, { 'data-stub': tag }, String(props.code ?? props.contentType ?? ''));
+    };
+
+  const ui = {
+    Button: stubEl('button'),
+    Badge: stubEl('span'),
+    Input: (props: Record<string, unknown>) => React.createElement('input', { value: String(props.value ?? ''), readOnly: true }),
+    Switch: stubEl('input'),
+    CodeViewer: stubEl('pre'),
+    SchemaViewer: stubEl('div'),
+  } as never;
+
+  const activeTab = {
+    tabId: `tab-${ep.id}`,
+    collectionId: col.id,
+    endpoint: ep,
+    dirty: false,
+    sending: false,
+    response: {
+      status: 200,
+      statusText: 'OK',
+      ok: true,
+      durationMs: 42,
+      sizeBytes: 128,
+      truncated: false,
+      headers: { 'content-type': 'application/json' },
+      body: '{"id":"1","title":"Demo"}',
+      contentType: 'application/json',
+      assertions: [],
+      extractions: [],
+      resolvedUrl: 'https://api.example.com/items/1',
+      timestamp: new Date().toISOString(),
+    },
+  };
+
+  const store = {
+    collections: [col],
+    viewMode: 'doc',
+    tryItDrawerOpen: true,
+  } as never;
+
+  const actions = {
+    setViewMode: () => {},
+    toggleTryItDrawer: () => {},
+    updateActiveEndpoint: () => {},
+    sendActiveRequest: async () => {},
+  } as never;
+
+  const sdk = {
+    workbench: { chat: { insertToComposer: async () => ({ ok: true }) } },
+  } as never;
+
+  const t = createTranslator('zh');
+
+  const docHtml = renderToStaticMarkup(
+    React.createElement(DocView, { store, activeTab, actions, ui, t }),
+  );
+  assert.ok(docHtml.includes('Get Item'));
+  assert.ok(docHtml.includes('Fetches a single item.'));
+  assert.ok(docHtml.includes('Authorization: Bearer'));
+  assert.ok(docHtml.includes('Path 参数'));
+  assert.ok(docHtml.includes('Query 参数'));
+  assert.ok(docHtml.includes('404'));
+  assert.ok(docHtml.includes('application/json'));
+
+  const drawerHtml = renderToStaticMarkup(
+    React.createElement(TryItDrawer, { store, activeTab, actions, sdk, ui, t }),
+  );
+  assert.ok(drawerHtml.includes('在线运行'));
+  assert.ok(drawerHtml.includes('https://api.example.com/items/{id}'));
+  assert.ok(drawerHtml.includes('42ms'));
+  assert.ok(drawerHtml.includes('Demo'));
+});

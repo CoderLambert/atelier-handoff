@@ -13,6 +13,11 @@ import {
   type ApiFolder,
   type AuthConfig,
   type BodyConfig,
+  type EndpointDocMeta,
+  type EndpointParameterDoc,
+  type EndpointParameterLocation,
+  type EndpointResponseDoc,
+  type EndpointSecurityDoc,
   type EndpointSourceMeta,
   type HttpMethod,
   type KeyValueRow,
@@ -396,44 +401,280 @@ function dereferenceSchema(
   return out;
 }
 
-function extractResponseSchema(
+function sortStatusCodes(codes: string[]): string[] {
+  const rank = (code: string): number => {
+    if (code === '200') return 0;
+    if (code === '201') return 1;
+    if (/^2\d\d$/u.test(code)) return 10 + Number(code);
+    if (/^3\d\d$/u.test(code)) return 1000 + Number(code);
+    if (/^4\d\d$/u.test(code)) return 2000 + Number(code);
+    if (/^5\d\d$/u.test(code)) return 3000 + Number(code);
+    if (code === 'default') return 9000;
+    return 9500;
+  };
+  return [...codes].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+function extractMediaExample(media: Record<string, unknown>): unknown {
+  if (media.example !== undefined) return media.example;
+  if (media.examples && typeof media.examples === 'object' && !Array.isArray(media.examples)) {
+    for (const entry of Object.values(media.examples as Record<string, unknown>)) {
+      if (entry && typeof entry === 'object' && (entry as Record<string, unknown>).value !== undefined) {
+        return (entry as Record<string, unknown>).value;
+      }
+    }
+  }
+  return undefined;
+}
+
+function extractResponsesMeta(
   operation: Record<string, unknown>,
   doc: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-  const responses = operation.responses;
-  if (!responses || typeof responses !== 'object') return undefined;
-  const respMap = responses as Record<string, unknown>;
-  const successKey =
-    Object.keys(respMap).find((k) => k === '200') ??
-    Object.keys(respMap).find((k) => k === '201') ??
-    Object.keys(respMap).find((k) => /^2\d\d$/u.test(k)) ??
-    Object.keys(respMap).find((k) => k === 'default');
-  if (!successKey) return undefined;
+): { responses: EndpointResponseDoc[]; primarySchema?: Record<string, unknown> } {
+  const responsesRaw = operation.responses;
+  if (!responsesRaw || typeof responsesRaw !== 'object') {
+    return { responses: [] };
+  }
+  const respMap = responsesRaw as Record<string, unknown>;
+  const sortedKeys = sortStatusCodes(Object.keys(respMap));
+  const responses: EndpointResponseDoc[] = [];
 
-  const rawResp = resolveSchemaRef(respMap[successKey], doc) ?? (respMap[successKey] as Record<string, unknown>);
-  if (!rawResp || typeof rawResp !== 'object') return undefined;
+  for (const statusCode of sortedKeys) {
+    const rawResp = resolveSchemaRef(respMap[statusCode], doc) ?? (respMap[statusCode] as Record<string, unknown>);
+    if (!rawResp || typeof rawResp !== 'object') continue;
 
-  // OpenAPI 3.x: responses.200.content['application/json'].schema
-  const content = rawResp.content;
-  if (content && typeof content === 'object') {
-    const contentMap = content as Record<string, unknown>;
-    const jsonMedia =
-      contentMap['application/json'] ??
-      Object.entries(contentMap).find(([k]) => k.includes('json'))?.[1] ??
-      Object.values(contentMap)[0];
-    if (jsonMedia && typeof jsonMedia === 'object') {
-      const schema = dereferenceSchema((jsonMedia as Record<string, unknown>).schema, doc);
-      if (schema) return schema;
+    const description = typeof rawResp.description === 'string' && rawResp.description.trim()
+      ? rawResp.description.trim()
+      : undefined;
+
+    let contentType: string | undefined;
+    let schema: Record<string, unknown> | undefined;
+    let example: unknown;
+
+    // OpenAPI 3.x: responses[code].content[mediaType].schema
+    const content = rawResp.content;
+    if (content && typeof content === 'object' && !Array.isArray(content)) {
+      const contentMap = content as Record<string, unknown>;
+      const entries = Object.entries(contentMap);
+      const picked =
+        entries.find(([k]) => k.toLowerCase() === 'application/json') ??
+        entries.find(([k]) => k.toLowerCase().includes('json')) ??
+        entries[0];
+      if (picked && picked[1] && typeof picked[1] === 'object') {
+        contentType = picked[0];
+        const media = picked[1] as Record<string, unknown>;
+        schema = dereferenceSchema(media.schema, doc);
+        example = extractMediaExample(media);
+      }
+    } else if (rawResp.schema) {
+      // Swagger 2.0: responses[code].schema
+      const produces = Array.isArray(operation.produces)
+        ? operation.produces
+        : Array.isArray(doc.produces)
+          ? doc.produces
+          : [];
+      contentType =
+        (produces.find((p): p is string => typeof p === 'string' && p.includes('json')) ??
+          (typeof produces[0] === 'string' ? produces[0] : undefined)) ||
+        'application/json';
+      schema = dereferenceSchema(rawResp.schema, doc);
+      if (rawResp.examples && typeof rawResp.examples === 'object') {
+        const exMap = rawResp.examples as Record<string, unknown>;
+        example = exMap[contentType] ?? Object.values(exMap)[0];
+      }
+    }
+
+    responses.push({
+      statusCode,
+      ...(description ? { description } : {}),
+      ...(contentType ? { contentType } : {}),
+      ...(schema ? { schema } : {}),
+      ...(example !== undefined ? { example } : {}),
+    });
+  }
+
+  const primary =
+    responses.find((r) => r.statusCode === '200' && r.schema) ??
+    responses.find((r) => r.statusCode === '201' && r.schema) ??
+    responses.find((r) => /^2\d\d$/u.test(r.statusCode) && r.schema) ??
+    responses.find((r) => r.statusCode === 'default' && r.schema);
+
+  return { responses, primarySchema: primary?.schema };
+}
+
+function formatParamType(schema: Record<string, unknown> | undefined, param: Record<string, unknown>): {
+  type: string;
+  format?: string;
+  enumValues?: string[];
+  defaultValue?: string;
+} {
+  const rawType = typeof schema?.type === 'string'
+    ? schema.type
+    : Array.isArray(schema?.type)
+      ? (schema.type as unknown[]).filter((t): t is string => typeof t === 'string').join(' | ')
+      : typeof param.type === 'string'
+        ? param.type
+        : 'string';
+
+  let type = rawType;
+  if (rawType === 'array') {
+    const items = schema?.items && typeof schema.items === 'object'
+      ? (schema.items as Record<string, unknown>)
+      : param.items && typeof param.items === 'object'
+        ? (param.items as Record<string, unknown>)
+        : undefined;
+    const itemType = typeof items?.type === 'string' ? items.type : 'any';
+    type = `array<${itemType}>`;
+  }
+
+  const format =
+    typeof schema?.format === 'string'
+      ? schema.format
+      : typeof param.format === 'string'
+        ? param.format
+        : undefined;
+
+  const rawEnum = Array.isArray(schema?.enum)
+    ? schema.enum
+    : Array.isArray(param.enum)
+      ? param.enum
+      : undefined;
+  const enumValues = rawEnum && rawEnum.length > 0 ? rawEnum.slice(0, 12).map((v) => String(v)) : undefined;
+
+  const rawDefault = schema?.default !== undefined ? schema.default : param.default;
+  const defaultValue = rawDefault !== undefined ? String(rawDefault) : undefined;
+
+  return { type, format, enumValues, defaultValue };
+}
+
+function extractSecurityDocs(
+  operation: Record<string, unknown>,
+  doc: Record<string, unknown>,
+): { securityDocs: EndpointSecurityDoc[]; inferredAuth: AuthConfig } {
+  const rawSecurity = Array.isArray(operation.security)
+    ? operation.security
+    : Array.isArray(doc.security)
+      ? doc.security
+      : [];
+  if (rawSecurity.length === 0) {
+    return { securityDocs: [], inferredAuth: { type: 'none' } };
+  }
+
+  const components =
+    doc.components && typeof doc.components === 'object'
+      ? (doc.components as Record<string, unknown>)
+      : undefined;
+  const schemesMap = (
+    (components?.securitySchemes && typeof components.securitySchemes === 'object'
+      ? components.securitySchemes
+      : doc.securityDefinitions && typeof doc.securityDefinitions === 'object'
+        ? doc.securityDefinitions
+        : {}) as Record<string, unknown>
+  );
+
+  const seenNames = new Set<string>();
+  const securityDocs: EndpointSecurityDoc[] = [];
+  let inferredAuth: AuthConfig = { type: 'none' };
+
+  for (const reqItem of rawSecurity) {
+    if (!reqItem || typeof reqItem !== 'object' || Array.isArray(reqItem)) continue;
+    for (const [schemeName, rawScopes] of Object.entries(reqItem as Record<string, unknown>)) {
+      if (seenNames.has(schemeName)) continue;
+      seenNames.add(schemeName);
+
+      const rawScheme =
+        resolveSchemaRef(schemesMap[schemeName], doc) ??
+        (schemesMap[schemeName] as Record<string, unknown> | undefined);
+      const scopes = Array.isArray(rawScopes)
+        ? rawScopes.filter((s): s is string => typeof s === 'string' && s.length > 0)
+        : undefined;
+
+      if (!rawScheme || typeof rawScheme !== 'object') {
+        securityDocs.push({
+          name: schemeName,
+          type: 'other',
+          ...(scopes && scopes.length > 0 ? { scopes } : {}),
+        });
+        continue;
+      }
+
+      const rawType = String(rawScheme.type ?? '').trim();
+      const desc =
+        typeof rawScheme.description === 'string' && rawScheme.description.trim()
+          ? rawScheme.description.trim()
+          : undefined;
+
+      if (rawType === 'http') {
+        const scheme = typeof rawScheme.scheme === 'string' ? rawScheme.scheme.toLowerCase() : 'bearer';
+        const bearerFormat = typeof rawScheme.bearerFormat === 'string' ? rawScheme.bearerFormat : undefined;
+        securityDocs.push({
+          name: schemeName,
+          type: 'http',
+          scheme,
+          ...(bearerFormat ? { bearerFormat } : {}),
+          in: 'header',
+          paramName: 'Authorization',
+          ...(desc ? { description: desc } : {}),
+        });
+        if (inferredAuth.type === 'none') {
+          if (scheme === 'bearer') inferredAuth = { type: 'bearer', token: '' };
+          else if (scheme === 'basic') inferredAuth = { type: 'basic', username: '', password: '' };
+        }
+      } else if (rawType === 'basic') {
+        // Swagger 2.0 basic auth
+        securityDocs.push({
+          name: schemeName,
+          type: 'http',
+          scheme: 'basic',
+          in: 'header',
+          paramName: 'Authorization',
+          ...(desc ? { description: desc } : {}),
+        });
+        if (inferredAuth.type === 'none') {
+          inferredAuth = { type: 'basic', username: '', password: '' };
+        }
+      } else if (rawType === 'apiKey') {
+        const whereRaw = String(rawScheme.in ?? 'header').toLowerCase();
+        const where: 'header' | 'query' | 'cookie' =
+          whereRaw === 'query' || whereRaw === 'cookie' ? whereRaw : 'header';
+        const paramName = typeof rawScheme.name === 'string' && rawScheme.name.trim()
+          ? rawScheme.name.trim()
+          : 'X-API-Key';
+        securityDocs.push({
+          name: schemeName,
+          type: 'apiKey',
+          in: where,
+          paramName,
+          ...(desc ? { description: desc } : {}),
+        });
+        if (inferredAuth.type === 'none' && (where === 'header' || where === 'query')) {
+          inferredAuth = { type: 'apikey', key: paramName, value: '', in: where };
+        }
+      } else if (rawType === 'oauth2' || rawType === 'openIdConnect') {
+        securityDocs.push({
+          name: schemeName,
+          type: rawType,
+          scheme: 'bearer',
+          in: 'header',
+          paramName: 'Authorization',
+          ...(desc ? { description: desc } : {}),
+          ...(scopes && scopes.length > 0 ? { scopes } : {}),
+        });
+        if (inferredAuth.type === 'none') {
+          inferredAuth = { type: 'bearer', token: '' };
+        }
+      } else {
+        securityDocs.push({
+          name: schemeName,
+          type: 'other',
+          ...(desc ? { description: desc } : {}),
+          ...(scopes && scopes.length > 0 ? { scopes } : {}),
+        });
+      }
     }
   }
 
-  // Swagger 2.0: responses.200.schema
-  if (rawResp.schema) {
-    const schema = dereferenceSchema(rawResp.schema, doc);
-    if (schema) return schema;
-  }
-
-  return undefined;
+  return { securityDocs, inferredAuth };
 }
 
 export function importOpenApiDocument(
@@ -487,45 +728,86 @@ export function importOpenApiDocument(
         folderId = folderMap.get(tagName)!.id;
       }
 
-      const opParams = [
+      // Deduplicate parameters by (in, name): operation-level overrides path-level
+      const dedupedParamsMap = new Map<string, Record<string, unknown>>();
+      const rawBodyParams: Record<string, unknown>[] = [];
+      for (const rawParam of [
         ...pathLevelParams,
         ...(Array.isArray(operation.parameters) ? operation.parameters : []),
-      ];
-      const queryParams: KeyValueRow[] = [];
-      const headers: KeyValueRow[] = [];
-      let requestSchema: Record<string, unknown> | undefined;
-      let body: BodyConfig = { mode: 'none', content: '' };
-
-      for (const rawParam of opParams) {
+      ]) {
         const param = resolveSchemaRef(rawParam, doc) ?? (rawParam as Record<string, unknown>);
         if (!param || typeof param !== 'object') continue;
         const pIn = String(param.in ?? '').toLowerCase();
         const pName = typeof param.name === 'string' ? param.name : '';
-        const pDesc = typeof param.description === 'string' ? param.description : undefined;
-        const pRequired = Boolean(param.required);
+        if (pIn === 'body') {
+          rawBodyParams.push(param);
+        } else if (pName) {
+          dedupedParamsMap.set(`${pIn}:${pName}`, param);
+        }
+      }
+
+      const queryParams: KeyValueRow[] = [];
+      const headers: KeyValueRow[] = [];
+      const parameterDocs: EndpointParameterDoc[] = [];
+      let requestSchema: Record<string, unknown> | undefined;
+      let requestBodyContentType: string | undefined;
+      let requestBodyDescription: string | undefined;
+      let requestBodyRequired: boolean | undefined;
+      let body: BodyConfig = { mode: 'none', content: '' };
+
+      for (const param of dedupedParamsMap.values()) {
+        const pIn = String(param.in ?? '').toLowerCase();
+        const pName = typeof param.name === 'string' ? param.name : '';
+        const pDesc = typeof param.description === 'string' && param.description.trim()
+          ? param.description.trim()
+          : undefined;
+        const pRequired = pIn === 'path' ? true : Boolean(param.required);
+        const pSchema = resolveSchemaRef(param.schema, doc);
+        const { type, format, enumValues, defaultValue } = formatParamType(pSchema ?? undefined, param);
+        const exampleVal =
+          param.example !== undefined
+            ? String(param.example)
+            : pSchema?.example !== undefined
+              ? String(pSchema.example)
+              : defaultValue !== undefined
+                ? defaultValue
+                : '';
+
+        if (pIn === 'path' || pIn === 'query' || pIn === 'header' || pIn === 'cookie') {
+          parameterDocs.push({
+            name: pName,
+            in: pIn as EndpointParameterLocation,
+            required: pRequired,
+            type,
+            ...(format ? { format } : {}),
+            ...(pDesc ? { description: pDesc } : {}),
+            ...(exampleVal ? { example: exampleVal } : {}),
+            ...(defaultValue !== undefined ? { defaultValue } : {}),
+            ...(enumValues ? { enum: enumValues } : {}),
+            ...(param.deprecated === true ? { deprecated: true } : {}),
+          });
+        }
 
         if (pIn === 'query' && pName) {
-          const pSchema = resolveSchemaRef(param.schema, doc);
-          const exampleVal =
-            param.example !== undefined
-              ? String(param.example)
-              : pSchema?.default !== undefined
-                ? String(pSchema.default)
-                : pSchema?.example !== undefined
-                  ? String(pSchema.example)
-                  : '';
           queryParams.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
         } else if (pIn === 'header' && pName) {
-          const exampleVal = param.example !== undefined ? String(param.example) : '';
-          headers.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc));
-        } else if (pIn === 'body' && param.schema) {
-          // Swagger 2.0 body parameter
-          const resolvedBodySchema = dereferenceSchema(param.schema, doc);
-          if (resolvedBodySchema) {
-            requestSchema = resolvedBodySchema;
-            const example = generateExampleFromSchema(resolvedBodySchema, doc);
-            body = { mode: 'json', content: JSON.stringify(example, null, 2) };
+          headers.push(kvRow(pName, exampleVal, pRequired || Boolean(exampleVal), pDesc, pRequired));
+        }
+      }
+
+      // Swagger 2.0 body parameter
+      for (const param of rawBodyParams) {
+        if (!param.schema) continue;
+        const resolvedBodySchema = dereferenceSchema(param.schema, doc);
+        if (resolvedBodySchema) {
+          requestSchema = resolvedBodySchema;
+          requestBodyContentType = 'application/json';
+          if (typeof param.description === 'string' && param.description.trim()) {
+            requestBodyDescription = param.description.trim();
           }
+          if (param.required === true) requestBodyRequired = true;
+          const example = generateExampleFromSchema(resolvedBodySchema, doc);
+          body = { mode: 'json', content: JSON.stringify(example, null, 2) };
         }
       }
 
@@ -534,29 +816,42 @@ export function importOpenApiDocument(
         const reqBody =
           resolveSchemaRef(operation.requestBody, doc) ??
           (operation.requestBody as Record<string, unknown>);
+        if (typeof reqBody?.description === 'string' && reqBody.description.trim()) {
+          requestBodyDescription = reqBody.description.trim();
+        }
+        if (reqBody?.required === true) {
+          requestBodyRequired = true;
+        }
         const content = reqBody?.content;
-        if (content && typeof content === 'object') {
+        if (content && typeof content === 'object' && !Array.isArray(content)) {
           const contentMap = content as Record<string, unknown>;
+          const entries = Object.entries(contentMap);
           const jsonEntry =
-            contentMap['application/json'] ??
-            Object.entries(contentMap).find(([k]) => k.includes('json'))?.[1];
-          const formEntry = contentMap['application/x-www-form-urlencoded'];
-          if (jsonEntry && typeof jsonEntry === 'object') {
-            const media = jsonEntry as Record<string, unknown>;
+            entries.find(([k]) => k.toLowerCase() === 'application/json') ??
+            entries.find(([k]) => k.toLowerCase().includes('json'));
+          const formEntry = entries.find(([k]) => k.toLowerCase() === 'application/x-www-form-urlencoded');
+          if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === 'object') {
+            requestBodyContentType = jsonEntry[0];
+            const media = jsonEntry[1] as Record<string, unknown>;
             const resolvedSchema = dereferenceSchema(media.schema, doc);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
+            const mediaExample = extractMediaExample(media);
             const example =
-              media.example !== undefined
-                ? media.example
+              mediaExample !== undefined
+                ? mediaExample
                 : resolvedSchema
                   ? generateExampleFromSchema(resolvedSchema, doc)
                   : {};
             body = { mode: 'json', content: JSON.stringify(example, null, 2) };
-          } else if (formEntry && typeof formEntry === 'object') {
-            const media = formEntry as Record<string, unknown>;
-            const resolvedSchema = resolveSchemaRef(media.schema, doc);
+          } else if (formEntry && formEntry[1] && typeof formEntry[1] === 'object') {
+            requestBodyContentType = formEntry[0];
+            const media = formEntry[1] as Record<string, unknown>;
+            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
             const props =
               resolvedSchema?.properties && typeof resolvedSchema.properties === 'object'
                 ? (resolvedSchema.properties as Record<string, unknown>)
@@ -566,11 +861,19 @@ export function importOpenApiDocument(
               content: '',
               formRows: Object.keys(props).map((k) => kvRow(k, '')),
             };
+          } else if (entries[0] && entries[0][1] && typeof entries[0][1] === 'object') {
+            requestBodyContentType = entries[0][0];
+            const media = entries[0][1] as Record<string, unknown>;
+            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
           }
         }
       }
 
-      const responseSchema = extractResponseSchema(operation, doc);
+      const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(operation, doc);
+      const { securityDocs, inferredAuth } = extractSecurityDocs(operation, doc);
       const operationId = typeof operation.operationId === 'string' ? operation.operationId : undefined;
       const summary =
         (typeof operation.summary === 'string' && operation.summary.trim()) ||
@@ -579,6 +882,17 @@ export function importOpenApiDocument(
       const normalizedPath = pathKey.startsWith('/') ? pathKey : `/${pathKey}`;
       const externalId = operationId ? `op:${operationId}` : `${upper}:${normalizedPath}`;
 
+      const docMeta: EndpointDocMeta = {
+        ...(operation.deprecated === true ? { deprecated: true } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
+        ...(requestBodyContentType ? { requestBodyContentType } : {}),
+        ...(requestBodyDescription ? { requestBodyDescription } : {}),
+        ...(requestBodyRequired ? { requestBodyRequired } : {}),
+        ...(parameterDocs.length > 0 ? { parameters: parameterDocs } : {}),
+        ...(responseDocs.length > 0 ? { responses: responseDocs } : {}),
+        ...(securityDocs.length > 0 ? { security: securityDocs } : {}),
+      };
+
       endpoints.push(
         createEmptyEndpoint({
           id: makeId('ep', `${origin}:${externalId}`),
@@ -586,12 +900,14 @@ export function importOpenApiDocument(
           folderId,
           method: upper as HttpMethod,
           url: `${baseUrl}${normalizedPath}`,
-          description: typeof operation.description === 'string' ? operation.description : undefined,
+          description: typeof operation.description === 'string' ? operation.description.trim() : undefined,
           params: queryParams,
           headers,
+          auth: inferredAuth,
           body,
           requestSchema,
           responseSchema,
+          docMeta: Object.keys(docMeta).length > 0 ? docMeta : undefined,
           source: {
             kind: sourceKind,
             origin,
@@ -838,7 +1154,8 @@ export function mergeImportedCollection(
         id: prev.id,
         assertions: prev.assertions.length > 0 ? prev.assertions : incEp.assertions,
         extractions: prev.extractions.length > 0 ? prev.extractions : incEp.extractions,
-        auth: incEp.auth.type === 'none' && prev.auth.type !== 'none' ? prev.auth : incEp.auth,
+        auth: prev.auth.type !== 'none' ? prev.auth : incEp.auth,
+        docMeta: incEp.docMeta ?? prev.docMeta,
       });
     }
   }

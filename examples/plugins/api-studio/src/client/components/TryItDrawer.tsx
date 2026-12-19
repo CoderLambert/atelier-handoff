@@ -1,0 +1,624 @@
+/**
+ * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
+ * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
+ * @updated 2026-12-18T23:32:00-08:00
+ */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Loader2,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { buildAskAiDiagnosticPrompt } from '../../shared/redaction.js';
+import type { AuthConfig, KeyValueRow } from '../../shared/types.js';
+import type { StudioMessageKey } from '../i18n.js';
+import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import type { HostUiKit } from './ui-types.js';
+
+interface TryItDrawerProps {
+  store: ApiStudioStoreState;
+  activeTab: RequestTabState;
+  actions: ApiStudioStoreController['actions'];
+  sdk: AtelierHostSDK;
+  ui: HostUiKit;
+  t: (key: StudioMessageKey) => string;
+}
+
+type DrawerRespTab = 'body' | 'headers' | 'schema';
+
+function makeRowId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function detectLanguage(contentType: string, body: string): string {
+  const lower = contentType.toLowerCase();
+  if (lower.includes('json')) return 'json';
+  if (lower.includes('html')) return 'html';
+  if (lower.includes('xml')) return 'xml';
+  const trimmed = body.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return 'json';
+  return 'text';
+}
+
+function formatBodyForDisplay(body: string, lang: string): string {
+  if (lang !== 'json' || !body.trim()) return body;
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
+
+export function TryItDrawer({
+  activeTab,
+  actions,
+  sdk,
+  ui,
+  t,
+}: TryItDrawerProps): React.ReactElement {
+  const { Button, CodeViewer, Input, SchemaViewer } = ui;
+  const ep = activeTab.endpoint;
+  const resp = activeTab.response;
+
+  const [showSecret, setShowSecret] = useState(false);
+  const [respTab, setRespTab] = useState<DrawerRespTab>('body');
+  const [copiedCurl, setCopiedCurl] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    setRespTab('body');
+  }, [ep.id]);
+
+  const showBodyEditor =
+    ep.body.mode !== 'none' ||
+    ep.method === 'POST' ||
+    ep.method === 'PUT' ||
+    ep.method === 'PATCH';
+
+  const respLang = useMemo(
+    () => (resp ? detectLanguage(resp.contentType, resp.body) : 'text'),
+    [resp],
+  );
+  const respFormatted = useMemo(
+    () => (resp ? formatBodyForDisplay(resp.body, respLang) : ''),
+    [resp, respLang],
+  );
+  const headerEntries = useMemo(
+    () => (resp ? Object.entries(resp.headers) : []),
+    [resp],
+  );
+
+  const updateRows = (
+    field: 'params' | 'headers',
+    updater: (rows: KeyValueRow[]) => KeyValueRow[],
+  ) => {
+    actions.updateActiveEndpoint((cur) => ({ ...cur, [field]: updater(cur[field]) }));
+  };
+
+  const setAuthType = (nextType: AuthConfig['type']) => {
+    actions.updateActiveEndpoint((cur) => {
+      if (nextType === 'none') return { ...cur, auth: { type: 'none' } };
+      if (nextType === 'bearer') return { ...cur, auth: { type: 'bearer', token: '' } };
+      if (nextType === 'basic') return { ...cur, auth: { type: 'basic', username: '', password: '' } };
+      return { ...cur, auth: { type: 'apikey', key: 'X-API-Key', value: '', in: 'header' } };
+    });
+  };
+
+  const handleCopyCurl = () => {
+    if (!resp?.redactedCurl || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(resp.redactedCurl).then(() => {
+      setCopiedCurl(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedCurl(false), 1600);
+    }).catch(() => undefined);
+  };
+
+  const handleAskAi = () => {
+    if (!resp) return;
+    const prompt = buildAskAiDiagnosticPrompt({ endpoint: ep, response: resp });
+    void sdk.workbench.chat.insertToComposer(prompt, { focus: true });
+  };
+
+  const statusTone =
+    !resp || resp.status === null
+      ? 'err'
+      : resp.status >= 200 && resp.status < 300
+        ? 'ok'
+        : resp.status >= 400
+          ? 'err'
+          : 'warn';
+
+  return (
+    <aside className="as-tryit-drawer" aria-label={t('tryItOut')}>
+      {/* Drawer Header */}
+      <div className="as-tryit-header">
+        <span className="as-tryit-title">{t('tryItOut')}</span>
+        <button
+          type="button"
+          className="as-icon-btn"
+          style={{ height: 22, padding: '0 5px' }}
+          onClick={() => actions.toggleTryItDrawer(false)}
+          title={t('close')}
+          aria-label={t('close')}
+        >
+          <X size={12} aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Compact Method + URL + Send Bar */}
+      <div className="as-tryit-sendbar">
+        <span className="as-method" data-method={ep.method}>
+          {ep.method}
+        </span>
+        <Input
+          value={ep.url}
+          aria-label="Try It Out URL"
+          placeholder="https://api.example.com/..."
+          className="h-7 flex-1 font-mono text-xs"
+          onChange={(e) =>
+            actions.updateActiveEndpoint((cur) => ({ ...cur, url: e.target.value }))
+          }
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              void actions.sendActiveRequest();
+            }
+          }}
+        />
+        <Button
+          size="sm"
+          className="h-7 px-2.5 text-xs"
+          disabled={activeTab.sending}
+          onClick={() => void actions.sendActiveRequest()}
+        >
+          {activeTab.sending ? (
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <Send size={12} aria-hidden="true" />
+          )}
+          <span style={{ marginLeft: 4 }}>
+            {activeTab.sending ? t('sending') : t('send')}
+          </span>
+        </Button>
+      </div>
+
+      {/* Scrollable Request Inputs */}
+      <div className="as-tryit-inputs">
+        {/* Auth Block */}
+        <div className="as-tryit-section">
+          <div className="as-tryit-sec-head">
+            <span>{t('docAuthorization')}</span>
+            <select
+              aria-label={t('docAuthorization')}
+              className="as-tryit-mini-select"
+              value={ep.auth.type}
+              onChange={(e) => setAuthType(e.target.value as AuthConfig['type'])}
+            >
+              <option value="none">{t('tryItAuthNone')}</option>
+              <option value="bearer">Bearer</option>
+              <option value="apikey">API Key</option>
+              <option value="basic">Basic</option>
+            </select>
+          </div>
+
+          {ep.auth.type === 'bearer' && (
+            <div className="as-tryit-auth-row">
+              <Input
+                type={showSecret ? 'text' : 'password'}
+                value={ep.auth.token}
+                placeholder={ep.auth.hasStoredSecret ? '•••••••• (stored)' : 'Token'}
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    auth: { type: 'bearer', token: e.target.value },
+                  }))
+                }
+              />
+              <button
+                type="button"
+                className="as-icon-btn"
+                style={{ height: 26, padding: '0 6px' }}
+                onClick={() => setShowSecret((v) => !v)}
+                title={t('tryItToggleSecret')}
+                aria-label={t('tryItToggleSecret')}
+              >
+                {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+              </button>
+            </div>
+          )}
+
+          {ep.auth.type === 'apikey' && (
+            <div className="as-tryit-auth-stack">
+              <div className="as-tryit-auth-row">
+                <Input
+                  value={ep.auth.key}
+                  placeholder="Key (e.g. X-API-Key)"
+                  className="h-7 flex-1 font-mono text-xs"
+                  onChange={(e) =>
+                    actions.updateActiveEndpoint((cur) =>
+                      cur.auth.type === 'apikey'
+                        ? { ...cur, auth: { ...cur.auth, key: e.target.value } }
+                        : cur,
+                    )
+                  }
+                />
+                <select
+                  aria-label="API Key location"
+                  className="as-tryit-mini-select"
+                  value={ep.auth.in}
+                  onChange={(e) =>
+                    actions.updateActiveEndpoint((cur) =>
+                      cur.auth.type === 'apikey'
+                        ? { ...cur, auth: { ...cur.auth, in: e.target.value as 'header' | 'query' } }
+                        : cur,
+                    )
+                  }
+                >
+                  <option value="header">Header</option>
+                  <option value="query">Query</option>
+                </select>
+              </div>
+              <div className="as-tryit-auth-row">
+                <Input
+                  type={showSecret ? 'text' : 'password'}
+                  value={ep.auth.value}
+                  placeholder={ep.auth.hasStoredSecret ? '•••••••• (stored)' : 'Value'}
+                  className="h-7 flex-1 font-mono text-xs"
+                  onChange={(e) =>
+                    actions.updateActiveEndpoint((cur) =>
+                      cur.auth.type === 'apikey'
+                        ? { ...cur, auth: { ...cur.auth, value: e.target.value } }
+                        : cur,
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  style={{ height: 26, padding: '0 6px' }}
+                  onClick={() => setShowSecret((v) => !v)}
+                  title={t('tryItToggleSecret')}
+                  aria-label={t('tryItToggleSecret')}
+                >
+                  {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {ep.auth.type === 'basic' && (
+            <div className="as-tryit-auth-row">
+              <Input
+                value={ep.auth.username}
+                placeholder="Username"
+                className="h-7 flex-1 text-xs"
+                onChange={(e) =>
+                  actions.updateActiveEndpoint((cur) =>
+                    cur.auth.type === 'basic'
+                      ? { ...cur, auth: { ...cur.auth, username: e.target.value } }
+                      : cur,
+                  )
+                }
+              />
+              <Input
+                type={showSecret ? 'text' : 'password'}
+                value={ep.auth.password}
+                placeholder={ep.auth.hasStoredSecret ? '••••••' : 'Password'}
+                className="h-7 flex-1 text-xs"
+                onChange={(e) =>
+                  actions.updateActiveEndpoint((cur) =>
+                    cur.auth.type === 'basic'
+                      ? { ...cur, auth: { ...cur.auth, password: e.target.value } }
+                      : cur,
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="as-icon-btn"
+                style={{ height: 26, padding: '0 6px' }}
+                onClick={() => setShowSecret((v) => !v)}
+                title={t('tryItToggleSecret')}
+                aria-label={t('tryItToggleSecret')}
+              >
+                {showSecret ? <EyeOff size={12} /> : <Eye size={12} />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Query Params */}
+        <div className="as-tryit-section">
+          <div className="as-tryit-sec-head">
+            <span>{t('docQueryParams')}</span>
+            <button
+              type="button"
+              className="as-tryit-link-btn"
+              onClick={() =>
+                updateRows('params', (list) => [
+                  ...list,
+                  { id: makeRowId('p'), key: '', value: '', enabled: true },
+                ])
+              }
+            >
+              <Plus size={11} aria-hidden="true" />
+              <span>{t('tryItAddParam')}</span>
+            </button>
+          </div>
+          {ep.params.map((row) => (
+            <div key={row.id} className="as-tryit-kv-row">
+              <input
+                type="checkbox"
+                checked={row.enabled}
+                aria-label={`Enable param ${row.key || 'row'}`}
+                onChange={(e) =>
+                  updateRows('params', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.key}
+                placeholder="Key"
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateRows('params', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.value}
+                placeholder="Value"
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateRows('params', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="as-tryit-del-btn"
+                aria-label="Remove param"
+                onClick={() =>
+                  updateRows('params', (list) => list.filter((r) => r.id !== row.id))
+                }
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Headers */}
+        <div className="as-tryit-section">
+          <div className="as-tryit-sec-head">
+            <span>{t('tabHeaders')}</span>
+            <button
+              type="button"
+              className="as-tryit-link-btn"
+              onClick={() =>
+                updateRows('headers', (list) => [
+                  ...list,
+                  { id: makeRowId('h'), key: '', value: '', enabled: true },
+                ])
+              }
+            >
+              <Plus size={11} aria-hidden="true" />
+              <span>{t('tryItAddHeader')}</span>
+            </button>
+          </div>
+          {ep.headers.map((row) => (
+            <div key={row.id} className="as-tryit-kv-row">
+              <input
+                type="checkbox"
+                checked={row.enabled}
+                aria-label={`Enable header ${row.key || 'row'}`}
+                onChange={(e) =>
+                  updateRows('headers', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.key}
+                placeholder="Header"
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateRows('headers', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)),
+                  )
+                }
+              />
+              <Input
+                value={row.value}
+                placeholder="Value"
+                className="h-7 flex-1 font-mono text-xs"
+                onChange={(e) =>
+                  updateRows('headers', (list) =>
+                    list.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)),
+                  )
+                }
+              />
+              <button
+                type="button"
+                className="as-tryit-del-btn"
+                aria-label="Remove header"
+                onClick={() =>
+                  updateRows('headers', (list) => list.filter((r) => r.id !== row.id))
+                }
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Compact Body Editor */}
+        {showBodyEditor && (
+          <div className="as-tryit-section">
+            <div className="as-tryit-sec-head">
+              <span>{t('tabBody')}</span>
+              <span className="as-doc-chip-muted">{ep.body.mode === 'none' ? 'json' : ep.body.mode}</span>
+            </div>
+            <textarea
+              className="as-tryit-textarea"
+              rows={4}
+              value={ep.body.content}
+              placeholder='{"key": "value"}'
+              onChange={(e) =>
+                actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  body: {
+                    ...cur.body,
+                    mode: cur.body.mode === 'none' ? 'json' : cur.body.mode,
+                    content: e.target.value,
+                  },
+                }))
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Compact Live Response Area */}
+      <div className="as-tryit-resp">
+        <div className="as-tryit-resp-bar">
+          <div className="as-tryit-resp-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={respTab === 'body'}
+              className="as-tryit-tab"
+              data-active={respTab === 'body'}
+              onClick={() => setRespTab('body')}
+            >
+              {t('respBody')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={respTab === 'headers'}
+              className="as-tryit-tab"
+              data-active={respTab === 'headers'}
+              onClick={() => setRespTab('headers')}
+            >
+              {t('respHeaders')}
+              {headerEntries.length > 0 ? ` (${headerEntries.length})` : ''}
+            </button>
+            {ep.responseSchema && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={respTab === 'schema'}
+                className="as-tryit-tab"
+                data-active={respTab === 'schema'}
+                onClick={() => setRespTab('schema')}
+              >
+                {t('respSchema')}
+              </button>
+            )}
+          </div>
+
+          {resp && (
+            <div className="as-tryit-resp-meta">
+              <span className="as-status-badge" data-tone={statusTone}>
+                {resp.status ?? 'ERR'}
+              </span>
+              <span className="as-muted">{resp.durationMs}ms</span>
+              <span className="as-muted">{formatBytes(resp.sizeBytes)}</span>
+              {resp.redactedCurl && (
+                <button
+                  type="button"
+                  className="as-tryit-del-btn"
+                  onClick={handleCopyCurl}
+                  title={t('copyCurl')}
+                  aria-label={t('copyCurl')}
+                >
+                  {copiedCurl ? <Check size={11} /> : <Copy size={11} />}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="as-tryit-resp-body">
+          {!resp ? (
+            <div className="as-tryit-resp-empty">{t('tryItResponseEmpty')}</div>
+          ) : (
+            <>
+              {(resp.error || !resp.ok) && (
+                <div className="as-tryit-err-strip" role="alert">
+                  <span className="as-tryit-err-text">
+                    {resp.error || `HTTP ${resp.status ?? ''} ${resp.statusText}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    style={{ height: 22, padding: '0 6px' }}
+                    onClick={handleAskAi}
+                  >
+                    <Sparkles size={11} aria-hidden="true" />
+                    <span>{t('askAi')}</span>
+                  </button>
+                </div>
+              )}
+
+              {respTab === 'body' && (
+                <CodeViewer
+                  code={respFormatted || '(empty response body)'}
+                  language={respLang}
+                  maxHeight="260px"
+                />
+              )}
+
+              {respTab === 'headers' && (
+                <div className="as-tryit-headers-list">
+                  {headerEntries.map(([k, v]) => (
+                    <div key={k} className="as-tryit-header-row">
+                      <code className="as-tryit-header-k">{k}</code>
+                      <span className="as-tryit-header-v">{v}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {respTab === 'schema' && ep.responseSchema && (
+                <SchemaViewer
+                  schema={ep.responseSchema}
+                  contentType={
+                    (resp.contentType || 'application/json').split(';')[0]?.trim() ||
+                    'application/json'
+                  }
+                  defaultExpandDepth={2}
+                />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}

@@ -1,7 +1,7 @@
 /**
  * @file 定义 API Studio 插件前后端共享的统一数据模型与契约类型。
- * @implementation 一次到位覆盖 Phase 1～3 所需的集合/目录/接口定义、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
- * @updated 2026-12-18T12:22:00-08:00
+ * @implementation 一次到位覆盖 Phase 1～3 与文档模式所需的集合/目录/接口定义、结构化 OpenAPI 文档元数据（参数/多状态响应/鉴权说明）、加密环境变量、JSONPath 提取与断言、OpenAPI 响应契约校验、脱敏历史记录、Apifox 同步配置、流式批量回归与本地 Mock Server 状态。
+ * @updated 2026-12-18T23:20:00-08:00
  */
 
 export const PLUGIN_ID = 'community.api-studio' as const;
@@ -81,6 +81,51 @@ export interface EndpointSourceMeta {
   syncedAt?: string;
 }
 
+export type EndpointParameterLocation = 'path' | 'query' | 'header' | 'cookie';
+
+export interface EndpointParameterDoc {
+  name: string;
+  in: EndpointParameterLocation;
+  required: boolean;
+  type: string;
+  format?: string;
+  description?: string;
+  example?: string;
+  defaultValue?: string;
+  enum?: string[];
+  deprecated?: boolean;
+}
+
+export interface EndpointResponseDoc {
+  statusCode: string;
+  description?: string;
+  contentType?: string;
+  schema?: Record<string, unknown>;
+  example?: unknown;
+}
+
+export interface EndpointSecurityDoc {
+  name: string;
+  type: 'http' | 'apiKey' | 'oauth2' | 'openIdConnect' | 'other';
+  scheme?: string;
+  bearerFormat?: string;
+  in?: 'header' | 'query' | 'cookie';
+  paramName?: string;
+  description?: string;
+  scopes?: string[];
+}
+
+export interface EndpointDocMeta {
+  deprecated?: boolean;
+  tags?: string[];
+  requestBodyContentType?: string;
+  requestBodyDescription?: string;
+  requestBodyRequired?: boolean;
+  parameters?: EndpointParameterDoc[];
+  responses?: EndpointResponseDoc[];
+  security?: EndpointSecurityDoc[];
+}
+
 export interface ApiEndpoint {
   id: string;
   name: string;
@@ -96,6 +141,7 @@ export interface ApiEndpoint {
   assertions: AssertionRule[];
   requestSchema?: Record<string, unknown>;
   responseSchema?: Record<string, unknown>;
+  docMeta?: EndpointDocMeta;
   source?: EndpointSourceMeta;
   updatedAt: string;
 }
@@ -332,6 +378,7 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
     assertions: overrides?.assertions ?? [],
     requestSchema: overrides?.requestSchema,
     responseSchema: overrides?.responseSchema,
+    docMeta: overrides?.docMeta,
     source: overrides?.source ?? { kind: 'manual' },
     updatedAt: overrides?.updatedAt ?? now,
   };

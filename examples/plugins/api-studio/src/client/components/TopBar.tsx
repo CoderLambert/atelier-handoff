@@ -1,11 +1,12 @@
 /**
  * @file 渲染 API Studio 紧凑单行顶栏（适配 700px 窄分屏不换行）。
- * @implementation 包含侧栏折叠按钮、API Studio 标题、带加密锁的环境切换器、统一「+ 导入 ▾」下拉菜单（cURL / OpenAPI / Swagger / Postman / 扫描工作区 / 同步 Apifox）、上下/左右分栏切换、Mock 开关与设置按钮。
- * @updated 2026-12-18T12:38:00-08:00
+ * @implementation 包含侧栏折叠按钮、API Studio 标题、「文档 / 调试」双模式切换、带加密锁的环境切换器、统一「+ 导入 ▾」下拉菜单、分栏/在线运行抽屉开关、Mock 开关与设置按钮。
+ * @updated 2026-12-18T23:25:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
+  BookOpen,
   ChevronDown,
   CloudDownload,
   Columns2,
@@ -15,6 +16,9 @@ import {
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Play,
   Plus,
   Radio,
   Rows2,
@@ -107,6 +111,30 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
           <Globe size={14} aria-hidden="true" />
           <span>{t('appTitle')}</span>
         </span>
+
+        {/* Doc / Debug Dual-Mode Switcher */}
+        <div className="as-mode-switch" role="group" aria-label="Workspace Mode">
+          <button
+            type="button"
+            className="as-mode-btn"
+            data-active={store.viewMode === 'doc'}
+            aria-pressed={store.viewMode === 'doc'}
+            onClick={() => actions.setViewMode('doc')}
+          >
+            <BookOpen size={11} aria-hidden="true" />
+            <span>{t('modeDoc')}</span>
+          </button>
+          <button
+            type="button"
+            className="as-mode-btn"
+            data-active={store.viewMode === 'debug'}
+            aria-pressed={store.viewMode === 'debug'}
+            onClick={() => actions.setViewMode('debug')}
+          >
+            <Play size={11} aria-hidden="true" />
+            <span>{t('modeDebug')}</span>
+          </button>
+        </div>
       </div>
 
       <div className="as-topbar-group">
@@ -204,22 +232,41 @@ export function TopBar({ store, actions, sdk, t }: TopBarProps): React.ReactElem
           )}
         </div>
 
-        {/* Split Layout Toggle */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={actions.toggleSplitDirection}
-          title={
-            store.splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')
-          }
-          aria-label="Toggle Split Layout"
-        >
-          {store.splitDirection === 'vertical' ? (
-            <Columns2 size={13} aria-hidden="true" />
-          ) : (
-            <Rows2 size={13} aria-hidden="true" />
-          )}
-        </button>
+        {/* Mode-specific layout control: Try-It-Out Drawer in Doc mode, Split Direction in Debug mode */}
+        {store.viewMode === 'doc' ? (
+          <button
+            type="button"
+            className="as-icon-btn"
+            data-active={store.tryItDrawerOpen}
+            onClick={() => actions.toggleTryItDrawer()}
+            title={t('tryItOut')}
+            aria-label={t('tryItOut')}
+            aria-pressed={store.tryItDrawerOpen}
+          >
+            {store.tryItDrawerOpen ? (
+              <PanelRightClose size={13} aria-hidden="true" />
+            ) : (
+              <PanelRightOpen size={13} aria-hidden="true" />
+            )}
+            <span>{t('tryItOut')}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="as-icon-btn"
+            onClick={actions.toggleSplitDirection}
+            title={
+              store.splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')
+            }
+            aria-label="Toggle Split Layout"
+          >
+            {store.splitDirection === 'vertical' ? (
+              <Columns2 size={13} aria-hidden="true" />
+            ) : (
+              <Rows2 size={13} aria-hidden="true" />
+            )}
+          </button>
+        )}
 
         {/* Mock Server Status Button */}
         <button
