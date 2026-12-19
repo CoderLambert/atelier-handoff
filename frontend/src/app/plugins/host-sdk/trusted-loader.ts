@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-17T23:30:00+08:00
+ * @updated 2026-12-19T21:42:00+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -393,6 +393,12 @@ export class TrustedHostPluginLoader {
       },
       openSurface: (request: Parameters<AtelierHostSDK['ui']['openSurface']>[0]) => {
         if (disposables.isDisposed) return '';
+        const manifestSurface = plugin.manifest.contributes.surfaces?.find(
+          (surface) => surface.id === request.surfaceId,
+        );
+        if (manifestSurface?.placement === 'route') {
+          return this.surfaceRegistry.requestRouteOpen(plugin.id, request);
+        }
         return this.surfaceRegistry.openSurface(plugin.id, request);
       },
       closeSurface: (surfaceId: string, resourceKey?: string) => {

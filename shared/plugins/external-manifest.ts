@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-17T03:45:00-08:00
+ * @updated 2026-12-19T21:42:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -113,6 +113,7 @@ export const externalSurfaceSchema = z.strictObject({
   icon: z.enum(pluginIconNames).optional(),
   singleton: z.boolean().optional(),
   supportsSplit: z.boolean().optional(),
+  placement: z.enum(['dock', 'route']).optional(),
 });
 
 export const externalSlotSchema = z.strictObject({
@@ -317,9 +318,12 @@ export type InstalledExternalPlugin = z.infer<typeof installedExternalPluginSche
 export function toRuntimePluginManifest(installed: InstalledExternalPlugin): PluginManifest {
   const { manifest } = installed;
   const railGroup = manifest.contributes.rail?.group;
-  const isTrustedSurfacePlugin =
-    installed.trustLevel === 'trusted-host' && Boolean(manifest.contributes.surfaces?.length);
-  const isRightPanel = !isTrustedSurfacePlugin && (railGroup === 'tools' || Boolean(manifest.contributes.panel));
+  const primarySurface =
+    installed.trustLevel === 'trusted-host' ? manifest.contributes.surfaces?.[0] : undefined;
+  const isRouteSurfacePlugin = primarySurface?.placement === 'route';
+  const isTrustedSurfacePlugin = Boolean(primarySurface) && !isRouteSurfacePlugin;
+  const isRightPanel =
+    !primarySurface && (railGroup === 'tools' || Boolean(manifest.contributes.panel));
   return {
     id: manifest.id,
     tier: 'external',
@@ -342,7 +346,10 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
             label: manifest.contributes.rail.label ?? manifest.name,
           }
         : undefined,
-      views: !isTrustedSurfacePlugin && !isRightPanel ? [{ id: manifest.id, path: `/plugins/${manifest.id}` }] : undefined,
+      views:
+        isRouteSurfacePlugin || (!isTrustedSurfacePlugin && !isRightPanel)
+          ? [{ id: manifest.id, path: `/plugins/${manifest.id}` }]
+          : undefined,
       panels: isRightPanel
         ? [
             {

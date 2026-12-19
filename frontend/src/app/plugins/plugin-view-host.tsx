@@ -1,13 +1,18 @@
 /**
  * @file 渲染通用动态插件主视图路由（/plugins/$pluginId）宿主容器。
- * @implementation 当目标插件为已安装且启用态的外部独立插件时直接挂载无同源特权沙箱 iframe 容器，否则显示状态引导与前往插件设置入口。
- * @updated 2026-12-17T17:25:00+08:00
+ * @implementation 支持 Tier 1 外部沙箱插件（iframe）与 Tier 2 受信宿主路由型 Surface 插件（全屏独占当前工作区视图），未就绪或禁用时提供加载状态与前往插件设置入口。
+ * @updated 2026-12-19T21:42:00+08:00
  */
+import { useCallback, useSyncExternalStore, type ComponentType } from 'react';
 import { Puzzle } from 'lucide-react';
-import type { InstalledExternalPlugin } from '@shared/plugins';
+import type { InstalledExternalPlugin, PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
 import { ExternalPluginSandboxFrame } from './external/sandbox-frame';
+import { trustedPluginRegistry } from './host-sdk/slot-registry';
+import { PluginErrorBoundary } from './slots/plugin-error-boundary';
+import { pluginSurfaceRegistry } from './surfaces/surface-store';
 import type { ResolvedWorkbenchPlugin } from './types';
 
 export interface PluginViewHostProps {
@@ -28,7 +33,74 @@ export function PluginViewHost({
   onOpenPluginSettings,
 }: PluginViewHostProps) {
   const { t } = useUiTranslation('plugins');
+  const { t: wb } = useUiTranslation('workbench');
+  const updatePreference = useUpdatePluginPreference();
   const displayName = plugin?.manifest.title ?? installed?.manifest.name ?? pluginId;
+
+  useSyncExternalStore(
+    pluginSurfaceRegistry.subscribeDefinitions,
+    pluginSurfaceRegistry.getDefinitionVersion,
+    pluginSurfaceRegistry.getDefinitionVersion,
+  );
+  const registryProjectId = useSyncExternalStore(
+    trustedPluginRegistry.subscribeActiveProject,
+    trustedPluginRegistry.getActiveProjectId,
+    trustedPluginRegistry.getActiveProjectId,
+  );
+  const resolvedProjectId = activeProjectId ?? registryProjectId ?? null;
+
+  const handleDisablePlugin = useCallback(
+    (targetPluginId: string) => {
+      updatePreference.mutate({
+        pluginId: targetPluginId,
+        enabled: false,
+        ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
+      });
+    },
+    [resolvedProjectId, updatePreference],
+  );
+
+  if (installed && plugin?.enabled && installed.trustLevel === 'trusted-host') {
+    const primarySurfaceId = installed.manifest.contributes.surfaces?.[0]?.id;
+    const definition = primarySurfaceId
+      ? pluginSurfaceRegistry.getDefinition(pluginId, primarySurfaceId)
+      : undefined;
+
+    if (definition) {
+      const SurfaceComponent = definition.render as ComponentType<PluginSurfaceRenderProps>;
+      return (
+        <div
+          data-plugin-id={pluginId}
+          data-plugin-surface={definition.id}
+          data-plugin-route-view="true"
+          className="bg-background flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden"
+        >
+          <PluginErrorBoundary pluginId={pluginId} onDisablePlugin={handleDisablePlugin}>
+            <SurfaceComponent
+              pluginId={pluginId}
+              surfaceId={definition.id}
+              title={definition.title}
+              projectId={resolvedProjectId}
+              resourceKey="singleton"
+              refreshSeq={0}
+              close={() => undefined}
+            />
+          </PluginErrorBoundary>
+        </div>
+      );
+    }
+
+    if (primarySurfaceId) {
+      return (
+        <section
+          role="status"
+          className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-8 text-center text-sm"
+        >
+          <p>{wb('route.opening')}</p>
+        </section>
+      );
+    }
+  }
 
   if (installed && plugin?.enabled) {
     return (

@@ -13,6 +13,7 @@ import {
   defaultPluginPreferences,
   type AtelierHostSDK,
   type PluginPreferences,
+  toRuntimePluginManifest,
 } from '@shared/plugins';
 import { resolveTerminalDisposeScopeFromPluginEvent } from '@/use-query/terminal/runtime-lifecycle';
 import { deriveStaticQuickActions } from '../quick-actions/registry';
@@ -2589,4 +2590,120 @@ test('TrustedPluginContributionRegistry snapshot and subscribe methods stay boun
   unsubSlots();
   unsubProject();
   unsubAll();
+});
+
+test('trusted-host surface with placement="route" derives a dedicated /plugins/$pluginId route and routes openSurface without docking', async () => {
+  const digest = 'a'.repeat(64);
+  const installed: InstalledExternalPlugin = {
+    id: 'community.route-studio',
+    source: { kind: 'local', path: '/tmp/route-studio' },
+    installedAt: '2026-12-19T00:00:00.000Z',
+    updatedAt: '2026-12-19T00:00:00.000Z',
+    trustLevel: 'trusted-host',
+    packageDigest: digest,
+    trustedApprovedAt: '2026-12-19T00:00:00.000Z',
+    trustedApprovedDigest: digest,
+    grantedPermissions: ['storage'],
+    manifest: {
+      id: 'community.route-studio',
+      name: 'Route Studio',
+      description: 'Dedicated route plugin.',
+      version: '1.0.0',
+      apiVersion: 1,
+      trustLevel: 'trusted-host',
+      icon: 'webhook',
+      defaultEnabled: true,
+      permissions: ['storage'],
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      contributes: {
+        rail: { group: 'tools', order: 65, icon: 'webhook', label: 'Route Studio' },
+        surfaces: [
+          {
+            id: 'route-studio',
+            title: 'Route Studio',
+            singleton: true,
+            supportsSplit: false,
+            placement: 'route',
+          },
+        ],
+      },
+    },
+  };
+
+  const runtimeManifest = toRuntimePluginManifest(installed);
+  assert.deepEqual(runtimeManifest.contributes.views, [
+    { id: 'community.route-studio', path: '/plugins/community.route-studio' },
+  ]);
+
+  const resolved = resolveWorkbenchPlugins({
+    preferences: { version: 1, global: {}, byProject: {}, allowTrustedHostPlugins: true },
+    installed: [installed],
+    environment: {
+      isDesktopHost: true,
+      supportsNativeBrowser: true,
+      supportsPtyTerminal: true,
+      supportsLocalGit: true,
+      supportsSideChat: true,
+    },
+  });
+  const groups = deriveRailPluginGroups(resolved);
+  const entry = groups.tools.find((item) => item.pluginId === 'community.route-studio');
+  assert.ok(entry);
+  assert.equal(entry.kind, 'main-view');
+  assert.equal(entry.viewPath, '/plugins/community.route-studio');
+
+  const surfaces = new PluginSurfaceRegistry();
+  let defEvents = 0;
+  const unsubDefs = surfaces.subscribeDefinitions(() => {
+    defEvents += 1;
+  });
+  const routeNavigations: string[] = [];
+  const unsubRoute = surfaces.onOpenRouteSurface((pluginId, req) => {
+    routeNavigations.push(`${pluginId}:${req.surfaceId}`);
+  });
+
+  const registry = new TrustedPluginContributionRegistry();
+  const toastStore = new HostToastStore();
+  let capturedSdk: AtelierHostSDK | null = null;
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry: surfaces,
+    toastStore,
+    importModule: async () => ({
+      activate: (sdk) => {
+        capturedSdk = sdk;
+        return sdk.ui.registerSurface({
+          id: 'route-studio',
+          title: 'Route Studio',
+          singleton: true,
+          render: () => null,
+        });
+      },
+    }),
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin: installed, enabled: true, enabledInAnyScope: true }],
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+  });
+  assert.ok(capturedSdk);
+  assert.equal(defEvents, 1);
+  assert.ok(surfaces.getDefinition('community.route-studio', 'route-studio'));
+
+  const key = (capturedSdk as AtelierHostSDK).ui.openSurface({
+    surfaceId: 'route-studio',
+    title: 'Route Studio',
+  });
+  assert.equal(key, 'community.route-studio::route-studio::route');
+  assert.deepEqual(routeNavigations, ['community.route-studio:route-studio']);
+  assert.equal(surfaces.getTabCount(), 0);
+
+  await loader.disposeAll();
+  assert.equal(surfaces.getDefinition('community.route-studio', 'route-studio'), undefined);
+  assert.ok(defEvents >= 2);
+  unsubDefs();
+  unsubRoute();
 });

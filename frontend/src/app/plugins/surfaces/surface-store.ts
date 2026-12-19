@@ -1,7 +1,7 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
  * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；限制最大并发打开标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-18T21:25:00-08:00
+ * @updated 2026-12-19T21:42:00+08:00
  */
 import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
 
@@ -49,13 +49,25 @@ export class PluginSurfaceRegistry {
   private tabs: PluginSurfaceTab[] = [];
   private activeTabKey: string | null = null;
   private snapshot: PluginSurfaceSnapshot = EMPTY_SNAPSHOT;
+  private definitionVersion = 0;
   private readonly listeners = new Set<() => void>();
+  private readonly definitionListeners = new Set<() => void>();
   private readonly allClosedListeners = new Set<() => void>();
+  private readonly routeOpenListeners = new Set<
+    (pluginId: string, request: OpenPluginSurfaceRequest) => void
+  >();
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
+    };
+  };
+
+  subscribeDefinitions = (listener: () => void): (() => void) => {
+    this.definitionListeners.add(listener);
+    return () => {
+      this.definitionListeners.delete(listener);
     };
   };
 
@@ -66,7 +78,18 @@ export class PluginSurfaceRegistry {
     };
   };
 
+  onOpenRouteSurface = (
+    listener: (pluginId: string, request: OpenPluginSurfaceRequest) => void,
+  ): (() => void) => {
+    this.routeOpenListeners.add(listener);
+    return () => {
+      this.routeOpenListeners.delete(listener);
+    };
+  };
+
   getSnapshot = (): PluginSurfaceSnapshot => this.snapshot;
+
+  getDefinitionVersion = (): number => this.definitionVersion;
 
   getTabCount = (): number => this.tabs.length;
 
@@ -78,6 +101,7 @@ export class PluginSurfaceRegistry {
     const key = definitionKey(pluginId, registration.id);
     const entry: RegisteredPluginSurface = { ...registration, pluginId };
     this.definitions.set(key, entry);
+    this.bumpDefinitions();
     const pending = this.pendingOpens.get(key);
     if (pending) {
       this.pendingOpens.delete(key);
@@ -90,11 +114,23 @@ export class PluginSurfaceRegistry {
       disposed = true;
       if (this.definitions.get(key) === entry) {
         this.definitions.delete(key);
+        this.bumpDefinitions();
         this.removeTabsMatching(
           (tab) => tab.pluginId === pluginId && tab.surfaceId === registration.id,
         );
       }
     };
+  }
+
+  requestRouteOpen(pluginId: string, request: OpenPluginSurfaceRequest): string {
+    for (const listener of [...this.routeOpenListeners]) {
+      try {
+        listener(pluginId, request);
+      } catch {
+        /* Isolate route-navigation listener errors. */
+      }
+    }
+    return buildSurfaceTabKey(pluginId, request.surfaceId, 'route');
   }
 
   /** Opens immediately if registered, otherwise queues until the plugin activates and registers the surface. */
@@ -190,10 +226,15 @@ export class PluginSurfaceRegistry {
   }
 
   unregisterPlugin(pluginId: string): boolean {
+    let removedDefinition = false;
     for (const [key, def] of [...this.definitions.entries()]) {
       if (def.pluginId === pluginId) {
         this.definitions.delete(key);
+        removedDefinition = true;
       }
+    }
+    if (removedDefinition) {
+      this.bumpDefinitions();
     }
     const prefix = `${pluginId}::`;
     for (const key of [...this.pendingOpens.keys()]) {
@@ -206,8 +247,12 @@ export class PluginSurfaceRegistry {
 
   clearAll(): void {
     const hadTabs = this.tabs.length > 0;
+    const hadDefinitions = this.definitions.size > 0;
     this.definitions.clear();
     this.pendingOpens.clear();
+    if (hadDefinitions) {
+      this.bumpDefinitions();
+    }
     if (!hadTabs) return;
     this.tabs = [];
     this.activeTabKey = null;
@@ -236,6 +281,17 @@ export class PluginSurfaceRegistry {
     }
     this.commit(false);
     return true;
+  }
+
+  private bumpDefinitions(): void {
+    this.definitionVersion += 1;
+    for (const listener of [...this.definitionListeners]) {
+      try {
+        listener();
+      } catch {
+        /* Isolate definition listener errors. */
+      }
+    }
   }
 
   private commit(becameEmpty: boolean): void {

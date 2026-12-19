@@ -32,7 +32,8 @@
         "title": "API Studio",
         "icon": "webhook",
         "singleton": true,
-        "supportsSplit": true
+        "supportsSplit": false,
+        "placement": "route"
       }
     ],
     "slots": [

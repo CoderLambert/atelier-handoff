@@ -1,7 +1,7 @@
 /**
  * @file 聚合内置与已安装外部工作台插件注册表，派生三段式 ActivityRail 导航项与环境能力快照。
  * @implementation 消费 shared/plugins 静态清单与 Bootstrap 运行时能力，确保面板与主视图单源排序、双语义分组。
- * @updated 2026-12-17T11:48:00+08:00
+ * @updated 2026-12-19T21:42:00+08:00
  */
 import {
   allBuiltinPluginManifests,
@@ -108,11 +108,15 @@ export function deriveRailPluginGroups(
       item.manifest.trustLevel === 'trusted-host'
         ? item.manifest.contributes.surfaces?.[0]
         : undefined;
-    const kind: 'main-view' | 'right-panel' | 'plugin-surface' = primarySurface
-      ? 'plugin-surface'
-      : rail.group === 'tools' || (!primaryView && Boolean(primaryPanel))
-        ? 'right-panel'
-        : 'main-view';
+    const isRouteSurface = primarySurface?.placement === 'route' && Boolean(primaryView?.path);
+    const kind: 'main-view' | 'right-panel' | 'plugin-surface' =
+      primarySurface && !isRouteSurface
+        ? 'plugin-surface'
+        : isRouteSurface
+          ? 'main-view'
+          : rail.group === 'tools' || (!primaryView && Boolean(primaryPanel))
+            ? 'right-panel'
+            : 'main-view';
 
     const entry: ActivityRailPluginEntry = {
       pluginId: item.manifest.id,
