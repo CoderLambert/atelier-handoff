@@ -146,12 +146,57 @@ export interface PluginHostTerminalPort {
   closeAll(options?: { permanent?: boolean }): Promise<void>;
 }
 
+export interface PluginDataInfo {
+  readonly dataDir: string;
+  readonly globalDataDir: string;
+  readonly quotaBytes: number;
+  readonly usageBytes: number;
+}
+
+export interface PluginDataDirEntry {
+  readonly name: string;
+  readonly isFile: boolean;
+  readonly isDirectory: boolean;
+  readonly size: number;
+}
+
+export interface PluginHostPluginDataPort {
+  getInfo(pluginId: string, projectId: string | null): Promise<PluginDataInfo>;
+  readFile(pluginId: string, projectId: string | null, relativePath: string): Promise<string>;
+  writeFileAtomic(
+    pluginId: string,
+    projectId: string | null,
+    relativePath: string,
+    content: string,
+  ): Promise<{ bytesWritten: number }>;
+  deleteFile(
+    pluginId: string,
+    projectId: string | null,
+    relativePath: string,
+  ): Promise<{ deleted: boolean }>;
+  listFiles(
+    pluginId: string,
+    projectId: string | null,
+    relativePath?: string,
+  ): Promise<PluginDataDirEntry[]>;
+  clearPlugin(pluginId: string): Promise<void>;
+}
+
+export interface ScopedPluginDataFacade {
+  getInfo(): Promise<PluginDataInfo>;
+  readFile(relativePath: string): Promise<string>;
+  writeFileAtomic(relativePath: string, content: string): Promise<{ bytesWritten: number }>;
+  deleteFile(relativePath: string): Promise<{ deleted: boolean }>;
+  listFiles(relativePath?: string): Promise<PluginDataDirEntry[]>;
+}
+
 export interface PluginHostServiceBindings {
   readonly fs: PluginHostFsPort;
   readonly git: PluginHostGitPort;
   readonly credentials: PluginHostCredentialsPort;
   readonly workspace: PluginHostWorkspacePort;
   readonly terminal?: PluginHostTerminalPort;
+  readonly pluginData?: PluginHostPluginDataPort;
 }
 
 export interface ScopedPluginFsFacade {
@@ -205,6 +250,7 @@ export interface ScopedPluginHostServices {
   readonly credentials: ScopedPluginCredentialsFacade;
   readonly workspace: ScopedPluginWorkspaceFacade;
   readonly terminal: ScopedPluginTerminalFacade;
+  readonly pluginData: ScopedPluginDataFacade;
 }
 
 export interface HostServiceContainer {
@@ -213,5 +259,6 @@ export interface HostServiceContainer {
   closePluginTerminalDirect(pluginId: string, projectId: string, terminalId: string): Promise<void>;
   disposePluginResources(pluginId: string, projectId?: string): void;
   clearPluginCredentials(pluginId: string): Promise<void>;
+  clearPluginData(pluginId: string): Promise<void>;
   disposeAll(): void;
 }

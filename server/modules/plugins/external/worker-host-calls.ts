@@ -156,6 +156,23 @@ export function createWorkerHostCallSession(options: {
       }
     }
 
+    if (service === 'pluginData') {
+      if (method === 'getInfo') return scoped.pluginData.getInfo();
+      if (method === 'readFile') return scoped.pluginData.readFile(requireStringField(params, 'path'));
+      if (method === 'writeFileAtomic') {
+        return scoped.pluginData.writeFileAtomic(
+          requireStringField(params, 'path'),
+          requireStringField(params, 'content'),
+        );
+      }
+      if (method === 'deleteFile') {
+        return scoped.pluginData.deleteFile(requireStringField(params, 'path'));
+      }
+      if (method === 'listFiles') {
+        return scoped.pluginData.listFiles(optionalStringField(params, 'path'));
+      }
+    }
+
     if (service === 'credentials') {
       if (method === 'get') return scoped.credentials.get(requireStringField(params, 'key'));
       if (method === 'set') {

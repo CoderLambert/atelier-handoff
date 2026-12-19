@@ -137,6 +137,8 @@ const TIER2_PRELOAD_SCRIPT = `
 const pendingHostCalls = new Map();
 const hostEventListeners = new Set();
 const hostStreamListeners = new Set();
+const shutdownListeners = new Set();
+let shuttingDown = false;
 const streamWaiters = new Map();
 const bufferedMessages = [];
 const MAX_BUFFERED_COLD_START_MESSAGES = 256;
@@ -144,6 +146,13 @@ let hasPluginMessageListener = false;
 
 const preloadMessageListener = (msg) => {
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'shutdown') {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    Promise.allSettled([...shutdownListeners].map((fn) => Promise.resolve().then(() => fn())))
+      .finally(() => { process.exit(0); });
+    return;
+  }
   if (msg.kind === 'ping') {
     if (typeof process.send === 'function') {
       try { process.send({ kind: 'pong', ts: msg.ts }); } catch {}
@@ -238,6 +247,10 @@ Object.defineProperty(globalThis, '__ATELIER_WORKER_HOST__', {
     onHostStream(listener) {
       hostStreamListeners.add(listener);
       return () => hostStreamListeners.delete(listener);
+    },
+    onShutdown(listener) {
+      shutdownListeners.add(listener);
+      return () => shutdownListeners.delete(listener);
     },
     createStreamWriter(streamId, windowBytes = 262144) {
       const state = { inFlight: 0, windowBytes, cancelled: false, waiters: [] };

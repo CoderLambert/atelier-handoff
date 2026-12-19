@@ -603,6 +603,52 @@ export interface WorkspaceSnapshot extends PersistedPluginState {
   cliTools: WorkspaceCliTool[];
 }
 
+export interface EndpointIndexItem {
+  id: string;
+  folderId?: string | null;
+  name: string;
+  method: HttpMethod;
+  url: string;
+  description?: string;
+  tags?: string[];
+  hasResponseSchema?: boolean;
+  caseCount?: number;
+  cases?: Array<{ id: string; name: string }>;
+  updatedAt: string;
+}
+
+export interface CollectionSummary {
+  id: string;
+  name: string;
+  version?: string;
+  description?: string;
+  servers?: ApiServerSpec[];
+  folders: ApiFolder[];
+  wsSessions?: WsSavedSession[];
+  source?: EndpointSourceMeta;
+  endpointCount: number;
+  updatedAt: string;
+}
+
+export interface CollectionIndexPayload {
+  collection: CollectionSummary;
+  endpoints: EndpointIndexItem[];
+}
+
+export interface WorkspaceBootstrapPayload {
+  storageMode: 'sqlite' | 'memory';
+  migratedFromKv: boolean;
+  collections: CollectionSummary[];
+  activeCollectionId: string | null;
+  activeCollectionIndex: CollectionIndexPayload | null;
+  environments: ApiEnvironment[];
+  activeEnvironmentId: string | null;
+  cookieJar: CookieJarEntry[];
+  apifoxConfig: ApifoxConfig;
+  history: HistoryEntry[];
+  mock: MockServerState;
+}
+
 export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoint {
   const now = new Date().toISOString();
   return {

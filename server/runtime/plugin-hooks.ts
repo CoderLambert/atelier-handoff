@@ -222,6 +222,7 @@ export function createWorkbenchPluginRuntime(options: {
     onPluginUninstalled: (id) => clearPluginSecrets?.(id),
   });
   const externalPluginWorkerHost = createExternalPluginWorkerHost({
+    dataDir,
     lifecycle: pluginLifecycle,
     emitEvent: (runId, sessionId, type, payload) => store.event(runId, sessionId, type, payload),
   });

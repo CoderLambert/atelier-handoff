@@ -540,7 +540,7 @@ export function Sidebar({
             </span>
             {activeCollection && (
               <span className="as-project-count as-tabular">
-                {activeCollection.endpoints.length}
+                {store.collectionEndpointCounts?.[activeCollection.id] ?? activeCollection.endpoints.length}
               </span>
             )}
             <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
@@ -612,7 +612,7 @@ export function Sidebar({
                             {col.name}
                           </span>
                           <span className="as-project-item-count as-tabular">
-                            {col.endpoints.length}
+                            {store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length}
                           </span>
                         </button>
                         <div className="as-project-item-actions">

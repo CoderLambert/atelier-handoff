@@ -18693,7 +18693,7 @@ function Sidebar({
           children: [
             /* @__PURE__ */ jsx15(Layers, { size: 13, "aria-hidden": "true", className: "as-project-icon" }),
             /* @__PURE__ */ jsx15("span", { className: "as-project-name", children: activeCollection ? activeCollection.name : t("projectSwitcherEmpty") }),
-            activeCollection && /* @__PURE__ */ jsx15("span", { className: "as-project-count as-tabular", children: activeCollection.endpoints.length }),
+            activeCollection && /* @__PURE__ */ jsx15("span", { className: "as-project-count as-tabular", children: store.collectionEndpointCounts?.[activeCollection.id] ?? activeCollection.endpoints.length }),
             /* @__PURE__ */ jsx15(ChevronDown, { size: 12, "aria-hidden": "true", className: "as-project-chevron" })
           ]
         }
@@ -18760,7 +18760,7 @@ function Sidebar({
                     children: [
                       /* @__PURE__ */ jsx15("span", { className: "as-project-check", "aria-hidden": "true", children: isActive && /* @__PURE__ */ jsx15(Check, { size: 12 }) }),
                       /* @__PURE__ */ jsx15("span", { className: "as-project-item-name", title: col.name, children: col.name }),
-                      /* @__PURE__ */ jsx15("span", { className: "as-project-item-count as-tabular", children: col.endpoints.length })
+                      /* @__PURE__ */ jsx15("span", { className: "as-project-item-count as-tabular", children: store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length })
                     ]
                   }
                 ),
@@ -21813,6 +21813,8 @@ function createApiStudioStore(sdk) {
     exportCollectionId: null,
     collections: [],
     activeCollectionId: null,
+    collectionEndpointCounts: {},
+    storageMode: "memory",
     environments: [createDefaultEnvironment()],
     activeEnvId: "env-local",
     history: [],
@@ -21897,6 +21899,136 @@ function createApiStudioStore(sdk) {
     }
   }
   const lastPersistedChunks = /* @__PURE__ */ new Map();
+  let workerStorageMode = "memory";
+  const loadedCollectionIndexIds = /* @__PURE__ */ new Set();
+  const hydratedEndpointIds = /* @__PURE__ */ new Set();
+  const inflightEndpointLoads = /* @__PURE__ */ new Map();
+  function indexItemToStubEndpoint(item) {
+    return createEmptyEndpoint({
+      id: item.id,
+      folderId: item.folderId ?? null,
+      name: item.name,
+      method: item.method,
+      url: item.url,
+      description: item.description,
+      ...item.tags && item.tags.length > 0 ? { docMeta: { tags: item.tags } } : {},
+      ...item.cases && item.cases.length > 0 ? {
+        cases: item.cases.map((c) => ({
+          id: c.id,
+          name: c.name,
+          params: [],
+          headers: [],
+          body: { mode: "none", content: "" },
+          assertions: [],
+          updatedAt: item.updatedAt
+        }))
+      } : {},
+      updatedAt: item.updatedAt
+    });
+  }
+  function summaryToCollection(summary, indexPayload) {
+    const endpoints = indexPayload && indexPayload.collection.id === summary.id ? indexPayload.endpoints.map(indexItemToStubEndpoint) : [];
+    return {
+      id: summary.id,
+      name: summary.name,
+      ...summary.version ? { version: summary.version } : {},
+      ...summary.description ? { description: summary.description } : {},
+      ...summary.servers ? { servers: summary.servers } : {},
+      folders: summary.folders,
+      endpoints,
+      ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
+      ...summary.source ? { source: summary.source } : {},
+      updatedAt: summary.updatedAt
+    };
+  }
+  function applyBootstrap(bootstrap) {
+    workerStorageMode = bootstrap.storageMode;
+    loadedCollectionIndexIds.clear();
+    hydratedEndpointIds.clear();
+    const counts = {};
+    const projectedCollections = bootstrap.collections.map((summary) => {
+      counts[summary.id] = summary.endpointCount;
+      const matchesActive = bootstrap.activeCollectionIndex && bootstrap.activeCollectionIndex.collection.id === summary.id;
+      if (matchesActive) {
+        loadedCollectionIndexIds.add(summary.id);
+      }
+      return summaryToCollection(summary, matchesActive ? bootstrap.activeCollectionIndex : null);
+    });
+    const envs = bootstrap.environments.length > 0 ? bootstrap.environments : [createDefaultEnvironment()];
+    collectionsVersion += 1;
+    setState({
+      storageMode: bootstrap.storageMode,
+      collections: projectedCollections,
+      collectionEndpointCounts: counts,
+      activeCollectionId: bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null,
+      environments: envs,
+      activeEnvId: bootstrap.activeEnvironmentId ?? envs[0]?.id ?? null,
+      cookies: bootstrap.cookieJar ?? [],
+      apifox: bootstrap.apifoxConfig ?? state.apifox,
+      history: bootstrap.history ?? [],
+      mock: bootstrap.mock ?? state.mock
+    });
+  }
+  async function ensureEndpointHydrated(collectionId, endpointId) {
+    if (workerStorageMode !== "sqlite" || hydratedEndpointIds.has(endpointId)) {
+      return state.collections.find((c) => c.id === collectionId)?.endpoints.find((e) => e.id === endpointId) ?? null;
+    }
+    const existingPromise = inflightEndpointLoads.get(endpointId);
+    if (existingPromise) return existingPromise;
+    const loadPromise = sdk.worker.call(
+      "endpoints.get",
+      { endpointId },
+      { projectId: state.projectId }
+    ).then((res) => {
+      if (!res?.endpoint) return null;
+      hydratedEndpointIds.add(endpointId);
+      const fullEp = res.endpoint;
+      const nextCollections = state.collections.map(
+        (c) => c.id === collectionId ? {
+          ...c,
+          endpoints: c.endpoints.map((e) => e.id === endpointId ? fullEp : e)
+        } : c
+      );
+      const nextTabs = state.tabs.map((t) => {
+        if (t.endpoint.id !== endpointId || t.dirty) return t;
+        if (t.activeCaseId) {
+          const matchedCase = fullEp.cases?.find((c) => c.id === t.activeCaseId);
+          return matchedCase ? { ...t, endpoint: materializeEndpointForCase(structuredClone(fullEp), matchedCase) } : t;
+        }
+        return { ...t, endpoint: structuredClone(fullEp) };
+      });
+      setState({ collections: nextCollections, tabs: nextTabs });
+      return fullEp;
+    }).catch(() => null).finally(() => {
+      inflightEndpointLoads.delete(endpointId);
+    });
+    inflightEndpointLoads.set(endpointId, loadPromise);
+    return loadPromise;
+  }
+  async function ensureCollectionIndexLoaded(collectionId) {
+    if (workerStorageMode !== "sqlite" || loadedCollectionIndexIds.has(collectionId)) return;
+    try {
+      const payload = await sdk.worker.call(
+        "collections.getIndex",
+        { collectionId },
+        { projectId: state.projectId }
+      );
+      if (!payload?.collection) return;
+      loadedCollectionIndexIds.add(collectionId);
+      const nextCols = state.collections.map(
+        (c) => c.id === collectionId ? summaryToCollection(payload.collection, payload) : c
+      );
+      collectionsVersion += 1;
+      setState({
+        collections: nextCols,
+        collectionEndpointCounts: {
+          ...state.collectionEndpointCounts,
+          [collectionId]: payload.collection.endpointCount
+        }
+      });
+    } catch {
+    }
+  }
   async function callWorkerStateSync(syncPayload, targetProjectId) {
     const colsJson = JSON.stringify(syncPayload.collections);
     if (utf8ByteLength(colsJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
@@ -21923,6 +22055,9 @@ function createApiStudioStore(sdk) {
     );
   }
   async function persistState(next, nextHistory) {
+    if (workerStorageMode === "sqlite") {
+      return;
+    }
     const scope = scopeForProject(state.projectId);
     const { safeCollections, extractedSecrets } = sanitizeCollectionsForStorage(
       next?.collections ?? state.collections
@@ -22102,6 +22237,132 @@ function createApiStudioStore(sdk) {
     });
     const scope = scopeForProject(projectId);
     try {
+      const bootstrap = await sdk.worker.call("workspace.bootstrap", {}, { projectId }).catch(() => null);
+      if (bootstrap && bootstrap.storageMode === "sqlite") {
+        let activeBootstrap = bootstrap;
+        if (bootstrap.collections.length === 0 && !bootstrap.migratedFromKv) {
+          const [legacyStateItem, legacyHistoryItem] = await Promise.all([
+            sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
+            sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
+          ]);
+          const legacyStored = legacyStateItem?.value ?? null;
+          const legacyHistory = Array.isArray(legacyHistoryItem?.value) ? legacyHistoryItem.value.slice(0, MAX_HISTORY_ENTRIES) : [];
+          let legacyCols = Array.isArray(legacyStored?.collections) ? legacyStored.collections : [];
+          if (Array.isArray(legacyStored?.collectionManifest) && legacyStored.collectionManifest.length > 0) {
+            const loaded = [];
+            for (const entry of legacyStored.collectionManifest) {
+              if (!entry || typeof entry.id !== "string" || typeof entry.chunkCount !== "number" || entry.chunkCount < 1) {
+                continue;
+              }
+              const parts = [];
+              let ok = true;
+              for (let i = 0; i < entry.chunkCount; i += 6) {
+                const count = Math.min(6, entry.chunkCount - i);
+                const batch = await Promise.all(
+                  Array.from(
+                    { length: count },
+                    (_, offset) => sdk.storage.get(buildCollectionChunkKey(entry.id, i + offset), scope).catch(() => null)
+                  )
+                );
+                for (const item of batch) {
+                  if (typeof item?.value !== "string") {
+                    ok = false;
+                    break;
+                  }
+                  parts.push(item.value);
+                }
+                if (!ok) break;
+              }
+              if (ok && parts.length === entry.chunkCount) {
+                try {
+                  const parsedCol = JSON.parse(parts.join(""));
+                  if (parsedCol && typeof parsedCol.id === "string") loaded.push(parsedCol);
+                } catch {
+                }
+              }
+            }
+            legacyCols = loaded;
+          }
+          if (legacyCols.length > 0 || legacyHistory.length > 0) {
+            const migPayload = {
+              collections: legacyCols,
+              environments: Array.isArray(legacyStored?.environments) ? stripSecretsFromEnvs(legacyStored.environments) : [],
+              activeEnvironmentId: legacyStored?.activeEnvId ?? null,
+              cookies: Array.isArray(legacyStored?.cookies) ? legacyStored.cookies : [],
+              history: legacyHistory,
+              apifoxConfig: legacyStored?.apifox
+            };
+            const migJson = JSON.stringify(migPayload);
+            let migrated = null;
+            if (utf8ByteLength(migJson) <= WORKER_SYNC_INLINE_THRESHOLD_BYTES) {
+              migrated = await sdk.worker.call("state.migrateFromKv", migPayload, { projectId }).catch(() => null);
+            } else {
+              const syncId = `mig-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+              const chunks = splitStringForJsonStorage(migJson, WORKER_SYNC_CHUNK_MAX_BYTES);
+              for (let i = 0; i < chunks.length; i += 1) {
+                await sdk.worker.call("state.syncChunk", { syncId, index: i, total: chunks.length, data: chunks[i] }, { projectId });
+              }
+              migrated = await sdk.worker.call("state.migrateFromKv", { syncId }, { projectId }).catch(() => null);
+            }
+            if (migrated) {
+              activeBootstrap = migrated;
+              if (Array.isArray(legacyStored?.collectionManifest)) {
+                for (const entry of legacyStored.collectionManifest) {
+                  for (let i = 0; i < entry.chunkCount; i += 1) {
+                    await sdk.storage.delete(buildCollectionChunkKey(entry.id, i), scope).catch(() => void 0);
+                  }
+                }
+              }
+              await sdk.storage.delete(STORAGE_STATE_KEY, scope).catch(() => void 0);
+              await sdk.storage.delete(STORAGE_HISTORY_KEY, scope).catch(() => void 0);
+            }
+          }
+        }
+        if (disposed || seq2 !== hydrateSeq) return;
+        applyBootstrap(activeBootstrap);
+        void sdk.worker.call("ws.getState", {}, { projectId }).then((ws) => {
+          if (!disposed && seq2 === hydrateSeq && ws && typeof ws.status === "string") {
+            setState({ ws });
+          }
+        }).catch(() => void 0);
+        setState({ loading: false });
+        unsubWorkerEvents = await sdk.worker.onEvent(
+          (ev) => {
+            if (disposed) return;
+            if (ev.event === "mock.status" && ev.payload && typeof ev.payload === "object") {
+              setState({ mock: ev.payload });
+            } else if (ev.event === "ws.event" && ev.payload && typeof ev.payload === "object") {
+              const wsEv = ev.payload;
+              if (wsEv.type === "state" && wsEv.state) {
+                setState({ ws: wsEv.state });
+              } else if (wsEv.type === "frame" && wsEv.frame) {
+                setState({
+                  ws: {
+                    ...state.ws,
+                    messages: [...state.ws.messages, wsEv.frame].slice(-MAX_WS_MESSAGES)
+                  }
+                });
+              }
+            } else if (ev.event === "sse.event" && ev.payload && typeof ev.payload === "object") {
+              const sseEv = ev.payload;
+              if (sseEv.type === "state" && sseEv.state) {
+                setState({ sse: sseEv.state });
+              } else if (sseEv.type === "event" && sseEv.event) {
+                setState({
+                  sse: {
+                    ...state.sse,
+                    eventCount: state.sse.eventCount + 1,
+                    events: [...state.sse.events, sseEv.event].slice(-MAX_SSE_EVENTS)
+                  }
+                });
+              }
+            }
+          },
+          { projectId }
+        ).catch(() => null);
+        return;
+      }
+      workerStorageMode = "memory";
       const [storedStateItem, storedHistoryItem] = await Promise.all([
         sdk.storage.get(STORAGE_STATE_KEY, scope).catch(() => null),
         sdk.storage.get(STORAGE_HISTORY_KEY, scope).catch(() => null)
@@ -22320,6 +22581,7 @@ function createApiStudioStore(sdk) {
         activeTabId: tab.tabId,
         batchRun: null
       });
+      void ensureEndpointHydrated(collectionId, endpoint.id);
     },
     openEndpointCaseTab(collectionId, endpoint, testCase) {
       const tabId = `tab-${endpoint.id}::case::${testCase.id}`;
@@ -22345,6 +22607,7 @@ function createApiStudioStore(sdk) {
         activeTabId: tab.tabId,
         batchRun: null
       });
+      void ensureEndpointHydrated(collectionId, endpoint.id);
     },
     openScratchTab(prefill) {
       const ep = createEmptyEndpoint({
@@ -22478,7 +22741,12 @@ function createApiStudioStore(sdk) {
         (t) => t.tabId === tab.tabId ? { ...t, collectionId: targetColId, endpoint: updatedEp, dirty: false } : t
       );
       setState({ tabs: nextTabs, collections: nextCollections });
-      await syncToWorker(nextCollections);
+      if (workerStorageMode === "sqlite" && targetColId) {
+        hydratedEndpointIds.add(updatedEp.id);
+        await sdk.worker.call("endpoints.upsert", { collectionId: targetColId, endpoint: updatedEp }, { projectId: state.projectId });
+      } else {
+        await syncToWorker(nextCollections);
+      }
       sdk.ui.toast({ message: `Saved ${updatedEp.name}`, tone: "success", durationMs: 2e3 });
     },
     async saveActiveAsCase(caseName) {
@@ -22642,10 +22910,17 @@ function createApiStudioStore(sdk) {
     selectCollection(collectionId) {
       if (collectionId === null) {
         setState({ activeCollectionId: null });
+        if (workerStorageMode === "sqlite") {
+          void sdk.worker.call("collections.setActive", { collectionId: null }, { projectId: state.projectId }).catch(() => void 0);
+        }
         return;
       }
       if (state.collections.some((c) => c.id === collectionId)) {
         setState({ activeCollectionId: collectionId });
+        if (workerStorageMode === "sqlite") {
+          void sdk.worker.call("collections.setActive", { collectionId }, { projectId: state.projectId }).catch(() => void 0);
+          void ensureCollectionIndexLoaded(collectionId);
+        }
       }
     },
     async createNewCollection(name) {
@@ -22661,8 +22936,17 @@ function createApiStudioStore(sdk) {
       };
       const next = [...state.collections, col];
       collectionsVersion += 1;
-      setState({ collections: next, activeCollectionId: col.id });
-      await syncToWorker(next);
+      loadedCollectionIndexIds.add(col.id);
+      setState({
+        collections: next,
+        activeCollectionId: col.id,
+        collectionEndpointCounts: { ...state.collectionEndpointCounts, [col.id]: 0 }
+      });
+      if (workerStorageMode === "sqlite") {
+        await sdk.worker.call("collections.upsert", { collection: col }, { projectId: state.projectId });
+      } else {
+        await syncToWorker(next);
+      }
     },
     async deleteCollection(collectionId) {
       const target = state.collections.find((c) => c.id === collectionId);
@@ -22673,14 +22957,23 @@ function createApiStudioStore(sdk) {
       const activeStillExists = nextTabs.some((t) => t.tabId === state.activeTabId);
       const nextActiveColId = state.activeCollectionId === collectionId ? next[0]?.id ?? null : state.activeCollectionId;
       collectionsVersion += 1;
+      loadedCollectionIndexIds.delete(collectionId);
+      const nextCounts = { ...state.collectionEndpointCounts };
+      delete nextCounts[collectionId];
       setState({
         collections: next,
+        collectionEndpointCounts: nextCounts,
         activeCollectionId: nextActiveColId,
         tabs: nextTabs,
         activeTabId: activeStillExists ? state.activeTabId : nextTabs[0].tabId,
         exportCollectionId: state.exportCollectionId === collectionId ? null : state.exportCollectionId
       });
-      await syncToWorker(next);
+      if (workerStorageMode === "sqlite") {
+        await sdk.worker.call("collections.delete", { collectionId }, { projectId: state.projectId });
+        if (nextActiveColId) void ensureCollectionIndexLoaded(nextActiveColId);
+      } else {
+        await syncToWorker(next);
+      }
       sdk.ui.toast({
         message: `Deleted collection "${target.name}"`,
         tone: "info",
@@ -22873,9 +23166,14 @@ function createApiStudioStore(sdk) {
         throw new Error("Hub template ID is required.");
       }
       const startProjectId = state.projectId;
+      const useCompact = workerStorageMode === "sqlite";
       const res = await sdk.worker.call(
         "hub.importOfficialSpec",
-        { templateId: id, ...options?.forceRefresh ? { forceRefresh: true } : {} },
+        {
+          templateId: id,
+          ...options?.forceRefresh ? { forceRefresh: true } : {},
+          ...useCompact ? { compactResponse: true } : {}
+        },
         { projectId: startProjectId }
       );
       if (state.projectId !== startProjectId) {
@@ -22886,10 +23184,31 @@ function createApiStudioStore(sdk) {
           folderCount: res.folderCount
         };
       }
-      applySnapshot(res.snapshot);
-      setState({ activeCollectionId: res.collectionId });
-      await persistState(res.snapshot);
-      const firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      let firstEp;
+      if (useCompact && res.collections) {
+        loadedCollectionIndexIds.add(res.collectionId);
+        const counts = {};
+        const projectedCols = res.collections.map((summary) => {
+          counts[summary.id] = summary.endpointCount;
+          if (summary.id === res.collectionId && res.collectionIndex) {
+            return summaryToCollection(summary, res.collectionIndex);
+          }
+          const existing = state.collections.find((c) => c.id === summary.id);
+          return existing && loadedCollectionIndexIds.has(summary.id) ? existing : summaryToCollection(summary, null);
+        });
+        collectionsVersion += 1;
+        setState({
+          collections: projectedCols,
+          collectionEndpointCounts: counts,
+          activeCollectionId: res.collectionId
+        });
+        firstEp = projectedCols.find((c) => c.id === res.collectionId)?.endpoints[0];
+      } else if (res.snapshot) {
+        applySnapshot(res.snapshot);
+        setState({ activeCollectionId: res.collectionId });
+        await persistState(res.snapshot);
+        firstEp = res.snapshot.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
+      }
       if (firstEp) {
         actions.openEndpointTab(res.collectionId, firstEp);
         if (res.kind === "openapi") {

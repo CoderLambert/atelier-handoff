@@ -4,6 +4,7 @@
  * @updated 2026-12-19T07:26:00-08:00
  */
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 import { expandRunTargetsWithCases } from '../shared/cases.js';
 import { applySetCookiesToJar, normalizeCookieDomain, normalizeCookiePath, sanitizeCookieJarEntries } from '../shared/cookie-jar.js';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
@@ -25,6 +26,9 @@ import {
   type HistoryEntry,
   type HttpMethod,
   type WorkspaceCliTool,
+  type CollectionIndexPayload,
+  type CollectionSummary,
+  type WorkspaceBootstrapPayload,
   type WorkspaceSnapshot,
   type WsHeartbeatConfig,
   type WsReconnectConfig,
@@ -49,6 +53,7 @@ import { createLocalMockServer } from './mock-server.js';
 import { createSseClientManager } from './sse-client.js';
 import { createWsClientManager } from './ws-client.js';
 import { scanWorkspaceSpecs } from './workspace-scanner.js';
+import { openApiStudioDb, toEndpointIndexItem, type ApiStudioDb } from './storage/sqlite-store.js';
 
 const PROJECT_ID = process.env.ATELIER_PROJECT_ID || 'global';
 const STREAM_WINDOW_BYTES = 262_144;
@@ -88,6 +93,128 @@ let apifoxConfig: ApifoxConfig = {
   locale: 'zh-CN',
   hasToken: false,
 };
+
+let activeCollectionId: string | null = null;
+const PLUGIN_DATA_DIR = (process.env.ATELIER_PLUGIN_DATA_DIR || '').trim();
+let studioDb: ApiStudioDb | null = null;
+
+function hydrateMemoryFromDb(db: ApiStudioDb): void {
+  collections = db.loadAllFullCollections();
+  environments = db.listEnvironments();
+  activeEnvId = db.getMeta<string>('activeEnvironmentId');
+  activeCollectionId = db.getMeta<string>('activeCollectionId');
+  const savedCookies = db.getMeta<CookieJarEntry[]>('cookieJar');
+  if (Array.isArray(savedCookies)) {
+    cookies = sanitizeCookieJarEntries(savedCookies);
+  }
+  const savedApifox = db.getMeta<ApifoxConfig>('apifoxConfig');
+  if (savedApifox && typeof savedApifox === 'object') {
+    apifoxConfig = { ...apifoxConfig, ...savedApifox };
+  }
+  history = db.listHistory(MAX_HISTORY_ENTRIES);
+  if (!activeCollectionId || !collections.some((c) => c.id === activeCollectionId)) {
+    activeCollectionId = collections[0]?.id ?? null;
+  }
+}
+
+if (PLUGIN_DATA_DIR) {
+  try {
+    studioDb = openApiStudioDb(join(PLUGIN_DATA_DIR, 'studio.db'));
+    hydrateMemoryFromDb(studioDb);
+    const workerHostGlobal = globalThis as unknown as {
+      __ATELIER_WORKER_HOST__?: { onShutdown?: (fn: () => void) => void };
+    };
+    workerHostGlobal.__ATELIER_WORKER_HOST__?.onShutdown?.(() => {
+      studioDb?.close();
+      studioDb = null;
+    });
+  } catch {
+    studioDb = null;
+  }
+}
+
+function buildCollectionSummaryFromMemory(col: ApiCollection): CollectionSummary {
+  return {
+    id: col.id,
+    name: col.name,
+    ...(col.version ? { version: col.version } : {}),
+    ...(col.description ? { description: col.description } : {}),
+    ...(col.servers ? { servers: col.servers } : {}),
+    folders: col.folders,
+    ...(col.wsSessions ? { wsSessions: col.wsSessions } : {}),
+    ...(col.source ? { source: col.source } : {}),
+    endpointCount: col.endpoints.length,
+    updatedAt: col.updatedAt,
+  };
+}
+
+function getCollectionIndexPayload(collectionId: string): CollectionIndexPayload | null {
+  if (studioDb) {
+    return studioDb.getCollectionIndex(collectionId);
+  }
+  const col = collections.find((c) => c.id === collectionId);
+  if (!col) return null;
+  return {
+    collection: buildCollectionSummaryFromMemory(col),
+    endpoints: col.endpoints.map(toEndpointIndexItem),
+  };
+}
+
+function persistMergedCollection(collectionId: string): void {
+  if (!studioDb) return;
+  const col = collections.find((c) => c.id === collectionId);
+  if (col) {
+    studioDb.upsertCollection(col);
+  }
+}
+
+function listAllCollectionSummaries(): CollectionSummary[] {
+  if (studioDb) {
+    return studioDb.listCollectionSummaries();
+  }
+  return collections.map(buildCollectionSummaryFromMemory);
+}
+
+async function buildBootstrapPayload(requestedCollectionId?: string | null): Promise<WorkspaceBootstrapPayload> {
+  const summaries = listAllCollectionSummaries();
+  const preferredId = requestedCollectionId ?? activeCollectionId;
+  const resolvedActiveId =
+    preferredId && summaries.some((c) => c.id === preferredId)
+      ? preferredId
+      : (summaries[0]?.id ?? null);
+  activeCollectionId = resolvedActiveId;
+  const credKeys = await listCredentialKeys();
+  const safeEnvs = environments.map((env) => ({
+    ...env,
+    variables: env.variables.map((v) =>
+      v.secret
+        ? {
+            ...v,
+            value: '',
+            hasSecret: credKeys.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key)),
+          }
+        : v,
+    ),
+  }));
+  const safeApifox: ApifoxConfig = {
+    ...apifoxConfig,
+    hasToken: credKeys.has(apifoxTokenCredentialKey(PROJECT_ID)),
+  };
+  return {
+    storageMode: studioDb ? 'sqlite' : 'memory',
+    migratedFromKv: studioDb ? studioDb.hasMigratedFromKv() : false,
+    collections: summaries,
+    activeCollectionId: resolvedActiveId,
+    activeCollectionIndex: resolvedActiveId ? getCollectionIndexPayload(resolvedActiveId) : null,
+    environments: safeEnvs,
+    activeEnvironmentId: activeEnvId,
+    cookieJar: cookies,
+    apifoxConfig: safeApifox,
+    history,
+    mock: mockServer.getState(),
+  };
+}
+
 
 const officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1000, maxEntries: 4 });
 
@@ -258,6 +385,7 @@ async function runWorkspaceScan(): Promise<{
   for (const col of result.collections) {
     const merged = mergeImportedCollection(collections, col);
     collections = merged.collections;
+    persistMergedCollection(merged.collectionId);
     added += merged.added;
     updated += merged.updated;
   }
@@ -548,6 +676,198 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'state.get':
       return await buildSafeSnapshot();
 
+    case 'workspace.bootstrap': {
+      const requestedId =
+        typeof input.activeCollectionId === 'string' && input.activeCollectionId.trim()
+          ? input.activeCollectionId.trim()
+          : undefined;
+      return await buildBootstrapPayload(requestedId);
+    }
+
+    case 'collections.getIndex': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      if (!collectionId) throw new Error('collectionId is required.');
+      const payload = getCollectionIndexPayload(collectionId);
+      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
+      activeCollectionId = collectionId;
+      studioDb?.setMeta('activeCollectionId', collectionId);
+      return payload;
+    }
+
+    case 'collections.setActive': {
+      const collectionId =
+        typeof input.collectionId === 'string' && input.collectionId.trim()
+          ? input.collectionId.trim()
+          : null;
+      activeCollectionId = collectionId;
+      studioDb?.setMeta('activeCollectionId', collectionId);
+      return { ok: true, activeCollectionId };
+    }
+
+    case 'collections.upsert': {
+      const col = input.collection as ApiCollection | undefined;
+      if (!col || !col.id || !col.name) throw new Error('Valid collection is required.');
+      const idx = collections.findIndex((c) => c.id === col.id);
+      if (idx >= 0) {
+        collections[idx] = col;
+      } else {
+        collections.push(col);
+      }
+      activeCollectionId = col.id;
+      studioDb?.upsertCollection(col);
+      studioDb?.setMeta('activeCollectionId', col.id);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        collectionIndex: getCollectionIndexPayload(col.id),
+        collections: listAllCollectionSummaries(),
+      };
+    }
+
+    case 'collections.delete': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      if (!collectionId) throw new Error('collectionId is required.');
+      collections = collections.filter((c) => c.id !== collectionId);
+      studioDb?.deleteCollection(collectionId);
+      if (activeCollectionId === collectionId) {
+        activeCollectionId = collections[0]?.id ?? null;
+        studioDb?.setMeta('activeCollectionId', activeCollectionId);
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        activeCollectionId,
+        collections: listAllCollectionSummaries(),
+        activeCollectionIndex: activeCollectionId ? getCollectionIndexPayload(activeCollectionId) : null,
+      };
+    }
+
+    case 'endpoints.get': {
+      const endpointId = String(input.endpointId ?? '').trim();
+      if (!endpointId) throw new Error('endpointId is required.');
+      if (studioDb) {
+        const found = studioDb.getEndpoint(endpointId);
+        if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+        return found;
+      }
+      const found = findEndpointById(endpointId);
+      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+      return {
+        collectionId: found.collection.id,
+        collectionName: found.collection.name,
+        endpoint: found.endpoint,
+      };
+    }
+
+    case 'endpoints.upsert': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      const endpoint = input.endpoint as ApiEndpoint | undefined;
+      if (!collectionId || !endpoint || !endpoint.id) {
+        throw new Error('collectionId and valid endpoint are required.');
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
+      if (epIdx >= 0) {
+        col.endpoints[epIdx] = endpoint;
+      } else {
+        col.endpoints.push(endpoint);
+      }
+      col.updatedAt = endpoint.updatedAt || new Date().toISOString();
+      studioDb?.upsertEndpoint(collectionId, endpoint);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        indexItem: toEndpointIndexItem(endpoint),
+      };
+    }
+
+    case 'endpoints.delete': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      const endpointId = String(input.endpointId ?? '').trim();
+      if (!collectionId || !endpointId) {
+        throw new Error('collectionId and endpointId are required.');
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      if (col) {
+        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
+      }
+      studioDb?.deleteEndpoint(collectionId, endpointId);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return { ok: true };
+    }
+
+    case 'environments.save': {
+      if (Array.isArray(input.environments)) {
+        environments = input.environments as ApiEnvironment[];
+      }
+      if ('activeEnvironmentId' in input) {
+        activeEnvId = typeof input.activeEnvironmentId === 'string' ? input.activeEnvironmentId : null;
+      }
+      studioDb?.replaceEnvironments(environments);
+      studioDb?.setMeta('activeEnvironmentId', activeEnvId);
+      return { ok: true };
+    }
+
+    case 'history.append': {
+      const entry = input.entry as HistoryEntry | undefined;
+      if (!entry || !entry.id) throw new Error('Valid history entry is required.');
+      history = [entry, ...history.filter((h) => h.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
+      studioDb?.appendHistory(entry);
+      return { ok: true };
+    }
+
+    case 'history.clear': {
+      history = [];
+      studioDb?.clearHistory();
+      return { ok: true };
+    }
+
+    case 'state.migrateFromKv': {
+      let payload: Record<string, unknown> = input;
+      const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total) {
+          throw new Error('Incomplete chunked state.migrateFromKv payload.');
+        }
+        payload = JSON.parse(buf.chunks.join('')) as Record<string, unknown>;
+      }
+      if (Array.isArray(payload.collections)) collections = payload.collections as ApiCollection[];
+      if (Array.isArray(payload.environments)) environments = payload.environments as ApiEnvironment[];
+      if ('activeEnvironmentId' in payload) {
+        activeEnvId = typeof payload.activeEnvironmentId === 'string' ? payload.activeEnvironmentId : null;
+      }
+      if ('activeCollectionId' in payload) {
+        activeCollectionId = typeof payload.activeCollectionId === 'string' ? payload.activeCollectionId : null;
+      }
+      if (Array.isArray(payload.cookies)) {
+        cookies = sanitizeCookieJarEntries(payload.cookies as CookieJarEntry[]);
+      }
+      if (Array.isArray(payload.history)) {
+        history = (payload.history as HistoryEntry[]).slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (payload.apifoxConfig && typeof payload.apifoxConfig === 'object') {
+        apifoxConfig = { ...apifoxConfig, ...(payload.apifoxConfig as Partial<ApifoxConfig>) };
+      }
+      if (studioDb) {
+        studioDb.replaceAllState({
+          collections,
+          environments,
+          activeEnvironmentId: activeEnvId,
+          activeCollectionId,
+          apifoxConfig,
+          cookieJar: cookies,
+          history,
+        });
+        studioDb.markMigratedFromKv();
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return await buildBootstrapPayload(activeCollectionId);
+    }
+
+
     case 'state.syncChunk': {
       const syncId = typeof input.syncId === 'string' ? input.syncId.trim() : '';
       const index = typeof input.index === 'number' && Number.isInteger(input.index) ? input.index : -1;
@@ -630,6 +950,17 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
           lastSyncedAt: cfg.lastSyncedAt ?? apifoxConfig.lastSyncedAt,
         };
       }
+      if (studioDb) {
+        studioDb.replaceAllState({
+          collections,
+          environments,
+          activeEnvironmentId: activeEnvId,
+          activeCollectionId,
+          apifoxConfig,
+          cookieJar: cookies,
+          history,
+        });
+      }
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -683,6 +1014,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const folderId = typeof input.folderId === 'string' && input.folderId.trim() ? input.folderId.trim() : undefined;
       const locale = typeof input.locale === 'string' && input.locale.trim() ? input.locale.trim() : 'zh-CN';
       apifoxConfig = { ...apifoxConfig, baseUrl, projectId, branchId, folderId, locale };
+      studioDb?.setMeta('apifoxConfig', apifoxConfig);
 
       if (typeof input.token === 'string') {
         const trimmed = input.token.trim();
@@ -714,6 +1046,8 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       });
       collections = syncResult.collections;
       apifoxConfig = { ...apifoxConfig, lastSyncedAt: syncResult.syncedAt, hasToken: true };
+      studioDb?.setMeta('apifoxConfig', apifoxConfig);
+      persistMergedCollection(syncResult.collectionId);
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -818,6 +1152,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       const merged = mergeImportedCollection(collections, parsed.collection);
       collections = merged.collections;
+      persistMergedCollection(merged.collectionId);
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -881,10 +1216,17 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       const merged = mergeImportedCollection(collections, parsed.collection);
       collections = merged.collections;
+      activeCollectionId = merged.collectionId;
+      const persistedCol = collections.find((c) => c.id === merged.collectionId);
+      if (studioDb && persistedCol) {
+        studioDb.upsertCollection(persistedCol);
+        studioDb.setMeta('activeCollectionId', merged.collectionId);
+      }
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
-      const snapshot = await buildSafeSnapshot();
+      const compactResponse = input.compactResponse === true;
+      const snapshot = compactResponse ? undefined : await buildSafeSnapshot();
       bridge.emitEvent('state.updated', {
         reason: 'hub.importOfficialSpec',
         templateId: tpl.id,
@@ -902,7 +1244,12 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         finalUrl: safeFinalUrl,
         sizeBytes,
         cached,
-        snapshot,
+        ...(compactResponse
+          ? {
+              collectionIndex: getCollectionIndexPayload(merged.collectionId),
+              collections: listAllCollectionSummaries(),
+            }
+          : { snapshot }),
       };
     }
 
@@ -939,6 +1286,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         updatedAt: new Date().toISOString(),
       };
       cookies = applySetCookiesToJar(cookies, [{ entry, deleted: false }]);
+      studioDb?.setMeta('cookieJar', cookies);
       return await buildSafeSnapshot();
     }
 
@@ -946,6 +1294,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const id = String(input.id ?? '').trim();
       if (id) {
         cookies = cookies.filter((c) => c.id !== id);
+        studioDb?.setMeta('cookieJar', cookies);
       }
       return await buildSafeSnapshot();
     }
@@ -953,6 +1302,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'cookies.clear': {
       const domain = typeof input.domain === 'string' ? normalizeCookieDomain(input.domain) : '';
       cookies = domain ? cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      studioDb?.setMeta('cookieJar', cookies);
       return await buildSafeSnapshot();
     }
 
@@ -975,6 +1325,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       });
       if (result.updatedCookieJar) {
         cookies = result.updatedCookieJar;
+        studioDb?.setMeta('cookieJar', cookies);
       }
       pushHistory(result.historyEntry);
       const snapshot = await buildSafeSnapshot();
@@ -1205,12 +1556,35 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     /* ── MCP Worker Tools ── */
 
     case 'tools.listEndpoints': {
-      if (collections.length === 0) {
-        await runWorkspaceScan();
-      }
       const query = typeof input.query === 'string' ? input.query.trim().toLowerCase() : '';
       const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : '';
       const methodFilter = typeof input.method === 'string' ? input.method.trim().toUpperCase() : '';
+
+      if (studioDb && !studioDb.isEmpty()) {
+        const hits = studioDb.searchEndpointsFts({
+          query,
+          collectionId,
+          method: methodFilter,
+          limit: 100,
+        });
+        const summaries = studioDb.listCollectionSummaries();
+        return {
+          total: hits.length,
+          collections: summaries.map((c) => ({
+            id: c.id,
+            name: c.name,
+            endpointCount: c.endpointCount,
+          })),
+          endpoints: hits.map((h) => ({
+            ...h,
+            url: redactUrl(h.url),
+          })),
+        };
+      }
+
+      if (collections.length === 0) {
+        await runWorkspaceScan();
+      }
 
       const list: Array<{
         collectionId: string;
@@ -1262,6 +1636,16 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     case 'tools.getEndpoint': {
       const endpointId = String(input.endpointId ?? '').trim();
       if (!endpointId) throw new Error('endpointId is required.');
+      if (studioDb && !studioDb.isEmpty()) {
+        const dbFound = studioDb.getEndpoint(endpointId);
+        if (dbFound) {
+          return {
+            collectionId: dbFound.collectionId,
+            collectionName: dbFound.collectionName,
+            endpoint: redactEndpointForExternal(dbFound.endpoint),
+          };
+        }
+      }
       if (collections.length === 0) await runWorkspaceScan();
       const found = findEndpointById(endpointId);
       if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);

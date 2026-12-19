@@ -33,6 +33,7 @@ import {
   type LocalPluginAuthorization,
 } from './local-loader.js';
 import { writePluginPackageAtomically } from './package-validator.js';
+import { resolvePluginDataRoot } from './plugin-data-paths.js';
 
 export interface ExternalPluginInstallerService {
   preview(source: string, signal?: AbortSignal): Promise<ExternalPluginPreviewResponse>;
@@ -377,6 +378,14 @@ export function createExternalPluginInstallerService(
     await rm(join(pluginsRootDir, pluginId), { recursive: true, force: true }).catch(
       () => undefined,
     );
+    if (uninstallOptions.clearData) {
+      await rm(resolvePluginDataRoot(dataDir, pluginId), {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 80,
+      }).catch(() => undefined);
+    }
     await onPluginUninstalled?.(pluginId);
 
     return {

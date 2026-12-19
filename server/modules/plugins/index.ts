@@ -64,6 +64,9 @@ export {
   type PluginHostFsPort,
   type PluginHostGitPort,
   type PluginHostServiceBindings,
+  type PluginDataDirEntry,
+  type PluginDataInfo,
+  type PluginHostPluginDataPort,
   type PluginHostTerminalPort,
   type PluginHostWorkspacePort,
   type PluginResourceScope,
@@ -76,6 +79,7 @@ export {
   type ScopedPluginFsFacade,
   type ScopedPluginGitFacade,
   type ScopedPluginHostServices,
+  type ScopedPluginDataFacade,
   type ScopedPluginTerminalFacade,
   type ScopedPluginWorkspaceFacade,
 } from './host-services/index.js';
@@ -94,3 +98,12 @@ export {
   type PluginAgentHooksDispatcher,
   type PluginBeforeToolCallDecision,
 } from './external/agent-hooks.js';
+export {
+  DEFAULT_PLUGIN_DATA_QUOTA_BYTES,
+  PLUGIN_DATA_ROOT_SEGMENT,
+  ensurePluginDataScopeDir,
+  normalizePluginDataProjectSegment,
+  resolvePluginDataRoot,
+  resolvePluginDataScopeDir,
+  resolvePluginGlobalDataDir,
+} from './external/plugin-data-paths.js';

@@ -1,0 +1,964 @@
+/**
+ * @file 实现 API Studio Worker 侧嵌入式 SQLite + FTS5 单一真相源存储引擎。
+ * @implementation 基于 Node 24 内置 node:sqlite（WAL 模式 + 外键约束 + FTS5 全文索引），提供集合/目录/接口/环境/历史的 ACID 事务持久化、毫秒级 BM25 接口检索、安全 FTS5 查询转义与按需单接口读取。
+ * @updated 2026-12-19T10:06:00-08:00
+ */
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type {
+  ApiCollection,
+  ApiEndpoint,
+  ApiEnvironment,
+  ApiFolder,
+  ApifoxConfig,
+  CollectionIndexPayload,
+  CollectionSummary,
+  CookieJarEntry,
+  EndpointIndexItem,
+  HistoryEntry,
+  HttpMethod,
+} from '../../shared/types.js';
+import { MAX_HISTORY_ENTRIES } from '../../shared/types.js';
+
+export const API_STUDIO_DB_SCHEMA_VERSION = 1;
+
+export interface FtsEndpointSearchHit {
+  collectionId: string;
+  collectionName: string;
+  endpointId: string;
+  name: string;
+  method: HttpMethod;
+  url: string;
+  description?: string;
+  hasResponseSchema: boolean;
+}
+
+export interface ApiStudioDb {
+  readonly dbPath: string;
+  isEmpty(): boolean;
+  hasMigratedFromKv(): boolean;
+  markMigratedFromKv(): void;
+  listCollectionSummaries(): CollectionSummary[];
+  getCollectionIndex(collectionId: string): CollectionIndexPayload | null;
+  getFullCollection(collectionId: string): ApiCollection | null;
+  loadAllFullCollections(): ApiCollection[];
+  upsertCollection(collection: ApiCollection): void;
+  deleteCollection(collectionId: string): boolean;
+  getEndpoint(endpointId: string): {
+    collectionId: string;
+    collectionName: string;
+    endpoint: ApiEndpoint;
+  } | null;
+  upsertEndpoint(collectionId: string, endpoint: ApiEndpoint): void;
+  deleteEndpoint(collectionId: string, endpointId: string): boolean;
+  searchEndpointsFts(options: {
+    query?: string;
+    collectionId?: string;
+    method?: string;
+    limit?: number;
+  }): FtsEndpointSearchHit[];
+  listEnvironments(): ApiEnvironment[];
+  replaceEnvironments(environments: readonly ApiEnvironment[]): void;
+  getMeta<T>(key: string): T | null;
+  setMeta(key: string, value: unknown): void;
+  listHistory(limit?: number): HistoryEntry[];
+  appendHistory(entry: HistoryEntry): void;
+  replaceHistory(entries: readonly HistoryEntry[]): void;
+  clearHistory(): void;
+  replaceAllState(input: {
+    collections: readonly ApiCollection[];
+    environments: readonly ApiEnvironment[];
+    activeEnvironmentId: string | null;
+    activeCollectionId?: string | null;
+    apifoxConfig?: ApifoxConfig;
+    cookieJar?: readonly CookieJarEntry[];
+    history?: readonly HistoryEntry[];
+  }): void;
+  close(): void;
+}
+
+function safeJsonParse<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Safely converts an arbitrary user/Agent search string (which may contain REST path syntax
+ * like `/repos/{owner}/{repo}/issues` or `v3:beta`) into a valid FTS5 MATCH expression.
+ * Returns null when no alphanumeric/CJK tokens exist (caller falls back to LIKE).
+ */
+export function buildSafeFtsQuery(rawQuery: string): string | null {
+  const tokens = rawQuery
+    .trim()
+    .split(/[^a-zA-Z0-9_\u4e00-\u9fff]+/u)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0)
+    .slice(0, 12);
+  if (tokens.length === 0) return null;
+  return tokens.map((tok) => `"${tok.replace(/"/g, '""')}"*`).join(' AND ');
+}
+
+function extractEndpointTags(ep: ApiEndpoint): string[] {
+  return Array.isArray(ep.docMeta?.tags)
+    ? ep.docMeta.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : [];
+}
+
+function toEndpointIndexItem(ep: ApiEndpoint): EndpointIndexItem {
+  const tags = extractEndpointTags(ep);
+  const cases = Array.isArray(ep.cases)
+    ? ep.cases.map((c) => ({ id: c.id, name: c.name }))
+    : undefined;
+  return {
+    id: ep.id,
+    folderId: ep.folderId ?? null,
+    name: ep.name,
+    method: ep.method,
+    url: ep.url,
+    ...(ep.description ? { description: ep.description.slice(0, 160) } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
+    hasResponseSchema: Boolean(ep.responseSchema),
+    ...(cases && cases.length > 0 ? { caseCount: cases.length, cases } : {}),
+    updatedAt: ep.updatedAt,
+  };
+}
+
+export function openApiStudioDb(dbPath: string): ApiStudioDb {
+  if (dbPath !== ':memory:') {
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+  }
+  const db = new DatabaseSync(dbPath);
+  let closed = false;
+
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA synchronous = NORMAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+
+  const versionRow = db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined;
+  const currentVersion = Number(versionRow?.user_version ?? 0);
+  if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS collections (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        version TEXT,
+        description TEXT NOT NULL DEFAULT '',
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        parent_id TEXT,
+        name TEXT NOT NULL,
+        source_json TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS endpoints (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        folder_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        cases_summary_json TEXT NOT NULL DEFAULT '[]',
+        has_response_schema INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        definition_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_endpoints_collection ON endpoints(collection_id, sort_order);
+      CREATE INDEX IF NOT EXISTS idx_endpoints_method ON endpoints(collection_id, method);
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS endpoints_fts USING fts5(
+        endpoint_id UNINDEXED,
+        collection_id UNINDEXED,
+        name,
+        method,
+        url,
+        description,
+        tags,
+        tokenize = 'unicode61'
+      );
+
+      CREATE TABLE IF NOT EXISTS environments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS kv_meta (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS request_history (
+        id TEXT PRIMARY KEY,
+        endpoint_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status INTEGER,
+        duration_ms INTEGER,
+        entry_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
+
+      PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};
+    `);
+  }
+
+  function runInTransaction<T>(fn: () => T): T {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        /* Ignore rollback errors when connection is already closed. */
+      }
+      throw error;
+    }
+  }
+
+  function loadFoldersForCollection(collectionId: string): ApiFolder[] {
+    const rows = db
+      .prepare(
+        'SELECT id, name, parent_id, source_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC',
+      )
+      .all(collectionId) as Array<{
+      id: string;
+      name: string;
+      parent_id: string | null;
+      source_json: string | null;
+    }>;
+    return rows.map((r) => {
+      const source = r.source_json ? safeJsonParse(r.source_json, undefined) : undefined;
+      return {
+        id: r.id,
+        name: r.name,
+        ...(r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null }),
+        ...(source ? { source } : {}),
+      };
+    });
+  }
+
+  function buildCollectionSummaryFromRow(row: {
+    id: string;
+    name: string;
+    version: string | null;
+    description: string;
+    meta_json: string;
+    updated_at: string;
+    endpoint_count?: number;
+  }): CollectionSummary {
+    const meta = safeJsonParse<{
+      servers?: ApiCollection['servers'];
+      wsSessions?: ApiCollection['wsSessions'];
+      source?: ApiCollection['source'];
+    }>(row.meta_json, {});
+    const folders = loadFoldersForCollection(row.id);
+    const endpointCount =
+      typeof row.endpoint_count === 'number'
+        ? row.endpoint_count
+        : Number(
+            (
+              db
+                .prepare('SELECT COUNT(*) AS cnt FROM endpoints WHERE collection_id = ?')
+                .get(row.id) as { cnt?: number } | undefined
+            )?.cnt ?? 0,
+          );
+    return {
+      id: row.id,
+      name: row.name,
+      ...(row.version ? { version: row.version } : {}),
+      ...(row.description ? { description: row.description } : {}),
+      ...(meta.servers ? { servers: meta.servers } : {}),
+      folders,
+      ...(meta.wsSessions ? { wsSessions: meta.wsSessions } : {}),
+      ...(meta.source ? { source: meta.source } : {}),
+      endpointCount,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  function upsertCollectionInternal(collection: ApiCollection, sortOrder?: number): void {
+    const existingOrderRow = db
+      .prepare('SELECT sort_order FROM collections WHERE id = ?')
+      .get(collection.id) as { sort_order?: number } | undefined;
+    const resolvedOrder =
+      sortOrder !== undefined
+        ? sortOrder
+        : existingOrderRow?.sort_order !== undefined
+          ? existingOrderRow.sort_order
+          : Number(
+              (
+                db
+                  .prepare('SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections')
+                  .get() as { next_order?: number } | undefined
+              )?.next_order ?? 0,
+            );
+
+    const metaJson = JSON.stringify({
+      ...(collection.servers ? { servers: collection.servers } : {}),
+      ...(collection.wsSessions ? { wsSessions: collection.wsSessions } : {}),
+      ...(collection.source ? { source: collection.source } : {}),
+    });
+
+    db.prepare(
+      `INSERT INTO collections (id, name, version, description, meta_json, sort_order, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name,
+         version = excluded.version,
+         description = excluded.description,
+         meta_json = excluded.meta_json,
+         sort_order = excluded.sort_order,
+         updated_at = excluded.updated_at`,
+    ).run(
+      collection.id,
+      collection.name,
+      collection.version ?? null,
+      collection.description ?? '',
+      metaJson,
+      resolvedOrder,
+      collection.updatedAt || new Date().toISOString(),
+    );
+
+    db.prepare('DELETE FROM folders WHERE collection_id = ?').run(collection.id);
+    db.prepare('DELETE FROM endpoints WHERE collection_id = ?').run(collection.id);
+    db.prepare('DELETE FROM endpoints_fts WHERE collection_id = ?').run(collection.id);
+
+    const insertFolder = db.prepare(
+      'INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    collection.folders.forEach((folder, idx) => {
+      insertFolder.run(
+        folder.id,
+        collection.id,
+        folder.parentId ?? null,
+        folder.name,
+        folder.source ? JSON.stringify(folder.source) : null,
+        idx,
+      );
+    });
+
+    const insertEndpoint = db.prepare(
+      `INSERT INTO endpoints (
+        id, collection_id, folder_id, method, url, name, description,
+        tags_json, cases_summary_json, has_response_schema, sort_order, definition_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const insertFts = db.prepare(
+      `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    collection.endpoints.forEach((ep, idx) => {
+      const tags = extractEndpointTags(ep);
+      const casesSummary = Array.isArray(ep.cases)
+        ? ep.cases.map((c) => ({ id: c.id, name: c.name }))
+        : [];
+      insertEndpoint.run(
+        ep.id,
+        collection.id,
+        ep.folderId ?? null,
+        ep.method,
+        ep.url,
+        ep.name,
+        ep.description ?? '',
+        JSON.stringify(tags),
+        JSON.stringify(casesSummary),
+        ep.responseSchema ? 1 : 0,
+        idx,
+        JSON.stringify(ep),
+        ep.updatedAt || new Date().toISOString(),
+      );
+      insertFts.run(
+        ep.id,
+        collection.id,
+        ep.name,
+        ep.method,
+        ep.url,
+        ep.description ?? '',
+        tags.join(' '),
+      );
+    });
+  }
+
+  return {
+    dbPath,
+
+    isEmpty(): boolean {
+      const row = db.prepare('SELECT COUNT(*) AS cnt FROM collections').get() as
+        | { cnt?: number }
+        | undefined;
+      return Number(row?.cnt ?? 0) === 0;
+    },
+
+    hasMigratedFromKv(): boolean {
+      const row = db
+        .prepare("SELECT value_json FROM kv_meta WHERE key = 'migratedFromKv'")
+        .get() as { value_json?: string } | undefined;
+      return safeJsonParse<boolean>(row?.value_json, false) === true;
+    },
+
+    markMigratedFromKv(): void {
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES ('migratedFromKv', 'true', ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`,
+      ).run(now);
+    },
+
+    listCollectionSummaries(): CollectionSummary[] {
+      const rows = db
+        .prepare(
+          `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c
+           ORDER BY c.sort_order ASC, c.updated_at DESC`,
+        )
+        .all() as Array<{
+        id: string;
+        name: string;
+        version: string | null;
+        description: string;
+        meta_json: string;
+        updated_at: string;
+        endpoint_count: number;
+      }>;
+      return rows.map((row) => buildCollectionSummaryFromRow(row));
+    },
+
+    getCollectionIndex(collectionId: string): CollectionIndexPayload | null {
+      const row = db
+        .prepare(
+          `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c WHERE c.id = ?`,
+        )
+        .get(collectionId) as
+        | {
+            id: string;
+            name: string;
+            version: string | null;
+            description: string;
+            meta_json: string;
+            updated_at: string;
+            endpoint_count: number;
+          }
+        | undefined;
+      if (!row) return null;
+
+      const summary = buildCollectionSummaryFromRow(row);
+      const epRows = db
+        .prepare(
+          `SELECT id, folder_id, name, method, url, description, tags_json, cases_summary_json,
+                  has_response_schema, updated_at
+           FROM endpoints
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC`,
+        )
+        .all(collectionId) as Array<{
+        id: string;
+        folder_id: string | null;
+        name: string;
+        method: HttpMethod;
+        url: string;
+        description: string;
+        tags_json: string;
+        cases_summary_json: string;
+        has_response_schema: number;
+        updated_at: string;
+      }>;
+
+      const endpoints: EndpointIndexItem[] = epRows.map((r) => {
+        const tags = safeJsonParse<string[]>(r.tags_json, []);
+        const cases = safeJsonParse<Array<{ id: string; name: string }>>(r.cases_summary_json, []);
+        return {
+          id: r.id,
+          folderId: r.folder_id,
+          name: r.name,
+          method: r.method,
+          url: r.url,
+          ...(r.description ? { description: r.description.slice(0, 160) } : {}),
+          ...(tags.length > 0 ? { tags } : {}),
+          hasResponseSchema: r.has_response_schema === 1,
+          ...(cases.length > 0 ? { caseCount: cases.length, cases } : {}),
+          updatedAt: r.updated_at,
+        };
+      });
+
+      return { collection: summary, endpoints };
+    },
+
+    getFullCollection(collectionId: string): ApiCollection | null {
+      const row = db
+        .prepare(
+          'SELECT id, name, version, description, meta_json, updated_at FROM collections WHERE id = ?',
+        )
+        .get(collectionId) as
+        | {
+            id: string;
+            name: string;
+            version: string | null;
+            description: string;
+            meta_json: string;
+            updated_at: string;
+          }
+        | undefined;
+      if (!row) return null;
+      const summary = buildCollectionSummaryFromRow(row);
+      const epRows = db
+        .prepare('SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC')
+        .all(collectionId) as Array<{ definition_json: string }>;
+      const endpoints = epRows
+        .map((r) => safeJsonParse<ApiEndpoint | null>(r.definition_json, null))
+        .filter((ep): ep is ApiEndpoint => ep !== null);
+      return {
+        id: summary.id,
+        name: summary.name,
+        ...(summary.version ? { version: summary.version } : {}),
+        ...(summary.description ? { description: summary.description } : {}),
+        ...(summary.servers ? { servers: summary.servers } : {}),
+        folders: summary.folders,
+        endpoints,
+        ...(summary.wsSessions ? { wsSessions: summary.wsSessions } : {}),
+        ...(summary.source ? { source: summary.source } : {}),
+        updatedAt: summary.updatedAt,
+      };
+    },
+
+    loadAllFullCollections(): ApiCollection[] {
+      const rows = db
+        .prepare('SELECT id FROM collections ORDER BY sort_order ASC, updated_at DESC')
+        .all() as Array<{ id: string }>;
+      const results: ApiCollection[] = [];
+      for (const row of rows) {
+        const col = this.getFullCollection(row.id);
+        if (col) results.push(col);
+      }
+      return results;
+    },
+
+    upsertCollection(collection: ApiCollection): void {
+      runInTransaction(() => {
+        upsertCollectionInternal(collection);
+      });
+    },
+
+    deleteCollection(collectionId: string): boolean {
+      return runInTransaction(() => {
+        db.prepare('DELETE FROM endpoints_fts WHERE collection_id = ?').run(collectionId);
+        const res = db.prepare('DELETE FROM collections WHERE id = ?').run(collectionId);
+        return Number(res.changes ?? 0) > 0;
+      });
+    },
+
+    getEndpoint(endpointId: string) {
+      const row = db
+        .prepare(
+          `SELECT e.collection_id, c.name AS collection_name, e.definition_json
+           FROM endpoints e
+           JOIN collections c ON c.id = e.collection_id
+           WHERE e.id = ?`,
+        )
+        .get(endpointId) as
+        | { collection_id: string; collection_name: string; definition_json: string }
+        | undefined;
+      if (!row) return null;
+      const endpoint = safeJsonParse<ApiEndpoint | null>(row.definition_json, null);
+      if (!endpoint) return null;
+      return {
+        collectionId: row.collection_id,
+        collectionName: row.collection_name,
+        endpoint,
+      };
+    },
+
+    upsertEndpoint(collectionId: string, endpoint: ApiEndpoint): void {
+      runInTransaction(() => {
+        const existingOrderRow = db
+          .prepare('SELECT sort_order FROM endpoints WHERE id = ? AND collection_id = ?')
+          .get(endpoint.id, collectionId) as { sort_order?: number } | undefined;
+        const sortOrder =
+          existingOrderRow?.sort_order !== undefined
+            ? existingOrderRow.sort_order
+            : Number(
+                (
+                  db
+                    .prepare(
+                      'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM endpoints WHERE collection_id = ?',
+                    )
+                    .get(collectionId) as { next_order?: number } | undefined
+                )?.next_order ?? 0,
+              );
+        const tags = extractEndpointTags(endpoint);
+        const casesSummary = Array.isArray(endpoint.cases)
+          ? endpoint.cases.map((c) => ({ id: c.id, name: c.name }))
+          : [];
+        const updatedAt = endpoint.updatedAt || new Date().toISOString();
+
+        db.prepare(
+          `INSERT INTO endpoints (
+             id, collection_id, folder_id, method, url, name, description,
+             tags_json, cases_summary_json, has_response_schema, sort_order, definition_json, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             collection_id = excluded.collection_id,
+             folder_id = excluded.folder_id,
+             method = excluded.method,
+             url = excluded.url,
+             name = excluded.name,
+             description = excluded.description,
+             tags_json = excluded.tags_json,
+             cases_summary_json = excluded.cases_summary_json,
+             has_response_schema = excluded.has_response_schema,
+             sort_order = excluded.sort_order,
+             definition_json = excluded.definition_json,
+             updated_at = excluded.updated_at`,
+        ).run(
+          endpoint.id,
+          collectionId,
+          endpoint.folderId ?? null,
+          endpoint.method,
+          endpoint.url,
+          endpoint.name,
+          endpoint.description ?? '',
+          JSON.stringify(tags),
+          JSON.stringify(casesSummary),
+          endpoint.responseSchema ? 1 : 0,
+          sortOrder,
+          JSON.stringify(endpoint),
+          updatedAt,
+        );
+
+        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ?').run(endpoint.id);
+        db.prepare(
+          `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          endpoint.id,
+          collectionId,
+          endpoint.name,
+          endpoint.method,
+          endpoint.url,
+          endpoint.description ?? '',
+          tags.join(' '),
+        );
+
+        db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(
+          updatedAt,
+          collectionId,
+        );
+      });
+    },
+
+    deleteEndpoint(collectionId: string, endpointId: string): boolean {
+      return runInTransaction(() => {
+        db.prepare('DELETE FROM endpoints_fts WHERE endpoint_id = ?').run(endpointId);
+        const res = db
+          .prepare('DELETE FROM endpoints WHERE id = ? AND collection_id = ?')
+          .run(endpointId, collectionId);
+        return Number(res.changes ?? 0) > 0;
+      });
+    },
+
+    searchEndpointsFts(options): FtsEndpointSearchHit[] {
+      const query = (options.query ?? '').trim();
+      const collectionId = (options.collectionId ?? '').trim();
+      const method = (options.method ?? '').trim().toUpperCase();
+      const limit = Math.max(1, Math.min(200, options.limit ?? 100));
+
+      const ftsExpr = query ? buildSafeFtsQuery(query) : null;
+
+      if (ftsExpr) {
+        const conditions = ['endpoints_fts MATCH ?'];
+        const params: Array<string | number> = [ftsExpr];
+        if (collectionId) {
+          conditions.push('(c.id = ? OR c.name = ?)');
+          params.push(collectionId, collectionId);
+        }
+        if (method) {
+          conditions.push('e.method = ?');
+          params.push(method);
+        }
+        params.push(limit);
+
+        const rows = db
+          .prepare(
+            `SELECT e.collection_id, c.name AS collection_name, e.id AS endpoint_id,
+                    e.name, e.method, e.url, e.description, e.has_response_schema
+             FROM endpoints_fts
+             JOIN endpoints e ON e.id = endpoints_fts.endpoint_id
+             JOIN collections c ON c.id = e.collection_id
+             WHERE ${conditions.join(' AND ')}
+             ORDER BY bm25(endpoints_fts) ASC, e.sort_order ASC
+             LIMIT ?`,
+          )
+          .all(...params) as Array<{
+          collection_id: string;
+          collection_name: string;
+          endpoint_id: string;
+          name: string;
+          method: HttpMethod;
+          url: string;
+          description: string;
+          has_response_schema: number;
+        }>;
+
+        if (rows.length > 0) {
+          return rows.map((r) => ({
+            collectionId: r.collection_id,
+            collectionName: r.collection_name,
+            endpointId: r.endpoint_id,
+            name: r.name,
+            method: r.method,
+            url: r.url,
+            ...(r.description ? { description: r.description } : {}),
+            hasResponseSchema: r.has_response_schema === 1,
+          }));
+        }
+      }
+
+      // Fallback: no query, punctuation-only query, or FTS missed substring -> LIKE filter
+      const conditions: string[] = [];
+      const params: Array<string | number> = [];
+      if (collectionId) {
+        conditions.push('(c.id = ? OR c.name = ?)');
+        params.push(collectionId, collectionId);
+      }
+      if (method) {
+        conditions.push('e.method = ?');
+        params.push(method);
+      }
+      if (query) {
+        const pattern = `%${query.toLowerCase()}%`;
+        conditions.push(
+          '(LOWER(e.name) LIKE ? OR LOWER(e.url) LIKE ? OR LOWER(e.description) LIKE ?)',
+        );
+        params.push(pattern, pattern, pattern);
+      }
+      params.push(limit);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+      const rows = db
+        .prepare(
+          `SELECT e.collection_id, c.name AS collection_name, e.id AS endpoint_id,
+                  e.name, e.method, e.url, e.description, e.has_response_schema
+           FROM endpoints e
+           JOIN collections c ON c.id = e.collection_id
+           ${whereClause}
+           ORDER BY c.sort_order ASC, e.sort_order ASC
+           LIMIT ?`,
+        )
+        .all(...params) as Array<{
+        collection_id: string;
+        collection_name: string;
+        endpoint_id: string;
+        name: string;
+        method: HttpMethod;
+        url: string;
+        description: string;
+        has_response_schema: number;
+      }>;
+      return rows.map((r) => ({
+        collectionId: r.collection_id,
+        collectionName: r.collection_name,
+        endpointId: r.endpoint_id,
+        name: r.name,
+        method: r.method,
+        url: r.url,
+        ...(r.description ? { description: r.description } : {}),
+        hasResponseSchema: r.has_response_schema === 1,
+      }));
+    },
+
+    listEnvironments(): ApiEnvironment[] {
+      const rows = db
+        .prepare('SELECT data_json FROM environments ORDER BY sort_order ASC')
+        .all() as Array<{ data_json: string }>;
+      return rows
+        .map((r) => safeJsonParse<ApiEnvironment | null>(r.data_json, null))
+        .filter((env): env is ApiEnvironment => env !== null);
+    },
+
+    replaceEnvironments(environments: readonly ApiEnvironment[]): void {
+      runInTransaction(() => {
+        db.prepare('DELETE FROM environments').run();
+        const insert = db.prepare(
+          'INSERT INTO environments (id, name, sort_order, data_json, updated_at) VALUES (?, ?, ?, ?, ?)',
+        );
+        environments.forEach((env, idx) => {
+          insert.run(
+            env.id,
+            env.name,
+            idx,
+            JSON.stringify(env),
+            env.updatedAt || new Date().toISOString(),
+          );
+        });
+      });
+    },
+
+    getMeta<T>(key: string): T | null {
+      const row = db.prepare('SELECT value_json FROM kv_meta WHERE key = ?').get(key) as
+        | { value_json?: string }
+        | undefined;
+      return row ? safeJsonParse<T | null>(row.value_json, null) : null;
+    },
+
+    setMeta(key: string, value: unknown): void {
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+      ).run(key, JSON.stringify(value ?? null), now);
+    },
+
+    listHistory(limit = MAX_HISTORY_ENTRIES): HistoryEntry[] {
+      const rows = db
+        .prepare('SELECT entry_json FROM request_history ORDER BY created_at DESC LIMIT ?')
+        .all(Math.max(1, Math.min(200, limit))) as Array<{ entry_json: string }>;
+      return rows
+        .map((r) => safeJsonParse<HistoryEntry | null>(r.entry_json, null))
+        .filter((h): h is HistoryEntry => h !== null);
+    },
+
+    appendHistory(entry: HistoryEntry): void {
+      runInTransaction(() => {
+        db.prepare(
+          `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          entry.id,
+          entry.endpointId ?? null,
+          entry.method,
+          entry.url,
+          entry.status ?? null,
+          entry.durationMs ?? null,
+          JSON.stringify(entry),
+          entry.timestamp || new Date().toISOString(),
+        );
+        db.prepare(
+          `DELETE FROM request_history WHERE id NOT IN (
+             SELECT id FROM request_history ORDER BY created_at DESC LIMIT ?
+           )`,
+        ).run(MAX_HISTORY_ENTRIES);
+      });
+    },
+
+    replaceHistory(entries: readonly HistoryEntry[]): void {
+      runInTransaction(() => {
+        db.prepare('DELETE FROM request_history').run();
+        const insert = db.prepare(
+          `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const entry of entries.slice(0, MAX_HISTORY_ENTRIES)) {
+          insert.run(
+            entry.id,
+            entry.endpointId ?? null,
+            entry.method,
+            entry.url,
+            entry.status ?? null,
+            entry.durationMs ?? null,
+            JSON.stringify(entry),
+            entry.timestamp || new Date().toISOString(),
+          );
+        }
+      });
+    },
+
+    clearHistory(): void {
+      db.prepare('DELETE FROM request_history').run();
+    },
+
+    replaceAllState(input): void {
+      runInTransaction(() => {
+        db.prepare('DELETE FROM endpoints_fts').run();
+        db.prepare('DELETE FROM endpoints').run();
+        db.prepare('DELETE FROM folders').run();
+        db.prepare('DELETE FROM collections').run();
+        input.collections.forEach((col, idx) => {
+          upsertCollectionInternal(col, idx);
+        });
+
+        db.prepare('DELETE FROM environments').run();
+        const insertEnv = db.prepare(
+          'INSERT INTO environments (id, name, sort_order, data_json, updated_at) VALUES (?, ?, ?, ?, ?)',
+        );
+        input.environments.forEach((env, idx) => {
+          insertEnv.run(
+            env.id,
+            env.name,
+            idx,
+            JSON.stringify(env),
+            env.updatedAt || new Date().toISOString(),
+          );
+        });
+
+        const now = new Date().toISOString();
+        const putMeta = db.prepare(
+          `INSERT INTO kv_meta (key, value_json, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+        );
+        putMeta.run('activeEnvironmentId', JSON.stringify(input.activeEnvironmentId ?? null), now);
+        if (input.activeCollectionId !== undefined) {
+          putMeta.run('activeCollectionId', JSON.stringify(input.activeCollectionId ?? null), now);
+        }
+        if (input.apifoxConfig !== undefined) {
+          putMeta.run('apifoxConfig', JSON.stringify(input.apifoxConfig), now);
+        }
+        if (input.cookieJar !== undefined) {
+          putMeta.run('cookieJar', JSON.stringify(input.cookieJar), now);
+        }
+        if (input.history !== undefined) {
+          db.prepare('DELETE FROM request_history').run();
+          const insertHist = db.prepare(
+            `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          );
+          for (const entry of input.history.slice(0, MAX_HISTORY_ENTRIES)) {
+            insertHist.run(
+              entry.id,
+              entry.endpointId ?? null,
+              entry.method,
+              entry.url,
+              entry.status ?? null,
+              entry.durationMs ?? null,
+              JSON.stringify(entry),
+              entry.timestamp || now,
+            );
+          }
+        }
+      });
+    },
+
+    close(): void {
+      if (closed) return;
+      closed = true;
+      db.close();
+    },
+  };
+}
+
+export { toEndpointIndexItem };

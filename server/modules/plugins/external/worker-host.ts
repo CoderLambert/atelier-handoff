@@ -25,6 +25,10 @@ import {
   TIER2_WORKER_PRELOAD_DATA_URL,
 } from './worker-protocol.js';
 import { createPluginWsTicketManager, type ConsumedPluginWsTicket } from './ws-tickets.js';
+import {
+  DEFAULT_PLUGIN_DATA_QUOTA_BYTES,
+  ensurePluginDataScopeDir,
+} from './plugin-data-paths.js';
 
 const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
 
@@ -107,12 +111,16 @@ export interface ExternalPluginWorkerHost {
   resetCircuit(pluginId: string, projectId?: string | null): void;
   activeWorkerCount(filter?: { tier2Only?: boolean }): number;
   terminate(pluginId: string): void;
+  terminateAndWait(pluginId: string, timeoutMs?: number): Promise<void>;
   terminateAll(): void;
   isRunning(pluginId: string): boolean;
 }
 
 export interface CreateExternalPluginWorkerHostOptions {
   lifecycle: PluginLifecycleService;
+  dataDir?: string;
+  pluginDataQuotaBytes?: number;
+  gracefulShutdownTimeoutMs?: number;
   hostServices?: HostServiceContainer;
   emitEvent?: (
     runId: string,
@@ -142,6 +150,9 @@ export function createExternalPluginWorkerHost(
 ): ExternalPluginWorkerHost {
   const {
     lifecycle,
+    dataDir,
+    pluginDataQuotaBytes = DEFAULT_PLUGIN_DATA_QUOTA_BYTES,
+    gracefulShutdownTimeoutMs = 400,
     emitEvent,
     defaultTimeoutMs = 10_000,
     maxTier2Workers = 4,
@@ -288,6 +299,88 @@ export function createExternalPluginWorkerHost(
     }
   }
 
+  async function gracefulStopWorkerByKey(
+    key: string,
+    pluginId: string,
+    reason?: Error,
+    stopTag = 'terminated',
+    timeoutMs = gracefulShutdownTimeoutMs,
+  ): Promise<void> {
+    spawnEpoch.set(key, (spawnEpoch.get(key) ?? 0) + 1);
+    pendingSpawns.delete(key);
+    const worker = workers.get(key);
+    if (!worker) return;
+    worker.intentionalStopReason = stopTag;
+    workers.delete(key);
+    cleanupWorkerResources(
+      worker,
+      reason ??
+        new AppError('PLUGIN_WORKER_TERMINATED', `插件「${pluginId}」后台进程已终止。`, 503),
+    );
+    const child = worker.child;
+    if (child.exitCode === null && child.signalCode === null) {
+      await new Promise<void>((resolveExit) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          child.off('exit', finish);
+          resolveExit();
+        };
+        child.once('exit', finish);
+        const timer = setTimeout(() => {
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            /* Already exited. */
+          }
+          finish();
+        }, Math.max(20, timeoutMs));
+        timer.unref?.();
+        if (worker.isTier2 && child.connected) {
+          sendSafe(child, { kind: 'shutdown' });
+        } else {
+          try {
+            child.kill('SIGTERM');
+          } catch {
+            finish();
+          }
+        }
+      });
+    }
+    if (worker.isTier2) {
+      emitWorkerStatus({
+        pluginId,
+        projectId: worker.projectId,
+        status: 'stopped',
+        reason: stopTag,
+      });
+    }
+  }
+
+  async function gracefulStopPluginWorkers(
+    pluginId: string,
+    reason?: Error,
+    stopTag = 'terminated',
+    timeoutMs = gracefulShutdownTimeoutMs,
+  ): Promise<void> {
+    const prefix = `${pluginId}::`;
+    const keys = new Set<string>();
+    for (const key of workers.keys()) {
+      if (key.startsWith(prefix)) keys.add(key);
+    }
+    for (const key of pendingSpawns.keys()) {
+      if (key.startsWith(prefix)) keys.add(key);
+    }
+    for (const key of crashStates.keys()) {
+      if (key.startsWith(prefix)) crashStates.delete(key);
+    }
+    await Promise.all(
+      [...keys].map((key) => gracefulStopWorkerByKey(key, pluginId, reason, stopTag, timeoutMs)),
+    );
+  }
+
   function killPluginWorkers(pluginId: string, reason?: Error, stopTag = 'terminated'): void {
     const prefix = `${pluginId}::`;
     const keys = new Set<string>();
@@ -428,6 +521,19 @@ export function createExternalPluginWorkerHost(
         throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
       }
 
+      let pluginDataEnv: Record<string, string> = {};
+      if (isTier2 && dataDir && record.grantedPermissions.includes('storage')) {
+        const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, normalizedProjectId);
+        if ((spawnEpoch.get(key) ?? 0) !== expectedEpoch) {
+          throw new AppError('PLUGIN_WORKER_TERMINATED', `插件「${pluginId}」后台进程已终止。`, 503);
+        }
+        pluginDataEnv = {
+          ATELIER_PLUGIN_DATA_DIR: dirs.dataDir,
+          ATELIER_PLUGIN_GLOBAL_DATA_DIR: dirs.globalDataDir,
+          ATELIER_PLUGIN_DATA_QUOTA_BYTES: String(pluginDataQuotaBytes),
+        };
+      }
+
       const sanitizedEnv: NodeJS.ProcessEnv = {
         PATH: process.env.PATH ?? '',
         NODE_ENV: process.env.NODE_ENV ?? 'production',
@@ -436,6 +542,7 @@ export function createExternalPluginWorkerHost(
           ? {
               ATELIER_PLUGIN_TRUST_LEVEL: 'trusted-host',
               ATELIER_PROJECT_ID: normalizedProjectId ?? '',
+              ...pluginDataEnv,
             }
           : {}),
       };
@@ -476,17 +583,17 @@ export function createExternalPluginWorkerHost(
       };
 
       active.unregisterLifecycle = lifecycle.registerHooks(pluginId, {
-        onDisabled: (ctx) => {
+        onDisabled: async (ctx) => {
           if (normalizedProjectId === null) {
             if (!ctx.projectId) {
               crashStates.delete(key);
-              killWorkerByKey(key, pluginId, undefined, 'disabled');
+              await gracefulStopWorkerByKey(key, pluginId, undefined, 'disabled');
             }
             return;
           }
           if (ctx.shouldAffectProject(normalizedProjectId)) {
             crashStates.delete(key);
-            killWorkerByKey(key, pluginId, undefined, 'disabled');
+            await gracefulStopWorkerByKey(key, pluginId, undefined, 'disabled');
           }
         },
       });
@@ -822,6 +929,7 @@ export function createExternalPluginWorkerHost(
       return count;
     },
     terminate: (pluginId) => killPluginWorkers(pluginId),
+    terminateAndWait: (pluginId, timeoutMs) => gracefulStopPluginWorkers(pluginId, undefined, 'terminated', timeoutMs),
     terminateAll: () => {
       ticketManager.clear();
       crashStates.clear();

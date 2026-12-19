@@ -47,6 +47,7 @@ import {
 } from '#server/modules/plugins/index.js';
 import type { TerminalProcessProvider } from '#server/modules/terminal/process.js';
 import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
+import { createPluginHostPluginDataAdapter } from './plugin-data-adapter.js';
 
 export const MAX_PLUGIN_FS_READ_BYTES = 2 * 1024 * 1024;
 export const MAX_PLUGIN_WATCHERS_PER_PLUGIN = 16;
@@ -759,6 +760,7 @@ export interface PluginHostServicesRuntime {
   readonly credentials: ReturnType<typeof createPluginHostCredentialsAdapter>;
   readonly workspace: ReturnType<typeof createPluginHostWorkspaceAdapter>;
   readonly terminal: ReturnType<typeof createPluginHostTerminalAdapter>;
+  readonly pluginData: ReturnType<typeof createPluginHostPluginDataAdapter>;
   dispose(): void;
 }
 
@@ -798,9 +800,12 @@ export function createPluginHostServicesRuntime(options: {
     supported: options.terminalSupported,
     processProvider: options.terminalProcessProvider,
   });
+  const pluginData = createPluginHostPluginDataAdapter({
+    dataDir: options.dataDir,
+  });
   const container = createHostServiceContainer({
     lifecycle: options.lifecycle,
-    bindings: { fs, git, credentials, workspace, terminal },
+    bindings: { fs, git, credentials, workspace, terminal, pluginData },
   });
 
   return {
@@ -808,6 +813,7 @@ export function createPluginHostServicesRuntime(options: {
     credentials,
     workspace,
     terminal,
+    pluginData,
     dispose() {
       container.disposeAll();
       credentials.dispose();

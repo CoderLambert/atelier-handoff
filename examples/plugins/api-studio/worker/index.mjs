@@ -11068,6 +11068,7 @@ var require_websocket_server = __commonJS({
 
 // examples/plugins/api-studio/src/worker/index.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
+import { join } from "node:path";
 
 // examples/plugins/api-studio/src/shared/cases.ts
 function cloneRows(rows) {
@@ -18826,6 +18827,681 @@ async function scanWorkspaceSpecs(fs) {
   };
 }
 
+// examples/plugins/api-studio/src/worker/storage/sqlite-store.ts
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+var API_STUDIO_DB_SCHEMA_VERSION = 1;
+function safeJsonParse(raw, fallback) {
+  if (typeof raw !== "string" || !raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+function buildSafeFtsQuery(rawQuery) {
+  const tokens = rawQuery.trim().split(/[^a-zA-Z0-9_\u4e00-\u9fff]+/u).map((t) => t.trim()).filter((t) => t.length > 0).slice(0, 12);
+  if (tokens.length === 0) return null;
+  return tokens.map((tok) => `"${tok.replace(/"/g, '""')}"*`).join(" AND ");
+}
+function extractEndpointTags(ep) {
+  return Array.isArray(ep.docMeta?.tags) ? ep.docMeta.tags.filter((t) => typeof t === "string" && t.trim().length > 0) : [];
+}
+function toEndpointIndexItem(ep) {
+  const tags = extractEndpointTags(ep);
+  const cases = Array.isArray(ep.cases) ? ep.cases.map((c) => ({ id: c.id, name: c.name })) : void 0;
+  return {
+    id: ep.id,
+    folderId: ep.folderId ?? null,
+    name: ep.name,
+    method: ep.method,
+    url: ep.url,
+    ...ep.description ? { description: ep.description.slice(0, 160) } : {},
+    ...tags.length > 0 ? { tags } : {},
+    hasResponseSchema: Boolean(ep.responseSchema),
+    ...cases && cases.length > 0 ? { caseCount: cases.length, cases } : {},
+    updatedAt: ep.updatedAt
+  };
+}
+function openApiStudioDb(dbPath) {
+  if (dbPath !== ":memory:") {
+    mkdirSync(dirname(dbPath), { recursive: true, mode: 448 });
+  }
+  const db = new DatabaseSync(dbPath);
+  let closed = false;
+  db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA synchronous = NORMAL;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA busy_timeout = 5000;");
+  const versionRow = db.prepare("PRAGMA user_version").get();
+  const currentVersion = Number(versionRow?.user_version ?? 0);
+  if (currentVersion < API_STUDIO_DB_SCHEMA_VERSION) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS collections (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        version TEXT,
+        description TEXT NOT NULL DEFAULT '',
+        meta_json TEXT NOT NULL DEFAULT '{}',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS folders (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        parent_id TEXT,
+        name TEXT NOT NULL,
+        source_json TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
+
+      CREATE TABLE IF NOT EXISTS endpoints (
+        id TEXT PRIMARY KEY,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        folder_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        tags_json TEXT NOT NULL DEFAULT '[]',
+        cases_summary_json TEXT NOT NULL DEFAULT '[]',
+        has_response_schema INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        definition_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_endpoints_collection ON endpoints(collection_id, sort_order);
+      CREATE INDEX IF NOT EXISTS idx_endpoints_method ON endpoints(collection_id, method);
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS endpoints_fts USING fts5(
+        endpoint_id UNINDEXED,
+        collection_id UNINDEXED,
+        name,
+        method,
+        url,
+        description,
+        tags,
+        tokenize = 'unicode61'
+      );
+
+      CREATE TABLE IF NOT EXISTS environments (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        data_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS kv_meta (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS request_history (
+        id TEXT PRIMARY KEY,
+        endpoint_id TEXT,
+        method TEXT NOT NULL,
+        url TEXT NOT NULL,
+        status INTEGER,
+        duration_ms INTEGER,
+        entry_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
+
+      PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};
+    `);
+  }
+  function runInTransaction(fn) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      throw error;
+    }
+  }
+  function loadFoldersForCollection(collectionId) {
+    const rows = db.prepare(
+      "SELECT id, name, parent_id, source_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
+    ).all(collectionId);
+    return rows.map((r) => {
+      const source = r.source_json ? safeJsonParse(r.source_json, void 0) : void 0;
+      return {
+        id: r.id,
+        name: r.name,
+        ...r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null },
+        ...source ? { source } : {}
+      };
+    });
+  }
+  function buildCollectionSummaryFromRow(row) {
+    const meta = safeJsonParse(row.meta_json, {});
+    const folders = loadFoldersForCollection(row.id);
+    const endpointCount = typeof row.endpoint_count === "number" ? row.endpoint_count : Number(
+      db.prepare("SELECT COUNT(*) AS cnt FROM endpoints WHERE collection_id = ?").get(row.id)?.cnt ?? 0
+    );
+    return {
+      id: row.id,
+      name: row.name,
+      ...row.version ? { version: row.version } : {},
+      ...row.description ? { description: row.description } : {},
+      ...meta.servers ? { servers: meta.servers } : {},
+      folders,
+      ...meta.wsSessions ? { wsSessions: meta.wsSessions } : {},
+      ...meta.source ? { source: meta.source } : {},
+      endpointCount,
+      updatedAt: row.updated_at
+    };
+  }
+  function upsertCollectionInternal(collection, sortOrder) {
+    const existingOrderRow = db.prepare("SELECT sort_order FROM collections WHERE id = ?").get(collection.id);
+    const resolvedOrder = sortOrder !== void 0 ? sortOrder : existingOrderRow?.sort_order !== void 0 ? existingOrderRow.sort_order : Number(
+      db.prepare("SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM collections").get()?.next_order ?? 0
+    );
+    const metaJson = JSON.stringify({
+      ...collection.servers ? { servers: collection.servers } : {},
+      ...collection.wsSessions ? { wsSessions: collection.wsSessions } : {},
+      ...collection.source ? { source: collection.source } : {}
+    });
+    db.prepare(
+      `INSERT INTO collections (id, name, version, description, meta_json, sort_order, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         name = excluded.name,
+         version = excluded.version,
+         description = excluded.description,
+         meta_json = excluded.meta_json,
+         sort_order = excluded.sort_order,
+         updated_at = excluded.updated_at`
+    ).run(
+      collection.id,
+      collection.name,
+      collection.version ?? null,
+      collection.description ?? "",
+      metaJson,
+      resolvedOrder,
+      collection.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+    );
+    db.prepare("DELETE FROM folders WHERE collection_id = ?").run(collection.id);
+    db.prepare("DELETE FROM endpoints WHERE collection_id = ?").run(collection.id);
+    db.prepare("DELETE FROM endpoints_fts WHERE collection_id = ?").run(collection.id);
+    const insertFolder = db.prepare(
+      "INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
+    );
+    collection.folders.forEach((folder, idx) => {
+      insertFolder.run(
+        folder.id,
+        collection.id,
+        folder.parentId ?? null,
+        folder.name,
+        folder.source ? JSON.stringify(folder.source) : null,
+        idx
+      );
+    });
+    const insertEndpoint = db.prepare(
+      `INSERT INTO endpoints (
+        id, collection_id, folder_id, method, url, name, description,
+        tags_json, cases_summary_json, has_response_schema, sort_order, definition_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const insertFts = db.prepare(
+      `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    );
+    collection.endpoints.forEach((ep, idx) => {
+      const tags = extractEndpointTags(ep);
+      const casesSummary = Array.isArray(ep.cases) ? ep.cases.map((c) => ({ id: c.id, name: c.name })) : [];
+      insertEndpoint.run(
+        ep.id,
+        collection.id,
+        ep.folderId ?? null,
+        ep.method,
+        ep.url,
+        ep.name,
+        ep.description ?? "",
+        JSON.stringify(tags),
+        JSON.stringify(casesSummary),
+        ep.responseSchema ? 1 : 0,
+        idx,
+        JSON.stringify(ep),
+        ep.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+      );
+      insertFts.run(
+        ep.id,
+        collection.id,
+        ep.name,
+        ep.method,
+        ep.url,
+        ep.description ?? "",
+        tags.join(" ")
+      );
+    });
+  }
+  return {
+    dbPath,
+    isEmpty() {
+      const row = db.prepare("SELECT COUNT(*) AS cnt FROM collections").get();
+      return Number(row?.cnt ?? 0) === 0;
+    },
+    hasMigratedFromKv() {
+      const row = db.prepare("SELECT value_json FROM kv_meta WHERE key = 'migratedFromKv'").get();
+      return safeJsonParse(row?.value_json, false) === true;
+    },
+    markMigratedFromKv() {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      db.prepare(
+        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES ('migratedFromKv', 'true', ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`
+      ).run(now);
+    },
+    listCollectionSummaries() {
+      const rows = db.prepare(
+        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c
+           ORDER BY c.sort_order ASC, c.updated_at DESC`
+      ).all();
+      return rows.map((row) => buildCollectionSummaryFromRow(row));
+    },
+    getCollectionIndex(collectionId) {
+      const row = db.prepare(
+        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c WHERE c.id = ?`
+      ).get(collectionId);
+      if (!row) return null;
+      const summary = buildCollectionSummaryFromRow(row);
+      const epRows = db.prepare(
+        `SELECT id, folder_id, name, method, url, description, tags_json, cases_summary_json,
+                  has_response_schema, updated_at
+           FROM endpoints
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC`
+      ).all(collectionId);
+      const endpoints = epRows.map((r) => {
+        const tags = safeJsonParse(r.tags_json, []);
+        const cases = safeJsonParse(r.cases_summary_json, []);
+        return {
+          id: r.id,
+          folderId: r.folder_id,
+          name: r.name,
+          method: r.method,
+          url: r.url,
+          ...r.description ? { description: r.description.slice(0, 160) } : {},
+          ...tags.length > 0 ? { tags } : {},
+          hasResponseSchema: r.has_response_schema === 1,
+          ...cases.length > 0 ? { caseCount: cases.length, cases } : {},
+          updatedAt: r.updated_at
+        };
+      });
+      return { collection: summary, endpoints };
+    },
+    getFullCollection(collectionId) {
+      const row = db.prepare(
+        "SELECT id, name, version, description, meta_json, updated_at FROM collections WHERE id = ?"
+      ).get(collectionId);
+      if (!row) return null;
+      const summary = buildCollectionSummaryFromRow(row);
+      const epRows = db.prepare("SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC").all(collectionId);
+      const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((ep) => ep !== null);
+      return {
+        id: summary.id,
+        name: summary.name,
+        ...summary.version ? { version: summary.version } : {},
+        ...summary.description ? { description: summary.description } : {},
+        ...summary.servers ? { servers: summary.servers } : {},
+        folders: summary.folders,
+        endpoints,
+        ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
+        ...summary.source ? { source: summary.source } : {},
+        updatedAt: summary.updatedAt
+      };
+    },
+    loadAllFullCollections() {
+      const rows = db.prepare("SELECT id FROM collections ORDER BY sort_order ASC, updated_at DESC").all();
+      const results = [];
+      for (const row of rows) {
+        const col = this.getFullCollection(row.id);
+        if (col) results.push(col);
+      }
+      return results;
+    },
+    upsertCollection(collection) {
+      runInTransaction(() => {
+        upsertCollectionInternal(collection);
+      });
+    },
+    deleteCollection(collectionId) {
+      return runInTransaction(() => {
+        db.prepare("DELETE FROM endpoints_fts WHERE collection_id = ?").run(collectionId);
+        const res = db.prepare("DELETE FROM collections WHERE id = ?").run(collectionId);
+        return Number(res.changes ?? 0) > 0;
+      });
+    },
+    getEndpoint(endpointId) {
+      const row = db.prepare(
+        `SELECT e.collection_id, c.name AS collection_name, e.definition_json
+           FROM endpoints e
+           JOIN collections c ON c.id = e.collection_id
+           WHERE e.id = ?`
+      ).get(endpointId);
+      if (!row) return null;
+      const endpoint = safeJsonParse(row.definition_json, null);
+      if (!endpoint) return null;
+      return {
+        collectionId: row.collection_id,
+        collectionName: row.collection_name,
+        endpoint
+      };
+    },
+    upsertEndpoint(collectionId, endpoint) {
+      runInTransaction(() => {
+        const existingOrderRow = db.prepare("SELECT sort_order FROM endpoints WHERE id = ? AND collection_id = ?").get(endpoint.id, collectionId);
+        const sortOrder = existingOrderRow?.sort_order !== void 0 ? existingOrderRow.sort_order : Number(
+          db.prepare(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM endpoints WHERE collection_id = ?"
+          ).get(collectionId)?.next_order ?? 0
+        );
+        const tags = extractEndpointTags(endpoint);
+        const casesSummary = Array.isArray(endpoint.cases) ? endpoint.cases.map((c) => ({ id: c.id, name: c.name })) : [];
+        const updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+        db.prepare(
+          `INSERT INTO endpoints (
+             id, collection_id, folder_id, method, url, name, description,
+             tags_json, cases_summary_json, has_response_schema, sort_order, definition_json, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             collection_id = excluded.collection_id,
+             folder_id = excluded.folder_id,
+             method = excluded.method,
+             url = excluded.url,
+             name = excluded.name,
+             description = excluded.description,
+             tags_json = excluded.tags_json,
+             cases_summary_json = excluded.cases_summary_json,
+             has_response_schema = excluded.has_response_schema,
+             sort_order = excluded.sort_order,
+             definition_json = excluded.definition_json,
+             updated_at = excluded.updated_at`
+        ).run(
+          endpoint.id,
+          collectionId,
+          endpoint.folderId ?? null,
+          endpoint.method,
+          endpoint.url,
+          endpoint.name,
+          endpoint.description ?? "",
+          JSON.stringify(tags),
+          JSON.stringify(casesSummary),
+          endpoint.responseSchema ? 1 : 0,
+          sortOrder,
+          JSON.stringify(endpoint),
+          updatedAt
+        );
+        db.prepare("DELETE FROM endpoints_fts WHERE endpoint_id = ?").run(endpoint.id);
+        db.prepare(
+          `INSERT INTO endpoints_fts (endpoint_id, collection_id, name, method, url, description, tags)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          endpoint.id,
+          collectionId,
+          endpoint.name,
+          endpoint.method,
+          endpoint.url,
+          endpoint.description ?? "",
+          tags.join(" ")
+        );
+        db.prepare("UPDATE collections SET updated_at = ? WHERE id = ?").run(
+          updatedAt,
+          collectionId
+        );
+      });
+    },
+    deleteEndpoint(collectionId, endpointId) {
+      return runInTransaction(() => {
+        db.prepare("DELETE FROM endpoints_fts WHERE endpoint_id = ?").run(endpointId);
+        const res = db.prepare("DELETE FROM endpoints WHERE id = ? AND collection_id = ?").run(endpointId, collectionId);
+        return Number(res.changes ?? 0) > 0;
+      });
+    },
+    searchEndpointsFts(options) {
+      const query = (options.query ?? "").trim();
+      const collectionId = (options.collectionId ?? "").trim();
+      const method = (options.method ?? "").trim().toUpperCase();
+      const limit = Math.max(1, Math.min(200, options.limit ?? 100));
+      const ftsExpr = query ? buildSafeFtsQuery(query) : null;
+      if (ftsExpr) {
+        const conditions2 = ["endpoints_fts MATCH ?"];
+        const params2 = [ftsExpr];
+        if (collectionId) {
+          conditions2.push("(c.id = ? OR c.name = ?)");
+          params2.push(collectionId, collectionId);
+        }
+        if (method) {
+          conditions2.push("e.method = ?");
+          params2.push(method);
+        }
+        params2.push(limit);
+        const rows2 = db.prepare(
+          `SELECT e.collection_id, c.name AS collection_name, e.id AS endpoint_id,
+                    e.name, e.method, e.url, e.description, e.has_response_schema
+             FROM endpoints_fts
+             JOIN endpoints e ON e.id = endpoints_fts.endpoint_id
+             JOIN collections c ON c.id = e.collection_id
+             WHERE ${conditions2.join(" AND ")}
+             ORDER BY bm25(endpoints_fts) ASC, e.sort_order ASC
+             LIMIT ?`
+        ).all(...params2);
+        if (rows2.length > 0) {
+          return rows2.map((r) => ({
+            collectionId: r.collection_id,
+            collectionName: r.collection_name,
+            endpointId: r.endpoint_id,
+            name: r.name,
+            method: r.method,
+            url: r.url,
+            ...r.description ? { description: r.description } : {},
+            hasResponseSchema: r.has_response_schema === 1
+          }));
+        }
+      }
+      const conditions = [];
+      const params = [];
+      if (collectionId) {
+        conditions.push("(c.id = ? OR c.name = ?)");
+        params.push(collectionId, collectionId);
+      }
+      if (method) {
+        conditions.push("e.method = ?");
+        params.push(method);
+      }
+      if (query) {
+        const pattern = `%${query.toLowerCase()}%`;
+        conditions.push(
+          "(LOWER(e.name) LIKE ? OR LOWER(e.url) LIKE ? OR LOWER(e.description) LIKE ?)"
+        );
+        params.push(pattern, pattern, pattern);
+      }
+      params.push(limit);
+      const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+      const rows = db.prepare(
+        `SELECT e.collection_id, c.name AS collection_name, e.id AS endpoint_id,
+                  e.name, e.method, e.url, e.description, e.has_response_schema
+           FROM endpoints e
+           JOIN collections c ON c.id = e.collection_id
+           ${whereClause}
+           ORDER BY c.sort_order ASC, e.sort_order ASC
+           LIMIT ?`
+      ).all(...params);
+      return rows.map((r) => ({
+        collectionId: r.collection_id,
+        collectionName: r.collection_name,
+        endpointId: r.endpoint_id,
+        name: r.name,
+        method: r.method,
+        url: r.url,
+        ...r.description ? { description: r.description } : {},
+        hasResponseSchema: r.has_response_schema === 1
+      }));
+    },
+    listEnvironments() {
+      const rows = db.prepare("SELECT data_json FROM environments ORDER BY sort_order ASC").all();
+      return rows.map((r) => safeJsonParse(r.data_json, null)).filter((env) => env !== null);
+    },
+    replaceEnvironments(environments2) {
+      runInTransaction(() => {
+        db.prepare("DELETE FROM environments").run();
+        const insert = db.prepare(
+          "INSERT INTO environments (id, name, sort_order, data_json, updated_at) VALUES (?, ?, ?, ?, ?)"
+        );
+        environments2.forEach((env, idx) => {
+          insert.run(
+            env.id,
+            env.name,
+            idx,
+            JSON.stringify(env),
+            env.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+          );
+        });
+      });
+    },
+    getMeta(key) {
+      const row = db.prepare("SELECT value_json FROM kv_meta WHERE key = ?").get(key);
+      return row ? safeJsonParse(row.value_json, null) : null;
+    },
+    setMeta(key, value) {
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      db.prepare(
+        `INSERT INTO kv_meta (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+      ).run(key, JSON.stringify(value ?? null), now);
+    },
+    listHistory(limit = MAX_HISTORY_ENTRIES) {
+      const rows = db.prepare("SELECT entry_json FROM request_history ORDER BY created_at DESC LIMIT ?").all(Math.max(1, Math.min(200, limit)));
+      return rows.map((r) => safeJsonParse(r.entry_json, null)).filter((h) => h !== null);
+    },
+    appendHistory(entry) {
+      runInTransaction(() => {
+        db.prepare(
+          `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          entry.id,
+          entry.endpointId ?? null,
+          entry.method,
+          entry.url,
+          entry.status ?? null,
+          entry.durationMs ?? null,
+          JSON.stringify(entry),
+          entry.timestamp || (/* @__PURE__ */ new Date()).toISOString()
+        );
+        db.prepare(
+          `DELETE FROM request_history WHERE id NOT IN (
+             SELECT id FROM request_history ORDER BY created_at DESC LIMIT ?
+           )`
+        ).run(MAX_HISTORY_ENTRIES);
+      });
+    },
+    replaceHistory(entries) {
+      runInTransaction(() => {
+        db.prepare("DELETE FROM request_history").run();
+        const insert = db.prepare(
+          `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const entry of entries.slice(0, MAX_HISTORY_ENTRIES)) {
+          insert.run(
+            entry.id,
+            entry.endpointId ?? null,
+            entry.method,
+            entry.url,
+            entry.status ?? null,
+            entry.durationMs ?? null,
+            JSON.stringify(entry),
+            entry.timestamp || (/* @__PURE__ */ new Date()).toISOString()
+          );
+        }
+      });
+    },
+    clearHistory() {
+      db.prepare("DELETE FROM request_history").run();
+    },
+    replaceAllState(input) {
+      runInTransaction(() => {
+        db.prepare("DELETE FROM endpoints_fts").run();
+        db.prepare("DELETE FROM endpoints").run();
+        db.prepare("DELETE FROM folders").run();
+        db.prepare("DELETE FROM collections").run();
+        input.collections.forEach((col, idx) => {
+          upsertCollectionInternal(col, idx);
+        });
+        db.prepare("DELETE FROM environments").run();
+        const insertEnv = db.prepare(
+          "INSERT INTO environments (id, name, sort_order, data_json, updated_at) VALUES (?, ?, ?, ?, ?)"
+        );
+        input.environments.forEach((env, idx) => {
+          insertEnv.run(
+            env.id,
+            env.name,
+            idx,
+            JSON.stringify(env),
+            env.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+          );
+        });
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        const putMeta = db.prepare(
+          `INSERT INTO kv_meta (key, value_json, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+        );
+        putMeta.run("activeEnvironmentId", JSON.stringify(input.activeEnvironmentId ?? null), now);
+        if (input.activeCollectionId !== void 0) {
+          putMeta.run("activeCollectionId", JSON.stringify(input.activeCollectionId ?? null), now);
+        }
+        if (input.apifoxConfig !== void 0) {
+          putMeta.run("apifoxConfig", JSON.stringify(input.apifoxConfig), now);
+        }
+        if (input.cookieJar !== void 0) {
+          putMeta.run("cookieJar", JSON.stringify(input.cookieJar), now);
+        }
+        if (input.history !== void 0) {
+          db.prepare("DELETE FROM request_history").run();
+          const insertHist = db.prepare(
+            `INSERT OR REPLACE INTO request_history (id, endpoint_id, method, url, status, duration_ms, entry_json, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          );
+          for (const entry of input.history.slice(0, MAX_HISTORY_ENTRIES)) {
+            insertHist.run(
+              entry.id,
+              entry.endpointId ?? null,
+              entry.method,
+              entry.url,
+              entry.status ?? null,
+              entry.durationMs ?? null,
+              JSON.stringify(entry),
+              entry.timestamp || now
+            );
+          }
+        }
+      });
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      db.close();
+    }
+  };
+}
+
 // examples/plugins/api-studio/src/worker/index.ts
 var PROJECT_ID = process.env.ATELIER_PROJECT_ID || "global";
 var STREAM_WINDOW_BYTES = 262144;
@@ -18854,6 +19530,112 @@ var apifoxConfig = {
   locale: "zh-CN",
   hasToken: false
 };
+var activeCollectionId = null;
+var PLUGIN_DATA_DIR = (process.env.ATELIER_PLUGIN_DATA_DIR || "").trim();
+var studioDb = null;
+function hydrateMemoryFromDb(db) {
+  collections = db.loadAllFullCollections();
+  environments = db.listEnvironments();
+  activeEnvId = db.getMeta("activeEnvironmentId");
+  activeCollectionId = db.getMeta("activeCollectionId");
+  const savedCookies = db.getMeta("cookieJar");
+  if (Array.isArray(savedCookies)) {
+    cookies = sanitizeCookieJarEntries(savedCookies);
+  }
+  const savedApifox = db.getMeta("apifoxConfig");
+  if (savedApifox && typeof savedApifox === "object") {
+    apifoxConfig = { ...apifoxConfig, ...savedApifox };
+  }
+  history = db.listHistory(MAX_HISTORY_ENTRIES);
+  if (!activeCollectionId || !collections.some((c) => c.id === activeCollectionId)) {
+    activeCollectionId = collections[0]?.id ?? null;
+  }
+}
+if (PLUGIN_DATA_DIR) {
+  try {
+    studioDb = openApiStudioDb(join(PLUGIN_DATA_DIR, "studio.db"));
+    hydrateMemoryFromDb(studioDb);
+    const workerHostGlobal = globalThis;
+    workerHostGlobal.__ATELIER_WORKER_HOST__?.onShutdown?.(() => {
+      studioDb?.close();
+      studioDb = null;
+    });
+  } catch {
+    studioDb = null;
+  }
+}
+function buildCollectionSummaryFromMemory(col) {
+  return {
+    id: col.id,
+    name: col.name,
+    ...col.version ? { version: col.version } : {},
+    ...col.description ? { description: col.description } : {},
+    ...col.servers ? { servers: col.servers } : {},
+    folders: col.folders,
+    ...col.wsSessions ? { wsSessions: col.wsSessions } : {},
+    ...col.source ? { source: col.source } : {},
+    endpointCount: col.endpoints.length,
+    updatedAt: col.updatedAt
+  };
+}
+function getCollectionIndexPayload(collectionId) {
+  if (studioDb) {
+    return studioDb.getCollectionIndex(collectionId);
+  }
+  const col = collections.find((c) => c.id === collectionId);
+  if (!col) return null;
+  return {
+    collection: buildCollectionSummaryFromMemory(col),
+    endpoints: col.endpoints.map(toEndpointIndexItem)
+  };
+}
+function persistMergedCollection(collectionId) {
+  if (!studioDb) return;
+  const col = collections.find((c) => c.id === collectionId);
+  if (col) {
+    studioDb.upsertCollection(col);
+  }
+}
+function listAllCollectionSummaries() {
+  if (studioDb) {
+    return studioDb.listCollectionSummaries();
+  }
+  return collections.map(buildCollectionSummaryFromMemory);
+}
+async function buildBootstrapPayload(requestedCollectionId) {
+  const summaries = listAllCollectionSummaries();
+  const preferredId = requestedCollectionId ?? activeCollectionId;
+  const resolvedActiveId = preferredId && summaries.some((c) => c.id === preferredId) ? preferredId : summaries[0]?.id ?? null;
+  activeCollectionId = resolvedActiveId;
+  const credKeys = await listCredentialKeys();
+  const safeEnvs = environments.map((env) => ({
+    ...env,
+    variables: env.variables.map(
+      (v) => v.secret ? {
+        ...v,
+        value: "",
+        hasSecret: credKeys.has(envSecretCredentialKey(PROJECT_ID, env.id, v.key))
+      } : v
+    )
+  }));
+  const safeApifox = {
+    ...apifoxConfig,
+    hasToken: credKeys.has(apifoxTokenCredentialKey(PROJECT_ID))
+  };
+  return {
+    storageMode: studioDb ? "sqlite" : "memory",
+    migratedFromKv: studioDb ? studioDb.hasMigratedFromKv() : false,
+    collections: summaries,
+    activeCollectionId: resolvedActiveId,
+    activeCollectionIndex: resolvedActiveId ? getCollectionIndexPayload(resolvedActiveId) : null,
+    environments: safeEnvs,
+    activeEnvironmentId: activeEnvId,
+    cookieJar: cookies,
+    apifoxConfig: safeApifox,
+    history,
+    mock: mockServer.getState()
+  };
+}
 var officialHubSpecCache = createOfficialHubSpecCache({ ttlMs: 30 * 60 * 1e3, maxEntries: 4 });
 var mockServer = createLocalMockServer((mockState) => {
   bridge.emitEvent("mock.status", mockState);
@@ -19001,6 +19783,7 @@ async function runWorkspaceScan() {
   for (const col of result.collections) {
     const merged = mergeImportedCollection(collections, col);
     collections = merged.collections;
+    persistMergedCollection(merged.collectionId);
     added += merged.added;
     updated += merged.updated;
   }
@@ -19212,6 +19995,179 @@ async function handleRpc(method, rawParams) {
       };
     case "state.get":
       return await buildSafeSnapshot();
+    case "workspace.bootstrap": {
+      const requestedId = typeof input.activeCollectionId === "string" && input.activeCollectionId.trim() ? input.activeCollectionId.trim() : void 0;
+      return await buildBootstrapPayload(requestedId);
+    }
+    case "collections.getIndex": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      const payload = getCollectionIndexPayload(collectionId);
+      if (!payload) throw new Error(`Collection "${collectionId}" not found.`);
+      activeCollectionId = collectionId;
+      studioDb?.setMeta("activeCollectionId", collectionId);
+      return payload;
+    }
+    case "collections.setActive": {
+      const collectionId = typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null;
+      activeCollectionId = collectionId;
+      studioDb?.setMeta("activeCollectionId", collectionId);
+      return { ok: true, activeCollectionId };
+    }
+    case "collections.upsert": {
+      const col = input.collection;
+      if (!col || !col.id || !col.name) throw new Error("Valid collection is required.");
+      const idx = collections.findIndex((c) => c.id === col.id);
+      if (idx >= 0) {
+        collections[idx] = col;
+      } else {
+        collections.push(col);
+      }
+      activeCollectionId = col.id;
+      studioDb?.upsertCollection(col);
+      studioDb?.setMeta("activeCollectionId", col.id);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        collectionIndex: getCollectionIndexPayload(col.id),
+        collections: listAllCollectionSummaries()
+      };
+    }
+    case "collections.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      if (!collectionId) throw new Error("collectionId is required.");
+      collections = collections.filter((c) => c.id !== collectionId);
+      studioDb?.deleteCollection(collectionId);
+      if (activeCollectionId === collectionId) {
+        activeCollectionId = collections[0]?.id ?? null;
+        studioDb?.setMeta("activeCollectionId", activeCollectionId);
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        activeCollectionId,
+        collections: listAllCollectionSummaries(),
+        activeCollectionIndex: activeCollectionId ? getCollectionIndexPayload(activeCollectionId) : null
+      };
+    }
+    case "endpoints.get": {
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!endpointId) throw new Error("endpointId is required.");
+      if (studioDb) {
+        const found2 = studioDb.getEndpoint(endpointId);
+        if (!found2) throw new Error(`Endpoint "${endpointId}" not found.`);
+        return found2;
+      }
+      const found = findEndpointById(endpointId);
+      if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);
+      return {
+        collectionId: found.collection.id,
+        collectionName: found.collection.name,
+        endpoint: found.endpoint
+      };
+    }
+    case "endpoints.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpoint = input.endpoint;
+      if (!collectionId || !endpoint || !endpoint.id) {
+        throw new Error("collectionId and valid endpoint are required.");
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const epIdx = col.endpoints.findIndex((e) => e.id === endpoint.id);
+      if (epIdx >= 0) {
+        col.endpoints[epIdx] = endpoint;
+      } else {
+        col.endpoints.push(endpoint);
+      }
+      col.updatedAt = endpoint.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+      studioDb?.upsertEndpoint(collectionId, endpoint);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return {
+        ok: true,
+        indexItem: toEndpointIndexItem(endpoint)
+      };
+    }
+    case "endpoints.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const endpointId = String(input.endpointId ?? "").trim();
+      if (!collectionId || !endpointId) {
+        throw new Error("collectionId and endpointId are required.");
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      if (col) {
+        col.endpoints = col.endpoints.filter((e) => e.id !== endpointId);
+      }
+      studioDb?.deleteEndpoint(collectionId, endpointId);
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return { ok: true };
+    }
+    case "environments.save": {
+      if (Array.isArray(input.environments)) {
+        environments = input.environments;
+      }
+      if ("activeEnvironmentId" in input) {
+        activeEnvId = typeof input.activeEnvironmentId === "string" ? input.activeEnvironmentId : null;
+      }
+      studioDb?.replaceEnvironments(environments);
+      studioDb?.setMeta("activeEnvironmentId", activeEnvId);
+      return { ok: true };
+    }
+    case "history.append": {
+      const entry = input.entry;
+      if (!entry || !entry.id) throw new Error("Valid history entry is required.");
+      history = [entry, ...history.filter((h) => h.id !== entry.id)].slice(0, MAX_HISTORY_ENTRIES);
+      studioDb?.appendHistory(entry);
+      return { ok: true };
+    }
+    case "history.clear": {
+      history = [];
+      studioDb?.clearHistory();
+      return { ok: true };
+    }
+    case "state.migrateFromKv": {
+      let payload = input;
+      const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
+      if (syncId) {
+        const buf = pendingSyncBuffers.get(syncId);
+        pendingSyncBuffers.delete(syncId);
+        if (!buf || buf.received !== buf.total) {
+          throw new Error("Incomplete chunked state.migrateFromKv payload.");
+        }
+        payload = JSON.parse(buf.chunks.join(""));
+      }
+      if (Array.isArray(payload.collections)) collections = payload.collections;
+      if (Array.isArray(payload.environments)) environments = payload.environments;
+      if ("activeEnvironmentId" in payload) {
+        activeEnvId = typeof payload.activeEnvironmentId === "string" ? payload.activeEnvironmentId : null;
+      }
+      if ("activeCollectionId" in payload) {
+        activeCollectionId = typeof payload.activeCollectionId === "string" ? payload.activeCollectionId : null;
+      }
+      if (Array.isArray(payload.cookies)) {
+        cookies = sanitizeCookieJarEntries(payload.cookies);
+      }
+      if (Array.isArray(payload.history)) {
+        history = payload.history.slice(0, MAX_HISTORY_ENTRIES);
+      }
+      if (payload.apifoxConfig && typeof payload.apifoxConfig === "object") {
+        apifoxConfig = { ...apifoxConfig, ...payload.apifoxConfig };
+      }
+      if (studioDb) {
+        studioDb.replaceAllState({
+          collections,
+          environments,
+          activeEnvironmentId: activeEnvId,
+          activeCollectionId,
+          apifoxConfig,
+          cookieJar: cookies,
+          history
+        });
+        studioDb.markMigratedFromKv();
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(collections);
+      return await buildBootstrapPayload(activeCollectionId);
+    }
     case "state.syncChunk": {
       const syncId = typeof input.syncId === "string" ? input.syncId.trim() : "";
       const index = typeof input.index === "number" && Number.isInteger(input.index) ? input.index : -1;
@@ -19293,6 +20249,17 @@ async function handleRpc(method, rawParams) {
           lastSyncedAt: cfg.lastSyncedAt ?? apifoxConfig.lastSyncedAt
         };
       }
+      if (studioDb) {
+        studioDb.replaceAllState({
+          collections,
+          environments,
+          activeEnvironmentId: activeEnvId,
+          activeCollectionId,
+          apifoxConfig,
+          cookieJar: cookies,
+          history
+        });
+      }
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -19342,6 +20309,7 @@ async function handleRpc(method, rawParams) {
       const folderId = typeof input.folderId === "string" && input.folderId.trim() ? input.folderId.trim() : void 0;
       const locale = typeof input.locale === "string" && input.locale.trim() ? input.locale.trim() : "zh-CN";
       apifoxConfig = { ...apifoxConfig, baseUrl, projectId, branchId, folderId, locale };
+      studioDb?.setMeta("apifoxConfig", apifoxConfig);
       if (typeof input.token === "string") {
         const trimmed = input.token.trim();
         if (trimmed) {
@@ -19371,6 +20339,8 @@ async function handleRpc(method, rawParams) {
       });
       collections = syncResult.collections;
       apifoxConfig = { ...apifoxConfig, lastSyncedAt: syncResult.syncedAt, hasToken: true };
+      studioDb?.setMeta("apifoxConfig", apifoxConfig);
+      persistMergedCollection(syncResult.collectionId);
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -19467,6 +20437,7 @@ async function handleRpc(method, rawParams) {
       }
       const merged = mergeImportedCollection(collections, parsed.collection);
       collections = merged.collections;
+      persistMergedCollection(merged.collectionId);
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
@@ -19526,10 +20497,17 @@ async function handleRpc(method, rawParams) {
       }
       const merged = mergeImportedCollection(collections, parsed.collection);
       collections = merged.collections;
+      activeCollectionId = merged.collectionId;
+      const persistedCol = collections.find((c) => c.id === merged.collectionId);
+      if (studioDb && persistedCol) {
+        studioDb.upsertCollection(persistedCol);
+        studioDb.setMeta("activeCollectionId", merged.collectionId);
+      }
       if (mockServer.getState().running) {
         mockServer.updateRoutes(collections);
       }
-      const snapshot = await buildSafeSnapshot();
+      const compactResponse = input.compactResponse === true;
+      const snapshot = compactResponse ? void 0 : await buildSafeSnapshot();
       bridge.emitEvent("state.updated", {
         reason: "hub.importOfficialSpec",
         templateId: tpl.id,
@@ -19547,7 +20525,10 @@ async function handleRpc(method, rawParams) {
         finalUrl: safeFinalUrl,
         sizeBytes,
         cached,
-        snapshot
+        ...compactResponse ? {
+          collectionIndex: getCollectionIndexPayload(merged.collectionId),
+          collections: listAllCollectionSummaries()
+        } : { snapshot }
       };
     }
     case "workspace.scan": {
@@ -19582,18 +20563,21 @@ async function handleRpc(method, rawParams) {
         updatedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       cookies = applySetCookiesToJar(cookies, [{ entry, deleted: false }]);
+      studioDb?.setMeta("cookieJar", cookies);
       return await buildSafeSnapshot();
     }
     case "cookies.delete": {
       const id = String(input.id ?? "").trim();
       if (id) {
         cookies = cookies.filter((c) => c.id !== id);
+        studioDb?.setMeta("cookieJar", cookies);
       }
       return await buildSafeSnapshot();
     }
     case "cookies.clear": {
       const domain = typeof input.domain === "string" ? normalizeCookieDomain(input.domain) : "";
       cookies = domain ? cookies.filter((c) => normalizeCookieDomain(c.domain) !== domain) : [];
+      studioDb?.setMeta("cookieJar", cookies);
       return await buildSafeSnapshot();
     }
     case "http.send": {
@@ -19615,6 +20599,7 @@ async function handleRpc(method, rawParams) {
       });
       if (result.updatedCookieJar) {
         cookies = result.updatedCookieJar;
+        studioDb?.setMeta("cookieJar", cookies);
       }
       pushHistory(result.historyEntry);
       const snapshot = await buildSafeSnapshot();
@@ -19799,12 +20784,33 @@ async function handleRpc(method, rawParams) {
     }
     /* ── MCP Worker Tools ── */
     case "tools.listEndpoints": {
-      if (collections.length === 0) {
-        await runWorkspaceScan();
-      }
       const query = typeof input.query === "string" ? input.query.trim().toLowerCase() : "";
       const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
       const methodFilter = typeof input.method === "string" ? input.method.trim().toUpperCase() : "";
+      if (studioDb && !studioDb.isEmpty()) {
+        const hits = studioDb.searchEndpointsFts({
+          query,
+          collectionId,
+          method: methodFilter,
+          limit: 100
+        });
+        const summaries = studioDb.listCollectionSummaries();
+        return {
+          total: hits.length,
+          collections: summaries.map((c) => ({
+            id: c.id,
+            name: c.name,
+            endpointCount: c.endpointCount
+          })),
+          endpoints: hits.map((h) => ({
+            ...h,
+            url: redactUrl(h.url)
+          }))
+        };
+      }
+      if (collections.length === 0) {
+        await runWorkspaceScan();
+      }
       const list = [];
       for (const col of collections) {
         if (collectionId && col.id !== collectionId && col.name !== collectionId) continue;
@@ -19838,6 +20844,16 @@ async function handleRpc(method, rawParams) {
     case "tools.getEndpoint": {
       const endpointId = String(input.endpointId ?? "").trim();
       if (!endpointId) throw new Error("endpointId is required.");
+      if (studioDb && !studioDb.isEmpty()) {
+        const dbFound = studioDb.getEndpoint(endpointId);
+        if (dbFound) {
+          return {
+            collectionId: dbFound.collectionId,
+            collectionName: dbFound.collectionName,
+            endpoint: redactEndpointForExternal(dbFound.endpoint)
+          };
+        }
+      }
       if (collections.length === 0) await runWorkspaceScan();
       const found = findEndpointById(endpointId);
       if (!found) throw new Error(`Endpoint "${endpointId}" not found.`);

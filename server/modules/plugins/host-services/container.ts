@@ -10,6 +10,7 @@ import type {
   HostServiceContainer,
   PluginFsWatchEvent,
   PluginHostServiceBindings,
+  PluginHostPluginDataPort,
   PluginHostTerminalPort,
   PluginTerminalCreateOptions,
   PluginWorkspaceEvent,
@@ -40,6 +41,13 @@ export function createHostServiceContainer(
       throw new AppError('TERMINAL_UNAVAILABLE', '当前运行时未装配插件编程式 PTY 服务。', 403);
     }
     return bindings.terminal;
+  }
+
+  function requirePluginDataBinding(): PluginHostPluginDataPort {
+    if (!bindings.pluginData) {
+      throw new AppError('PLUGIN_DATA_UNAVAILABLE', '当前运行时未装配插件隔离数据目录服务。', 503);
+    }
+    return bindings.pluginData;
   }
 
   function ensurePluginHooks(pluginId: string): void {
@@ -229,6 +237,28 @@ export function createHostServiceContainer(
           return requireTerminalBinding().close(pluginId, projectId, terminalId);
         },
       }),
+      pluginData: Object.freeze({
+        getInfo: () => {
+          assertAuthorized(pluginId, projectId, 'storage');
+          return requirePluginDataBinding().getInfo(pluginId, projectId);
+        },
+        readFile: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'storage');
+          return requirePluginDataBinding().readFile(pluginId, projectId, relativePath);
+        },
+        writeFileAtomic: (relativePath: string, content: string) => {
+          assertAuthorized(pluginId, projectId, 'storage');
+          return requirePluginDataBinding().writeFileAtomic(pluginId, projectId, relativePath, content);
+        },
+        deleteFile: (relativePath: string) => {
+          assertAuthorized(pluginId, projectId, 'storage');
+          return requirePluginDataBinding().deleteFile(pluginId, projectId, relativePath);
+        },
+        listFiles: (relativePath?: string) => {
+          assertAuthorized(pluginId, projectId, 'storage');
+          return requirePluginDataBinding().listFiles(pluginId, projectId, relativePath);
+        },
+      }),
     });
   }
 
@@ -251,6 +281,9 @@ export function createHostServiceContainer(
     },
     async clearPluginCredentials(pluginId: string) {
       await bindings.credentials.clearPlugin(pluginId);
+    },
+    async clearPluginData(pluginId: string) {
+      await bindings.pluginData?.clearPlugin(pluginId);
     },
     disposeAll() {
       unregisterKillSwitch();
