@@ -5,6 +5,7 @@
  */
 import {
   buildRedactedCurl,
+  isSensitiveEnvKey,
   isSensitiveHeaderName,
   isSensitiveQueryKey,
   redactSecretsInString,
@@ -14,7 +15,9 @@ import { REDACTED_VALUE } from './types.js';
 import type {
   ApiCollection,
   ApiEndpoint,
+  ApiEnvironment,
   ApiServerSpec,
+  CollectionRunSummary,
   EndpointParameterDoc,
   EndpointResponseDoc,
   EndpointSecurityDoc,
@@ -1469,4 +1472,179 @@ export function buildCollectionDownloadFilename(
       .replace(/^-+|-+$/gu, '')
       .slice(0, 60) || 'api-collection';
   return format === 'openapi' ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
+}
+
+/* ── Environment Export (.env & Postman Environment JSON, Secret-Redacted) ── */
+
+function slugifyDownloadName(raw: string, fallback: string): string {
+  return (
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, '-')
+      .replace(/^-+|-+$/gu, '')
+      .slice(0, 60) || fallback
+  );
+}
+
+function formatDotEnvValue(value: string): string {
+  if (value === '') return '';
+  if (/[\s#"'\\\r\n]/u.test(value)) {
+    const escaped = value
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n');
+    return `"${escaped}"`;
+  }
+  return value;
+}
+
+export function exportEnvironmentAsDotEnv(env: ApiEnvironment): string {
+  const lines: string[] = [
+    `# Environment: ${env.name || 'Unnamed Environment'}`,
+    '# Secret variables are redacted and excluded from plaintext export.',
+  ];
+  for (const v of env.variables) {
+    const key = v.key.trim();
+    if (!key) continue;
+    const isSensitive =
+      v.secret || (isSensitiveEnvKey(key) && v.value.trim() !== '' && !isTemplatePlaceholder(v.value));
+    if (isSensitive) {
+      lines.push(`# ${key}=${REDACTED_VALUE} (secret)`);
+      continue;
+    }
+    const formatted = formatDotEnvValue(v.value);
+    lines.push(v.enabled ? `${key}=${formatted}` : `# ${key}=${formatted}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export function exportEnvironmentAsPostmanJson(env: ApiEnvironment): string {
+  const doc = {
+    id: env.id,
+    name: env.name || 'Unnamed Environment',
+    values: env.variables
+      .filter((v) => v.key.trim().length > 0)
+      .map((v) => {
+        const key = v.key.trim();
+        const isSensitive =
+          v.secret || (isSensitiveEnvKey(key) && v.value.trim() !== '' && !isTemplatePlaceholder(v.value));
+        return {
+          key,
+          value: isSensitive ? '' : v.value,
+          type: isSensitive ? 'secret' : 'default',
+          enabled: v.enabled,
+        };
+      }),
+    _postman_variable_scope: 'environment',
+  };
+  return `${safeJsonStringify(doc)}\n`;
+}
+
+export function buildEnvironmentDownloadFilename(
+  envName: string,
+  format: 'dotenv' | 'postman',
+): string {
+  const slug = slugifyDownloadName(envName, 'environment');
+  return format === 'dotenv' ? `${slug}.env` : `${slug}.postman_environment.json`;
+}
+
+/* ── Collection Runner Report Export (Markdown & JSON, Redacted) ── */
+
+function escapeMdCell(raw: string): string {
+  return raw.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+}
+
+function sanitizeRunError(error?: string): string | undefined {
+  if (!error) return undefined;
+  return redactSecretsInString(error, []).replace(
+    /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi,
+    `$1 ${REDACTED_VALUE}`,
+  );
+}
+
+export function exportCollectionRunAsMarkdown(summary: CollectionRunSummary): string {
+  const title = summary.folderName
+    ? `${summary.collectionName} / ${summary.folderName}`
+    : summary.collectionName;
+  const passRate =
+    summary.total > 0 ? Math.round((summary.passed / summary.total) * 100) : 0;
+
+  const lines: string[] = [
+    `# Collection Run Report: ${title}`,
+    '',
+    `- **Run ID**: \`${summary.runId}\``,
+    `- **Started**: ${summary.startedAt}`,
+    `- **Finished**: ${summary.finishedAt}`,
+    `- **Duration**: ${summary.durationMs} ms`,
+    `- **Result**: ${summary.passed} Passed / ${summary.failed} Failed (${summary.total} Total, ${passRate}%)`,
+    '',
+    '| # | Method | Endpoint | Status | Duration | Assertions | Schema | Result |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  ];
+
+  for (const item of summary.items) {
+    const statusCell = item.status !== null ? `HTTP ${item.status}` : 'ERR';
+    const assertCell =
+      item.assertionsTotal > 0 ? `${item.assertionsPassed}/${item.assertionsTotal}` : '—';
+    const schemaCell =
+      item.schemaValid === undefined
+        ? '—'
+        : item.schemaValid
+          ? 'Valid'
+          : `Invalid (${item.schemaViolations?.length ?? 0})`;
+    const resultCell = item.passed ? 'PASS' : 'FAIL';
+    lines.push(
+      `| ${item.index} | \`${item.method}\` | ${escapeMdCell(item.endpointName)} | ${statusCell} | ${item.durationMs} ms | ${assertCell} | ${schemaCell} | ${resultCell} |`,
+    );
+  }
+
+  const failures = summary.items.filter((i) => !i.passed);
+  if (failures.length > 0) {
+    lines.push('', '## Failures', '');
+    for (const item of failures) {
+      lines.push(`### ${item.index}. \`${item.method}\` ${item.endpointName}`);
+      lines.push(`- **URL**: \`${redactUrl(item.url)}\``);
+      lines.push(`- **Status**: ${item.status !== null ? `HTTP ${item.status}` : 'Network/Error'}`);
+      if (item.error) {
+        lines.push(`- **Error**: ${sanitizeRunError(item.error)}`);
+      }
+      if (item.failedAssertions.length > 0) {
+        lines.push('- **Failed Assertions**:');
+        for (const fa of item.failedAssertions) {
+          lines.push(`  - ${fa.message}`);
+        }
+      }
+      if (item.schemaViolations && item.schemaViolations.length > 0) {
+        lines.push('- **Schema Violations**:');
+        for (const v of item.schemaViolations) {
+          lines.push(`  - \`${v.path}\`: ${v.message}`);
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  return `${lines.join('\n').trimEnd()}\n`;
+}
+
+export function exportCollectionRunAsJson(summary: CollectionRunSummary): string {
+  const safeSummary: CollectionRunSummary = {
+    ...summary,
+    items: summary.items.map((item) => ({
+      ...item,
+      url: redactUrl(item.url),
+      ...(item.error ? { error: sanitizeRunError(item.error) } : {}),
+    })),
+  };
+  return `${safeJsonStringify(safeSummary)}\n`;
+}
+
+export function buildRunReportDownloadFilename(
+  collectionName: string,
+  format: 'markdown' | 'json',
+): string {
+  const slug = slugifyDownloadName(collectionName, 'collection-run');
+  return format === 'markdown' ? `${slug}-run-report.md` : `${slug}-run-report.json`;
 }

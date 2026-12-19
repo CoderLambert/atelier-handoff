@@ -8,6 +8,12 @@ import test from 'node:test';
 import {
   buildCollectionDownloadFilename,
   buildEndpointAiPrompt,
+  buildEnvironmentDownloadFilename,
+  buildRunReportDownloadFilename,
+  exportCollectionRunAsJson,
+  exportCollectionRunAsMarkdown,
+  exportEnvironmentAsDotEnv,
+  exportEnvironmentAsPostmanJson,
   buildEndpointCurl,
   buildResponseDownloadFilename,
   exportCollectionAsOpenApiJson,
@@ -23,6 +29,7 @@ import {
   importPostmanCollection,
   mergeImportedCollection,
   parseCurlCommand,
+  parseEnvironmentImport,
 } from '../examples/plugins/api-studio/src/shared/importers.js';
 import {
   API_HUB_TEMPLATES,
@@ -2055,4 +2062,164 @@ test('Step 5 review edge cases: finalUrl/#fragment redaction, redirect cap, empt
     assert.ok(out.includes('{{formSecret}}'), `${label} must preserve formRows {{template}} secret`);
   }
   assert.ok(postmanOut.includes('raw-payload-hello'), 'Postman export must include body.mode === "raw"');
+});
+
+test('environment export (.env & Postman JSON) redacts secrets and preserves templates', () => {
+  const env = {
+    id: 'env-prod',
+    name: 'Production US',
+    baseUrl: 'https://api.example.com',
+    variables: [
+      { id: 'v1', key: 'baseUrl', value: 'https://api.example.com', secret: false, enabled: true },
+      { id: 'v2', key: 'GREETING', value: 'hello world # note', secret: false, enabled: true },
+      { id: 'v3', key: 'DISABLED_FLAG', value: 'true', secret: false, enabled: false },
+      { id: 'v4', key: 'VAULT_KEY', value: 'super-secret-vault', secret: true, enabled: true, hasSecret: true },
+      { id: 'v5', key: 'api_token', value: 'leaked-plaintext-token', secret: false, enabled: true },
+      { id: 'v6', key: 'auth_token', value: '{{dynamicToken}}', secret: false, enabled: true },
+    ],
+    updatedAt: '2026-12-19T00:00:00.000Z',
+  };
+
+  const dotEnv = exportEnvironmentAsDotEnv(env);
+  assert.ok(dotEnv.includes('baseUrl=https://api.example.com'));
+  assert.ok(dotEnv.includes('GREETING="hello world # note"'));
+  assert.ok(dotEnv.includes('# DISABLED_FLAG=true'));
+  assert.ok(dotEnv.includes('# VAULT_KEY=***REDACTED*** (secret)'));
+  assert.ok(dotEnv.includes('# api_token=***REDACTED*** (secret)'));
+  assert.ok(dotEnv.includes('auth_token={{dynamicToken}}'));
+  assert.ok(!dotEnv.includes('super-secret-vault'));
+  assert.ok(!dotEnv.includes('leaked-plaintext-token'));
+
+  const postmanJson = JSON.parse(exportEnvironmentAsPostmanJson(env)) as {
+    name: string;
+    _postman_variable_scope: string;
+    values: Array<{ key: string; value: string; type: string; enabled: boolean }>;
+  };
+  assert.equal(postmanJson.name, 'Production US');
+  assert.equal(postmanJson._postman_variable_scope, 'environment');
+  const vaultRow = postmanJson.values.find((r) => r.key === 'VAULT_KEY');
+  const tokenRow = postmanJson.values.find((r) => r.key === 'api_token');
+  const templateRow = postmanJson.values.find((r) => r.key === 'auth_token');
+  assert.equal(vaultRow?.type, 'secret');
+  assert.equal(vaultRow?.value, '');
+  assert.equal(tokenRow?.type, 'secret');
+  assert.equal(tokenRow?.value, '');
+  assert.equal(templateRow?.type, 'default');
+  assert.equal(templateRow?.value, '{{dynamicToken}}');
+
+  assert.equal(buildEnvironmentDownloadFilename('Production US', 'dotenv'), 'production-us.env');
+  assert.equal(
+    buildEnvironmentDownloadFilename('Production US', 'postman'),
+    'production-us.postman_environment.json',
+  );
+});
+
+test('parseEnvironmentImport parses .env and Postman JSON with secret auto-detection', () => {
+  const dotEnvParsed = parseEnvironmentImport(`
+    # comment line
+    export BASE_URL=https://api.example.com # inline comment
+    NOTE="line1\\nline2"
+    RAW='keep # literal'
+    API_KEY=sk-live-secret-999
+    OLD_SECRET=***REDACTED***
+  `);
+  assert.equal(dotEnvParsed.format, 'dotenv');
+  assert.equal(dotEnvParsed.variables.length, 5);
+  assert.deepEqual(dotEnvParsed.variables[0], {
+    key: 'BASE_URL',
+    value: 'https://api.example.com',
+    enabled: true,
+    secret: false,
+  });
+  assert.equal(dotEnvParsed.variables[1]?.value, 'line1\nline2');
+  assert.equal(dotEnvParsed.variables[2]?.value, 'keep # literal');
+  assert.equal(dotEnvParsed.variables[3]?.secret, true);
+  assert.equal(dotEnvParsed.variables[3]?.value, 'sk-live-secret-999');
+  assert.equal(dotEnvParsed.variables[4]?.secret, true);
+  assert.equal(dotEnvParsed.variables[4]?.value, '');
+
+  const postmanParsed = parseEnvironmentImport(
+    JSON.stringify({
+      name: 'Staging',
+      values: [
+        { key: 'host', value: 'https://stg.example.com', enabled: true, type: 'default' },
+        { key: 'custom_val', value: 's3cr3t', enabled: true, type: 'secret' },
+        { key: 'disabled_key', value: 'off', enabled: false, type: 'default' },
+      ],
+    }),
+  );
+  assert.equal(postmanParsed.format, 'postman');
+  assert.equal(postmanParsed.name, 'Staging');
+  assert.equal(postmanParsed.variables[1]?.secret, true);
+  assert.equal(postmanParsed.variables[2]?.enabled, false);
+
+  assert.throws(() => parseEnvironmentImport('   '), /empty/i);
+  assert.throws(() => parseEnvironmentImport('{ invalid json'), /Invalid JSON/i);
+});
+
+test('collection run report export (Markdown & JSON) redacts URLs and error secrets', () => {
+  const summary = {
+    runId: 'run-abc123',
+    collectionId: 'col-1',
+    collectionName: 'Payments API',
+    folderName: 'Checkout',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    finishedAt: '2026-12-19T00:00:01.200Z',
+    durationMs: 1200,
+    total: 2,
+    passed: 1,
+    failed: 1,
+    items: [
+      {
+        index: 1,
+        total: 2,
+        endpointId: 'ep-1',
+        endpointName: 'Health',
+        method: 'GET' as const,
+        url: 'https://api.example.com/health',
+        status: 200,
+        ok: true,
+        durationMs: 45,
+        sizeBytes: 128,
+        passed: true,
+        assertionsPassed: 1,
+        assertionsTotal: 1,
+        failedAssertions: [],
+      },
+      {
+        index: 2,
+        total: 2,
+        endpointId: 'ep-2',
+        endpointName: 'Create Charge',
+        method: 'POST' as const,
+        url: 'https://user:pass@api.example.com/charges?api_key=sk_live_123#access_token=tok_456',
+        status: 401,
+        ok: false,
+        durationMs: 115,
+        sizeBytes: 64,
+        passed: false,
+        assertionsPassed: 0,
+        assertionsTotal: 1,
+        failedAssertions: [{ ruleId: 'a1', type: 'status' as const, passed: false, expected: '200', actual: '401', message: 'Expected status 200, got 401' }],
+        error: 'Auth failed for Bearer eyJhbGciOiJIUzI1NiJ9.secret.sig',
+      },
+    ],
+  };
+
+  const md = exportCollectionRunAsMarkdown(summary);
+  assert.ok(md.includes('# Collection Run Report: Payments API / Checkout'));
+  assert.ok(md.includes('1 Passed / 1 Failed (2 Total, 50%)'));
+  assert.ok(md.includes('## Failures'));
+  assert.ok(!md.includes('sk_live_123'));
+  assert.ok(!md.includes('tok_456'));
+  assert.ok(!md.includes('user:pass'));
+  assert.ok(!md.includes('eyJhbGciOiJIUzI1NiJ9'));
+
+  const jsonStr = exportCollectionRunAsJson(summary);
+  assert.ok(!jsonStr.includes('sk_live_123'));
+  assert.ok(!jsonStr.includes('tok_456'));
+  assert.ok(!jsonStr.includes('user:pass'));
+  assert.ok(!jsonStr.includes('eyJhbGciOiJIUzI1NiJ9'));
+  assert.equal(buildRunReportDownloadFilename('Payments API', 'markdown'), 'payments-api-run-report.md');
+  assert.equal(buildRunReportDownloadFilename('Payments API', 'json'), 'payments-api-run-report.json');
 });

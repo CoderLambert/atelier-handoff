@@ -51,6 +51,15 @@ export function isSensitiveQueryKey(name: string): boolean {
   return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
 }
 
+const SENSITIVE_ENV_KEY_RE =
+  /(?:^|[_-])(token|secret|password|passwd|pwd|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth|bearer|cookie|jwt|signing[_-]?key)(?:$|[_-])/i;
+
+export function isSensitiveEnvKey(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return false;
+  return isSensitiveQueryKey(trimmed) || SENSITIVE_ENV_KEY_RE.test(trimmed);
+}
+
 export function redactSecretsInString(text: string, secretValues: readonly string[]): string {
   let clean = text;
   const sorted = [...secretValues]

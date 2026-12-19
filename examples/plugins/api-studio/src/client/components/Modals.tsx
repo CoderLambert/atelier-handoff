@@ -11,6 +11,7 @@ import {
   CloudDownload,
   Copy,
   Download,
+  Upload,
   Globe,
   Library,
   Lock,
@@ -36,9 +37,13 @@ import {
 } from '../../shared/hub-templates.js';
 import {
   buildCollectionDownloadFilename,
+  buildEnvironmentDownloadFilename,
   exportCollectionAsOpenApiJson,
   exportCollectionAsPostmanJson,
+  exportEnvironmentAsDotEnv,
+  exportEnvironmentAsPostmanJson,
 } from '../../shared/exporters.js';
+import { parseEnvironmentImport } from '../../shared/importers.js';
 import { shellQuote } from '../../shared/redaction.js';
 import type { ApiEnvironment, EnvVariable } from '../../shared/types.js';
 import type { StudioLocale, StudioMessageKey } from '../i18n.js';
@@ -72,6 +77,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   );
   const [newEnvName, setNewEnvName] = useState('');
   const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
+  const [envImportOpen, setEnvImportOpen] = useState(false);
+  const [envImportText, setEnvImportText] = useState('');
+  const [envImportBusy, setEnvImportBusy] = useState(false);
 
   // Mock modal local state
   const [mockPort, setMockPort] = useState('');
@@ -119,6 +127,9 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     if (!store.activeModal) return;
     if (store.activeModal === 'env') {
       setSelectedEnvId(store.activeEnvId ?? store.environments[0]?.id ?? '');
+      setEnvImportOpen(false);
+      setEnvImportText('');
+      setEnvImportBusy(false);
       setSecretDrafts({});
     } else if (store.activeModal === 'settings') {
       setApifoxBaseUrl(store.apifox.baseUrl || 'https://api.apifox.com');
@@ -231,6 +242,131 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
       void actions.saveEnvironments([...store.environments, env], env.id);
     };
 
+    const handleDuplicateEnv = () => {
+      if (!currentEnv) return;
+      const now = Date.now().toString(36);
+      const copy: ApiEnvironment = {
+        ...currentEnv,
+        id: `env-${now}`,
+        name: `${currentEnv.name} Copy`,
+        variables: currentEnv.variables.map((v, idx) => ({
+          ...v,
+          id: `var-${now}-${idx}`,
+          value: v.secret ? '' : v.value,
+          hasSecret: false,
+        })),
+        updatedAt: new Date().toISOString(),
+      };
+      setSelectedEnvId(copy.id);
+      void actions.saveEnvironments([...store.environments, copy], copy.id);
+    };
+
+    const handleDeleteEnv = async () => {
+      if (!currentEnv || store.environments.length <= 1) return;
+      for (const v of currentEnv.variables) {
+        if (v.secret && v.key.trim()) {
+          await actions.deleteEnvSecret(currentEnv.id, v.key.trim()).catch(() => undefined);
+        }
+      }
+      const next = store.environments.filter((e) => e.id !== currentEnv.id);
+      const nextActive =
+        store.activeEnvId === currentEnv.id ? (next[0]?.id ?? null) : store.activeEnvId;
+      setSelectedEnvId(next[0]?.id ?? '');
+      await actions.saveEnvironments(next, nextActive);
+    };
+
+    const handleExportEnv = (format: 'dotenv' | 'postman') => {
+      if (!currentEnv || typeof document === 'undefined' || typeof URL === 'undefined') return;
+      const content =
+        format === 'dotenv'
+          ? exportEnvironmentAsDotEnv(currentEnv)
+          : exportEnvironmentAsPostmanJson(currentEnv);
+      const filename = buildEnvironmentDownloadFilename(currentEnv.name, format);
+      const mime =
+        format === 'dotenv' ? 'text/plain;charset=utf-8' : 'application/json;charset=utf-8';
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      sdk.ui.toast({ message: `${t('envExported')} (${filename})`, tone: 'success', durationMs: 2200 });
+    };
+
+    const handleImportEnvMerge = async () => {
+      if (!currentEnv || !envImportText.trim() || envImportBusy) return;
+      setEnvImportBusy(true);
+      try {
+        const parsed = parseEnvironmentImport(envImportText);
+        const now = Date.now().toString(36);
+        const existingByKey = new Map(
+          currentEnv.variables.map((v) => [v.key.trim().toLowerCase(), v]),
+        );
+        const mergedVars: EnvVariable[] = [...currentEnv.variables];
+        const secretsToStore: Array<{ key: string; value: string }> = [];
+
+        parsed.variables.forEach((incoming, idx) => {
+          const normKey = incoming.key.trim().toLowerCase();
+          const prev = existingByKey.get(normKey);
+          const isSecret = incoming.secret || Boolean(prev?.secret);
+          if (isSecret && incoming.value) {
+            secretsToStore.push({ key: incoming.key, value: incoming.value });
+          }
+          if (prev) {
+            const targetIdx = mergedVars.findIndex((v) => v.id === prev.id);
+            if (targetIdx >= 0) {
+              mergedVars[targetIdx] = {
+                ...prev,
+                key: incoming.key,
+                value: isSecret ? '' : incoming.value,
+                secret: isSecret,
+                hasSecret: isSecret ? Boolean(incoming.value) || prev.hasSecret : false,
+                enabled: incoming.enabled,
+              };
+            }
+          } else {
+            mergedVars.push({
+              id: `var-imp-${now}-${idx}`,
+              key: incoming.key,
+              value: isSecret ? '' : incoming.value,
+              secret: isSecret,
+              hasSecret: isSecret ? Boolean(incoming.value) : false,
+              enabled: incoming.enabled,
+            });
+          }
+        });
+
+        const nextEnvs = store.environments.map((e) =>
+          e.id === currentEnv.id
+            ? { ...e, variables: mergedVars, updatedAt: new Date().toISOString() }
+            : e,
+        );
+        await actions.saveEnvironments(nextEnvs, store.activeEnvId);
+        for (const sec of secretsToStore) {
+          await actions.setEnvSecret(currentEnv.id, sec.key, sec.value);
+        }
+
+        setEnvImportText('');
+        setEnvImportOpen(false);
+        sdk.ui.toast({
+          message: `${t('envImportSuccess')} (${parsed.variables.length})`,
+          tone: 'success',
+          durationMs: 2400,
+        });
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+        });
+      } finally {
+        setEnvImportBusy(false);
+      }
+    };
+
     return renderModalShell(
       t('envModalTitle'),
       <>
@@ -248,18 +384,114 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
           ))}
           <Input
             value={newEnvName}
-            placeholder="Staging / Prod…"
+            placeholder={t('envNamePlaceholder')}
+            spellCheck={false}
             className="h-7 w-32 text-xs"
             onChange={(e) => setNewEnvName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddEnv();
+              }
+            }}
           />
-          <Button type="button" variant="outline" size="xs" onClick={handleAddEnv}>
-            <Plus size={11} />
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={!newEnvName.trim()}
+            onClick={handleAddEnv}
+          >
+            <Plus size={11} aria-hidden="true" />
             <span>{t('addEnv')}</span>
           </Button>
         </div>
 
         {currentEnv && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="as-env-toolbar">
+              <div className="as-env-toolbar-group">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setEnvImportOpen((prev) => !prev)}
+                >
+                  <Upload size={11} aria-hidden="true" />
+                  <span>{t('envImportToggle')}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => handleExportEnv('dotenv')}
+                >
+                  <Download size={11} aria-hidden="true" />
+                  <span>{t('envExportDotEnv')}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => handleExportEnv('postman')}
+                >
+                  <Download size={11} aria-hidden="true" />
+                  <span>{t('envExportPostman')}</span>
+                </Button>
+              </div>
+              <div className="as-env-toolbar-group">
+                <Button type="button" variant="outline" size="xs" onClick={handleDuplicateEnv}>
+                  <Copy size={11} aria-hidden="true" />
+                  <span>{t('envDuplicate')}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={store.environments.length <= 1}
+                  onClick={() => void handleDeleteEnv()}
+                >
+                  <Trash2 size={11} aria-hidden="true" />
+                  <span>{t('envDelete')}</span>
+                </Button>
+              </div>
+            </div>
+
+            {envImportOpen && (
+              <div className="as-env-import-box">
+                <textarea
+                  className="as-textarea"
+                  rows={5}
+                  spellCheck={false}
+                  value={envImportText}
+                  placeholder={t('envImportPlaceholder')}
+                  onChange={(e) => setEnvImportText(e.target.value)}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => {
+                      setEnvImportOpen(false);
+                      setEnvImportText('');
+                    }}
+                  >
+                    {t('close')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="xs"
+                    disabled={envImportBusy || !envImportText.trim()}
+                    onClick={() => void handleImportEnvMerge()}
+                  >
+                    {t('envImportApply')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="as-kv-grid">
               {currentEnv.variables.map((v: EnvVariable) => {
                 const draftKey = `${currentEnv.id}:${v.id}`;
@@ -268,6 +500,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                     <input
                       type="checkbox"
                       checked={v.enabled}
+                      aria-label={`Enable ${v.key || 'variable'}`}
                       onChange={(e) =>
                         updateEnv(currentEnv.id, (env) => ({
                           ...env,
@@ -280,6 +513,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                     <Input
                       value={v.key}
                       placeholder="KEY"
+                      spellCheck={false}
                       className="h-7 w-32 font-mono text-xs"
                       onChange={(e) =>
                         updateEnv(currentEnv.id, (env) => ({
@@ -295,7 +529,11 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                         <Input
                           type="password"
                           value={secretDrafts[draftKey] ?? ''}
-                          placeholder={v.hasSecret ? '••• stored in vault (enter to rotate)' : 'Enter secret value'}
+                          placeholder={
+                            v.hasSecret
+                              ? t('envSecretStoredPlaceholder')
+                              : t('envSecretEnterPlaceholder')
+                          }
                           className="h-7 flex-1 font-mono text-xs"
                           onChange={(e) =>
                             setSecretDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
@@ -305,9 +543,10 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                           type="button"
                           variant="outline"
                           size="xs"
+                          disabled={!v.key.trim() || !(secretDrafts[draftKey] ?? '').trim()}
                           onClick={async () => {
                             const val = secretDrafts[draftKey] ?? '';
-                            if (!v.key.trim()) return;
+                            if (!v.key.trim() || !val.trim()) return;
                             await actions.setEnvSecret(currentEnv.id, v.key.trim(), val);
                             setSecretDrafts((prev) => ({ ...prev, [draftKey]: '' }));
                             sdk.ui.toast({
@@ -317,14 +556,15 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                             });
                           }}
                         >
-                          <Lock size={11} />
-                          <span>Save</span>
+                          <Lock size={11} aria-hidden="true" />
+                          <span>{t('envSaveSecret')}</span>
                         </Button>
                       </>
                     ) : (
                       <Input
                         value={v.value}
                         placeholder="Value"
+                        spellCheck={false}
                         className="h-7 flex-1 font-mono text-xs"
                         onChange={(e) =>
                           updateEnv(currentEnv.id, (env) => ({
@@ -351,12 +591,12 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                           }))
                         }
                       />
-                      <span>Secret</span>
+                      <span>{t('envSecretLabel')}</span>
                     </label>
                     <button
                       type="button"
                       className="as-icon-btn"
-                      aria-label="Delete variable"
+                      aria-label={`Delete ${v.key || 'variable'}`}
                       onClick={() => {
                         if (v.secret && v.key.trim()) {
                           void actions.deleteEnvSecret(currentEnv.id, v.key.trim());
@@ -367,7 +607,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                         }));
                       }}
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={11} aria-hidden="true" />
                     </button>
                   </div>
                 );
@@ -395,13 +635,14 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                   }))
                 }
               >
-                <Plus size={11} />
+                <Plus size={11} aria-hidden="true" />
                 <span>{t('addVar')}</span>
               </Button>
             </div>
           </div>
         )}
       </>,
+      true,
     );
   }
 
@@ -475,6 +716,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
                   type="url"
                   className="as-import-url-input"
                   spellCheck={false}
+                  autoComplete="off"
                   value={importUrl}
                   disabled={importUrlBusy || importBusy}
                   placeholder={t('importUrlPlaceholder')}

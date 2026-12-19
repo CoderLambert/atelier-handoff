@@ -7342,6 +7342,250 @@ var require_dist = __commonJS({
 // examples/plugins/api-studio/src/worker/index.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
 
+// examples/plugins/api-studio/src/shared/types.ts
+var PLUGIN_ID = "community.api-studio";
+var MAX_HISTORY_ENTRIES = 50;
+var MAX_RESPONSE_BYTES = 512 * 1024;
+var DEFAULT_HTTP_TIMEOUT_MS = 8500;
+var MAX_RPC_HTTP_TIMEOUT_MS = 9e3;
+var REDACTED_VALUE = "***REDACTED***";
+var HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS"
+];
+function createEmptyEndpoint(overrides) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    name: overrides?.name ?? "New Request",
+    folderId: overrides?.folderId ?? null,
+    method: overrides?.method ?? "GET",
+    url: overrides?.url ?? "",
+    description: overrides?.description,
+    params: overrides?.params ?? [],
+    headers: overrides?.headers ?? [],
+    auth: overrides?.auth ?? { type: "none" },
+    body: overrides?.body ?? { mode: "none", content: "" },
+    extractions: overrides?.extractions ?? [],
+    assertions: overrides?.assertions ?? [],
+    requestSchema: overrides?.requestSchema,
+    responseSchema: overrides?.responseSchema,
+    docMeta: overrides?.docMeta,
+    source: overrides?.source ?? { kind: "manual" },
+    updatedAt: overrides?.updatedAt ?? now
+  };
+}
+
+// examples/plugins/api-studio/src/shared/redaction.ts
+var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+  "x-apifox-token"
+]);
+var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
+  "api_key",
+  "apikey",
+  "token",
+  "access_token",
+  "secret",
+  "password",
+  "passwd",
+  "auth",
+  "key"
+]);
+function shellQuote(value) {
+  return `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+function isSensitiveHeaderName(name) {
+  const lower = name.trim().toLowerCase();
+  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
+  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
+}
+function isSensitiveQueryKey(name) {
+  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
+}
+function redactSecretsInString(text, secretValues) {
+  let clean = text;
+  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
+  for (const secret of sorted) {
+    clean = clean.split(secret).join(REDACTED_VALUE);
+  }
+  return clean;
+}
+function redactUrl(rawUrl, secretValues = []) {
+  let result = redactSecretsInString(rawUrl, secretValues);
+  try {
+    const parsed = new URL(result);
+    let mutated = false;
+    for (const [k] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k)) {
+        parsed.searchParams.set(k, REDACTED_VALUE);
+        mutated = true;
+      }
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED_VALUE;
+      mutated = true;
+    }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = rawHash.split("&").map((part) => {
+        const eq = part.indexOf("=");
+        if (eq <= 0) return part;
+        const k = part.slice(0, eq);
+        let decodedKey = k;
+        try {
+          decodedKey = decodeURIComponent(k);
+        } catch {
+        }
+        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
+          return `${k}=${REDACTED_VALUE}`;
+        }
+        return part;
+      }).join("&");
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      result = parsed.toString();
+    }
+  } catch {
+  }
+  return result;
+}
+function redactHeadersRecord(headers, secretValues = []) {
+  const out = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (isSensitiveHeaderName(key)) {
+      out[key] = REDACTED_VALUE;
+    } else {
+      out[key] = redactSecretsInString(val, secretValues);
+    }
+  }
+  return out;
+}
+function redactKeyValueRows(rows, mode, secretValues = []) {
+  return rows.map((row) => {
+    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
+    return {
+      ...row,
+      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
+    };
+  });
+}
+function redactAssertions(assertions, secretValues = []) {
+  return assertions.map((a) => ({
+    ...a,
+    expected: redactSecretsInString(a.expected, secretValues),
+    actual: redactSecretsInString(a.actual, secretValues),
+    message: redactSecretsInString(a.message, secretValues)
+  }));
+}
+function redactSchemaViolations(violations, secretValues = []) {
+  return violations.map((v) => ({
+    ...v,
+    expected: redactSecretsInString(v.expected, secretValues),
+    actual: redactSecretsInString(v.actual, secretValues),
+    message: redactSecretsInString(v.message, secretValues)
+  }));
+}
+function redactExecutionResponse(response, secretValues = []) {
+  return {
+    ...response,
+    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
+    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
+    headers: redactHeadersRecord(response.headers, secretValues),
+    body: redactSecretsInString(response.body, secretValues),
+    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
+    assertions: redactAssertions(response.assertions, secretValues),
+    schemaValidation: response.schemaValidation ? {
+      ...response.schemaValidation,
+      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
+    } : void 0
+  };
+}
+function redactEndpointForExternal(endpoint, secretValues = []) {
+  const auth = endpoint.auth.type === "bearer" ? {
+    type: "bearer",
+    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "basic" ? {
+    type: "basic",
+    username: endpoint.auth.username,
+    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "apikey" ? {
+    ...endpoint.auth,
+    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : { type: "none" };
+  return {
+    ...endpoint,
+    url: redactUrl(endpoint.url, secretValues),
+    params: redactKeyValueRows(endpoint.params, "query", secretValues),
+    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
+    auth,
+    body: {
+      ...endpoint.body,
+      content: redactSecretsInString(endpoint.body.content, secretValues),
+      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0
+    }
+  };
+}
+function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
+  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
+  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
+  const headerMap = /* @__PURE__ */ new Map();
+  for (const h of endpoint.headers) {
+    if (!h.enabled || !h.key.trim()) continue;
+    headerMap.set(
+      h.key.trim(),
+      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
+    );
+  }
+  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
+    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  }
+  for (const [key, val] of headerMap.entries()) {
+    parts.push("-H", shellQuote(`${key}: ${val}`));
+  }
+  if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
+    if (endpoint.body.content) {
+      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+        parts.push("-H", shellQuote("Content-Type: application/json"));
+      }
+      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
+      parts.push("--data-raw", shellQuote(safeBody));
+    }
+  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
+    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
+    if (enabled.length > 0) {
+      const encoded = enabled.map(
+        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
+          isSensitiveQueryKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+        )}`
+      ).join("&");
+      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
+      parts.push("--data-raw", shellQuote(encoded));
+    }
+  }
+  return parts.join(" ");
+}
+
 // examples/plugins/api-studio/src/shared/importers.ts
 var import_yaml = __toESM(require_dist(), 1);
 
@@ -7578,45 +7822,6 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc) {
     valid: violations.length === 0,
     violations,
     checkedAt
-  };
-}
-
-// examples/plugins/api-studio/src/shared/types.ts
-var PLUGIN_ID = "community.api-studio";
-var MAX_HISTORY_ENTRIES = 50;
-var MAX_RESPONSE_BYTES = 512 * 1024;
-var DEFAULT_HTTP_TIMEOUT_MS = 8500;
-var MAX_RPC_HTTP_TIMEOUT_MS = 9e3;
-var REDACTED_VALUE = "***REDACTED***";
-var HTTP_METHODS = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS"
-];
-function createEmptyEndpoint(overrides) {
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    id: overrides?.id ?? `ep-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-    name: overrides?.name ?? "New Request",
-    folderId: overrides?.folderId ?? null,
-    method: overrides?.method ?? "GET",
-    url: overrides?.url ?? "",
-    description: overrides?.description,
-    params: overrides?.params ?? [],
-    headers: overrides?.headers ?? [],
-    auth: overrides?.auth ?? { type: "none" },
-    body: overrides?.body ?? { mode: "none", content: "" },
-    extractions: overrides?.extractions ?? [],
-    assertions: overrides?.assertions ?? [],
-    requestSchema: overrides?.requestSchema,
-    responseSchema: overrides?.responseSchema,
-    docMeta: overrides?.docMeta,
-    source: overrides?.source ?? { kind: "manual" },
-    updatedAt: overrides?.updatedAt ?? now
   };
 }
 
@@ -8583,211 +8788,6 @@ function mergeImportedCollection(existingCollections, incoming) {
     updated,
     collectionId: mergedCollection.id
   };
-}
-
-// examples/plugins/api-studio/src/shared/redaction.ts
-var SENSITIVE_HEADER_NAMES = /* @__PURE__ */ new Set([
-  "authorization",
-  "proxy-authorization",
-  "cookie",
-  "set-cookie",
-  "x-api-key",
-  "api-key",
-  "x-auth-token",
-  "x-access-token",
-  "x-apifox-token"
-]);
-var SENSITIVE_QUERY_KEYS = /* @__PURE__ */ new Set([
-  "api_key",
-  "apikey",
-  "token",
-  "access_token",
-  "secret",
-  "password",
-  "passwd",
-  "auth",
-  "key"
-]);
-function shellQuote(value) {
-  return `'${value.replace(/'/gu, `'\\''`)}'`;
-}
-function isSensitiveHeaderName(name) {
-  const lower = name.trim().toLowerCase();
-  if (SENSITIVE_HEADER_NAMES.has(lower)) return true;
-  return lower.includes("token") || lower.includes("secret") || lower.includes("api-key");
-}
-function isSensitiveQueryKey(name) {
-  return SENSITIVE_QUERY_KEYS.has(name.trim().toLowerCase());
-}
-function redactSecretsInString(text, secretValues) {
-  let clean = text;
-  const sorted = [...secretValues].map((v) => v.trim()).filter((v) => v.length >= 4).sort((a, b) => b.length - a.length);
-  for (const secret of sorted) {
-    clean = clean.split(secret).join(REDACTED_VALUE);
-  }
-  return clean;
-}
-function redactUrl(rawUrl, secretValues = []) {
-  let result = redactSecretsInString(rawUrl, secretValues);
-  try {
-    const parsed = new URL(result);
-    let mutated = false;
-    for (const [k] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k)) {
-        parsed.searchParams.set(k, REDACTED_VALUE);
-        mutated = true;
-      }
-    }
-    if (parsed.password) {
-      parsed.password = REDACTED_VALUE;
-      mutated = true;
-    }
-    if (parsed.hash && parsed.hash.length > 1) {
-      const rawHash = parsed.hash.slice(1);
-      const safeHash = rawHash.split("&").map((part) => {
-        const eq = part.indexOf("=");
-        if (eq <= 0) return part;
-        const k = part.slice(0, eq);
-        let decodedKey = k;
-        try {
-          decodedKey = decodeURIComponent(k);
-        } catch {
-        }
-        if (isSensitiveQueryKey(decodedKey) || isSensitiveQueryKey(k)) {
-          return `${k}=${REDACTED_VALUE}`;
-        }
-        return part;
-      }).join("&");
-      if (safeHash !== rawHash) {
-        parsed.hash = `#${safeHash}`;
-        mutated = true;
-      }
-    }
-    if (mutated) {
-      result = parsed.toString();
-    }
-  } catch {
-  }
-  return result;
-}
-function redactHeadersRecord(headers, secretValues = []) {
-  const out = {};
-  for (const [key, val] of Object.entries(headers)) {
-    if (isSensitiveHeaderName(key)) {
-      out[key] = REDACTED_VALUE;
-    } else {
-      out[key] = redactSecretsInString(val, secretValues);
-    }
-  }
-  return out;
-}
-function redactKeyValueRows(rows, mode, secretValues = []) {
-  return rows.map((row) => {
-    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
-    return {
-      ...row,
-      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
-    };
-  });
-}
-function redactAssertions(assertions, secretValues = []) {
-  return assertions.map((a) => ({
-    ...a,
-    expected: redactSecretsInString(a.expected, secretValues),
-    actual: redactSecretsInString(a.actual, secretValues),
-    message: redactSecretsInString(a.message, secretValues)
-  }));
-}
-function redactSchemaViolations(violations, secretValues = []) {
-  return violations.map((v) => ({
-    ...v,
-    expected: redactSecretsInString(v.expected, secretValues),
-    actual: redactSecretsInString(v.actual, secretValues),
-    message: redactSecretsInString(v.message, secretValues)
-  }));
-}
-function redactExecutionResponse(response, secretValues = []) {
-  return {
-    ...response,
-    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
-    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
-    headers: redactHeadersRecord(response.headers, secretValues),
-    body: redactSecretsInString(response.body, secretValues),
-    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
-    assertions: redactAssertions(response.assertions, secretValues),
-    schemaValidation: response.schemaValidation ? {
-      ...response.schemaValidation,
-      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
-    } : void 0
-  };
-}
-function redactEndpointForExternal(endpoint, secretValues = []) {
-  const auth = endpoint.auth.type === "bearer" ? {
-    type: "bearer",
-    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "basic" ? {
-    type: "basic",
-    username: endpoint.auth.username,
-    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "apikey" ? {
-    ...endpoint.auth,
-    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : { type: "none" };
-  return {
-    ...endpoint,
-    url: redactUrl(endpoint.url, secretValues),
-    params: redactKeyValueRows(endpoint.params, "query", secretValues),
-    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
-    auth,
-    body: {
-      ...endpoint.body,
-      content: redactSecretsInString(endpoint.body.content, secretValues),
-      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0
-    }
-  };
-}
-function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
-  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
-  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
-  const headerMap = /* @__PURE__ */ new Map();
-  for (const h of endpoint.headers) {
-    if (!h.enabled || !h.key.trim()) continue;
-    headerMap.set(
-      h.key.trim(),
-      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
-    );
-  }
-  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
-    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
-  }
-  for (const [key, val] of headerMap.entries()) {
-    parts.push("-H", shellQuote(`${key}: ${val}`));
-  }
-  if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
-    if (endpoint.body.content) {
-      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-        parts.push("-H", shellQuote("Content-Type: application/json"));
-      }
-      const safeBody = redactSecretsInString(endpoint.body.content, secretValues);
-      parts.push("--data-raw", shellQuote(safeBody));
-    }
-  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
-    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
-    if (enabled.length > 0) {
-      const encoded = enabled.map(
-        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
-          isSensitiveQueryKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
-        )}`
-      ).join("&");
-      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
-      parts.push("--data-raw", shellQuote(encoded));
-    }
-  }
-  return parts.join(" ");
 }
 
 // examples/plugins/api-studio/src/worker/apifox-sync.ts
@@ -10440,7 +10440,9 @@ async function executeCollectionRun(params) {
   const folder = params.folderId ? col.folders.find(
     (f) => f.id === params.folderId || f.name.toLowerCase() === params.folderId.toLowerCase()
   ) : null;
-  const targetEndpoints = params.folderId ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId)) : col.endpoints;
+  const baseEndpoints = params.folderId ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId)) : col.endpoints;
+  const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
+  const targetEndpoints = endpointFilter ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id)) : baseEndpoints;
   const runId = `run-${randomUUID2().slice(0, 10)}`;
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const startMs = Date.now();
@@ -10570,9 +10572,11 @@ async function handleStreamOpen(streamId, method, rawParams) {
   activeStreams.set(streamId, state);
   process.send?.({ kind: "stream.opened", streamId });
   try {
+    const endpointIds = Array.isArray(input.endpointIds) ? input.endpointIds.filter((x) => typeof x === "string" && x.trim().length > 0) : void 0;
     const summary = await executeCollectionRun({
       collectionId: typeof input.collectionId === "string" ? input.collectionId : void 0,
       folderId: typeof input.folderId === "string" ? input.folderId : void 0,
+      endpointIds: endpointIds && endpointIds.length > 0 ? endpointIds : void 0,
       envId: typeof input.envId === "string" ? input.envId : void 0,
       stopOnError: Boolean(input.stopOnError),
       blockCloudMetadata: false,

@@ -235,6 +235,7 @@ async function runWorkspaceScan(): Promise<{
 interface RunCollectionParams {
   collectionId?: string | null;
   folderId?: string | null;
+  endpointIds?: string[];
   envId?: string | null;
   stopOnError?: boolean;
   blockCloudMetadata?: boolean;
@@ -271,9 +272,14 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
       )
     : null;
 
-  const targetEndpoints = params.folderId
+  const baseEndpoints = params.folderId
     ? col.endpoints.filter((ep) => ep.folderId === (folder?.id ?? params.folderId))
     : col.endpoints;
+  const endpointFilter =
+    params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
+  const targetEndpoints = endpointFilter
+    ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id))
+    : baseEndpoints;
 
   const runId = `run-${randomUUID().slice(0, 10)}`;
   const startedAt = new Date().toISOString();
@@ -440,9 +446,13 @@ async function handleStreamOpen(streamId: string, method: string, rawParams: unk
   process.send?.({ kind: 'stream.opened', streamId });
 
   try {
+    const endpointIds = Array.isArray(input.endpointIds)
+      ? input.endpointIds.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : undefined;
     const summary = await executeCollectionRun({
       collectionId: typeof input.collectionId === 'string' ? input.collectionId : undefined,
       folderId: typeof input.folderId === 'string' ? input.folderId : undefined,
+      endpointIds: endpointIds && endpointIds.length > 0 ? endpointIds : undefined,
       envId: typeof input.envId === 'string' ? input.envId : undefined,
       stopOnError: Boolean(input.stopOnError),
       blockCloudMetadata: false,

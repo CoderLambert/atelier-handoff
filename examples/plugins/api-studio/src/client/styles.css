@@ -1788,6 +1788,7 @@
   .as-hub-cat-btn,
   .as-import-url-input,
   .as-export-fmt-btn,
+  .as-runner-row,
   .as-status-pill,
   .as-textarea,
   .as-tryit-textarea
@@ -2188,4 +2189,92 @@
   font-size: 11.5px;
   line-height: 1.5;
   white-space: pre;
+}
+
+/* ── Environment Toolbar & Collection Runner Enhancements ── */
+
+[data-plugin-id="community.api-studio"] .as-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id="community.api-studio"] .as-env-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-env-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-env-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f7f8fa);
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border, #e4e5e9);
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-background, #f4f5f8);
+  color: var(--ui-foreground, #141518);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-row[data-passed="false"] {
+  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 7%, transparent);
+  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 28%, var(--ui-border, #e4e5e9));
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-row:hover {
+  border-color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-icon-pass {
+  color: var(--ui-success, #16a34a);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-icon-fail {
+  color: var(--ui-destructive, #dc2626);
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-runner-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }

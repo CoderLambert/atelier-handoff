@@ -41,6 +41,8 @@ export interface RequestTabState {
 export interface ActiveBatchRunState {
   running: boolean;
   runId: string;
+  collectionId: string;
+  folderId: string | null;
   collectionName: string;
   folderName?: string | null;
   total: number;
@@ -201,7 +203,7 @@ export interface ApiStudioStoreController {
       token?: string;
     }): Promise<void>;
     syncApifox(): Promise<{ message: string }>;
-    runCollectionStream(collectionId: string, folderId?: string | null): Promise<void>;
+    runCollectionStream(collectionId: string, folderId?: string | null, endpointIds?: string[]): Promise<void>;
     cancelCollectionRun(): void;
     clearBatchRun(): void;
     startMockServer(port?: number): Promise<void>;
@@ -851,7 +853,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`,
       };
     },
-    async runCollectionStream(collectionId, folderId = null) {
+    async runCollectionStream(collectionId, folderId = null, endpointIds) {
       activeStreamSub?.cancel();
       activeStreamSub = null;
 
@@ -862,6 +864,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         batchRun: {
           running: true,
           runId: 'pending',
+          collectionId,
+          folderId: folderId ?? null,
           collectionName: col?.name ?? collectionId,
           folderName: folder?.name ?? null,
           total: 0,
@@ -873,7 +877,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       try {
         activeStreamSub = await sdk.worker.openStream<CollectionRunStreamChunk, CollectionRunSummary>(
           'stream.runCollection',
-          { collectionId, folderId, envId: state.activeEnvId },
+          {
+            collectionId,
+            folderId,
+            ...(endpointIds && endpointIds.length > 0 ? { endpointIds } : {}),
+            envId: state.activeEnvId,
+          },
           {
             onChunk(chunk) {
               if (disposed) return;
@@ -944,6 +953,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           batchRun: {
             running: false,
             runId: 'error',
+            collectionId,
+            folderId: folderId ?? null,
             collectionName: col?.name ?? collectionId,
             folderName: folder?.name ?? null,
             total: 0,
