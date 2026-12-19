@@ -1743,6 +1743,49 @@ export function buildRunReportDownloadFilename(
 
 /* ── WebSocket Session Sanitization & Transcript Export (Markdown & JSON) ── */
 
+function extractLiteralUrlSecrets(rawUrl: string): string[] {
+  const out: string[] = [];
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return out;
+  const userinfoMatch = trimmed.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+:([^@\/\s]+)@/u);
+  if (userinfoMatch?.[1]) {
+    let pw = userinfoMatch[1];
+    try {
+      pw = decodeURIComponent(pw);
+    } catch {
+      /* keep raw */
+    }
+    pushSecretIfLiteral(out, pw);
+  }
+  const collectPairs = (segment: string) => {
+    for (const pair of segment.split('&')) {
+      const eqIdx = pair.indexOf('=');
+      if (eqIdx < 0) continue;
+      let k = pair.slice(0, eqIdx);
+      let v = pair.slice(eqIdx + 1);
+      try {
+        k = decodeURIComponent(k);
+      } catch {
+        /* keep raw */
+      }
+      try {
+        v = decodeURIComponent(v);
+      } catch {
+        /* keep raw */
+      }
+      if (isSensitiveQueryKey(k) || isSensitiveHeaderName(k)) {
+        pushSecretIfLiteral(out, v);
+      }
+    }
+  };
+  const hashIdx = trimmed.indexOf('#');
+  const beforeHash = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
+  if (hashIdx >= 0) collectPairs(trimmed.slice(hashIdx + 1));
+  const qIdx = beforeHash.indexOf('?');
+  if (qIdx >= 0) collectPairs(beforeHash.slice(qIdx + 1));
+  return out;
+}
+
 function redactWsUrlPreserveTemplates(rawUrl: string, extraSecrets: readonly string[] = []): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) return '';
@@ -1763,13 +1806,25 @@ function redactWsUrlPreserveTemplates(rawUrl: string, extraSecrets: readonly str
   return `${clean}${hashPart}`;
 }
 
-function redactWsPayloadText(raw: string, secrets: readonly string[]): string {
+export function redactWsPayloadText(raw: string, secrets: readonly string[] = []): string {
   let clean = redactSecretsInString(raw, secrets);
-  clean = clean.replace(/\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+  clean = clean.replace(
+    /\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu,
+    `$1 ${REDACTED_VALUE}`,
+  );
   try {
     const parsed = JSON.parse(clean) as unknown;
     return JSON.stringify(redactJsonValue(parsed), null, 2);
   } catch {
+    clean = clean.replace(
+      /(^|[?&#\s])([a-zA-Z0-9_-]+)=([^&#\s]+)/gu,
+      (full, prefix: string, key: string, val: string) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder(val)) {
+          return `${prefix}${key}=${REDACTED_VALUE}`;
+        }
+        return full;
+      },
+    );
     clean = clean.replace(
       /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
       (full, key: string, sep: string, val: string) => {
@@ -1784,7 +1839,7 @@ function redactWsPayloadText(raw: string, secrets: readonly string[]): string {
 }
 
 export function sanitizeWsSessionForSave(session: WsSavedSession): WsSavedSession {
-  const literalSecrets: string[] = [];
+  const literalSecrets: string[] = extractLiteralUrlSecrets(session.url || '');
   for (const row of session.headers ?? []) {
     if (isSensitiveHeaderName(row.key)) {
       pushSecretIfLiteral(literalSecrets, row.value);
@@ -1834,10 +1889,6 @@ function escapeMarkdownFence(text: string): string {
   return text.replace(/```/gu, '\\`\\`\\`');
 }
 
-function sanitizeWsTranscriptText(text: string): string {
-  return text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
-}
-
 export function exportWsTranscriptAsMarkdown(
   ws: WsSessionState,
   frames: readonly WsFrameRecord[] = ws.messages,
@@ -1870,7 +1921,7 @@ export function exportWsTranscriptAsMarkdown(
 
   for (let i = 0; i < frames.length; i += 1) {
     const f = frames[i]!;
-    const safePayload = sanitizeWsTranscriptText(f.payload);
+    const safePayload = redactWsPayloadText(f.payload);
     const trimmed = safePayload.trim();
     const lang = trimmed.startsWith('{') || trimmed.startsWith('[') ? 'json' : 'text';
     lines.push(
@@ -1890,13 +1941,19 @@ export function exportWsTranscriptAsJson(
   ws: WsSessionState,
   frames: readonly WsFrameRecord[] = ws.messages,
 ): string {
+  const hbMeta = ws.heartbeat
+    ? (() => {
+        const { payload: _omit, ...rest } = ws.heartbeat;
+        return rest;
+      })()
+    : undefined;
   const doc = {
     exportedAt: new Date().toISOString(),
     url: redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || ''),
     status: ws.status,
     ...(ws.protocol ? { protocol: ws.protocol } : {}),
     ...(ws.connectedAt ? { connectedAt: ws.connectedAt } : {}),
-    ...(ws.heartbeat ? { heartbeat: { ...ws.heartbeat, payload: undefined } } : {}),
+    ...(hbMeta ? { heartbeat: hbMeta } : {}),
     ...(typeof ws.pingsSent === 'number' ? { pingsSent: ws.pingsSent } : {}),
     ...(typeof ws.pongsReceived === 'number' ? { pongsReceived: ws.pongsReceived } : {}),
     ...(typeof ws.lastRttMs === 'number' ? { lastRttMs: ws.lastRttMs } : {}),
@@ -1907,7 +1964,7 @@ export function exportWsTranscriptAsJson(
       timestamp: f.timestamp,
       sizeBytes: f.sizeBytes,
       ...(f.truncated ? { truncated: true } : {}),
-      payload: sanitizeWsTranscriptText(f.payload),
+      payload: redactWsPayloadText(f.payload),
     })),
   };
   return `${safeJsonStringify(doc)}\n`;

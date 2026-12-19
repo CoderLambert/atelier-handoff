@@ -282,7 +282,7 @@ export interface ApiStudioStoreController {
     saveWsSession(
       collectionId: string | null,
       session: Omit<WsSavedSession, 'id' | 'updatedAt'> & { id?: string },
-    ): Promise<WsSavedSession>;
+    ): Promise<{ collectionId: string; session: WsSavedSession }>;
     deleteWsSession(collectionId: string, sessionId: string): Promise<void>;
     openSseFromEndpoint(ep: ApiEndpoint): void;
     sseConnect(opts: {
@@ -1325,35 +1325,23 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       });
 
       let nextCollections = [...state.collections];
-      let targetColId = collectionId;
-      if (!targetColId || !nextCollections.some((c) => c.id === targetColId)) {
-        if (nextCollections.length === 0) {
-          const defaultCol: ApiCollection = {
-            id: 'col-default',
-            name: 'My APIs',
-            folders: [],
-            endpoints: [],
-            wsSessions: [safeSession],
-            source: { kind: 'manual' },
-            updatedAt: now,
-          };
-          nextCollections = [defaultCol];
-          targetColId = defaultCol.id;
-        } else {
-          targetColId = nextCollections[0]!.id;
-          nextCollections = nextCollections.map((c) => {
-            if (c.id !== targetColId) return c;
-            const prevList = c.wsSessions ?? [];
-            const exists = prevList.some((s) => s.id === safeSession.id);
-            return {
-              ...c,
-              wsSessions: exists
-                ? prevList.map((s) => (s.id === safeSession.id ? safeSession : s))
-                : [...prevList, safeSession],
-              updatedAt: now,
-            };
-          });
-        }
+      let targetColId =
+        collectionId && nextCollections.some((c) => c.id === collectionId)
+          ? collectionId
+          : (nextCollections[0]?.id ?? null);
+
+      if (!targetColId) {
+        const defaultCol: ApiCollection = {
+          id: 'col-default',
+          name: 'My APIs',
+          folders: [],
+          endpoints: [],
+          wsSessions: [safeSession],
+          source: { kind: 'manual' },
+          updatedAt: now,
+        };
+        nextCollections = [defaultCol];
+        targetColId = defaultCol.id;
       } else {
         nextCollections = nextCollections.map((c) => {
           if (c.id !== targetColId) return c;
@@ -1376,7 +1364,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         tone: 'success',
         durationMs: 2200,
       });
-      return safeSession;
+      return { collectionId: targetColId, session: safeSession };
     },
     async deleteWsSession(collectionId, sessionId) {
       const now = new Date().toISOString();

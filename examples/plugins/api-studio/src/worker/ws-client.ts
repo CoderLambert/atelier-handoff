@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import dns from 'node:dns';
 import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import WebSocket, { type RawData } from 'ws';
+import { redactWsPayloadText } from '../shared/exporters.js';
 import {
   isSensitiveHeaderName,
   isSensitiveQueryKey,
@@ -396,7 +397,8 @@ export function createWsClientManager(
         const storedText = truncated
           ? `${resolvedPayload.slice(0, MAX_WS_FRAME_CHARS)}\n… [truncated ${byteLen} bytes]`
           : resolvedPayload;
-        pushFrame('sent', storedText, byteLen, truncated);
+        const scrubbedText = redactWsPayloadText(storedText, activeSecrets);
+        pushFrame('sent', scrubbedText, byteLen, truncated);
         state = {
           ...state,
           pingsSent: (state.pingsSent ?? 0) + 1,
@@ -467,7 +469,7 @@ export function createWsClientManager(
       ? {
           ...heartbeat,
           ...(heartbeat.payload !== undefined
-            ? { payload: redactSecretsInString(heartbeat.payload, secretValues) }
+            ? { payload: redactWsPayloadText(heartbeat.payload, secretValues) }
             : {}),
         }
       : undefined;
@@ -646,7 +648,10 @@ export function createWsClientManager(
         };
         pushFrame('system', `Error: ${msg}`);
         emitState();
-        finish();
+        // Wait for the subsequent 'close' event to settle connect() when auto-reconnect may transition to 'reconnecting'
+        if (didOpen || !reconnect?.enabled || ssrfBlocked) {
+          finish();
+        }
       });
 
       ws.on('close', (code: number, reasonBuf: Buffer) => {

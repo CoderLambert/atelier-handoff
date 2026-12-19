@@ -183,11 +183,17 @@ export function WebSocketModalContent({
   }, []);
 
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
-  }, [ws.messages.length]);
+    if (!searchQuery.trim()) {
+      listEndRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+    }
+  }, [ws.messages.length, searchQuery]);
 
   useEffect(() => {
-    if (!saveCollectionId && store.collections.length > 0) {
+    if (store.collections.length === 0) {
+      if (saveCollectionId) setSaveCollectionId('');
+      return;
+    }
+    if (!saveCollectionId || !store.collections.some((c) => c.id === saveCollectionId)) {
       setSaveCollectionId(store.collections[0]!.id);
     }
   }, [store.collections, saveCollectionId]);
@@ -276,7 +282,7 @@ export function WebSocketModalContent({
           ? selectedSavedOption.session.id
           : undefined;
 
-      const saved = await actions.saveWsSession(targetColId, {
+      const { collectionId: resolvedColId, session: saved } = await actions.saveWsSession(targetColId, {
         ...(existingId ? { id: existingId } : {}),
         name: saveName.trim() || trimmedUrl.replace(/^wss?:\/\//iu, '').slice(0, 40) || 'WebSocket Session',
         url: trimmedUrl,
@@ -286,7 +292,7 @@ export function WebSocketModalContent({
         reconnect: { ...reconnect },
         samplePayload: messageInput,
       });
-      const resolvedColId = targetColId || 'col-default';
+      setSaveCollectionId(resolvedColId);
       setSelectedSessionKey(`${resolvedColId}::${saved.id}`);
       setSaveName(saved.name);
       setSavePanelOpen(false);
@@ -584,7 +590,7 @@ export function WebSocketModalContent({
 
       {/* Connection Bar */}
       <div className="as-ws-connect-row">
-        <span className="as-ws-status-pill" data-tone={statusTone}>
+        <span className="as-ws-status-pill" data-tone={statusTone} role="status" aria-live="polite">
           <span className="as-ws-status-dot" aria-hidden="true" />
           <span className="as-tabular">{statusLabel}</span>
         </span>
@@ -801,7 +807,7 @@ export function WebSocketModalContent({
                     <span>{t('wsReconnectInitialDelayMs')}</span>
                     <input
                       type="number"
-                      min={100}
+                      min={50}
                       max={60000}
                       step={500}
                       disabled={isActiveSocket}
@@ -819,7 +825,7 @@ export function WebSocketModalContent({
                     <span>{t('wsReconnectMaxDelayMs')}</span>
                     <input
                       type="number"
-                      min={500}
+                      min={50}
                       max={60000}
                       step={1000}
                       disabled={isActiveSocket}

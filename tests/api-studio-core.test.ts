@@ -3889,3 +3889,195 @@ test('Step 11 WebSocket saved session redaction & Markdown/JSON transcript expor
   assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'markdown'), 'realtime-example-com-ws-ws-transcript.md');
   assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'json'), 'realtime-example-com-ws-ws-transcript.json');
 });
+
+
+test('Step 11 review regressions: transcript JSON/query redaction, literal heartbeat secret scrubbing, URL-derived payload scrubbing, DNS rebinding on reconnect, exhaustion & dispose cleanup', async () => {
+  const { WebSocketServer } = await import('ws');
+  const { createWsClientManager } = await import(
+    '../examples/plugins/api-studio/src/worker/ws-client.js'
+  );
+  const {
+    exportWsTranscriptAsJson,
+    exportWsTranscriptAsMarkdown,
+    sanitizeWsSessionForSave,
+  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+
+  // 1. Transcript MD & JSON export must redact sensitive JSON keys AND query-style secrets (not just Bearer)
+  const leakyWsState = {
+    status: 'connected' as const,
+    url: 'wss://api.example.com/ws',
+    redactedUrl: 'wss://api.example.com/ws',
+    heartbeat: { enabled: true, intervalMs: 15000, mode: 'payload' as const, payload: '{"api_key":"never-export"}' },
+    messages: [
+      {
+        id: 'm1',
+        direction: 'sent' as const,
+        payload: '{"action":"login","api_key":"sk-json-leak-1","password":"pw-json-leak-2"}',
+        sizeBytes: 70,
+        timestamp: '2026-12-19T12:10:00.000Z',
+      },
+      {
+        id: 'm2',
+        direction: 'received' as const,
+        payload: 'redirect https://example.com/cb?token=query-leak-3&ok=1',
+        sizeBytes: 54,
+        timestamp: '2026-12-19T12:10:01.000Z',
+      },
+    ],
+  };
+  const md = exportWsTranscriptAsMarkdown(leakyWsState, leakyWsState.messages);
+  const js = exportWsTranscriptAsJson(leakyWsState, leakyWsState.messages);
+  for (const leak of ['sk-json-leak-1', 'pw-json-leak-2', 'query-leak-3', 'never-export']) {
+    assert.equal(md.includes(leak), false, `MD transcript leaked ${leak}`);
+    assert.equal(js.includes(leak), false, `JSON transcript leaked ${leak}`);
+  }
+  const parsedJs = JSON.parse(js) as { heartbeat?: Record<string, unknown> };
+  assert.equal('payload' in (parsedJs.heartbeat ?? {}), false, 'JSON export heartbeat omits payload key');
+
+  // 2. sanitizeWsSessionForSave scrubs URL-extracted literal secrets echoed in samplePayload & key=value payloads
+  const urlDerived = sanitizeWsSessionForSave({
+    id: 'wss-2',
+    name: 'URL Secret Cross-Ref',
+    url: 'wss://rt.example.com/ws?token=url-tok-secret-88',
+    protocols: [],
+    headers: [],
+    heartbeat: {
+      enabled: true,
+      intervalMs: 10000,
+      mode: 'payload',
+      payload: 'token=kv-hb-secret-77&ping=1',
+    },
+    samplePayload: '{"sid":"url-tok-secret-88","ok":true}',
+    updatedAt: '2026-12-19T12:10:00.000Z',
+  });
+  assert.equal(urlDerived.samplePayload?.includes('url-tok-secret-88'), false, 'URL literal secret scrubbed from samplePayload');
+  assert.equal(urlDerived.heartbeat?.payload?.includes('kv-hb-secret-77'), false, 'key=value secret scrubbed from heartbeat.payload');
+
+  // 3. Worker state.heartbeat.payload & stored sent heartbeat frames scrub literal secrets (not in vault)
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise<void>((resolve) => wss.once('listening', () => resolve()));
+  const addr = wss.address();
+  assert.ok(addr && typeof addr === 'object');
+  const wsUrl = `ws://127.0.0.1:${addr.port}/sec`;
+
+  const secrets = {
+    getEnvSecret: async () => null,
+    setEnvSecret: async () => {},
+  };
+
+  let conns = 0;
+  wss.on('connection', (sock) => {
+    conns += 1;
+    if (conns === 2) {
+      // Drop immediately for DNS rebinding reconnect test
+      setTimeout(() => sock.close(1011, 'Drop for rebind'), 30);
+    }
+  });
+
+  const client = createWsClientManager(() => {});
+  try {
+    const st = await client.connect({
+      url: wsUrl,
+      heartbeat: {
+        enabled: true,
+        mode: 'payload',
+        intervalMs: 110,
+        payload: '{"type":"hb","api_key":"literal-hb-leak-44"}',
+      },
+      environment: null,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(st.status, 'connected');
+    assert.equal(st.heartbeat?.payload?.includes('literal-hb-leak-44'), false, 'state.heartbeat.payload must scrub literal secrets');
+    await new Promise((r) => setTimeout(r, 220));
+    const sentFrames = client.getState().messages.filter((m) => m.direction === 'sent');
+    assert.ok(sentFrames.length >= 1);
+    for (const f of sentFrames) {
+      assert.equal(f.payload.includes('literal-hb-leak-44'), false, 'stored sent heartbeat frame must scrub literal secrets');
+    }
+    client.disconnect();
+
+    // 4. DNS rebinding on reconnect attempt 2: attempt 1 resolves to 127.0.0.1 and drops; attempt 2 resolves to 169.254.169.254 -> blocked & stops
+    let lookupCalls = 0;
+    const rebindClient = createWsClientManager(() => {});
+    try {
+      const s1 = await rebindClient.connect({
+        url: `ws://rebind.example.test:${addr.port}/sec`,
+        reconnect: { enabled: true, maxAttempts: 3, initialDelayMs: 60, maxDelayMs: 200 },
+        environment: null,
+        secrets,
+        blockCloudMetadata: true,
+        dnsLookup: async () => {
+          lookupCalls += 1;
+          // Pre-connect + ws handshake for attempt 1 return 127.0.0.1; subsequent calls for attempt 2 return cloud metadata IP
+          if (lookupCalls <= 2) {
+            return [{ address: '127.0.0.1', family: 4 }];
+          }
+          return [{ address: '169.254.169.254', family: 4 }];
+        },
+      });
+      assert.equal(s1.status, 'connected');
+      await new Promise((r) => setTimeout(r, 260));
+      const afterRebind = rebindClient.getState();
+      assert.equal(afterRebind.status, 'error', 'DNS rebinding on reconnect must block and set error');
+      assert.equal(afterRebind.nextReconnectAt, undefined, 'SSRF block on reconnect must stop further retries');
+      assert.ok((afterRebind.lastError ?? '').includes('Blocked SSRF'));
+    } finally {
+      rebindClient.dispose();
+    }
+  } finally {
+    client.dispose();
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+
+  // 5. Initial connect() to closed port with reconnect enabled settles as 'reconnecting' and exhausts cleanly
+  const closedWss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise<void>((resolve) => closedWss.once('listening', () => resolve()));
+  const closedAddr = closedWss.address();
+  assert.ok(closedAddr && typeof closedAddr === 'object');
+  const closedPort = closedAddr.port;
+  await new Promise<void>((resolve) => closedWss.close(() => resolve()));
+
+  const exhaustClient = createWsClientManager(() => {});
+  try {
+    const firstRes = await exhaustClient.connect({
+      url: `ws://127.0.0.1:${closedPort}/closed`,
+      reconnect: { enabled: true, maxAttempts: 1, initialDelayMs: 60, maxDelayMs: 120 },
+      environment: null,
+      secrets,
+      blockCloudMetadata: true,
+    });
+    assert.equal(firstRes.status, 'reconnecting', 'initial failed connect with auto-reconnect enabled settles as reconnecting');
+    assert.equal(firstRes.reconnectAttempt, 1);
+    assert.ok(firstRes.nextReconnectAt);
+    await new Promise((r) => setTimeout(r, 220));
+    const exhausted = exhaustClient.getState();
+    assert.equal(exhausted.nextReconnectAt, undefined);
+    assert.ok(
+      exhausted.messages.some((m) => m.payload.includes('max reconnect attempts 1 reached')),
+      'exhausted reconnect logs max attempts message',
+    );
+  } finally {
+    exhaustClient.dispose();
+  }
+
+  // 6. dispose() cancels active reconnectTimer cleanly
+  let eventsAfterDispose = 0;
+  let isDisposed = false;
+  const disposeClient = createWsClientManager(() => {
+    if (isDisposed) eventsAfterDispose += 1;
+  });
+  const pendingRes = await disposeClient.connect({
+    url: `ws://127.0.0.1:${closedPort}/dispose-test`,
+    reconnect: { enabled: true, maxAttempts: 5, initialDelayMs: 80, maxDelayMs: 200 },
+    environment: null,
+    secrets,
+    blockCloudMetadata: true,
+  });
+  assert.equal(pendingRes.status, 'reconnecting');
+  isDisposed = true;
+  disposeClient.dispose();
+  await new Promise((r) => setTimeout(r, 180));
+  assert.equal(eventsAfterDispose, 0, 'no events emitted after dispose() cancels reconnect timer');
+});

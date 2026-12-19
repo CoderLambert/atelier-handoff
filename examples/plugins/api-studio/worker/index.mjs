@@ -15719,6 +15719,56 @@ var import_websocket = __toESM(require_websocket(), 1);
 var import_websocket_server = __toESM(require_websocket_server(), 1);
 var wrapper_default = import_websocket.default;
 
+// examples/plugins/api-studio/src/shared/exporters.ts
+function isTemplatePlaceholder2(value) {
+  return /^\s*\{\{[^{}]+\}\}\s*$/u.test(value);
+}
+function redactJsonValue(value, depth = 0) {
+  if (value === null || typeof value !== "object") return value;
+  if (depth > 8) return "[Truncated]";
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, depth + 1));
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveHeaderName(k) || isSensitiveQueryKey(k)) {
+      out[k] = typeof v === "string" && isTemplatePlaceholder2(v) ? v : REDACTED_VALUE;
+    } else {
+      out[k] = redactJsonValue(v, depth + 1);
+    }
+  }
+  return out;
+}
+function redactWsPayloadText(raw, secrets = []) {
+  let clean = redactSecretsInString(raw, secrets);
+  clean = clean.replace(
+    /\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu,
+    `$1 ${REDACTED_VALUE}`
+  );
+  try {
+    const parsed = JSON.parse(clean);
+    return JSON.stringify(redactJsonValue(parsed), null, 2);
+  } catch {
+    clean = clean.replace(
+      /(^|[?&#\s])([a-zA-Z0-9_-]+)=([^&#\s]+)/gu,
+      (full, prefix, key, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `${prefix}${key}=${REDACTED_VALUE}`;
+        }
+        return full;
+      }
+    );
+    clean = clean.replace(
+      /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
+      (full, key, sep, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `"${key}"${sep}"${REDACTED_VALUE}"`;
+        }
+        return full;
+      }
+    );
+    return clean;
+  }
+}
+
 // examples/plugins/api-studio/src/worker/ws-client.ts
 var WS_HANDSHAKE_TIMEOUT_MS = 8e3;
 var WS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -15999,7 +16049,8 @@ function createWsClientManager(onEvent) {
         const truncated = resolvedPayload.length > MAX_WS_FRAME_CHARS;
         const storedText = truncated ? `${resolvedPayload.slice(0, MAX_WS_FRAME_CHARS)}
 \u2026 [truncated ${byteLen} bytes]` : resolvedPayload;
-        pushFrame("sent", storedText, byteLen, truncated);
+        const scrubbedText = redactWsPayloadText(storedText, activeSecrets);
+        pushFrame("sent", scrubbedText, byteLen, truncated);
         state = {
           ...state,
           pingsSent: (state.pingsSent ?? 0) + 1
@@ -16050,7 +16101,7 @@ function createWsClientManager(onEvent) {
     const safeUrl = redactUrl(resolvedUrl || rawUrl, secretValues);
     const safeHeartbeat = heartbeat ? {
       ...heartbeat,
-      ...heartbeat.payload !== void 0 ? { payload: redactSecretsInString(heartbeat.payload, secretValues) } : {}
+      ...heartbeat.payload !== void 0 ? { payload: redactWsPayloadText(heartbeat.payload, secretValues) } : {}
     } : void 0;
     const urlCheck = validateWebSocketUrlSafety(resolvedUrl, { blockCloudMetadata });
     if (!urlCheck.allowed || !urlCheck.parsed) {
@@ -16210,7 +16261,9 @@ function createWsClientManager(onEvent) {
         };
         pushFrame("system", `Error: ${msg}`);
         emitState();
-        finish();
+        if (didOpen || !reconnect?.enabled || ssrfBlocked) {
+          finish();
+        }
       });
       ws.on("close", (code, reasonBuf) => {
         if (mySeq !== connSeq || disposed) {

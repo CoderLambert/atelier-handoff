@@ -3598,6 +3598,45 @@ function buildRunReportDownloadFilename(collectionName, format) {
   const slug = slugifyDownloadName(collectionName, "collection-run");
   return format === "markdown" ? `${slug}-run-report.md` : `${slug}-run-report.json`;
 }
+function extractLiteralUrlSecrets(rawUrl) {
+  const out = [];
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return out;
+  const userinfoMatch = trimmed.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+:([^@\/\s]+)@/u);
+  if (userinfoMatch?.[1]) {
+    let pw = userinfoMatch[1];
+    try {
+      pw = decodeURIComponent(pw);
+    } catch {
+    }
+    pushSecretIfLiteral(out, pw);
+  }
+  const collectPairs = (segment) => {
+    for (const pair of segment.split("&")) {
+      const eqIdx = pair.indexOf("=");
+      if (eqIdx < 0) continue;
+      let k = pair.slice(0, eqIdx);
+      let v = pair.slice(eqIdx + 1);
+      try {
+        k = decodeURIComponent(k);
+      } catch {
+      }
+      try {
+        v = decodeURIComponent(v);
+      } catch {
+      }
+      if (isSensitiveQueryKey(k) || isSensitiveHeaderName(k)) {
+        pushSecretIfLiteral(out, v);
+      }
+    }
+  };
+  const hashIdx = trimmed.indexOf("#");
+  const beforeHash = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
+  if (hashIdx >= 0) collectPairs(trimmed.slice(hashIdx + 1));
+  const qIdx = beforeHash.indexOf("?");
+  if (qIdx >= 0) collectPairs(beforeHash.slice(qIdx + 1));
+  return out;
+}
 function redactWsUrlPreserveTemplates(rawUrl, extraSecrets = []) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return "";
@@ -3617,13 +3656,25 @@ function redactWsUrlPreserveTemplates(rawUrl, extraSecrets = []) {
   }
   return `${clean}${hashPart}`;
 }
-function redactWsPayloadText(raw, secrets) {
+function redactWsPayloadText(raw, secrets = []) {
   let clean = redactSecretsInString(raw, secrets);
-  clean = clean.replace(/\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
+  clean = clean.replace(
+    /\b(Bearer|Basic)\s+(?!\{\{[^{}]+\}\})[A-Za-z0-9._~+/=-]{3,}/giu,
+    `$1 ${REDACTED_VALUE}`
+  );
   try {
     const parsed = JSON.parse(clean);
     return JSON.stringify(redactJsonValue(parsed), null, 2);
   } catch {
+    clean = clean.replace(
+      /(^|[?&#\s])([a-zA-Z0-9_-]+)=([^&#\s]+)/gu,
+      (full, prefix, key, val) => {
+        if ((isSensitiveQueryKey(key) || isSensitiveHeaderName(key)) && !isTemplatePlaceholder2(val)) {
+          return `${prefix}${key}=${REDACTED_VALUE}`;
+        }
+        return full;
+      }
+    );
     clean = clean.replace(
       /"([a-zA-Z0-9_-]+)"(\s*:\s*)"((?:\\.|[^"\\])*)"/gu,
       (full, key, sep, val) => {
@@ -3637,7 +3688,7 @@ function redactWsPayloadText(raw, secrets) {
   }
 }
 function sanitizeWsSessionForSave(session) {
-  const literalSecrets = [];
+  const literalSecrets = extractLiteralUrlSecrets(session.url || "");
   for (const row of session.headers ?? []) {
     if (isSensitiveHeaderName(row.key)) {
       pushSecretIfLiteral(literalSecrets, row.value);
@@ -3675,9 +3726,6 @@ function sanitizeWsSessionForSave(session) {
 function escapeMarkdownFence(text) {
   return text.replace(/```/gu, "\\`\\`\\`");
 }
-function sanitizeWsTranscriptText(text) {
-  return text.replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{3,}/giu, `$1 ${REDACTED_VALUE}`);
-}
 function exportWsTranscriptAsMarkdown(ws, frames = ws.messages) {
   const safeUrl = redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || "");
   const lines = [
@@ -3706,7 +3754,7 @@ function exportWsTranscriptAsMarkdown(ws, frames = ws.messages) {
   }
   for (let i = 0; i < frames.length; i += 1) {
     const f = frames[i];
-    const safePayload = sanitizeWsTranscriptText(f.payload);
+    const safePayload = redactWsPayloadText(f.payload);
     const trimmed = safePayload.trim();
     const lang = trimmed.startsWith("{") || trimmed.startsWith("[") ? "json" : "text";
     lines.push(
@@ -3722,13 +3770,17 @@ function exportWsTranscriptAsMarkdown(ws, frames = ws.messages) {
 `;
 }
 function exportWsTranscriptAsJson(ws, frames = ws.messages) {
+  const hbMeta = ws.heartbeat ? (() => {
+    const { payload: _omit, ...rest } = ws.heartbeat;
+    return rest;
+  })() : void 0;
   const doc = {
     exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
     url: redactWsUrlPreserveTemplates(ws.redactedUrl || ws.url || ""),
     status: ws.status,
     ...ws.protocol ? { protocol: ws.protocol } : {},
     ...ws.connectedAt ? { connectedAt: ws.connectedAt } : {},
-    ...ws.heartbeat ? { heartbeat: { ...ws.heartbeat, payload: void 0 } } : {},
+    ...hbMeta ? { heartbeat: hbMeta } : {},
     ...typeof ws.pingsSent === "number" ? { pingsSent: ws.pingsSent } : {},
     ...typeof ws.pongsReceived === "number" ? { pongsReceived: ws.pongsReceived } : {},
     ...typeof ws.lastRttMs === "number" ? { lastRttMs: ws.lastRttMs } : {},
@@ -3739,7 +3791,7 @@ function exportWsTranscriptAsJson(ws, frames = ws.messages) {
       timestamp: f.timestamp,
       sizeBytes: f.sizeBytes,
       ...f.truncated ? { truncated: true } : {},
-      payload: sanitizeWsTranscriptText(f.payload)
+      payload: redactWsPayloadText(f.payload)
     }))
   };
   return `${safeJsonStringify(doc)}
@@ -8763,10 +8815,16 @@ function WebSocketModalContent({
     };
   }, []);
   useEffect3(() => {
-    listEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
-  }, [ws.messages.length]);
+    if (!searchQuery.trim()) {
+      listEndRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
+    }
+  }, [ws.messages.length, searchQuery]);
   useEffect3(() => {
-    if (!saveCollectionId && store.collections.length > 0) {
+    if (store.collections.length === 0) {
+      if (saveCollectionId) setSaveCollectionId("");
+      return;
+    }
+    if (!saveCollectionId || !store.collections.some((c) => c.id === saveCollectionId)) {
       setSaveCollectionId(store.collections[0].id);
     }
   }, [store.collections, saveCollectionId]);
@@ -8839,7 +8897,7 @@ function WebSocketModalContent({
       const protocols = protocolsInput.split(",").map((p) => p.trim()).filter(Boolean);
       const targetColId = saveCollectionId || store.collections[0]?.id || null;
       const existingId = selectedSavedOption && selectedSavedOption.collectionId === targetColId && selectedSavedOption.session.name.trim() === saveName.trim() ? selectedSavedOption.session.id : void 0;
-      const saved = await actions.saveWsSession(targetColId, {
+      const { collectionId: resolvedColId, session: saved } = await actions.saveWsSession(targetColId, {
         ...existingId ? { id: existingId } : {},
         name: saveName.trim() || trimmedUrl.replace(/^wss?:\/\//iu, "").slice(0, 40) || "WebSocket Session",
         url: trimmedUrl,
@@ -8849,7 +8907,7 @@ function WebSocketModalContent({
         reconnect: { ...reconnect },
         samplePayload: messageInput
       });
-      const resolvedColId = targetColId || "col-default";
+      setSaveCollectionId(resolvedColId);
       setSelectedSessionKey(`${resolvedColId}::${saved.id}`);
       setSaveName(saved.name);
       setSavePanelOpen(false);
@@ -9112,7 +9170,7 @@ function WebSocketModalContent({
       )
     ] }),
     /* @__PURE__ */ jsxs3("div", { className: "as-ws-connect-row", children: [
-      /* @__PURE__ */ jsxs3("span", { className: "as-ws-status-pill", "data-tone": statusTone2, children: [
+      /* @__PURE__ */ jsxs3("span", { className: "as-ws-status-pill", "data-tone": statusTone2, role: "status", "aria-live": "polite", children: [
         /* @__PURE__ */ jsx3("span", { className: "as-ws-status-dot", "aria-hidden": "true" }),
         /* @__PURE__ */ jsx3("span", { className: "as-tabular", children: statusLabel })
       ] }),
@@ -9321,7 +9379,7 @@ function WebSocketModalContent({
               "input",
               {
                 type: "number",
-                min: 100,
+                min: 50,
                 max: 6e4,
                 step: 500,
                 disabled: isActiveSocket,
@@ -9340,7 +9398,7 @@ function WebSocketModalContent({
               "input",
               {
                 type: "number",
-                min: 500,
+                min: 50,
                 max: 6e4,
                 step: 1e3,
                 disabled: isActiveSocket,
@@ -16754,33 +16812,19 @@ function createApiStudioStore(sdk) {
         updatedAt: now
       });
       let nextCollections = [...state.collections];
-      let targetColId = collectionId;
-      if (!targetColId || !nextCollections.some((c) => c.id === targetColId)) {
-        if (nextCollections.length === 0) {
-          const defaultCol = {
-            id: "col-default",
-            name: "My APIs",
-            folders: [],
-            endpoints: [],
-            wsSessions: [safeSession],
-            source: { kind: "manual" },
-            updatedAt: now
-          };
-          nextCollections = [defaultCol];
-          targetColId = defaultCol.id;
-        } else {
-          targetColId = nextCollections[0].id;
-          nextCollections = nextCollections.map((c) => {
-            if (c.id !== targetColId) return c;
-            const prevList = c.wsSessions ?? [];
-            const exists = prevList.some((s) => s.id === safeSession.id);
-            return {
-              ...c,
-              wsSessions: exists ? prevList.map((s) => s.id === safeSession.id ? safeSession : s) : [...prevList, safeSession],
-              updatedAt: now
-            };
-          });
-        }
+      let targetColId = collectionId && nextCollections.some((c) => c.id === collectionId) ? collectionId : nextCollections[0]?.id ?? null;
+      if (!targetColId) {
+        const defaultCol = {
+          id: "col-default",
+          name: "My APIs",
+          folders: [],
+          endpoints: [],
+          wsSessions: [safeSession],
+          source: { kind: "manual" },
+          updatedAt: now
+        };
+        nextCollections = [defaultCol];
+        targetColId = defaultCol.id;
       } else {
         nextCollections = nextCollections.map((c) => {
           if (c.id !== targetColId) return c;
@@ -16800,7 +16844,7 @@ function createApiStudioStore(sdk) {
         tone: "success",
         durationMs: 2200
       });
-      return safeSession;
+      return { collectionId: targetColId, session: safeSession };
     },
     async deleteWsSession(collectionId, sessionId) {
       const now = (/* @__PURE__ */ new Date()).toISOString();
