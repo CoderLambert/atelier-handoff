@@ -2849,3 +2849,86 @@ test('WebSocket SSRF validation, DNS rebinding block, live echo roundtrip, and s
     await new Promise<void>((resolve) => wss.close(() => resolve()));
   }
 });
+
+test('Step 8 review regressions: stale WS connect race, raw URL query secret scrubbing, unclosed GQL var redaction, and MD/OpenAPI snippet GQL export', async () => {
+  // 1. Unclosed malformed GraphQL variable string redaction
+  const unclosed = redactGraphqlVariablesString('{"password": "unclosed_secret_val', []);
+  assert.ok(!unclosed.includes('unclosed_secret_val'));
+  assert.ok(unclosed.includes('***REDACTED***'));
+
+  // 2. Cross-surface GraphQL variable secret scrubbing & Markdown/AI/OpenAPI snippet export
+  const gqlEp = createEmptyEndpoint({
+    name: 'Auth Mutation',
+    method: 'POST',
+    url: 'https://api.example.com/graphql',
+    description: 'Uses shared_secret_val_999 for demo',
+    body: {
+      mode: 'graphql',
+      content: '',
+      graphql: {
+        query: 'mutation Auth($secret: String!) { auth(secret: $secret) }',
+        variables: '{"secret": "shared_secret_val_999"}',
+        operationName: 'Auth',
+      },
+    },
+  });
+  const md = exportEndpointAsMarkdown(gqlEp, 'en');
+  assert.ok(md.includes('GraphQL'), 'Markdown export must include GraphQL body section');
+  assert.ok(!md.includes('shared_secret_val_999'), 'Markdown export must scrub GraphQL variable secret');
+
+  const aiPrompt = buildEndpointAiPrompt(gqlEp, 'en');
+  assert.ok(!aiPrompt.includes('shared_secret_val_999'), 'AI prompt must scrub GraphQL variable secret');
+
+  const snippet = exportEndpointAsOpenApiSnippet(gqlEp);
+  assert.ok(snippet.includes('requestBody'), 'OpenAPI snippet must include GraphQL requestBody');
+  assert.ok(!snippet.includes('shared_secret_val_999'), 'OpenAPI snippet must scrub GraphQL variable secret');
+
+  // 3. Stale WS connect() interrupted by disconnect() during async DNS lookup must not clobber state
+  let resolveDns!: (recs: Array<{ address: string; family: number }>) => void;
+  const slowDnsPromise = new Promise<Array<{ address: string; family: number }>>((r) => {
+    resolveDns = r;
+  });
+  const mgr = createWsClientManager(() => {});
+  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const connectPromise = mgr.connect({
+    url: 'ws://slow-rebind.example.test/ws',
+    environment: null,
+    secrets: noopSecrets,
+    dnsLookup: () => slowDnsPromise,
+  });
+  await new Promise<void>((r) => setTimeout(r, 10));
+  mgr.disconnect();
+  resolveDns([{ address: '169.254.169.254', family: 4 }]);
+  await connectPromise;
+  assert.equal(mgr.getState().status, 'disconnected');
+  assert.equal(mgr.getState().lastError, undefined);
+  mgr.dispose();
+
+  // 4. Raw sensitive query param in WS URL is scrubbed from echoed frames
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+  await new Promise<void>((resolve) => wss.once('listening', resolve));
+  const addr = wss.address();
+  assert.ok(addr && typeof addr === 'object');
+  wss.on('connection', (sock) => {
+    sock.on('message', (data) => sock.send(`echo:${data.toString('utf8')}`));
+  });
+  const mgr2 = createWsClientManager(() => {});
+  try {
+    const st = await mgr2.connect({
+      url: `ws://127.0.0.1:${addr.port}/ws?api_key=raw_ws_key_777`,
+      environment: null,
+      secrets: noopSecrets,
+    });
+    assert.equal(st.status, 'connected');
+    assert.ok(!st.redactedUrl.includes('raw_ws_key_777'));
+    mgr2.send('ping raw_ws_key_777');
+    await new Promise<void>((r) => setTimeout(r, 100));
+    const recv = mgr2.getState().messages.find((m) => m.direction === 'received');
+    assert.ok(recv);
+    assert.ok(!recv!.payload.includes('raw_ws_key_777'));
+    assert.ok(recv!.payload.includes('***REDACTED***'));
+  } finally {
+    mgr2.dispose();
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+  }
+});

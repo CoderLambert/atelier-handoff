@@ -11,7 +11,7 @@ import {
   redactSecretsInString,
   redactUrl,
 } from './redaction.js';
-import { buildRedactedGraphqlPayload, redactGraphqlBodyConfig } from './graphql.js';
+import { buildRedactedGraphqlPayload, extractGraphqlVariableSecrets, redactGraphqlBodyConfig } from './graphql.js';
 import { REDACTED_VALUE } from './types.js';
 import type {
   ApiCollection,
@@ -204,6 +204,11 @@ function collectEndpointSecrets(ep: ApiEndpoint): string[] {
       if (isSensitiveQueryKey(row.key) || isSensitiveHeaderName(row.key)) {
         pushSecretIfLiteral(secrets, row.value);
       }
+    }
+  }
+  if (ep.body?.graphql?.variables) {
+    for (const val of extractGraphqlVariableSecrets(ep.body.graphql.variables)) {
+      pushSecretIfLiteral(secrets, val);
     }
   }
   return secrets;
@@ -411,17 +416,18 @@ export function exportEndpointAsTypeScript(ep: ApiEndpoint): string {
 export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {
   const isZh = locale === 'zh';
   const lines: string[] = [];
+  const secrets = collectEndpointSecrets(ep);
   const safeUrl = redactEndpointUrl(ep);
   lines.push(`# ${ep.name || `${ep.method} ${safeUrl}`}`);
   lines.push('');
-  lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
+  lines.push(`\`${ep.method}\` \`${safeUrl}\``);
   if (ep.docMeta?.deprecated) {
     lines.push('');
     lines.push(`> **${isZh ? '已弃用 (Deprecated)' : 'Deprecated'}**`);
   }
   if (ep.description) {
     lines.push('');
-    lines.push(ep.description);
+    lines.push(redactSecretsInString(ep.description, secrets));
   }
 
   const security = getEffectiveSecurity(ep);
@@ -468,6 +474,19 @@ export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 
     lines.push('');
     lines.push('```json');
     lines.push(safeJsonStringify(ep.requestSchema));
+    lines.push('```');
+  } else if (ep.body && ep.body.mode === 'graphql') {
+    const secrets = collectEndpointSecrets(ep);
+    const safeGql = buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets);
+    lines.push('');
+    lines.push(`## ${isZh ? '请求体' : 'Request Body'} (application/json — GraphQL)`);
+    lines.push('');
+    lines.push('```json');
+    try {
+      lines.push(safeJsonStringify(JSON.parse(safeGql)));
+    } catch {
+      lines.push(safeGql);
+    }
     lines.push('```');
   } else if (ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()) {
     lines.push('');
@@ -552,9 +571,10 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
     responsesObj['200'] = { description: 'OK' };
   }
 
+  const snippetSecrets = collectEndpointSecrets(ep);
   const operation: Record<string, unknown> = {
     summary: ep.name,
-    ...(ep.description ? { description: ep.description } : {}),
+    ...(ep.description ? { description: redactSecretsInString(ep.description, snippetSecrets) } : {}),
     ...(ep.source?.operationId ? { operationId: ep.source.operationId } : {}),
     ...(ep.docMeta?.tags?.length ? { tags: ep.docMeta.tags } : {}),
     ...(ep.docMeta?.deprecated ? { deprecated: true } : {}),
@@ -573,7 +593,27 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
             },
           },
         }
-      : {}),
+      : ep.body?.mode === 'graphql'
+        ? (() => {
+            const secrets = collectEndpointSecrets(ep);
+            const safeGql = buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets);
+            let exampleVal: unknown = safeGql;
+            try {
+              exampleVal = JSON.parse(safeGql);
+            } catch {
+              /* keep string */
+            }
+            return {
+              requestBody: {
+                content: {
+                  'application/json': {
+                    example: exampleVal,
+                  },
+                },
+              },
+            };
+          })()
+        : {}),
     responses: responsesObj,
   };
 

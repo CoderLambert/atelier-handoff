@@ -88,7 +88,44 @@ function redactJsonValueRecursive(
 }
 
 const RAW_JSON_SENSITIVE_PAIR_RE =
-  /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)(")/gu;
+  /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
+
+function collectJsonSecretsRecursive(value: unknown, out: string[], depth = 0): void {
+  if (depth > 12 || !value || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
+    return;
+  }
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (isSensitiveGraphqlKey(k) && typeof v === 'string') {
+      const t = v.trim();
+      if (t && !isTemplatePlaceholder(t)) out.push(t);
+    } else if (v && typeof v === 'object') {
+      collectJsonSecretsRecursive(v, out, depth + 1);
+    }
+  }
+}
+
+export function extractGraphqlVariableSecrets(rawVariables?: string): string[] {
+  if (!rawVariables || !rawVariables.trim()) return [];
+  const out: string[] = [];
+  try {
+    const parsed = JSON.parse(rawVariables) as unknown;
+    collectJsonSecretsRecursive(parsed, out);
+    return out;
+  } catch {
+    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
+      const prefix = m[1] ?? '';
+      const val = (m[2] ?? '').trim();
+      const keyMatch = /^"([^"]+)"/u.exec(prefix);
+      const key = keyMatch?.[1] ?? '';
+      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
+        out.push(val);
+      }
+    }
+    return out;
+  }
+}
 
 export function redactGraphqlVariablesString(
   rawVariables: string,

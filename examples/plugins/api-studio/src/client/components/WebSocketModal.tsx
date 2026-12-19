@@ -201,9 +201,11 @@ export function WebSocketModalContent({
       await navigator.clipboard.writeText(text);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       if (marker === 'all') {
+        setCopiedId(null);
         setCopiedAll(true);
         copyTimerRef.current = setTimeout(() => setCopiedAll(false), 1600);
       } else {
+        setCopiedAll(false);
         setCopiedId(marker);
         copyTimerRef.current = setTimeout(() => setCopiedId(null), 1600);
       }
@@ -219,35 +221,43 @@ export function WebSocketModalContent({
     void copyText(lines.join('\n'), 'all');
   };
 
-  const handleFilterKeyDown = (e: React.KeyboardEvent, idx: number) => {
+  const focusSiblingTab = (e: React.KeyboardEvent<HTMLButtonElement>, nextIdx: number) => {
+    const tabs = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[nextIdx]?.focus();
+  };
+
+  const handleFilterKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[(idx + 1) % DIRECTION_FILTERS.length]!);
+      nextIdx = (idx + 1) % DIRECTION_FILTERS.length;
     } else if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[(idx - 1 + DIRECTION_FILTERS.length) % DIRECTION_FILTERS.length]!);
+      nextIdx = (idx - 1 + DIRECTION_FILTERS.length) % DIRECTION_FILTERS.length;
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[0]!);
+      nextIdx = 0;
     } else if (e.key === 'End') {
+      nextIdx = DIRECTION_FILTERS.length - 1;
+    }
+    if (nextIdx !== null) {
       e.preventDefault();
-      setFilter(DIRECTION_FILTERS[DIRECTION_FILTERS.length - 1]!);
+      setFilter(DIRECTION_FILTERS[nextIdx]!);
+      focusSiblingTab(e, nextIdx);
     }
   };
 
-  const handlePayloadModeKeyDown = (e: React.KeyboardEvent, idx: number) => {
+  const handlePayloadModeKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx: number | null = null;
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[(idx + 1) % PAYLOAD_MODES.length]!);
-      setJsonError(null);
+      nextIdx = (idx + 1) % PAYLOAD_MODES.length;
     } else if (e.key === 'Home') {
-      e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[0]!);
-      setJsonError(null);
+      nextIdx = 0;
     } else if (e.key === 'End') {
+      nextIdx = PAYLOAD_MODES.length - 1;
+    }
+    if (nextIdx !== null) {
       e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[PAYLOAD_MODES.length - 1]!);
+      setPayloadMode(PAYLOAD_MODES[nextIdx]!);
       setJsonError(null);
+      focusSiblingTab(e, nextIdx);
     }
   };
 

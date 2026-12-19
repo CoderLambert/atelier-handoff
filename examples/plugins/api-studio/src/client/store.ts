@@ -397,6 +397,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       activeTabId: freshTab.tabId,
       batchRun: null,
       exportCollectionId: null,
+      ws: {
+        status: 'disconnected',
+        url: '',
+        redactedUrl: '',
+        messages: [],
+      },
     });
     const scope = scopeForProject(projectId);
 

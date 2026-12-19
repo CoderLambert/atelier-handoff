@@ -9,6 +9,7 @@ import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import WebSocket, { type RawData } from 'ws';
 import {
   isSensitiveHeaderName,
+  isSensitiveQueryKey,
   redactSecretsInString,
   redactUrl,
 } from '../shared/redaction.js';
@@ -129,11 +130,20 @@ function buildSafeLookup(
           opts.family === 4 || opts.family === 6
             ? records.filter((r) => r.family === opts.family)
             : records;
-        const list = filtered.length > 0 ? filtered : records;
+        if (filtered.length === 0) {
+          if (opts.all) {
+            cb(null, []);
+          } else {
+            const err = new Error(`ENOTFOUND ${hostname}`) as NodeJS.ErrnoException;
+            err.code = 'ENOTFOUND';
+            cb(err);
+          }
+          return;
+        }
         if (opts.all) {
-          cb(null, list);
+          cb(null, filtered);
         } else {
-          cb(null, list[0]!.address, list[0]!.family);
+          cb(null, filtered[0]!.address, filtered[0]!.family);
         }
       })
       .catch((err) => {
@@ -217,22 +227,24 @@ export function createWsClientManager(
     const varMap: Record<string, string> = {};
     const secretValues: string[] = [];
     if (!environment) return { varMap, secretValues };
-    if (environment.baseUrl) {
+    const hasExplicitBaseUrlRow = environment.variables.some((v) => v.key.trim() === 'baseUrl');
+    if (environment.baseUrl && !hasExplicitBaseUrlRow) {
       varMap.baseUrl = environment.baseUrl;
     }
     for (const v of environment.variables) {
-      if (!v.enabled || !v.key.trim()) continue;
+      const key = v.key.trim();
+      if (!v.enabled || !key) continue;
       if (v.secret) {
-        const secretVal = await secrets.getEnvSecret(environment.id, v.key);
+        const secretVal = await secrets.getEnvSecret(environment.id, key);
         if (secretVal !== null && secretVal !== '') {
-          varMap[v.key] = secretVal;
+          varMap[key] = secretVal;
           secretValues.push(secretVal);
         } else if (v.value) {
-          varMap[v.key] = v.value;
+          varMap[key] = v.value;
           secretValues.push(v.value);
         }
       } else {
-        varMap[v.key] = v.value;
+        varMap[key] = v.value;
       }
     }
     return { varMap, secretValues };
@@ -244,10 +256,25 @@ export function createWsClientManager(
 
     const blockCloudMetadata = options.blockCloudMetadata !== false;
     const { varMap, secretValues } = await resolveEnvVars(options.environment, options.secrets);
+    if (mySeq !== connSeq || disposed) {
+      return snapshot();
+    }
     const resolveStr = (input: string): string => resolveTemplateString(input, { variables: varMap });
 
     const rawUrl = options.url.trim();
     const resolvedUrl = resolveStr(rawUrl);
+
+    // Collect sensitive literal query/fragment values from resolved URL so echoed frames are scrubbed
+    try {
+      const parsedForSecrets = new URL(resolvedUrl);
+      parsedForSecrets.searchParams.forEach((val, key) => {
+        if (isSensitiveQueryKey(key) && val.trim() && !/^\{\{[^{}]+\}\}$/u.test(val.trim())) {
+          secretValues.push(val.trim());
+        }
+      });
+    } catch {
+      /* invalid URL will be rejected by validateWebSocketUrlSafety below */
+    }
 
     // Collect custom headers and any sensitive header values for redaction
     const headers: Record<string, string> = {};
@@ -304,6 +331,9 @@ export function createWsClientManager(
         });
       try {
         const records = await lookupImpl(parsedHost, { all: true });
+        if (mySeq !== connSeq || disposed) {
+          return snapshot();
+        }
         for (const rec of records) {
           if (isBlockedIpAddress(rec.address)) {
             const reason = `Blocked SSRF target "${urlCheck.parsed.hostname}" (resolved to restricted IP ${rec.address}).`;

@@ -1199,7 +1199,42 @@ function redactJsonValueRecursive(value, secretValues, depth = 0) {
   }
   return value;
 }
-var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)(")/gu;
+var RAW_JSON_SENSITIVE_PAIR_RE = /("(?:[^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*")((?:[^"\\]|\\.)*)("|$)/gu;
+function collectJsonSecretsRecursive(value, out, depth = 0) {
+  if (depth > 12 || !value || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    for (const item of value) collectJsonSecretsRecursive(item, out, depth + 1);
+    return;
+  }
+  for (const [k, v] of Object.entries(value)) {
+    if (isSensitiveGraphqlKey(k) && typeof v === "string") {
+      const t = v.trim();
+      if (t && !isTemplatePlaceholder(t)) out.push(t);
+    } else if (v && typeof v === "object") {
+      collectJsonSecretsRecursive(v, out, depth + 1);
+    }
+  }
+}
+function extractGraphqlVariableSecrets(rawVariables) {
+  if (!rawVariables || !rawVariables.trim()) return [];
+  const out = [];
+  try {
+    const parsed = JSON.parse(rawVariables);
+    collectJsonSecretsRecursive(parsed, out);
+    return out;
+  } catch {
+    for (const m of rawVariables.matchAll(RAW_JSON_SENSITIVE_PAIR_RE)) {
+      const prefix = m[1] ?? "";
+      const val = (m[2] ?? "").trim();
+      const keyMatch = /^"([^"]+)"/u.exec(prefix);
+      const key = keyMatch?.[1] ?? "";
+      if (key && isSensitiveGraphqlKey(key) && val && !isTemplatePlaceholder(val)) {
+        out.push(val);
+      }
+    }
+    return out;
+  }
+}
 function redactGraphqlVariablesString(rawVariables, secretValues = []) {
   const trimmed = rawVariables.trim();
   if (!trimmed) return "";
@@ -1665,6 +1700,11 @@ function collectEndpointSecrets(ep) {
       }
     }
   }
+  if (ep.body?.graphql?.variables) {
+    for (const val of extractGraphqlVariableSecrets(ep.body.graphql.variables)) {
+      pushSecretIfLiteral(secrets, val);
+    }
+  }
   return secrets;
 }
 function redactQueryLikePairs(segment) {
@@ -1843,17 +1883,18 @@ ${blocks.join("\n\n")}
 function exportEndpointAsMarkdown(ep, locale = "zh") {
   const isZh = locale === "zh";
   const lines = [];
+  const secrets = collectEndpointSecrets(ep);
   const safeUrl = redactEndpointUrl(ep);
   lines.push(`# ${ep.name || `${ep.method} ${safeUrl}`}`);
   lines.push("");
-  lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
+  lines.push(`\`${ep.method}\` \`${safeUrl}\``);
   if (ep.docMeta?.deprecated) {
     lines.push("");
     lines.push(`> **${isZh ? "\u5DF2\u5F03\u7528 (Deprecated)" : "Deprecated"}**`);
   }
   if (ep.description) {
     lines.push("");
-    lines.push(ep.description);
+    lines.push(redactSecretsInString(ep.description, secrets));
   }
   const security = getEffectiveSecurity(ep);
   if (security.length > 0) {
@@ -1888,6 +1929,19 @@ function exportEndpointAsMarkdown(ep, locale = "zh") {
     lines.push("");
     lines.push("```json");
     lines.push(safeJsonStringify(ep.requestSchema));
+    lines.push("```");
+  } else if (ep.body && ep.body.mode === "graphql") {
+    const secrets2 = collectEndpointSecrets(ep);
+    const safeGql = buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets2);
+    lines.push("");
+    lines.push(`## ${isZh ? "\u8BF7\u6C42\u4F53" : "Request Body"} (application/json \u2014 GraphQL)`);
+    lines.push("");
+    lines.push("```json");
+    try {
+      lines.push(safeJsonStringify(JSON.parse(safeGql)));
+    } catch {
+      lines.push(safeGql);
+    }
     lines.push("```");
   } else if (ep.body && ep.body.mode !== "none" && (ep.body.content ?? "").trim()) {
     lines.push("");
@@ -1965,9 +2019,10 @@ function exportEndpointAsOpenApiSnippet(ep) {
   } else {
     responsesObj["200"] = { description: "OK" };
   }
+  const snippetSecrets = collectEndpointSecrets(ep);
   const operation = {
     summary: ep.name,
-    ...ep.description ? { description: ep.description } : {},
+    ...ep.description ? { description: redactSecretsInString(ep.description, snippetSecrets) } : {},
     ...ep.source?.operationId ? { operationId: ep.source.operationId } : {},
     ...ep.docMeta?.tags?.length ? { tags: ep.docMeta.tags } : {},
     ...ep.docMeta?.deprecated ? { deprecated: true } : {},
@@ -1982,7 +2037,24 @@ function exportEndpointAsOpenApiSnippet(ep) {
           }
         }
       }
-    } : {},
+    } : ep.body?.mode === "graphql" ? (() => {
+      const secrets = collectEndpointSecrets(ep);
+      const safeGql = buildRedactedGraphqlPayload(ep.body.graphql, ep.body.content, secrets);
+      let exampleVal = safeGql;
+      try {
+        exampleVal = JSON.parse(safeGql);
+      } catch {
+      }
+      return {
+        requestBody: {
+          content: {
+            "application/json": {
+              example: exampleVal
+            }
+          }
+        }
+      };
+    })() : {},
     responses: responsesObj
   };
   const snippet = {
@@ -7268,9 +7340,11 @@ function WebSocketModalContent({
       await navigator.clipboard.writeText(text);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       if (marker === "all") {
+        setCopiedId(null);
         setCopiedAll(true);
         copyTimerRef.current = setTimeout(() => setCopiedAll(false), 1600);
       } else {
+        setCopiedAll(false);
         setCopiedId(marker);
         copyTimerRef.current = setTimeout(() => setCopiedId(null), 1600);
       }
@@ -7284,34 +7358,41 @@ function WebSocketModalContent({
     );
     void copyText(lines.join("\n"), "all");
   };
+  const focusSiblingTab = (e, nextIdx) => {
+    const tabs = e.currentTarget.parentElement?.querySelectorAll('[role="tab"]');
+    tabs?.[nextIdx]?.focus();
+  };
   const handleFilterKeyDown = (e, idx) => {
+    let nextIdx = null;
     if (e.key === "ArrowRight") {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[(idx + 1) % DIRECTION_FILTERS.length]);
+      nextIdx = (idx + 1) % DIRECTION_FILTERS.length;
     } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[(idx - 1 + DIRECTION_FILTERS.length) % DIRECTION_FILTERS.length]);
+      nextIdx = (idx - 1 + DIRECTION_FILTERS.length) % DIRECTION_FILTERS.length;
     } else if (e.key === "Home") {
-      e.preventDefault();
-      setFilter(DIRECTION_FILTERS[0]);
+      nextIdx = 0;
     } else if (e.key === "End") {
+      nextIdx = DIRECTION_FILTERS.length - 1;
+    }
+    if (nextIdx !== null) {
       e.preventDefault();
-      setFilter(DIRECTION_FILTERS[DIRECTION_FILTERS.length - 1]);
+      setFilter(DIRECTION_FILTERS[nextIdx]);
+      focusSiblingTab(e, nextIdx);
     }
   };
   const handlePayloadModeKeyDown = (e, idx) => {
+    let nextIdx = null;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[(idx + 1) % PAYLOAD_MODES.length]);
-      setJsonError(null);
+      nextIdx = (idx + 1) % PAYLOAD_MODES.length;
     } else if (e.key === "Home") {
-      e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[0]);
-      setJsonError(null);
+      nextIdx = 0;
     } else if (e.key === "End") {
+      nextIdx = PAYLOAD_MODES.length - 1;
+    }
+    if (nextIdx !== null) {
       e.preventDefault();
-      setPayloadMode(PAYLOAD_MODES[PAYLOAD_MODES.length - 1]);
+      setPayloadMode(PAYLOAD_MODES[nextIdx]);
       setJsonError(null);
+      focusSiblingTab(e, nextIdx);
     }
   };
   const statusTone2 = ws.status === "connected" ? "ok" : ws.status === "error" ? "err" : ws.status === "connecting" ? "warn" : "idle";
@@ -9700,7 +9781,7 @@ function RequestEditor({
         },
         id
       )) }),
-      subTab === "body" && /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
+      subTab === "body" && ep.body.mode !== "graphql" && /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
         /* @__PURE__ */ jsxs4("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
           /* @__PURE__ */ jsx4(WandSparkles, { size: 11 }),
           /* @__PURE__ */ jsx4("span", { children: t("format") })
@@ -13187,7 +13268,13 @@ function createApiStudioStore(sdk) {
       tabs: [freshTab],
       activeTabId: freshTab.tabId,
       batchRun: null,
-      exportCollectionId: null
+      exportCollectionId: null,
+      ws: {
+        status: "disconnected",
+        url: "",
+        redactedUrl: "",
+        messages: []
+      }
     });
     const scope = scopeForProject(projectId);
     try {

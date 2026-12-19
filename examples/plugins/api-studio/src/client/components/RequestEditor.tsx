@@ -325,7 +325,7 @@ export function RequestEditor({
           ))}
         </div>
 
-        {subTab === 'body' && (
+        {subTab === 'body' && ep.body.mode !== 'graphql' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <button type="button" className="as-icon-btn" onClick={handleFormatJson}>
               <Wand2 size={11} />
