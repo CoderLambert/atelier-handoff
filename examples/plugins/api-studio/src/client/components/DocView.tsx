@@ -18,6 +18,7 @@ import {
   Sparkles,
   Terminal,
 } from 'lucide-react';
+import { isSensitiveHeaderName, isSensitiveQueryKey } from '../../shared/redaction.js';
 import {
   buildEndpointAiPrompt,
   buildEndpointCurl,
@@ -58,25 +59,25 @@ function statusTone(code: string): '2xx' | '3xx' | '4xx' | '5xx' | 'other' {
 function buildFallbackParams(ep: ApiEndpoint): EndpointParameterDoc[] {
   const out: EndpointParameterDoc[] = [];
   for (const row of ep.params) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: 'query',
       required: Boolean(row.required),
       type: 'string',
       description: row.description,
-      example: row.value || undefined,
+      example: isSensitiveQueryKey(row.key) ? undefined : row.value || undefined,
     });
   }
   for (const row of ep.headers) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: 'header',
       required: Boolean(row.required),
       type: 'string',
       description: row.description,
-      example: row.value || undefined,
+      example: isSensitiveHeaderName(row.key) ? undefined : row.value || undefined,
     });
   }
   return out;
@@ -232,12 +233,17 @@ export function DocView({
     securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
 
   const handleCopyUrl = () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+      return;
+    }
     void navigator.clipboard.writeText(ep.url).then(() => {
       setCopiedUrl(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
-    }).catch(() => undefined);
+    }).catch(() => {
+      sdk.ui.toast({ message: t('docCopyFailed'), tone: 'error' });
+    });
   };
 
   const handleCopyExport = async (kind: 'markdown' | 'openapi' | 'curl' | 'ts') => {

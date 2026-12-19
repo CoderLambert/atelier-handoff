@@ -177,6 +177,8 @@ function redactEndpointUrl(ep: ApiEndpoint): string {
   const raw = ep.url || '/';
   const secrets = collectEndpointSecrets(ep);
   let clean = redactUrl(raw, secrets).replace(/%7B/giu, '{').replace(/%7D/giu, '}');
+  // Redact userinfo password even on template URLs where new URL() threw
+  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
   // Handle template URLs (e.g. {{baseUrl}}/items?api_key=secret) where new URL() threw
   const qIdx = clean.indexOf('?');
   if (qIdx >= 0) {
@@ -355,7 +357,8 @@ export function exportEndpointAsTypeScript(ep: ApiEndpoint): string {
 export function exportEndpointAsMarkdown(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {
   const isZh = locale === 'zh';
   const lines: string[] = [];
-  lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
+  const safeUrl = redactEndpointUrl(ep);
+  lines.push(`# ${ep.name || `${ep.method} ${safeUrl}`}`);
   lines.push('');
   lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
   if (ep.docMeta?.deprecated) {
@@ -538,7 +541,13 @@ export function exportEndpointAsOpenApiSnippet(ep: ApiEndpoint): string {
 }
 
 export function buildEndpointCurl(ep: ApiEndpoint): string {
-  return buildRedactedCurl(ep, ep.url);
+  const safeUrl = redactEndpointUrl(ep);
+  const secrets = collectEndpointSecrets(ep);
+  const safeBody =
+    ep.body && ep.body.mode !== 'none' && (ep.body.content ?? '').trim()
+      ? { ...ep.body, content: redactBodyContent(ep.body.content, ep) }
+      : ep.body;
+  return buildRedactedCurl({ ...ep, url: safeUrl, body: safeBody }, safeUrl, secrets);
 }
 
 export function buildEndpointAiPrompt(ep: ApiEndpoint, locale: 'zh' | 'en' = 'zh'): string {

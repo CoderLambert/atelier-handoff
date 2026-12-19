@@ -1223,6 +1223,28 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
   assert.equal(ai.includes('my-raw-password'), false);
   assert.equal(ai.includes('sk_live_987654'), false);
 
+  // buildEndpointCurl must also redact userinfo, query secrets, raw JSON body secrets, and template URL secrets
+  const curlSecret = buildEndpointCurl(secretUrlEp);
+  assert.equal(curlSecret.includes('topsecretpass'), false);
+  assert.equal(curlSecret.includes('sk_live_987654'), false);
+  assert.equal(curlSecret.includes('my-raw-password'), false);
+  assert.equal(curlSecret.includes('body-secret-key'), false);
+
+  // Empty-name Markdown heading must also redact URL secrets
+  const unnamedMd = exportEndpointAsMarkdown({ ...secretUrlEp, name: '' }, 'en');
+  assert.equal(unnamedMd.includes('topsecretpass'), false);
+  assert.equal(unnamedMd.includes('sk_live_987654'), false);
+
+  // Token-level nullable check must not skip enum values containing substring "null"
+  const nullableEp = createEmptyEndpoint({
+    name: 'Null Enum',
+    method: 'GET',
+    url: 'https://api.example.com/null-enum',
+    responseSchema: { type: 'string', enum: ['null_value'], nullable: true },
+  });
+  const nullableTs = exportEndpointAsTypeScript(nullableEp);
+  assert.ok(nullableTs.includes('("null_value") | null'));
+
   // Template URL with query secret must strip query string in OpenAPI paths key
   const tplEp = createEmptyEndpoint({
     name: 'Template Query',
@@ -1234,6 +1256,16 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
   };
   assert.ok(oas.paths['/v1/items']);
   assert.equal(JSON.stringify(oas).includes('secret_tpl_tok'), false);
+  const tplCurl = buildEndpointCurl(tplEp);
+  assert.equal(tplCurl.includes('secret_tpl_tok'), false);
+  const tplUserinfoEp = createEmptyEndpoint({
+    name: 'Template Userinfo',
+    method: 'GET',
+    url: 'https://u:tplpass@{{host}}/items?token=tok123',
+  });
+  const tplUserinfoMd = exportEndpointAsMarkdown(tplUserinfoEp, 'en');
+  assert.equal(tplUserinfoMd.includes('tplpass'), false);
+  assert.equal(tplUserinfoMd.includes('tok123'), false);
 
   // Expires as the LAST attribute before ", next=val" must still split both cookies
   const cookies = parseSetCookieHeaders({
@@ -1314,4 +1346,8 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
   );
   assert.ok(sbHtml.includes('as-kbd-hint'));
   assert.ok(sbHtml.includes('Ctrl+K') || sbHtml.includes('⌘K'));
+  assert.ok(createTranslator('zh')('docCopyFailed').length > 0);
+  assert.ok(createTranslator('en')('docCopyFailed').length > 0);
+  assert.ok(createTranslator('zh')('docInsertFailed').length > 0);
+  assert.ok(createTranslator('en')('docInsertFailed').length > 0);
 });

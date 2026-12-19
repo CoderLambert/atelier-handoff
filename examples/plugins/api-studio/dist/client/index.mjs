@@ -1322,6 +1322,7 @@ function redactEndpointUrl(ep) {
   const raw = ep.url || "/";
   const secrets = collectEndpointSecrets(ep);
   let clean = redactUrl(raw, secrets).replace(/%7B/giu, "{").replace(/%7D/giu, "}");
+  clean = clean.replace(/^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\/@\s:]+):([^@\/\s]+)@/u, `$1:${REDACTED_VALUE}@`);
   const qIdx = clean.indexOf("?");
   if (qIdx >= 0) {
     const base = clean.slice(0, qIdx);
@@ -1480,7 +1481,8 @@ ${blocks.join("\n\n")}
 function exportEndpointAsMarkdown(ep, locale = "zh") {
   const isZh = locale === "zh";
   const lines = [];
-  lines.push(`# ${ep.name || `${ep.method} ${ep.url}`}`);
+  const safeUrl = redactEndpointUrl(ep);
+  lines.push(`# ${ep.name || `${ep.method} ${safeUrl}`}`);
   lines.push("");
   lines.push(`\`${ep.method}\` \`${redactEndpointUrl(ep)}\``);
   if (ep.docMeta?.deprecated) {
@@ -1638,7 +1640,10 @@ function exportEndpointAsOpenApiSnippet(ep) {
 `;
 }
 function buildEndpointCurl(ep) {
-  return buildRedactedCurl(ep, ep.url);
+  const safeUrl = redactEndpointUrl(ep);
+  const secrets = collectEndpointSecrets(ep);
+  const safeBody = ep.body && ep.body.mode !== "none" && (ep.body.content ?? "").trim() ? { ...ep.body, content: redactBodyContent(ep.body.content, ep) } : ep.body;
+  return buildRedactedCurl({ ...ep, url: safeUrl, body: safeBody }, safeUrl, secrets);
 }
 function buildEndpointAiPrompt(ep, locale = "zh") {
   const md = exportEndpointAsMarkdown(ep, locale).trim();
@@ -1761,25 +1766,25 @@ function statusTone(code) {
 function buildFallbackParams(ep) {
   const out = [];
   for (const row of ep.params) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: "query",
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: row.value || void 0
+      example: isSensitiveQueryKey(row.key) ? void 0 : row.value || void 0
     });
   }
   for (const row of ep.headers) {
-    if (!row.key.trim()) continue;
+    if (!row.enabled || !row.key.trim()) continue;
     out.push({
       name: row.key.trim(),
       in: "header",
       required: Boolean(row.required),
       type: "string",
       description: row.description,
-      example: row.value || void 0
+      example: isSensitiveHeaderName(row.key) ? void 0 : row.value || void 0
     });
   }
   return out;
@@ -1914,12 +1919,17 @@ function DocView({
   );
   const hasAnyRequestParam = securityDocs.length > 0 || groupedParams.length > 0 || hasBodyDoc;
   const handleCopyUrl = () => {
-    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    if (typeof navigator === "undefined" || !navigator.clipboard) {
+      sdk.ui.toast({ message: t("docCopyFailed"), tone: "error" });
+      return;
+    }
     void navigator.clipboard.writeText(ep.url).then(() => {
       setCopiedUrl(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedUrl(false), 1600);
-    }).catch(() => void 0);
+    }).catch(() => {
+      sdk.ui.toast({ message: t("docCopyFailed"), tone: "error" });
+    });
   };
   const handleCopyExport = async (kind) => {
     setCopyMenuOpen(false);
@@ -5845,6 +5855,8 @@ var MESSAGES = {
     docCopyCurl: "\u590D\u5236 cURL \u547D\u4EE4",
     docCopyTs: "\u590D\u5236 TypeScript \u7C7B\u578B",
     docSentToAiToast: "\u5DF2\u5C06\u63A5\u53E3\u5951\u7EA6\u6CE8\u5165 AI \u5BF9\u8BDD\u6846",
+    docCopyFailed: "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u526A\u8D34\u677F\u6743\u9650",
+    docInsertFailed: "\u65E0\u6CD5\u6CE8\u5165\u5BF9\u8BDD\u8F93\u5165\u6846",
     docResponseFallback: "\u54CD\u5E94",
     respCookies: "Cookie",
     respNoCookies: "\u672C\u6B21\u54CD\u5E94\u672A\u8FD4\u56DE Set-Cookie\u3002",
@@ -5977,6 +5989,8 @@ var MESSAGES = {
     docCopyCurl: "Copy cURL",
     docCopyTs: "Copy TypeScript Types",
     docSentToAiToast: "Inserted API contract into AI composer",
+    docCopyFailed: "Clipboard copy failed",
+    docInsertFailed: "Cannot insert into chat composer",
     docResponseFallback: "Response",
     respCookies: "Cookies",
     respNoCookies: "No Set-Cookie headers returned.",
