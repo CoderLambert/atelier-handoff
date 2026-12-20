@@ -497,6 +497,43 @@ async function handleRpc(method, params) {
       };
     }
 
+    case 'tools.listAudit': {
+      const rawFilter = typeof input.filter === 'string' ? input.filter.trim().toLowerCase() : 'all';
+      const filter = rawFilter === 'blocked' || rawFilter === 'allowed' ? rawFilter : 'all';
+      const limit = Math.max(1, Math.min(30, Number(input.limit) || 10));
+      let matched = state.auditLog;
+      if (filter === 'blocked') {
+        matched = matched.filter((e) => e.status === 'blocked');
+      } else if (filter === 'allowed') {
+        matched = matched.filter((e) => e.status === 'allowed');
+      }
+      const redactAuditText = (raw, maxLen = 300) => {
+        if (typeof raw !== 'string') return '';
+        let text = raw
+          .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]')
+          .replace(
+            /((?:api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|token|secret|password|passwd)\s*[=:]\s*["']?)[^\s"'&;]{4,}/gi,
+            '$1[REDACTED]',
+          )
+          .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g, '[REDACTED]')
+          .replace(/\bsk-[A-Za-z0-9_-]{16,}\b/g, '[REDACTED]');
+        return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
+      };
+      const entries = matched.slice(0, limit).map((entry) => ({
+        ...entry,
+        targetPreview: redactAuditText(entry.targetPreview, 300),
+        reason: redactAuditText(entry.reason, 300),
+      }));
+      return {
+        mode: state.mode,
+        filter,
+        totalMatched: matched.length,
+        returned: entries.length,
+        stats: { ...state.stats },
+        entries,
+      };
+    }
+
     case 'tools.getPolicy': {
       const includeAudit = input.includeAudit !== false;
       const limit = Math.max(1, Math.min(50, Number(input.limit) || 15));

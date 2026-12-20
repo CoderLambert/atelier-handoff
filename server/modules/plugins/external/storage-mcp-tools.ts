@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 storageTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 注册期按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）；执行期统一 64 KiB 参数校验、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-20T05:30:00-08:00
+ * @implementation 注册期按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）并为纯读工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
+ * @updated 2026-12-20T07:12:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -9,11 +9,13 @@ import { AppError } from '#shared/errors.js';
 import type { InstalledExternalPlugin, PluginStorageOperation } from '#shared/plugins/index.js';
 import type { PluginLifecycleService, PluginStorageService } from '../types.js';
 import {
+  READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS,
   assertEditModeForPluginMcp,
   encodeAndCheckPluginMcpArgs,
   formatPluginMcpCommand,
   runWithPluginMcpAudit,
   type ExternalPluginMcpHost,
+  type ExternalPluginMcpToolExtras,
 } from './mcp-governance.js';
 
 export interface ExternalStorageToolRegistrationHost extends ExternalPluginMcpHost {
@@ -27,6 +29,7 @@ export interface ExternalStorageToolRegistrar {
     description: string,
     schema: Shape,
     handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
+    extras?: ExternalPluginMcpToolExtras,
   ): unknown;
   mcpTools: unknown[];
 }
@@ -183,6 +186,9 @@ export function registerExternalPluginStorageTools(
 
       seenNames.add(tool.name);
 
+      const isExposedReadOnly = exposedOps.every((op) => READ_STORAGE_OPERATIONS.has(op));
+      const extras = isExposedReadOnly ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : undefined;
+
       const description =
         !isEditMode && exposedOps.length < tool.operations.length
           ? `${tool.description}（当前为只读模式，仅允许 ${exposedOps.join('/')} 操作）`
@@ -243,8 +249,12 @@ export function registerExternalPluginStorageTools(
 
       if (originalSingleOp === 'list') {
         registration.mcpTools.push(
-          registration.custom(tool.name, description, {}, (args, toolCallId) =>
-            runStorageTool(args, toolCallId, 'list'),
+          registration.custom(
+            tool.name,
+            description,
+            {},
+            (args, toolCallId) => runStorageTool(args, toolCallId, 'list'),
+            extras,
           ),
         );
         continue;
@@ -257,6 +267,7 @@ export function registerExternalPluginStorageTools(
             description,
             { id: z.string().trim().min(1).max(120) },
             (args, toolCallId) => runStorageTool(args, toolCallId, originalSingleOp, args.id),
+            extras,
           ),
         );
         continue;
@@ -272,6 +283,7 @@ export function registerExternalPluginStorageTools(
               value: z.unknown(),
             },
             (args, toolCallId) => runStorageTool(args, toolCallId, 'upsert', args.id, args.value),
+            extras,
           ),
         );
         continue;
@@ -291,6 +303,7 @@ export function registerExternalPluginStorageTools(
             },
             (args, toolCallId) =>
               runStorageTool(args, toolCallId, args.operation, args.id, args.value),
+            extras,
           ),
         );
       } else {
@@ -303,6 +316,7 @@ export function registerExternalPluginStorageTools(
               id: z.string().trim().min(1).max(120).optional(),
             },
             (args, toolCallId) => runStorageTool(args, toolCallId, args.operation, args.id),
+            extras,
           ),
         );
       }

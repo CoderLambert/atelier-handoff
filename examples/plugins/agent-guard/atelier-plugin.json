@@ -87,6 +87,29 @@
             "required": false
           }
         }
+      },
+      {
+        "name": "agent_guard_audit_log",
+        "description": "Query recent redacted Agent Guard tool-call audit log entries, filtered by all, blocked, or allowed status.",
+        "method": "tools.listAudit",
+        "access": "read",
+        "parameters": {
+          "filter": {
+            "type": "string",
+            "description": "Optional status filter (default all).",
+            "enum": [
+              "all",
+              "blocked",
+              "allowed"
+            ],
+            "required": false
+          },
+          "limit": {
+            "type": "number",
+            "description": "Maximum number of audit entries to return (1-30, default 10).",
+            "required": false
+          }
+        }
       }
     ],
     "agentHooks": [

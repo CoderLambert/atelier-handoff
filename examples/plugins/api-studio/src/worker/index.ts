@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-19T10:35:00-08:00
+ * @updated 2026-12-20T07:15:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -2682,6 +2682,81 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
           : format === 'zod'
             ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) }
             : {}),
+      };
+    }
+
+    case 'tools.schemaUsages': {
+      const schemaId = typeof input.schemaId === 'string' ? input.schemaId.trim() : '';
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : '';
+      if (!schemaId && !name) {
+        throw new Error('Either schemaId or name is required.');
+      }
+
+      let targetCollectionId = collectionId;
+      let targetCollectionName = '';
+      let targetSchemaName = name;
+
+      if (studioDb && !studioDb.isEmpty()) {
+        if (schemaId) {
+          const found = studioDb.getSchema(schemaId);
+          if (!found) {
+            throw new Error(`Data model "${schemaId}" not found.`);
+          }
+          targetCollectionId = found.collectionId;
+          targetCollectionName = found.collectionName;
+          targetSchemaName = found.schema.name;
+        } else {
+          const summaries = studioDb.listCollectionSummaries();
+          const candidates = collectionId
+            ? summaries.filter((c) => c.id === collectionId)
+            : summaries;
+          for (const c of candidates) {
+            const byName = studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              targetCollectionId = c.id;
+              targetCollectionName = c.name;
+              targetSchemaName = byName.name;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!targetCollectionName) {
+        if (collections.length === 0) await runWorkspaceScan();
+        for (const col of collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find((s) =>
+            schemaId ? s.id === schemaId : s.name === name,
+          );
+          if (match) {
+            targetCollectionId = col.id;
+            targetCollectionName = col.name;
+            targetSchemaName = match.name;
+            break;
+          }
+        }
+      }
+
+      if (!targetCollectionId || !targetSchemaName) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+
+      const usages =
+        studioDb && !studioDb.isEmpty()
+          ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName)
+          : (() => {
+              const col = collections.find((c) => c.id === targetCollectionId);
+              return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
+            })();
+
+      return {
+        collectionId: targetCollectionId,
+        collectionName: targetCollectionName || targetCollectionId,
+        schemaName: targetSchemaName,
+        totalUsages: usages.length,
+        usages,
       };
     }
 

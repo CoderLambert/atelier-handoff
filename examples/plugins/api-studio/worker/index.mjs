@@ -23831,6 +23831,69 @@ async function handleRpc(method, rawParams) {
         ...format === "typescript" ? { code: generateTypeScriptFromSchema(found.schema.name, found.schema.schema, rootDoc) } : format === "zod" ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) } : {}
       };
     }
+    case "tools.schemaUsages": {
+      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
+      if (!schemaId && !name) {
+        throw new Error("Either schemaId or name is required.");
+      }
+      let targetCollectionId = collectionId;
+      let targetCollectionName = "";
+      let targetSchemaName = name;
+      if (studioDb && !studioDb.isEmpty()) {
+        if (schemaId) {
+          const found = studioDb.getSchema(schemaId);
+          if (!found) {
+            throw new Error(`Data model "${schemaId}" not found.`);
+          }
+          targetCollectionId = found.collectionId;
+          targetCollectionName = found.collectionName;
+          targetSchemaName = found.schema.name;
+        } else {
+          const summaries = studioDb.listCollectionSummaries();
+          const candidates = collectionId ? summaries.filter((c) => c.id === collectionId) : summaries;
+          for (const c of candidates) {
+            const byName = studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              targetCollectionId = c.id;
+              targetCollectionName = c.name;
+              targetSchemaName = byName.name;
+              break;
+            }
+          }
+        }
+      }
+      if (!targetCollectionName) {
+        if (collections.length === 0) await runWorkspaceScan();
+        for (const col of collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find(
+            (s) => schemaId ? s.id === schemaId : s.name === name
+          );
+          if (match) {
+            targetCollectionId = col.id;
+            targetCollectionName = col.name;
+            targetSchemaName = match.name;
+            break;
+          }
+        }
+      }
+      if (!targetCollectionId || !targetSchemaName) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+      const usages = studioDb && !studioDb.isEmpty() ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {
+        const col = collections.find((c) => c.id === targetCollectionId);
+        return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
+      })();
+      return {
+        collectionId: targetCollectionId,
+        collectionName: targetCollectionName || targetCollectionId,
+        schemaName: targetSchemaName,
+        totalUsages: usages.length,
+        usages
+      };
+    }
     default:
       throw new Error(`Unknown worker method: ${method}`);
   }

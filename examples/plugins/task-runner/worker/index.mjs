@@ -503,6 +503,25 @@ async function handleRpc(method, params) {
     case 'tasks.discover':
       return await discoverTasks();
 
+    case 'tools.listTasks': {
+      const discovered = await discoverTasks();
+      const sourceFilter =
+        typeof input.source === 'string' && input.source.trim()
+          ? input.source.trim().toLowerCase()
+          : 'all';
+      const filtered =
+        sourceFilter === 'all'
+          ? discovered.tasks
+          : discovered.tasks.filter((t) => String(t.source || '').toLowerCase() === sourceFilter);
+      return {
+        sourceFilter,
+        total: filtered.length,
+        sources: discovered.sources,
+        tasks: filtered.slice(0, 100),
+        truncated: filtered.length > 100,
+      };
+    }
+
     case 'tasks.run': {
       const resolved = await resolveTaskInput(input);
       const ctx = await startTaskRun(resolved);

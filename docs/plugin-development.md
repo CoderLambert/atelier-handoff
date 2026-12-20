@@ -115,7 +115,8 @@ Tier 1 外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versi
   - **`approval` 与 `auto_edits`**：有副作用的 `workerTools`（`access: 'approval'`）与 `storageTools`（`upsert`/`delete`）在执行前统一走 `host.approve(kind: 'mcp')` 人工审批（`auto_edits` 仅自动放行代码文件编辑，不自动放行插件 MCP 副作用）。
   - **`trusted` / `automatic`**：走 `host.approve` 自动放行并留存完整审计记录。
 - **安全边界与审计不变量**：
-  - **64 KiB 参数上限**：单次调用参数序列化体积超过 64 KiB 直接返回 `413 MCP_ARGUMENTS_TOO_LARGE`；
+  - **64 KiB 入参上限与返回值封顶**：单次调用参数序列化体积超过 64 KiB 直接返回 `413 MCP_ARGUMENTS_TOO_LARGE`；返回值超过 64 KiB 时由宿主自动裁剪为结构化截断包（`{ truncated: true, originalBytes, maxBytes, preview }`），并在 `mcp.call_finished` 事件附带 `outputTruncated: true`；
+- **只读并发注解（`readOnlyHint`）**：纯读 `storageTools`（含在 `readonly` 模式下收敛为只读的混合工具）与 `access: 'read'` 的 `workerTools` 自动向宿主注册器透传 `annotations.readOnlyHint: true`，供 Agent 运行时安全并发调度；
   - **审批后 TOCTOU 二次复检**：人工审批通过后再次校验运行有效性、`run.mode === 'edit'`、插件启用态、所需权限（`storage`/`backend-worker` + `mcp-tools`）及 `workerTools` 的 `packageDigest` 一致性，并绑定 `toolSignal()` 取消语义；
   - **Hook 与子代理隔离**：`agentHooks.beforeToolCall` 的 `deny` 立即一票否决，但 `allow` 永不绕过宿主审批；子代理（`atelier-explore` / `atelier-worker`）保持白名单隔离，默认不暴露外部插件 MCP 工具；
   - **审计事件**：实际执行阶段统一上报 `mcp.call_started` 与 `mcp.call_finished` 事件（携带 `pluginId` 与 `source: 'plugin-storage' | 'plugin-worker'`）。

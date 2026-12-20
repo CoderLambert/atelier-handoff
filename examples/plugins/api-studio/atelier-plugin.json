@@ -262,6 +262,29 @@
             "required": false
           }
         }
+      },
+      {
+        "name": "api_schema_usages",
+        "description": "Find all API Studio endpoints and other data models that reference a given Data Model by schemaId or name.",
+        "method": "tools.schemaUsages",
+        "access": "read",
+        "parameters": {
+          "schemaId": {
+            "type": "string",
+            "description": "The schema ID returned by api_list_schemas.",
+            "required": false
+          },
+          "name": {
+            "type": "string",
+            "description": "The exact data model name (e.g. User, Order) when schemaId is omitted.",
+            "required": false
+          },
+          "collectionId": {
+            "type": "string",
+            "description": "Optional collection ID to disambiguate when looking up by name.",
+            "required": false
+          }
+        }
       }
     ]
   }

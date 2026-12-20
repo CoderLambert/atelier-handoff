@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪；执行期统一 64 KiB 参数上限、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-20T05:39:00-08:00
+ * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪并为 read 工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
+ * @updated 2026-12-20T07:12:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -14,11 +14,13 @@ import {
 } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import {
+  READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS,
   assertEditModeForPluginMcp,
   encodeAndCheckPluginMcpArgs,
   formatPluginMcpCommand,
   runWithPluginMcpAudit,
   type ExternalPluginMcpHost,
+  type ExternalPluginMcpToolExtras,
 } from './mcp-governance.js';
 import type { ExternalPluginWorkerHost } from './worker-host.js';
 
@@ -33,6 +35,7 @@ export interface ExternalWorkerToolRegistrar {
     description: string,
     schema: Shape,
     handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
+    extras?: ExternalPluginMcpToolExtras,
   ): unknown;
   mcpTools: unknown[];
 }
@@ -155,50 +158,57 @@ export function registerExternalPluginWorkerTools(
 
       seenNames.add(tool.name);
 
+      const extras = access === 'read' ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : undefined;
       const inputShape = buildToolInputShape(tool.parameters);
       registration.mcpTools.push(
-        registration.custom(tool.name, tool.description, inputShape, async (args, toolCallId) => {
-          const resolvedToolCallId = toolCallId || randomUUID();
-          encodeAndCheckPluginMcpArgs(args);
-          host.verifyCurrent();
-          assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
-
-          if (access === 'approval') {
-            assertEditModeForPluginMcp(host);
-            await host.approve(
-              {
-                toolCallId: resolvedToolCallId,
-                kind: 'mcp',
-                command: formatPluginMcpCommand(plugin.id, tool.name, args),
-                reason: `通过插件 ${plugin.id} 的 Worker 工具 ${tool.name} 调用方法 ${tool.method}。`,
-              },
-              host.toolSignal(),
-            );
+        registration.custom(
+          tool.name,
+          tool.description,
+          inputShape,
+          async (args, toolCallId) => {
+            const resolvedToolCallId = toolCallId || randomUUID();
+            encodeAndCheckPluginMcpArgs(args);
             host.verifyCurrent();
-            await host.verifyDispatch();
-            assertEditModeForPluginMcp(host);
             assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
-          } else {
-            await host.verifyDispatch();
-            assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
-          }
 
-          return runWithPluginMcpAudit({
-            host,
-            pluginId: plugin.id,
-            source: 'plugin-worker',
-            toolName: tool.name,
-            toolCallId: resolvedToolCallId,
-            execute: async () => {
-              const result = await pluginWorkerHost.call(plugin.id, tool.method, args, {
-                projectId,
-                signal: host.toolSignal(),
-                expectedDigest,
-              });
-              return result === undefined ? null : result;
-            },
-          });
-        }),
+            if (access === 'approval') {
+              assertEditModeForPluginMcp(host);
+              await host.approve(
+                {
+                  toolCallId: resolvedToolCallId,
+                  kind: 'mcp',
+                  command: formatPluginMcpCommand(plugin.id, tool.name, args),
+                  reason: `通过插件 ${plugin.id} 的 Worker 工具 ${tool.name} 调用方法 ${tool.method}。`,
+                },
+                host.toolSignal(),
+              );
+              host.verifyCurrent();
+              await host.verifyDispatch();
+              assertEditModeForPluginMcp(host);
+              assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
+            } else {
+              await host.verifyDispatch();
+              assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
+            }
+
+            return runWithPluginMcpAudit({
+              host,
+              pluginId: plugin.id,
+              source: 'plugin-worker',
+              toolName: tool.name,
+              toolCallId: resolvedToolCallId,
+              execute: async () => {
+                const result = await pluginWorkerHost.call(plugin.id, tool.method, args, {
+                  projectId,
+                  signal: host.toolSignal(),
+                  expectedDigest,
+                });
+                return result === undefined ? null : result;
+              },
+            });
+          },
+          extras,
+        ),
       );
     }
   }

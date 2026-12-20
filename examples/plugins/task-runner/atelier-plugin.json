@@ -80,6 +80,26 @@
     ],
     "workerTools": [
       {
+        "name": "list_project_tasks",
+        "description": "Discover available project scripts and tasks (npm, Make, Python, Cargo) in the workspace, optionally filtered by source.",
+        "method": "tools.listTasks",
+        "access": "read",
+        "parameters": {
+          "source": {
+            "type": "string",
+            "description": "Optional task source filter (default all).",
+            "enum": [
+              "all",
+              "npm",
+              "make",
+              "python",
+              "cargo"
+            ],
+            "required": false
+          }
+        }
+      },
+      {
         "name": "run_project_script",
         "description": "Execute a discovered project script by name via Task Runner and return its status, exit code, duration, and output.",
         "method": "tools.runScript",

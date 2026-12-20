@@ -1,11 +1,30 @@
 /**
  * @file 外部插件声明式 MCP 工具（storageTools / workerTools）的共享治理辅助逻辑。
- * @implementation 统一 64 KiB 参数上限校验、受控修改模式复核、审批命令格式化与 mcp.call_started/finished 审计事件上报。
- * @updated 2026-12-20T06:29:00-08:00
+ * @implementation 统一 64 KiB 参数上限校验、64 KiB 返回值有界截断、只读注解透传、受控修改模式复核、审批命令脱敏格式化与 mcp.call_started/finished 审计事件上报。
+ * @updated 2026-12-20T07:12:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 
 export const MAX_EXTERNAL_PLUGIN_MCP_ARG_BYTES = 64 * 1024;
+export const MAX_EXTERNAL_PLUGIN_MCP_OUTPUT_BYTES = 64 * 1024;
+
+export interface ExternalPluginMcpToolAnnotations {
+  readonly readOnlyHint?: boolean;
+  readonly idempotentHint?: boolean;
+  readonly openWorldHint?: boolean;
+}
+
+export interface ExternalPluginMcpToolExtras {
+  readonly annotations?: ExternalPluginMcpToolAnnotations;
+}
+
+export const READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS: ExternalPluginMcpToolExtras = {
+  annotations: {
+    readOnlyHint: true,
+    idempotentHint: true,
+    openWorldHint: false,
+  },
+};
 
 export interface ExternalPluginMcpApprovalRequest {
   readonly toolCallId: string;
@@ -27,6 +46,19 @@ export interface ExternalPluginMcpHost {
 
 export type ExternalPluginMcpSource = 'plugin-storage' | 'plugin-worker';
 
+export interface TruncatedPluginMcpOutput {
+  readonly truncated: true;
+  readonly originalBytes: number;
+  readonly maxBytes: number;
+  readonly preview: string;
+}
+
+export interface BoundedPluginMcpOutputResult {
+  readonly value: unknown;
+  readonly truncated: boolean;
+  readonly originalBytes: number;
+}
+
 export function encodeAndCheckPluginMcpArgs(args: unknown): string {
   let encoded: string;
   try {
@@ -38,6 +70,63 @@ export function encodeAndCheckPluginMcpArgs(args: unknown): string {
     throw new AppError('MCP_ARGUMENTS_TOO_LARGE', 'MCP 工具参数过大。', 413);
   }
   return encoded;
+}
+
+function adjustSurrogateBoundary(text: string, end: number): number {
+  if (end <= 0 || end >= text.length) return end;
+  const code = text.charCodeAt(end - 1);
+  // Avoid splitting a UTF-16 high surrogate from its low surrogate.
+  if (code >= 0xd800 && code <= 0xdbff) {
+    return end - 1;
+  }
+  return end;
+}
+
+export function boundPluginMcpOutput(
+  value: unknown,
+  maxBytes: number = MAX_EXTERNAL_PLUGIN_MCP_OUTPUT_BYTES,
+): BoundedPluginMcpOutputResult {
+  const normalized = value === undefined ? null : value;
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(normalized);
+  } catch {
+    serialized = JSON.stringify({ error: 'Unserializable plugin output', preview: String(value) });
+  }
+  const originalBytes = Buffer.byteLength(serialized, 'utf8');
+  if (originalBytes <= maxBytes) {
+    return { value: normalized, truncated: false, originalBytes };
+  }
+
+  let lo = 0;
+  let hi = serialized.length;
+  let bestPreview = '';
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const safeEnd = adjustSurrogateBoundary(serialized, mid);
+    const candidatePreview = serialized.slice(0, safeEnd);
+    const candidateEnvelope: TruncatedPluginMcpOutput = {
+      truncated: true,
+      originalBytes,
+      maxBytes,
+      preview: candidatePreview,
+    };
+    const candidateBytes = Buffer.byteLength(JSON.stringify(candidateEnvelope), 'utf8');
+    if (candidateBytes <= maxBytes) {
+      bestPreview = candidatePreview;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  const envelope: TruncatedPluginMcpOutput = {
+    truncated: true,
+    originalBytes,
+    maxBytes,
+    preview: bestPreview,
+  };
+  return { value: envelope, truncated: true, originalBytes };
 }
 
 export function resolveCurrentRunMode(host: ExternalPluginMcpHost): 'readonly' | 'edit' {
@@ -117,7 +206,7 @@ export async function runWithPluginMcpAudit<T>(options: {
   toolName: string;
   toolCallId: string;
   execute: () => Promise<T>;
-}): Promise<T> {
+}): Promise<unknown> {
   const { host, pluginId, source, toolName, toolCallId, execute } = options;
   const identity = {
     server: pluginId,
@@ -128,10 +217,17 @@ export async function runWithPluginMcpAudit<T>(options: {
   };
   host.event('mcp.call_started', identity);
   try {
-    const result = await execute();
+    const rawResult = await execute();
     host.toolSignal().throwIfAborted();
-    host.event('mcp.call_finished', { ...identity, status: 'succeeded' });
-    return result;
+    const bounded = boundPluginMcpOutput(rawResult);
+    host.event('mcp.call_finished', {
+      ...identity,
+      status: 'succeeded',
+      ...(bounded.truncated
+        ? { outputTruncated: true, outputOriginalBytes: bounded.originalBytes }
+        : {}),
+    });
+    return bounded.value;
   } catch (error) {
     const canceled =
       host.toolSignal().aborted || (error instanceof AppError && error.code === 'RUN_STOPPED');
