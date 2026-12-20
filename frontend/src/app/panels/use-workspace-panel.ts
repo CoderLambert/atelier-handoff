@@ -245,7 +245,7 @@ export function useWorkspacePanel({
     planReturnLayout.current = null;
   }
 
-  function openGit(target?: Project, tab?: GitPanelTab) {
+  function openGit(target?: Project, tab?: GitPanelTab, filePath?: string) {
     if (!pluginEnabled('atelier.git', target?.id) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
@@ -255,8 +255,15 @@ export function useWorkspacePanel({
       target && snapshot?.project?.id === target.id && snapshot.workspace?.mode === 'linked'
         ? snapshot.workspace.id
         : undefined;
-    const { next, reusedSelection } = resolveNextGitBoardRequest(gitBoard, target, tab, linkedTree);
-    if (reusedSelection && !tab) return;
+    const { next, reusedSelection } = resolveNextGitBoardRequest(
+      gitBoard,
+      target,
+      tab,
+      linkedTree,
+      undefined,
+      filePath,
+    );
+    if (reusedSelection && !tab && !filePath) return;
     if (!gitBoard) setExpandedPanel(undefined);
     gitSelection.current = next.selectionId;
     setGitBoard(next);
@@ -265,9 +272,10 @@ export function useWorkspacePanel({
     fallback?: Project,
     projects: readonly Project[] = [],
     tab?: GitPanelTab,
+    filePath?: string,
   ): Project | undefined {
     if (busyRef.current) return gitBoard?.project ?? fallback;
-    if (gitBoard && !tab) {
+    if (gitBoard && !tab && !filePath) {
       if (!pluginEnabled('atelier.git', gitBoard.project?.id)) return undefined;
       setCollapsedPanel(undefined);
       return gitBoard.project;
@@ -282,7 +290,7 @@ export function useWorkspacePanel({
     );
     const target = currentGitProject ?? savedProject ?? fallback;
     if (!pluginEnabled('atelier.git', target?.id)) return undefined;
-    openGit(target, tab);
+    openGit(target, tab, filePath);
     return target;
   }
   function selectGit(selectionId: string, target: Project) {
@@ -515,6 +523,7 @@ export function useWorkspacePanel({
     panelId: WorkbenchPanelId,
     options?: {
       tab?: GitPanelTab;
+      filePath?: string;
       fallbackProject?: Project;
       projects?: readonly Project[];
       forceProject?: Project;
@@ -527,10 +536,15 @@ export function useWorkspacePanel({
           if (!pluginEnabled('atelier.git', options.forceProject.id) || busyRef.current) {
             return {};
           }
-          openGit(options.forceProject, options.tab);
+          openGit(options.forceProject, options.tab, options.filePath);
           return { projectId: options.forceProject.id };
         }
-        const resolved = showGit(options?.fallbackProject, options?.projects ?? [], options?.tab);
+        const resolved = showGit(
+          options?.fallbackProject,
+          options?.projects ?? [],
+          options?.tab,
+          options?.filePath,
+        );
         return resolved ? { projectId: resolved.id } : {};
       },
       'atelier.terminal': () => {

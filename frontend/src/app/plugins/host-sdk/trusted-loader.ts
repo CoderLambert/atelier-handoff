@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T01:36:00-08:00
+ * @updated 2026-12-20T01:46:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -327,6 +327,7 @@ export class TrustedHostPluginLoader {
     }
 
     if (this.pendingReload) {
+      this.notifyStateChange();
       if (!this.latestIsStreamingRun) {
         this.triggerReloadOnce();
       }
@@ -664,6 +665,40 @@ export class TrustedHostPluginLoader {
             return { ok: false, reason: 'aborted' };
           }
           return result;
+        },
+      }),
+      files: Object.freeze<AtelierHostSDK['workbench']['files']>({
+        openPreview: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openFilePreview(request);
+        },
+      }),
+      git: Object.freeze<AtelierHostSDK['workbench']['git']>({
+        isAvailable: () => {
+          if (disposables.isDisposed) return false;
+          const status = workbenchPluginBridge.getModuleStatus('atelier.git');
+          const ctx = workbenchPluginBridge.getActiveContext();
+          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.projectId);
+        },
+        openPanel: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openGitPanel(request ?? {});
+        },
+        openDiff: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openGitDiff(request ?? {});
+        },
+      }),
+      browser: Object.freeze<AtelierHostSDK['workbench']['browser']>({
+        isAvailable: () => {
+          if (disposables.isDisposed) return false;
+          const status = workbenchPluginBridge.getModuleStatus('atelier.browser');
+          const ctx = workbenchPluginBridge.getActiveContext();
+          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.sessionId);
+        },
+        openUrl: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openBrowserUrl(request);
         },
       }),
       chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({

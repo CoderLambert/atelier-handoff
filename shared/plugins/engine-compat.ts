@@ -39,9 +39,18 @@ export function parseSemver(raw: string): ParsedSemver | null {
   ) {
     return null;
   }
-  const prerelease = match[4]
-    ? match[4].split('.').map((part) => (/^\d+$/u.test(part) ? Number(part) : part))
-    : [];
+  const prerelease: Array<number | string> = [];
+  if (match[4]) {
+    for (const part of match[4].split('.')) {
+      if (/^\d+$/u.test(part)) {
+        const numeric = Number(part);
+        if (!Number.isSafeInteger(numeric)) return null;
+        prerelease.push(numeric);
+      } else {
+        prerelease.push(part);
+      }
+    }
+  }
   return { major, minor, patch, prerelease };
 }
 

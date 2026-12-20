@@ -1,10 +1,10 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-18T16:10:00+08:00
+ * @updated 2026-12-20T01:47:00-08:00
  */
 import { useEffect, useRef } from 'react';
-import type { WorkbenchPanelId } from '@shared/actions';
+import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type { BuiltinPluginId } from '@shared/plugins';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import type { Session } from '@shared/types';
@@ -32,8 +32,14 @@ export interface UseWorkbenchPluginBridgeOptions {
   readonly plugins: readonly ResolvedWorkbenchPlugin[];
   readonly openPanel: (
     panelId: WorkbenchPanelId,
-    options?: { readonly focus?: boolean; readonly skipAutoLaunch?: boolean },
+    options?: {
+      readonly focus?: boolean;
+      readonly skipAutoLaunch?: boolean;
+      readonly tab?: GitPanelTab;
+      readonly filePath?: string;
+    },
   ) => { readonly projectId?: string } | void;
+  readonly openBrowserUrl?: (url: string, target: 'internal' | 'external') => Promise<void>;
 }
 
 export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOptions): void {
@@ -197,6 +203,106 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           },
           signal,
         });
+      },
+
+      openFilePreview: async (request) => {
+        const status = provider.getModuleStatus('atelier.git');
+        if (!status.enabled) return { ok: false, reason: 'module-disabled' };
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        if (!optionsRef.current.activeProjectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (optionsRef.current.gitBusy) {
+          return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
+        }
+        const opened = optionsRef.current.openPanel('atelier.git', {
+          focus: true,
+          filePath: request.path,
+        });
+        if (!opened?.projectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        return { ok: true, data: undefined };
+      },
+
+      openGitPanel: async (request) => {
+        const status = provider.getModuleStatus('atelier.git');
+        if (!status.enabled) return { ok: false, reason: 'module-disabled' };
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        if (!optionsRef.current.activeProjectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (optionsRef.current.gitBusy) {
+          return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
+        }
+        const opened = optionsRef.current.openPanel('atelier.git', {
+          focus: true,
+          ...(request.tab ? { tab: request.tab } : {}),
+        });
+        if (!opened?.projectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        return { ok: true, data: undefined };
+      },
+
+      openGitDiff: async (request) => {
+        const status = provider.getModuleStatus('atelier.git');
+        if (!status.enabled) return { ok: false, reason: 'module-disabled' };
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        if (!optionsRef.current.activeProjectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        if (optionsRef.current.gitBusy) {
+          return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
+        }
+        const opened = optionsRef.current.openPanel('atelier.git', {
+          focus: true,
+          tab: request.ref ? 'history' : 'files',
+          ...(request.path && !request.ref ? { filePath: request.path } : {}),
+        });
+        if (!opened?.projectId) {
+          return { ok: false, reason: 'no-active-project' };
+        }
+        return { ok: true, data: undefined };
+      },
+
+      openBrowserUrl: async (request) => {
+        const status = provider.getModuleStatus('atelier.browser');
+        if (!status.enabled) return { ok: false, reason: 'module-disabled' };
+        if (status.availability === 'unavailable') {
+          return { ok: false, reason: 'module-unavailable' };
+        }
+        const target = request.target ?? 'internal';
+        if (target === 'internal' && !optionsRef.current.sessionId) {
+          return { ok: false, reason: 'no-active-session' };
+        }
+        if (optionsRef.current.openBrowserUrl) {
+          try {
+            await optionsRef.current.openBrowserUrl(request.url, target);
+            return { ok: true, data: undefined };
+          } catch (error) {
+            return {
+              ok: false,
+              reason: 'module-unavailable',
+              message: error instanceof Error ? error.message : String(error),
+            };
+          }
+        }
+        if (target === 'external' && typeof window !== 'undefined') {
+          window.open(request.url, '_blank', 'noopener,noreferrer');
+          return { ok: true, data: undefined };
+        }
+        return {
+          ok: false,
+          reason: 'module-unavailable',
+          message: 'Browser navigation requires desktop runtime.',
+        };
       },
     };
 
