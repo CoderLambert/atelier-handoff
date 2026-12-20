@@ -398,6 +398,7 @@ export interface ApiStudioStoreController {
     closeSchemaTab(tabId: string): void;
     sendActiveRequest(): Promise<void>;
     runLoadTest(config: { totalRequests: number; concurrency: number; timeoutMs?: number }): Promise<LoadTestSummary>;
+    cancelLoadTest(): Promise<void>;
     importRawText(
       content: string,
       origin?: string,
@@ -2738,6 +2739,13 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         concurrency: config.concurrency,
         timeoutMs: config.timeoutMs,
       });
+    },
+    async cancelLoadTest() {
+      try {
+        await sdk.worker.call('http.loadTest.cancel', {});
+      } catch {
+        // Ignore cancel errors if worker already finished
+      }
     },
     async sendActiveRequest() {
       const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);

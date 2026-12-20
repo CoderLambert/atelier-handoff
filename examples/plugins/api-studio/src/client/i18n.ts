@@ -678,6 +678,7 @@ export const MESSAGES = {
     loadTestStartBtn: '开始压测',
     loadTestRunning: '压测执行中…',
     loadTestSuccessRate: '成功率',
+    loadTestStopBtn: '停止',
   },
   en: {
     appTitle: 'API Studio',
@@ -1337,6 +1338,7 @@ export const MESSAGES = {
     loadTestStartBtn: 'Run Benchmark',
     loadTestRunning: 'Running…',
     loadTestSuccessRate: 'Success Rate',
+    loadTestStopBtn: 'Stop',
   },
 } as const;
 

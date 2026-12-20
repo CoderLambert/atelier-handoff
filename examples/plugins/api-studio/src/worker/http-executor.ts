@@ -92,6 +92,7 @@ export interface ExecuteHttpRequestOptions {
   allowLongTimeout?: boolean;
   blockCloudMetadata?: boolean;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
   dnsLookup?: DnsLookupFn;
   extraSecretValues?: readonly string[];
   extraSecretKeys?: readonly string[];
@@ -880,7 +881,10 @@ export async function executeHttpRequest(
   let lastOutboundBody: string | undefined = outboundBodySummary;
   const timestamp = new Date().toISOString();
   const start = Date.now();
-  const deadlineSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const deadlineSignal = options.signal
+    ? AbortSignal.any([timeoutSignal, options.signal])
+    : timeoutSignal;
 
   try {
     let currentUrl = resolvedUrl;

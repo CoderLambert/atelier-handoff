@@ -30,6 +30,7 @@ import {
 } from '../examples/plugins/api-studio/src/shared/types.js';
 import { createTranslator } from '../examples/plugins/api-studio/src/client/i18n.js';
 import { LoadTestModal } from '../examples/plugins/api-studio/src/client/components/LoadTestModal.js';
+import { executeHttpRequest } from '../examples/plugins/api-studio/src/worker/http-executor.js';
 
 /* ── P8-01: Java / Rust / PHP Codegen & Collection TypeScript SDK ── */
 
@@ -315,4 +316,43 @@ test('P8 Round 2 Regressions: TS SDK ApiDataModel[] & {id} unescaping, Rust cont
   assert.equal(largeDiff.removedCount, 700);
   assert.equal(largeDiff.addedCount, 700);
   assert.equal(largeDiff.unchangedCount, 0);
+});
+
+test('P8-03 Cancellation: executeHttpRequest aborts promptly when external load-test signal fires', async () => {
+  const controller = new AbortController();
+  const ep = createEmptyEndpoint({
+    id: 'ep-abort',
+    name: 'Slow Endpoint',
+    method: 'GET',
+    url: 'https://api.example.com/slow',
+  });
+  const slowFetch: typeof fetch = (_input, init) =>
+    new Promise((_resolve, reject) => {
+      const sig = init?.signal;
+      if (sig?.aborted) {
+        reject(new Error('Aborted'));
+        return;
+      }
+      sig?.addEventListener('abort', () => reject(new Error('Aborted by user')), { once: true });
+    });
+
+  const started = Date.now();
+  setTimeout(() => controller.abort(new Error('Cancelled')), 25);
+  const res = await executeHttpRequest({
+    endpoint: ep,
+    environment: null,
+    secrets: {
+      getEnvSecret: async () => null,
+      setEnvSecret: async () => {},
+      getOAuth2Tokens: async () => null,
+      setOAuth2Tokens: async () => {},
+    },
+    timeoutMs: 10_000,
+    fetchImpl: slowFetch,
+    signal: controller.signal,
+  });
+  const elapsed = Date.now() - started;
+  assert.ok(elapsed < 1000, `Expected prompt abort under 1s, took ${elapsed}ms`);
+  assert.equal(res.response.ok, false);
+  assert.ok(res.response.error, 'Expected abort error to be reported');
 });

@@ -17696,7 +17696,8 @@ ${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
   let lastOutboundBody = outboundBodySummary;
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   const start = Date.now();
-  const deadlineSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const deadlineSignal = options.signal ? AbortSignal.any([timeoutSignal, options.signal]) : timeoutSignal;
   try {
     let currentUrl = resolvedUrl;
     let currentOrigin = targetUrl.origin;
@@ -22225,7 +22226,7 @@ async function executeCollectionRun(params) {
   return summary;
 }
 var activeStreams = /* @__PURE__ */ new Map();
-var loadTestInFlight = false;
+var activeLoadTestController = null;
 function drainStream(state) {
   if (state.cancelled) return;
   while (state.queue.length > 0 && state.sentBytes - state.ackedBytes < STREAM_WINDOW_BYTES) {
@@ -23294,15 +23295,21 @@ async function handleRpc(method, rawParams) {
         snapshot
       };
     }
+    case "http.loadTest.cancel": {
+      if (!activeLoadTestController) return { ok: true, cancelled: false };
+      activeLoadTestController.abort(new Error("Load test cancelled by user."));
+      return { ok: true, cancelled: true };
+    }
     case "http.loadTest": {
-      if (loadTestInFlight) {
+      if (activeLoadTestController) {
         throw new Error("A load test is already in progress. Wait for it to finish before starting another.");
       }
       const endpoint = input.endpoint;
       if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
         throw new Error("endpoint object with a non-empty url is required.");
       }
-      loadTestInFlight = true;
+      const loadController = new AbortController();
+      activeLoadTestController = loadController;
       try {
         const cfg = clampLoadTestConfig({
           totalRequests: typeof input.totalRequests === "number" ? input.totalRequests : void 0,
@@ -23327,7 +23334,7 @@ async function handleRpc(method, rawParams) {
         const startedAtMs = Date.now();
         const worker = async () => {
           while (true) {
-            if (Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
+            if (loadController.signal.aborted || Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
               cancelled = true;
               return;
             }
@@ -23352,8 +23359,13 @@ async function handleRpc(method, rawParams) {
               timeoutMs: reqTimeout,
               allowLongTimeout: true,
               blockCloudMetadata: true,
+              signal: loadController.signal,
               onNonSecretExtracted: void 0
             });
+            if (loadController.signal.aborted) {
+              cancelled = true;
+              return;
+            }
             redactedFinalUrl = redactUrl(execRes.response.resolvedUrl || endpoint.url, execRes.secretValues);
             latenciesMs.push(execRes.response.durationMs);
             if (execRes.response.status !== null) {
@@ -23390,7 +23402,9 @@ async function handleRpc(method, rawParams) {
           sampleErrors
         });
       } finally {
-        loadTestInFlight = false;
+        if (activeLoadTestController === loadController) {
+          activeLoadTestController = null;
+        }
       }
     }
     case "graphql.introspect": {

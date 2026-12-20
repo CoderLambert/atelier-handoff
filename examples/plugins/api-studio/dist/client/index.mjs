@@ -12489,20 +12489,33 @@ function LoadTestModal({
   const [error, setError] = useState6(null);
   const [summary, setSummary] = useState6(null);
   const mountedRef = useRef5(true);
+  const runningRef = useRef5(false);
+  const actionsRef = useRef5(actions);
+  actionsRef.current = actions;
   useEffect4(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (runningRef.current) {
+        void actionsRef.current.cancelLoadTest?.();
+      }
     };
   }, []);
+  const handleClose = () => {
+    if (runningRef.current) {
+      void actions.cancelLoadTest?.();
+    }
+    onClose();
+  };
   useEffect4(() => {
     const onKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") handleClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
   const handleRun = async () => {
+    runningRef.current = true;
     setRunning(true);
     setError(null);
     try {
@@ -12515,11 +12528,12 @@ function LoadTestModal({
     } catch (err) {
       if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
+      runningRef.current = false;
       if (mountedRef.current) setRunning(false);
     }
   };
   const successRate = summary && summary.completed > 0 ? Math.round(summary.successCount / summary.completed * 1e3) / 10 : 0;
-  return /* @__PURE__ */ jsx8("div", { className: "as-modal-backdrop", onClick: onClose, children: /* @__PURE__ */ jsxs8(
+  return /* @__PURE__ */ jsx8("div", { className: "as-modal-backdrop", onClick: handleClose, children: /* @__PURE__ */ jsxs8(
     "div",
     {
       className: "as-modal as-modal--wide",
@@ -12533,7 +12547,7 @@ function LoadTestModal({
             /* @__PURE__ */ jsx8(Gauge, { size: 14, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx8("span", { children: t("loadTestModalTitle") })
           ] }),
-          /* @__PURE__ */ jsx8("button", { type: "button", className: "as-icon-btn", onClick: onClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx8(X, { size: 13 }) })
+          /* @__PURE__ */ jsx8("button", { type: "button", className: "as-icon-btn", onClick: handleClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx8(X, { size: 13 }) })
         ] }),
         /* @__PURE__ */ jsxs8("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
           /* @__PURE__ */ jsxs8("div", { className: "as-endpoint-mock-url-row", children: [
@@ -12603,6 +12617,19 @@ function LoadTestModal({
                 children: [
                   running ? /* @__PURE__ */ jsx8(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(Play, { size: 12, "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx8("span", { children: running ? t("loadTestRunning") : t("loadTestStartBtn") })
+                ]
+              }
+            ),
+            running && /* @__PURE__ */ jsxs8(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                size: "sm",
+                onClick: () => void actions.cancelLoadTest?.(),
+                children: [
+                  /* @__PURE__ */ jsx8(Square, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx8("span", { children: t("loadTestStopBtn") })
                 ]
               }
             )
@@ -12683,7 +12710,7 @@ function LoadTestModal({
             ] }),
             summary.sampleErrors.length > 0 && /* @__PURE__ */ jsx8("div", { className: "as-diag-banner", children: summary.sampleErrors.map((e, i) => /* @__PURE__ */ jsx8("div", { children: e }, i)) })
           ] }),
-          /* @__PURE__ */ jsx8("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ jsx8(Button, { type: "button", variant: "outline", size: "sm", onClick: onClose, children: t("close") }) })
+          /* @__PURE__ */ jsx8("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ jsx8(Button, { type: "button", variant: "outline", size: "sm", onClick: handleClose, children: t("close") }) })
         ] })
       ]
     }
@@ -25783,7 +25810,8 @@ var MESSAGES = {
     loadTestTimeoutLabel: "\u5355\u6B21\u8D85\u65F6(ms)",
     loadTestStartBtn: "\u5F00\u59CB\u538B\u6D4B",
     loadTestRunning: "\u538B\u6D4B\u6267\u884C\u4E2D\u2026",
-    loadTestSuccessRate: "\u6210\u529F\u7387"
+    loadTestSuccessRate: "\u6210\u529F\u7387",
+    loadTestStopBtn: "\u505C\u6B62"
   },
   en: {
     appTitle: "API Studio",
@@ -26442,7 +26470,8 @@ var MESSAGES = {
     loadTestTimeoutLabel: "Timeout (ms)",
     loadTestStartBtn: "Run Benchmark",
     loadTestRunning: "Running\u2026",
-    loadTestSuccessRate: "Success Rate"
+    loadTestSuccessRate: "Success Rate",
+    loadTestStopBtn: "Stop"
   }
 };
 function createTranslator(locale) {
@@ -28636,6 +28665,12 @@ function createApiStudioStore(sdk) {
         concurrency: config.concurrency,
         timeoutMs: config.timeoutMs
       });
+    },
+    async cancelLoadTest() {
+      try {
+        await sdk.worker.call("http.loadTest.cancel", {});
+      } catch {
+      }
     },
     async sendActiveRequest() {
       const initialTab2 = state.tabs.find((t) => t.tabId === state.activeTabId);

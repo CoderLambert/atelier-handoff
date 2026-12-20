@@ -843,7 +843,7 @@ interface ActiveStreamState {
 }
 
 const activeStreams = new Map<string, ActiveStreamState>();
-let loadTestInFlight = false;
+let activeLoadTestController: AbortController | null = null;
 
 function drainStream(state: ActiveStreamState): void {
   if (state.cancelled) return;
@@ -2037,15 +2037,22 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
     }
 
 
+    case 'http.loadTest.cancel': {
+      if (!activeLoadTestController) return { ok: true, cancelled: false };
+      activeLoadTestController.abort(new Error('Load test cancelled by user.'));
+      return { ok: true, cancelled: true };
+    }
+
     case 'http.loadTest': {
-      if (loadTestInFlight) {
+      if (activeLoadTestController) {
         throw new Error('A load test is already in progress. Wait for it to finish before starting another.');
       }
       const endpoint = input.endpoint as ApiEndpoint | undefined;
       if (!endpoint || typeof endpoint !== 'object' || !String(endpoint.url ?? '').trim()) {
         throw new Error('endpoint object with a non-empty url is required.');
       }
-      loadTestInFlight = true;
+      const loadController = new AbortController();
+      activeLoadTestController = loadController;
       try {
       const cfg = clampLoadTestConfig({
         totalRequests: typeof input.totalRequests === 'number' ? input.totalRequests : undefined,
@@ -2074,7 +2081,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
       const worker = async (): Promise<void> => {
         while (true) {
-          if (Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
+          if (loadController.signal.aborted || Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
             cancelled = true;
             return;
           }
@@ -2103,8 +2110,13 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
             timeoutMs: reqTimeout,
             allowLongTimeout: true,
             blockCloudMetadata: true,
+            signal: loadController.signal,
             onNonSecretExtracted: undefined,
           });
+          if (loadController.signal.aborted) {
+            cancelled = true;
+            return;
+          }
           redactedFinalUrl = redactUrl(execRes.response.resolvedUrl || endpoint.url, execRes.secretValues);
           latenciesMs.push(execRes.response.durationMs);
           if (execRes.response.status !== null) {
@@ -2145,7 +2157,9 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         sampleErrors,
       });
       } finally {
-        loadTestInFlight = false;
+        if (activeLoadTestController === loadController) {
+          activeLoadTestController = null;
+        }
       }
     }
 

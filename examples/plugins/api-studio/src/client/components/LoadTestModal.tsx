@@ -4,7 +4,7 @@
  * @updated 2026-12-20T00:25:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Gauge, Loader2, Play, X } from 'lucide-react';
+import { Gauge, Loader2, Play, Square, X } from 'lucide-react';
 import {
   MAX_LOAD_TEST_CONCURRENCY,
   MAX_LOAD_TEST_REQUESTS,
@@ -39,22 +39,37 @@ export function LoadTestModal({
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<LoadTestSummary | null>(null);
   const mountedRef = useRef(true);
+  const runningRef = useRef(false);
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (runningRef.current) {
+        void actionsRef.current.cancelLoadTest?.();
+      }
     };
   }, []);
 
+  const handleClose = () => {
+    if (runningRef.current) {
+      void actions.cancelLoadTest?.();
+    }
+    onClose();
+  };
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
   const handleRun = async () => {
+    runningRef.current = true;
     setRunning(true);
     setError(null);
     try {
@@ -67,6 +82,7 @@ export function LoadTestModal({
     } catch (err) {
       if (mountedRef.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
+      runningRef.current = false;
       if (mountedRef.current) setRunning(false);
     }
   };
@@ -77,7 +93,7 @@ export function LoadTestModal({
       : 0;
 
   return (
-    <div className="as-modal-backdrop" onClick={onClose}>
+    <div className="as-modal-backdrop" onClick={handleClose}>
       <div
         className="as-modal as-modal--wide"
         role="dialog"
@@ -90,7 +106,7 @@ export function LoadTestModal({
             <Gauge size={14} aria-hidden="true" />
             <span>{t('loadTestModalTitle')}</span>
           </div>
-          <button type="button" className="as-icon-btn" onClick={onClose} aria-label={t('close')}>
+          <button type="button" className="as-icon-btn" onClick={handleClose} aria-label={t('close')}>
             <X size={13} />
           </button>
         </div>
@@ -167,6 +183,17 @@ export function LoadTestModal({
               )}
               <span>{running ? t('loadTestRunning') : t('loadTestStartBtn')}</span>
             </Button>
+            {running && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void actions.cancelLoadTest?.()}
+              >
+                <Square size={11} aria-hidden="true" />
+                <span>{t('loadTestStopBtn')}</span>
+              </Button>
+            )}
           </div>
 
           {error && <div className="as-diag-banner">{error}</div>}
@@ -229,7 +256,7 @@ export function LoadTestModal({
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            <Button type="button" variant="outline" size="sm" onClick={handleClose}>
               {t('close')}
             </Button>
           </div>
