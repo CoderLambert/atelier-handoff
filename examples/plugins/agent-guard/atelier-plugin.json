@@ -74,6 +74,7 @@
         "name": "agent_guard_policy",
         "description": "Read the active Agent Guard policy mode, enabled security rules, custom protected paths, and recent blocked or audited tool call events.",
         "method": "tools.getPolicy",
+        "access": "read",
         "parameters": {
           "includeAudit": {
             "type": "boolean",

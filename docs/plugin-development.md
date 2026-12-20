@@ -103,19 +103,36 @@ Tier 1 外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versi
 - **Tier 2 隔离持久化数据目录（`pluginData`）**：声明 `storage` 权限时自动分配 `$ATELIER_DATA_DIR/plugin-data/<pluginId>/global/` 与 `projects/<sha256(projectId)>/`（默认配额 256 MiB），可通过 `ATELIER_PLUGIN_DATA_DIR` 直接使用 Node 24 内置 `node:sqlite`（WAL + FTS5）；
 - **优雅停机与卸载清理**：通过 `host.onShutdown(handler)` 注册停机钩子，禁用/卸载/回收时等待最多 400 ms 以安全完成 SQLite WAL checkpoint。
 
-## 6. 运行态可观测性与错误恢复
+## 6. 外部插件 MCP 工具四档权限与审批治理
+
+所有外部插件声明式 `storageTools` 与 `workerTools` 统一纳入宿主四档 `PermissionTier`（`readonly` / `approval` / `auto_edits` / `trusted`）与 `PermissionService` 审批管线：
+
+- **`workerTools[].access` 声明**：支持 `'read' | 'approval'`，**缺省默认为 `'approval'`**（向后兼容旧版清单并按最安全默认值收敛）。
+  - 仅执行纯查询/只读计算的工具应显式声明 `"access": "read"`；
+  - 会产生外部请求、进程执行、写盘或状态修改副作用的工具必须保持 `"access": "approval"`。
+- **四档权限矩阵**：
+  - **`readonly`**：`access: 'read'` 与 `storageTools` 只读操作（`list`/`get`）直接注册并放行；`access: 'approval'` 与纯写/删 `storageTools` 在注册期裁剪，混合读写 `storageTools` 动态收敛至只读子集（同步收敛 Zod enum 与描述），执行期仍保留 `403 MCP_TOOL_NOT_ALLOWED` 兜底拒绝。
+  - **`approval` 与 `auto_edits`**：有副作用的 `workerTools`（`access: 'approval'`）与 `storageTools`（`upsert`/`delete`）在执行前统一走 `host.approve(kind: 'mcp')` 人工审批（`auto_edits` 仅自动放行代码文件编辑，不自动放行插件 MCP 副作用）。
+  - **`trusted` / `automatic`**：走 `host.approve` 自动放行并留存完整审计记录。
+- **安全边界与审计不变量**：
+  - **64 KiB 参数上限**：单次调用参数序列化体积超过 64 KiB 直接返回 `413 MCP_ARGUMENTS_TOO_LARGE`；
+  - **审批后 TOCTOU 二次复检**：人工审批通过后再次校验运行有效性、`run.mode === 'edit'`、插件启用态、所需权限（`storage`/`backend-worker` + `mcp-tools`）及 `workerTools` 的 `packageDigest` 一致性，并绑定 `toolSignal()` 取消语义；
+  - **Hook 与子代理隔离**：`agentHooks.beforeToolCall` 的 `deny` 立即一票否决，但 `allow` 永不绕过宿主审批；子代理（`atelier-explore` / `atelier-worker`）保持白名单隔离，默认不暴露外部插件 MCP 工具；
+  - **审计事件**：实际执行阶段统一上报 `mcp.call_started` 与 `mcp.call_finished` 事件（携带 `pluginId` 与 `source: 'plugin-storage' | 'plugin-worker'`）。
+
+## 7. 运行态可观测性与错误恢复
 
 - **只读诊断接口（`GET /api/plugins/diagnostics`）**：暴露各外部插件 Worker 的运行状态、RPC 调用次数/错误数、64 样本有界 P95 延迟、崩溃计数、结构化崩溃原因及熔断冷却截止时间（`circuitOpenUntil`）。
 - **设置页诊断条**：在「设置 → 工作台插件」中实时展示激活态（`已激活` / `按需待激活` / `版本不兼容` / `激活失败`）、冷启耗时（ms）、Worker RPC/P95/错误/崩溃指标，以及 **宿主版本不兼容提示** 与 **熔断冷却倒计时**。
 - **错误边界重试**：`PluginErrorBoundary` 在隔离插件渲染异常后同时提供「重试」与「停用插件」动作，支持无刷新局部恢复。
 
-## 7. 安装、更新与本地开发调试
+## 8. 安装、更新与本地开发调试
 
 1. **GitHub 直装**：在「设置 → 工作台插件 → 安装外部插件」输入公开仓库或子目录链接，预览锁定的 **40 位 Commit SHA**、权限清单与 `engines.atelier` 兼容性，确认后逐文件校验 Git Blob SHA-1 并以目录 `0o700` / 文件 `0o600` 原子落盘至 `$ATELIER_DATA_DIR/plugins/<id>/<sha>/`。
 2. **本地目录批量扫描与热开发**：支持通过原生目录选择器或 `ATELIER_ENABLE_LOCAL_PLUGINS=1` + `local:/abs/path/to/plugin` 预览、安装与更新。
 3. **升级与卸载**：升级若新增权限或从 Tier 1 提权至 Tier 2，必须重新确认授权；卸载时可选择是否同步清除 `PluginStorage` 与 `pluginData`。
 
-## 8. 插件 UI 复用与宿主组件库优先原则
+## 9. 插件 UI 复用与宿主组件库优先原则
 
 为避免每个新插件或新功能反复手写参差不齐的基础渲染，Atelier 对所有 Tier 2（`trusted-host`）插件执行**宿主通用组件库优先**原则：
 
@@ -123,9 +140,9 @@ Tier 1 外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versi
 2. **通用 UI 能力优先沉淀到宿主组件库**：跨插件复用原语应先沉淀至 `frontend/src/components/` 并经 `shared/plugins/host-sdk-contract.ts` 与 `frontend/src/app/plugins/host-sdk/ui-primitives.tsx` 暴露。
 3. **样式边界**：插件自带 CSS 必须以 `[data-plugin-id="<pluginId>"]` 作用域隔离，颜色、圆角、字体与阴影一律引用宿主 `--ui-*` / `--font-*` / `--radius-*` CSS 变量。
 
-## 9. 后续演进方向（路线 A）
+## 10. 后续演进方向（路线 A）
 
 Tier 1 零信任沙箱、Tier 2 受信宿主扩展、懒激活、`engines.atelier` 门禁、P0/P1 宿主桥接与运行态可观测性均已落地。下一阶段将沿路线 A 继续推进：
 
-1. **执行与审批内核统一（Phase 2A）**：按 `docs/decisions/2026-12-06-unified-native-execution-and-approval.md` 收口至原生 4 级权限模型与统一会话协议。
+1. **外部插件 MCP 工具权限统一治理（Phase 2A，已完成）**：按 `docs/decisions/2026-12-20-phase2a-plugin-mcp-permission-governance.md` 将外部插件 `storageTools` / `workerTools` 全面接入宿主四档权限、人工审批与 TOCTOU 二次复检。
 2. **开放协议生态深化（Phase 2B）**：推进 LSP 诊断/跳转桥接与更多官方插件本地零冷启动 MCP 工具开放。

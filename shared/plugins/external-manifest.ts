@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-19T21:42:00+08:00
+ * @updated 2026-12-20T05:25:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -11,6 +11,7 @@ import {
   pluginIconNames,
   pluginSlotIds,
   pluginStorageOperations,
+  pluginToolAccessLevels,
   pluginTrustLevels,
   pluginWorkerToolParamTypes,
   TRUSTED_HOST_ONLY_PERMISSION_SET,
@@ -78,6 +79,7 @@ export const externalWorkerToolSchema = z.strictObject({
       /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/u,
       'Worker method must match /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.',
     ),
+  access: z.enum(pluginToolAccessLevels).default('approval'),
   parameters: z
     .unknown()
     .superRefine((val, ctx) => {

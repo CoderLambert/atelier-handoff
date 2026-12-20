@@ -113,6 +113,7 @@
         "name": "code_explorer_list_files",
         "description": "List files and directories inside the active project workspace via Code Explorer IDE.",
         "method": "tools.listFiles",
+        "access": "read",
         "parameters": {
           "dir": {
             "type": "string",
@@ -125,6 +126,7 @@
         "name": "code_explorer_search",
         "description": "Search text or regex patterns across source files in the active workspace.",
         "method": "tools.searchCode",
+        "access": "read",
         "parameters": {
           "query": {
             "type": "string",

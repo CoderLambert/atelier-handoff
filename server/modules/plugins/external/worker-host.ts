@@ -1,7 +1,7 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-20T02:35:00-08:00
+ * @updated 2026-12-20T05:30:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -103,7 +103,7 @@ export interface ExternalPluginWorkerHost {
     pluginId: string,
     method: string,
     params?: unknown,
-    options?: { projectId?: string | null; timeoutMs?: number },
+    options?: { projectId?: string | null; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<unknown>;
   openStream(
     pluginId: string,
@@ -887,13 +887,20 @@ export function createExternalPluginWorkerHost(
     pluginId: string,
     method: string,
     params?: unknown,
-    callOptions?: { projectId?: string | null; timeoutMs?: number },
+    callOptions?: { projectId?: string | null; timeoutMs?: number; signal?: AbortSignal },
   ): Promise<unknown> {
+    const signal = callOptions?.signal;
+    if (signal?.aborted) {
+      throw new AppError('RUN_STOPPED', '运行已停止。', 409);
+    }
     const normalizedProjectId = callOptions?.projectId ?? null;
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
     const worker = await ensureWorker(pluginId, normalizedProjectId);
+    if (signal?.aborted) {
+      throw new AppError('RUN_STOPPED', '运行已停止。', 409);
+    }
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
@@ -902,7 +909,18 @@ export function createExternalPluginWorkerHost(
     const startedAt = now();
     try {
       const result = await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          const entry = worker.pending.get(id);
+          if (!entry) return;
+          clearTimeout(entry.timer);
+          worker.pending.delete(id);
+          entry.reject(new AppError('RUN_STOPPED', '运行已停止。', 409));
+        };
+        const cleanupAbort = () => {
+          signal?.removeEventListener('abort', onAbort);
+        };
         const timer = setTimeout(() => {
+          cleanupAbort();
           if (worker.isTier2) {
             const entry = worker.pending.get(id);
             if (!entry) return;
@@ -924,9 +942,27 @@ export function createExternalPluginWorkerHost(
           killWorkerByKey(worker.key, pluginId, timeoutError, 'rpc-timeout');
         }, timeoutMs);
 
-        worker.pending.set(id, { resolve, reject, timer });
+        worker.pending.set(id, {
+          resolve: (value) => {
+            cleanupAbort();
+            resolve(value);
+          },
+          reject: (error) => {
+            cleanupAbort();
+            reject(error);
+          },
+          timer,
+        });
+        if (signal) {
+          signal.addEventListener('abort', onAbort, { once: true });
+          if (signal.aborted) {
+            onAbort();
+            return;
+          }
+        }
         worker.lastActiveAt = now();
         if (!sendSafe(worker.child, { id, method, params: params ?? null })) {
+          cleanupAbort();
           clearTimeout(timer);
           worker.pending.delete(id);
           reject(new AppError('PLUGIN_WORKER_IPC_ERROR', '无法向插件 Worker 发送消息。', 502));

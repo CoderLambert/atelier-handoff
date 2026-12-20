@@ -1,18 +1,24 @@
 /**
  * @file 将已安装并启用的外部插件声明式 storageTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 零额外进程开销：注册期按项目启用态与权限（storage + mcp-tools）裁剪，执行期复检启用态并按集合前缀读写 PluginStorage（自动触发 SSE 同步看板 UI）。
- * @updated 2026-12-17T17:10:00+08:00
+ * @implementation 注册期按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）；执行期统一 64 KiB 参数校验、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
+ * @updated 2026-12-20T05:30:00-08:00
  */
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import type { InstalledExternalPlugin, PluginStorageOperation } from '#shared/plugins/index.js';
 import type { PluginLifecycleService, PluginStorageService } from '../types.js';
+import {
+  assertEditModeForPluginMcp,
+  encodeAndCheckPluginMcpArgs,
+  formatPluginMcpCommand,
+  runWithPluginMcpAudit,
+  type ExternalPluginMcpHost,
+} from './mcp-governance.js';
 
-export interface ExternalStorageToolRegistrationHost {
-  readonly projectId?: string | null;
+export interface ExternalStorageToolRegistrationHost extends ExternalPluginMcpHost {
   readonly pluginLifecycle?: PluginLifecycleService;
   readonly pluginStorage?: PluginStorageService;
-  verifyCurrent(): void;
 }
 
 export interface ExternalStorageToolRegistrar {
@@ -20,9 +26,15 @@ export interface ExternalStorageToolRegistrar {
     name: string,
     description: string,
     schema: Shape,
-    handler: (args: z.infer<z.ZodObject<Shape>>) => Promise<unknown>,
+    handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
   ): unknown;
   mcpTools: unknown[];
+}
+
+const READ_STORAGE_OPERATIONS: ReadonlySet<PluginStorageOperation> = new Set(['list', 'get']);
+
+function isMutatingStorageOperation(operation: PluginStorageOperation): boolean {
+  return !READ_STORAGE_OPERATIONS.has(operation);
 }
 
 function scopeForProject(projectId?: string | null): string {
@@ -114,13 +126,36 @@ function canExposeStorageTools(
   return Boolean(plugin.manifest.contributes.storageTools?.length);
 }
 
+function assertStoragePluginAuthorized(
+  lifecycle: PluginLifecycleService,
+  pluginId: string,
+  projectId?: string | null,
+): void {
+  if (!lifecycle.isEnabled(pluginId, projectId)) {
+    throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前已停用。`, 403);
+  }
+  const latest = lifecycle.getInstalledRecord(pluginId);
+  if (
+    !latest ||
+    !latest.grantedPermissions.includes('storage') ||
+    !latest.grantedPermissions.includes('mcp-tools')
+  ) {
+    throw new AppError(
+      'PLUGIN_PERMISSION_DENIED',
+      `插件「${pluginId}」缺少执行 storageTools 所需的 storage / mcp-tools 权限。`,
+      403,
+    );
+  }
+}
+
 export function registerExternalPluginStorageTools(
   host: ExternalStorageToolRegistrationHost,
   registration: ExternalStorageToolRegistrar,
 ): void {
-  const { pluginLifecycle, pluginStorage, projectId, verifyCurrent } = host;
+  const { pluginLifecycle, pluginStorage, projectId } = host;
   if (!pluginLifecycle || !pluginStorage) return;
 
+  const isEditMode = host.run.mode === 'edit';
   const scope = scopeForProject(projectId);
   const seenNames = new Set<string>();
   for (const existing of registration.mcpTools) {
@@ -140,109 +175,137 @@ export function registerExternalPluginStorageTools(
 
     for (const tool of tools) {
       if (seenNames.has(tool.name)) continue;
+
+      const exposedOps: readonly PluginStorageOperation[] = isEditMode
+        ? tool.operations
+        : tool.operations.filter((op) => READ_STORAGE_OPERATIONS.has(op));
+      if (exposedOps.length === 0) continue;
+
       seenNames.add(tool.name);
 
-      const singleOp = tool.operations.length === 1 ? tool.operations[0] : undefined;
-      const assertEnabled = () => {
-        if (!pluginLifecycle.isEnabled(plugin.id, projectId)) {
-          throw new AppError('PLUGIN_DISABLED', `插件「${plugin.id}」当前已停用。`, 403);
-        }
-      };
+      const description =
+        !isEditMode && exposedOps.length < tool.operations.length
+          ? `${tool.description}（当前为只读模式，仅允许 ${exposedOps.join('/')} 操作）`
+          : tool.description;
 
-      if (singleOp === 'list') {
-        registration.mcpTools.push(
-          registration.custom(tool.name, tool.description, {}, async () => {
-            verifyCurrent();
-            assertEnabled();
-            return executeStorageOperation({
+      const runStorageTool = async (
+        args: Record<string, unknown>,
+        toolCallId: string,
+        operation: PluginStorageOperation,
+        id?: string,
+        value?: unknown,
+      ): Promise<unknown> => {
+        const resolvedToolCallId = toolCallId || randomUUID();
+        encodeAndCheckPluginMcpArgs(args);
+        host.verifyCurrent();
+        assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+
+        if (isMutatingStorageOperation(operation)) {
+          assertEditModeForPluginMcp(host);
+          await host.approve(
+            {
+              toolCallId: resolvedToolCallId,
+              kind: 'mcp',
+              command: formatPluginMcpCommand(plugin.id, tool.name, args),
+              reason: `通过插件 ${plugin.id} 的存储工具 ${tool.name} 执行 ${operation} 操作。`,
+            },
+            host.toolSignal(),
+          );
+          host.verifyCurrent();
+          await host.verifyDispatch();
+          assertEditModeForPluginMcp(host);
+          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+        } else {
+          await host.verifyDispatch();
+          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+        }
+
+        return runWithPluginMcpAudit({
+          host,
+          pluginId: plugin.id,
+          source: 'plugin-storage',
+          toolName: tool.name,
+          toolCallId: resolvedToolCallId,
+          execute: async () =>
+            executeStorageOperation({
               storage: pluginStorage,
               pluginId: plugin.id,
               scope,
               collection: tool.collection,
-              operation: 'list',
-            });
-          }),
-        );
-        continue;
-      }
+              operation,
+              id,
+              value,
+            }),
+        });
+      };
 
-      if (singleOp === 'get' || singleOp === 'delete') {
+      const originalSingleOp = tool.operations.length === 1 ? tool.operations[0] : undefined;
+
+      if (originalSingleOp === 'list') {
         registration.mcpTools.push(
-          registration.custom(
-            tool.name,
-            tool.description,
-            { id: z.string().trim().min(1).max(120) },
-            async (args) => {
-              verifyCurrent();
-              assertEnabled();
-              return executeStorageOperation({
-                storage: pluginStorage,
-                pluginId: plugin.id,
-                scope,
-                collection: tool.collection,
-                operation: singleOp,
-                id: args.id,
-              });
-            },
+          registration.custom(tool.name, description, {}, (args, toolCallId) =>
+            runStorageTool(args, toolCallId, 'list'),
           ),
         );
         continue;
       }
 
-      if (singleOp === 'upsert') {
+      if (originalSingleOp === 'get' || originalSingleOp === 'delete') {
         registration.mcpTools.push(
           registration.custom(
             tool.name,
-            tool.description,
+            description,
+            { id: z.string().trim().min(1).max(120) },
+            (args, toolCallId) => runStorageTool(args, toolCallId, originalSingleOp, args.id),
+          ),
+        );
+        continue;
+      }
+
+      if (originalSingleOp === 'upsert') {
+        registration.mcpTools.push(
+          registration.custom(
+            tool.name,
+            description,
             {
               id: z.string().trim().min(1).max(120),
               value: z.unknown(),
             },
-            async (args) => {
-              verifyCurrent();
-              assertEnabled();
-              return executeStorageOperation({
-                storage: pluginStorage,
-                pluginId: plugin.id,
-                scope,
-                collection: tool.collection,
-                operation: 'upsert',
-                id: args.id,
-                value: args.value,
-              });
-            },
+            (args, toolCallId) => runStorageTool(args, toolCallId, 'upsert', args.id, args.value),
           ),
         );
         continue;
       }
 
-      const opEnum = z.enum(
-        tool.operations as [PluginStorageOperation, ...PluginStorageOperation[]],
-      );
-      registration.mcpTools.push(
-        registration.custom(
-          tool.name,
-          tool.description,
-          {
-            operation: opEnum,
-            id: z.string().trim().min(1).max(120).optional(),
-            value: z.unknown().optional(),
-          },
-          async (args) => {
-            verifyCurrent();
-            assertEnabled();
-            return executeStorageOperation({
-              storage: pluginStorage,
-              pluginId: plugin.id,
-              scope,
-              collection: tool.collection,
-              operation: args.operation,
-              id: args.id,
-              value: args.value,
-            });
-          },
-        ),
-      );
+      const opEnum = z.enum(exposedOps as [PluginStorageOperation, ...PluginStorageOperation[]]);
+      const supportsUpsert = exposedOps.includes('upsert');
+      if (supportsUpsert) {
+        registration.mcpTools.push(
+          registration.custom(
+            tool.name,
+            description,
+            {
+              operation: opEnum,
+              id: z.string().trim().min(1).max(120).optional(),
+              value: z.unknown().optional(),
+            },
+            (args, toolCallId) =>
+              runStorageTool(args, toolCallId, args.operation, args.id, args.value),
+          ),
+        );
+      } else {
+        registration.mcpTools.push(
+          registration.custom(
+            tool.name,
+            description,
+            {
+              operation: opEnum,
+              id: z.string().trim().min(1).max(120).optional(),
+            },
+            (args, toolCallId) => runStorageTool(args, toolCallId, args.operation, args.id),
+          ),
+        );
+      }
     }
   }
 }

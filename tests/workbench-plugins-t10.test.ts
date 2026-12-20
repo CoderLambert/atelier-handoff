@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Phase 3 T10：/plugin-assets 静态资源隔离与 Origin: null ESM CORS、声明式 storageTools MCP 映射及 Node.js fork Worker 超时/停用强杀测试。
  * @implementation 使用真实 HTTP Server、临时隔离数据根、真实子进程 Worker 与实时事件收集器验证全链路安全边界。
- * @updated 2026-12-17T17:30:00+08:00
+ * @updated 2026-12-20T05:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -199,16 +199,27 @@ test('T10: declarative storageTools map to controlled MCP tools with SSE sync an
     const mcpTools: unknown[] = [];
     const projectId = '11111111-1111-1111-1111-111111111111';
 
+    const testSignal = new AbortController().signal;
     registerExternalPluginStorageTools(
       {
+        run: { mode: 'edit' },
         projectId,
         pluginLifecycle: lifecycle,
         pluginStorage: storage,
         verifyCurrent: () => undefined,
+        verifyDispatch: async () => undefined,
+        toolSignal: () => testSignal,
+        approve: async () => undefined,
+        event: () => undefined,
       },
       {
         custom: (name, _desc, _schema, handler) => {
-          handlers.set(name, handler as (args: Record<string, unknown>) => Promise<unknown>);
+          handlers.set(name, (args) =>
+            (handler as (a: Record<string, unknown>, id: string) => Promise<unknown>)(
+              args,
+              `call-${name}`,
+            ),
+          );
           return { name };
         },
         mcpTools,
@@ -529,12 +540,18 @@ test('T10 regression: workerHost deduplicates concurrent spawns, enforces backen
     const registeredNames: string[] = [];
     const preExistingBuiltin = { name: 'ticket_create' };
     const mcpTools: unknown[] = [preExistingBuiltin];
+    const collisionSignal = new AbortController().signal;
     registerExternalPluginStorageTools(
       {
+        run: { mode: 'edit' },
         projectId: 'proj-1',
         pluginLifecycle: lifecycle,
         pluginStorage: storage,
         verifyCurrent: () => undefined,
+        verifyDispatch: async () => undefined,
+        toolSignal: () => collisionSignal,
+        approve: async () => undefined,
+        event: () => undefined,
       },
       {
         custom: (name) => {
@@ -734,12 +751,18 @@ test('T10 workerTools: validates manifest/permissions/reserved params, enforces 
     const registered = new Map<string, (args: Record<string, unknown>) => Promise<unknown>>();
     const builtinMarker = { name: 'ticket_create', builtin: true };
     const mcpTools: unknown[] = [builtinMarker];
+    const workerSignal = new AbortController().signal;
     registerExternalPluginWorkerTools(
       {
+        run: { mode: 'edit' },
         projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         pluginLifecycle: lifecycle,
         pluginWorkerHost: workerHost,
         verifyCurrent: () => undefined,
+        verifyDispatch: async () => undefined,
+        toolSignal: () => workerSignal,
+        approve: async () => undefined,
+        event: () => undefined,
       },
       {
         mcpTools,
@@ -747,7 +770,7 @@ test('T10 workerTools: validates manifest/permissions/reserved params, enforces 
           const strictSchema = z.strictObject(schema);
           registered.set(name, async (rawArgs) => {
             const parsedArgs = strictSchema.parse(rawArgs);
-            return handler(parsedArgs);
+            return handler(parsedArgs, `call-${name}`);
           });
           return { name };
         },

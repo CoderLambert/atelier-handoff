@@ -1,7 +1,7 @@
 /**
  * @file 导出服务端工作台插件领域模块公共入口。
  * @implementation 聚合生命周期协调器、通用插件存储服务、外部插件安装器与对称服务端插件注册工厂。
- * @updated 2026-12-17T23:24:00+08:00
+ * @updated 2026-12-20T05:40:00-08:00
  */
 export type {
   InstalledExternalPluginRecord,
@@ -40,6 +40,11 @@ export {
   type ConsumedPluginWsTicket,
   type PluginWsTicketManager,
 } from './external/ws-tickets.js';
+export {
+  type ExternalPluginMcpApprovalRequest,
+  type ExternalPluginMcpHost,
+  type ExternalPluginMcpSource,
+} from './external/mcp-governance.js';
 export {
   registerExternalPluginStorageTools,
   type ExternalStorageToolRegistrar,

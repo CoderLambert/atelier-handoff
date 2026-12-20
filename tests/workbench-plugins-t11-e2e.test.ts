@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Phase 3 T11：todo-kanban 真实样板插件的 HTTP 端到端安装、沙箱资源服务、AI 工具与看板双向同步及卸载清理验收。
  * @implementation 使用隔离临时数据目录与真实 HTTP 运行时路由，直接安装 examples/plugins/todo-kanban 并验证完整生命周期无残留。
- * @updated 2026-12-17T17:40:00+08:00
+ * @updated 2026-12-20T05:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
@@ -129,16 +129,27 @@ test('T11 E2E: install todo-kanban sample, sync AI storageTools <-> PluginStorag
     const projectId = '33333333-3333-3333-3333-333333333333';
     const scope = `project:${projectId}`;
     const aiTools = new Map<string, (args: Record<string, unknown>) => Promise<unknown>>();
+    const e2eSignal = new AbortController().signal;
     registerExternalPluginStorageTools(
       {
+        run: { mode: 'edit' },
         projectId,
         pluginLifecycle: lifecycle,
         pluginStorage: storage,
         verifyCurrent: () => undefined,
+        verifyDispatch: async () => undefined,
+        toolSignal: () => e2eSignal,
+        approve: async () => undefined,
+        event: () => undefined,
       },
       {
         custom: (name, _desc, _schema, fn) => {
-          aiTools.set(name, fn as (args: Record<string, unknown>) => Promise<unknown>);
+          aiTools.set(name, (args) =>
+            (fn as (a: Record<string, unknown>, id: string) => Promise<unknown>)(
+              args,
+              `call-${name}`,
+            ),
+          );
           return { name };
         },
         mcpTools: [],

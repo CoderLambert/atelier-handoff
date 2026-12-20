@@ -83,6 +83,7 @@
         "name": "run_project_script",
         "description": "Execute a discovered project script by name via Task Runner and return its status, exit code, duration, and output.",
         "method": "tools.runScript",
+        "access": "approval",
         "parameters": {
           "script": {
             "type": "string",
@@ -95,6 +96,7 @@
         "name": "get_last_task_output",
         "description": "Retrieve the latest Task Runner execution status, exit code, duration, and tailed output.",
         "method": "tools.getLastOutput",
+        "access": "read",
         "parameters": {
           "runId": {
             "type": "string",

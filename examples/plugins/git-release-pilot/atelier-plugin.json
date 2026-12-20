@@ -78,6 +78,7 @@
         "name": "git_release_summary",
         "description": "Return structured branch name, dirty file counts, and recent commits grouped by Conventional Commit type.",
         "method": "tools.releaseSummary",
+        "access": "read",
         "parameters": {
           "limit": {
             "type": "number",

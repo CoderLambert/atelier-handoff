@@ -1,23 +1,30 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 注册期按项目启用态、serverEntry 与权限（backend-worker + mcp-tools）裁剪且禁止覆盖内置或 storageTools 同名工具，执行期复检启用态并通过隔离 Node.js Worker 执行自定义业务逻辑。
- * @updated 2026-12-17T23:59:00+08:00
+ * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪；执行期统一 64 KiB 参数上限、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
+ * @updated 2026-12-20T05:30:00-08:00
  */
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
   RESERVED_WORKER_TOOL_PARAM_NAMES,
   type InstalledExternalPlugin,
+  type PluginToolAccess,
   type PluginWorkerToolParamSpec,
 } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
+import {
+  assertEditModeForPluginMcp,
+  encodeAndCheckPluginMcpArgs,
+  formatPluginMcpCommand,
+  runWithPluginMcpAudit,
+  type ExternalPluginMcpHost,
+} from './mcp-governance.js';
 import type { ExternalPluginWorkerHost } from './worker-host.js';
 
-export interface ExternalWorkerToolRegistrationHost {
-  readonly projectId?: string | null;
+export interface ExternalWorkerToolRegistrationHost extends ExternalPluginMcpHost {
   readonly pluginLifecycle?: PluginLifecycleService;
   readonly pluginWorkerHost?: Pick<ExternalPluginWorkerHost, 'call'>;
-  verifyCurrent(): void;
 }
 
 export interface ExternalWorkerToolRegistrar {
@@ -25,7 +32,7 @@ export interface ExternalWorkerToolRegistrar {
     name: string,
     description: string,
     schema: Shape,
-    handler: (args: z.infer<z.ZodObject<Shape>>) => Promise<unknown>,
+    handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
   ): unknown;
   mcpTools: unknown[];
 }
@@ -85,13 +92,44 @@ function canExposeWorkerTools(
   return Boolean(plugin.manifest.contributes.workerTools?.length);
 }
 
+function assertWorkerPluginAuthorized(
+  lifecycle: PluginLifecycleService,
+  pluginId: string,
+  expectedDigest: string,
+  projectId?: string | null,
+): void {
+  if (!lifecycle.isEnabled(pluginId, projectId)) {
+    throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前已停用。`, 403);
+  }
+  const latest = lifecycle.getInstalledRecord(pluginId);
+  if (
+    !latest ||
+    !latest.grantedPermissions.includes('backend-worker') ||
+    !latest.grantedPermissions.includes('mcp-tools')
+  ) {
+    throw new AppError(
+      'PLUGIN_PERMISSION_DENIED',
+      `插件「${pluginId}」缺少执行 workerTools 所需的 backend-worker / mcp-tools 权限。`,
+      403,
+    );
+  }
+  if (latest.packageDigest !== expectedDigest) {
+    throw new AppError(
+      'PLUGIN_PACKAGE_CHANGED',
+      `插件「${pluginId}」包摘要已变更，当前调用已中止。`,
+      409,
+    );
+  }
+}
+
 export function registerExternalPluginWorkerTools(
   host: ExternalWorkerToolRegistrationHost,
   registration: ExternalWorkerToolRegistrar,
 ): void {
-  const { pluginLifecycle, pluginWorkerHost, projectId, verifyCurrent } = host;
+  const { pluginLifecycle, pluginWorkerHost, projectId } = host;
   if (!pluginLifecycle || !pluginWorkerHost) return;
 
+  const isEditMode = host.run.mode === 'edit';
   const seenNames = new Set<string>();
   for (const existing of registration.mcpTools) {
     if (
@@ -107,32 +145,58 @@ export function registerExternalPluginWorkerTools(
   for (const plugin of pluginLifecycle.listInstalled()) {
     if (!canExposeWorkerTools(plugin, pluginLifecycle, projectId)) continue;
     const tools = plugin.manifest.contributes.workerTools ?? [];
+    const expectedDigest = plugin.packageDigest;
 
     for (const tool of tools) {
       if (seenNames.has(tool.name)) continue;
+
+      const access: PluginToolAccess = tool.access ?? 'approval';
+      if (!isEditMode && access === 'approval') continue;
+
       seenNames.add(tool.name);
 
       const inputShape = buildToolInputShape(tool.parameters);
       registration.mcpTools.push(
-        registration.custom(tool.name, tool.description, inputShape, async (args) => {
-          verifyCurrent();
-          if (!pluginLifecycle.isEnabled(plugin.id, projectId)) {
-            throw new AppError('PLUGIN_DISABLED', `插件「${plugin.id}」当前已停用。`, 403);
-          }
-          const latest = pluginLifecycle.getInstalledRecord(plugin.id);
-          if (
-            !latest ||
-            !latest.grantedPermissions.includes('backend-worker') ||
-            !latest.grantedPermissions.includes('mcp-tools')
-          ) {
-            throw new AppError(
-              'PLUGIN_PERMISSION_DENIED',
-              `插件「${plugin.id}」缺少执行 workerTools 所需的 backend-worker / mcp-tools 权限。`,
-              403,
+        registration.custom(tool.name, tool.description, inputShape, async (args, toolCallId) => {
+          const resolvedToolCallId = toolCallId || randomUUID();
+          encodeAndCheckPluginMcpArgs(args);
+          host.verifyCurrent();
+          assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
+
+          if (access === 'approval') {
+            assertEditModeForPluginMcp(host);
+            await host.approve(
+              {
+                toolCallId: resolvedToolCallId,
+                kind: 'mcp',
+                command: formatPluginMcpCommand(plugin.id, tool.name, args),
+                reason: `通过插件 ${plugin.id} 的 Worker 工具 ${tool.name} 调用方法 ${tool.method}。`,
+              },
+              host.toolSignal(),
             );
+            host.verifyCurrent();
+            await host.verifyDispatch();
+            assertEditModeForPluginMcp(host);
+            assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
+          } else {
+            await host.verifyDispatch();
+            assertWorkerPluginAuthorized(pluginLifecycle, plugin.id, expectedDigest, projectId);
           }
-          const result = await pluginWorkerHost.call(plugin.id, tool.method, args, { projectId });
-          return result === undefined ? null : result;
+
+          return runWithPluginMcpAudit({
+            host,
+            pluginId: plugin.id,
+            source: 'plugin-worker',
+            toolName: tool.name,
+            toolCallId: resolvedToolCallId,
+            execute: async () => {
+              const result = await pluginWorkerHost.call(plugin.id, tool.method, args, {
+                projectId,
+                signal: host.toolSignal(),
+              });
+              return result === undefined ? null : result;
+            },
+          });
         }),
       );
     }

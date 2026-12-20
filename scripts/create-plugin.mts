@@ -1,7 +1,7 @@
 /**
  * @file 第三方开发者插件脚手架生成器，一键创建符合 Atelier Plan B 现代 TSX 架构或 Tier 1 沙箱架构的插件模板。
  * @implementation 支持命令行参数与交互式向导两种模式，生成通过 externalPluginManifestSchema 校验的清单、现代 React 19 + TypeScript JSX 源码、按 [data-plugin-id] 隔离的 Atelier 语义主题样式、符合宿主 Node IPC 契约的 Worker 入口及开发文档，并在 trusted-host 模式下自动调用 esbuild 生成开箱即用的 dist/client/index.mjs。
- * @updated 2026-12-20T04:55:00-08:00
+ * @updated 2026-12-20T05:35:00-08:00
  */
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -209,6 +209,8 @@ function buildTrustedManifest(params: {
         name: `${toolPrefix}_status`,
         description: `Read current state from ${params.name} plugin.`,
         method: 'tools.status',
+        // Read-only queries use 'read'; side-effectful tools default to 'approval' (enforced by host PermissionService).
+        access: 'read',
         parameters: {
           note: {
             type: 'string',

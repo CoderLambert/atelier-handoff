@@ -84,6 +84,7 @@
         "name": "memory_remember",
         "description": "Save or update a project memory entry (rule, ADR, pitfall, command, or note) in Project Memory.",
         "method": "tools.remember",
+        "access": "approval",
         "parameters": {
           "title": {
             "type": "string",
@@ -123,6 +124,7 @@
         "name": "memory_recall",
         "description": "Search project memory entries by keyword, tag, or category.",
         "method": "tools.recall",
+        "access": "read",
         "parameters": {
           "query": {
             "type": "string",
@@ -147,6 +149,7 @@
         "name": "memory_list",
         "description": "List all saved project memories, optionally filtered to pinned entries only.",
         "method": "tools.list",
+        "access": "read",
         "parameters": {
           "pinnedOnly": {
             "type": "boolean",
@@ -159,6 +162,7 @@
         "name": "memory_forget",
         "description": "Delete a project memory entry permanently by its ID.",
         "method": "tools.forget",
+        "access": "approval",
         "parameters": {
           "id": {
             "type": "string",

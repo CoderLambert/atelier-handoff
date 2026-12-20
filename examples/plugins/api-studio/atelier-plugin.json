@@ -76,6 +76,7 @@
         "name": "api_list_endpoints",
         "description": "List available API Studio endpoints across collections (auto-scans workspace OpenAPI specs if empty), optionally filtered by query, collectionId, or HTTP method.",
         "method": "tools.listEndpoints",
+        "access": "read",
         "parameters": {
           "query": {
             "type": "string",
@@ -107,6 +108,7 @@
         "name": "api_get_endpoint",
         "description": "Retrieve the redacted definition, parameters, body, assertions, extractions, and OpenAPI schemas for a specific API Studio endpoint.",
         "method": "tools.getEndpoint",
+        "access": "read",
         "parameters": {
           "endpointId": {
             "type": "string",
@@ -119,6 +121,7 @@
         "name": "api_send_request",
         "description": "Execute an HTTP API request (either by saved endpointId or ad-hoc method/url) with encrypted environment variable substitution, assertions, JSONPath extraction, schema validation, SSRF protection, and automatic secret redaction.",
         "method": "tools.sendRequest",
+        "access": "approval",
         "parameters": {
           "endpointId": {
             "type": "string",
@@ -175,6 +178,7 @@
         "name": "api_run_collection",
         "description": "Sequentially run all endpoints in an API Studio collection or folder with SSRF protection, JSONPath extraction chaining, assertions, OpenAPI schema contract checks, and redacted summary output.",
         "method": "tools.runCollection",
+        "access": "approval",
         "parameters": {
           "collectionId": {
             "type": "string",
@@ -202,6 +206,7 @@
         "name": "api_list_schemas",
         "description": "List or search reusable API Studio Data Models (OpenAPI components.schemas) across collections using local SQLite FTS5.",
         "method": "tools.listSchemas",
+        "access": "read",
         "parameters": {
           "query": {
             "type": "string",
@@ -224,6 +229,7 @@
         "name": "api_get_schema",
         "description": "Retrieve a reusable API Studio Data Model (JSON Schema) by schemaId or name, optionally expanding nested $ref pointers or generating TypeScript / Zod DTO code.",
         "method": "tools.getSchema",
+        "access": "read",
         "parameters": {
           "schemaId": {
             "type": "string",
