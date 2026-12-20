@@ -837,6 +837,12 @@ function CodeViewerSurface({
                     durationMs: 2200
                   });
                 }
+              }).catch((err) => {
+                sdk.ui.toast({
+                  message: err instanceof Error ? err.message : "Unable to open host file preview.",
+                  tone: "warning",
+                  durationMs: 2200
+                });
               });
             },
             title: "Open in Workbench File Preview",
@@ -1367,8 +1373,8 @@ function GitInspectorSurface({
             type: "button",
             className: "ce-btn ce-btn-outline",
             onClick: () => {
-              const req = mode === "history" ? sdk.workbench.git.openPanel({ tab: "history" }) : sdk.workbench.git.openDiff(selectedPath ? { path: selectedPath } : {});
-              void req.then((res) => {
+              const req = mode === "history" ? sdk.workbench.git.openPanel?.({ tab: "history" }) : sdk.workbench.git.openDiff?.(selectedPath ? { path: selectedPath } : {});
+              void req?.then((res) => {
                 if (!res.ok) {
                   sdk.ui.toast({
                     message: res.message || "Unable to open host Git panel.",
@@ -1376,6 +1382,12 @@ function GitInspectorSurface({
                     durationMs: 2200
                   });
                 }
+              }).catch((err) => {
+                sdk.ui.toast({
+                  message: err instanceof Error ? err.message : "Unable to open host Git panel.",
+                  tone: "warning",
+                  durationMs: 2200
+                });
               });
             },
             title: "Open in Workbench Git Panel",

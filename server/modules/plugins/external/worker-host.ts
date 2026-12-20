@@ -240,7 +240,8 @@ export function createExternalPluginWorkerHost(
         error instanceof AppError &&
         (error.code === 'PLUGIN_WORKER_EXITED' || error.code === 'PLUGIN_WORKER_HEARTBEAT_TIMEOUT');
       if (isCrashRejection && acc.crashReasonRecorded && acc.lastError) {
-        acc.crashReasonRecorded = false;
+        // Keep crashReasonRecorded true so all concurrent pending RPCs rejected by the same crash
+        // preserve the structured crash reason until a subsequent non-crash RPC settles.
       } else {
         acc.crashReasonRecorded = false;
         const rawMessage = error instanceof Error ? error.message : String(error);

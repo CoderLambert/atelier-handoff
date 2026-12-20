@@ -111,6 +111,10 @@ process.on('message', (msg) => {
     });
     return;
   }
+  if (msg.method === 'slow') {
+    // Remain pending so concurrent crash rejection can be verified
+    return;
+  }
   if (msg.method === 'crash') {
     process.exit(1);
   }
@@ -166,8 +170,15 @@ process.on('message', (msg) => {
       assert.equal(afterBurst.callCount, 75);
       assert.equal(afterBurst.errorCount, 2);
 
-      // Crash #1: unexpected-exit reason must be preserved (not overwritten by generic RPC rejection)
-      await assert.rejects(() => host.call(pluginId, 'crash'), /意外退出/);
+      // Crash #1 with 2 concurrent pending RPCs: unexpected-exit reason must be preserved across all rejections
+      const crash1Results = await Promise.allSettled([
+        host.call(pluginId, 'slow'),
+        host.call(pluginId, 'crash'),
+      ]);
+      assert.equal(crash1Results[0]!.status, 'rejected');
+      assert.equal(crash1Results[1]!.status, 'rejected');
+      assert.match(String(crash1Results[0]!.reason), /意外退出/);
+      assert.match(String(crash1Results[1]!.reason), /意外退出/);
       const afterCrash1 = host.getDiagnostics()[0]!;
       assert.equal(afterCrash1.running, false);
       assert.equal(afterCrash1.activeWorkerCount, 0);

@@ -138,17 +138,26 @@ export function GitInspectorSurface({
               onClick={() => {
                 const req =
                   mode === 'history'
-                    ? sdk.workbench.git.openPanel({ tab: 'history' })
-                    : sdk.workbench.git.openDiff(selectedPath ? { path: selectedPath } : {});
-                void req.then((res) => {
-                  if (!res.ok) {
+                    ? sdk.workbench.git.openPanel?.({ tab: 'history' })
+                    : sdk.workbench.git.openDiff?.(selectedPath ? { path: selectedPath } : {});
+                void req
+                  ?.then((res) => {
+                    if (!res.ok) {
+                      sdk.ui.toast({
+                        message: res.message || 'Unable to open host Git panel.',
+                        tone: 'warning',
+                        durationMs: 2200,
+                      });
+                    }
+                  })
+                  .catch((err) => {
                     sdk.ui.toast({
-                      message: res.message || 'Unable to open host Git panel.',
+                      message:
+                        err instanceof Error ? err.message : 'Unable to open host Git panel.',
                       tone: 'warning',
                       durationMs: 2200,
                     });
-                  }
-                });
+                  });
               }}
               title="Open in Workbench Git Panel"
             >
