@@ -6,6 +6,14 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { expandRunTargetsWithCases } from '../shared/cases.js';
+import {
+  buildSchemaRootDoc,
+  generateTypeScriptFromSchema,
+  findSchemaUsages,
+  generateZodFromSchema,
+  inferSchemaRootType,
+  resolveSchemaDeep,
+} from '../shared/data-models.js';
 import { applySetCookiesToJar, normalizeCookieDomain, normalizeCookiePath, sanitizeCookieJarEntries } from '../shared/cookie-jar.js';
 import { GRAPHQL_INTROSPECTION_QUERY, parseGraphqlIntrospection } from '../shared/graphql.js';
 import { autoImportSpec, computeCollectionMergeDiff, filterIncomingCollectionByKeys, mergeImportedCollection } from '../shared/importers.js';
@@ -16,6 +24,7 @@ import {
   PLUGIN_ID,
   createEmptyEndpoint,
   type ApiCollection,
+  type ApiDataModel,
   type ApiEndpoint,
   type ApiFolder,
   type ApiEnvironment,
@@ -138,6 +147,7 @@ function buildCollectionSummaryFromMemory(col: ApiCollection): CollectionSummary
     ...(col.wsSessions ? { wsSessions: col.wsSessions } : {}),
     ...(col.source ? { source: col.source } : {}),
     endpointCount: col.endpoints.length,
+    schemaCount: (col.schemas ?? []).length,
     updatedAt: col.updatedAt,
   };
 }
@@ -151,6 +161,15 @@ function getCollectionIndexPayload(collectionId: string): CollectionIndexPayload
   return {
     collection: buildCollectionSummaryFromMemory(col),
     endpoints: col.endpoints.map(toEndpointIndexItem),
+    schemas: (col.schemas ?? []).map((sc) => ({
+      id: sc.id,
+      collectionId: sc.collectionId,
+      name: sc.name,
+      ...(sc.folderPath ? { folderPath: sc.folderPath } : {}),
+      ...(sc.description ? { description: sc.description.slice(0, 160) } : {}),
+      rootType: inferSchemaRootType(sc.schema),
+      updatedAt: sc.updatedAt,
+    })),
   };
 }
 
@@ -416,6 +435,17 @@ interface RunCollectionParams {
   allowLongTimeout?: boolean;
 }
 
+function resolveSchemaRootDocForCollection(collectionId?: string | null): Record<string, unknown> | undefined {
+  const targetColId = collectionId ?? activeCollectionId ?? collections[0]?.id ?? null;
+  if (!targetColId) return undefined;
+  if (studioDb) {
+    const map = studioDb.getSchemaMapForCollection(targetColId);
+    return buildSchemaRootDoc(map);
+  }
+  const memCol = collections.find((c) => c.id === targetColId);
+  return buildSchemaRootDoc(memCol?.schemas);
+}
+
 async function executeCollectionRun(params: RunCollectionParams): Promise<CollectionRunSummary> {
   if (collections.length === 0) {
     await runWorkspaceScan();
@@ -485,6 +515,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
+      schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
       environment: env,
       secrets: secretResolver,
       cookieJar: cookies,
@@ -883,6 +914,119 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       history = [];
       studioDb?.clearHistory();
       return { ok: true };
+    }
+
+    case 'schemas.list': {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? '').trim();
+      if (!collectionId) return { schemas: [] };
+      if (studioDb) {
+        return { schemas: studioDb.listSchemas(collectionId) };
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      return {
+        schemas: (col?.schemas ?? []).map((s) => ({
+          id: s.id,
+          collectionId: s.collectionId,
+          name: s.name,
+          ...(s.folderPath ? { folderPath: s.folderPath } : {}),
+          ...(s.description ? { description: s.description.slice(0, 160) } : {}),
+          rootType: inferSchemaRootType(s.schema),
+          updatedAt: s.updatedAt,
+        })),
+      };
+    }
+
+    case 'schemas.get': {
+      const schemaId = String(input.schemaId ?? '').trim();
+      if (!schemaId) throw new Error('schemaId is required.');
+      if (studioDb) {
+        const found = studioDb.getSchema(schemaId);
+        if (!found) throw new Error(`Data model "${schemaId}" not found.`);
+        return found;
+      }
+      for (const col of collections) {
+        const found = (col.schemas ?? []).find((s) => s.id === schemaId);
+        if (found) {
+          return { collectionId: col.id, collectionName: col.name, schema: found };
+        }
+      }
+      throw new Error(`Data model "${schemaId}" not found.`);
+    }
+
+    case 'schemas.getMap': {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? '').trim();
+      if (!collectionId) return { schemas: {} };
+      if (studioDb) {
+        return { schemas: studioDb.getSchemaMapForCollection(collectionId) };
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      const map = Object.create(null) as Record<string, Record<string, unknown>>;
+      for (const s of col?.schemas ?? []) {
+        Object.defineProperty(map, s.name, {
+          value: s.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+      return { schemas: map };
+    }
+
+    case 'schemas.upsert': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      const model = input.schema as ApiDataModel | undefined;
+      if (!collectionId || !model || typeof model !== 'object') {
+        throw new Error('collectionId and schema are required.');
+      }
+      if (!studioDb) throw new Error('SQLite storage is required to persist data models.');
+      const res = studioDb.upsertSchema(collectionId, {
+        ...model,
+        collectionId,
+        updatedAt: model.updatedAt || new Date().toISOString(),
+      });
+      const refreshedCol = studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
+      return {
+        ok: true,
+        ...res,
+        index: studioDb.getCollectionIndex(collectionId),
+        schemaMap: studioDb.getSchemaMapForCollection(collectionId),
+      };
+    }
+
+    case 'schemas.delete': {
+      const collectionId = String(input.collectionId ?? '').trim();
+      const schemaId = String(input.schemaId ?? '').trim();
+      if (!collectionId || !schemaId) {
+        throw new Error('collectionId and schemaId are required.');
+      }
+      if (!studioDb) throw new Error('SQLite storage is required to delete data models.');
+      const deleted = studioDb.deleteSchema(collectionId, schemaId);
+      const refreshedCol = studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
+      return {
+        ok: deleted,
+        index: studioDb.getCollectionIndex(collectionId),
+        schemaMap: studioDb.getSchemaMapForCollection(collectionId),
+      };
+    }
+
+    case 'schemas.usages': {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? '').trim();
+      const name = String(input.name ?? '').trim();
+      if (!collectionId || !name) return { usages: [] };
+      if (studioDb) return { usages: studioDb.getSchemaUsages(collectionId, name) };
+      const col = collections.find((c) => c.id === collectionId);
+      if (!col) return { usages: [] };
+      return { usages: findSchemaUsages(name, col.endpoints, col.schemas ?? []) };
     }
 
     case 'state.migrateFromKv': {
@@ -1456,11 +1600,17 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
       const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
       const env = resolveActiveEnvironment(envId);
+      const sendColId =
+        (typeof input.collectionId === 'string' && input.collectionId.trim() ? input.collectionId.trim() : null) ??
+        studioDb?.getEndpoint(endpoint.id)?.collectionId ??
+        findEndpointById(endpoint.id)?.collection.id ??
+        activeCollectionId;
       const result = await executeHttpRequest({
         endpoint,
         environment: env,
         secrets: secretResolver,
         cookieJar: cookies,
+        schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
         blockCloudMetadata: Boolean(input.blockCloudMetadata),
@@ -1547,7 +1697,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
     case 'mock.start': {
       const port = typeof input.port === 'number' ? input.port : 0;
-      return await mockServer.start(collections, port);
+      return await mockServer.start(studioDb ? studioDb.loadAllFullCollections() : collections, port);
     }
 
     case 'mock.stop': {
@@ -1858,10 +2008,14 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
 
       const env = resolveActiveEnvironment(typeof input.envId === 'string' ? input.envId : undefined);
+      const mcpColId = endpointId
+        ? (studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId)
+        : activeCollectionId;
       const result = await executeHttpRequest({
         endpoint,
         environment: env,
         secrets: secretResolver,
+        schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),
         timeoutMs: typeof input.timeoutMs === 'number' ? input.timeoutMs : undefined,
         blockCloudMetadata: true,
         onNonSecretExtracted: upsertNonSecretEnvVar,
@@ -1880,6 +2034,115 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         maxDurationMs: 8_500,
       });
       return summary;
+    }
+
+    case 'tools.listSchemas': {
+      const query = typeof input.query === 'string' ? input.query.trim() : '';
+      const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : undefined;
+      const limit =
+        typeof input.limit === 'number' && Number.isFinite(input.limit)
+          ? Math.max(1, Math.min(Math.round(input.limit), 200))
+          : 50;
+      if (studioDb && !studioDb.isEmpty()) {
+        const hits = studioDb.searchSchemasFts({ query: query || undefined, collectionId, limit });
+        return { total: hits.length, schemas: hits };
+      }
+      if (collections.length === 0) await runWorkspaceScan();
+      const out: Array<Record<string, unknown>> = [];
+      const qLower = query.toLowerCase();
+      for (const col of collections) {
+        if (collectionId && col.id !== collectionId) continue;
+        for (const s of col.schemas ?? []) {
+          if (
+            qLower &&
+            !s.name.toLowerCase().includes(qLower) &&
+            !(s.description ?? '').toLowerCase().includes(qLower) &&
+            !(s.folderPath ?? '').toLowerCase().includes(qLower)
+          ) {
+            continue;
+          }
+          out.push({
+            schemaId: s.id,
+            collectionId: col.id,
+            collectionName: col.name,
+            name: s.name,
+            ...(s.folderPath ? { folderPath: s.folderPath } : {}),
+            ...(s.description ? { description: s.description } : {}),
+          });
+          if (out.length >= limit) break;
+        }
+        if (out.length >= limit) break;
+      }
+      return { total: out.length, schemas: out };
+    }
+
+    case 'tools.getSchema': {
+      const schemaId = typeof input.schemaId === 'string' ? input.schemaId.trim() : '';
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const collectionId = typeof input.collectionId === 'string' ? input.collectionId.trim() : '';
+      const resolveRefs = Boolean(input.resolveRefs);
+      const format = typeof input.format === 'string' ? input.format : 'json-schema';
+      if (!schemaId && !name) {
+        throw new Error('Either schemaId or name is required.');
+      }
+
+      let found: { collectionId: string; collectionName: string; schema: ApiDataModel } | null = null;
+      if (studioDb && !studioDb.isEmpty()) {
+        if (schemaId) {
+          found = studioDb.getSchema(schemaId);
+        } else if (name) {
+          const targetCols = collectionId
+            ? [{ id: collectionId, name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId }]
+            : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
+          for (const c of targetCols) {
+            const byName = studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              found = { collectionId: c.id, collectionName: c.name, schema: byName };
+              break;
+            }
+          }
+        }
+      }
+      if (!found) {
+        if (collections.length === 0) await runWorkspaceScan();
+        for (const col of collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find((s) => (schemaId ? s.id === schemaId : s.name === name));
+          if (match) {
+            found = { collectionId: col.id, collectionName: col.name, schema: match };
+            break;
+          }
+        }
+      }
+      if (!found) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+
+      const rootDoc = resolveSchemaRootDocForCollection(found.collectionId);
+      const effectiveSchema = resolveRefs
+        ? resolveSchemaDeep(found.schema.schema, rootDoc, 6)
+        : found.schema.schema;
+      const usages = studioDb
+        ? studioDb.getSchemaUsages(found.collectionId, found.schema.name)
+        : (() => {
+            const c = collections.find((col) => col.id === found!.collectionId);
+            return c ? findSchemaUsages(found!.schema.name, c.endpoints, c.schemas ?? []) : [];
+          })();
+
+      return {
+        collectionId: found.collectionId,
+        collectionName: found.collectionName,
+        schema: {
+          ...found.schema,
+          schema: effectiveSchema,
+        },
+        usages,
+        ...(format === 'typescript'
+          ? { code: generateTypeScriptFromSchema(found.schema.name, found.schema.schema, rootDoc) }
+          : format === 'zod'
+            ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) }
+            : {}),
+      };
     }
 
     default:

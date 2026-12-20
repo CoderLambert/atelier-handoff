@@ -1437,7 +1437,35 @@ export function exportCollectionAsOpenApiJson(collection: ApiCollection): string
       ...(safeColDesc ? { description: safeColDesc } : {}),
     },
     ...(servers.length > 0 ? { servers } : {}),
-    ...(Object.keys(securitySchemes).length > 0 ? { components: { securitySchemes } } : {}),
+    ...(() => {
+      const componentsObj: Record<string, unknown> = {};
+      if (collection.schemas && collection.schemas.length > 0) {
+        const schemasMap: Record<string, unknown> = {};
+        for (const model of collection.schemas) {
+          if (!model.name.trim()) continue;
+          const schemaCopy = structuredClone(model.schema);
+          if (model.description && typeof schemaCopy.description !== 'string') {
+            schemaCopy.description = redactSecretsInString(model.description, allCollectionSecrets);
+          }
+          if (model.folderPath) {
+            schemaCopy['x-apifox-folder'] = model.folderPath;
+          }
+          Object.defineProperty(schemasMap, model.name, {
+            value: schemaCopy,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+        if (Object.keys(schemasMap).length > 0) {
+          componentsObj.schemas = schemasMap;
+        }
+      }
+      if (Object.keys(securitySchemes).length > 0) {
+        componentsObj.securitySchemes = securitySchemes;
+      }
+      return Object.keys(componentsObj).length > 0 ? { components: componentsObj } : {};
+    })(),
     paths,
   };
 

@@ -30,7 +30,8 @@ import {
   replaceEndpointServerUrl,
   type CodeSampleLanguage,
 } from '../../shared/exporters.js';
-import { generateExampleFromSchema } from '../../shared/schema-engine.js';
+import { buildSchemaRootDoc, extractRefSchemaName } from '../../shared/data-models.js';
+import { generateExampleFromSchema, resolveSchemaRef } from '../../shared/schema-engine.js';
 import type {
   ApiEndpoint,
   ApiServerSpec,
@@ -120,18 +121,26 @@ interface FlatSchemaField {
   name: string;
   typeLabel: string;
   required: boolean;
+  refName?: string;
   description?: string;
 }
 
-function extractTopLevelFields(schema: Record<string, unknown> | undefined): FlatSchemaField[] {
+function extractTopLevelFields(
+  schema: Record<string, unknown> | undefined,
+  rootDoc?: Record<string, unknown>,
+): FlatSchemaField[] {
   if (!schema || typeof schema !== 'object') return [];
-  const target =
-    schema.type === 'array' && schema.items && typeof schema.items === 'object'
-      ? (schema.items as Record<string, unknown>)
-      : schema;
+  const resolvedRoot = resolveSchemaRef(schema, rootDoc) ?? schema;
+  const rawTarget =
+    resolvedRoot.type === 'array' && resolvedRoot.items && typeof resolvedRoot.items === 'object'
+      ? (resolvedRoot.items as Record<string, unknown>)
+      : resolvedRoot;
+  const target = resolveSchemaRef(rawTarget, rootDoc) ?? rawTarget;
   const mergedProps: Record<string, unknown> = {};
   const reqSet = new Set<string>();
-  const collectFrom = (node: Record<string, unknown>) => {
+  const collectFrom = (rawNode: Record<string, unknown>, depth = 0) => {
+    if (depth > 6) return;
+    const node = resolveSchemaRef(rawNode, rootDoc) ?? rawNode;
     if (Array.isArray(node.required)) {
       for (const x of node.required) {
         if (typeof x === 'string') reqSet.add(x);
@@ -150,7 +159,7 @@ function extractTopLevelFields(schema: Record<string, unknown> | undefined): Fla
     if (Array.isArray(node.allOf)) {
       for (const sub of node.allOf) {
         if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
-          collectFrom(sub as Record<string, unknown>);
+          collectFrom(sub as Record<string, unknown>, depth + 1);
         }
       }
     }
@@ -160,22 +169,39 @@ function extractTopLevelFields(schema: Record<string, unknown> | undefined): Fla
   if (propEntries.length === 0) return [];
   const out: FlatSchemaField[] = [];
   for (const [name, rawProp] of propEntries) {
-    const p = rawProp && typeof rawProp === 'object' ? (rawProp as Record<string, unknown>) : {};
-    const rawType = Array.isArray(p.type)
-      ? p.type.filter((x) => x !== 'null').join(' | ') || 'any'
-      : typeof p.type === 'string'
-        ? p.type
-        : p.properties
-          ? 'object'
-          : p.items
-            ? 'array'
-            : 'any';
+    const rawObj = rawProp && typeof rawProp === 'object' ? (rawProp as Record<string, unknown>) : {};
+    const refName =
+      typeof rawObj.$ref === 'string'
+        ? (extractRefSchemaName(rawObj.$ref) ?? undefined)
+        : rawObj.type === 'array' && rawObj.items && typeof rawObj.items === 'object' && typeof (rawObj.items as Record<string, unknown>).$ref === 'string'
+          ? (extractRefSchemaName((rawObj.items as Record<string, unknown>).$ref) ?? undefined)
+          : undefined;
+    const p = resolveSchemaRef(rawObj, rootDoc) ?? rawObj;
+    const rawType = refName && typeof rawObj.$ref === 'string'
+      ? refName
+      : refName && rawObj.type === 'array'
+        ? `array<${refName}>`
+        : Array.isArray(p.type)
+          ? p.type.filter((x) => x !== 'null').join(' | ') || 'any'
+          : typeof p.type === 'string'
+            ? p.type
+            : p.properties
+              ? 'object'
+              : p.items
+                ? 'array'
+                : 'any';
     const fmt = typeof p.format === 'string' && p.format ? ` <${p.format}>` : '';
-    const desc = typeof p.description === 'string' && p.description.trim() ? p.description.trim() : undefined;
+    const desc =
+      typeof rawObj.description === 'string' && rawObj.description.trim()
+        ? rawObj.description.trim()
+        : typeof p.description === 'string' && p.description.trim()
+          ? p.description.trim()
+          : undefined;
     out.push({
       name,
       typeLabel: `${rawType}${fmt}`,
       required: reqSet.has(name),
+      ...(refName ? { refName } : {}),
       description: desc,
     });
   }
@@ -201,6 +227,11 @@ export function DocView({
 }: DocViewProps): React.ReactElement {
   const { CodeViewer, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
+  const docColId = activeTab.collectionId ?? store.activeCollectionId ?? '';
+  const schemaRootDoc = useMemo(
+    () => (docColId ? buildSchemaRootDoc(store.schemaMapByCollection?.[docColId]) : undefined),
+    [docColId, store.schemaMapByCollection],
+  );
   const docMeta = ep.docMeta;
 
   const [authExpanded, setAuthExpanded] = useState(true);
@@ -332,8 +363,8 @@ export function DocView({
     if (!activeResponse || activeResponse.example !== undefined || !activeResponse.schema) {
       return undefined;
     }
-    return generateExampleFromSchema(activeResponse.schema);
-  }, [activeResponse]);
+    return generateExampleFromSchema(activeResponse.schema, schemaRootDoc);
+  }, [activeResponse, schemaRootDoc]);
 
   const resolvedResponseExample =
     activeResponse?.example !== undefined ? activeResponse.example : autoGeneratedExample;
@@ -776,13 +807,39 @@ export function DocView({
                 <p className="as-doc-body-desc">{docMeta.requestBodyDescription}</p>
               )}
               <div className="as-doc-schema-wrap">
-                {ep.requestSchema ? (
-                  <SchemaViewer
-                    schema={ep.requestSchema}
-                    contentType={docMeta?.requestBodyContentType || 'application/json'}
-                    defaultExpandDepth={2}
-                  />
-                ) : (
+                {ep.requestSchema ? (() => {
+                  const reqRefName =
+                    typeof ep.requestSchema.$ref === 'string'
+                      ? extractRefSchemaName(ep.requestSchema.$ref)
+                      : ep.requestSchema.type === 'array' &&
+                          ep.requestSchema.items &&
+                          typeof ep.requestSchema.items === 'object' &&
+                          typeof (ep.requestSchema.items as Record<string, unknown>).$ref === 'string'
+                        ? extractRefSchemaName((ep.requestSchema.items as Record<string, unknown>).$ref as string)
+                        : null;
+                  const resolvedReq = resolveSchemaRef(ep.requestSchema, schemaRootDoc) ?? ep.requestSchema;
+                  return (
+                    <>
+                      {reqRefName && docColId && (
+                        <div style={{ marginBottom: 6 }}>
+                          <button
+                            type="button"
+                            className="as-ref-chip"
+                            onClick={() => void actions.jumpToSchemaByName(docColId, reqRefName)}
+                            title={t('schemaJumpToModel')}
+                          >
+                            {ep.requestSchema.type === 'array' ? `array<${reqRefName}>` : reqRefName}
+                          </button>
+                        </div>
+                      )}
+                      <SchemaViewer
+                        schema={resolvedReq}
+                        contentType={docMeta?.requestBodyContentType || 'application/json'}
+                        defaultExpandDepth={2}
+                      />
+                    </>
+                  );
+                })() : (
                   <CodeViewer
                     code={ep.body.content}
                     language={ep.body.mode === 'json' ? 'json' : 'text'}
@@ -928,29 +985,64 @@ export function DocView({
                     {activeResponse.schema && respViewMode === 'schema' ? (
                       <>
                         {(() => {
-                          const flatFields = extractTopLevelFields(activeResponse.schema);
-                          if (flatFields.length === 0) return null;
+                          const respRefName =
+                            typeof activeResponse.schema.$ref === 'string'
+                              ? extractRefSchemaName(activeResponse.schema.$ref)
+                              : activeResponse.schema.type === 'array' &&
+                                  activeResponse.schema.items &&
+                                  typeof activeResponse.schema.items === 'object' &&
+                                  typeof (activeResponse.schema.items as Record<string, unknown>).$ref === 'string'
+                                ? extractRefSchemaName((activeResponse.schema.items as Record<string, unknown>).$ref as string)
+                                : null;
+                          const flatFields = extractTopLevelFields(activeResponse.schema, schemaRootDoc);
                           return (
-                            <div className="as-doc-flat-fields" role="list" aria-label="Response fields">
-                              {flatFields.map((f) => (
-                                <div key={f.name} className="as-doc-flat-row" role="listitem">
-                                  <div className="as-doc-flat-main">
-                                    <code className="as-doc-flat-name">{f.name}</code>
-                                    <span className="as-doc-flat-type">{f.typeLabel}</span>
-                                    {f.description && (
-                                      <span className="as-doc-flat-desc">{f.description}</span>
-                                    )}
-                                  </div>
-                                  {f.required && (
-                                    <span className="as-doc-flat-req">{t('docFlatRequired')}</span>
-                                  )}
+                            <>
+                              {respRefName && docColId && (
+                                <div style={{ marginBottom: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="as-ref-chip"
+                                    onClick={() => void actions.jumpToSchemaByName(docColId, respRefName)}
+                                    title={t('schemaJumpToModel')}
+                                  >
+                                    {activeResponse.schema.type === 'array' ? `array<${respRefName}>` : respRefName}
+                                  </button>
                                 </div>
-                              ))}
-                            </div>
+                              )}
+                              {flatFields.length > 0 && (
+                                <div className="as-doc-flat-fields" role="list" aria-label="Response fields">
+                                  {flatFields.map((f) => (
+                                    <div key={f.name} className="as-doc-flat-row" role="listitem">
+                                      <div className="as-doc-flat-main">
+                                        <code className="as-doc-flat-name">{f.name}</code>
+                                        {f.refName && docColId ? (
+                                          <button
+                                            type="button"
+                                            className="as-ref-chip"
+                                            onClick={() => void actions.jumpToSchemaByName(docColId, f.refName!)}
+                                            title={t('schemaJumpToModel')}
+                                          >
+                                            {f.typeLabel}
+                                          </button>
+                                        ) : (
+                                          <span className="as-doc-flat-type">{f.typeLabel}</span>
+                                        )}
+                                        {f.description && (
+                                          <span className="as-doc-flat-desc">{f.description}</span>
+                                        )}
+                                      </div>
+                                      {f.required && (
+                                        <span className="as-doc-flat-req">{t('docFlatRequired')}</span>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </>
                           );
                         })()}
                         <SchemaViewer
-                          schema={activeResponse.schema}
+                          schema={resolveSchemaRef(activeResponse.schema, schemaRootDoc) ?? activeResponse.schema}
                           contentType={activeResponse.contentType || 'application/json'}
                           defaultExpandDepth={2}
                         />

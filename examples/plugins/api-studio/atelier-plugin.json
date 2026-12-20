@@ -83,7 +83,15 @@
           "method": {
             "type": "string",
             "description": "Optional HTTP method filter.",
-            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "HEAD",
+              "OPTIONS"
+            ],
             "required": false
           }
         }
@@ -113,7 +121,15 @@
           "method": {
             "type": "string",
             "description": "HTTP method when sending an ad-hoc request or overriding an endpoint.",
-            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "PATCH",
+              "DELETE",
+              "HEAD",
+              "OPTIONS"
+            ],
             "required": false
           },
           "url": {
@@ -171,6 +187,65 @@
           "stopOnError": {
             "type": "boolean",
             "description": "Whether to stop execution on the first failed endpoint (default false).",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "api_list_schemas",
+        "description": "List or search reusable API Studio Data Models (OpenAPI components.schemas) across collections using local SQLite FTS5.",
+        "method": "tools.listSchemas",
+        "parameters": {
+          "query": {
+            "type": "string",
+            "description": "Optional search keyword matching model name, folder path, or description.",
+            "required": false
+          },
+          "collectionId": {
+            "type": "string",
+            "description": "Optional collection ID to filter data models.",
+            "required": false
+          },
+          "limit": {
+            "type": "number",
+            "description": "Optional max results (default 50, max 200).",
+            "required": false
+          }
+        }
+      },
+      {
+        "name": "api_get_schema",
+        "description": "Retrieve a reusable API Studio Data Model (JSON Schema) by schemaId or name, optionally expanding nested $ref pointers or generating TypeScript / Zod DTO code.",
+        "method": "tools.getSchema",
+        "parameters": {
+          "schemaId": {
+            "type": "string",
+            "description": "The schema ID returned by api_list_schemas.",
+            "required": false
+          },
+          "name": {
+            "type": "string",
+            "description": "The exact data model name (e.g. User, Order) when schemaId is omitted.",
+            "required": false
+          },
+          "collectionId": {
+            "type": "string",
+            "description": "Optional collection ID to disambiguate when looking up by name.",
+            "required": false
+          },
+          "resolveRefs": {
+            "type": "boolean",
+            "description": "When true, recursively expands nested $ref pointers with cycle protection.",
+            "required": false
+          },
+          "format": {
+            "type": "string",
+            "description": "Optional output format: json-schema (default), typescript, or zod.",
+            "enum": [
+              "json-schema",
+              "typescript",
+              "zod"
+            ],
             "required": false
           }
         }

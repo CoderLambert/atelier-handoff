@@ -5,7 +5,8 @@
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { generateExampleFromSchema } from '../shared/schema-engine.js';
+import { buildSchemaRootDoc } from '../shared/data-models.js';
+import { generateExampleFromSchema, resolveSchemaRef } from '../shared/schema-engine.js';
 import type { ApiCollection, ApiEndpoint, MockServerState } from '../shared/types.js';
 
 interface CompiledMockRoute {
@@ -14,6 +15,7 @@ interface CompiledMockRoute {
   regex: RegExp;
   paramNames: string[];
   endpoint: ApiEndpoint;
+  schemaRootDoc?: Record<string, unknown>;
 }
 
 function extractRoutePath(rawUrl: string): string {
@@ -34,6 +36,7 @@ function extractRoutePath(rawUrl: string): string {
 export function compileMockRoutes(collections: readonly ApiCollection[]): CompiledMockRoute[] {
   const routes: CompiledMockRoute[] = [];
   for (const col of collections) {
+    const schemaRootDoc = buildSchemaRootDoc(col.schemas);
     for (const ep of col.endpoints) {
       const pathPattern = extractRoutePath(ep.url);
       const paramNames: string[] = [];
@@ -58,6 +61,7 @@ export function compileMockRoutes(collections: readonly ApiCollection[]): Compil
         regex: new RegExp(`^${regexSrc || '/'}/?$`, 'u'),
         paramNames,
         endpoint: ep,
+        schemaRootDoc,
       });
     }
   }
@@ -181,8 +185,9 @@ export function createLocalMockServer(
           return;
         }
       }
-      const requiredFields = Array.isArray(ep.requestSchema.required)
-        ? ep.requestSchema.required.filter((f): f is string => typeof f === 'string')
+      const resolvedReqSchema = resolveSchemaRef(ep.requestSchema, matched.schemaRootDoc) ?? ep.requestSchema;
+      const requiredFields = Array.isArray(resolvedReqSchema.required)
+        ? resolvedReqSchema.required.filter((f): f is string => typeof f === 'string')
         : [];
       if (requiredFields.length > 0) {
         const bodyObj =
@@ -204,7 +209,7 @@ export function createLocalMockServer(
     }
 
     const mockPayload = ep.responseSchema
-      ? generateExampleFromSchema(ep.responseSchema)
+      ? generateExampleFromSchema(ep.responseSchema, matched.schemaRootDoc)
       : {
           mock: true,
           endpoint: ep.name,

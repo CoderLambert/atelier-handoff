@@ -65,6 +65,7 @@ export interface ExecuteHttpRequestOptions {
   environment: ApiEnvironment | null;
   secrets: SecretResolver;
   cookieJar?: readonly CookieJarEntry[];
+  schemaRootDoc?: Record<string, unknown>;
   resolveEndpointById?: (endpointId: string) => ApiEndpoint | null;
   preProcessorDepth?: number;
   timeoutMs?: number;
@@ -843,7 +844,7 @@ export async function executeHttpRequest(
     const schemaValidation = validationTarget
       ? hasJson
         ? {
-            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, undefined, {
+            ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, options.schemaRootDoc, {
               strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties),
             }),
             ...(validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}),

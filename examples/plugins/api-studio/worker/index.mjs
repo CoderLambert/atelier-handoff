@@ -11117,6 +11117,1047 @@ function expandRunTargetsWithCases(endpoints, includeCases = true) {
   return out;
 }
 
+// examples/plugins/api-studio/src/shared/schema-engine.ts
+function asSchemaObject(val) {
+  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
+}
+function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) {
+  const obj = asSchemaObject(schema);
+  if (!obj) return null;
+  const ref = obj.$ref;
+  if (typeof ref === "string" && ref.startsWith("#/") && rootDoc) {
+    if (visited.has(ref)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(ref);
+    const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
+    let cursor = rootDoc;
+    for (const part of parts) {
+      if (cursor && typeof cursor === "object" && !Array.isArray(cursor) && Object.prototype.hasOwnProperty.call(cursor, part)) {
+        cursor = cursor[part];
+      } else {
+        cursor = void 0;
+        break;
+      }
+    }
+    if (cursor === void 0 && parts.length === 3 && parts[0] === "components" && parts[1] === "schemas" && rootDoc.definitions && typeof rootDoc.definitions === "object" && !Array.isArray(rootDoc.definitions) && Object.prototype.hasOwnProperty.call(rootDoc.definitions, parts[2])) {
+      cursor = rootDoc.definitions[parts[2]];
+    }
+    const resolved = resolveSchemaRef(cursor, rootDoc, nextVisited);
+    if (!resolved) return null;
+    const siblingKeys = Object.keys(obj).filter((k) => k !== "$ref");
+    if (siblingKeys.length === 0) return resolved;
+    const merged = {};
+    for (const [k, v] of Object.entries(resolved)) {
+      Object.defineProperty(merged, k, { value: v, enumerable: true, writable: true, configurable: true });
+    }
+    for (const k of siblingKeys) {
+      Object.defineProperty(merged, k, { value: obj[k], enumerable: true, writable: true, configurable: true });
+    }
+    return merged;
+  }
+  return obj;
+}
+function mergeAllOf(schemas, rootDoc, depth = 0) {
+  const merged = { type: "object", properties: {}, required: [] };
+  const mergedProps = {};
+  const mergedReq = /* @__PURE__ */ new Set();
+  for (const item of schemas) {
+    const resolved = resolveSchemaRef(item, rootDoc);
+    if (!resolved) continue;
+    if (resolved.properties && typeof resolved.properties === "object") {
+      for (const [k, v] of Object.entries(resolved.properties)) {
+        Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+      }
+    }
+    if (Array.isArray(resolved.required)) {
+      for (const req of resolved.required) {
+        if (typeof req === "string") mergedReq.add(req);
+      }
+    }
+    if (Array.isArray(resolved.allOf) && depth < 4) {
+      const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
+      if (sub.properties && typeof sub.properties === "object") {
+        for (const [k, v] of Object.entries(sub.properties)) {
+          Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
+        }
+      }
+      if (Array.isArray(sub.required)) {
+        for (const req of sub.required) {
+          if (typeof req === "string") mergedReq.add(req);
+        }
+      }
+    }
+  }
+  merged.properties = mergedProps;
+  merged.required = [...mergedReq];
+  return merged;
+}
+function sampleStringForFormat(format, fieldHint) {
+  const hint = (fieldHint ?? "").toLowerCase();
+  switch (format) {
+    case "email":
+      return "user@example.com";
+    case "uuid":
+    case "guid":
+      return "550e8400-e29b-41d4-a716-446655440000";
+    case "date-time":
+      return "2026-01-15T09:30:00Z";
+    case "date":
+      return "2026-01-15";
+    case "uri":
+    case "url":
+      return "https://api.example.com/resource";
+    case "ipv4":
+      return "127.0.0.1";
+    default:
+      if (hint.includes("email")) return "user@example.com";
+      if (hint.includes("id")) return "id_1001";
+      if (hint.includes("name") || hint.includes("title")) return "Sample Name";
+      if (hint.includes("url") || hint.includes("avatar")) return "https://example.com/item";
+      if (hint.includes("phone")) return "+1-415-555-0100";
+      if (hint.includes("token")) return "sample_token_value";
+      return "string";
+  }
+}
+function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
+  if (depth > 6) return null;
+  const schema = resolveSchemaRef(rawSchema, rootDoc);
+  if (!schema) return {};
+  if (schema.example !== void 0) return schema.example;
+  if (schema.default !== void 0) return schema.default;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
+  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+    const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
+    return generateExampleFromSchema(merged, rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+    return generateExampleFromSchema(schema.oneOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+    return generateExampleFromSchema(schema.anyOf[0], rootDoc, depth + 1, fieldHint);
+  }
+  const rawType = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") ?? schema.type[0] : schema.type;
+  const inferredType = typeof rawType === "string" ? rawType : schema.properties ? "object" : schema.items ? "array" : "string";
+  switch (inferredType) {
+    case "object": {
+      const result = {};
+      const props = asSchemaObject(schema.properties);
+      if (props) {
+        for (const [key, propSchema] of Object.entries(props)) {
+          Object.defineProperty(result, key, {
+            value: generateExampleFromSchema(propSchema, rootDoc, depth + 1, key),
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return result;
+    }
+    case "array": {
+      const itemExample = generateExampleFromSchema(schema.items, rootDoc, depth + 1, fieldHint);
+      return [itemExample];
+    }
+    case "integer": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 1;
+      return Math.ceil(min);
+    }
+    case "number": {
+      const min = typeof schema.minimum === "number" ? schema.minimum : 12.5;
+      return min;
+    }
+    case "boolean":
+      return true;
+    case "null":
+      return null;
+    case "string":
+    default:
+      return sampleStringForFormat(
+        typeof schema.format === "string" ? schema.format : void 0,
+        fieldHint
+      );
+  }
+}
+function getRuntimeType(val) {
+  if (val === null) return "null";
+  if (Array.isArray(val)) return "array";
+  return typeof val;
+}
+function matchesSchemaType(val, expectedType) {
+  const actual = getRuntimeType(val);
+  if (expectedType === "integer") {
+    return typeof val === "number" && Number.isInteger(val);
+  }
+  if (expectedType === "number") {
+    return typeof val === "number" && Number.isFinite(val);
+  }
+  return actual === expectedType;
+}
+var MAX_REGEX_PATTERN_LENGTH = 256;
+var MAX_REGEX_INPUT_LENGTH = 4096;
+function isSafeRegexPattern(pattern) {
+  if (pattern.length === 0 || pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
+  if (/\\(?:[1-9]|k<[^>]+>)/u.test(pattern)) return false;
+  const stack = [];
+  let inCharClass = false;
+  let unboundedCount = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "\\") {
+      i += 1;
+      continue;
+    }
+    if (inCharClass) {
+      if (ch === "]") inCharClass = false;
+      continue;
+    }
+    if (ch === "[") {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === "(") {
+      stack.push({ hasQuantifier: false, hasAlternation: false });
+      continue;
+    }
+    if (ch === "|") {
+      if (stack.length > 0) stack[stack.length - 1].hasAlternation = true;
+      continue;
+    }
+    if (ch === ")") {
+      const frame = stack.pop();
+      if (!frame) continue;
+      const nextCh = pattern[i + 1];
+      const groupQuantified = nextCh === "+" || nextCh === "*" || nextCh === "?" || nextCh === "{";
+      if (groupQuantified && (frame.hasQuantifier || frame.hasAlternation)) {
+        return false;
+      }
+      if (stack.length > 0) {
+        if (frame.hasQuantifier || groupQuantified) stack[stack.length - 1].hasQuantifier = true;
+        if (frame.hasAlternation) stack[stack.length - 1].hasAlternation = true;
+      }
+      continue;
+    }
+    if (ch === "+" || ch === "*" || ch === "{") {
+      const prevCh = i > 0 ? pattern[i - 1] : "";
+      if (prevCh === "+" || prevCh === "*" || prevCh === "?" || prevCh === "}") {
+        return false;
+      }
+      if (ch === "+" || ch === "*" || ch === "{" && /^\{\d+,\s*\}/u.test(pattern.slice(i))) {
+        unboundedCount += 1;
+        if (unboundedCount >= 4) return false;
+      }
+      if (stack.length > 0) {
+        stack[stack.length - 1].hasQuantifier = true;
+      }
+    }
+  }
+  return true;
+}
+function isValidIpv4(val) {
+  const parts = val.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => /^(?:0|[1-9]\d{0,2})$/u.test(p) && Number(p) >= 0 && Number(p) <= 255);
+}
+function matchesStringFormat(val, format) {
+  switch (format) {
+    case "email":
+      return EMAIL_RE.test(val);
+    case "uuid":
+    case "guid":
+      return UUID_RE.test(val);
+    case "date-time":
+      return ISO_DATETIME_RE.test(val);
+    case "date":
+      return ISO_DATE_RE.test(val);
+    case "uri":
+    case "url":
+      return URI_RE.test(val);
+    case "ipv4":
+      return isValidIpv4(val);
+    default:
+      return true;
+  }
+}
+function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
+  const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
+  if (!rawSchema) {
+    return { checked: false, valid: true, violations: [], checkedAt };
+  }
+  const violations = [];
+  const MAX_VIOLATIONS = 40;
+  const strictAdditional = Boolean(options?.strictAdditionalProperties);
+  function walkInto(val, nodeSchema, path, depth, outViolations) {
+    if (outViolations.length >= MAX_VIOLATIONS || depth > 10) return;
+    const schema = resolveSchemaRef(nodeSchema, rootDoc);
+    if (!schema) return;
+    if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
+      const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
+      walkInto(val, merged, path, depth + 1, outViolations);
+      return;
+    }
+    if (val === null && schema.nullable === true) {
+      return;
+    }
+    const matchesSubSchema = (sub, nextDepth) => {
+      const subViolations = [];
+      walkInto(val, sub, path, nextDepth, subViolations);
+      return subViolations.length === 0;
+    };
+    if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
+      if (depth >= 10) return;
+      const anyMatch = schema.anyOf.some((sub) => matchesSubSchema(sub, depth + 1));
+      if (!anyMatch) {
+        outViolations.push({
+          path,
+          kind: "type-mismatch",
+          expected: "anyOf schema match",
+          actual: getRuntimeType(val),
+          message: `Value at "${path}" did not satisfy anyOf schemas`
+        });
+      }
+      return;
+    }
+    if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
+      if (depth >= 10) return;
+      const matchCount = schema.oneOf.filter((sub) => matchesSubSchema(sub, depth + 1)).length;
+      if (matchCount !== 1) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: "exactly 1 oneOf match",
+          actual: `${matchCount} matches`,
+          message: `Value at "${path}" matched ${matchCount} oneOf schemas (expected exactly 1)`
+        });
+      }
+      return;
+    }
+    const expectedTypes = Array.isArray(schema.type) ? schema.type.filter((t) => typeof t === "string") : typeof schema.type === "string" ? [schema.type] : schema.properties ? ["object"] : schema.items ? ["array"] : [];
+    if (expectedTypes.length > 0) {
+      const matched = expectedTypes.some((t) => matchesSchemaType(val, t));
+      if (!matched) {
+        outViolations.push({
+          path,
+          kind: "type-mismatch",
+          expected: expectedTypes.join(" | "),
+          actual: getRuntimeType(val),
+          message: `Expected ${expectedTypes.join(" | ")}, got ${getRuntimeType(val)}`
+        });
+        return;
+      }
+    }
+    if (Array.isArray(schema.enum) && schema.enum.length > 0) {
+      const enumHit = schema.enum.some((candidate) => candidate === val);
+      if (!enumHit) {
+        outViolations.push({
+          path,
+          kind: "enum-mismatch",
+          expected: schema.enum.map((v) => JSON.stringify(v)).join(", "),
+          actual: JSON.stringify(val),
+          message: `Value ${JSON.stringify(val)} is not in enum [${schema.enum.map((v) => JSON.stringify(v)).join(", ")}]`
+        });
+      }
+    }
+    if (typeof val === "string") {
+      if (typeof schema.minLength === "number" && Number.isFinite(schema.minLength) && val.length < schema.minLength) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minLength ${schema.minLength}`,
+          actual: `length ${val.length}`,
+          message: `String length ${val.length} is less than minLength ${schema.minLength}`
+        });
+      }
+      if (typeof schema.maxLength === "number" && Number.isFinite(schema.maxLength) && val.length > schema.maxLength) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxLength ${schema.maxLength}`,
+          actual: `length ${val.length}`,
+          message: `String length ${val.length} exceeds maxLength ${schema.maxLength}`
+        });
+      }
+      if (typeof schema.format === "string" && schema.format.trim() && !matchesStringFormat(val, schema.format.trim())) {
+        outViolations.push({
+          path,
+          kind: "format-mismatch",
+          expected: schema.format.trim(),
+          actual: val.slice(0, 60),
+          message: `String does not match format "${schema.format.trim()}"`
+        });
+      }
+      if (typeof schema.pattern === "string" && schema.pattern.length > 0 && val.length <= MAX_REGEX_INPUT_LENGTH) {
+        if (isSafeRegexPattern(schema.pattern)) {
+          try {
+            const re = new RegExp(schema.pattern, "u");
+            if (!re.test(val)) {
+              outViolations.push({
+                path,
+                kind: "constraint-mismatch",
+                expected: `pattern /${schema.pattern}/`,
+                actual: val.slice(0, 60),
+                message: `String does not match pattern /${schema.pattern}/`
+              });
+            }
+          } catch {
+          }
+        }
+      }
+    }
+    if (typeof val === "number" && Number.isFinite(val)) {
+      if (typeof schema.minimum === "number" && Number.isFinite(schema.minimum)) {
+        const isExcl = schema.exclusiveMinimum === true;
+        if (isExcl ? val <= schema.minimum : val < schema.minimum) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `${isExcl ? ">" : ">="} ${schema.minimum}`,
+            actual: String(val),
+            message: `Number ${val} must be ${isExcl ? ">" : ">="} ${schema.minimum}`
+          });
+        }
+      }
+      if (typeof schema.exclusiveMinimum === "number" && Number.isFinite(schema.exclusiveMinimum) && val <= schema.exclusiveMinimum) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `> ${schema.exclusiveMinimum}`,
+          actual: String(val),
+          message: `Number ${val} must be > ${schema.exclusiveMinimum}`
+        });
+      }
+      if (typeof schema.maximum === "number" && Number.isFinite(schema.maximum)) {
+        const isExcl = schema.exclusiveMaximum === true;
+        if (isExcl ? val >= schema.maximum : val > schema.maximum) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `${isExcl ? "<" : "<="} ${schema.maximum}`,
+            actual: String(val),
+            message: `Number ${val} must be ${isExcl ? "<" : "<="} ${schema.maximum}`
+          });
+        }
+      }
+      if (typeof schema.exclusiveMaximum === "number" && Number.isFinite(schema.exclusiveMaximum) && val >= schema.exclusiveMaximum) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `< ${schema.exclusiveMaximum}`,
+          actual: String(val),
+          message: `Number ${val} must be < ${schema.exclusiveMaximum}`
+        });
+      }
+      if (typeof schema.multipleOf === "number" && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
+        const quotient = val / schema.multipleOf;
+        const remainder = Math.abs(val - Math.round(quotient) * schema.multipleOf);
+        const tolerance = Math.max(1e-9 * Math.abs(schema.multipleOf), 1e-12);
+        const isTooSmallNonZero = val !== 0 && Math.abs(val) < schema.multipleOf - tolerance;
+        if (isTooSmallNonZero || remainder > tolerance) {
+          outViolations.push({
+            path,
+            kind: "constraint-mismatch",
+            expected: `multipleOf ${schema.multipleOf}`,
+            actual: String(val),
+            message: `Number ${val} is not a multiple of ${schema.multipleOf}`
+          });
+        }
+      }
+    }
+    if (val !== null && typeof val === "object" && !Array.isArray(val)) {
+      const objVal = val;
+      const ownKeys = Object.keys(objVal);
+      if (typeof schema.minProperties === "number" && ownKeys.length < schema.minProperties) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minProperties ${schema.minProperties}`,
+          actual: `${ownKeys.length} properties`,
+          message: `Object has ${ownKeys.length} properties (minimum ${schema.minProperties})`
+        });
+      }
+      if (typeof schema.maxProperties === "number" && ownKeys.length > schema.maxProperties) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxProperties ${schema.maxProperties}`,
+          actual: `${ownKeys.length} properties`,
+          message: `Object has ${ownKeys.length} properties (maximum ${schema.maxProperties})`
+        });
+      }
+      const required = Array.isArray(schema.required) ? schema.required.filter((r) => typeof r === "string") : [];
+      for (const reqKey of required) {
+        if (!Object.prototype.hasOwnProperty.call(objVal, reqKey) || objVal[reqKey] === void 0) {
+          outViolations.push({
+            path: `${path}.${reqKey}`,
+            kind: "missing-required",
+            expected: "required field",
+            actual: "missing",
+            message: `Missing required field "${reqKey}"`
+          });
+        }
+      }
+      const props = asSchemaObject(schema.properties);
+      const disallowExtra = schema.additionalProperties === false || strictAdditional && schema.additionalProperties !== true && props !== null;
+      if (disallowExtra) {
+        for (const k of ownKeys) {
+          if (outViolations.length >= MAX_VIOLATIONS) break;
+          if (!props || !Object.prototype.hasOwnProperty.call(props, k)) {
+            outViolations.push({
+              path: `${path}.${k}`,
+              kind: "additional-property",
+              expected: "declared property",
+              actual: k,
+              message: `Unexpected additional property "${k}"`
+            });
+          }
+        }
+      }
+      if (props) {
+        for (const [key, propSchema] of Object.entries(props)) {
+          if (Object.prototype.hasOwnProperty.call(objVal, key) && objVal[key] !== void 0) {
+            walkInto(objVal[key], propSchema, `${path}.${key}`, depth + 1, outViolations);
+          }
+        }
+      }
+    } else if (Array.isArray(val)) {
+      if (typeof schema.minItems === "number" && Number.isFinite(schema.minItems) && val.length < schema.minItems) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `minItems ${schema.minItems}`,
+          actual: `${val.length} items`,
+          message: `Array has ${val.length} items (minimum ${schema.minItems})`
+        });
+      }
+      if (typeof schema.maxItems === "number" && Number.isFinite(schema.maxItems) && val.length > schema.maxItems) {
+        outViolations.push({
+          path,
+          kind: "constraint-mismatch",
+          expected: `maxItems ${schema.maxItems}`,
+          actual: `${val.length} items`,
+          message: `Array has ${val.length} items (maximum ${schema.maxItems})`
+        });
+      }
+      if (schema.uniqueItems === true && val.length <= 500) {
+        const canonicalSerialize = (item, d = 0) => {
+          if (d > 8) return '"[DepthCap]"';
+          if (item === null || typeof item !== "object") return JSON.stringify(item);
+          if (Array.isArray(item)) {
+            return `[${item.map((el) => canonicalSerialize(el, d + 1)).join(",")}]`;
+          }
+          const rec = item;
+          const sortedKeys = Object.keys(rec).sort();
+          return `{${sortedKeys.map((k) => `${JSON.stringify(k)}:${canonicalSerialize(rec[k], d + 1)}`).join(",")}}`;
+        };
+        const seen = /* @__PURE__ */ new Set();
+        for (let i = 0; i < val.length; i++) {
+          const serialized = canonicalSerialize(val[i]);
+          if (seen.has(serialized)) {
+            outViolations.push({
+              path: `${path}[${i}]`,
+              kind: "constraint-mismatch",
+              expected: "unique items",
+              actual: `duplicate at index ${i}`,
+              message: `Duplicate array item at index ${i}`
+            });
+            break;
+          }
+          seen.add(serialized);
+        }
+      }
+      if (schema.items) {
+        const sampleCount = Math.min(val.length, 20);
+        for (let i = 0; i < sampleCount; i++) {
+          walkInto(val[i], schema.items, `${path}[${i}]`, depth + 1, outViolations);
+        }
+      }
+    }
+  }
+  walkInto(data, rawSchema, "$", 0, violations);
+  return {
+    checked: true,
+    valid: violations.length === 0,
+    violations,
+    checkedAt
+  };
+}
+var ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+var URI_RE = /^https?:\/\/[^\s]+$/iu;
+
+// examples/plugins/api-studio/src/shared/data-models.ts
+var SCHEMA_REF_PREFIX = "#/components/schemas/";
+var SWAGGER_DEF_REF_PREFIX = "#/definitions/";
+var MAX_TRAVERSAL_DEPTH = 24;
+function escapeJsonPointerSegment(seg) {
+  return seg.replace(/~/gu, "~0").replace(/\//gu, "~1");
+}
+function unescapeJsonPointerSegment(seg) {
+  return seg.replace(/~1/gu, "/").replace(/~0/gu, "~");
+}
+function makeSchemaRef(name) {
+  return `${SCHEMA_REF_PREFIX}${escapeJsonPointerSegment(name)}`;
+}
+function extractRefSchemaName(ref) {
+  if (typeof ref !== "string") return null;
+  if (ref.startsWith(SCHEMA_REF_PREFIX)) {
+    const rest = ref.slice(SCHEMA_REF_PREFIX.length);
+    if (!rest || rest.includes("/")) return null;
+    return unescapeJsonPointerSegment(rest);
+  }
+  if (ref.startsWith(SWAGGER_DEF_REF_PREFIX)) {
+    const rest = ref.slice(SWAGGER_DEF_REF_PREFIX.length);
+    if (!rest || rest.includes("/")) return null;
+    return unescapeJsonPointerSegment(rest);
+  }
+  return null;
+}
+function buildSchemaRootDoc(schemas) {
+  if (!schemas) return void 0;
+  const map = /* @__PURE__ */ Object.create(null);
+  let count = 0;
+  if (Array.isArray(schemas)) {
+    for (const item of schemas) {
+      if (!item || typeof item.name !== "string" || !item.name.trim()) continue;
+      if (item.schema && typeof item.schema === "object" && !Array.isArray(item.schema)) {
+        Object.defineProperty(map, item.name, {
+          value: item.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+        count += 1;
+      }
+    }
+  } else {
+    for (const [name, schema] of Object.entries(schemas)) {
+      if (!name.trim() || !schema || typeof schema !== "object" || Array.isArray(schema)) continue;
+      Object.defineProperty(map, name, {
+        value: schema,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+      count += 1;
+    }
+  }
+  if (count === 0) return void 0;
+  return { components: { schemas: map } };
+}
+function inferSchemaRootType(schema) {
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return "any";
+  const obj = schema;
+  if (typeof obj.$ref === "string") return "$ref";
+  if (Array.isArray(obj.allOf) && obj.allOf.length > 0) return "allOf";
+  if (Array.isArray(obj.oneOf) && obj.oneOf.length > 0) return "oneOf";
+  if (Array.isArray(obj.anyOf) && obj.anyOf.length > 0) return "anyOf";
+  if (Array.isArray(obj.enum) && obj.enum.length > 0) return "enum";
+  if (typeof obj.type === "string" && obj.type) return obj.type;
+  if (Array.isArray(obj.type) && obj.type.length > 0) {
+    const nonNull = obj.type.find((t) => typeof t === "string" && t !== "null");
+    return typeof nonNull === "string" ? nonNull : String(obj.type[0]);
+  }
+  if (obj.properties && typeof obj.properties === "object") return "object";
+  if (obj.items) return "array";
+  return "any";
+}
+function collectSchemaRefs(node, out = /* @__PURE__ */ new Set(), depth = 0) {
+  if (depth > MAX_TRAVERSAL_DEPTH || !node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectSchemaRefs(item, out, depth + 1);
+    }
+    return out;
+  }
+  const obj = node;
+  if (typeof obj.$ref === "string") {
+    const name = extractRefSchemaName(obj.$ref);
+    if (name) out.add(name);
+  }
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === "object") {
+      collectSchemaRefs(val, out, depth + 1);
+    }
+  }
+  return out;
+}
+function findSchemaUsages(targetName, endpoints, models) {
+  const usages = [];
+  for (const ep of endpoints) {
+    const locations = [];
+    if (collectSchemaRefs(ep.requestSchema).has(targetName)) {
+      locations.push("Request Body");
+    }
+    if (collectSchemaRefs(ep.responseSchema).has(targetName)) {
+      locations.push("Response");
+    } else if (ep.docMeta?.responses?.some((r) => collectSchemaRefs(r.schema).has(targetName))) {
+      locations.push("Response");
+    }
+    if (locations.length > 0) {
+      usages.push({
+        kind: "endpoint",
+        id: ep.id,
+        name: ep.name,
+        method: ep.method,
+        location: locations.join(", ")
+      });
+    }
+  }
+  for (const model of models) {
+    if (model.name === targetName) continue;
+    if (collectSchemaRefs(model.schema).has(targetName)) {
+      usages.push({
+        kind: "schema",
+        id: model.id,
+        name: model.name,
+        location: "Nested $ref"
+      });
+    }
+  }
+  return usages;
+}
+function rewriteSchemaRefs(node, oldName, newName, depth = 0) {
+  if (depth > MAX_TRAVERSAL_DEPTH || !node || typeof node !== "object" || oldName === newName) {
+    return { value: node, changed: false };
+  }
+  if (Array.isArray(node)) {
+    let changed2 = false;
+    const next2 = node.map((item) => {
+      const res = rewriteSchemaRefs(item, oldName, newName, depth + 1);
+      if (res.changed) changed2 = true;
+      return res.value;
+    });
+    return { value: changed2 ? next2 : node, changed: changed2 };
+  }
+  const obj = node;
+  let changed = false;
+  const next = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === "$ref" && typeof v === "string" && extractRefSchemaName(v) === oldName) {
+      changed = true;
+      Object.defineProperty(next, k, {
+        value: makeSchemaRef(newName),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    } else if (v && typeof v === "object") {
+      const res = rewriteSchemaRefs(v, oldName, newName, depth + 1);
+      if (res.changed) changed = true;
+      Object.defineProperty(next, k, {
+        value: res.value,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    } else {
+      Object.defineProperty(next, k, {
+        value: v,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
+  }
+  return { value: changed ? next : node, changed };
+}
+function resolveSchemaDeep(rawSchema, rootDoc, maxDepth = 6, seenRefs = /* @__PURE__ */ new Set()) {
+  if (!rawSchema || typeof rawSchema !== "object" || Array.isArray(rawSchema)) {
+    return {};
+  }
+  const obj = rawSchema;
+  if (typeof obj.$ref === "string") {
+    const refStr = obj.$ref;
+    if (seenRefs.has(refStr) || maxDepth <= 0 || !rootDoc) {
+      return structuredClone(obj);
+    }
+    const resolved = resolveSchemaRef(obj, rootDoc);
+    if (!resolved) return structuredClone(obj);
+    const nextSeen = new Set(seenRefs);
+    nextSeen.add(refStr);
+    return resolveSchemaDeep(resolved, rootDoc, maxDepth - 1, nextSeen);
+  }
+  if (maxDepth <= 0) return structuredClone(obj);
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === "properties" && v && typeof v === "object" && !Array.isArray(v)) {
+      const props = {};
+      for (const [pk, pv] of Object.entries(v)) {
+        Object.defineProperty(props, pk, {
+          value: resolveSchemaDeep(pv, rootDoc, maxDepth - 1, seenRefs),
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+      }
+      Object.defineProperty(out, k, { value: props, enumerable: true, writable: true, configurable: true });
+    } else if (k === "items" && v && typeof v === "object" && !Array.isArray(v)) {
+      Object.defineProperty(out, k, {
+        value: resolveSchemaDeep(v, rootDoc, maxDepth - 1, seenRefs),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    } else if ((k === "allOf" || k === "oneOf" || k === "anyOf") && Array.isArray(v)) {
+      Object.defineProperty(out, k, {
+        value: v.map((branch) => resolveSchemaDeep(branch, rootDoc, maxDepth - 1, seenRefs)),
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    } else {
+      Object.defineProperty(out, k, {
+        value: v && typeof v === "object" ? structuredClone(v) : v,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
+    }
+  }
+  return out;
+}
+function sanitizeTsIdentifier(raw) {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_$]+/gu, "_").replace(/^_+|_+$/gu, "");
+  if (!cleaned) return "Model";
+  const pascal = cleaned.split("_").filter(Boolean).map((part) => part[0].toUpperCase() + part.slice(1)).join("");
+  return /^[0-9]/u.test(pascal) ? `M_${pascal}` : pascal;
+}
+function formatTsKey(key) {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
+}
+function generateTypeScriptFromSchema(modelName, schema, rootDoc) {
+  const emitted = /* @__PURE__ */ new Set();
+  const blocks = [];
+  const queue = [
+    { name: modelName, schema }
+  ];
+  const componentsMap = rootDoc && typeof rootDoc.components === "object" && rootDoc.components && typeof rootDoc.components.schemas === "object" ? rootDoc.components.schemas : void 0;
+  function enqueueRef(refName) {
+    const tsName = sanitizeTsIdentifier(refName);
+    if (!emitted.has(refName) && componentsMap && Object.prototype.hasOwnProperty.call(componentsMap, refName)) {
+      const target = componentsMap[refName];
+      if (target && typeof target === "object" && !Array.isArray(target)) {
+        queue.push({ name: refName, schema: target });
+      }
+    }
+    return tsName;
+  }
+  function renderType(node, indent, depth = 0) {
+    if (depth > 10 || !node || typeof node !== "object" || Array.isArray(node)) return "unknown";
+    const obj = node;
+    let base;
+    if (typeof obj.$ref === "string") {
+      const refName = extractRefSchemaName(obj.$ref);
+      base = refName ? enqueueRef(refName) : "unknown";
+    } else if (Array.isArray(obj.enum) && obj.enum.length > 0) {
+      base = obj.enum.map((v) => JSON.stringify(v)).join(" | ");
+    } else if (Array.isArray(obj.allOf) && obj.allOf.length > 0) {
+      base = obj.allOf.map((sub) => renderType(sub, indent, depth + 1)).join(" & ");
+    } else if (Array.isArray(obj.oneOf) && obj.oneOf.length > 0) {
+      base = obj.oneOf.map((sub) => renderType(sub, indent, depth + 1)).join(" | ");
+    } else if (Array.isArray(obj.anyOf) && obj.anyOf.length > 0) {
+      base = obj.anyOf.map((sub) => renderType(sub, indent, depth + 1)).join(" | ");
+    } else {
+      const rawType = Array.isArray(obj.type) ? obj.type.find((t) => typeof t === "string" && t !== "null") : obj.type;
+      switch (rawType) {
+        case "string":
+          base = "string";
+          break;
+        case "number":
+        case "integer":
+          base = "number";
+          break;
+        case "boolean":
+          base = "boolean";
+          break;
+        case "null":
+          base = "null";
+          break;
+        case "array": {
+          const itemType = renderType(obj.items, indent, depth + 1);
+          base = itemType.includes(" | ") || itemType.includes(" & ") ? `Array<${itemType}>` : `${itemType}[]`;
+          break;
+        }
+        case "object":
+        default: {
+          const props = obj.properties;
+          if (props && typeof props === "object" && !Array.isArray(props) && Object.keys(props).length > 0) {
+            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []);
+            const nextIndent = `${indent}  `;
+            const lines = Object.entries(props).map(([k, v]) => {
+              const propObj = v && typeof v === "object" && !Array.isArray(v) ? v : null;
+              const desc = typeof propObj?.description === "string" && propObj.description.trim() ? `${nextIndent}/** ${propObj.description.trim().replace(/\*\//gu, "* /")} */
+` : "";
+              const opt = reqSet.has(k) ? "" : "?";
+              return `${desc}${nextIndent}${formatTsKey(k)}${opt}: ${renderType(v, nextIndent, depth + 1)};`;
+            });
+            base = `{
+${lines.join("\n")}
+${indent}}`;
+          } else if (rawType === "object") {
+            base = "Record<string, unknown>";
+          } else {
+            base = "unknown";
+          }
+          break;
+        }
+      }
+    }
+    const isNullable = obj.nullable === true || Array.isArray(obj.type) && obj.type.includes("null");
+    if (isNullable && base !== "null" && !base.endsWith("| null")) {
+      return `${base} | null`;
+    }
+    return base;
+  }
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (emitted.has(current.name)) continue;
+    emitted.add(current.name);
+    const tsName = sanitizeTsIdentifier(current.name);
+    const desc = typeof current.schema.description === "string" && current.schema.description.trim() ? `/** ${current.schema.description.trim().replace(/\*\//gu, "* /")} */
+` : "";
+    const isPlainObject = !current.schema.$ref && !Array.isArray(current.schema.allOf) && !Array.isArray(current.schema.oneOf) && !Array.isArray(current.schema.anyOf) && !Array.isArray(current.schema.enum) && current.schema.properties && typeof current.schema.properties === "object" && !Array.isArray(current.schema.properties) && Object.keys(current.schema.properties).length > 0 && current.schema.nullable !== true;
+    const rendered = renderType(current.schema, "");
+    if (isPlainObject) {
+      blocks.push(`${desc}export interface ${tsName} ${rendered}`);
+    } else {
+      blocks.push(`${desc}export type ${tsName} = ${rendered};`);
+    }
+  }
+  return blocks.join("\n\n");
+}
+function generateZodFromSchema(modelName, schema, rootDoc) {
+  const emittedOrder = [];
+  const emittedSet = /* @__PURE__ */ new Set();
+  const visitingSet = /* @__PURE__ */ new Set();
+  const cyclicModels = /* @__PURE__ */ new Set();
+  const modelSchemas = /* @__PURE__ */ new Map();
+  modelSchemas.set(modelName, schema);
+  const schemaMap = rootDoc && typeof rootDoc === "object" && rootDoc.components && typeof rootDoc.components === "object" && rootDoc.components.schemas && typeof rootDoc.components.schemas === "object" ? rootDoc.components.schemas : void 0;
+  function collectDeps(name, node) {
+    if (emittedSet.has(name)) return;
+    if (visitingSet.has(name)) {
+      cyclicModels.add(name);
+      return;
+    }
+    visitingSet.add(name);
+    const refs = collectSchemaRefs(node);
+    for (const refName of refs) {
+      if (refName === name) {
+        cyclicModels.add(name);
+        continue;
+      }
+      if (visitingSet.has(refName)) {
+        cyclicModels.add(refName);
+        continue;
+      }
+      if (schemaMap && Object.prototype.hasOwnProperty.call(schemaMap, refName) && schemaMap[refName] && typeof schemaMap[refName] === "object") {
+        modelSchemas.set(refName, schemaMap[refName]);
+        collectDeps(refName, schemaMap[refName]);
+      }
+    }
+    visitingSet.delete(name);
+    emittedSet.add(name);
+    emittedOrder.push(name);
+  }
+  collectDeps(modelName, schema);
+  function renderZod(node, indent, currentModel, depth = 0) {
+    if (depth > 8 || !node || typeof node !== "object" || Array.isArray(node)) return "z.unknown()";
+    const obj = node;
+    let expr;
+    if (typeof obj.$ref === "string") {
+      const refName = extractRefSchemaName(obj.$ref);
+      if (refName && modelSchemas.has(refName)) {
+        const refVar = `${sanitizeTsIdentifier(refName)}Schema`;
+        const needsLazy = refName === currentModel || cyclicModels.has(refName) || emittedOrder.indexOf(refName) > emittedOrder.indexOf(currentModel);
+        expr = needsLazy ? `z.lazy(() => ${refVar})` : refVar;
+      } else {
+        expr = "z.unknown()";
+      }
+    } else if (Array.isArray(obj.allOf) && obj.allOf.length > 0) {
+      const parts = obj.allOf.map((s) => renderZod(s, indent, currentModel, depth + 1));
+      expr = parts.reduce((acc, cur) => `${acc}.and(${cur})`);
+    } else if (Array.isArray(obj.enum) && obj.enum.length > 0) {
+      const allStrings = obj.enum.every((v) => typeof v === "string");
+      expr = allStrings ? `z.enum([${obj.enum.map((v) => JSON.stringify(v)).join(", ")}])` : `z.union([${obj.enum.map((v) => `z.literal(${JSON.stringify(v)})`).join(", ")}])`;
+    } else if (Array.isArray(obj.oneOf) && obj.oneOf.length > 1) {
+      expr = `z.union([${obj.oneOf.map((s) => renderZod(s, indent, currentModel, depth + 1)).join(", ")}])`;
+    } else if (Array.isArray(obj.anyOf) && obj.anyOf.length > 1) {
+      expr = `z.union([${obj.anyOf.map((s) => renderZod(s, indent, currentModel, depth + 1)).join(", ")}])`;
+    } else {
+      const rawType = Array.isArray(obj.type) ? obj.type.find((t) => typeof t === "string" && t !== "null") : obj.type;
+      switch (rawType) {
+        case "string": {
+          expr = "z.string()";
+          if (obj.format === "email") expr += ".email()";
+          else if (obj.format === "uuid") expr += ".uuid()";
+          else if (obj.format === "uri" || obj.format === "url") expr += ".url()";
+          if (typeof obj.minLength === "number") expr += `.min(${obj.minLength})`;
+          if (typeof obj.maxLength === "number") expr += `.max(${obj.maxLength})`;
+          break;
+        }
+        case "integer":
+        case "number": {
+          expr = rawType === "integer" ? "z.number().int()" : "z.number()";
+          if (typeof obj.minimum === "number") expr += `.min(${obj.minimum})`;
+          if (typeof obj.maximum === "number") expr += `.max(${obj.maximum})`;
+          break;
+        }
+        case "boolean":
+          expr = "z.boolean()";
+          break;
+        case "null":
+          expr = "z.null()";
+          break;
+        case "array":
+          expr = `z.array(${renderZod(obj.items, indent, currentModel, depth + 1)})`;
+          if (typeof obj.minItems === "number") expr += `.min(${obj.minItems})`;
+          if (typeof obj.maxItems === "number") expr += `.max(${obj.maxItems})`;
+          break;
+        case "object":
+        default: {
+          const props = obj.properties;
+          if (props && typeof props === "object" && !Array.isArray(props) && Object.keys(props).length > 0) {
+            const reqSet = new Set(Array.isArray(obj.required) ? obj.required.filter((r) => typeof r === "string") : []);
+            const nextIndent = `${indent}  `;
+            const lines = Object.entries(props).map(([k, v]) => {
+              let child = renderZod(v, nextIndent, currentModel, depth + 1);
+              if (!reqSet.has(k)) child += ".optional()";
+              return `${nextIndent}${formatTsKey(k)}: ${child},`;
+            });
+            expr = `z.object({
+${lines.join("\n")}
+${indent}})`;
+          } else {
+            expr = "z.record(z.string(), z.unknown())";
+          }
+          break;
+        }
+      }
+    }
+    if (obj.nullable === true || Array.isArray(obj.type) && obj.type.includes("null")) {
+      if (!expr.endsWith(".nullable()")) expr += ".nullable()";
+    }
+    return expr;
+  }
+  const blocks = ["import { z } from 'zod';"];
+  for (const name of emittedOrder) {
+    const def = modelSchemas.get(name);
+    if (!def) continue;
+    const id = sanitizeTsIdentifier(name);
+    const vName = `${id}Schema`;
+    const isCyclic = cyclicModels.has(name);
+    const body = renderZod(def, "", name);
+    blocks.push(
+      isCyclic ? `export const ${vName}: z.ZodTypeAny = ${body};` : `export const ${vName} = ${body};`
+    );
+  }
+  const rootId = sanitizeTsIdentifier(modelName);
+  blocks.push(`export type ${rootId} = z.infer<typeof ${rootId}Schema>;`);
+  return blocks.join("\n\n");
+}
+
 // examples/plugins/api-studio/src/shared/cookie-jar.ts
 var MAX_COOKIE_JAR_ENTRIES = 500;
 var IP_LITERAL_RE = /^(\d{1,3}\.){3}\d{1,3}$|^\[?[0-9a-fA-F:]+\]?$/u;
@@ -12305,563 +13346,6 @@ function parseGraphqlIntrospection(input) {
 
 // examples/plugins/api-studio/src/shared/importers.ts
 var import_yaml = __toESM(require_dist(), 1);
-
-// examples/plugins/api-studio/src/shared/schema-engine.ts
-function asSchemaObject(val) {
-  return val && typeof val === "object" && !Array.isArray(val) ? val : null;
-}
-function resolveSchemaRef(schema, rootDoc, visited = /* @__PURE__ */ new Set()) {
-  const obj = asSchemaObject(schema);
-  if (!obj) return null;
-  const ref = obj.$ref;
-  if (typeof ref === "string" && ref.startsWith("#/") && rootDoc) {
-    if (visited.has(ref)) return null;
-    const nextVisited = new Set(visited);
-    nextVisited.add(ref);
-    const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/gu, "/").replace(/~0/gu, "~"));
-    let cursor = rootDoc;
-    for (const part of parts) {
-      if (cursor && typeof cursor === "object" && !Array.isArray(cursor) && Object.prototype.hasOwnProperty.call(cursor, part)) {
-        cursor = cursor[part];
-      } else {
-        cursor = void 0;
-        break;
-      }
-    }
-    return resolveSchemaRef(cursor, rootDoc, nextVisited);
-  }
-  return obj;
-}
-function mergeAllOf(schemas, rootDoc, depth = 0) {
-  const merged = { type: "object", properties: {}, required: [] };
-  const mergedProps = {};
-  const mergedReq = /* @__PURE__ */ new Set();
-  for (const item of schemas) {
-    const resolved = resolveSchemaRef(item, rootDoc);
-    if (!resolved) continue;
-    if (resolved.properties && typeof resolved.properties === "object") {
-      for (const [k, v] of Object.entries(resolved.properties)) {
-        Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
-      }
-    }
-    if (Array.isArray(resolved.required)) {
-      for (const req of resolved.required) {
-        if (typeof req === "string") mergedReq.add(req);
-      }
-    }
-    if (Array.isArray(resolved.allOf) && depth < 4) {
-      const sub = mergeAllOf(resolved.allOf, rootDoc, depth + 1);
-      if (sub.properties && typeof sub.properties === "object") {
-        for (const [k, v] of Object.entries(sub.properties)) {
-          Object.defineProperty(mergedProps, k, { value: v, enumerable: true, writable: true, configurable: true });
-        }
-      }
-      if (Array.isArray(sub.required)) {
-        for (const req of sub.required) {
-          if (typeof req === "string") mergedReq.add(req);
-        }
-      }
-    }
-  }
-  merged.properties = mergedProps;
-  merged.required = [...mergedReq];
-  return merged;
-}
-function sampleStringForFormat(format, fieldHint) {
-  const hint = (fieldHint ?? "").toLowerCase();
-  switch (format) {
-    case "email":
-      return "user@example.com";
-    case "uuid":
-    case "guid":
-      return "550e8400-e29b-41d4-a716-446655440000";
-    case "date-time":
-      return "2026-01-15T09:30:00Z";
-    case "date":
-      return "2026-01-15";
-    case "uri":
-    case "url":
-      return "https://api.example.com/resource";
-    case "ipv4":
-      return "127.0.0.1";
-    default:
-      if (hint.includes("email")) return "user@example.com";
-      if (hint.includes("id")) return "id_1001";
-      if (hint.includes("name") || hint.includes("title")) return "Sample Name";
-      if (hint.includes("url") || hint.includes("avatar")) return "https://example.com/item";
-      if (hint.includes("phone")) return "+1-415-555-0100";
-      if (hint.includes("token")) return "sample_token_value";
-      return "string";
-  }
-}
-function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
-  if (depth > 6) return null;
-  const schema = resolveSchemaRef(rawSchema, rootDoc);
-  if (!schema) return {};
-  if (schema.example !== void 0) return schema.example;
-  if (schema.default !== void 0) return schema.default;
-  if (Array.isArray(schema.enum) && schema.enum.length > 0) return schema.enum[0];
-  if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
-    const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
-    return generateExampleFromSchema(merged, rootDoc, depth + 1, fieldHint);
-  }
-  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    return generateExampleFromSchema(schema.oneOf[0], rootDoc, depth + 1, fieldHint);
-  }
-  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
-    return generateExampleFromSchema(schema.anyOf[0], rootDoc, depth + 1, fieldHint);
-  }
-  const rawType = Array.isArray(schema.type) ? schema.type.find((t) => t !== "null") ?? schema.type[0] : schema.type;
-  const inferredType = typeof rawType === "string" ? rawType : schema.properties ? "object" : schema.items ? "array" : "string";
-  switch (inferredType) {
-    case "object": {
-      const result = {};
-      const props = asSchemaObject(schema.properties);
-      if (props) {
-        for (const [key, propSchema] of Object.entries(props)) {
-          Object.defineProperty(result, key, {
-            value: generateExampleFromSchema(propSchema, rootDoc, depth + 1, key),
-            enumerable: true,
-            writable: true,
-            configurable: true
-          });
-        }
-      }
-      return result;
-    }
-    case "array": {
-      const itemExample = generateExampleFromSchema(schema.items, rootDoc, depth + 1, fieldHint);
-      return [itemExample];
-    }
-    case "integer": {
-      const min = typeof schema.minimum === "number" ? schema.minimum : 1;
-      return Math.ceil(min);
-    }
-    case "number": {
-      const min = typeof schema.minimum === "number" ? schema.minimum : 12.5;
-      return min;
-    }
-    case "boolean":
-      return true;
-    case "null":
-      return null;
-    case "string":
-    default:
-      return sampleStringForFormat(
-        typeof schema.format === "string" ? schema.format : void 0,
-        fieldHint
-      );
-  }
-}
-function getRuntimeType(val) {
-  if (val === null) return "null";
-  if (Array.isArray(val)) return "array";
-  return typeof val;
-}
-function matchesSchemaType(val, expectedType) {
-  const actual = getRuntimeType(val);
-  if (expectedType === "integer") {
-    return typeof val === "number" && Number.isInteger(val);
-  }
-  if (expectedType === "number") {
-    return typeof val === "number" && Number.isFinite(val);
-  }
-  return actual === expectedType;
-}
-var MAX_REGEX_PATTERN_LENGTH = 256;
-var MAX_REGEX_INPUT_LENGTH = 4096;
-function isSafeRegexPattern(pattern) {
-  if (pattern.length === 0 || pattern.length > MAX_REGEX_PATTERN_LENGTH) return false;
-  if (/\\(?:[1-9]|k<[^>]+>)/u.test(pattern)) return false;
-  const stack = [];
-  let inCharClass = false;
-  let unboundedCount = 0;
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i];
-    if (ch === "\\") {
-      i += 1;
-      continue;
-    }
-    if (inCharClass) {
-      if (ch === "]") inCharClass = false;
-      continue;
-    }
-    if (ch === "[") {
-      inCharClass = true;
-      continue;
-    }
-    if (ch === "(") {
-      stack.push({ hasQuantifier: false, hasAlternation: false });
-      continue;
-    }
-    if (ch === "|") {
-      if (stack.length > 0) stack[stack.length - 1].hasAlternation = true;
-      continue;
-    }
-    if (ch === ")") {
-      const frame = stack.pop();
-      if (!frame) continue;
-      const nextCh = pattern[i + 1];
-      const groupQuantified = nextCh === "+" || nextCh === "*" || nextCh === "?" || nextCh === "{";
-      if (groupQuantified && (frame.hasQuantifier || frame.hasAlternation)) {
-        return false;
-      }
-      if (stack.length > 0) {
-        if (frame.hasQuantifier || groupQuantified) stack[stack.length - 1].hasQuantifier = true;
-        if (frame.hasAlternation) stack[stack.length - 1].hasAlternation = true;
-      }
-      continue;
-    }
-    if (ch === "+" || ch === "*" || ch === "{") {
-      const prevCh = i > 0 ? pattern[i - 1] : "";
-      if (prevCh === "+" || prevCh === "*" || prevCh === "?" || prevCh === "}") {
-        return false;
-      }
-      if (ch === "+" || ch === "*" || ch === "{" && /^\{\d+,\s*\}/u.test(pattern.slice(i))) {
-        unboundedCount += 1;
-        if (unboundedCount >= 4) return false;
-      }
-      if (stack.length > 0) {
-        stack[stack.length - 1].hasQuantifier = true;
-      }
-    }
-  }
-  return true;
-}
-function isValidIpv4(val) {
-  const parts = val.split(".");
-  if (parts.length !== 4) return false;
-  return parts.every((p) => /^(?:0|[1-9]\d{0,2})$/u.test(p) && Number(p) >= 0 && Number(p) <= 255);
-}
-function matchesStringFormat(val, format) {
-  switch (format) {
-    case "email":
-      return EMAIL_RE.test(val);
-    case "uuid":
-    case "guid":
-      return UUID_RE.test(val);
-    case "date-time":
-      return ISO_DATETIME_RE.test(val);
-    case "date":
-      return ISO_DATE_RE.test(val);
-    case "uri":
-    case "url":
-      return URI_RE.test(val);
-    case "ipv4":
-      return isValidIpv4(val);
-    default:
-      return true;
-  }
-}
-function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
-  const checkedAt = (/* @__PURE__ */ new Date()).toISOString();
-  if (!rawSchema) {
-    return { checked: false, valid: true, violations: [], checkedAt };
-  }
-  const violations = [];
-  const MAX_VIOLATIONS = 40;
-  const strictAdditional = Boolean(options?.strictAdditionalProperties);
-  function walkInto(val, nodeSchema, path, depth, outViolations) {
-    if (outViolations.length >= MAX_VIOLATIONS || depth > 10) return;
-    const schema = resolveSchemaRef(nodeSchema, rootDoc);
-    if (!schema) return;
-    if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
-      const merged = mergeAllOf(schema.allOf, rootDoc, depth + 1);
-      walkInto(val, merged, path, depth + 1, outViolations);
-      return;
-    }
-    if (val === null && schema.nullable === true) {
-      return;
-    }
-    const matchesSubSchema = (sub, nextDepth) => {
-      const subViolations = [];
-      walkInto(val, sub, path, nextDepth, subViolations);
-      return subViolations.length === 0;
-    };
-    if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
-      if (depth >= 10) return;
-      const anyMatch = schema.anyOf.some((sub) => matchesSubSchema(sub, depth + 1));
-      if (!anyMatch) {
-        outViolations.push({
-          path,
-          kind: "type-mismatch",
-          expected: "anyOf schema match",
-          actual: getRuntimeType(val),
-          message: `Value at "${path}" did not satisfy anyOf schemas`
-        });
-      }
-      return;
-    }
-    if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-      if (depth >= 10) return;
-      const matchCount = schema.oneOf.filter((sub) => matchesSubSchema(sub, depth + 1)).length;
-      if (matchCount !== 1) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: "exactly 1 oneOf match",
-          actual: `${matchCount} matches`,
-          message: `Value at "${path}" matched ${matchCount} oneOf schemas (expected exactly 1)`
-        });
-      }
-      return;
-    }
-    const expectedTypes = Array.isArray(schema.type) ? schema.type.filter((t) => typeof t === "string") : typeof schema.type === "string" ? [schema.type] : schema.properties ? ["object"] : schema.items ? ["array"] : [];
-    if (expectedTypes.length > 0) {
-      const matched = expectedTypes.some((t) => matchesSchemaType(val, t));
-      if (!matched) {
-        outViolations.push({
-          path,
-          kind: "type-mismatch",
-          expected: expectedTypes.join(" | "),
-          actual: getRuntimeType(val),
-          message: `Expected ${expectedTypes.join(" | ")}, got ${getRuntimeType(val)}`
-        });
-        return;
-      }
-    }
-    if (Array.isArray(schema.enum) && schema.enum.length > 0) {
-      const enumHit = schema.enum.some((candidate) => candidate === val);
-      if (!enumHit) {
-        outViolations.push({
-          path,
-          kind: "enum-mismatch",
-          expected: schema.enum.map((v) => JSON.stringify(v)).join(", "),
-          actual: JSON.stringify(val),
-          message: `Value ${JSON.stringify(val)} is not in enum [${schema.enum.map((v) => JSON.stringify(v)).join(", ")}]`
-        });
-      }
-    }
-    if (typeof val === "string") {
-      if (typeof schema.minLength === "number" && Number.isFinite(schema.minLength) && val.length < schema.minLength) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `minLength ${schema.minLength}`,
-          actual: `length ${val.length}`,
-          message: `String length ${val.length} is less than minLength ${schema.minLength}`
-        });
-      }
-      if (typeof schema.maxLength === "number" && Number.isFinite(schema.maxLength) && val.length > schema.maxLength) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `maxLength ${schema.maxLength}`,
-          actual: `length ${val.length}`,
-          message: `String length ${val.length} exceeds maxLength ${schema.maxLength}`
-        });
-      }
-      if (typeof schema.format === "string" && schema.format.trim() && !matchesStringFormat(val, schema.format.trim())) {
-        outViolations.push({
-          path,
-          kind: "format-mismatch",
-          expected: schema.format.trim(),
-          actual: val.slice(0, 60),
-          message: `String does not match format "${schema.format.trim()}"`
-        });
-      }
-      if (typeof schema.pattern === "string" && schema.pattern.length > 0 && val.length <= MAX_REGEX_INPUT_LENGTH) {
-        if (isSafeRegexPattern(schema.pattern)) {
-          try {
-            const re = new RegExp(schema.pattern, "u");
-            if (!re.test(val)) {
-              outViolations.push({
-                path,
-                kind: "constraint-mismatch",
-                expected: `pattern /${schema.pattern}/`,
-                actual: val.slice(0, 60),
-                message: `String does not match pattern /${schema.pattern}/`
-              });
-            }
-          } catch {
-          }
-        }
-      }
-    }
-    if (typeof val === "number" && Number.isFinite(val)) {
-      if (typeof schema.minimum === "number" && Number.isFinite(schema.minimum)) {
-        const isExcl = schema.exclusiveMinimum === true;
-        if (isExcl ? val <= schema.minimum : val < schema.minimum) {
-          outViolations.push({
-            path,
-            kind: "constraint-mismatch",
-            expected: `${isExcl ? ">" : ">="} ${schema.minimum}`,
-            actual: String(val),
-            message: `Number ${val} must be ${isExcl ? ">" : ">="} ${schema.minimum}`
-          });
-        }
-      }
-      if (typeof schema.exclusiveMinimum === "number" && Number.isFinite(schema.exclusiveMinimum) && val <= schema.exclusiveMinimum) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `> ${schema.exclusiveMinimum}`,
-          actual: String(val),
-          message: `Number ${val} must be > ${schema.exclusiveMinimum}`
-        });
-      }
-      if (typeof schema.maximum === "number" && Number.isFinite(schema.maximum)) {
-        const isExcl = schema.exclusiveMaximum === true;
-        if (isExcl ? val >= schema.maximum : val > schema.maximum) {
-          outViolations.push({
-            path,
-            kind: "constraint-mismatch",
-            expected: `${isExcl ? "<" : "<="} ${schema.maximum}`,
-            actual: String(val),
-            message: `Number ${val} must be ${isExcl ? "<" : "<="} ${schema.maximum}`
-          });
-        }
-      }
-      if (typeof schema.exclusiveMaximum === "number" && Number.isFinite(schema.exclusiveMaximum) && val >= schema.exclusiveMaximum) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `< ${schema.exclusiveMaximum}`,
-          actual: String(val),
-          message: `Number ${val} must be < ${schema.exclusiveMaximum}`
-        });
-      }
-      if (typeof schema.multipleOf === "number" && Number.isFinite(schema.multipleOf) && schema.multipleOf > 0) {
-        const quotient = val / schema.multipleOf;
-        const remainder = Math.abs(val - Math.round(quotient) * schema.multipleOf);
-        const tolerance = Math.max(1e-9 * Math.abs(schema.multipleOf), 1e-12);
-        const isTooSmallNonZero = val !== 0 && Math.abs(val) < schema.multipleOf - tolerance;
-        if (isTooSmallNonZero || remainder > tolerance) {
-          outViolations.push({
-            path,
-            kind: "constraint-mismatch",
-            expected: `multipleOf ${schema.multipleOf}`,
-            actual: String(val),
-            message: `Number ${val} is not a multiple of ${schema.multipleOf}`
-          });
-        }
-      }
-    }
-    if (val !== null && typeof val === "object" && !Array.isArray(val)) {
-      const objVal = val;
-      const ownKeys = Object.keys(objVal);
-      if (typeof schema.minProperties === "number" && ownKeys.length < schema.minProperties) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `minProperties ${schema.minProperties}`,
-          actual: `${ownKeys.length} properties`,
-          message: `Object has ${ownKeys.length} properties (minimum ${schema.minProperties})`
-        });
-      }
-      if (typeof schema.maxProperties === "number" && ownKeys.length > schema.maxProperties) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `maxProperties ${schema.maxProperties}`,
-          actual: `${ownKeys.length} properties`,
-          message: `Object has ${ownKeys.length} properties (maximum ${schema.maxProperties})`
-        });
-      }
-      const required = Array.isArray(schema.required) ? schema.required.filter((r) => typeof r === "string") : [];
-      for (const reqKey of required) {
-        if (!Object.prototype.hasOwnProperty.call(objVal, reqKey) || objVal[reqKey] === void 0) {
-          outViolations.push({
-            path: `${path}.${reqKey}`,
-            kind: "missing-required",
-            expected: "required field",
-            actual: "missing",
-            message: `Missing required field "${reqKey}"`
-          });
-        }
-      }
-      const props = asSchemaObject(schema.properties);
-      const disallowExtra = schema.additionalProperties === false || strictAdditional && schema.additionalProperties !== true && props !== null;
-      if (disallowExtra) {
-        for (const k of ownKeys) {
-          if (outViolations.length >= MAX_VIOLATIONS) break;
-          if (!props || !Object.prototype.hasOwnProperty.call(props, k)) {
-            outViolations.push({
-              path: `${path}.${k}`,
-              kind: "additional-property",
-              expected: "declared property",
-              actual: k,
-              message: `Unexpected additional property "${k}"`
-            });
-          }
-        }
-      }
-      if (props) {
-        for (const [key, propSchema] of Object.entries(props)) {
-          if (Object.prototype.hasOwnProperty.call(objVal, key) && objVal[key] !== void 0) {
-            walkInto(objVal[key], propSchema, `${path}.${key}`, depth + 1, outViolations);
-          }
-        }
-      }
-    } else if (Array.isArray(val)) {
-      if (typeof schema.minItems === "number" && Number.isFinite(schema.minItems) && val.length < schema.minItems) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `minItems ${schema.minItems}`,
-          actual: `${val.length} items`,
-          message: `Array has ${val.length} items (minimum ${schema.minItems})`
-        });
-      }
-      if (typeof schema.maxItems === "number" && Number.isFinite(schema.maxItems) && val.length > schema.maxItems) {
-        outViolations.push({
-          path,
-          kind: "constraint-mismatch",
-          expected: `maxItems ${schema.maxItems}`,
-          actual: `${val.length} items`,
-          message: `Array has ${val.length} items (maximum ${schema.maxItems})`
-        });
-      }
-      if (schema.uniqueItems === true && val.length <= 500) {
-        const canonicalSerialize = (item, d = 0) => {
-          if (d > 8) return '"[DepthCap]"';
-          if (item === null || typeof item !== "object") return JSON.stringify(item);
-          if (Array.isArray(item)) {
-            return `[${item.map((el) => canonicalSerialize(el, d + 1)).join(",")}]`;
-          }
-          const rec = item;
-          const sortedKeys = Object.keys(rec).sort();
-          return `{${sortedKeys.map((k) => `${JSON.stringify(k)}:${canonicalSerialize(rec[k], d + 1)}`).join(",")}}`;
-        };
-        const seen = /* @__PURE__ */ new Set();
-        for (let i = 0; i < val.length; i++) {
-          const serialized = canonicalSerialize(val[i]);
-          if (seen.has(serialized)) {
-            outViolations.push({
-              path: `${path}[${i}]`,
-              kind: "constraint-mismatch",
-              expected: "unique items",
-              actual: `duplicate at index ${i}`,
-              message: `Duplicate array item at index ${i}`
-            });
-            break;
-          }
-          seen.add(serialized);
-        }
-      }
-      if (schema.items) {
-        const sampleCount = Math.min(val.length, 20);
-        for (let i = 0; i < sampleCount; i++) {
-          walkInto(val[i], schema.items, `${path}[${i}]`, depth + 1, outViolations);
-        }
-      }
-    }
-  }
-  walkInto(data, rawSchema, "$", 0, violations);
-  return {
-    checked: true,
-    valid: violations.length === 0,
-    violations,
-    checkedAt
-  };
-}
-var ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
-var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
-var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-var URI_RE = /^https?:\/\/[^\s]+$/iu;
-
-// examples/plugins/api-studio/src/shared/importers.ts
 var METHOD_SET = new Set(HTTP_METHODS);
 function normalizeMethod(raw, fallback = "GET") {
   const upper = String(raw ?? "").trim().toUpperCase();
@@ -13169,11 +13653,21 @@ function extractOpenApiBaseUrl(doc) {
   const firstUsable = servers.find((s) => s.url !== "/");
   return firstUsable ? firstUsable.url : "{{baseUrl}}";
 }
-function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth = 0) {
+function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth = 0, knownSchemaNames) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
   if (depth > 8) return raw;
   const obj = raw;
   if (typeof obj.$ref === "string") {
+    const compName = extractRefSchemaName(obj.$ref);
+    if (compName && knownSchemaNames?.has(compName)) {
+      const preserved = { $ref: makeSchemaRef(compName) };
+      for (const [k, v] of Object.entries(obj)) {
+        if (k !== "$ref") {
+          Object.defineProperty(preserved, k, { value: v, enumerable: true, writable: true, configurable: true });
+        }
+      }
+      return preserved;
+    }
     if (seenRefs.has(obj.$ref)) {
       return { type: "object" };
     }
@@ -13181,7 +13675,7 @@ function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth
     if (!resolved) return void 0;
     const nextSeen = new Set(seenRefs);
     nextSeen.add(obj.$ref);
-    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1, knownSchemaNames);
     if (!derefed) return void 0;
     const siblings = {};
     let hasSiblings = false;
@@ -13193,23 +13687,33 @@ function dereferenceSchema(raw, doc, seenRefs = /* @__PURE__ */ new Set(), depth
     }
     return hasSiblings ? { ...derefed, ...siblings } : derefed;
   }
-  const out = { ...obj };
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true });
+  }
   if (obj.properties && typeof obj.properties === "object" && !Array.isArray(obj.properties)) {
     const nextProps = {};
     for (const [k, v] of Object.entries(obj.properties)) {
-      nextProps[k] = dereferenceSchema(v, doc, seenRefs, depth + 1) ?? v;
+      Object.defineProperty(nextProps, k, {
+        value: dereferenceSchema(v, doc, seenRefs, depth + 1, knownSchemaNames) ?? v,
+        enumerable: true,
+        writable: true,
+        configurable: true
+      });
     }
     out.properties = nextProps;
   }
   if (obj.items && typeof obj.items === "object") {
-    out.items = dereferenceSchema(obj.items, doc, seenRefs, depth + 1) ?? obj.items;
+    out.items = dereferenceSchema(obj.items, doc, seenRefs, depth + 1, knownSchemaNames) ?? obj.items;
   }
   if (obj.additionalProperties && typeof obj.additionalProperties === "object") {
-    out.additionalProperties = dereferenceSchema(obj.additionalProperties, doc, seenRefs, depth + 1) ?? obj.additionalProperties;
+    out.additionalProperties = dereferenceSchema(obj.additionalProperties, doc, seenRefs, depth + 1, knownSchemaNames) ?? obj.additionalProperties;
   }
   for (const key of ["allOf", "oneOf", "anyOf"]) {
     if (Array.isArray(obj[key])) {
-      out[key] = obj[key].map((item) => dereferenceSchema(item, doc, seenRefs, depth + 1) ?? item);
+      out[key] = obj[key].map(
+        (item) => dereferenceSchema(item, doc, seenRefs, depth + 1, knownSchemaNames) ?? item
+      );
     }
   }
   return out;
@@ -13238,7 +13742,7 @@ function extractMediaExample(media) {
   }
   return void 0;
 }
-function extractResponsesMeta(operation, doc) {
+function extractResponsesMeta(operation, doc, knownSchemaNames) {
   const responsesRaw = operation.responses;
   if (!responsesRaw || typeof responsesRaw !== "object") {
     return { responses: [] };
@@ -13261,13 +13765,13 @@ function extractResponsesMeta(operation, doc) {
       if (picked && picked[1] && typeof picked[1] === "object") {
         contentType = picked[0];
         const media = picked[1];
-        schema = dereferenceSchema(media.schema, doc);
+        schema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
         example = extractMediaExample(media);
       }
     } else if (rawResp.schema) {
       const produces = Array.isArray(operation.produces) ? operation.produces : Array.isArray(doc.produces) ? doc.produces : [];
       contentType = (produces.find((p) => typeof p === "string" && p.includes("json")) ?? (typeof produces[0] === "string" ? produces[0] : void 0)) || "application/json";
-      schema = dereferenceSchema(rawResp.schema, doc);
+      schema = dereferenceSchema(rawResp.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
       if (rawResp.examples && typeof rawResp.examples === "object") {
         const exMap = rawResp.examples;
         example = exMap[contentType] ?? Object.values(exMap)[0];
@@ -13408,6 +13912,40 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
   const baseUrl = extractOpenApiBaseUrl(doc);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const folderMap = /* @__PURE__ */ new Map();
+  const collectionId = makeId("col", `${sourceKind}:${origin}:${title}`);
+  const rawSchemasSource = doc.components && typeof doc.components === "object" && !Array.isArray(doc.components) && doc.components.schemas && typeof doc.components.schemas === "object" && !Array.isArray(doc.components.schemas) ? doc.components.schemas : doc.definitions && typeof doc.definitions === "object" && !Array.isArray(doc.definitions) ? doc.definitions : null;
+  const knownSchemaNames = /* @__PURE__ */ new Set();
+  if (rawSchemasSource) {
+    for (const [schemaName, rawSchema] of Object.entries(rawSchemasSource)) {
+      if (schemaName.trim() && rawSchema && typeof rawSchema === "object" && !Array.isArray(rawSchema)) {
+        knownSchemaNames.add(schemaName);
+      }
+    }
+  }
+  const dataModels = [];
+  if (rawSchemasSource) {
+    for (const schemaName of knownSchemaNames) {
+      const rawSchema = rawSchemasSource[schemaName];
+      const normalized = dereferenceSchema(rawSchema, doc, /* @__PURE__ */ new Set([makeSchemaRef(schemaName)]), 0, knownSchemaNames) ?? rawSchema;
+      const folderPath = typeof rawSchema["x-apifox-folder"] === "string" && rawSchema["x-apifox-folder"].trim() ? rawSchema["x-apifox-folder"].trim() : void 0;
+      const schemaDesc = typeof rawSchema.description === "string" && rawSchema.description.trim() ? rawSchema.description.trim() : void 0;
+      dataModels.push({
+        id: makeId("schema", `${collectionId}:${schemaName}`),
+        collectionId,
+        name: schemaName,
+        ...folderPath ? { folderPath } : {},
+        ...schemaDesc ? { description: schemaDesc } : {},
+        schema: normalized,
+        source: {
+          kind: sourceKind,
+          origin,
+          externalId: `${sourceKind}:${origin}:schema:${schemaName}`,
+          syncedAt: now
+        },
+        updatedAt: now
+      });
+    }
+  }
   const endpoints = [];
   const paths = doc.paths && typeof doc.paths === "object" ? doc.paths : {};
   for (const [pathKey, rawPathItem] of Object.entries(paths)) {
@@ -13491,7 +14029,7 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
       }
       for (const param of rawBodyParams) {
         if (!param.schema) continue;
-        const resolvedBodySchema = dereferenceSchema(param.schema, doc);
+        const resolvedBodySchema = dereferenceSchema(param.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
         if (resolvedBodySchema) {
           requestSchema = resolvedBodySchema;
           requestBodyContentType = "application/json";
@@ -13520,7 +14058,7 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === "object") {
             requestBodyContentType = jsonEntry[0];
             const media = jsonEntry[1];
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
@@ -13530,7 +14068,7 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           } else if (formEntry && formEntry[1] && typeof formEntry[1] === "object") {
             requestBodyContentType = formEntry[0];
             const media = formEntry[1];
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
@@ -13543,14 +14081,14 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           } else if (entries[0] && entries[0][1] && typeof entries[0][1] === "object") {
             requestBodyContentType = entries[0][0];
             const media = entries[0][1];
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
           }
         }
       }
-      const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(operation, doc);
+      const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(operation, doc, knownSchemaNames);
       const { securityDocs, inferredAuth } = extractSecurityDocs(operation, doc);
       const operationId = typeof operation.operationId === "string" ? operation.operationId : void 0;
       const summary = typeof operation.summary === "string" && operation.summary.trim() || operationId || `${upper} ${pathKey}`;
@@ -13595,13 +14133,14 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
     }
   }
   return {
-    id: makeId("col", `${sourceKind}:${origin}:${title}`),
+    id: collectionId,
     name: title,
     ...version ? { version } : {},
     description,
     ...servers.length > 0 ? { servers } : {},
     folders: [...folderMap.values()],
     endpoints,
+    ...dataModels.length > 0 ? { schemas: dataModels } : {},
     source: {
       kind: sourceKind,
       origin,
@@ -13836,6 +14375,39 @@ function mergeImportedCollection(existingCollections, incoming, options) {
   for (const f of incoming.folders) {
     folderMap.set(f.source?.externalId ?? f.id, f);
   }
+  const currentSchemas = current.schemas ?? [];
+  const incomingSchemas = incoming.schemas ?? [];
+  let mergedSchemas = currentSchemas;
+  if (incomingSchemas.length > 0) {
+    const byName = /* @__PURE__ */ new Map();
+    for (const m of currentSchemas) {
+      byName.set(m.name, m);
+    }
+    const nextSchemas = [];
+    const seenSchemaNames = /* @__PURE__ */ new Set();
+    for (const incModel of incomingSchemas) {
+      seenSchemaNames.add(incModel.name);
+      const prev = byName.get(incModel.name);
+      if (prev) {
+        nextSchemas.push({
+          ...incModel,
+          id: prev.id,
+          collectionId: current.id
+        });
+      } else {
+        nextSchemas.push({
+          ...incModel,
+          collectionId: current.id
+        });
+      }
+    }
+    for (const prev of currentSchemas) {
+      if (!seenSchemaNames.has(prev.name)) {
+        nextSchemas.push(prev);
+      }
+    }
+    mergedSchemas = nextSchemas;
+  }
   const mergedCollection = {
     ...current,
     name: incoming.name,
@@ -13844,6 +14416,7 @@ function mergeImportedCollection(existingCollections, incoming, options) {
     servers: incoming.servers && incoming.servers.length > 0 ? incoming.servers : current.servers,
     folders: [...folderMap.values()],
     endpoints: mergedEndpoints,
+    ...mergedSchemas.length > 0 ? { schemas: mergedSchemas } : {},
     source: incoming.source ?? current.source,
     updatedAt: incoming.updatedAt
   };
@@ -16379,7 +16952,7 @@ async function executeHttpRequest(options) {
     });
     const validationTarget = endpoint.validationEnabled === false ? null : resolveTargetResponseSchema(endpoint, res.status);
     const schemaValidation = validationTarget ? hasJson ? {
-      ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, void 0, {
+      ...validateResponseAgainstSchema(parsedJson, validationTarget.schema, options.schemaRootDoc, {
         strictAdditionalProperties: Boolean(endpoint.settings?.strictAdditionalProperties)
       }),
       ...validationTarget.statusCode ? { statusCode: validationTarget.statusCode } : {}
@@ -16715,6 +17288,7 @@ function extractRoutePath(rawUrl) {
 function compileMockRoutes(collections2) {
   const routes = [];
   for (const col of collections2) {
+    const schemaRootDoc = buildSchemaRootDoc(col.schemas);
     for (const ep of col.endpoints) {
       const pathPattern = extractRoutePath(ep.url);
       const paramNames = [];
@@ -16735,7 +17309,8 @@ function compileMockRoutes(collections2) {
         pattern: pathPattern,
         regex: new RegExp(`^${regexSrc || "/"}/?$`, "u"),
         paramNames,
-        endpoint: ep
+        endpoint: ep,
+        schemaRootDoc
       });
     }
   }
@@ -16838,7 +17413,8 @@ function createLocalMockServer(onStatusChange) {
           return;
         }
       }
-      const requiredFields = Array.isArray(ep.requestSchema.required) ? ep.requestSchema.required.filter((f) => typeof f === "string") : [];
+      const resolvedReqSchema = resolveSchemaRef(ep.requestSchema, matched.schemaRootDoc) ?? ep.requestSchema;
+      const requiredFields = Array.isArray(resolvedReqSchema.required) ? resolvedReqSchema.required.filter((f) => typeof f === "string") : [];
       if (requiredFields.length > 0) {
         const bodyObj = parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody) ? parsedBody : {};
         const missing = requiredFields.filter(
@@ -16854,7 +17430,7 @@ function createLocalMockServer(onStatusChange) {
         }
       }
     }
-    const mockPayload = ep.responseSchema ? generateExampleFromSchema(ep.responseSchema) : {
+    const mockPayload = ep.responseSchema ? generateExampleFromSchema(ep.responseSchema, matched.schemaRootDoc) : {
       mock: true,
       endpoint: ep.name,
       method: ep.method,
@@ -18831,7 +19407,7 @@ async function scanWorkspaceSpecs(fs) {
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-var API_STUDIO_DB_SCHEMA_VERSION = 1;
+var API_STUDIO_DB_SCHEMA_VERSION = 2;
 function safeJsonParse(raw, fallback) {
   if (typeof raw !== "string" || !raw) return fallback;
   try {
@@ -18952,9 +19528,45 @@ function openApiStudioDb(dbPath) {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
-
-      PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};
     `);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (currentVersion < 2) {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS schemas (
+            id TEXT PRIMARY KEY,
+            collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            folder_path TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            root_type TEXT NOT NULL DEFAULT 'object',
+            schema_json TEXT NOT NULL,
+            source_json TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            UNIQUE(collection_id, name)
+          );
+          CREATE INDEX IF NOT EXISTS idx_schemas_collection ON schemas(collection_id, sort_order);
+
+          CREATE VIRTUAL TABLE IF NOT EXISTS schemas_fts USING fts5(
+            schema_id UNINDEXED,
+            collection_id UNINDEXED,
+            name,
+            folder_path,
+            description,
+            tokenize = 'unicode61'
+          );
+        `);
+      }
+      db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+      db.exec("COMMIT");
+    } catch (err) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+      }
+      throw err;
+    }
   }
   function runInTransaction(fn) {
     db.exec("BEGIN IMMEDIATE");
@@ -19000,6 +19612,9 @@ function openApiStudioDb(dbPath) {
       ...meta.wsSessions ? { wsSessions: meta.wsSessions } : {},
       ...meta.source ? { source: meta.source } : {},
       endpointCount,
+      schemaCount: Number(
+        db.prepare("SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?").get(row.id)?.cnt ?? 0
+      ),
       updatedAt: row.updated_at
     };
   }
@@ -19086,6 +19701,45 @@ function openApiStudioDb(dbPath) {
         tags.join(" ")
       );
     });
+    if (collection.schemas !== void 0) {
+      db.prepare("DELETE FROM schemas WHERE collection_id = ?").run(collection.id);
+      db.prepare("DELETE FROM schemas_fts WHERE collection_id = ?").run(collection.id);
+      const insertSchema = db.prepare(
+        `INSERT OR REPLACE INTO schemas (
+          id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const insertSchemaFts = db.prepare(
+        `INSERT INTO schemas_fts (schema_id, collection_id, name, folder_path, description)
+         VALUES (?, ?, ?, ?, ?)`
+      );
+      const seenNames = /* @__PURE__ */ new Set();
+      collection.schemas.forEach((model, idx) => {
+        const cleanName = model.name.trim();
+        if (!cleanName || seenNames.has(cleanName)) return;
+        seenNames.add(cleanName);
+        const rootType = inferSchemaRootType(model.schema);
+        insertSchema.run(
+          model.id,
+          collection.id,
+          cleanName,
+          model.folderPath ?? "",
+          model.description ?? "",
+          rootType,
+          JSON.stringify(model.schema ?? {}),
+          model.source ? JSON.stringify(model.source) : null,
+          idx,
+          model.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+        );
+        insertSchemaFts.run(
+          model.id,
+          collection.id,
+          cleanName,
+          model.folderPath ?? "",
+          model.description ?? ""
+        );
+      });
+    }
   }
   return {
     dbPath,
@@ -19144,7 +19798,22 @@ function openApiStudioDb(dbPath) {
           updatedAt: r.updated_at
         };
       });
-      return { collection: summary, endpoints };
+      const schemaRows = db.prepare(
+        `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`
+      ).all(collectionId);
+      const schemas = schemaRows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...r.folder_path ? { folderPath: r.folder_path } : {},
+        ...r.description ? { description: r.description.slice(0, 160) } : {},
+        rootType: r.root_type || "object",
+        updatedAt: r.updated_at
+      }));
+      return { collection: summary, endpoints, schemas };
     },
     getFullCollection(collectionId) {
       const row = db.prepare(
@@ -19162,6 +19831,25 @@ function openApiStudioDb(dbPath) {
         ...summary.servers ? { servers: summary.servers } : {},
         folders: summary.folders,
         endpoints,
+        ...(() => {
+          const sRows = db.prepare(
+            `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
+               FROM schemas
+               WHERE collection_id = ?
+               ORDER BY sort_order ASC, name ASC`
+          ).all(collectionId);
+          const loadedSchemas = sRows.map((r) => ({
+            id: r.id,
+            collectionId: r.collection_id,
+            name: r.name,
+            ...r.folder_path ? { folderPath: r.folder_path } : {},
+            ...r.description ? { description: r.description } : {},
+            schema: safeJsonParse(r.schema_json, { type: "object", properties: {} }),
+            ...r.source_json ? { source: safeJsonParse(r.source_json, void 0) } : {},
+            updatedAt: r.updated_at
+          }));
+          return loadedSchemas.length > 0 ? { schemas: loadedSchemas } : {};
+        })(),
         ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
         ...summary.source ? { source: summary.source } : {},
         updatedAt: summary.updatedAt
@@ -19240,6 +19928,7 @@ function openApiStudioDb(dbPath) {
     deleteCollection(collectionId) {
       return runInTransaction(() => {
         db.prepare("DELETE FROM endpoints_fts WHERE collection_id = ?").run(collectionId);
+        db.prepare("DELETE FROM schemas_fts WHERE collection_id = ?").run(collectionId);
         const res = db.prepare("DELETE FROM collections WHERE id = ?").run(collectionId);
         return Number(res.changes ?? 0) > 0;
       });
@@ -19420,6 +20109,247 @@ function openApiStudioDb(dbPath) {
         hasResponseSchema: r.has_response_schema === 1
       }));
     },
+    listSchemas(collectionId) {
+      const rows = db.prepare(
+        `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`
+      ).all(collectionId);
+      return rows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...r.folder_path ? { folderPath: r.folder_path } : {},
+        ...r.description ? { description: r.description.slice(0, 160) } : {},
+        rootType: r.root_type || "object",
+        updatedAt: r.updated_at
+      }));
+    },
+    getSchema(schemaId) {
+      const row = db.prepare(
+        `SELECT s.id, s.collection_id, c.name AS collection_name, s.name, s.folder_path, s.description, s.schema_json, s.source_json, s.updated_at
+           FROM schemas s
+           JOIN collections c ON c.id = s.collection_id
+           WHERE s.id = ?`
+      ).get(schemaId);
+      if (!row) return null;
+      return {
+        collectionId: row.collection_id,
+        collectionName: row.collection_name,
+        schema: {
+          id: row.id,
+          collectionId: row.collection_id,
+          name: row.name,
+          ...row.folder_path ? { folderPath: row.folder_path } : {},
+          ...row.description ? { description: row.description } : {},
+          schema: safeJsonParse(row.schema_json, { type: "object", properties: {} }),
+          ...row.source_json ? { source: safeJsonParse(row.source_json, void 0) } : {},
+          updatedAt: row.updated_at
+        }
+      };
+    },
+    getSchemaByName(collectionId, name) {
+      const row = db.prepare(
+        `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
+           FROM schemas
+           WHERE collection_id = ? AND name = ?`
+      ).get(collectionId, name);
+      if (!row) return null;
+      return {
+        id: row.id,
+        collectionId: row.collection_id,
+        name: row.name,
+        ...row.folder_path ? { folderPath: row.folder_path } : {},
+        ...row.description ? { description: row.description } : {},
+        schema: safeJsonParse(row.schema_json, { type: "object", properties: {} }),
+        ...row.source_json ? { source: safeJsonParse(row.source_json, void 0) } : {},
+        updatedAt: row.updated_at
+      };
+    },
+    getSchemaMapForCollection(collectionId) {
+      const rows = db.prepare("SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC").all(collectionId);
+      const map = /* @__PURE__ */ Object.create(null);
+      for (const r of rows) {
+        const parsed = safeJsonParse(r.schema_json, null);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          Object.defineProperty(map, r.name, {
+            value: parsed,
+            enumerable: true,
+            writable: true,
+            configurable: true
+          });
+        }
+      }
+      return map;
+    },
+    upsertSchema(collectionId, model) {
+      const cleanName = model.name.trim();
+      if (!cleanName) {
+        throw new Error("Data model name cannot be empty.");
+      }
+      return runInTransaction(() => {
+        const existingById = db.prepare("SELECT collection_id, name, sort_order FROM schemas WHERE id = ?").get(model.id);
+        if (existingById?.collection_id && existingById.collection_id !== collectionId) {
+          throw new Error(
+            `Data model "${model.id}" already belongs to collection "${existingById.collection_id}".`
+          );
+        }
+        const conflictByName = db.prepare("SELECT id FROM schemas WHERE collection_id = ? AND name = ? AND id != ?").get(collectionId, cleanName, model.id);
+        if (conflictByName?.id) {
+          throw new Error(`A data model named "${cleanName}" already exists in this collection.`);
+        }
+        const renamedFrom = existingById?.name && existingById.name !== cleanName ? existingById.name : void 0;
+        const sortOrder = existingById?.sort_order !== void 0 ? existingById.sort_order : Number(
+          db.prepare(
+            "SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM schemas WHERE collection_id = ?"
+          ).get(collectionId)?.next_order ?? 0
+        );
+        const updatedAt = model.updatedAt || (/* @__PURE__ */ new Date()).toISOString();
+        const rootType = inferSchemaRootType(model.schema);
+        const selfRewritten = renamedFrom ? rewriteSchemaRefs(model.schema, renamedFrom, cleanName).value : model.schema;
+        db.prepare(
+          `INSERT INTO schemas (
+            id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            folder_path = excluded.folder_path,
+            description = excluded.description,
+            root_type = excluded.root_type,
+            schema_json = excluded.schema_json,
+            source_json = excluded.source_json,
+            sort_order = excluded.sort_order,
+            updated_at = excluded.updated_at`
+        ).run(
+          model.id,
+          collectionId,
+          cleanName,
+          model.folderPath ?? "",
+          model.description ?? "",
+          rootType,
+          JSON.stringify(selfRewritten ?? {}),
+          model.source ? JSON.stringify(model.source) : null,
+          sortOrder,
+          updatedAt
+        );
+        db.prepare("DELETE FROM schemas_fts WHERE schema_id = ?").run(model.id);
+        db.prepare(
+          `INSERT INTO schemas_fts (schema_id, collection_id, name, folder_path, description)
+           VALUES (?, ?, ?, ?, ?)`
+        ).run(model.id, collectionId, cleanName, model.folderPath ?? "", model.description ?? "");
+        let rewrittenEndpoints = 0;
+        let rewrittenSchemas = 0;
+        if (renamedFrom) {
+          const otherSchemas = db.prepare("SELECT id, schema_json FROM schemas WHERE collection_id = ? AND id != ?").all(collectionId, model.id);
+          const updateSchemaJson = db.prepare("UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?");
+          for (const row of otherSchemas) {
+            const parsed = safeJsonParse(row.schema_json, null);
+            if (!parsed) continue;
+            const res = rewriteSchemaRefs(parsed, renamedFrom, cleanName);
+            if (res.changed) {
+              updateSchemaJson.run(JSON.stringify(res.value), updatedAt, row.id);
+              rewrittenSchemas += 1;
+            }
+          }
+          const colEndpoints = db.prepare("SELECT id, definition_json FROM endpoints WHERE collection_id = ?").all(collectionId);
+          const updateEpJson = db.prepare("UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?");
+          for (const row of colEndpoints) {
+            const parsed = safeJsonParse(row.definition_json, null);
+            if (!parsed) continue;
+            const res = rewriteSchemaRefs(parsed, renamedFrom, cleanName);
+            if (res.changed) {
+              updateEpJson.run(JSON.stringify(res.value), updatedAt, row.id);
+              rewrittenEndpoints += 1;
+            }
+          }
+        }
+        db.prepare("UPDATE collections SET updated_at = ? WHERE id = ?").run(updatedAt, collectionId);
+        return { ...renamedFrom ? { renamedFrom } : {}, rewrittenEndpoints, rewrittenSchemas };
+      });
+    },
+    deleteSchema(collectionId, schemaId) {
+      return runInTransaction(() => {
+        const res = db.prepare("DELETE FROM schemas WHERE id = ? AND collection_id = ?").run(schemaId, collectionId);
+        if (Number(res.changes ?? 0) > 0) {
+          db.prepare("DELETE FROM schemas_fts WHERE schema_id = ?").run(schemaId);
+          db.prepare("UPDATE collections SET updated_at = ? WHERE id = ?").run(
+            (/* @__PURE__ */ new Date()).toISOString(),
+            collectionId
+          );
+          return true;
+        }
+        return false;
+      });
+    },
+    getSchemaUsages(collectionId, schemaName) {
+      const epRows = db.prepare("SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC").all(collectionId);
+      const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((e) => e !== null);
+      const sRows = db.prepare(
+        "SELECT id, collection_id, name, folder_path, description, schema_json, updated_at FROM schemas WHERE collection_id = ?"
+      ).all(collectionId);
+      const models = sRows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...r.folder_path ? { folderPath: r.folder_path } : {},
+        ...r.description ? { description: r.description } : {},
+        schema: safeJsonParse(r.schema_json, {}),
+        updatedAt: r.updated_at
+      }));
+      return findSchemaUsages(schemaName, endpoints, models);
+    },
+    searchSchemasFts(options) {
+      const limit = Math.max(1, Math.min(options.limit ?? 40, 200));
+      const ftsQuery = options.query ? buildSafeFtsQuery(options.query) : null;
+      if (ftsQuery) {
+        const whereCol2 = options.collectionId ? "AND f.collection_id = ?" : "";
+        const params2 = [ftsQuery];
+        if (options.collectionId) params2.push(options.collectionId);
+        params2.push(limit);
+        const rows2 = db.prepare(
+          `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
+                    s.name, s.folder_path, s.root_type, s.description
+             FROM schemas_fts f
+             JOIN schemas s ON s.id = f.schema_id
+             JOIN collections c ON c.id = s.collection_id
+             WHERE schemas_fts MATCH ? ${whereCol2}
+             ORDER BY bm25(schemas_fts), s.name ASC
+             LIMIT ?`
+        ).all(...params2);
+        return rows2.map((r) => ({
+          schemaId: r.schema_id,
+          collectionId: r.collection_id,
+          collectionName: r.collection_name,
+          name: r.name,
+          ...r.folder_path ? { folderPath: r.folder_path } : {},
+          rootType: r.root_type || "object",
+          ...r.description ? { description: r.description.slice(0, 160) } : {}
+        }));
+      }
+      const whereCol = options.collectionId ? "WHERE s.collection_id = ?" : "";
+      const params = [];
+      if (options.collectionId) params.push(options.collectionId);
+      params.push(limit);
+      const rows = db.prepare(
+        `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
+                  s.name, s.folder_path, s.root_type, s.description
+           FROM schemas s
+           JOIN collections c ON c.id = s.collection_id
+           ${whereCol}
+           ORDER BY s.sort_order ASC, s.name ASC
+           LIMIT ?`
+      ).all(...params);
+      return rows.map((r) => ({
+        schemaId: r.schema_id,
+        collectionId: r.collection_id,
+        collectionName: r.collection_name,
+        name: r.name,
+        ...r.folder_path ? { folderPath: r.folder_path } : {},
+        rootType: r.root_type || "object",
+        ...r.description ? { description: r.description.slice(0, 160) } : {}
+      }));
+    },
     listEnvironments() {
       const rows = db.prepare("SELECT data_json FROM environments ORDER BY sort_order ASC").all();
       return rows.map((r) => safeJsonParse(r.data_json, null)).filter((env) => env !== null);
@@ -19506,6 +20436,8 @@ function openApiStudioDb(dbPath) {
       runInTransaction(() => {
         db.prepare("DELETE FROM endpoints_fts").run();
         db.prepare("DELETE FROM endpoints").run();
+        db.prepare("DELETE FROM schemas_fts").run();
+        db.prepare("DELETE FROM schemas").run();
         db.prepare("DELETE FROM folders").run();
         db.prepare("DELETE FROM collections").run();
         input.collections.forEach((col, idx) => {
@@ -19640,6 +20572,7 @@ function buildCollectionSummaryFromMemory(col) {
     ...col.wsSessions ? { wsSessions: col.wsSessions } : {},
     ...col.source ? { source: col.source } : {},
     endpointCount: col.endpoints.length,
+    schemaCount: (col.schemas ?? []).length,
     updatedAt: col.updatedAt
   };
 }
@@ -19651,7 +20584,16 @@ function getCollectionIndexPayload(collectionId) {
   if (!col) return null;
   return {
     collection: buildCollectionSummaryFromMemory(col),
-    endpoints: col.endpoints.map(toEndpointIndexItem)
+    endpoints: col.endpoints.map(toEndpointIndexItem),
+    schemas: (col.schemas ?? []).map((sc) => ({
+      id: sc.id,
+      collectionId: sc.collectionId,
+      name: sc.name,
+      ...sc.folderPath ? { folderPath: sc.folderPath } : {},
+      ...sc.description ? { description: sc.description.slice(0, 160) } : {},
+      rootType: inferSchemaRootType(sc.schema),
+      updatedAt: sc.updatedAt
+    }))
   };
 }
 function persistMergedCollection(collectionId) {
@@ -19867,6 +20809,16 @@ async function runWorkspaceScan() {
     errors: result.errors
   };
 }
+function resolveSchemaRootDocForCollection(collectionId) {
+  const targetColId = collectionId ?? activeCollectionId ?? collections[0]?.id ?? null;
+  if (!targetColId) return void 0;
+  if (studioDb) {
+    const map = studioDb.getSchemaMapForCollection(targetColId);
+    return buildSchemaRootDoc(map);
+  }
+  const memCol = collections.find((c) => c.id === targetColId);
+  return buildSchemaRootDoc(memCol?.schemas);
+}
 async function executeCollectionRun(params) {
   if (collections.length === 0) {
     await runWorkspaceScan();
@@ -19915,6 +20867,7 @@ async function executeCollectionRun(params) {
     const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
+      schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
       environment: env,
       secrets: secretResolver,
       cookieJar: cookies,
@@ -20245,6 +21198,113 @@ async function handleRpc(method, rawParams) {
       history = [];
       studioDb?.clearHistory();
       return { ok: true };
+    }
+    case "schemas.list": {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
+      if (!collectionId) return { schemas: [] };
+      if (studioDb) {
+        return { schemas: studioDb.listSchemas(collectionId) };
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      return {
+        schemas: (col?.schemas ?? []).map((s) => ({
+          id: s.id,
+          collectionId: s.collectionId,
+          name: s.name,
+          ...s.folderPath ? { folderPath: s.folderPath } : {},
+          ...s.description ? { description: s.description.slice(0, 160) } : {},
+          rootType: inferSchemaRootType(s.schema),
+          updatedAt: s.updatedAt
+        }))
+      };
+    }
+    case "schemas.get": {
+      const schemaId = String(input.schemaId ?? "").trim();
+      if (!schemaId) throw new Error("schemaId is required.");
+      if (studioDb) {
+        const found = studioDb.getSchema(schemaId);
+        if (!found) throw new Error(`Data model "${schemaId}" not found.`);
+        return found;
+      }
+      for (const col of collections) {
+        const found = (col.schemas ?? []).find((s) => s.id === schemaId);
+        if (found) {
+          return { collectionId: col.id, collectionName: col.name, schema: found };
+        }
+      }
+      throw new Error(`Data model "${schemaId}" not found.`);
+    }
+    case "schemas.getMap": {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
+      if (!collectionId) return { schemas: {} };
+      if (studioDb) {
+        return { schemas: studioDb.getSchemaMapForCollection(collectionId) };
+      }
+      const col = collections.find((c) => c.id === collectionId);
+      const map = /* @__PURE__ */ Object.create(null);
+      for (const s of col?.schemas ?? []) {
+        Object.defineProperty(map, s.name, {
+          value: s.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true
+        });
+      }
+      return { schemas: map };
+    }
+    case "schemas.upsert": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const model = input.schema;
+      if (!collectionId || !model || typeof model !== "object") {
+        throw new Error("collectionId and schema are required.");
+      }
+      if (!studioDb) throw new Error("SQLite storage is required to persist data models.");
+      const res = studioDb.upsertSchema(collectionId, {
+        ...model,
+        collectionId,
+        updatedAt: model.updatedAt || (/* @__PURE__ */ new Date()).toISOString()
+      });
+      const refreshedCol = studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
+      return {
+        ok: true,
+        ...res,
+        index: studioDb.getCollectionIndex(collectionId),
+        schemaMap: studioDb.getSchemaMapForCollection(collectionId)
+      };
+    }
+    case "schemas.delete": {
+      const collectionId = String(input.collectionId ?? "").trim();
+      const schemaId = String(input.schemaId ?? "").trim();
+      if (!collectionId || !schemaId) {
+        throw new Error("collectionId and schemaId are required.");
+      }
+      if (!studioDb) throw new Error("SQLite storage is required to delete data models.");
+      const deleted = studioDb.deleteSchema(collectionId, schemaId);
+      const refreshedCol = studioDb.getFullCollection(collectionId);
+      if (refreshedCol) {
+        const idx = collections.findIndex((c) => c.id === collectionId);
+        if (idx >= 0) collections[idx] = refreshedCol;
+      }
+      if (mockServer.getState().running) mockServer.updateRoutes(studioDb.loadAllFullCollections());
+      return {
+        ok: deleted,
+        index: studioDb.getCollectionIndex(collectionId),
+        schemaMap: studioDb.getSchemaMapForCollection(collectionId)
+      };
+    }
+    case "schemas.usages": {
+      const collectionId = String(input.collectionId ?? activeCollectionId ?? "").trim();
+      const name = String(input.name ?? "").trim();
+      if (!collectionId || !name) return { usages: [] };
+      if (studioDb) return { usages: studioDb.getSchemaUsages(collectionId, name) };
+      const col = collections.find((c) => c.id === collectionId);
+      if (!col) return { usages: [] };
+      return { usages: findSchemaUsages(name, col.endpoints, col.schemas ?? []) };
     }
     case "state.migrateFromKv": {
       let payload = input;
@@ -20760,11 +21820,13 @@ async function handleRpc(method, rawParams) {
       }
       const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
       const env = resolveActiveEnvironment(envId);
+      const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
       const result = await executeHttpRequest({
         endpoint,
         environment: env,
         secrets: secretResolver,
         cookieJar: cookies,
+        schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
         blockCloudMetadata: Boolean(input.blockCloudMetadata),
@@ -20843,7 +21905,7 @@ async function handleRpc(method, rawParams) {
     }
     case "mock.start": {
       const port = typeof input.port === "number" ? input.port : 0;
-      return await mockServer.start(collections, port);
+      return await mockServer.start(studioDb ? studioDb.loadAllFullCollections() : collections, port);
     }
     case "mock.stop": {
       return await mockServer.stop();
@@ -21093,10 +22155,12 @@ async function handleRpc(method, rawParams) {
         };
       }
       const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
+      const mcpColId = endpointId ? studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId : activeCollectionId;
       const result = await executeHttpRequest({
         endpoint,
         environment: env,
         secrets: secretResolver,
+        schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),
         timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0,
         blockCloudMetadata: true,
         onNonSecretExtracted: upsertNonSecretEnvVar
@@ -21114,6 +22178,92 @@ async function handleRpc(method, rawParams) {
         maxDurationMs: 8500
       });
       return summary;
+    }
+    case "tools.listSchemas": {
+      const query = typeof input.query === "string" ? input.query.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : void 0;
+      const limit = typeof input.limit === "number" && Number.isFinite(input.limit) ? Math.max(1, Math.min(Math.round(input.limit), 200)) : 50;
+      if (studioDb && !studioDb.isEmpty()) {
+        const hits = studioDb.searchSchemasFts({ query: query || void 0, collectionId, limit });
+        return { total: hits.length, schemas: hits };
+      }
+      if (collections.length === 0) await runWorkspaceScan();
+      const out = [];
+      const qLower = query.toLowerCase();
+      for (const col of collections) {
+        if (collectionId && col.id !== collectionId) continue;
+        for (const s of col.schemas ?? []) {
+          if (qLower && !s.name.toLowerCase().includes(qLower) && !(s.description ?? "").toLowerCase().includes(qLower) && !(s.folderPath ?? "").toLowerCase().includes(qLower)) {
+            continue;
+          }
+          out.push({
+            schemaId: s.id,
+            collectionId: col.id,
+            collectionName: col.name,
+            name: s.name,
+            ...s.folderPath ? { folderPath: s.folderPath } : {},
+            ...s.description ? { description: s.description } : {}
+          });
+          if (out.length >= limit) break;
+        }
+        if (out.length >= limit) break;
+      }
+      return { total: out.length, schemas: out };
+    }
+    case "tools.getSchema": {
+      const schemaId = typeof input.schemaId === "string" ? input.schemaId.trim() : "";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const collectionId = typeof input.collectionId === "string" ? input.collectionId.trim() : "";
+      const resolveRefs = Boolean(input.resolveRefs);
+      const format = typeof input.format === "string" ? input.format : "json-schema";
+      if (!schemaId && !name) {
+        throw new Error("Either schemaId or name is required.");
+      }
+      let found = null;
+      if (studioDb && !studioDb.isEmpty()) {
+        if (schemaId) {
+          found = studioDb.getSchema(schemaId);
+        } else if (name) {
+          const targetCols = collectionId ? [{ id: collectionId, name: studioDb.listCollectionSummaries().find((c) => c.id === collectionId)?.name ?? collectionId }] : studioDb.listCollectionSummaries().map((c) => ({ id: c.id, name: c.name }));
+          for (const c of targetCols) {
+            const byName = studioDb.getSchemaByName(c.id, name);
+            if (byName) {
+              found = { collectionId: c.id, collectionName: c.name, schema: byName };
+              break;
+            }
+          }
+        }
+      }
+      if (!found) {
+        if (collections.length === 0) await runWorkspaceScan();
+        for (const col of collections) {
+          if (collectionId && col.id !== collectionId) continue;
+          const match = (col.schemas ?? []).find((s) => schemaId ? s.id === schemaId : s.name === name);
+          if (match) {
+            found = { collectionId: col.id, collectionName: col.name, schema: match };
+            break;
+          }
+        }
+      }
+      if (!found) {
+        throw new Error(`Data model "${schemaId || name}" not found.`);
+      }
+      const rootDoc = resolveSchemaRootDocForCollection(found.collectionId);
+      const effectiveSchema = resolveRefs ? resolveSchemaDeep(found.schema.schema, rootDoc, 6) : found.schema.schema;
+      const usages = studioDb ? studioDb.getSchemaUsages(found.collectionId, found.schema.name) : (() => {
+        const c = collections.find((col) => col.id === found.collectionId);
+        return c ? findSchemaUsages(found.schema.name, c.endpoints, c.schemas ?? []) : [];
+      })();
+      return {
+        collectionId: found.collectionId,
+        collectionName: found.collectionName,
+        schema: {
+          ...found.schema,
+          schema: effectiveSchema
+        },
+        usages,
+        ...format === "typescript" ? { code: generateTypeScriptFromSchema(found.schema.name, found.schema.schema, rootDoc) } : format === "zod" ? { code: generateZodFromSchema(found.schema.name, found.schema.schema, rootDoc) } : {}
+      };
     }
     default:
       throw new Error(`Unknown worker method: ${method}`);

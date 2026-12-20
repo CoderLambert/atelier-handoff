@@ -8,6 +8,8 @@ import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Braces,
   Check,
+  ExternalLink,
+  Unlink,
   PenTool,
   Plus,
   RefreshCw,
@@ -15,10 +17,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  buildSchemaRootDoc,
+  dereferenceSchemaOnce,
+  extractRefSchemaName,
+  makeSchemaRef,
+} from '../../shared/data-models.js';
 import { syncPathParams } from '../../shared/template.js';
 import {
   HTTP_METHODS,
   type ApiEndpoint,
+  type DataModelIndexItem,
   type EndpointParameterDoc,
   type EndpointParameterLocation,
   type EndpointResponseDoc,
@@ -37,7 +46,7 @@ interface DesignViewProps {
   t: (key: StudioMessageKey) => string;
 }
 
-type FieldType = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array';
+type FieldType = 'string' | 'integer' | 'number' | 'boolean' | 'object' | 'array' | '$ref';
 
 interface SchemaFieldNode {
   id: string;
@@ -46,6 +55,7 @@ interface SchemaFieldNode {
   required: boolean;
   nullable: boolean;
   format: string;
+  refName?: string;
   description: string;
   enumText: string;
   minLength?: string;
@@ -59,7 +69,7 @@ interface SchemaFieldNode {
   children: SchemaFieldNode[];
 }
 
-const FIELD_TYPES: readonly FieldType[] = ['string', 'integer', 'number', 'boolean', 'object', 'array'];
+const FIELD_TYPES: readonly FieldType[] = ['string', 'integer', 'number', 'boolean', 'object', 'array', '$ref'];
 const STRING_FORMATS = ['', 'email', 'uuid', 'date-time', 'date', 'uri', 'ipv4'] as const;
 const PARAM_LOCATIONS: readonly EndpointParameterLocation[] = ['path', 'query', 'header', 'cookie'];
 
@@ -99,7 +109,10 @@ function schemaToFieldNodes(
     const p = rawProp && typeof rawProp === 'object' && !Array.isArray(rawProp)
       ? (rawProp as Record<string, unknown>)
       : {};
-    const type = normalizeFieldType(p.type ?? (p.properties ? 'object' : p.items ? 'array' : 'string'));
+    const refName = typeof p.$ref === 'string' ? extractRefSchemaName(p.$ref) ?? '' : '';
+    const type: FieldType = refName
+      ? '$ref'
+      : normalizeFieldType(p.type ?? (p.properties ? 'object' : p.items ? 'array' : 'string'));
     const nullable =
       p.nullable === true || (Array.isArray(p.type) && p.type.includes('null'));
     const enumText = Array.isArray(p.enum) ? p.enum.map((v) => String(v)).join(', ') : '';
@@ -119,6 +132,7 @@ function schemaToFieldNodes(
       required: reqSet.has(name),
       nullable,
       format: typeof p.format === 'string' ? p.format : '',
+      ...(refName ? { refName } : {}),
       description: typeof p.description === 'string' ? p.description : '',
       enumText,
       minLength: typeof p.minLength === 'number' ? String(p.minLength) : '',
@@ -153,7 +167,20 @@ function fieldNodesToSchema(
     if (!cleanName) continue;
     if (node.required) required.push(cleanName);
 
-    const fieldSchema: Record<string, unknown> = { type: node.type };
+    if (node.type === '$ref' && node.refName?.trim()) {
+      const refObj: Record<string, unknown> = { $ref: makeSchemaRef(node.refName.trim()) };
+      if (node.nullable) refObj.nullable = true;
+      if (node.description.trim()) refObj.description = node.description.trim();
+      Object.defineProperty(properties, cleanName, {
+        value: refObj,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      continue;
+    }
+
+    const fieldSchema: Record<string, unknown> = { type: node.type === '$ref' ? 'object' : node.type };
     if (node.nullable) fieldSchema.nullable = true;
     if (node.description.trim()) fieldSchema.description = node.description.trim();
 
@@ -226,21 +253,36 @@ function fieldNodesToSchema(
   };
 }
 
-interface SchemaFieldEditorProps {
+export interface SchemaFieldEditorProps {
   schema: Record<string, unknown> | undefined;
   onChangeSchema: (next: Record<string, unknown>) => void;
   ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
+  availableModels?: readonly DataModelIndexItem[];
+  schemaRootDoc?: Record<string, unknown>;
+  onJumpToSchema?: (name: string) => void;
+  allowRootRef?: boolean;
+  hideModeSwitch?: boolean;
+  forcedMode?: 'visual' | 'json';
 }
 
-function SchemaFieldEditor({
+export function SchemaFieldEditor({
   schema,
   onChangeSchema,
   ui,
   t,
+  availableModels = [],
+  schemaRootDoc,
+  onJumpToSchema,
+  allowRootRef = true,
+  hideModeSwitch = false,
+  forcedMode,
 }: SchemaFieldEditorProps): React.ReactElement {
   const { Button } = ui;
-  const [mode, setMode] = useState<'visual' | 'json'>('visual');
+  const [internalMode, setInternalMode] = useState<'visual' | 'json'>('visual');
+  const mode = forcedMode ?? internalMode;
+  const setMode = setInternalMode;
+  const rootRefName = typeof schema?.$ref === 'string' ? extractRefSchemaName(schema.$ref) : null;
   const [nodes, setNodes] = useState<SchemaFieldNode[]>(() => schemaToFieldNodes(schema));
   const [disallowAdditional, setDisallowAdditional] = useState<boolean>(
     () => schema?.additionalProperties === false,
@@ -406,6 +448,72 @@ function SchemaFieldEditor({
             />
           </label>
           <div className="as-design-rules-cell">
+            {node.type === '$ref' && (
+              <>
+                <select
+                  className="as-design-mini-select font-mono"
+                  style={{ minWidth: 110 }}
+                  value={node.refName ?? ''}
+                  aria-label={t('schemaRefPickPlaceholder')}
+                  onChange={(e) =>
+                    commitNodes(
+                      updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, refName: e.target.value })),
+                    )
+                  }
+                >
+                  <option value="">{t('schemaRefPickPlaceholder')}</option>
+                  {availableModels.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                {node.refName && onJumpToSchema && (
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    title={t('schemaJumpToModel')}
+                    aria-label={t('schemaJumpToModel')}
+                    onClick={() => onJumpToSchema(node.refName!)}
+                  >
+                    <ExternalLink size={11} aria-hidden="true" />
+                  </button>
+                )}
+                {node.refName && schemaRootDoc && (
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    title={t('schemaUnlinkRef')}
+                    aria-label={t('schemaUnlinkRef')}
+                    onClick={() => {
+                      const unlinked = dereferenceSchemaOnce(
+                        {
+                          $ref: makeSchemaRef(node.refName!),
+                          ...(node.nullable ? { nullable: true } : {}),
+                          ...(node.description ? { description: node.description } : {}),
+                        },
+                        schemaRootDoc,
+                      );
+                      const unlinkedType = normalizeFieldType(
+                        unlinked.type ?? (unlinked.properties ? 'object' : unlinked.items ? 'array' : 'object'),
+                      );
+                      const unlinkedChildren =
+                        unlinkedType === 'object' ? schemaToFieldNodes(unlinked) : [];
+                      commitNodes(
+                        updateNodeByPath(nodes, node.id, (cur) => ({
+                          ...cur,
+                          type: unlinkedType,
+                          refName: undefined,
+                          children: unlinkedChildren,
+                        })),
+                      );
+                    }}
+                  >
+                    <Unlink size={11} aria-hidden="true" />
+                  </button>
+                )}
+              </>
+            )}
             {node.type === 'string' && (
               <>
                 <select
@@ -523,6 +631,7 @@ function SchemaFieldEditor({
                 />
               </>
             )}
+            {node.type !== '$ref' && (
             <input
               type="text"
               className="as-design-mini-input font-mono"
@@ -535,6 +644,7 @@ function SchemaFieldEditor({
                 )
               }
             />
+            )}
           </div>
           <input
             type="text"
@@ -578,6 +688,7 @@ function SchemaFieldEditor({
   return (
     <div className="as-design-schema-box">
       <div className="as-design-schema-toolbar">
+        {!hideModeSwitch ? (
         <div className="as-jtv-mode-group" role="group">
           <button
             type="button"
@@ -599,6 +710,7 @@ function SchemaFieldEditor({
             {t('designRawJsonMode')}
           </button>
         </div>
+        ) : <div />}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           {mode === 'visual' && (
@@ -614,10 +726,35 @@ function SchemaFieldEditor({
                 />
                 <span>{t('designStrictProps')}</span>
               </label>
-              <Button type="button" variant="outline" size="xs" onClick={handleAddRootField}>
-                <Plus size={11} aria-hidden="true" />
-                <span>{t('designAddField')}</span>
-              </Button>
+              {allowRootRef && availableModels.length > 0 && (
+                <select
+                  className="as-design-mini-select font-mono"
+                  style={{ maxWidth: 165 }}
+                  value={rootRefName ?? ''}
+                  aria-label={t('schemaRefPickPlaceholder')}
+                  onChange={(e) => {
+                    const picked = e.target.value;
+                    if (!picked) return;
+                    const nextSchema: Record<string, unknown> = { $ref: makeSchemaRef(picked) };
+                    lastCommittedSigRef.current = JSON.stringify(nextSchema);
+                    setRawJson(JSON.stringify(nextSchema, null, 2));
+                    onChangeSchema(nextSchema);
+                  }}
+                >
+                  <option value="">$ref: {t('schemaRefPickPlaceholder')}</option>
+                  {availableModels.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      $ref → {m.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {!rootRefName && (
+                <Button type="button" variant="outline" size="xs" onClick={handleAddRootField}>
+                  <Plus size={11} aria-hidden="true" />
+                  <span>{t('designAddField')}</span>
+                </Button>
+              )}
             </>
           )}
           {mode === 'json' && (
@@ -629,7 +766,42 @@ function SchemaFieldEditor({
         </div>
       </div>
 
-      {mode === 'visual' ? (
+      {mode === 'visual' && rootRefName ? (
+        <div className="as-schema-ref-banner">
+          <div className="as-schema-ref-banner-info">
+            <span className="as-muted-note" style={{ fontSize: 12 }}>{t('schemaRootRefBanner')}:</span>
+            <button
+              type="button"
+              className="as-ref-chip font-mono"
+              onClick={() => onJumpToSchema?.(rootRefName)}
+            >
+              <span>{rootRefName}</span>
+              <ExternalLink size={11} aria-hidden="true" />
+            </button>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {onJumpToSchema && (
+              <Button type="button" variant="outline" size="xs" onClick={() => onJumpToSchema(rootRefName)}>
+                <ExternalLink size={11} aria-hidden="true" />
+                <span>{t('schemaJumpToModel')}</span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                const unlinked = dereferenceSchemaOnce(schema ?? {}, schemaRootDoc);
+                lastCommittedSigRef.current = null;
+                onChangeSchema(unlinked);
+              }}
+            >
+              <Unlink size={11} aria-hidden="true" />
+              <span>{t('schemaUnlinkRef')}</span>
+            </Button>
+          </div>
+        </div>
+      ) : mode === 'visual' ? (
         <div className="as-design-schema-table">
           <div className="as-design-schema-head">
             <span>{t('designFieldName')}</span>
@@ -674,6 +846,7 @@ function SchemaFieldEditor({
 }
 
 export function DesignView({
+  store,
   activeTab,
   actions,
   sdk,
@@ -682,6 +855,18 @@ export function DesignView({
 }: DesignViewProps): React.ReactElement {
   const { Button, Input, Switch } = ui;
   const ep = activeTab.endpoint;
+  const activeColId = activeTab.collectionId ?? store.activeCollectionId ?? '';
+  const availableModels = useMemo(
+    () => (activeColId ? store.schemasByCollection?.[activeColId] ?? [] : []),
+    [activeColId, store.schemasByCollection],
+  );
+  const schemaRootDoc = useMemo(
+    () => (activeColId ? buildSchemaRootDoc(store.schemaMapByCollection?.[activeColId]) : undefined),
+    [activeColId, store.schemaMapByCollection],
+  );
+  const handleJumpToSchema = (name: string) => {
+    if (activeColId) void actions.jumpToSchemaByName(activeColId, name);
+  };
   const docMeta = ep.docMeta ?? {};
   const parameters = docMeta.parameters ?? [];
   const tags = docMeta.tags ?? [];
@@ -1131,6 +1316,9 @@ export function DesignView({
               }
               ui={ui}
               t={t}
+              availableModels={availableModels}
+              schemaRootDoc={schemaRootDoc}
+              onJumpToSchema={handleJumpToSchema}
             />
           </section>
         )}
@@ -1234,6 +1422,9 @@ export function DesignView({
             }
             ui={ui}
             t={t}
+            availableModels={availableModels}
+            schemaRootDoc={schemaRootDoc}
+            onJumpToSchema={handleJumpToSchema}
           />
         </section>
       </div>

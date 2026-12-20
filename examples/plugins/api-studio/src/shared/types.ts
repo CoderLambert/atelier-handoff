@@ -252,6 +252,36 @@ export interface ApiServerSpec {
   description?: string;
 }
 
+export interface ApiDataModel {
+  id: string;
+  collectionId: string;
+  name: string;
+  folderPath?: string;
+  description?: string;
+  schema: Record<string, unknown>;
+  source?: EndpointSourceMeta;
+  updatedAt: string;
+}
+
+export interface DataModelIndexItem {
+  id: string;
+  collectionId: string;
+  name: string;
+  folderPath?: string;
+  description?: string;
+  rootType: string;
+  usageCount?: number;
+  updatedAt: string;
+}
+
+export interface SchemaUsageRef {
+  kind: 'endpoint' | 'schema';
+  id: string;
+  name: string;
+  method?: HttpMethod;
+  location?: string;
+}
+
 export interface ApiCollection {
   id: string;
   name: string;
@@ -260,6 +290,7 @@ export interface ApiCollection {
   servers?: ApiServerSpec[];
   folders: ApiFolder[];
   endpoints: ApiEndpoint[];
+  schemas?: ApiDataModel[];
   wsSessions?: WsSavedSession[];
   source?: EndpointSourceMeta;
   updatedAt: string;
@@ -627,12 +658,14 @@ export interface CollectionSummary {
   wsSessions?: WsSavedSession[];
   source?: EndpointSourceMeta;
   endpointCount: number;
+  schemaCount?: number;
   updatedAt: string;
 }
 
 export interface CollectionIndexPayload {
   collection: CollectionSummary;
   endpoints: EndpointIndexItem[];
+  schemas?: DataModelIndexItem[];
 }
 
 export interface WorkspaceBootstrapPayload {
@@ -677,6 +710,23 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
       ? { expectedResponseStatus: overrides.expectedResponseStatus }
       : {}),
     docMeta: overrides?.docMeta,
+    source: overrides?.source ?? { kind: 'manual' },
+    updatedAt: overrides?.updatedAt ?? now,
+  };
+}
+
+export function createEmptyDataModel(
+  collectionId: string,
+  overrides?: Partial<ApiDataModel>,
+): ApiDataModel {
+  const now = new Date().toISOString();
+  return {
+    id: overrides?.id ?? `schema-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    collectionId,
+    name: overrides?.name ?? 'NewModel',
+    ...(overrides?.folderPath ? { folderPath: overrides.folderPath } : {}),
+    ...(overrides?.description ? { description: overrides.description } : {}),
+    schema: overrides?.schema ?? { type: 'object', properties: {}, required: [] },
     source: overrides?.source ?? { kind: 'manual' },
     updatedAt: overrides?.updatedAt ?? now,
   };

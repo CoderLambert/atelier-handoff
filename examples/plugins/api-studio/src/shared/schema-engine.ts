@@ -42,7 +42,30 @@ export function resolveSchemaRef(
         break;
       }
     }
-    return resolveSchemaRef(cursor, rootDoc, nextVisited);
+    if (
+      cursor === undefined &&
+      parts.length === 3 &&
+      parts[0] === 'components' &&
+      parts[1] === 'schemas' &&
+      rootDoc.definitions &&
+      typeof rootDoc.definitions === 'object' &&
+      !Array.isArray(rootDoc.definitions) &&
+      Object.prototype.hasOwnProperty.call(rootDoc.definitions, parts[2]!)
+    ) {
+      cursor = (rootDoc.definitions as Record<string, unknown>)[parts[2]!];
+    }
+    const resolved = resolveSchemaRef(cursor, rootDoc, nextVisited);
+    if (!resolved) return null;
+    const siblingKeys = Object.keys(obj).filter((k) => k !== '$ref');
+    if (siblingKeys.length === 0) return resolved;
+    const merged: JsonSchema = {};
+    for (const [k, v] of Object.entries(resolved)) {
+      Object.defineProperty(merged, k, { value: v, enumerable: true, writable: true, configurable: true });
+    }
+    for (const k of siblingKeys) {
+      Object.defineProperty(merged, k, { value: obj[k], enumerable: true, writable: true, configurable: true });
+    }
+    return merged;
   }
 
   return obj;

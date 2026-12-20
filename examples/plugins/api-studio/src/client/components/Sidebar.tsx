@@ -6,11 +6,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Box,
   Braces,
   Check,
   ChevronDown,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   Filter,
   FlaskConical,
@@ -85,7 +87,7 @@ export function Sidebar({
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [pendingDeleteColId, setPendingDeleteColId] = useState<string | null>(null);
-  const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection'; value: string }>(null);
+  const [inlinePrompt, setInlinePrompt] = useState<null | { kind: 'folder' | 'collection' | 'schema'; value: string }>(null);
   const [collapsedCols, setCollapsedCols] = useState<Record<string, boolean>>({});
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [expandedCaseEndpoints, setExpandedCaseEndpoints] = useState<Record<string, boolean>>({});
@@ -506,7 +508,16 @@ export function Sidebar({
       setInlinePrompt(null);
       return;
     }
-    if (inlinePrompt.kind === 'collection') {
+    if (inlinePrompt.kind === 'schema') {
+      if (targetCollectionId) {
+        const slashIdx = name.lastIndexOf('/');
+        const folderPath = slashIdx > 0 ? name.slice(0, slashIdx).trim() : undefined;
+        const modelName = slashIdx > 0 ? name.slice(slashIdx + 1).trim() : name;
+        if (modelName) {
+          await actions.createNewSchema(targetCollectionId, modelName, folderPath);
+        }
+      }
+    } else if (inlinePrompt.kind === 'collection') {
       await actions.createNewCollection(name);
     } else if (targetCollectionId) {
       await actions.createNewFolder(targetCollectionId, name);
@@ -518,7 +529,7 @@ export function Sidebar({
 
   return (
     <aside className="as-sidebar" aria-label="API Collections & History">
-      {store.sidebarMode === 'collections' && (
+      {(store.sidebarMode === 'collections' || store.sidebarMode === 'schemas') && (
         <div className="as-project-switcher" ref={switcherWrapRef}>
           <button
             ref={switcherTriggerRef}
@@ -875,6 +886,21 @@ export function Sidebar({
                   className="as-dropdown-item"
                   onClick={() => {
                     setCreateMenuOpen(false);
+                    actions.setSidebarMode('schemas');
+                    setInlinePrompt({ kind: 'schema', value: '' });
+                  }}
+                >
+                  <Box size={13} aria-hidden="true" />
+                  <span>{t('createNewSchemaMenu')}</span>
+                </button>
+              )}
+              {targetCollectionId && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="as-dropdown-item"
+                  onClick={() => {
+                    setCreateMenuOpen(false);
                     setInlinePrompt({ kind: 'folder', value: '' });
                   }}
                 >
@@ -907,7 +933,7 @@ export function Sidebar({
             className="as-sidebar-search-input"
             value={inlinePrompt.value}
             placeholder={
-              inlinePrompt.kind === 'folder' ? t('newFolderPrompt') : t('newCollectionPrompt')
+              inlinePrompt.kind === 'schema' ? t('schemaNamePlaceholder') : inlinePrompt.kind === 'folder' ? t('newFolderPrompt') : t('newCollectionPrompt')
             }
             onChange={(e) => setInlinePrompt({ ...inlinePrompt, value: e.target.value })}
             onKeyDown={(e) => {
@@ -1000,7 +1026,174 @@ export function Sidebar({
               {flatTree.rows.map((row, idx) => renderFlatRow(row, idx))}
             </div>
           )
-        ) : store.history.length === 0 ? (
+        ) : store.sidebarMode === 'schemas' ? (() => {
+          const colId = targetCollectionId ?? '';
+          const allModels = colId ? store.schemasByCollection?.[colId] ?? [] : [];
+          const q = debouncedSearch.trim().toLowerCase();
+          const filtered = q
+            ? allModels.filter(
+                (m) =>
+                  m.name.toLowerCase().includes(q) ||
+                  (m.folderPath ?? '').toLowerCase().includes(q) ||
+                  (m.description ?? '').toLowerCase().includes(q),
+              )
+            : allModels;
+
+          if (!colId || filtered.length === 0) {
+            return (
+              <div className="as-sidebar-empty">
+                <p className="as-sidebar-empty-text">
+                  {q ? t('noMatchingEndpoints') : t('schemaEmptyTitle')}
+                </p>
+                {!q && (
+                  <>
+                    <p className="as-muted-note" style={{ fontSize: 11.5, margin: '0 0 8px' }}>
+                      {t('schemaEmptyHint')}
+                    </p>
+                    {colId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => setInlinePrompt({ kind: 'schema', value: '' })}
+                      >
+                        <Plus size={11} aria-hidden="true" />
+                        <span>{t('createNewSchemaMenu')}</span>
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          }
+
+          type SchemaRow =
+            | { kind: 'group'; key: string; label: string; count: number }
+            | { kind: 'model'; key: string; model: (typeof filtered)[number] };
+          const rows: SchemaRow[] = [];
+          const grouped = new Map<string, typeof filtered>();
+          for (const m of filtered) {
+            const g = m.folderPath?.trim() || '';
+            const arr = grouped.get(g) ?? [];
+            arr.push(m);
+            grouped.set(g, arr);
+          }
+          const sortedGroups = [...grouped.keys()].sort((a, b) => {
+            if (!a) return 1;
+            if (!b) return -1;
+            return a.localeCompare(b);
+          });
+          for (const g of sortedGroups) {
+            const items = grouped.get(g) ?? [];
+            if (g) {
+              rows.push({ kind: 'group', key: `sg-${g}`, label: g, count: items.length });
+            }
+            for (const m of items) {
+              rows.push({ kind: 'model', key: `sm-${m.id}`, model: m });
+            }
+          }
+
+          const useVirtual = rows.length >= 120;
+          const win = useVirtual
+            ? computeVirtualWindow({
+                totalCount: rows.length,
+                scrollTop,
+                viewportHeight,
+                rowHeight: SIDEBAR_ROW_HEIGHT,
+                overscan: 10,
+              })
+            : { startIndex: 0, endIndex: rows.length, offsetY: 0, totalHeight: rows.length * SIDEBAR_ROW_HEIGHT, virtualized: false };
+          const visibleRows = rows.slice(win.startIndex, win.endIndex);
+
+          const shortTypeLabel = (rt: string): string => {
+            switch (rt) {
+              case 'object': return 'OBJ';
+              case 'array': return 'ARR';
+              case 'string': return 'STR';
+              case 'integer': return 'INT';
+              case 'number': return 'NUM';
+              case 'boolean': return 'BOOL';
+              case 'enum': return 'ENUM';
+              case '$ref': return 'REF';
+              default: return rt.slice(0, 4).toUpperCase();
+            }
+          };
+
+          const renderSchemaRow = (row: SchemaRow) => {
+            if (row.kind === 'group') {
+              return (
+                <div key={row.key} className="as-schema-group-row" style={{ height: SIDEBAR_ROW_HEIGHT }}>
+                  <Folder size={12} aria-hidden="true" style={{ opacity: 0.7 }} />
+                  <span className="as-tree-label">{row.label}</span>
+                  <span className="as-tree-count as-tabular">{row.count}</span>
+                </div>
+              );
+            }
+            const m = row.model;
+            const isSelected = store.activeSchemaTabId === `schema-tab-${m.id}`;
+            return (
+              <div
+                key={row.key}
+                className="as-tree-row as-schema-row"
+                data-active={isSelected}
+                style={useVirtual ? { height: SIDEBAR_ROW_HEIGHT } : undefined}
+              >
+                <button
+                  type="button"
+                  className="as-tree-ep-btn"
+                  title={m.description ? `${m.name} — ${m.description}` : m.name}
+                  onClick={() => void actions.openSchemaTab(colId, m.id)}
+                >
+                  <span className="as-schema-type-pill font-mono" data-type={m.rootType}>
+                    {shortTypeLabel(m.rootType)}
+                  </span>
+                  <span className="as-tree-label font-mono">{m.name}</span>
+                </button>
+                <div className="as-schema-row-actions">
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    title={t('schemaDuplicateBtn')}
+                    aria-label={t('schemaDuplicateBtn')}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      void actions.duplicateSchema(colId, m.id);
+                    }}
+                  >
+                    <Copy size={11} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    title={t('delete')}
+                    aria-label={t('delete')}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      void actions.deleteSchema(colId, m.id);
+                    }}
+                  >
+                    <Trash2 size={11} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            );
+          };
+
+          if (useVirtual) {
+            return (
+              <div style={{ position: 'relative', height: win.totalHeight }} role="tree">
+                <div style={{ transform: `translateY(${win.offsetY}px)` }}>
+                  {visibleRows.map(renderSchemaRow)}
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className="as-schema-list" role="tree">
+              {visibleRows.map(renderSchemaRow)}
+            </div>
+          );
+        })() : store.history.length === 0 ? (
           <div style={{ padding: '16px 8px', color: 'var(--ui-muted-foreground)', fontSize: 11.5 }}>
             {t('emptyHistory')}
           </div>
@@ -1096,19 +1289,25 @@ export function Sidebar({
           role="tablist"
           aria-label="Sidebar View"
           onKeyDown={(e) => {
+            const modes: ReadonlyArray<'collections' | 'schemas' | 'history'> = [
+              'collections',
+              'schemas',
+              'history',
+            ];
             if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
               e.preventDefault();
-              const nextMode =
+              const curIdx = modes.indexOf(store.sidebarMode);
+              const nextIdx =
                 e.key === 'Home'
-                  ? 'collections'
+                  ? 0
                   : e.key === 'End'
-                    ? 'history'
-                    : store.sidebarMode === 'collections'
-                      ? 'history'
-                      : 'collections';
-              actions.setSidebarMode(nextMode);
+                    ? modes.length - 1
+                    : e.key === 'ArrowRight'
+                      ? (curIdx + 1) % modes.length
+                      : (curIdx - 1 + modes.length) % modes.length;
+              actions.setSidebarMode(modes[nextIdx]!);
               const tabs = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-              tabs[nextMode === 'collections' ? 0 : 1]?.focus();
+              tabs[nextIdx]?.focus();
             }
           }}
         >
@@ -1123,6 +1322,23 @@ export function Sidebar({
           >
             <Layers size={11} aria-hidden="true" />
             <span>{t('collections')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            tabIndex={store.sidebarMode === 'schemas' ? 0 : -1}
+            aria-selected={store.sidebarMode === 'schemas'}
+            className="as-segmented-btn"
+            data-active={store.sidebarMode === 'schemas'}
+            onClick={() => actions.setSidebarMode('schemas')}
+          >
+            <Box size={11} aria-hidden="true" />
+            <span>
+              {t('sidebarSchemasTab')}
+              {targetCollectionId && (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) > 0
+                ? ` (${store.schemasByCollection?.[targetCollectionId]!.length})`
+                : ''}
+            </span>
           </button>
           <button
             type="button"

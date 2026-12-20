@@ -5,12 +5,14 @@
  */
 import { isSensitiveEnvKey, redactUrl } from './redaction.js';
 import { parse as parseYaml } from 'yaml';
+import { extractRefSchemaName, makeSchemaRef } from './data-models.js';
 import { generateExampleFromSchema, resolveSchemaRef } from './schema-engine.js';
 import {
   HTTP_METHODS,
   REDACTED_VALUE,
   createEmptyEndpoint,
   type ApiCollection,
+  type ApiDataModel,
   type ApiEndpoint,
   type ApiFolder,
   type ApiServerSpec,
@@ -409,11 +411,22 @@ function dereferenceSchema(
   doc: Record<string, unknown>,
   seenRefs = new Set<string>(),
   depth = 0,
+  knownSchemaNames?: ReadonlySet<string>,
 ): Record<string, unknown> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   if (depth > 8) return raw as Record<string, unknown>;
   const obj = raw as Record<string, unknown>;
   if (typeof obj.$ref === 'string') {
+    const compName = extractRefSchemaName(obj.$ref);
+    if (compName && knownSchemaNames?.has(compName)) {
+      const preserved: Record<string, unknown> = { $ref: makeSchemaRef(compName) };
+      for (const [k, v] of Object.entries(obj)) {
+        if (k !== '$ref') {
+          Object.defineProperty(preserved, k, { value: v, enumerable: true, writable: true, configurable: true });
+        }
+      }
+      return preserved;
+    }
     if (seenRefs.has(obj.$ref)) {
       return { type: 'object' };
     }
@@ -421,7 +434,7 @@ function dereferenceSchema(
     if (!resolved) return undefined;
     const nextSeen = new Set(seenRefs);
     nextSeen.add(obj.$ref);
-    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1);
+    const derefed = dereferenceSchema(resolved, doc, nextSeen, depth + 1, knownSchemaNames);
     if (!derefed) return undefined;
     // Preserve OpenAPI 3.0/3.1 sibling metadata alongside $ref (e.g. description, nullable, example)
     const siblings: Record<string, unknown> = {};
@@ -434,24 +447,34 @@ function dereferenceSchema(
     }
     return hasSiblings ? { ...derefed, ...siblings } : derefed;
   }
-  const out: Record<string, unknown> = { ...obj };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    Object.defineProperty(out, k, { value: v, enumerable: true, writable: true, configurable: true });
+  }
   if (obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)) {
     const nextProps: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj.properties as Record<string, unknown>)) {
-      nextProps[k] = dereferenceSchema(v, doc, seenRefs, depth + 1) ?? v;
+      Object.defineProperty(nextProps, k, {
+        value: dereferenceSchema(v, doc, seenRefs, depth + 1, knownSchemaNames) ?? v,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     out.properties = nextProps;
   }
   if (obj.items && typeof obj.items === 'object') {
-    out.items = dereferenceSchema(obj.items, doc, seenRefs, depth + 1) ?? obj.items;
+    out.items = dereferenceSchema(obj.items, doc, seenRefs, depth + 1, knownSchemaNames) ?? obj.items;
   }
   if (obj.additionalProperties && typeof obj.additionalProperties === 'object') {
     out.additionalProperties =
-      dereferenceSchema(obj.additionalProperties, doc, seenRefs, depth + 1) ?? obj.additionalProperties;
+      dereferenceSchema(obj.additionalProperties, doc, seenRefs, depth + 1, knownSchemaNames) ?? obj.additionalProperties;
   }
   for (const key of ['allOf', 'oneOf', 'anyOf'] as const) {
     if (Array.isArray(obj[key])) {
-      out[key] = (obj[key] as unknown[]).map((item) => dereferenceSchema(item, doc, seenRefs, depth + 1) ?? item);
+      out[key] = (obj[key] as unknown[]).map(
+        (item) => dereferenceSchema(item, doc, seenRefs, depth + 1, knownSchemaNames) ?? item,
+      );
     }
   }
   return out;
@@ -486,6 +509,7 @@ function extractMediaExample(media: Record<string, unknown>): unknown {
 function extractResponsesMeta(
   operation: Record<string, unknown>,
   doc: Record<string, unknown>,
+  knownSchemaNames?: ReadonlySet<string>,
 ): { responses: EndpointResponseDoc[]; primarySchema?: Record<string, unknown> } {
   const responsesRaw = operation.responses;
   if (!responsesRaw || typeof responsesRaw !== 'object') {
@@ -519,7 +543,7 @@ function extractResponsesMeta(
       if (picked && picked[1] && typeof picked[1] === 'object') {
         contentType = picked[0];
         const media = picked[1] as Record<string, unknown>;
-        schema = dereferenceSchema(media.schema, doc);
+        schema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
         example = extractMediaExample(media);
       }
     } else if (rawResp.schema) {
@@ -533,7 +557,7 @@ function extractResponsesMeta(
         (produces.find((p): p is string => typeof p === 'string' && p.includes('json')) ??
           (typeof produces[0] === 'string' ? produces[0] : undefined)) ||
         'application/json';
-      schema = dereferenceSchema(rawResp.schema, doc);
+      schema = dereferenceSchema(rawResp.schema, doc, new Set(), 0, knownSchemaNames);
       if (rawResp.examples && typeof rawResp.examples === 'object') {
         const exMap = rawResp.examples as Record<string, unknown>;
         example = exMap[contentType] ?? Object.values(exMap)[0];
@@ -754,6 +778,61 @@ export function importOpenApiDocument(
   const now = new Date().toISOString();
 
   const folderMap = new Map<string, ApiFolder>();
+  const collectionId = makeId('col', `${sourceKind}:${origin}:${title}`);
+  const rawSchemasSource =
+    (doc.components &&
+    typeof doc.components === 'object' &&
+    !Array.isArray(doc.components) &&
+    (doc.components as Record<string, unknown>).schemas &&
+    typeof (doc.components as Record<string, unknown>).schemas === 'object' &&
+    !Array.isArray((doc.components as Record<string, unknown>).schemas)
+      ? ((doc.components as Record<string, unknown>).schemas as Record<string, unknown>)
+      : doc.definitions && typeof doc.definitions === 'object' && !Array.isArray(doc.definitions)
+        ? (doc.definitions as Record<string, unknown>)
+        : null);
+
+  const knownSchemaNames = new Set<string>();
+  if (rawSchemasSource) {
+    for (const [schemaName, rawSchema] of Object.entries(rawSchemasSource)) {
+      if (schemaName.trim() && rawSchema && typeof rawSchema === 'object' && !Array.isArray(rawSchema)) {
+        knownSchemaNames.add(schemaName);
+      }
+    }
+  }
+
+  const dataModels: ApiDataModel[] = [];
+  if (rawSchemasSource) {
+    for (const schemaName of knownSchemaNames) {
+      const rawSchema = rawSchemasSource[schemaName] as Record<string, unknown>;
+      const normalized =
+        dereferenceSchema(rawSchema, doc, new Set([makeSchemaRef(schemaName)]), 0, knownSchemaNames) ??
+        rawSchema;
+      const folderPath =
+        typeof rawSchema['x-apifox-folder'] === 'string' && rawSchema['x-apifox-folder'].trim()
+          ? rawSchema['x-apifox-folder'].trim()
+          : undefined;
+      const schemaDesc =
+        typeof rawSchema.description === 'string' && rawSchema.description.trim()
+          ? rawSchema.description.trim()
+          : undefined;
+      dataModels.push({
+        id: makeId('schema', `${collectionId}:${schemaName}`),
+        collectionId,
+        name: schemaName,
+        ...(folderPath ? { folderPath } : {}),
+        ...(schemaDesc ? { description: schemaDesc } : {}),
+        schema: normalized,
+        source: {
+          kind: sourceKind,
+          origin,
+          externalId: `${sourceKind}:${origin}:schema:${schemaName}`,
+          syncedAt: now,
+        },
+        updatedAt: now,
+      });
+    }
+  }
+
   const endpoints: ApiEndpoint[] = [];
   const paths = (doc.paths && typeof doc.paths === 'object' ? doc.paths : {}) as Record<string, unknown>;
 
@@ -859,7 +938,7 @@ export function importOpenApiDocument(
       // Swagger 2.0 body parameter
       for (const param of rawBodyParams) {
         if (!param.schema) continue;
-        const resolvedBodySchema = dereferenceSchema(param.schema, doc);
+        const resolvedBodySchema = dereferenceSchema(param.schema, doc, new Set(), 0, knownSchemaNames);
         if (resolvedBodySchema) {
           requestSchema = resolvedBodySchema;
           requestBodyContentType = 'application/json';
@@ -894,7 +973,7 @@ export function importOpenApiDocument(
           if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === 'object') {
             requestBodyContentType = jsonEntry[0];
             const media = jsonEntry[1] as Record<string, unknown>;
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
@@ -909,7 +988,7 @@ export function importOpenApiDocument(
           } else if (formEntry && formEntry[1] && typeof formEntry[1] === 'object') {
             requestBodyContentType = formEntry[0];
             const media = formEntry[1] as Record<string, unknown>;
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
@@ -925,7 +1004,7 @@ export function importOpenApiDocument(
           } else if (entries[0] && entries[0][1] && typeof entries[0][1] === 'object') {
             requestBodyContentType = entries[0][0];
             const media = entries[0][1] as Record<string, unknown>;
-            const resolvedSchema = dereferenceSchema(media.schema, doc);
+            const resolvedSchema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
             if (resolvedSchema) {
               requestSchema = resolvedSchema;
             }
@@ -933,7 +1012,7 @@ export function importOpenApiDocument(
         }
       }
 
-      const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(operation, doc);
+      const { responses: responseDocs, primarySchema: responseSchema } = extractResponsesMeta(operation, doc, knownSchemaNames);
       const { securityDocs, inferredAuth } = extractSecurityDocs(operation, doc);
       const operationId = typeof operation.operationId === 'string' ? operation.operationId : undefined;
       const summary =
@@ -984,13 +1063,14 @@ export function importOpenApiDocument(
   }
 
   return {
-    id: makeId('col', `${sourceKind}:${origin}:${title}`),
+    id: collectionId,
     name: title,
     ...(version ? { version } : {}),
     description,
     ...(servers.length > 0 ? { servers } : {}),
     folders: [...folderMap.values()],
     endpoints,
+    ...(dataModels.length > 0 ? { schemas: dataModels } : {}),
     source: {
       kind: sourceKind,
       origin,
@@ -1273,6 +1353,41 @@ export function mergeImportedCollection(
     folderMap.set(f.source?.externalId ?? f.id, f);
   }
 
+  // Merge data models (components.schemas) by name, preserving existing model IDs and manual models
+  const currentSchemas = current.schemas ?? [];
+  const incomingSchemas = incoming.schemas ?? [];
+  let mergedSchemas = currentSchemas;
+  if (incomingSchemas.length > 0) {
+    const byName = new Map<string, typeof currentSchemas[number]>();
+    for (const m of currentSchemas) {
+      byName.set(m.name, m);
+    }
+    const nextSchemas: typeof currentSchemas[number][] = [];
+    const seenSchemaNames = new Set<string>();
+    for (const incModel of incomingSchemas) {
+      seenSchemaNames.add(incModel.name);
+      const prev = byName.get(incModel.name);
+      if (prev) {
+        nextSchemas.push({
+          ...incModel,
+          id: prev.id,
+          collectionId: current.id,
+        });
+      } else {
+        nextSchemas.push({
+          ...incModel,
+          collectionId: current.id,
+        });
+      }
+    }
+    for (const prev of currentSchemas) {
+      if (!seenSchemaNames.has(prev.name)) {
+        nextSchemas.push(prev);
+      }
+    }
+    mergedSchemas = nextSchemas;
+  }
+
   const mergedCollection: ApiCollection = {
     ...current,
     name: incoming.name,
@@ -1281,6 +1396,7 @@ export function mergeImportedCollection(
     servers: incoming.servers && incoming.servers.length > 0 ? incoming.servers : current.servers,
     folders: [...folderMap.values()],
     endpoints: mergedEndpoints,
+    ...(mergedSchemas.length > 0 ? { schemas: mergedSchemas } : {}),
     source: incoming.source ?? current.source,
     updatedAt: incoming.updatedAt,
   };

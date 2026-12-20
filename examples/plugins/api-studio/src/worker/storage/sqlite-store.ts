@@ -6,8 +6,14 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import {
+  findSchemaUsages,
+  inferSchemaRootType,
+  rewriteSchemaRefs,
+} from '../../shared/data-models.js';
 import type {
   ApiCollection,
+  ApiDataModel,
   ApiEndpoint,
   ApiEnvironment,
   ApiFolder,
@@ -15,13 +21,15 @@ import type {
   CollectionIndexPayload,
   CollectionSummary,
   CookieJarEntry,
+  DataModelIndexItem,
   EndpointIndexItem,
+  SchemaUsageRef,
   HistoryEntry,
   HttpMethod,
 } from '../../shared/types.js';
 import { MAX_HISTORY_ENTRIES } from '../../shared/types.js';
 
-export const API_STUDIO_DB_SCHEMA_VERSION = 1;
+export const API_STUDIO_DB_SCHEMA_VERSION = 2;
 
 export interface FtsEndpointSearchHit {
   collectionId: string;
@@ -32,6 +40,16 @@ export interface FtsEndpointSearchHit {
   url: string;
   description?: string;
   hasResponseSchema: boolean;
+}
+
+export interface FtsSchemaSearchHit {
+  schemaId: string;
+  collectionId: string;
+  collectionName: string;
+  name: string;
+  folderPath?: string;
+  rootType: string;
+  description?: string;
 }
 
 export interface ApiStudioDb {
@@ -71,6 +89,25 @@ export interface ApiStudioDb {
     method?: string;
     limit?: number;
   }): FtsEndpointSearchHit[];
+  listSchemas(collectionId: string): DataModelIndexItem[];
+  getSchema(schemaId: string): {
+    collectionId: string;
+    collectionName: string;
+    schema: ApiDataModel;
+  } | null;
+  getSchemaByName(collectionId: string, name: string): ApiDataModel | null;
+  getSchemaMapForCollection(collectionId: string): Record<string, Record<string, unknown>>;
+  upsertSchema(
+    collectionId: string,
+    model: ApiDataModel,
+  ): { renamedFrom?: string; rewrittenEndpoints: number; rewrittenSchemas: number };
+  deleteSchema(collectionId: string, schemaId: string): boolean;
+  getSchemaUsages(collectionId: string, schemaName: string): SchemaUsageRef[];
+  searchSchemasFts(options: {
+    query?: string;
+    collectionId?: string;
+    limit?: number;
+  }): FtsSchemaSearchHit[];
   listEnvironments(): ApiEnvironment[];
   replaceEnvironments(environments: readonly ApiEnvironment[]): void;
   getMeta<T>(key: string): T | null;
@@ -231,9 +268,42 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_history_created ON request_history(created_at DESC);
-
-      PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};
     `);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (currentVersion < 2) {
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS schemas (
+            id TEXT PRIMARY KEY,
+            collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            folder_path TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '',
+            root_type TEXT NOT NULL DEFAULT 'object',
+            schema_json TEXT NOT NULL,
+            source_json TEXT,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            UNIQUE(collection_id, name)
+          );
+          CREATE INDEX IF NOT EXISTS idx_schemas_collection ON schemas(collection_id, sort_order);
+
+          CREATE VIRTUAL TABLE IF NOT EXISTS schemas_fts USING fts5(
+            schema_id UNINDEXED,
+            collection_id UNINDEXED,
+            name,
+            folder_path,
+            description,
+            tokenize = 'unicode61'
+          );
+        `);
+      }
+      db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+      throw err;
+    }
   }
 
   function runInTransaction<T>(fn: () => T): T {
@@ -309,6 +379,13 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       ...(meta.wsSessions ? { wsSessions: meta.wsSessions } : {}),
       ...(meta.source ? { source: meta.source } : {}),
       endpointCount,
+      schemaCount: Number(
+        (
+          db
+            .prepare('SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?')
+            .get(row.id) as { cnt?: number } | undefined
+        )?.cnt ?? 0,
+      ),
       updatedAt: row.updated_at,
     };
   }
@@ -415,6 +492,46 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         tags.join(' '),
       );
     });
+
+    if (collection.schemas !== undefined) {
+      db.prepare('DELETE FROM schemas WHERE collection_id = ?').run(collection.id);
+      db.prepare('DELETE FROM schemas_fts WHERE collection_id = ?').run(collection.id);
+      const insertSchema = db.prepare(
+        `INSERT OR REPLACE INTO schemas (
+          id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertSchemaFts = db.prepare(
+        `INSERT INTO schemas_fts (schema_id, collection_id, name, folder_path, description)
+         VALUES (?, ?, ?, ?, ?)`,
+      );
+      const seenNames = new Set<string>();
+      collection.schemas.forEach((model, idx) => {
+        const cleanName = model.name.trim();
+        if (!cleanName || seenNames.has(cleanName)) return;
+        seenNames.add(cleanName);
+        const rootType = inferSchemaRootType(model.schema);
+        insertSchema.run(
+          model.id,
+          collection.id,
+          cleanName,
+          model.folderPath ?? '',
+          model.description ?? '',
+          rootType,
+          JSON.stringify(model.schema ?? {}),
+          model.source ? JSON.stringify(model.source) : null,
+          idx,
+          model.updatedAt || new Date().toISOString(),
+        );
+        insertSchemaFts.run(
+          model.id,
+          collection.id,
+          cleanName,
+          model.folderPath ?? '',
+          model.description ?? '',
+        );
+      });
+    }
   }
 
   return {
@@ -521,7 +638,32 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         };
       });
 
-      return { collection: summary, endpoints };
+      const schemaRows = db
+        .prepare(
+          `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`,
+        )
+        .all(collectionId) as Array<{
+        id: string;
+        collection_id: string;
+        name: string;
+        folder_path: string;
+        description: string;
+        root_type: string;
+        updated_at: string;
+      }>;
+      const schemas: DataModelIndexItem[] = schemaRows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+        ...(r.description ? { description: r.description.slice(0, 160) } : {}),
+        rootType: r.root_type || 'object',
+        updatedAt: r.updated_at,
+      }));
+      return { collection: summary, endpoints, schemas };
     },
 
     getFullCollection(collectionId: string): ApiCollection | null {
@@ -555,6 +697,36 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         ...(summary.servers ? { servers: summary.servers } : {}),
         folders: summary.folders,
         endpoints,
+        ...(() => {
+          const sRows = db
+            .prepare(
+              `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
+               FROM schemas
+               WHERE collection_id = ?
+               ORDER BY sort_order ASC, name ASC`,
+            )
+            .all(collectionId) as Array<{
+            id: string;
+            collection_id: string;
+            name: string;
+            folder_path: string;
+            description: string;
+            schema_json: string;
+            source_json: string | null;
+            updated_at: string;
+          }>;
+          const loadedSchemas: ApiDataModel[] = sRows.map((r) => ({
+            id: r.id,
+            collectionId: r.collection_id,
+            name: r.name,
+            ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+            ...(r.description ? { description: r.description } : {}),
+            schema: safeJsonParse<Record<string, unknown>>(r.schema_json, { type: 'object', properties: {} }),
+            ...(r.source_json ? { source: safeJsonParse(r.source_json, undefined) } : {}),
+            updatedAt: r.updated_at,
+          }));
+          return loadedSchemas.length > 0 ? { schemas: loadedSchemas } : {};
+        })(),
         ...(summary.wsSessions ? { wsSessions: summary.wsSessions } : {}),
         ...(summary.source ? { source: summary.source } : {}),
         updatedAt: summary.updatedAt,
@@ -650,6 +822,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
     deleteCollection(collectionId: string): boolean {
       return runInTransaction(() => {
         db.prepare('DELETE FROM endpoints_fts WHERE collection_id = ?').run(collectionId);
+        db.prepare('DELETE FROM schemas_fts WHERE collection_id = ?').run(collectionId);
         const res = db.prepare('DELETE FROM collections WHERE id = ?').run(collectionId);
         return Number(res.changes ?? 0) > 0;
       });
@@ -884,6 +1057,361 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       }));
     },
 
+    listSchemas(collectionId: string): DataModelIndexItem[] {
+      const rows = db
+        .prepare(
+          `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`,
+        )
+        .all(collectionId) as Array<{
+        id: string;
+        collection_id: string;
+        name: string;
+        folder_path: string;
+        description: string;
+        root_type: string;
+        updated_at: string;
+      }>;
+      return rows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+        ...(r.description ? { description: r.description.slice(0, 160) } : {}),
+        rootType: r.root_type || 'object',
+        updatedAt: r.updated_at,
+      }));
+    },
+
+    getSchema(schemaId: string) {
+      const row = db
+        .prepare(
+          `SELECT s.id, s.collection_id, c.name AS collection_name, s.name, s.folder_path, s.description, s.schema_json, s.source_json, s.updated_at
+           FROM schemas s
+           JOIN collections c ON c.id = s.collection_id
+           WHERE s.id = ?`,
+        )
+        .get(schemaId) as
+        | {
+            id: string;
+            collection_id: string;
+            collection_name: string;
+            name: string;
+            folder_path: string;
+            description: string;
+            schema_json: string;
+            source_json: string | null;
+            updated_at: string;
+          }
+        | undefined;
+      if (!row) return null;
+      return {
+        collectionId: row.collection_id,
+        collectionName: row.collection_name,
+        schema: {
+          id: row.id,
+          collectionId: row.collection_id,
+          name: row.name,
+          ...(row.folder_path ? { folderPath: row.folder_path } : {}),
+          ...(row.description ? { description: row.description } : {}),
+          schema: safeJsonParse<Record<string, unknown>>(row.schema_json, { type: 'object', properties: {} }),
+          ...(row.source_json ? { source: safeJsonParse(row.source_json, undefined) } : {}),
+          updatedAt: row.updated_at,
+        },
+      };
+    },
+
+    getSchemaByName(collectionId: string, name: string): ApiDataModel | null {
+      const row = db
+        .prepare(
+          `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
+           FROM schemas
+           WHERE collection_id = ? AND name = ?`,
+        )
+        .get(collectionId, name) as
+        | {
+            id: string;
+            collection_id: string;
+            name: string;
+            folder_path: string;
+            description: string;
+            schema_json: string;
+            source_json: string | null;
+            updated_at: string;
+          }
+        | undefined;
+      if (!row) return null;
+      return {
+        id: row.id,
+        collectionId: row.collection_id,
+        name: row.name,
+        ...(row.folder_path ? { folderPath: row.folder_path } : {}),
+        ...(row.description ? { description: row.description } : {}),
+        schema: safeJsonParse<Record<string, unknown>>(row.schema_json, { type: 'object', properties: {} }),
+        ...(row.source_json ? { source: safeJsonParse(row.source_json, undefined) } : {}),
+        updatedAt: row.updated_at,
+      };
+    },
+
+    getSchemaMapForCollection(collectionId: string): Record<string, Record<string, unknown>> {
+      const rows = db
+        .prepare('SELECT name, schema_json FROM schemas WHERE collection_id = ? ORDER BY sort_order ASC, name ASC')
+        .all(collectionId) as Array<{ name: string; schema_json: string }>;
+      const map: Record<string, Record<string, unknown>> = Object.create(null) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      for (const r of rows) {
+        const parsed = safeJsonParse<Record<string, unknown> | null>(r.schema_json, null);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          Object.defineProperty(map, r.name, {
+            value: parsed,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+      }
+      return map;
+    },
+
+    upsertSchema(collectionId: string, model: ApiDataModel) {
+      const cleanName = model.name.trim();
+      if (!cleanName) {
+        throw new Error('Data model name cannot be empty.');
+      }
+      return runInTransaction(() => {
+        const existingById = db
+          .prepare('SELECT collection_id, name, sort_order FROM schemas WHERE id = ?')
+          .get(model.id) as { collection_id?: string; name?: string; sort_order?: number } | undefined;
+        if (existingById?.collection_id && existingById.collection_id !== collectionId) {
+          throw new Error(
+            `Data model "${model.id}" already belongs to collection "${existingById.collection_id}".`,
+          );
+        }
+        const conflictByName = db
+          .prepare('SELECT id FROM schemas WHERE collection_id = ? AND name = ? AND id != ?')
+          .get(collectionId, cleanName, model.id) as { id?: string } | undefined;
+        if (conflictByName?.id) {
+          throw new Error(`A data model named "${cleanName}" already exists in this collection.`);
+        }
+
+        const renamedFrom =
+          existingById?.name && existingById.name !== cleanName ? existingById.name : undefined;
+        const sortOrder =
+          existingById?.sort_order !== undefined
+            ? existingById.sort_order
+            : Number(
+                (
+                  db
+                    .prepare(
+                      'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM schemas WHERE collection_id = ?',
+                    )
+                    .get(collectionId) as { next_order?: number } | undefined
+                )?.next_order ?? 0,
+              );
+
+        const updatedAt = model.updatedAt || new Date().toISOString();
+        const rootType = inferSchemaRootType(model.schema);
+        const selfRewritten = renamedFrom
+          ? rewriteSchemaRefs(model.schema, renamedFrom, cleanName).value
+          : model.schema;
+
+        db.prepare(
+          `INSERT INTO schemas (
+            id, collection_id, name, folder_path, description, root_type, schema_json, source_json, sort_order, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(id) DO UPDATE SET
+            name = excluded.name,
+            folder_path = excluded.folder_path,
+            description = excluded.description,
+            root_type = excluded.root_type,
+            schema_json = excluded.schema_json,
+            source_json = excluded.source_json,
+            sort_order = excluded.sort_order,
+            updated_at = excluded.updated_at`,
+        ).run(
+          model.id,
+          collectionId,
+          cleanName,
+          model.folderPath ?? '',
+          model.description ?? '',
+          rootType,
+          JSON.stringify(selfRewritten ?? {}),
+          model.source ? JSON.stringify(model.source) : null,
+          sortOrder,
+          updatedAt,
+        );
+
+        db.prepare('DELETE FROM schemas_fts WHERE schema_id = ?').run(model.id);
+        db.prepare(
+          `INSERT INTO schemas_fts (schema_id, collection_id, name, folder_path, description)
+           VALUES (?, ?, ?, ?, ?)`,
+        ).run(model.id, collectionId, cleanName, model.folderPath ?? '', model.description ?? '');
+
+        let rewrittenEndpoints = 0;
+        let rewrittenSchemas = 0;
+        if (renamedFrom) {
+          // Cascade-update $ref pointers in sibling schemas and endpoints within this collection
+          const otherSchemas = db
+            .prepare('SELECT id, schema_json FROM schemas WHERE collection_id = ? AND id != ?')
+            .all(collectionId, model.id) as Array<{ id: string; schema_json: string }>;
+          const updateSchemaJson = db.prepare('UPDATE schemas SET schema_json = ?, updated_at = ? WHERE id = ?');
+          for (const row of otherSchemas) {
+            const parsed = safeJsonParse<Record<string, unknown> | null>(row.schema_json, null);
+            if (!parsed) continue;
+            const res = rewriteSchemaRefs(parsed, renamedFrom, cleanName);
+            if (res.changed) {
+              updateSchemaJson.run(JSON.stringify(res.value), updatedAt, row.id);
+              rewrittenSchemas += 1;
+            }
+          }
+
+          const colEndpoints = db
+            .prepare('SELECT id, definition_json FROM endpoints WHERE collection_id = ?')
+            .all(collectionId) as Array<{ id: string; definition_json: string }>;
+          const updateEpJson = db.prepare('UPDATE endpoints SET definition_json = ?, updated_at = ? WHERE id = ?');
+          for (const row of colEndpoints) {
+            const parsed = safeJsonParse<ApiEndpoint | null>(row.definition_json, null);
+            if (!parsed) continue;
+            const res = rewriteSchemaRefs(parsed, renamedFrom, cleanName);
+            if (res.changed) {
+              updateEpJson.run(JSON.stringify(res.value), updatedAt, row.id);
+              rewrittenEndpoints += 1;
+            }
+          }
+        }
+
+        db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(updatedAt, collectionId);
+        return { ...(renamedFrom ? { renamedFrom } : {}), rewrittenEndpoints, rewrittenSchemas };
+      });
+    },
+
+    deleteSchema(collectionId: string, schemaId: string): boolean {
+      return runInTransaction(() => {
+        const res = db
+          .prepare('DELETE FROM schemas WHERE id = ? AND collection_id = ?')
+          .run(schemaId, collectionId);
+        if (Number(res.changes ?? 0) > 0) {
+          db.prepare('DELETE FROM schemas_fts WHERE schema_id = ?').run(schemaId);
+          db.prepare('UPDATE collections SET updated_at = ? WHERE id = ?').run(
+            new Date().toISOString(),
+            collectionId,
+          );
+          return true;
+        }
+        return false;
+      });
+    },
+
+    getSchemaUsages(collectionId: string, schemaName: string): SchemaUsageRef[] {
+      const epRows = db
+        .prepare('SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC')
+        .all(collectionId) as Array<{ definition_json: string }>;
+      const endpoints = epRows
+        .map((r) => safeJsonParse<ApiEndpoint | null>(r.definition_json, null))
+        .filter((e): e is ApiEndpoint => e !== null);
+
+      const sRows = db
+        .prepare(
+          'SELECT id, collection_id, name, folder_path, description, schema_json, updated_at FROM schemas WHERE collection_id = ?',
+        )
+        .all(collectionId) as Array<{
+        id: string;
+        collection_id: string;
+        name: string;
+        folder_path: string;
+        description: string;
+        schema_json: string;
+        updated_at: string;
+      }>;
+      const models: ApiDataModel[] = sRows.map((r) => ({
+        id: r.id,
+        collectionId: r.collection_id,
+        name: r.name,
+        ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+        ...(r.description ? { description: r.description } : {}),
+        schema: safeJsonParse<Record<string, unknown>>(r.schema_json, {}),
+        updatedAt: r.updated_at,
+      }));
+      return findSchemaUsages(schemaName, endpoints, models);
+    },
+
+    searchSchemasFts(options): FtsSchemaSearchHit[] {
+      const limit = Math.max(1, Math.min(options.limit ?? 40, 200));
+      const ftsQuery = options.query ? buildSafeFtsQuery(options.query) : null;
+      if (ftsQuery) {
+        const whereCol = options.collectionId ? 'AND f.collection_id = ?' : '';
+        const params: Array<string | number> = [ftsQuery];
+        if (options.collectionId) params.push(options.collectionId);
+        params.push(limit);
+        const rows = db
+          .prepare(
+            `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
+                    s.name, s.folder_path, s.root_type, s.description
+             FROM schemas_fts f
+             JOIN schemas s ON s.id = f.schema_id
+             JOIN collections c ON c.id = s.collection_id
+             WHERE schemas_fts MATCH ? ${whereCol}
+             ORDER BY bm25(schemas_fts), s.name ASC
+             LIMIT ?`,
+          )
+          .all(...params) as Array<{
+          schema_id: string;
+          collection_id: string;
+          collection_name: string;
+          name: string;
+          folder_path: string;
+          root_type: string;
+          description: string;
+        }>;
+        return rows.map((r) => ({
+          schemaId: r.schema_id,
+          collectionId: r.collection_id,
+          collectionName: r.collection_name,
+          name: r.name,
+          ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+          rootType: r.root_type || 'object',
+          ...(r.description ? { description: r.description.slice(0, 160) } : {}),
+        }));
+      }
+
+      const whereCol = options.collectionId ? 'WHERE s.collection_id = ?' : '';
+      const params: Array<string | number> = [];
+      if (options.collectionId) params.push(options.collectionId);
+      params.push(limit);
+      const rows = db
+        .prepare(
+          `SELECT s.id AS schema_id, s.collection_id, c.name AS collection_name,
+                  s.name, s.folder_path, s.root_type, s.description
+           FROM schemas s
+           JOIN collections c ON c.id = s.collection_id
+           ${whereCol}
+           ORDER BY s.sort_order ASC, s.name ASC
+           LIMIT ?`,
+        )
+        .all(...params) as Array<{
+        schema_id: string;
+        collection_id: string;
+        collection_name: string;
+        name: string;
+        folder_path: string;
+        root_type: string;
+        description: string;
+      }>;
+      return rows.map((r) => ({
+        schemaId: r.schema_id,
+        collectionId: r.collection_id,
+        collectionName: r.collection_name,
+        name: r.name,
+        ...(r.folder_path ? { folderPath: r.folder_path } : {}),
+        rootType: r.root_type || 'object',
+        ...(r.description ? { description: r.description.slice(0, 160) } : {}),
+      }));
+    },
+
     listEnvironments(): ApiEnvironment[] {
       const rows = db
         .prepare('SELECT data_json FROM environments ORDER BY sort_order ASC')
@@ -988,6 +1516,8 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       runInTransaction(() => {
         db.prepare('DELETE FROM endpoints_fts').run();
         db.prepare('DELETE FROM endpoints').run();
+        db.prepare('DELETE FROM schemas_fts').run();
+        db.prepare('DELETE FROM schemas').run();
         db.prepare('DELETE FROM folders').run();
         db.prepare('DELETE FROM collections').run();
         input.collections.forEach((col, idx) => {

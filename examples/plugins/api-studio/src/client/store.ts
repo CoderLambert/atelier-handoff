@@ -15,8 +15,10 @@ import {
   MAX_WS_MESSAGES,
   STORAGE_HISTORY_KEY,
   STORAGE_STATE_KEY,
+  createEmptyDataModel,
   createEmptyEndpoint,
   type ApiCollection,
+  type ApiDataModel,
   type ApiEndpoint,
   type ApiEndpointCase,
   type ApiEnvironment,
@@ -33,7 +35,9 @@ import {
   type WorkspaceCliTool,
   type CollectionIndexPayload,
   type CollectionSummary,
+  type DataModelIndexItem,
   type EndpointIndexItem,
+  type SchemaUsageRef,
   type WorkspaceBootstrapPayload,
   type WorkspaceSnapshot,
   type AuthConfig,
@@ -48,6 +52,7 @@ import {
   type WsSavedSession,
   type WsSessionState,
 } from '../shared/types.js';
+import { inferSchemaRootType, rewriteSchemaRefs } from '../shared/data-models.js';
 import {
   STORAGE_CHUNK_MAX_BYTES,
   STORAGE_INLINE_THRESHOLD_BYTES,
@@ -89,6 +94,14 @@ export interface RequestTabState {
   dirty: boolean;
   sending: boolean;
   response: HttpResponseRecord | null;
+}
+
+export interface SchemaTabState {
+  tabId: string;
+  collectionId: string;
+  model: ApiDataModel;
+  dirty: boolean;
+  saving?: boolean;
 }
 
 export interface ActiveBatchRunState {
@@ -140,7 +153,7 @@ export interface ApiStudioStoreState {
   error: string | null;
   locale: StudioLocale;
   sidebarCollapsed: boolean;
-  sidebarMode: 'collections' | 'history';
+  sidebarMode: 'collections' | 'schemas' | 'history';
   viewMode: 'doc' | 'debug';
   tryItDrawerOpen: boolean;
   splitDirection: 'vertical' | 'horizontal';
@@ -150,6 +163,10 @@ export interface ApiStudioStoreState {
   collections: ApiCollection[];
   activeCollectionId: string | null;
   collectionEndpointCounts?: Record<string, number>;
+  schemasByCollection: Record<string, DataModelIndexItem[]>;
+  schemaMapByCollection: Record<string, Record<string, Record<string, unknown>>>;
+  schemaTabs: SchemaTabState[];
+  activeSchemaTabId: string | null;
   storageMode?: 'sqlite' | 'memory';
   environments: ApiEnvironment[];
   activeEnvId: string | null;
@@ -261,7 +278,7 @@ export interface ApiStudioStoreController {
   actions: {
     setLocale(locale: StudioLocale): void;
     toggleSidebar(): void;
-    setSidebarMode(mode: 'collections' | 'history'): void;
+    setSidebarMode(mode: 'collections' | 'schemas' | 'history'): void;
     setViewMode(mode: 'doc' | 'debug'): void;
     setTabSubView(tabId: string, subView: EndpointSubView): void;
     toggleTryItDrawer(open?: boolean): void;
@@ -293,6 +310,21 @@ export interface ApiStudioStoreController {
       preset?: Partial<ApiEndpoint>,
     ): Promise<void>;
     deleteEndpoint(collectionId: string, endpointId: string): Promise<void>;
+    openSchemaTab(collectionId: string, schemaId: string): Promise<void>;
+    jumpToSchemaByName(collectionId: string, schemaName: string): Promise<void>;
+    createNewSchema(
+      collectionId: string,
+      name: string,
+      folderPath?: string,
+      initialSchema?: Record<string, unknown>,
+    ): Promise<ApiDataModel | null>;
+    updateActiveSchema(updater: (model: ApiDataModel) => ApiDataModel): void;
+    saveActiveSchema(): Promise<void>;
+    deleteSchema(collectionId: string, schemaId: string): Promise<void>;
+    duplicateSchema(collectionId: string, schemaId: string): Promise<void>;
+    loadSchemaUsages(collectionId: string, schemaName: string): Promise<SchemaUsageRef[]>;
+    selectSchemaTab(tabId: string): void;
+    closeSchemaTab(tabId: string): void;
     sendActiveRequest(): Promise<void>;
     importRawText(
       content: string,
@@ -377,6 +409,10 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     collections: [],
     activeCollectionId: null,
     collectionEndpointCounts: {},
+    schemasByCollection: {},
+    schemaMapByCollection: {},
+    schemaTabs: [],
+    activeSchemaTabId: null,
     storageMode: 'memory',
     environments: [createDefaultEnvironment()],
     activeEnvId: 'env-local',
@@ -538,6 +574,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     workerStorageMode = bootstrap.storageMode;
     loadedCollectionIndexIds.clear();
     hydratedEndpointIds.clear();
+    loadedSchemaMapIds.clear();
     const counts: Record<string, number> = {};
     const projectedCollections = bootstrap.collections.map((summary) => {
       counts[summary.id] = summary.endpointCount;
@@ -556,6 +593,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       storageMode: bootstrap.storageMode,
       collections: projectedCollections,
       collectionEndpointCounts: counts,
+      schemasByCollection: bootstrap.activeCollectionIndex?.collection.id
+        ? { [bootstrap.activeCollectionIndex.collection.id]: bootstrap.activeCollectionIndex.schemas ?? [] }
+        : {},
+      schemaMapByCollection: {},
+      schemaTabs: [],
+      activeSchemaTabId: null,
       activeCollectionId: bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null,
       environments: envs,
       activeEnvId: bootstrap.activeEnvironmentId ?? envs[0]?.id ?? null,
@@ -564,6 +607,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       history: bootstrap.history ?? [],
       mock: bootstrap.mock ?? state.mock,
     });
+    const initColId = bootstrap.activeCollectionId ?? projectedCollections[0]?.id ?? null;
+    if (initColId) void ensureSchemaMapLoaded(initColId);
   }
 
   async function ensureEndpointHydrated(collectionId: string, endpointId: string): Promise<ApiEndpoint | null> {
@@ -636,12 +681,70 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ...state.collectionEndpointCounts,
           [collectionId]: payload.collection.endpointCount,
         },
+        schemasByCollection: {
+          ...state.schemasByCollection,
+          [collectionId]: payload.schemas ?? [],
+        },
       });
+      void ensureSchemaMapLoaded(collectionId);
     } catch {
       /* Ignore transient fetch failure when switching collections */
     }
   }
 
+
+
+  const loadedSchemaMapIds = new Set<string>();
+  const inflightSchemaMaps = new Map<string, Promise<Record<string, Record<string, unknown>>>>();
+
+  async function ensureSchemaMapLoaded(
+    collectionId: string | null | undefined,
+    force = false,
+  ): Promise<Record<string, Record<string, unknown>>> {
+    if (!collectionId || workerStorageMode !== 'sqlite') {
+      const memCol = state.collections.find((c) => c.id === collectionId);
+      const map = Object.create(null) as Record<string, Record<string, unknown>>;
+      for (const s of memCol?.schemas ?? []) {
+        Object.defineProperty(map, s.name, {
+          value: s.schema,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+      return map;
+    }
+    if (!force && loadedSchemaMapIds.has(collectionId)) {
+      return state.schemaMapByCollection[collectionId] ?? {};
+    }
+    const existing = inflightSchemaMaps.get(collectionId);
+    if (!force && existing) return existing;
+    const reqProject = state.projectId;
+    const promise = sdk.worker
+      .call<{ schemas?: Record<string, Record<string, unknown>> }>(
+        'schemas.getMap',
+        { collectionId },
+        { projectId: reqProject },
+      )
+      .then((res) => {
+        const map = res?.schemas ?? {};
+        if (state.projectId !== reqProject) return map;
+        loadedSchemaMapIds.add(collectionId);
+        setState({
+          schemaMapByCollection: {
+            ...state.schemaMapByCollection,
+            [collectionId]: map,
+          },
+        });
+        return map;
+      })
+      .catch(() => state.schemaMapByCollection[collectionId] ?? {})
+      .finally(() => {
+        inflightSchemaMaps.delete(collectionId);
+      });
+    inflightSchemaMaps.set(collectionId, promise);
+    return promise;
+  }
 
   async function callWorkerStateSync(
     syncPayload: {
@@ -878,11 +981,19 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         : summaryToCollection(summary, null);
     });
     collectionsVersion += 1;
+    const nextSchemasByCol = { ...state.schemasByCollection };
+    if (activeIndex?.collection.id) {
+      nextSchemasByCol[activeIndex.collection.id] = activeIndex.schemas ?? [];
+    }
     setState({
       collections: projectedCols,
       collectionEndpointCounts: counts,
+      schemasByCollection: nextSchemasByCol,
       activeCollectionId: targetActiveId,
     });
+    if (activeIndex?.collection.id) {
+      void ensureSchemaMapLoaded(activeIndex.collection.id, true);
+    }
     return projectedCols;
   }
 
@@ -977,6 +1088,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     unsubWorkerEvents?.();
     unsubWorkerEvents = null;
 
+    loadedSchemaMapIds.clear();
+    inflightSchemaMaps.clear();
     const freshTab = createScratchTab();
     setState({
       projectId,
@@ -984,6 +1097,10 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       error: null,
       tabs: [freshTab],
       activeTabId: freshTab.tabId,
+      schemaTabs: [],
+      activeSchemaTabId: null,
+      schemasByCollection: {},
+      schemaMapByCollection: {},
       batchRun: null,
       exportCollectionId: null,
       ws: {
@@ -1345,7 +1462,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     openEndpointTab(collectionId, endpoint) {
       const existing = state.tabs.find((t) => t.endpoint.id === endpoint.id && !t.activeCaseId);
       if (existing) {
-        setState({ activeTabId: existing.tabId, batchRun: null });
+        setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
         return;
       }
       const tab: RequestTabState = {
@@ -1362,6 +1479,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({
         tabs: [...state.tabs, tab],
         activeTabId: tab.tabId,
+        activeSchemaTabId: null,
         batchRun: null,
       });
       void ensureEndpointHydrated(collectionId, endpoint.id);
@@ -1370,7 +1488,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const tabId = `tab-${endpoint.id}::case::${testCase.id}`;
       const existing = state.tabs.find((t) => t.tabId === tabId);
       if (existing) {
-        setState({ activeTabId: existing.tabId, batchRun: null });
+        setState({ activeTabId: existing.tabId, activeSchemaTabId: null, batchRun: null });
         return;
       }
       const materialized = materializeEndpointForCase(structuredClone(endpoint), testCase);
@@ -1388,6 +1506,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({
         tabs: [...state.tabs, tab],
         activeTabId: tab.tabId,
+        activeSchemaTabId: null,
         batchRun: null,
       });
       void ensureEndpointHydrated(collectionId, endpoint.id);
@@ -1411,11 +1530,12 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       setState({
         tabs: [...state.tabs, tab],
         activeTabId: tab.tabId,
+        activeSchemaTabId: null,
         batchRun: null,
       });
     },
     selectTab(tabId) {
-      setState({ activeTabId: tabId, batchRun: null });
+      setState({ activeTabId: tabId, activeSchemaTabId: null, batchRun: null });
     },
     closeTab(tabId) {
       const idx = state.tabs.findIndex((t) => t.tabId === tabId);
@@ -1897,14 +2017,26 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           : state.activeCollectionId;
       collectionsVersion += 1;
       loadedCollectionIndexIds.delete(collectionId);
+      loadedSchemaMapIds.delete(collectionId);
+      inflightSchemaMaps.delete(collectionId);
       const nextCounts = { ...state.collectionEndpointCounts };
       delete nextCounts[collectionId];
+      const nextSchemasByCol = { ...state.schemasByCollection };
+      delete nextSchemasByCol[collectionId];
+      const nextSchemaMapByCol = { ...state.schemaMapByCollection };
+      delete nextSchemaMapByCol[collectionId];
+      const nextSchemaTabs = state.schemaTabs.filter((st) => st.collectionId !== collectionId);
+      const activeSchemaStillExists = nextSchemaTabs.some((st) => st.tabId === state.activeSchemaTabId);
       setState({
         collections: next,
         collectionEndpointCounts: nextCounts,
         activeCollectionId: nextActiveColId,
         tabs: nextTabs,
         activeTabId: activeStillExists ? state.activeTabId : nextTabs[0]!.tabId,
+        schemaTabs: nextSchemaTabs,
+        activeSchemaTabId: activeSchemaStillExists ? state.activeSchemaTabId : null,
+        schemasByCollection: nextSchemasByCol,
+        schemaMapByCollection: nextSchemaMapByCol,
         exportCollectionId: state.exportCollectionId === collectionId ? null : state.exportCollectionId,
       });
       if (workerStorageMode === 'sqlite') {
@@ -2002,6 +2134,305 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       } else {
         await syncToWorker(next);
       }
+    },
+    async openSchemaTab(collectionId, schemaId) {
+      const tabId = `schema-tab-${schemaId}`;
+      const existing = state.schemaTabs.find((st) => st.tabId === tabId);
+      if (existing) {
+        setState({ activeSchemaTabId: existing.tabId, batchRun: null });
+        void ensureSchemaMapLoaded(collectionId);
+        return;
+      }
+      try {
+        const res = await sdk.worker.call<{
+          collectionId: string;
+          collectionName: string;
+          schema: ApiDataModel;
+        }>('schemas.get', { schemaId }, { projectId: state.projectId });
+        if (!res?.schema) return;
+        const tab: SchemaTabState = {
+          tabId,
+          collectionId: res.collectionId,
+          model: structuredClone(res.schema),
+          dirty: false,
+        };
+        setState({
+          schemaTabs: [...state.schemaTabs.filter((st) => st.tabId !== tabId), tab],
+          activeSchemaTabId: tabId,
+          batchRun: null,
+        });
+        void ensureSchemaMapLoaded(res.collectionId);
+      } catch (err) {
+        sdk.ui.toast({ message: err instanceof Error ? err.message : 'Failed to open data model', tone: 'error' });
+      }
+    },
+    async jumpToSchemaByName(collectionId, schemaName) {
+      const targetColId = collectionId || state.activeCollectionId || state.collections[0]?.id;
+      if (!targetColId || !schemaName.trim()) return;
+      let list = state.schemasByCollection[targetColId];
+      if (!list) {
+        try {
+          const res = await sdk.worker.call<{ schemas?: DataModelIndexItem[] }>(
+            'schemas.list',
+            { collectionId: targetColId },
+            { projectId: state.projectId },
+          );
+          list = res?.schemas ?? [];
+          setState({
+            schemasByCollection: { ...state.schemasByCollection, [targetColId]: list },
+          });
+        } catch {
+          list = [];
+        }
+      }
+      const match = list.find((s) => s.name === schemaName);
+      if (match) {
+        await actions.openSchemaTab(targetColId, match.id);
+      } else {
+        sdk.ui.toast({ message: `Data model "${schemaName}" not found`, tone: 'warning' });
+      }
+    },
+    async createNewSchema(collectionId, name, folderPath, initialSchema) {
+      const cleanName = name.trim();
+      if (!collectionId || !cleanName) return null;
+      const model = createEmptyDataModel(collectionId, {
+        name: cleanName,
+        ...(folderPath?.trim() ? { folderPath: folderPath.trim() } : {}),
+        ...(initialSchema ? { schema: initialSchema } : {}),
+      });
+      try {
+        const res = await sdk.worker.call<{
+          ok: boolean;
+          index?: CollectionIndexPayload | null;
+          schemaMap?: Record<string, Record<string, unknown>>;
+        }>(
+          'schemas.upsert',
+          { collectionId, schema: model },
+          { projectId: state.projectId },
+        );
+        const tabId = `schema-tab-${model.id}`;
+        const tab: SchemaTabState = {
+          tabId,
+          collectionId,
+          model: structuredClone(model),
+          dirty: false,
+        };
+        setState({
+          schemasByCollection: {
+            ...state.schemasByCollection,
+            [collectionId]: res?.index?.schemas ?? [
+              ...(state.schemasByCollection[collectionId] ?? []),
+              {
+                id: model.id,
+                collectionId,
+                name: model.name,
+                ...(model.folderPath ? { folderPath: model.folderPath } : {}),
+                rootType: inferSchemaRootType(model.schema),
+                updatedAt: model.updatedAt,
+              },
+            ],
+          },
+          schemaMapByCollection: res?.schemaMap
+            ? { ...state.schemaMapByCollection, [collectionId]: res.schemaMap }
+            : state.schemaMapByCollection,
+          schemaTabs: [...state.schemaTabs, tab],
+          activeSchemaTabId: tabId,
+          batchRun: null,
+        });
+        loadedSchemaMapIds.add(collectionId);
+        return model;
+      } catch (err) {
+        sdk.ui.toast({ message: err instanceof Error ? err.message : 'Failed to create data model', tone: 'error' });
+        return null;
+      }
+    },
+    updateActiveSchema(updater) {
+      if (!state.activeSchemaTabId) return;
+      const nextTabs = state.schemaTabs.map((tab) =>
+        tab.tabId === state.activeSchemaTabId
+          ? { ...tab, model: updater(tab.model), dirty: true }
+          : tab,
+      );
+      setState({ schemaTabs: nextTabs });
+    },
+    async saveActiveSchema() {
+      const tab = state.schemaTabs.find((st) => st.tabId === state.activeSchemaTabId);
+      if (!tab) return;
+      const updatedModel: ApiDataModel = {
+        ...tab.model,
+        name: tab.model.name.trim() || 'UntitledModel',
+        updatedAt: new Date().toISOString(),
+      };
+      setState({
+        schemaTabs: state.schemaTabs.map((st) =>
+          st.tabId === tab.tabId ? { ...st, saving: true } : st,
+        ),
+      });
+      try {
+        const res = await sdk.worker.call<{
+          ok: boolean;
+          renamedFrom?: string;
+          rewrittenEndpoints?: number;
+          rewrittenSchemas?: number;
+          index?: CollectionIndexPayload | null;
+          schemaMap?: Record<string, Record<string, unknown>>;
+        }>(
+          'schemas.upsert',
+          { collectionId: tab.collectionId, schema: updatedModel },
+          { projectId: state.projectId },
+        );
+        const renamedFrom = res?.renamedFrom;
+        const rewriteEp = (ep: ApiEndpoint): ApiEndpoint => {
+          if (!renamedFrom) return ep;
+          const rReq = ep.requestSchema ? rewriteSchemaRefs(ep.requestSchema, renamedFrom, updatedModel.name) : null;
+          const rRes = ep.responseSchema ? rewriteSchemaRefs(ep.responseSchema, renamedFrom, updatedModel.name) : null;
+          const rDoc = ep.docMeta ? rewriteSchemaRefs(ep.docMeta, renamedFrom, updatedModel.name) : null;
+          if (!rReq?.changed && !rRes?.changed && !rDoc?.changed) return ep;
+          return {
+            ...ep,
+            ...(rReq?.changed ? { requestSchema: rReq.value } : {}),
+            ...(rRes?.changed ? { responseSchema: rRes.value } : {}),
+            ...(rDoc?.changed ? { docMeta: rDoc.value } : {}),
+          };
+        };
+        const nextSchemaTabs = state.schemaTabs.map((st) => {
+          if (st.tabId === tab.tabId) {
+            return { ...st, model: structuredClone(updatedModel), dirty: false, saving: false };
+          }
+          if (renamedFrom && st.collectionId === tab.collectionId) {
+            const rw = rewriteSchemaRefs(st.model.schema, renamedFrom, updatedModel.name);
+            if (rw.changed) {
+              return { ...st, model: { ...st.model, schema: rw.value } };
+            }
+          }
+          return st;
+        });
+        const nextTabs = renamedFrom
+          ? state.tabs.map((t) =>
+              t.collectionId === tab.collectionId ? { ...t, endpoint: rewriteEp(t.endpoint) } : t,
+            )
+          : state.tabs;
+        const nextCols = renamedFrom
+          ? state.collections.map((c) =>
+              c.id === tab.collectionId
+                ? { ...c, endpoints: c.endpoints.map(rewriteEp) }
+                : c,
+            )
+          : state.collections;
+        setState({
+          schemaTabs: nextSchemaTabs,
+          tabs: nextTabs,
+          collections: nextCols,
+          schemasByCollection: res?.index?.schemas
+            ? { ...state.schemasByCollection, [tab.collectionId]: res.index.schemas }
+            : state.schemasByCollection,
+          schemaMapByCollection: res?.schemaMap
+            ? { ...state.schemaMapByCollection, [tab.collectionId]: res.schemaMap }
+            : state.schemaMapByCollection,
+        });
+        loadedSchemaMapIds.add(tab.collectionId);
+        if (res?.renamedFrom && ((res.rewrittenEndpoints ?? 0) > 0 || (res.rewrittenSchemas ?? 0) > 0)) {
+          hydratedEndpointIds.clear();
+          sdk.ui.toast({
+            message: `Saved "${updatedModel.name}" and updated ${(res.rewrittenEndpoints ?? 0) + (res.rewrittenSchemas ?? 0)} $ref(s)`,
+            tone: 'success',
+          });
+        } else {
+          sdk.ui.toast({ message: `Saved "${updatedModel.name}"`, tone: 'success', durationMs: 2000 });
+        }
+      } catch (err) {
+        setState({
+          schemaTabs: state.schemaTabs.map((st) =>
+            st.tabId === tab.tabId ? { ...st, saving: false } : st,
+          ),
+        });
+        sdk.ui.toast({ message: err instanceof Error ? err.message : 'Failed to save data model', tone: 'error' });
+      }
+    },
+    async deleteSchema(collectionId, schemaId) {
+      try {
+        const res = await sdk.worker.call<{
+          ok: boolean;
+          index?: CollectionIndexPayload | null;
+          schemaMap?: Record<string, Record<string, unknown>>;
+        }>(
+          'schemas.delete',
+          { collectionId, schemaId },
+          { projectId: state.projectId },
+        );
+        const targetTabId = `schema-tab-${schemaId}`;
+        const nextSchemaTabs = state.schemaTabs.filter((st) => st.tabId !== targetTabId);
+        const nextActiveSchemaTabId =
+          state.activeSchemaTabId === targetTabId
+            ? (nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null)
+            : state.activeSchemaTabId;
+        setState({
+          schemaTabs: nextSchemaTabs,
+          activeSchemaTabId: nextActiveSchemaTabId,
+          schemasByCollection: res?.index?.schemas
+            ? { ...state.schemasByCollection, [collectionId]: res.index.schemas }
+            : {
+                ...state.schemasByCollection,
+                [collectionId]: (state.schemasByCollection[collectionId] ?? []).filter(
+                  (s) => s.id !== schemaId,
+                ),
+              },
+          schemaMapByCollection: res?.schemaMap
+            ? { ...state.schemaMapByCollection, [collectionId]: res.schemaMap }
+            : state.schemaMapByCollection,
+        });
+        sdk.ui.toast({ message: 'Data model deleted', tone: 'info' });
+      } catch (err) {
+        sdk.ui.toast({ message: err instanceof Error ? err.message : 'Failed to delete data model', tone: 'error' });
+      }
+    },
+    async duplicateSchema(collectionId, schemaId) {
+      try {
+        const res = await sdk.worker.call<{
+          collectionId: string;
+          schema: ApiDataModel;
+        }>('schemas.get', { schemaId }, { projectId: state.projectId });
+        if (!res?.schema) return;
+        const existingNames = new Set(
+          (state.schemasByCollection[collectionId] ?? []).map((s) => s.name),
+        );
+        let candidate = `${res.schema.name}Copy`;
+        let counter = 2;
+        while (existingNames.has(candidate)) {
+          candidate = `${res.schema.name}Copy${counter++}`;
+        }
+        await actions.createNewSchema(
+          collectionId,
+          candidate,
+          res.schema.folderPath,
+          structuredClone(res.schema.schema),
+        );
+      } catch (err) {
+        sdk.ui.toast({ message: err instanceof Error ? err.message : 'Failed to duplicate data model', tone: 'error' });
+      }
+    },
+    async loadSchemaUsages(collectionId, schemaName) {
+      try {
+        const res = await sdk.worker.call<{ usages?: SchemaUsageRef[] }>(
+          'schemas.usages',
+          { collectionId, name: schemaName },
+          { projectId: state.projectId },
+        );
+        return res?.usages ?? [];
+      } catch {
+        return [];
+      }
+    },
+    selectSchemaTab(tabId) {
+      setState({ activeSchemaTabId: tabId, batchRun: null });
+    },
+    closeSchemaTab(tabId) {
+      const nextSchemaTabs = state.schemaTabs.filter((st) => st.tabId !== tabId);
+      const nextActiveSchemaTabId =
+        state.activeSchemaTabId === tabId
+          ? (nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null)
+          : state.activeSchemaTabId;
+      setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
     },
     async sendActiveRequest() {
       const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);
@@ -2254,25 +2685,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
 
       let firstEp: ApiEndpoint | undefined;
       if (useCompact && res.collections) {
-        loadedCollectionIndexIds.add(res.collectionId);
-        const counts: Record<string, number> = {};
-        const projectedCols = res.collections.map((summary) => {
-          counts[summary.id] = summary.endpointCount;
-          if (summary.id === res.collectionId && res.collectionIndex) {
-            return summaryToCollection(summary, res.collectionIndex);
-          }
-          const existing = state.collections.find((c) => c.id === summary.id);
-          return existing && loadedCollectionIndexIds.has(summary.id)
-            ? existing
-            : summaryToCollection(summary, null);
-        });
-        collectionsVersion += 1;
-        setState({
-          collections: projectedCols,
-          collectionEndpointCounts: counts,
-          activeCollectionId: res.collectionId,
-        });
-        firstEp = projectedCols.find((c) => c.id === res.collectionId)?.endpoints[0];
+        applyCompactCollectionUpdate(res.collections, res.collectionIndex, res.collectionId);
+        firstEp = state.collections.find((c) => c.id === res.collectionId)?.endpoints[0];
       } else if (res.snapshot) {
         applySnapshot(res.snapshot);
         setState({ activeCollectionId: res.collectionId });

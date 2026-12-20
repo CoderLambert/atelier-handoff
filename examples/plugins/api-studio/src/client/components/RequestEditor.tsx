@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
 import { buildRedactedCurl } from '../../shared/redaction.js';
+import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import {
   extractTemplateTokens,
@@ -235,7 +236,7 @@ export function RequestEditor({
 
   const handleGenerateExample = () => {
     const example = ep.requestSchema
-      ? generateExampleFromSchema(ep.requestSchema)
+      ? generateExampleFromSchema(ep.requestSchema, buildSchemaRootDoc(store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? '']))
       : { id: 1, name: 'example', active: true };
     actions.updateActiveEndpoint((cur) => ({
       ...cur,

@@ -27,7 +27,8 @@ import {
   materializeEndpointForCase,
   upsertEndpointCase,
 } from '../examples/plugins/api-studio/src/shared/cases.js';
-import { inferJsonSchemaFromValue } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
+import { inferJsonSchemaFromValue, resolveSchemaRef } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
+import { buildSchemaRootDoc } from '../examples/plugins/api-studio/src/shared/data-models.js';
 import { WebSocketServer } from 'ws';
 import {
   GRAPHQL_INTROSPECTION_QUERY,
@@ -749,8 +750,13 @@ test('OpenAPI nested $ref dereferencing, required query params in Mock Server, a
   assert.equal(ep.params[0]?.required, true);
   assert.ok(ep.responseSchema);
 
-  // Nested $ref violation must be caught without rootDoc
-  const validation = validateResponseAgainstSchema({ id: 'o1', user: {} }, ep.responseSchema);
+  // OpenAPI components.schemas are preserved as first-class Data Models and resolved via buildSchemaRootDoc
+  assert.ok(col.schemas && col.schemas.length >= 2);
+  const validation = validateResponseAgainstSchema(
+    { id: 'o1', user: {} },
+    ep.responseSchema,
+    buildSchemaRootDoc(col.schemas),
+  );
   assert.equal(validation.valid, false);
   assert.ok(validation.violations.some((v) => v.path === '$.user.email'));
 
@@ -1148,9 +1154,13 @@ components:
   assert.equal(tagsParam?.type, 'array<string>');
 
   const ownerProp = (ep.responseSchema?.properties as Record<string, Record<string, unknown>>)?.owner;
-  assert.equal(ownerProp?.type, 'object');
+  assert.equal(ownerProp?.$ref, '#/components/schemas/User');
   assert.equal(ownerProp?.description, 'Overridden owner description');
   assert.equal(ownerProp?.nullable, true);
+  const resolvedOwner = resolveSchemaRef(ownerProp, buildSchemaRootDoc(col.schemas));
+  assert.equal(resolvedOwner?.type, 'object');
+  assert.equal(resolvedOwner?.description, 'Overridden owner description');
+  assert.equal(resolvedOwner?.nullable, true);
 });
 
 test('Exporters generate redacted Markdown, OpenAPI 3.0 snippet, TypeScript types (with circular guard), cURL, and AI prompts', () => {

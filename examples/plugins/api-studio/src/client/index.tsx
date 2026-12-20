@@ -6,6 +6,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
+  Box,
   Columns2,
   PanelRightClose,
   PanelRightOpen,
@@ -36,6 +37,7 @@ import { EndpointMockView } from './components/EndpointMockView.js';
 import { StudioModals } from './components/Modals.js';
 import { RequestEditor } from './components/RequestEditor.js';
 import { ResponseViewer } from './components/ResponseViewer.js';
+import { SchemaEditorView } from './components/SchemaEditorView.js';
 import { formatShortMethod, Sidebar } from './components/Sidebar.js';
 import { TopBar } from './components/TopBar.js';
 import { TryItDrawer } from './components/TryItDrawer.js';
@@ -146,6 +148,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
     }, []);
     const activeTab =
       store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
+    const activeSchemaTab = store.activeSchemaTabId
+      ? store.schemaTabs.find((st) => st.tabId === store.activeSchemaTabId) ?? null
+      : null;
 
     const triggerFocusSearch = useCallback(() => {
       if (store.sidebarCollapsed) {
@@ -222,7 +227,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
       [store.splitDirection, store.splitRatio],
     );
 
-    if (!activeTab) {
+    if (!activeTab && !activeSchemaTab) {
       return (
         <div className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
           <TopBar
@@ -307,7 +312,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
               }}
             >
               {store.tabs.map((tab) => {
-                const isActive = tab.tabId === store.activeTabId;
+                const isActive = !activeSchemaTab && tab.tabId === store.activeTabId;
                 return (
                   <div key={tab.tabId} className="as-req-tab" data-active={isActive}>
                     <button
@@ -340,6 +345,35 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   </div>
                 );
               })}
+              {store.schemaTabs.map((sTab) => {
+                const isActive = activeSchemaTab?.tabId === sTab.tabId;
+                return (
+                  <div key={sTab.tabId} className="as-req-tab" data-active={isActive}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      tabIndex={isActive ? 0 : -1}
+                      className="as-req-tab-select"
+                      onClick={() => actions.selectSchemaTab(sTab.tabId)}
+                    >
+                      <Box size={11} aria-hidden="true" className="as-schema-tab-icon" />
+                      <span className="as-tree-label font-mono">
+                        {sTab.model.name || 'Model'}
+                      </span>
+                      {sTab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
+                    </button>
+                    <button
+                      type="button"
+                      className="as-tab-close-btn"
+                      aria-label={`Close ${sTab.model.name}`}
+                      onClick={() => actions.closeSchemaTab(sTab.tabId)}
+                    >
+                      <X size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                );
+              })}
               <button
                 type="button"
                 className="as-icon-btn"
@@ -353,7 +387,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
             </div>
 
             {/* Per-Endpoint Sub-View Switcher (调试 | 文档预览 | Mock) */}
-            {!store.batchRun && (
+            {!store.batchRun && !activeSchemaTab && (
               <div className="as-submode-bar">
                 <div
                   className="as-submode-tabs"
@@ -444,7 +478,16 @@ export function activate(sdk: AtelierHostSDK): () => void {
             )}
 
             {/* Active View Body */}
-            {activeTab.subView === 'design' && !store.batchRun ? (
+            {activeSchemaTab && !store.batchRun ? (
+              <SchemaEditorView
+                store={store}
+                activeSchemaTab={activeSchemaTab}
+                actions={actions}
+                sdk={sdk}
+                ui={ui}
+                t={t}
+              />
+            ) : activeTab.subView === 'design' && !store.batchRun ? (
               <DesignView
                 store={store}
                 activeTab={activeTab}

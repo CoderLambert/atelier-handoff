@@ -6,6 +6,7 @@
 import React, { useMemo, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { Copy, Play, Radio, Square } from 'lucide-react';
+import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
@@ -58,10 +59,11 @@ export function EndpointMockView({
     }
     const schema = first2xx?.schema ?? ep.responseSchema;
     if (schema) {
-      return JSON.stringify(generateExampleFromSchema(schema), null, 2);
+      const rootDoc = buildSchemaRootDoc(store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? '']);
+      return JSON.stringify(generateExampleFromSchema(schema, rootDoc), null, 2);
     }
     return JSON.stringify({ ok: true, endpoint: ep.name, path: pathname }, null, 2);
-  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname]);
+  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname, activeTab.collectionId, store.activeCollectionId, store.schemaMapByCollection]);
 
   const handleToggleMock = async () => {
     setBusy(true);
