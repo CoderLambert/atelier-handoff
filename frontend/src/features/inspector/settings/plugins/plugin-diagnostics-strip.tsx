@@ -67,17 +67,15 @@ export function PluginDiagnosticsStrip({
   );
 
   const circuitOpenUntil = workerDiagnostics?.circuitOpenUntil ?? null;
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [, setCountdownTick] = useState(0);
 
   useEffect(() => {
     if (circuitOpenUntil === null || circuitOpenUntil <= Date.now()) {
       return;
     }
-    setNowMs(Date.now());
     const timer = setInterval(() => {
-      const current = Date.now();
-      setNowMs(current);
-      if (current >= circuitOpenUntil) {
+      setCountdownTick((tick) => tick + 1);
+      if (Date.now() >= circuitOpenUntil) {
         clearInterval(timer);
       }
     }, 1000);
@@ -89,7 +87,7 @@ export function PluginDiagnosticsStrip({
       ? trustedPluginLoader.getPluginDiagnostics(installed.id)
       : undefined;
 
-  const alerts = derivePluginDiagnosticsAlerts(installed, workerDiagnostics, nowMs);
+  const alerts = derivePluginDiagnosticsAlerts(installed, workerDiagnostics, Date.now());
 
   const hasWorkerActivity = Boolean(
     workerDiagnostics &&

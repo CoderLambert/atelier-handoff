@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 TrustedHostPluginLoader 冷启耗时/诊断快照与 PluginErrorBoundary 重试状态恢复机制。
  * @implementation 覆盖 deferred/active/failed/incompatible 状态诊断、可控时钟冷启计时、超长错误截断、摘要升级重置旧指标与卸载裁剪，以及错误边界重试计数递增与 pluginId 切换复位。
- * @updated 2026-12-20T02:16:00-08:00
+ * @updated 2026-12-20T04:59:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

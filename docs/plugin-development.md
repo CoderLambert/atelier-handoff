@@ -78,7 +78,7 @@ Tier 2 插件可通过冻结的 `AtelierHostSDK.workbench` 安全复用宿主内
 
 - **P0 能力**：
   - `sdk.workbench.openPanel(panelId)`：打开指定宿主面板；
-  - `sdk.workbench.terminal.runCommand(...)`：在受控终端执行命令（需终端权限与命令消毒）；
+  - `sdk.workbench.terminal.{ isAvailable(), open(), runInTab(...) }`：在受控终端打开标签或执行命令（需终端权限与命令消毒）；
   - `sdk.workbench.chat.insertToComposer(...)`：向主对话输入框插入或替换内容。
 - **P1 能力**：
   - `sdk.workbench.files.openPreview({ path, line?, column? })`：在宿主只读代码预览器打开工作区相对路径并滚动至目标行（自动拦截绝对路径、`..`、`.git` 段与百分号编码绕过；`column` 为 best-effort 预留参数）。
