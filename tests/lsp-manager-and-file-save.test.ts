@@ -538,7 +538,10 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     await createSampleTsProject(root);
     let disposedCount = 0;
     const spawnGate: { release?: () => void } = {};
-    const releasePendingSpawn = () => releasePendingSpawn();
+    const releasePendingSpawn = (): void => {
+      const fn = spawnGate.release;
+      fn?.();
+    };
 
     const slowAdapter: LspServerAdapter = {
       id: 'slow-ts',
