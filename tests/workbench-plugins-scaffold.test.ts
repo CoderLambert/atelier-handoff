@@ -170,6 +170,9 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
 
     const slots: Array<{ id: string; slot: string }> = [];
     const surfaces = new Map<string, React.ComponentType<Record<string, unknown>>>();
+    const toasts: Array<{ tone?: string; message?: string }> = [];
+    const buttonClicks: Array<{ label: string; onClick?: () => void }> = [];
+    let gitPanelResponse: 'fail-result' | 'reject' = 'fail-result';
 
     const handle = await mod.activate(
       Object.freeze({
@@ -206,12 +209,20 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
           },
           openSurface: () => 'tab-1',
           closeSurface: () => undefined,
-          toast: () => () => undefined,
+          toast: (opts: { tone?: string; message?: string }) => {
+            toasts.push(opts);
+            return () => undefined;
+          },
           components: Object.freeze({
             DiffBlock: () => React.createElement('pre'),
             CodeViewer: () => React.createElement('pre'),
-            Button: (props: { children?: React.ReactNode }) =>
-              React.createElement('button', null, props.children),
+            Button: (props: { children?: React.ReactNode; onClick?: () => void }) => {
+              const label = React.Children.toArray(props.children)
+                .filter((c) => typeof c === 'string')
+                .join('');
+              buttonClicks.push({ label, onClick: props.onClick });
+              return React.createElement('button', null, props.children);
+            },
             Badge: (props: { children?: React.ReactNode }) =>
               React.createElement('span', null, props.children),
             Input: (props: { placeholder?: string }) =>
@@ -222,7 +233,12 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
         workbench: Object.freeze({
           git: Object.freeze({
             isAvailable: () => true,
-            openPanel: async () => ({ ok: true, data: undefined }),
+            openPanel: async () => {
+              if (gitPanelResponse === 'reject') {
+                throw new Error('bridge offline');
+              }
+              return { ok: false, reason: 'module-unavailable', message: 'Git module disabled' };
+            },
             openDiff: async () => ({ ok: true, data: undefined }),
           }),
         }),
@@ -246,6 +262,17 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
     );
     assert.ok(html.includes('Add an item...'));
     assert.ok(html.includes('Host Git'));
+    const hostGitBtn = buttonClicks.find((btn) => btn.label.includes('Host Git'));
+    assert.ok(hostGitBtn?.onClick);
+    hostGitBtn.onClick();
+    await new Promise((r) => setTimeout(r, 10));
+    gitPanelResponse = 'reject';
+    hostGitBtn.onClick();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(toasts, [
+      { tone: 'warning', message: 'Git module disabled' },
+      { tone: 'warning', message: 'bridge offline' },
+    ]);
     handle.dispose();
   } finally {
     worker?.kill();

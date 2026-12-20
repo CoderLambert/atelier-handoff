@@ -9,7 +9,10 @@ import type { InstalledExternalPlugin } from '@shared/plugins';
 import { HostToastStore } from '@components/ui/toast-store';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
 import { TrustedHostPluginLoader } from './host-sdk/trusted-loader';
-import { derivePluginDiagnosticsAlerts } from '@features/inspector/settings/plugins/plugin-diagnostics-strip';
+import {
+  derivePluginDiagnosticsAlerts,
+  subscribeCircuitCountdown,
+} from '@features/inspector/settings/plugins/plugin-diagnostics-strip';
 import { PluginErrorBoundary } from './slots/plugin-error-boundary';
 import { PluginSurfaceRegistry } from './surfaces/surface-store';
 
@@ -235,4 +238,37 @@ test('derivePluginDiagnosticsAlerts computes incompatible engine hints and circu
   assert.ok(alerts.engineIncompatible);
   assert.equal(alerts.engineIncompatible.requiredRange, '>=99.0.0');
   assert.equal(alerts.circuitRemainingSeconds, null);
+});
+
+test('subscribeCircuitCountdown skips expired timestamps, ticks while active, and cleans up on expiry or unsubscribe', async () => {
+  let ticks = 0;
+  // Already expired -> never schedules ticks
+  const unsubExpired = subscribeCircuitCountdown(
+    1_000,
+    () => (ticks += 1),
+    () => 1_500,
+    10,
+  );
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(ticks, 0);
+  unsubExpired();
+
+  // Active cooldown ticks and auto-clears once now() >= circuitOpenUntil
+  let fakeNow = 1_000;
+  let activeTicks = 0;
+  const unsubActive = subscribeCircuitCountdown(
+    1_025,
+    () => {
+      activeTicks += 1;
+      fakeNow += 15;
+    },
+    () => fakeNow,
+    10,
+  );
+  await new Promise((r) => setTimeout(r, 60));
+  const settledTicks = activeTicks;
+  assert.ok(settledTicks >= 2);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(activeTicks, settledTicks);
+  unsubActive();
 });

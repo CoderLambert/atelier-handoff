@@ -1,9 +1,9 @@
 /**
  * @file 在插件设置卡片中渲染单个外部插件的只读运行态诊断条。
  * @implementation 订阅 TrustedHostPluginLoader 渲染侧冷启/激活状态，并合并 engines.atelier 兼容性校验与后端 Worker RPC/P95/崩溃/熔断倒计时统计，以紧凑只读徽章呈现。
- * @updated 2026-12-20T04:56:00-08:00
+ * @updated 2026-12-20T05:04:00-08:00
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import { Activity, AlertTriangle, Clock } from 'lucide-react';
 import {
   ATELIER_HOST_VERSION,
@@ -49,6 +49,24 @@ export function derivePluginDiagnosticsAlerts(
   return { engineIncompatible, circuitRemainingSeconds };
 }
 
+export function subscribeCircuitCountdown(
+  circuitOpenUntil: number | null,
+  onChange: () => void,
+  now: () => number = Date.now,
+  intervalMs = 1000,
+): () => void {
+  if (circuitOpenUntil === null || circuitOpenUntil <= now()) {
+    return () => undefined;
+  }
+  const timer = setInterval(() => {
+    onChange();
+    if (now() >= circuitOpenUntil) {
+      clearInterval(timer);
+    }
+  }, intervalMs);
+  return () => clearInterval(timer);
+}
+
 export interface PluginDiagnosticsStripProps {
   readonly installed: InstalledExternalPlugin;
   readonly workerDiagnostics?: PluginWorkerDiagnostics;
@@ -67,42 +85,41 @@ export function PluginDiagnosticsStrip({
   );
 
   const circuitOpenUntil = workerDiagnostics?.circuitOpenUntil ?? null;
-  const [, setCountdownTick] = useState(0);
-
-  useEffect(() => {
-    if (circuitOpenUntil === null || circuitOpenUntil <= Date.now()) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setCountdownTick((tick) => tick + 1);
-      if (Date.now() >= circuitOpenUntil) {
-        clearInterval(timer);
-      }
-    }, 1000);
-    return () => clearInterval(timer);
+  const subscribeCountdown = useCallback(
+    (onStoreChange: () => void) => subscribeCircuitCountdown(circuitOpenUntil, onStoreChange),
+    [circuitOpenUntil],
+  );
+  const getRemainingSeconds = useCallback(() => {
+    if (circuitOpenUntil === null) return null;
+    const remainingMs = circuitOpenUntil - Date.now();
+    return remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / 1000)) : null;
   }, [circuitOpenUntil]);
+  const circuitRemainingSeconds = useSyncExternalStore(
+    subscribeCountdown,
+    getRemainingSeconds,
+    () => null,
+  );
 
   const clientDiag =
     installed.trustLevel === 'trusted-host'
       ? trustedPluginLoader.getPluginDiagnostics(installed.id)
       : undefined;
 
-  const alerts = derivePluginDiagnosticsAlerts(installed, workerDiagnostics, Date.now());
+  const { engineIncompatible } = derivePluginDiagnosticsAlerts(installed, undefined, 0);
 
   const hasWorkerActivity = Boolean(
     workerDiagnostics &&
     (workerDiagnostics.running ||
       workerDiagnostics.callCount > 0 ||
       workerDiagnostics.crashCount > 0 ||
-      alerts.circuitRemainingSeconds !== null),
+      circuitRemainingSeconds !== null),
   );
 
-  if (!clientDiag && !hasWorkerActivity && !alerts.engineIncompatible) {
+  if (!clientDiag && !hasWorkerActivity && !engineIncompatible) {
     return null;
   }
 
-  const effectiveState =
-    clientDiag?.state ?? (alerts.engineIncompatible ? 'incompatible' : undefined);
+  const effectiveState = clientDiag?.state ?? (engineIncompatible ? 'incompatible' : undefined);
 
   const stateVariant =
     effectiveState === 'failed' || effectiveState === 'incompatible'
@@ -111,10 +128,10 @@ export function PluginDiagnosticsStrip({
         ? 'secondary'
         : 'outline';
 
-  const engineHint = alerts.engineIncompatible
+  const engineHint = engineIncompatible
     ? t('diagnostics.engineIncompatibleHint', {
-        required: alerts.engineIncompatible.requiredRange,
-        current: alerts.engineIncompatible.hostVersion,
+        required: engineIncompatible.requiredRange,
+        current: engineIncompatible.hostVersion,
       })
     : null;
 
@@ -145,10 +162,10 @@ export function PluginDiagnosticsStrip({
           {t('diagnostics.workerRunning')}
         </Badge>
       ) : null}
-      {alerts.circuitRemainingSeconds !== null ? (
+      {circuitRemainingSeconds !== null ? (
         <Badge variant="destructive" className="h-5 gap-1 px-1.5 font-mono text-[10px]">
           <Clock size={10} className="shrink-0" aria-hidden="true" />
-          {t('diagnostics.circuitOpen', { seconds: alerts.circuitRemainingSeconds })}
+          {t('diagnostics.circuitOpen', { seconds: circuitRemainingSeconds })}
         </Badge>
       ) : null}
       {workerDiagnostics && workerDiagnostics.callCount > 0 ? (

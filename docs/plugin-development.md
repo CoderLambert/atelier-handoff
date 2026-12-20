@@ -82,7 +82,7 @@ Tier 2 插件可通过冻结的 `AtelierHostSDK.workbench` 安全复用宿主内
   - `sdk.workbench.chat.insertToComposer(...)`：向主对话输入框插入或替换内容。
 - **P1 能力**：
   - `sdk.workbench.files.openPreview({ path, line?, column? })`：在宿主只读代码预览器打开工作区相对路径并滚动至目标行（自动拦截绝对路径、`..`、`.git` 段与百分号编码绕过；`column` 为 best-effort 预留参数）。
-  - `sdk.workbench.git.{ isAvailable(), openPanel({ tab }), openDiff({ path?, ref? }) }`：打开宿主 Git 面板（`'files' | 'history' | 'worktrees'`）或文件/历史版本视图；`ref` 必须为完整 40 位 SHA-1 或 64 位 SHA-256 commit OID（与后端 `gitOid` 强契约对齐）。
+  - `sdk.workbench.git.{ isAvailable(), openPanel({ tab? }?), openDiff({ path?, ref? }?) }`：打开宿主 Git 面板（`'files' | 'history' | 'worktrees'`）或文件/历史版本视图；`ref` 必须为完整 40 位 SHA-1 或 64 位 SHA-256 commit OID（与后端 `gitOid` 强契约对齐）。
   - `sdk.workbench.browser.{ isAvailable(), openUrl({ url, target? }) }`：仅放行无凭据的 `http:` / `https:` 安全链接。
 
 调用前建议检查对应 `isAvailable?.()`，并对返回的 `{ ok: false }` 及 Promise 拒绝（`.catch()`）给出轻量 toast 兜底提示。
@@ -119,7 +119,7 @@ Tier 1 外部插件 UI 通过受控静态路由 `/plugin-assets/:pluginId/:versi
 
 为避免每个新插件或新功能反复手写参差不齐的基础渲染，Atelier 对所有 Tier 2（`trusted-host`）插件执行**宿主通用组件库优先**原则：
 
-1. **优先消费 `sdk.ui.components`**：直接复用宿主原语（`CodeViewer`、`DiffBlock`、`Button`、`Badge`、`Input`、`Switch`），自动继承明暗主题、无障碍交互、双语文案与对比度规范。
+1. **优先消费 `sdk.ui.components`**：直接复用宿主原语（`CodeViewer`、`DiffBlock`、`SchemaViewer`、`Button`、`Badge`、`Input`、`Switch`），自动继承明暗主题、无障碍交互、双语文案与对比度规范。
 2. **通用 UI 能力优先沉淀到宿主组件库**：跨插件复用原语应先沉淀至 `frontend/src/components/` 并经 `shared/plugins/host-sdk-contract.ts` 与 `frontend/src/app/plugins/host-sdk/ui-primitives.tsx` 暴露。
 3. **样式边界**：插件自带 CSS 必须以 `[data-plugin-id="<pluginId>"]` 作用域隔离，颜色、圆角、字体与阴影一律引用宿主 `--ui-*` / `--font-*` / `--radius-*` CSS 变量。
 
