@@ -1,9 +1,18 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-20T01:46:00-08:00
+ * @updated 2026-12-20T08:38:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
+import type {
+  LspDiagnosticsEvent,
+  LspDiagnosticsListResponse,
+  LspHoverResult,
+  LspLocation,
+  LspSeverity,
+  LspStatusSummary,
+  SaveProjectFileResponse,
+} from '../lsp/index.js';
 import type { PluginStorageItem } from './external-manifest.js';
 import type { BuiltinPluginId, PluginAvailability, PluginSlotId } from './types.js';
 
@@ -227,6 +236,7 @@ export type WorkbenchActionFailureReason =
   | 'invalid-target'
   | 'limit-reached'
   | 'busy'
+  | 'conflict'
   | 'timeout'
   | 'aborted';
 
@@ -236,6 +246,7 @@ export type WorkbenchActionResult<TData = undefined> =
       readonly ok: false;
       readonly reason: WorkbenchActionFailureReason;
       readonly message?: string;
+      readonly details?: Readonly<Record<string, unknown>>;
     };
 
 export interface WorkbenchModuleStatus {
@@ -282,8 +293,64 @@ export interface OpenFilePreviewRequest {
   readonly column?: number;
 }
 
+export interface SaveWorkspaceFileRequest {
+  readonly path: string;
+  readonly content: string;
+  readonly expectedMtimeMs?: number;
+  readonly projectId?: string | null;
+}
+
 export interface AtelierHostWorkbenchFilesApi {
   openPreview(request: OpenFilePreviewRequest): Promise<WorkbenchActionResult>;
+  saveContent(
+    request: SaveWorkspaceFileRequest,
+  ): Promise<WorkbenchActionResult<SaveProjectFileResponse>>;
+}
+
+export interface AtelierHostWorkbenchDiagnosticsApi {
+  getStatus(options?: {
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<LspStatusSummary>>;
+  list(options?: {
+    readonly projectId?: string | null;
+    readonly path?: string;
+    readonly severity?: LspSeverity | 'all';
+    readonly limit?: number;
+    readonly waitMs?: number;
+  }): Promise<WorkbenchActionResult<LspDiagnosticsListResponse>>;
+  getDefinition(request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<readonly LspLocation[]>>;
+  getReferences(request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly includeDeclaration?: boolean;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<readonly LspLocation[]>>;
+  getHover(request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<LspHoverResult | null>>;
+  syncDocument(request: {
+    readonly path: string;
+    readonly content: string;
+    readonly version?: number;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult>;
+  closeDocument(request: {
+    readonly path: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult>;
+  onDidChange(
+    listener: (event: LspDiagnosticsEvent) => void,
+    options?: { readonly projectId?: string | null },
+  ): () => void;
 }
 
 export interface OpenGitPanelRequest {
@@ -320,6 +387,7 @@ export interface AtelierHostWorkbenchApi {
   readonly files: Readonly<AtelierHostWorkbenchFilesApi>;
   readonly git: Readonly<AtelierHostWorkbenchGitApi>;
   readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
+  readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
 }
 
 export interface AtelierHostSDK {

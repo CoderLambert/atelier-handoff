@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-05T01:08:00+08:00
+ * @updated 2026-12-20T08:36:00-08:00
  */
 import {
   createPluginLifecycleService,
@@ -114,6 +114,7 @@ export interface Runner {
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
+  lsp?: RunMcpToolHost['lsp'];
   shutdown(): Promise<void>;
 }
 export class AgentRunner implements Runner {
@@ -121,6 +122,7 @@ export class AgentRunner implements Runner {
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
   pluginStorage?: RunMcpToolHost['pluginStorage'];
   pluginWorkerHost?: RunMcpToolHost['pluginWorkerHost'];
+  lsp?: RunMcpToolHost['lsp'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
   constructor(
@@ -461,22 +463,21 @@ export class AgentRunner implements Runner {
           return isPluginEnabled(manifest, this.store.plugins.readPreferences(), targetProjectId);
         },
         ...(() => {
-          const pluginLifecycle =
-            this.pluginLifecycle ??
-            createPluginLifecycleService({
-              repo: this.store.plugins,
-              transaction: (work) => this.store.transaction(work),
-              emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
-            });
+          const base = {
+            repo: this.store.plugins,
+            transaction: <T>(w: () => T) => this.store.transaction(w),
+            emitEvent: this.store.event.bind(this.store),
+          };
+          const pluginLifecycle = this.pluginLifecycle ?? createPluginLifecycleService(base);
           const pluginStorage =
             this.pluginStorage ??
-            createPluginStorageService({
-              repo: this.store.plugins,
-              lifecycle: pluginLifecycle,
-              transaction: (work) => this.store.transaction(work),
-              emitEvent: (runId, sid, type, payload) => this.store.event(runId, sid, type, payload),
-            });
-          return { pluginLifecycle, pluginStorage, pluginWorkerHost: this.pluginWorkerHost };
+            createPluginStorageService({ ...base, lifecycle: pluginLifecycle });
+          return {
+            pluginLifecycle,
+            pluginStorage,
+            pluginWorkerHost: this.pluginWorkerHost,
+            lsp: this.lsp,
+          };
         })(),
         approve: (operation, scope) =>
           this.permissions.request(run, workingDirectory, operation, scope),

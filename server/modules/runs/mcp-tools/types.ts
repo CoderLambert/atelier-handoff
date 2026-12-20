@@ -1,8 +1,9 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
  * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-17T23:59:00+08:00
+ * @updated 2026-12-20T08:36:00-08:00
  */
+import type { LspManager } from '#server/modules/lsp/index.js';
 import type {
   ExternalPluginWorkerHost,
   PluginLifecycleService,
@@ -150,6 +151,7 @@ export interface RunMcpToolHost {
   ): Promise<unknown>;
   schedules?: ScheduleToolService;
   tickets?: TicketToolService;
+  lsp?: LspManager;
 }
 
 export interface ToolRegistration {

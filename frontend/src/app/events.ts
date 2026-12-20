@@ -1,9 +1,10 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图。
  * @implementation 从游标建立 SSE，合并查询失效请求并分发结束通知；对 ui.action 执行实时游标水位、时效窗口与当前会话三重校验以防止断线重连回放。
- * @updated 2026-12-17T15:10:00+08:00
+ * @updated 2026-12-20T08:38:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
+import { publishLspDiagnosticsEvent } from './lsp/events-bus';
 import type { QueryClient } from '@tanstack/react-query';
 import { uiActionEventPayloadSchema, type UiActionEventPayload } from '@shared/actions';
 import type { RunEvent, RunStatus } from '@shared/types';
@@ -145,6 +146,14 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       latest = Number((event as MessageEvent).lastEventId) || 0;
       minLiveEventId = latest;
       refreshVisible();
+    });
+    source.addEventListener('lsp.diagnostics', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as { payload?: unknown };
+        publishLspDiagnosticsEvent(parsed.payload);
+      } catch {
+        // Ignore malformed ephemeral diagnostics frames.
+      }
     });
     source.onmessage = (message) => {
       const id = Number(message.lastEventId);

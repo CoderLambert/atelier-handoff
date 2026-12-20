@@ -137,6 +137,7 @@ export async function createApp(options: CreateAppOptions) {
   runner.pluginLifecycle = plugins.pluginLifecycle;
   runner.pluginStorage = plugins.pluginStorage;
   runner.pluginWorkerHost = plugins.externalPluginWorkerHost;
+  runner.lsp = lsp;
   const csrfToken = randomBytes(32).toString('hex');
   const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);
   const terminals = new TerminalManager({
