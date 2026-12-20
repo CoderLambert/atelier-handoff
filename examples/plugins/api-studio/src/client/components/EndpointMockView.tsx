@@ -50,6 +50,8 @@ export function EndpointMockView({
   const mockBase = store.mock.baseUrl ?? 'http://127.0.0.1:4010';
   const fullMockUrl = `${mockBase.replace(/\/+$/u, '')}${pathname}`;
 
+  const mockColId = activeTab.collectionId ?? store.activeCollectionId ?? '';
+  const activeMockSchemaMap = mockColId ? store.schemaMapByCollection?.[mockColId] : undefined;
   const previewJson = useMemo(() => {
     const first2xx = ep.docMeta?.responses?.find((r) => /^2\d\d$/u.test(r.statusCode));
     if (first2xx?.example !== undefined) {
@@ -59,11 +61,11 @@ export function EndpointMockView({
     }
     const schema = first2xx?.schema ?? ep.responseSchema;
     if (schema) {
-      const rootDoc = buildSchemaRootDoc(store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? '']);
+      const rootDoc = activeMockSchemaMap ? buildSchemaRootDoc(activeMockSchemaMap) : undefined;
       return JSON.stringify(generateExampleFromSchema(schema, rootDoc), null, 2);
     }
     return JSON.stringify({ ok: true, endpoint: ep.name, path: pathname }, null, 2);
-  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname, activeTab.collectionId, store.activeCollectionId, store.schemaMapByCollection]);
+  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname, activeMockSchemaMap]);
 
   const handleToggleMock = async () => {
     setBusy(true);

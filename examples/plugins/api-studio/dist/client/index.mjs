@@ -4973,10 +4973,14 @@ function collectSchemaRefs(node, out = /* @__PURE__ */ new Set(), depth = 0) {
   }
   return out;
 }
-function rewriteSchemaRefs(node, oldName, newName, depth = 0) {
+function rewriteSchemaRefs(node, oldName, newName, depth = 0, visited = /* @__PURE__ */ new WeakSet()) {
   if (depth > MAX_TRAVERSAL_DEPTH || !node || typeof node !== "object" || oldName === newName) {
     return { value: node, changed: false };
   }
+  if (visited.has(node)) {
+    return { value: node, changed: false };
+  }
+  visited.add(node);
   if (Array.isArray(node)) {
     let changed2 = false;
     const next2 = node.map((item) => {
@@ -5028,7 +5032,11 @@ function dereferenceSchemaOnce(schema4, rootDoc) {
   }
   return structuredClone(resolved);
 }
+var MAX_JSONC_INPUT_CHARS = 2 * 1024 * 1024;
 function parseJsoncWithComments(rawText) {
+  if (rawText.length > MAX_JSONC_INPUT_CHARS) {
+    throw new Error("JSON/JSONC input exceeds 2 MiB limit.");
+  }
   const fieldComments = /* @__PURE__ */ new Map();
   const lines = rawText.split(/\r?\n/u);
   let pendingComment = "";
@@ -5120,8 +5128,33 @@ function parseJsoncWithComments(rawText) {
     }
     out += ch;
   }
-  const withoutTrailingCommas = out.replace(/,\s*([}\]])/gu, "$1");
-  const value = JSON.parse(withoutTrailingCommas);
+  let clean = "";
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    if (inString) {
+      clean += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      clean += ch;
+      continue;
+    }
+    if (ch === ",") {
+      let j = i + 1;
+      while (j < out.length && /\s/u.test(out[j])) j++;
+      if (out[j] === "}" || out[j] === "]") {
+        continue;
+      }
+    }
+    clean += ch;
+  }
+  const value = JSON.parse(clean);
   return { value, fieldComments };
 }
 function applyFieldComments(schema4, fieldComments, depth = 0) {
@@ -5200,6 +5233,24 @@ function smartMergeSchemas(existing, incoming, depth = 0) {
   }
   return merged;
 }
+function createUniqueIdentifierResolver() {
+  const rawToId = /* @__PURE__ */ new Map();
+  const usedIds = /* @__PURE__ */ new Set();
+  return (rawName) => {
+    const existing = rawToId.get(rawName);
+    if (existing) return existing;
+    const base = sanitizeTsIdentifier(rawName);
+    let candidate = base;
+    let suffix = 2;
+    while (usedIds.has(candidate)) {
+      candidate = `${base}${suffix}`;
+      suffix += 1;
+    }
+    rawToId.set(rawName, candidate);
+    usedIds.add(candidate);
+    return candidate;
+  };
+}
 function sanitizeTsIdentifier(raw) {
   const cleaned = raw.replace(/[^a-zA-Z0-9_$]+/gu, "_").replace(/^_+|_+$/gu, "");
   if (!cleaned) return "Model";
@@ -5210,6 +5261,7 @@ function formatTsKey(key) {
   return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
 }
 function generateTypeScriptFromSchema(modelName, schema4, rootDoc) {
+  const resolveId = createUniqueIdentifierResolver();
   const emitted = /* @__PURE__ */ new Set();
   const blocks = [];
   const queue = [
@@ -5217,7 +5269,7 @@ function generateTypeScriptFromSchema(modelName, schema4, rootDoc) {
   ];
   const componentsMap = rootDoc && typeof rootDoc.components === "object" && rootDoc.components && typeof rootDoc.components.schemas === "object" ? rootDoc.components.schemas : void 0;
   function enqueueRef(refName) {
-    const tsName = sanitizeTsIdentifier(refName);
+    const tsName = resolveId(refName);
     if (!emitted.has(refName) && componentsMap && Object.prototype.hasOwnProperty.call(componentsMap, refName)) {
       const target = componentsMap[refName];
       if (target && typeof target === "object" && !Array.isArray(target)) {
@@ -5297,7 +5349,7 @@ ${indent}}`;
     const current = queue.shift();
     if (emitted.has(current.name)) continue;
     emitted.add(current.name);
-    const tsName = sanitizeTsIdentifier(current.name);
+    const tsName = resolveId(current.name);
     const desc = typeof current.schema.description === "string" && current.schema.description.trim() ? `/** ${current.schema.description.trim().replace(/\*\//gu, "* /")} */
 ` : "";
     const isPlainObject = !current.schema.$ref && !Array.isArray(current.schema.allOf) && !Array.isArray(current.schema.oneOf) && !Array.isArray(current.schema.anyOf) && !Array.isArray(current.schema.enum) && current.schema.properties && typeof current.schema.properties === "object" && !Array.isArray(current.schema.properties) && Object.keys(current.schema.properties).length > 0 && current.schema.nullable !== true;
@@ -5311,6 +5363,7 @@ ${indent}}`;
   return blocks.join("\n\n");
 }
 function generateZodFromSchema(modelName, schema4, rootDoc) {
+  const resolveId = createUniqueIdentifierResolver();
   const emittedOrder = [];
   const emittedSet = /* @__PURE__ */ new Set();
   const visitingSet = /* @__PURE__ */ new Set();
@@ -5352,7 +5405,7 @@ function generateZodFromSchema(modelName, schema4, rootDoc) {
     if (typeof obj.$ref === "string") {
       const refName = extractRefSchemaName(obj.$ref);
       if (refName && modelSchemas.has(refName)) {
-        const refVar = `${sanitizeTsIdentifier(refName)}Schema`;
+        const refVar = `${resolveId(refName)}Schema`;
         const needsLazy = refName === currentModel || cyclicModels.has(refName) || emittedOrder.indexOf(refName) > emittedOrder.indexOf(currentModel);
         expr = needsLazy ? `z.lazy(() => ${refVar})` : refVar;
       } else {
@@ -5378,6 +5431,9 @@ function generateZodFromSchema(modelName, schema4, rootDoc) {
           else if (obj.format === "uri" || obj.format === "url") expr += ".url()";
           if (typeof obj.minLength === "number") expr += `.min(${obj.minLength})`;
           if (typeof obj.maxLength === "number") expr += `.max(${obj.maxLength})`;
+          if (typeof obj.pattern === "string" && obj.pattern.length > 0 && obj.pattern.length <= 256) {
+            expr += `.regex(new RegExp(${JSON.stringify(obj.pattern)}))`;
+          }
           break;
         }
         case "integer":
@@ -5428,7 +5484,7 @@ ${indent}})`;
   for (const name of emittedOrder) {
     const def = modelSchemas.get(name);
     if (!def) continue;
-    const id = sanitizeTsIdentifier(name);
+    const id = resolveId(name);
     const vName = `${id}Schema`;
     const isCyclic = cyclicModels.has(name);
     const body = renderZod(def, "", name);
@@ -5436,7 +5492,7 @@ ${indent}})`;
       isCyclic ? `export const ${vName}: z.ZodTypeAny = ${body};` : `export const ${vName} = ${body};`
     );
   }
-  const rootId = sanitizeTsIdentifier(modelName);
+  const rootId = resolveId(modelName);
   blocks.push(`export type ${rootId} = z.infer<typeof ${rootId}Schema>;`);
   return blocks.join("\n\n");
 }
@@ -5785,17 +5841,23 @@ function SchemaFieldEditor({
                   },
                   schemaRootDoc
                 );
-                const unlinkedType = normalizeFieldType(
-                  unlinked.type ?? (unlinked.properties ? "object" : unlinked.items ? "array" : "object")
-                );
-                const unlinkedChildren = unlinkedType === "object" ? schemaToFieldNodes(unlinked) : [];
+                const wrapper = {
+                  type: "object",
+                  properties: Object.defineProperty(/* @__PURE__ */ Object.create(null), node.name || "field", {
+                    value: unlinked,
+                    enumerable: true,
+                    writable: true,
+                    configurable: true
+                  }),
+                  ...node.required ? { required: [node.name || "field"] } : {}
+                };
+                const converted = schemaToFieldNodes(wrapper)[0];
                 commitNodes(
-                  updateNodeByPath(nodes, node.id, (cur) => ({
-                    ...cur,
-                    type: unlinkedType,
-                    refName: void 0,
-                    children: unlinkedChildren
-                  }))
+                  updateNodeByPath(
+                    nodes,
+                    node.id,
+                    (cur) => converted ? { ...converted, id: cur.id, name: cur.name, required: cur.required } : { ...cur, type: "object", refName: void 0, children: [] }
+                  )
                 );
               },
               children: /* @__PURE__ */ jsx2(Unlink, { size: 11, "aria-hidden": "true" })
@@ -6801,9 +6863,10 @@ function DocView({
   const { CodeViewer, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const docColId = activeTab.collectionId ?? store.activeCollectionId ?? "";
+  const activeSchemaMap = docColId ? store.schemaMapByCollection?.[docColId] : void 0;
   const schemaRootDoc = useMemo3(
-    () => docColId ? buildSchemaRootDoc(store.schemaMapByCollection?.[docColId]) : void 0,
-    [docColId, store.schemaMapByCollection]
+    () => activeSchemaMap ? buildSchemaRootDoc(activeSchemaMap) : void 0,
+    [activeSchemaMap]
   );
   const docMeta = ep.docMeta;
   const [authExpanded, setAuthExpanded] = useState2(true);
@@ -7600,6 +7663,8 @@ function EndpointMockView({
   const pathname = extractMockPathname(ep.url);
   const mockBase = store.mock.baseUrl ?? "http://127.0.0.1:4010";
   const fullMockUrl = `${mockBase.replace(/\/+$/u, "")}${pathname}`;
+  const mockColId = activeTab.collectionId ?? store.activeCollectionId ?? "";
+  const activeMockSchemaMap = mockColId ? store.schemaMapByCollection?.[mockColId] : void 0;
   const previewJson = useMemo4(() => {
     const first2xx = ep.docMeta?.responses?.find((r) => /^2\d\d$/u.test(r.statusCode));
     if (first2xx?.example !== void 0) {
@@ -7607,11 +7672,11 @@ function EndpointMockView({
     }
     const schema4 = first2xx?.schema ?? ep.responseSchema;
     if (schema4) {
-      const rootDoc = buildSchemaRootDoc(store.schemaMapByCollection?.[activeTab.collectionId ?? store.activeCollectionId ?? ""]);
+      const rootDoc = activeMockSchemaMap ? buildSchemaRootDoc(activeMockSchemaMap) : void 0;
       return JSON.stringify(generateExampleFromSchema(schema4, rootDoc), null, 2);
     }
     return JSON.stringify({ ok: true, endpoint: ep.name, path: pathname }, null, 2);
-  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname, activeTab.collectionId, store.activeCollectionId, store.schemaMapByCollection]);
+  }, [ep.docMeta?.responses, ep.responseSchema, ep.name, pathname, activeMockSchemaMap]);
   const handleToggleMock = async () => {
     setBusy(true);
     try {
@@ -26230,8 +26295,9 @@ var styles_default = `/**
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 3px 6px;
+  gap: 3px;
+  padding: 3px 4px;
+  white-space: nowrap;
   border: none;
   border-radius: 4px;
   background: transparent;

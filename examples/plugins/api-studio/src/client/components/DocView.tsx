@@ -228,9 +228,10 @@ export function DocView({
   const { CodeViewer, SchemaViewer } = ui;
   const ep = activeTab.endpoint;
   const docColId = activeTab.collectionId ?? store.activeCollectionId ?? '';
+  const activeSchemaMap = docColId ? store.schemaMapByCollection?.[docColId] : undefined;
   const schemaRootDoc = useMemo(
-    () => (docColId ? buildSchemaRootDoc(store.schemaMapByCollection?.[docColId]) : undefined),
-    [docColId, store.schemaMapByCollection],
+    () => (activeSchemaMap ? buildSchemaRootDoc(activeSchemaMap) : undefined),
+    [activeSchemaMap],
   );
   const docMeta = ep.docMeta;
 

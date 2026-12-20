@@ -192,10 +192,15 @@ export function rewriteSchemaRefs<T>(
   oldName: string,
   newName: string,
   depth = 0,
+  visited = new WeakSet<object>(),
 ): { value: T; changed: boolean } {
   if (depth > MAX_TRAVERSAL_DEPTH || !node || typeof node !== 'object' || oldName === newName) {
     return { value: node, changed: false };
   }
+  if (visited.has(node as object)) {
+    return { value: node, changed: false };
+  }
+  visited.add(node as object);
   if (Array.isArray(node)) {
     let changed = false;
     const next = node.map((item) => {
@@ -323,10 +328,15 @@ export function resolveSchemaDeep(
  * Strip `//` and `/* ... *\/` JSONC comments while extracting inline/preceding comments
  * associated with JSON object keys (for Apifox-style JSON-with-comments -> schema description).
  */
+const MAX_JSONC_INPUT_CHARS = 2 * 1024 * 1024;
+
 export function parseJsoncWithComments(rawText: string): {
   value: unknown;
   fieldComments: Map<string, string>;
 } {
+  if (rawText.length > MAX_JSONC_INPUT_CHARS) {
+    throw new Error('JSON/JSONC input exceeds 2 MiB limit.');
+  }
   const fieldComments = new Map<string, string>();
   const lines = rawText.split(/\r?\n/u);
   let pendingComment = '';
@@ -422,8 +432,34 @@ export function parseJsoncWithComments(rawText: string): {
     }
     out += ch;
   }
-  const withoutTrailingCommas = out.replace(/,\s*([}\]])/gu, '$1');
-  const value = JSON.parse(withoutTrailingCommas);
+  // Strip trailing commas ONLY outside string literals
+  let clean = '';
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i]!;
+    if (inString) {
+      clean += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      clean += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < out.length && /\s/u.test(out[j]!)) j++;
+      if (out[j] === '}' || out[j] === ']') {
+        continue;
+      }
+    }
+    clean += ch;
+  }
+  const value = JSON.parse(clean);
   return { value, fieldComments };
 }
 
@@ -544,6 +580,25 @@ export function smartMergeSchemas(
   return merged;
 }
 
+function createUniqueIdentifierResolver(): (rawName: string) => string {
+  const rawToId = new Map<string, string>();
+  const usedIds = new Set<string>();
+  return (rawName: string): string => {
+    const existing = rawToId.get(rawName);
+    if (existing) return existing;
+    const base = sanitizeTsIdentifier(rawName);
+    let candidate = base;
+    let suffix = 2;
+    while (usedIds.has(candidate)) {
+      candidate = `${base}${suffix}`;
+      suffix += 1;
+    }
+    rawToId.set(rawName, candidate);
+    usedIds.add(candidate);
+    return candidate;
+  };
+}
+
 function sanitizeTsIdentifier(raw: string): string {
   const cleaned = raw
     .replace(/[^a-zA-Z0-9_$]+/gu, '_')
@@ -567,6 +622,7 @@ export function generateTypeScriptFromSchema(
   schema: Record<string, unknown>,
   rootDoc?: Record<string, unknown>,
 ): string {
+  const resolveId = createUniqueIdentifierResolver();
   const emitted = new Set<string>();
   const blocks: string[] = [];
   const queue: Array<{ name: string; schema: Record<string, unknown> }> = [
@@ -585,7 +641,7 @@ export function generateTypeScriptFromSchema(
       : undefined;
 
   function enqueueRef(refName: string): string {
-    const tsName = sanitizeTsIdentifier(refName);
+    const tsName = resolveId(refName);
     if (!emitted.has(refName) && componentsMap && Object.prototype.hasOwnProperty.call(componentsMap, refName)) {
       const target = componentsMap[refName];
       if (target && typeof target === 'object' && !Array.isArray(target)) {
@@ -671,7 +727,7 @@ export function generateTypeScriptFromSchema(
     const current = queue.shift()!;
     if (emitted.has(current.name)) continue;
     emitted.add(current.name);
-    const tsName = sanitizeTsIdentifier(current.name);
+    const tsName = resolveId(current.name);
     const desc =
       typeof current.schema.description === 'string' && current.schema.description.trim()
         ? `/** ${current.schema.description.trim().replace(/\*\//gu, '* /')} */\n`
@@ -705,6 +761,7 @@ export function generateZodFromSchema(
   schema: Record<string, unknown>,
   rootDoc?: Record<string, unknown>,
 ): string {
+  const resolveId = createUniqueIdentifierResolver();
   const emittedOrder: string[] = [];
   const emittedSet = new Set<string>();
   const visitingSet = new Set<string>();
@@ -765,7 +822,7 @@ export function generateZodFromSchema(
     if (typeof obj.$ref === 'string') {
       const refName = extractRefSchemaName(obj.$ref);
       if (refName && modelSchemas.has(refName)) {
-        const refVar = `${sanitizeTsIdentifier(refName)}Schema`;
+        const refVar = `${resolveId(refName)}Schema`;
         const needsLazy = refName === currentModel || cyclicModels.has(refName) ||
           emittedOrder.indexOf(refName) > emittedOrder.indexOf(currentModel);
         expr = needsLazy ? `z.lazy(() => ${refVar})` : refVar;
@@ -796,6 +853,9 @@ export function generateZodFromSchema(
           else if (obj.format === 'uri' || obj.format === 'url') expr += '.url()';
           if (typeof obj.minLength === 'number') expr += `.min(${obj.minLength})`;
           if (typeof obj.maxLength === 'number') expr += `.max(${obj.maxLength})`;
+          if (typeof obj.pattern === 'string' && obj.pattern.length > 0 && obj.pattern.length <= 256) {
+            expr += `.regex(new RegExp(${JSON.stringify(obj.pattern)}))`;
+          }
           break;
         }
         case 'integer':
@@ -846,7 +906,7 @@ export function generateZodFromSchema(
   for (const name of emittedOrder) {
     const def = modelSchemas.get(name);
     if (!def) continue;
-    const id = sanitizeTsIdentifier(name);
+    const id = resolveId(name);
     const vName = `${id}Schema`;
     const isCyclic = cyclicModels.has(name);
     const body = renderZod(def, '', name);
@@ -856,7 +916,7 @@ export function generateZodFromSchema(
         : `export const ${vName} = ${body};`,
     );
   }
-  const rootId = sanitizeTsIdentifier(modelName);
+  const rootId = resolveId(modelName);
   blocks.push(`export type ${rootId} = z.infer<typeof ${rootId}Schema>;`);
   return blocks.join('\n\n');
 }

@@ -770,3 +770,30 @@ test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSc
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Round 2 review regressions: JSONC string commas, TS/Zod identifier collision disambiguation & Zod pattern', () => {
+  // 1. JSONC trailing comma inside string literal must NOT be stripped, while real trailing commas ARE stripped
+  const trickyJsonc = `{
+    "msg": "a, }",
+    "arr": "[1,]", // inline comment
+    "list": [1, 2,],
+  }`;
+  const parsed = parseJsoncWithComments(trickyJsonc);
+  assert.deepEqual(parsed.value, { msg: 'a, }', arr: '[1,]', list: [1, 2] });
+  assert.equal(parsed.fieldComments.get('arr'), 'inline comment');
+
+  // 2. Identifier collision (user-profile -> user_profile) produces distinct TS & Zod identifiers
+  const collidingMap: Record<string, any> = {
+    'user_profile': { type: 'object', properties: { slug: { type: 'string', pattern: '^[a-z]+$' } } },
+    'user-profile': { type: 'object', properties: { nested: { $ref: '#/components/schemas/user_profile' } } },
+  };
+  const colRootDoc = buildSchemaRootDoc(collidingMap);
+  const tsOut = generateTypeScriptFromSchema('user-profile', collidingMap['user-profile'], colRootDoc);
+  assert.ok(tsOut.includes('export interface UserProfile'));
+  assert.ok(tsOut.includes('export interface UserProfile2'));
+
+  const zodOut = generateZodFromSchema('user-profile', collidingMap['user-profile'], colRootDoc);
+  assert.ok(zodOut.includes('export const UserProfileSchema'));
+  assert.ok(zodOut.includes('export const UserProfile2Schema'));
+  assert.ok(zodOut.includes('.regex(new RegExp("^[a-z]+$"))'));
+});

@@ -494,18 +494,23 @@ export function SchemaFieldEditor({
                         },
                         schemaRootDoc,
                       );
-                      const unlinkedType = normalizeFieldType(
-                        unlinked.type ?? (unlinked.properties ? 'object' : unlinked.items ? 'array' : 'object'),
-                      );
-                      const unlinkedChildren =
-                        unlinkedType === 'object' ? schemaToFieldNodes(unlinked) : [];
+                      const wrapper: Record<string, unknown> = {
+                        type: 'object',
+                        properties: Object.defineProperty(Object.create(null), node.name || 'field', {
+                          value: unlinked,
+                          enumerable: true,
+                          writable: true,
+                          configurable: true,
+                        }),
+                        ...(node.required ? { required: [node.name || 'field'] } : {}),
+                      };
+                      const converted = schemaToFieldNodes(wrapper)[0];
                       commitNodes(
-                        updateNodeByPath(nodes, node.id, (cur) => ({
-                          ...cur,
-                          type: unlinkedType,
-                          refName: undefined,
-                          children: unlinkedChildren,
-                        })),
+                        updateNodeByPath(nodes, node.id, (cur) =>
+                          converted
+                            ? { ...converted, id: cur.id, name: cur.name, required: cur.required }
+                            : { ...cur, type: 'object', refName: undefined, children: [] },
+                        ),
                       );
                     }}
                   >
