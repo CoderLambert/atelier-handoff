@@ -88,6 +88,11 @@ export const plugins = {
   'diagnostics.workerP95': ['P95 {{ms}}ms', 'P95 {{ms}}ms'],
   'diagnostics.workerErrors': ['{{count}} 次错误', 'Errors: {{count}}'],
   'diagnostics.workerCrashes': ['{{count}} 次崩溃', 'Crashes: {{count}}'],
+  'diagnostics.circuitOpen': ['熔断冷却 {{seconds}}s', 'Circuit open {{seconds}}s'],
+  'diagnostics.engineIncompatibleHint': [
+    '需要宿主版本 {{required}}（当前 {{current}}）',
+    'Requires host {{required}} (current {{current}})',
+  ],
   'diagnostics.refresh': ['刷新诊断', 'Refresh diagnostics'],
   'route.incompatible': [
     '插件「{{name}}」与当前 Atelier 宿主版本不兼容：{{reason}}',

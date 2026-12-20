@@ -9,6 +9,7 @@ import type { InstalledExternalPlugin } from '@shared/plugins';
 import { HostToastStore } from '@components/ui/toast-store';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
 import { TrustedHostPluginLoader } from './host-sdk/trusted-loader';
+import { derivePluginDiagnosticsAlerts } from '@features/inspector/settings/plugins/plugin-diagnostics-strip';
 import { PluginErrorBoundary } from './slots/plugin-error-boundary';
 import { PluginSurfaceRegistry } from './surfaces/surface-store';
 
@@ -205,4 +206,33 @@ test('PluginErrorBoundary retry and pluginId switch reset error state and increm
   });
   assert.equal(boundary.state.hasError, false);
   assert.equal(boundary.state.retryKey, 2);
+});
+
+test('derivePluginDiagnosticsAlerts computes incompatible engine hints and circuit-breaker countdowns', () => {
+  const healthy = makePlugin('community.ok', { enginesAtelier: '>=0.2.0' });
+  assert.deepEqual(derivePluginDiagnosticsAlerts(healthy, { circuitOpenUntil: null }, 10_000), {
+    engineIncompatible: null,
+    circuitRemainingSeconds: null,
+  });
+
+  // Expired cooldown returns null
+  assert.equal(
+    derivePluginDiagnosticsAlerts(healthy, { circuitOpenUntil: 10_000 }, 10_000)
+      .circuitRemainingSeconds,
+    null,
+  );
+
+  // Active cooldown rounds up to whole seconds
+  assert.equal(
+    derivePluginDiagnosticsAlerts(healthy, { circuitOpenUntil: 14_200 }, 10_000)
+      .circuitRemainingSeconds,
+    5,
+  );
+
+  // Incompatible engine range is flagged regardless of Tier 1/Tier 2 sync state
+  const future = makePlugin('community.future', { enginesAtelier: '>=99.0.0' });
+  const alerts = derivePluginDiagnosticsAlerts(future, undefined, 10_000);
+  assert.ok(alerts.engineIncompatible);
+  assert.equal(alerts.engineIncompatible.requiredRange, '>=99.0.0');
+  assert.equal(alerts.circuitRemainingSeconds, null);
 });
