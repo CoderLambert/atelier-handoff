@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.diagnostics 与受控文件保存桥接实现。
- * @implementation 统一执行插件 disposed 短路、默认项目上下文回退、ApiError 到 WorkbenchActionResult 的规范映射，并在插件卸载时自动清理实时诊断订阅。
- * @updated 2026-12-20T08:38:00-08:00
+ * @implementation 统一执行插件 disposed 短路、默认项目上下文回退与切项目失活保护、ApiError 到 WorkbenchActionResult 的规范映射，并在插件卸载或主动退订时即时释放诊断订阅句柄。
+ * @updated 2026-12-20T08:45:00-08:00
  */
 import type {
   AtelierHostWorkbenchDiagnosticsApi,
@@ -27,7 +27,7 @@ export interface WorkbenchDiagnosticsBridgeDeps {
   readonly isDisposed: () => boolean;
   readonly getActiveProjectId: () => string | null;
   readonly signal: AbortSignal;
-  readonly registerCleanup: (dispose: () => void) => void;
+  readonly registerCleanup: (dispose: () => void) => () => void;
   readonly client?: {
     readonly getStatus?: typeof getLspStatus;
     readonly getDiagnostics?: typeof getLspDiagnostics;
@@ -93,6 +93,7 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
   async function runGuarded<TData>(
     explicitProjectId: string | null | undefined,
     task: (projectId: string) => Promise<TData>,
+    options?: { readonly verifyActiveProjectOnResolve?: boolean },
   ): Promise<WorkbenchActionResult<TData>> {
     if (deps.isDisposed() || deps.signal.aborted) {
       return { ok: false, reason: 'aborted' };
@@ -101,13 +102,20 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
     if (!projectId) {
       return { ok: false, reason: 'no-active-project', message: '当前没有激活的项目工作区。' };
     }
+    const verifyActiveProject = options?.verifyActiveProjectOnResolve ?? true;
     try {
       const data = await task(projectId);
       if (deps.isDisposed() || deps.signal.aborted) {
         return { ok: false, reason: 'aborted' };
       }
+      if (!explicitProjectId && verifyActiveProject && deps.getActiveProjectId() !== projectId) {
+        return { ok: false, reason: 'aborted' };
+      }
       return { ok: true, data };
     } catch (error) {
+      if (deps.isDisposed() || deps.signal.aborted) {
+        return { ok: false, reason: 'aborted' };
+      }
       return mapApiErrorToFailure<TData>(error);
     }
   }
@@ -165,54 +173,75 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
       ),
 
     syncDocument: (request) =>
-      runGuarded(request.projectId, async (projectId) => {
-        await apiClient.syncDocument(
-          projectId,
-          {
-            path: request.path,
-            content: request.content,
-            ...(request.version !== undefined ? { version: request.version } : {}),
-          },
-          deps.signal,
-        );
-        return undefined;
-      }),
+      runGuarded(
+        request.projectId,
+        async (projectId) => {
+          await apiClient.syncDocument(
+            projectId,
+            {
+              path: request.path,
+              content: request.content,
+              ...(request.version !== undefined ? { version: request.version } : {}),
+            },
+            deps.signal,
+          );
+          return undefined;
+        },
+        { verifyActiveProjectOnResolve: false },
+      ),
 
     closeDocument: (request) =>
-      runGuarded(request.projectId, async (projectId) => {
-        await apiClient.closeDocument(projectId, { path: request.path }, deps.signal);
-        return undefined;
-      }),
+      runGuarded(
+        request.projectId,
+        async (projectId) => {
+          await apiClient.closeDocument(projectId, { path: request.path }, deps.signal);
+          return undefined;
+        },
+        { verifyActiveProjectOnResolve: false },
+      ),
 
     onDidChange: (listener, options) => {
       if (deps.isDisposed()) return () => undefined;
       const filterProjectId = options?.projectId;
+      let active = true;
       const unsubscribe = apiClient.subscribe((event) => {
-        if (deps.isDisposed()) return;
+        if (!active || deps.isDisposed()) return;
         const targetProject = filterProjectId ?? deps.getActiveProjectId();
-        if (targetProject && event.projectId !== targetProject) return;
+        if (!targetProject || event.projectId !== targetProject) return;
         listener(event);
       });
-      deps.registerCleanup(unsubscribe);
-      return unsubscribe;
+      const removeCleanup = deps.registerCleanup(() => {
+        if (!active) return;
+        active = false;
+        unsubscribe();
+      });
+      return () => {
+        if (!active) return;
+        active = false;
+        removeCleanup();
+        unsubscribe();
+      };
     },
   });
 
   const saveFileContent = (
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>> =>
-    runGuarded(request.projectId, (projectId) =>
-      apiClient.saveFile(
-        projectId,
-        {
-          path: request.path,
-          content: request.content,
-          ...(request.expectedMtimeMs !== undefined
-            ? { expectedMtimeMs: request.expectedMtimeMs }
-            : {}),
-        },
-        deps.signal,
-      ),
+    runGuarded(
+      request.projectId,
+      (projectId) =>
+        apiClient.saveFile(
+          projectId,
+          {
+            path: request.path,
+            content: request.content,
+            ...(request.expectedMtimeMs !== undefined
+              ? { expectedMtimeMs: request.expectedMtimeMs }
+              : {}),
+          },
+          deps.signal,
+        ),
+      { verifyActiveProjectOnResolve: false },
     );
 
   return { diagnostics, saveFileContent };

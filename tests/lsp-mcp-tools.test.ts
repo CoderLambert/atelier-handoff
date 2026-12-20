@@ -1,7 +1,7 @@
 /**
  * @file 验证 Agent 只读 LSP MCP 工具（lsp_diagnostics / lsp_definition / lsp_references）契约与安全边界。
- * @implementation 覆盖真实 TS7 原生 LSP 工具调用、readOnlyHint 注解、100 条引用截断、无项目/取消守卫与路径越界拦截。
- * @updated 2026-12-20T08:42:00-08:00
+ * @implementation 覆盖真实 TS7 原生 LSP 工具调用、readOnlyHint 注解、项目级诊断过滤、100 条引用截断、过期 run 拦截、AbortSignal 透传与路径越界拦截。
+ * @updated 2026-12-20T08:46:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -60,13 +60,14 @@ function makeMinimalHost(overrides: {
   lsp?: LspManager;
   projectId: string | null;
   signal?: AbortSignal;
+  verifyCurrent?: () => void;
 }): RunMcpToolHost {
   const ac = new AbortController();
   const signal = overrides.signal ?? ac.signal;
   return {
     projectId: overrides.projectId,
     lsp: overrides.lsp,
-    verifyCurrent: () => undefined,
+    verifyCurrent: overrides.verifyCurrent ?? (() => undefined),
     toolSignal: () => signal,
     signal,
   } as unknown as RunMcpToolHost;
@@ -154,6 +155,20 @@ test('Agent read-only LSP MCP tools execute against real TS7 native LSP with rea
         ),
       );
 
+      // Project-wide query (omitted path) with severity & limit filtering.
+      const projectWide = (await diagTool.invoke({ severity: 'error', limit: 1 })) as {
+        total: number;
+        diagnostics: Array<{ path: string; severity: string }>;
+      };
+      assert.ok(projectWide.total >= 1);
+      assert.equal(projectWide.diagnostics.length, 1);
+      assert.equal(projectWide.diagnostics[0]?.severity, 'error');
+
+      const warningsOnly = (await diagTool.invoke({ severity: 'warning' })) as {
+        diagnostics: Array<{ severity: string }>;
+      };
+      assert.equal(warningsOnly.diagnostics.length, 0);
+
       const def = (await defTool.invoke({ path: 'src/app.ts', line: 2, column: 22 })) as {
         locations: Array<{ path: string; line: number }>;
       };
@@ -177,7 +192,7 @@ test('Agent read-only LSP MCP tools execute against real TS7 native LSP with rea
   });
 });
 
-test('lsp_references caps results at 100 and honors pre-aborted AbortSignal', async () => {
+test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSignal propagates to lsp_diagnostics & lsp_definition', async () => {
   const manyLocations: LspLocation[] = Array.from({ length: 135 }, (_, idx) => ({
     path: `src/file-${idx}.ts`,
     line: 1,
@@ -185,15 +200,30 @@ test('lsp_references caps results at 100 and honors pre-aborted AbortSignal', as
     endLine: 1,
     endColumn: 5,
   }));
+  let capturedDiagSignal: AbortSignal | undefined;
   const stubLsp = {
     getReferences: async () => manyLocations,
+    getDefinition: async () => [],
+    getDiagnostics: async (_projectId: string, opts?: { signal?: AbortSignal }) => {
+      capturedDiagSignal = opts?.signal;
+      return { projectId: 'proj-cap', total: 0, truncated: false, diagnostics: [] };
+    },
   } as unknown as LspManager;
 
+  const liveAc = new AbortController();
   const { captured, registration } = createCapturingRegistrar();
-  registerLspTools(makeMinimalHost({ lsp: stubLsp, projectId: 'proj-cap' }), registration);
+  registerLspTools(
+    makeMinimalHost({ lsp: stubLsp, projectId: 'proj-cap', signal: liveAc.signal }),
+    registration,
+  );
 
+  const diagTool = captured.get('lsp_diagnostics');
   const refTool = captured.get('lsp_references');
-  assert.ok(refTool);
+  assert.ok(diagTool && refTool);
+
+  await diagTool.invoke({ path: 'src/index.ts' });
+  assert.equal(capturedDiagSignal, liveAc.signal);
+
   const res = (await refTool.invoke({ path: 'src/index.ts', line: 1, column: 1 })) as {
     total: number;
     truncated: boolean;
@@ -203,6 +233,23 @@ test('lsp_references caps results at 100 and honors pre-aborted AbortSignal', as
   assert.equal(res.truncated, true);
   assert.equal(res.locations.length, 100);
 
+  // Stale run rejection via verifyCurrent()
+  const { captured: staleCaptured, registration: staleReg } = createCapturingRegistrar();
+  registerLspTools(
+    makeMinimalHost({
+      lsp: stubLsp,
+      projectId: 'proj-cap',
+      verifyCurrent: () => {
+        throw new Error('run superseded');
+      },
+    }),
+    staleReg,
+  );
+  const staleDiagTool = staleCaptured.get('lsp_diagnostics');
+  assert.ok(staleDiagTool);
+  await assert.rejects(() => staleDiagTool.invoke({}), /run superseded/);
+
+  // Pre-aborted AbortSignal blocks lsp_diagnostics, lsp_definition, and lsp_references
   const ac = new AbortController();
   ac.abort(new Error('cancelled'));
   const { captured: abortedCaptured, registration: abortedReg } = createCapturingRegistrar();
@@ -210,7 +257,11 @@ test('lsp_references caps results at 100 and honors pre-aborted AbortSignal', as
     makeMinimalHost({ lsp: stubLsp, projectId: 'proj-cap', signal: ac.signal }),
     abortedReg,
   );
+  const abortedDiagTool = abortedCaptured.get('lsp_diagnostics');
+  const abortedDefTool = abortedCaptured.get('lsp_definition');
   const abortedRefTool = abortedCaptured.get('lsp_references');
-  assert.ok(abortedRefTool);
+  assert.ok(abortedDiagTool && abortedDefTool && abortedRefTool);
+  await assert.rejects(() => abortedDiagTool.invoke({}));
+  await assert.rejects(() => abortedDefTool.invoke({ path: 'src/index.ts', line: 1, column: 1 }));
   await assert.rejects(() => abortedRefTool.invoke({ path: 'src/index.ts', line: 1, column: 1 }));
 });

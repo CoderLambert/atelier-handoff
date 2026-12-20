@@ -58,12 +58,14 @@ export function registerLspTools(host: RunMcpToolHost, registration: ToolRegistr
       },
       async (args) => {
         verifyCurrent();
-        toolSignal().throwIfAborted();
+        const signal = toolSignal();
+        signal.throwIfAborted();
         return lsp.getDiagnostics(projectId, {
           ...(args.path ? { path: args.path } : {}),
           severity: args.severity ?? 'all',
           limit: args.limit ?? 50,
           ...(args.waitMs !== undefined ? { waitMs: args.waitMs } : {}),
+          signal,
         });
       },
       { annotations: READ_ONLY_LSP_ANNOTATIONS },

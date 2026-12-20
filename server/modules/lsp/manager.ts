@@ -252,9 +252,14 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       if (query.path) {
         const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, query.path);
         normalizedPath = normalizedRelative;
+        query.signal?.throwIfAborted();
         const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
         if (client) {
-          const list = await client.waitForDiagnostics(normalizedRelative, query.waitMs ?? 3_000);
+          const list = await client.waitForDiagnostics(
+            normalizedRelative,
+            query.waitMs ?? 3_000,
+            query.signal,
+          );
           collected = [...list];
         }
       } else {

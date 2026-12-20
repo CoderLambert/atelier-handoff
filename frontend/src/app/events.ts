@@ -149,8 +149,10 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
     });
     source.addEventListener('lsp.diagnostics', (event) => {
       try {
-        const parsed = JSON.parse((event as MessageEvent).data) as { payload?: unknown };
-        publishLspDiagnosticsEvent(parsed.payload);
+        const parsed: unknown = JSON.parse((event as MessageEvent).data);
+        if (typeof parsed === 'object' && parsed !== null && 'payload' in parsed) {
+          publishLspDiagnosticsEvent((parsed as { payload?: unknown }).payload);
+        }
       } catch {
         // Ignore malformed ephemeral diagnostics frames.
       }

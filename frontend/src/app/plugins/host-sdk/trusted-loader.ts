@@ -701,9 +701,7 @@ export class TrustedHostPluginLoader {
       isDisposed: () => disposables.isDisposed,
       getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
       signal: pluginAbortController.signal,
-      registerCleanup: (dispose) => {
-        disposables.add(dispose);
-      },
+      registerCleanup: (dispose) => disposables.add(dispose),
     });
 
     const workbenchApi: AtelierHostSDK['workbench'] = Object.freeze<AtelierHostSDK['workbench']>({

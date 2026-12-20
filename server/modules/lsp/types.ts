@@ -26,7 +26,11 @@ export interface LspBackendClient {
   notifySaved(relativePath: string, content?: string): Promise<void>;
   closeDocument(relativePath: string): Promise<void>;
   ensureFileOpened(relativePath: string): Promise<void>;
-  waitForDiagnostics(relativePath: string, timeoutMs?: number): Promise<readonly LspDiagnostic[]>;
+  waitForDiagnostics(
+    relativePath: string,
+    timeoutMs?: number,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDiagnostic[]>;
   getDiagnostics(relativePath?: string): readonly LspDiagnostic[];
   getDefinition(
     relativePath: string,
@@ -92,6 +96,7 @@ export interface LspManager {
       readonly severity?: LspSeverity | 'all';
       readonly limit?: number;
       readonly waitMs?: number;
+      readonly signal?: AbortSignal;
     },
   ): Promise<LspDiagnosticsListResponse>;
   getDefinition(

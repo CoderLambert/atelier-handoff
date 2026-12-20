@@ -444,7 +444,9 @@ export async function createStdioLspClient(options: {
   const pullDiagnostics = async (
     relativePath: string,
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+    signal?: AbortSignal,
   ): Promise<readonly LspDiagnostic[]> => {
+    signal?.throwIfAborted();
     if (!supportsPullDiagnostics || disposed) {
       return diagnosticsByFile.get(relativePath) ?? [];
     }
@@ -455,7 +457,7 @@ export async function createStdioLspClient(options: {
           { textDocument: { uri: uriForRelative(relativePath) } },
           token,
         ),
-      undefined,
+      signal,
       Math.max(500, Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)),
     );
     if (report && report.kind === DocumentDiagnosticReportKind.Full) {
@@ -625,29 +627,40 @@ export async function createStdioLspClient(options: {
 
     ensureFileOpened,
 
-    async waitForDiagnostics(relativePath, timeoutMs = 3_000) {
+    async waitForDiagnostics(relativePath, timeoutMs = 3_000, signal) {
+      signal?.throwIfAborted();
       await ensureFileOpened(relativePath);
+      signal?.throwIfAborted();
       if (supportsPullDiagnostics) {
-        return pullDiagnostics(relativePath, timeoutMs);
+        return pullDiagnostics(relativePath, timeoutMs, signal);
       }
       const existing = diagnosticsByFile.get(relativePath);
       if (existing && !debounceTimers.has(relativePath) && !pendingPushFiles.has(relativePath)) {
         return existing;
       }
-      await new Promise<void>((resolveWait) => {
-        const timer = setTimeout(
-          () => {
-            const set = diagnosticWaiters.get(relativePath);
-            set?.delete(onWake);
-            resolveWait();
-          },
-          Math.max(50, Math.min(timeoutMs, 10_000)),
-        );
-        timer.unref?.();
-        const onWake = () => {
+      await new Promise<void>((resolveWait, rejectWait) => {
+        const cleanup = () => {
           clearTimeout(timer);
+          diagnosticWaiters.get(relativePath)?.delete(onWake);
+          signal?.removeEventListener('abort', onAbort);
+        };
+        const onWake = () => {
+          cleanup();
           resolveWait();
         };
+        const onAbort = () => {
+          cleanup();
+          rejectWait(new AppError('LSP_ABORTED', 'LSP 诊断等待已取消', 499));
+        };
+        const timer = setTimeout(onWake, Math.max(50, Math.min(timeoutMs, 10_000)));
+        timer.unref?.();
+        if (signal) {
+          if (signal.aborted) {
+            onAbort();
+            return;
+          }
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
         let set = diagnosticWaiters.get(relativePath);
         if (!set) {
           set = new Set();
