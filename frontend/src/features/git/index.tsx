@@ -59,6 +59,7 @@ export default function GitWorkspace({
   initialTree,
   initialTab,
   tabRequestSeq,
+  fileRequest,
   layout,
   busy,
   onBusy,
@@ -73,6 +74,13 @@ export default function GitWorkspace({
   initialTree?: string;
   initialTab?: 'files' | 'history' | 'worktrees';
   tabRequestSeq?: number;
+  fileRequest?: {
+    readonly path: string;
+    readonly ref?: string;
+    readonly line?: number;
+    readonly column?: number;
+    readonly seq: number;
+  };
   layout: PanelLayoutActions;
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -236,6 +244,7 @@ export default function GitWorkspace({
               initialTree={initialTree}
               initialTab={initialTab}
               tabRequestSeq={tabRequestSeq}
+              fileRequest={fileRequest}
               busy={busy}
               onBusy={onBusy}
               onCreated={onCreated}

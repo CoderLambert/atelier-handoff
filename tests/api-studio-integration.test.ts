@@ -478,6 +478,18 @@ paths:
           open: async () => ({ ok: true, data: undefined }),
           runInTab: async () => ({ ok: true, data: { terminalId: 't1', reused: false } }),
         },
+        files: {
+          openPreview: async () => ({ ok: true, data: undefined }),
+        },
+        git: {
+          isAvailable: () => true,
+          openPanel: async () => ({ ok: true, data: undefined }),
+          openDiff: async () => ({ ok: true, data: undefined }),
+        },
+        browser: {
+          isAvailable: () => true,
+          openUrl: async () => ({ ok: true, data: undefined }),
+        },
         chat: {
           insertToComposer: async () => ({ ok: true, data: undefined }),
         },

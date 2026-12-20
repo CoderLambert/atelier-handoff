@@ -1,9 +1,9 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-17T23:28:00+08:00
+ * @updated 2026-12-20T01:46:00-08:00
  */
-import type { WorkbenchPanelId } from '../actions/types.js';
+import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type { PluginStorageItem } from './external-manifest.js';
 import type { BuiltinPluginId, PluginAvailability, PluginSlotId } from './types.js';
 
@@ -275,11 +275,51 @@ export interface AtelierHostWorkbenchChatApi {
   insertToComposer(request: InsertToComposerRequest): Promise<WorkbenchActionResult>;
 }
 
+export interface OpenFilePreviewRequest {
+  readonly path: string;
+  readonly line?: number;
+  /** Best-effort 1-based column hint (reserved for future horizontal focus). */
+  readonly column?: number;
+}
+
+export interface AtelierHostWorkbenchFilesApi {
+  openPreview(request: OpenFilePreviewRequest): Promise<WorkbenchActionResult>;
+}
+
+export interface OpenGitPanelRequest {
+  readonly tab?: GitPanelTab;
+}
+
+export interface OpenGitDiffRequest {
+  readonly path?: string;
+  /** Optional full 40-character SHA-1 or 64-character SHA-256 commit OID for historical diff/file view. */
+  readonly ref?: string;
+}
+
+export interface AtelierHostWorkbenchGitApi {
+  isAvailable(): boolean;
+  openPanel(request?: OpenGitPanelRequest): Promise<WorkbenchActionResult>;
+  openDiff(request?: OpenGitDiffRequest): Promise<WorkbenchActionResult>;
+}
+
+export interface OpenBrowserUrlRequest {
+  readonly url: string;
+  readonly target?: 'internal' | 'external';
+}
+
+export interface AtelierHostWorkbenchBrowserApi {
+  isAvailable(): boolean;
+  openUrl(request: OpenBrowserUrlRequest): Promise<WorkbenchActionResult>;
+}
+
 export interface AtelierHostWorkbenchApi {
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
   readonly terminal: Readonly<AtelierHostWorkbenchTerminalApi>;
   readonly chat: Readonly<AtelierHostWorkbenchChatApi>;
+  readonly files: Readonly<AtelierHostWorkbenchFilesApi>;
+  readonly git: Readonly<AtelierHostWorkbenchGitApi>;
+  readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
 }
 
 export interface AtelierHostSDK {

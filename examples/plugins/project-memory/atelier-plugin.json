@@ -4,6 +4,18 @@
   "description": "Persistent per-project memory bank for engineering rules, ADRs, pitfalls, commands, and notes with automatic prompt injection, slash commands, MCP tools, and Markdown export.",
   "version": "2.0.0",
   "apiVersion": 1,
+  "engines": {
+    "atelier": ">=0.2.0"
+  },
+  "activationEvents": [
+    "onSurface:memory-studio",
+    "onSlot:composer-toolbar",
+    "onSlot:sidebar-section",
+    "onCommand:open-studio",
+    "onSlashCommand:remember",
+    "onSlashCommand:recall",
+    "onSlashCommand:adr"
+  ],
   "trustLevel": "trusted-host",
   "icon": "sparkles",
   "defaultEnabled": true,

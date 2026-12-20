@@ -475,6 +475,7 @@ export default function Workspace() {
     sessionId, activeProjectId, snapshotSession: snapshot?.session, nativeExecution, gitBusy,
     plugins: workbenchPlugins.plugins,
     openPanel: (id, opts) => panel.openPanel(id, { ...opts, fallbackProject: project, projects: ready.data?.projects }),
+    openBrowserUrl: desktop ? handleOpenDesktopLink : undefined,
   });
 
   return (

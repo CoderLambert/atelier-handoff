@@ -1,11 +1,22 @@
 /**
- * @file 计算 Git 功能面板打开与同仓库子视图无损切换请求。
- * @implementation 当目标仓库未改变时复用既有 instanceId 与 selectionId 并递增 tabRequestSeq，避免 GitBoard 卸载重挂载丢失文件标签与草稿。
- * @updated 2026-12-03T21:31:00+08:00
+ * @file 计算 Git 功能面板打开、同仓库子视图无损切换与文件预览打开请求。
+ * @implementation 当目标仓库未改变时复用既有 instanceId 与 selectionId 并递增 tabRequestSeq/fileRequest.seq，避免 GitBoard 卸载重挂载丢失文件标签与草稿。
+ * @updated 2026-12-20T01:47:00-08:00
  */
 import type { GitPanelTab } from '@shared/actions';
 import type { Project } from '@shared/types';
 import type { PanelInstance, WorkspacePanelTarget } from '@/panel-sdk';
+
+export interface GitPanelFileTarget {
+  readonly path: string;
+  readonly ref?: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+export interface GitPanelFileRequest extends GitPanelFileTarget {
+  readonly seq: number;
+}
 
 export interface GitPanelRequest {
   instance: PanelInstance<'atelier.git', WorkspacePanelTarget>;
@@ -14,6 +25,7 @@ export interface GitPanelRequest {
   tree?: string;
   tab?: GitPanelTab;
   tabRequestSeq: number;
+  fileRequest?: GitPanelFileRequest;
 }
 
 export function resolveNextGitBoardRequest(
@@ -22,7 +34,15 @@ export function resolveNextGitBoardRequest(
   tab: GitPanelTab | undefined,
   linkedWorkspaceId: string | undefined,
   createId: () => string = () => crypto.randomUUID(),
+  fileTarget?: GitPanelFileTarget,
 ): { next: GitPanelRequest; reusedSelection: boolean } {
+  const nextFileRequest: GitPanelFileRequest | undefined = fileTarget
+    ? {
+        ...fileTarget,
+        seq: (current?.fileRequest?.seq ?? 0) + 1,
+      }
+    : current?.fileRequest;
+
   const sameRepository =
     Boolean(current) &&
     (current?.project?.id !== undefined
@@ -36,6 +56,7 @@ export function resolveNextGitBoardRequest(
         ...current,
         project: target ?? current.project,
         ...(tab ? { tab, tabRequestSeq: current.tabRequestSeq + 1 } : {}),
+        ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
       },
     };
   }
@@ -53,6 +74,7 @@ export function resolveNextGitBoardRequest(
       tab,
       tabRequestSeq: 1,
       tree: linkedWorkspaceId,
+      ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
     },
   };
 }

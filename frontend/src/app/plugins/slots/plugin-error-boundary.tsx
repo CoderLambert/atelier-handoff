@@ -1,20 +1,26 @@
 /**
  * @file 为单个 Tier 2 受信宿主插件的 Slot / Surface 渲染提供 React 错误边界隔离。
- * @implementation 捕获单插件渲染抛错并降级为紧凑错误提示卡片，提供一键停用故障插件操作，防止单插件异常拖垮主工作区。
- * @updated 2026-12-17T13:20:00+08:00
+ * @implementation 捕获单插件渲染抛错并降级为紧凑错误提示卡片，提供重试恢复（重建子树）与一键停用故障插件操作，防止单插件异常拖垮主工作区。
+ * @updated 2026-12-20T02:07:00-08:00
  */
-import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 
 interface PluginErrorFallbackProps {
   readonly pluginId: string;
   readonly compact?: boolean;
+  readonly onRetry: () => void;
   readonly onDisablePlugin?: (pluginId: string) => void;
 }
 
-function PluginErrorFallback({ pluginId, compact, onDisablePlugin }: PluginErrorFallbackProps) {
+function PluginErrorFallback({
+  pluginId,
+  compact,
+  onRetry,
+  onDisablePlugin,
+}: PluginErrorFallbackProps) {
   const { t } = useUiTranslation('plugins');
   return (
     <div
@@ -30,17 +36,33 @@ function PluginErrorFallback({ pluginId, compact, onDisablePlugin }: PluginError
         <AlertTriangle size={13} aria-hidden="true" />
         <span>{t('slot.renderError', { pluginId })}</span>
       </span>
-      {onDisablePlugin ? (
+      <span className="inline-flex shrink-0 items-center gap-1.5">
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="h-6 px-2 text-[11px]"
-          onClick={() => onDisablePlugin(pluginId)}
+          data-plugin-error-retry={pluginId}
+          aria-label={t('slot.retryPlugin')}
+          title={t('slot.retryPlugin')}
+          className={compact ? 'h-5 px-1.5 text-[11px]' : 'h-6 px-2 text-[11px]'}
+          onClick={onRetry}
         >
-          {t('slot.disablePlugin')}
+          <RotateCcw size={11} className={compact ? undefined : 'mr-1'} aria-hidden="true" />
+          {compact ? null : t('slot.retryPlugin')}
         </Button>
-      ) : null}
+        {onDisablePlugin ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-plugin-error-disable={pluginId}
+            className="h-6 px-2 text-[11px]"
+            onClick={() => onDisablePlugin(pluginId)}
+          >
+            {t('slot.disablePlugin')}
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }
@@ -48,21 +70,23 @@ function PluginErrorFallback({ pluginId, compact, onDisablePlugin }: PluginError
 export interface PluginErrorBoundaryProps {
   readonly pluginId: string;
   readonly compact?: boolean;
+  readonly onRetry?: (pluginId: string) => void;
   readonly onDisablePlugin?: (pluginId: string) => void;
   readonly children: ReactNode;
 }
 
 interface PluginErrorBoundaryState {
   hasError: boolean;
+  retryKey: number;
 }
 
 export class PluginErrorBoundary extends Component<
   PluginErrorBoundaryProps,
   PluginErrorBoundaryState
 > {
-  override state: PluginErrorBoundaryState = { hasError: false };
+  override state: PluginErrorBoundaryState = { hasError: false, retryKey: 0 };
 
-  static getDerivedStateFromError(): PluginErrorBoundaryState {
+  static getDerivedStateFromError(): Partial<PluginErrorBoundaryState> {
     return { hasError: true };
   }
 
@@ -76,9 +100,14 @@ export class PluginErrorBoundary extends Component<
 
   override componentDidUpdate(prevProps: PluginErrorBoundaryProps): void {
     if (prevProps.pluginId !== this.props.pluginId && this.state.hasError) {
-      this.setState({ hasError: false });
+      this.setState((prev) => ({ hasError: false, retryKey: prev.retryKey + 1 }));
     }
   }
+
+  private readonly handleRetry = () => {
+    this.setState((prev) => ({ hasError: false, retryKey: prev.retryKey + 1 }));
+    this.props.onRetry?.(this.props.pluginId);
+  };
 
   override render(): ReactNode {
     if (this.state.hasError) {
@@ -86,10 +115,11 @@ export class PluginErrorBoundary extends Component<
         <PluginErrorFallback
           pluginId={this.props.pluginId}
           compact={this.props.compact}
+          onRetry={this.handleRetry}
           onDisablePlugin={this.props.onDisablePlugin}
         />
       );
     }
-    return this.props.children;
+    return <Fragment key={this.state.retryKey}>{this.props.children}</Fragment>;
   }
 }

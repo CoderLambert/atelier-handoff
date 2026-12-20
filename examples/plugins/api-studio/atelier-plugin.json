@@ -4,6 +4,13 @@
   "description": "Lightweight Apifox-grade API workbench with OpenAPI/Swagger/Postman/cURL import, encrypted environments, JSONPath assertions & extraction, response contract validation, Apifox sync, streaming collection runner, local Mock server, and AI diagnostics.",
   "version": "1.0.0",
   "apiVersion": 1,
+  "engines": {
+    "atelier": ">=0.2.0"
+  },
+  "activationEvents": [
+    "onSurface:api-studio",
+    "onCommand:open-studio"
+  ],
   "trustLevel": "trusted-host",
   "icon": "webhook",
   "defaultEnabled": true,

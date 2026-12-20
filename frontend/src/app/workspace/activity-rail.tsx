@@ -24,6 +24,7 @@ import type { PrimaryNavId } from '../types';
 import {
   deriveRailPluginGroups,
   pluginSurfaceRegistry,
+  trustedPluginLoader,
   PluginViewHost,
   resolveWorkbenchPlugins,
   type ActivityRailPluginEntry,
@@ -127,7 +128,9 @@ export function ActivityRail({
         (tab) => tab.pluginId === entry.pluginId && tab.surfaceId === surfaceId,
       );
       const isSurfaceOpen = Boolean(existingTab);
-      const isSurfaceActive = Boolean(existingTab && surfaceSnapshot.activeTabKey === existingTab.key);
+      const isSurfaceActive = Boolean(
+        existingTab && surfaceSnapshot.activeTabKey === existingTab.key,
+      );
 
       return (
         <button
@@ -153,6 +156,7 @@ export function ActivityRail({
               resourceKey: surfaceId,
               title: entry.surfaceTitle ?? baseLabel,
             });
+            void trustedPluginLoader.activateByEvent(`onSurface:${surfaceId}`, entry.pluginId);
           }}
         >
           <Icon size={18} strokeWidth={1.9} aria-hidden="true" />

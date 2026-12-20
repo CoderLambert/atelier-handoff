@@ -5,7 +5,7 @@ import type {
   AtelierHostSDK,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import { FileCode2, FileDiff, GitBranch, History, RefreshCw } from 'lucide-react';
+import { ExternalLink, FileCode2, FileDiff, GitBranch, History, RefreshCw } from 'lucide-react';
 import {
   gitStatusBadge,
   PLUGIN_ID,
@@ -131,6 +131,40 @@ export function GitInspectorSurface({
         </div>
 
         <div className="ce-toolbar-group">
+          {sdk.workbench?.git?.isAvailable?.() && (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              onClick={() => {
+                const req =
+                  mode === 'history'
+                    ? sdk.workbench.git.openPanel?.({ tab: 'history' })
+                    : sdk.workbench.git.openDiff?.(selectedPath ? { path: selectedPath } : {});
+                void req
+                  ?.then((res) => {
+                    if (!res.ok) {
+                      sdk.ui.toast({
+                        message: res.message || 'Unable to open host Git panel.',
+                        tone: 'warning',
+                        durationMs: 2200,
+                      });
+                    }
+                  })
+                  .catch((err) => {
+                    sdk.ui.toast({
+                      message:
+                        err instanceof Error ? err.message : 'Unable to open host Git panel.',
+                      tone: 'warning',
+                      durationMs: 2200,
+                    });
+                  });
+              }}
+              title="Open in Workbench Git Panel"
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+              Host Git
+            </button>
+          )}
           {mode === 'changes' && selectedPath && (
             <button
               type="button"

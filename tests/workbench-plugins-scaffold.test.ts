@@ -1,7 +1,7 @@
 /**
  * @file 验证第三方开发者插件脚手架生成器（scripts/create-plugin.mts）的模板合法性、产物构建、Worker IPC 契约、安全护栏与 CLI 参数解析。
  * @implementation 覆盖 trusted-host（含真实 Node Worker IPC 往返、Agent Hooks 返回字段、CSS 作用域隔离、特殊字符转义）与 sandboxed 模板，以及边缘 slug/pluginId、--force 危险目录拦截和 CLI 缺参校验。
- * @updated 2026-12-18T14:08:00+08:00
+ * @updated 2026-12-20T04:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile, fork, type ChildProcess } from 'node:child_process';
@@ -13,6 +13,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  ATELIER_HOST_VERSION,
+  checkAtelierEngineCompatibility,
+  shouldActivatePluginEagerly,
+} from '#shared/plugins/engine-compat.js';
 import { externalPluginManifestSchema } from '#shared/plugins/external-manifest.js';
 import { parseCliArgs, parseInteractiveTier, scaffoldPlugin } from '../scripts/create-plugin.mjs';
 
@@ -72,6 +77,17 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
     assert.equal(manifest.id, 'community.sprint-helper');
     assert.equal(manifest.trustLevel, 'trusted-host');
     assert.equal(manifest.uiBundle, 'dist/client/index.mjs');
+    assert.equal(manifest.engines?.atelier, `>=${ATELIER_HOST_VERSION}`);
+    assert.equal(
+      checkAtelierEngineCompatibility(ATELIER_HOST_VERSION, manifest.engines?.atelier).compatible,
+      true,
+    );
+    assert.equal(shouldActivatePluginEagerly(manifest.activationEvents), false);
+    assert.deepEqual(manifest.activationEvents, [
+      'onSurface:main-console',
+      'onSlot:sidebar-section',
+      'onCommand:open-console',
+    ]);
     assert.equal(manifest.contributes?.agentHooks?.length, 1);
 
     // ADR §3.1: every generated CSS selector must be scoped to [data-plugin-id="<pluginId>"]
@@ -203,6 +219,13 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
             Switch: () => React.createElement('input', { type: 'checkbox' }),
           }),
         }),
+        workbench: Object.freeze({
+          git: Object.freeze({
+            isAvailable: () => true,
+            openPanel: async () => ({ ok: true, data: undefined }),
+            openDiff: async () => ({ ok: true, data: undefined }),
+          }),
+        }),
       }),
     );
 
@@ -222,6 +245,7 @@ test('create-plugin scaffolds valid trusted-host Plan B TSX plugin, builds bundl
       }),
     );
     assert.ok(html.includes('Add an item...'));
+    assert.ok(html.includes('Host Git'));
     handle.dispose();
   } finally {
     worker?.kill();
@@ -254,6 +278,10 @@ test('create-plugin safely escapes special characters in --name for both trusted
       tier: 'sandboxed',
       targetDir: sandboxDir,
     });
+    const sandboxManifest = externalPluginManifestSchema.parse(
+      JSON.parse(await readFile(join(sandboxDir, 'atelier-plugin.json'), 'utf8')),
+    );
+    assert.equal(sandboxManifest.engines?.atelier, `>=${ATELIER_HOST_VERSION}`);
     const html = await readFile(join(sandboxDir, 'ui', 'index.html'), 'utf8');
     assert.ok(!html.includes('<Tool>'));
     assert.ok(html.includes('&lt;Tool&gt;'));

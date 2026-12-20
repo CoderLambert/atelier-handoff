@@ -1,13 +1,19 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-19T21:42:00+08:00
+ * @updated 2026-12-20T02:15:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
+  ATELIER_HOST_VERSION,
+  checkAtelierEngineCompatibility,
+  matchesPluginActivationEvent,
+  shouldActivatePluginEagerly,
   type AtelierHostSDK,
   type AtelierTrustedPluginModule,
   type InstalledExternalPlugin,
+  type PluginClientDiagnostics,
+  type PluginClientLifecycleState,
 } from '@shared/plugins';
 import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
 import { deletePluginStorageItem } from '@/use-query/plugins/use-delete-plugin-storage';
@@ -65,6 +71,26 @@ const defaultReload = () => {
 };
 
 const NOOP_DISPOSE = () => {};
+const MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH = 200;
+
+const defaultNowMs = () =>
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+
+function formatDiagnosticError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const normalized = raw.replace(/\s+/g, ' ').trim() || 'Unknown activation error';
+  if (normalized.length <= MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH) return normalized;
+  return `${normalized.slice(0, MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH - 1)}…`;
+}
+
+interface ClientPluginMetrics {
+  digest: string;
+  coldActivationMs: number | null;
+  activationCount: number;
+  lastError: string | null;
+}
 
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
@@ -74,11 +100,26 @@ export class TrustedHostPluginLoader {
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
   private readonly deactivateTimeoutMs: number;
+  private readonly hostVersion: string;
+  private readonly nowMs: () => number;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
+  private readonly clientMetrics = new Map<string, ClientPluginMetrics>();
   private readonly inflight = new Map<string, Promise<void>>();
   private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
   private readonly failedDigests = new Map<string, string>();
+  private readonly incompatibleById = new Map<
+    string,
+    { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
+  >();
+  private readonly demandedPluginIds = new Set<string>();
+  private readonly deferredCommandDisposers = new Map<
+    string,
+    { readonly digest: string; readonly dispose: () => void }
+  >();
+  private readonly stateListeners = new Set<() => void>();
+  private stateVersion = 0;
+  private syncedOnce = false;
   private readonly prevEnabledById = new Map<string, boolean>();
   private readonly prevEnabledInAnyScopeById = new Map<string, boolean>();
   private prevActiveProjectId: string | null | undefined = undefined;
@@ -97,6 +138,8 @@ export class TrustedHostPluginLoader {
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
     deactivateTimeoutMs?: number;
+    hostVersion?: string;
+    nowMs?: () => number;
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
@@ -105,6 +148,8 @@ export class TrustedHostPluginLoader {
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
     this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
+    this.hostVersion = options?.hostVersion ?? ATELIER_HOST_VERSION;
+    this.nowMs = options?.nowMs ?? defaultNowMs;
   }
 
   getActivePluginIds(): string[] {
@@ -119,6 +164,137 @@ export class TrustedHostPluginLoader {
     return this.failedDigests.get(pluginId);
   }
 
+  subscribeState = (listener: () => void): (() => void) => {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  };
+
+  getStateVersion = (): number => this.stateVersion;
+
+  hasSynced(): boolean {
+    return this.syncedOnce;
+  }
+
+  private notifyStateChange(): void {
+    this.stateVersion += 1;
+    for (const listener of [...this.stateListeners]) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber errors so loader state updates stay consistent.
+      }
+    }
+  }
+
+  getIncompatiblePlugins(): ReadonlyMap<
+    string,
+    { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
+  > {
+    return this.incompatibleById;
+  }
+
+  getPluginDiagnostics(pluginId: string): PluginClientDiagnostics {
+    const metrics = this.clientMetrics.get(pluginId);
+    const incompatible = this.incompatibleById.get(pluginId);
+    const desired = this.latestDesiredById.get(pluginId);
+    let state: PluginClientLifecycleState;
+    if (this.active.has(pluginId)) {
+      state = 'active';
+    } else if (incompatible) {
+      state = 'incompatible';
+    } else if (desired && this.failedDigests.get(pluginId) === desired.packageDigest) {
+      state = 'failed';
+    } else if (this.isPluginDeferred(pluginId)) {
+      state = 'deferred';
+    } else {
+      state = 'inactive';
+    }
+    return {
+      pluginId,
+      state,
+      coldActivationMs: metrics?.coldActivationMs ?? null,
+      activationCount: metrics?.activationCount ?? 0,
+      lastError: metrics?.lastError ?? null,
+      incompatibleReason: incompatible?.reason ?? null,
+    };
+  }
+
+  getDiagnosticsSnapshot(): PluginClientDiagnostics[] {
+    const pluginIds = new Set<string>([
+      ...this.active.keys(),
+      ...this.latestDesiredById.keys(),
+      ...this.incompatibleById.keys(),
+      ...this.failedDigests.keys(),
+      ...this.clientMetrics.keys(),
+    ]);
+    return [...pluginIds].sort().map((id) => this.getPluginDiagnostics(id));
+  }
+
+  hasDeferredForEvent(event: string): boolean {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    for (const desired of this.latestDesiredById.values()) {
+      if (this.active.has(desired.id) || this.inflight.has(desired.id)) continue;
+      if (this.failedDigests.get(desired.id) === desired.packageDigest) continue;
+      if (shouldActivatePluginEagerly(desired.manifest.activationEvents)) continue;
+      if (matchesPluginActivationEvent(desired.manifest.activationEvents, event)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  isPluginDeferred(pluginId: string): boolean {
+    const desired = this.latestDesiredById.get(pluginId);
+    if (!desired) return false;
+    if (this.active.has(pluginId) || this.inflight.has(pluginId)) return false;
+    return !shouldActivatePluginEagerly(desired.manifest.activationEvents);
+  }
+
+  async ensureActivated(pluginId: string): Promise<boolean> {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    const desired = this.latestDesiredById.get(pluginId);
+    if (!desired) return false;
+    if (this.active.has(pluginId)) return true;
+    if (this.failedDigests.get(pluginId) === desired.packageDigest) return false;
+    this.demandedPluginIds.add(pluginId);
+    const existingInflight = this.inflight.get(pluginId);
+    if (existingInflight) {
+      await existingInflight;
+      return this.active.has(pluginId);
+    }
+    await this.scheduleLoad(desired);
+    return this.active.has(pluginId);
+  }
+
+  async activateByEvent(event: string, pluginId?: string): Promise<boolean> {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    if (pluginId) {
+      const desired = this.latestDesiredById.get(pluginId);
+      if (!desired) return false;
+      if (!matchesPluginActivationEvent(desired.manifest.activationEvents, event)) {
+        return this.active.has(pluginId);
+      }
+      return this.ensureActivated(pluginId);
+    }
+    const tasks: Promise<boolean>[] = [];
+    for (const desired of this.latestDesiredById.values()) {
+      if (this.active.has(desired.id)) continue;
+      if (!matchesPluginActivationEvent(desired.manifest.activationEvents, event)) continue;
+      tasks.push(this.ensureActivated(desired.id));
+    }
+    if (tasks.length === 0) return false;
+    const results = await Promise.all(tasks);
+    return results.some(Boolean);
+  }
+
   async sync(input: TrustedPluginSyncInput): Promise<void> {
     const epoch = ++this.syncEpoch;
     const projectChanged =
@@ -128,10 +304,28 @@ export class TrustedHostPluginLoader {
 
     const targetById = new Map<string, TrustedPluginSyncTarget>();
     const desiredById = new Map<string, InstalledExternalPlugin>();
+    this.incompatibleById.clear();
     for (const target of input.targets) {
       targetById.set(target.plugin.id, target);
       if (input.allowTrustedHostPlugins && target.enabled && isApprovedTrustedHost(target.plugin)) {
+        const engineCompat = checkAtelierEngineCompatibility(
+          this.hostVersion,
+          target.plugin.manifest.engines?.atelier,
+        );
+        if (!engineCompat.compatible && target.plugin.manifest.engines?.atelier) {
+          this.incompatibleById.set(target.plugin.id, {
+            requiredRange: target.plugin.manifest.engines.atelier,
+            hostVersion: this.hostVersion,
+            reason: engineCompat.reason ?? '插件与当前 Atelier 宿主版本不兼容。',
+          });
+          continue;
+        }
         desiredById.set(target.plugin.id, target.plugin);
+      }
+    }
+    for (const pluginId of [...this.demandedPluginIds]) {
+      if (!desiredById.has(pluginId)) {
+        this.demandedPluginIds.delete(pluginId);
       }
     }
 
@@ -141,10 +335,17 @@ export class TrustedHostPluginLoader {
         this.failedDigests.delete(failedId);
       }
     }
+    for (const [metricId, metrics] of [...this.clientMetrics.entries()]) {
+      const target = targetById.get(metricId);
+      if (!target || target.plugin.packageDigest !== metrics.digest) {
+        this.clientMetrics.delete(metricId);
+      }
+    }
 
     this.latestAllowTrustedHostPlugins = input.allowTrustedHostPlugins;
     this.latestIsStreamingRun = input.isStreamingRun;
     this.latestDesiredById = desiredById;
+    this.syncedOnce = true;
 
     let needsRealmEvictionReload = false;
     if (this.loadedRealmDigests.size > 0) {
@@ -201,6 +402,7 @@ export class TrustedHostPluginLoader {
     }
 
     if (this.pendingReload) {
+      this.notifyStateChange();
       if (!this.latestIsStreamingRun) {
         this.triggerReloadOnce();
       }
@@ -208,13 +410,21 @@ export class TrustedHostPluginLoader {
     }
 
     if (epoch !== this.syncEpoch || !this.latestAllowTrustedHostPlugins || this.reloadTriggered) {
+      this.notifyStateChange();
       return;
     }
+
+    this.syncDeferredCommandStubs();
+    this.notifyStateChange();
 
     const loads: Promise<void>[] = [];
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id) || this.inflight.has(plugin.id)) continue;
       if (this.failedDigests.get(plugin.id) === plugin.packageDigest) continue;
+      const shouldLoadNow =
+        shouldActivatePluginEagerly(plugin.manifest.activationEvents) ||
+        this.demandedPluginIds.has(plugin.id);
+      if (!shouldLoadNow) continue;
       loads.push(this.scheduleLoad(plugin));
     }
 
@@ -226,9 +436,77 @@ export class TrustedHostPluginLoader {
   async disposeAll(): Promise<void> {
     this.syncEpoch += 1;
     this.latestAllowTrustedHostPlugins = false;
+    this.syncedOnce = false;
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
+    this.incompatibleById.clear();
+    this.demandedPluginIds.clear();
+    this.clientMetrics.clear();
+    this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
+    this.notifyStateChange();
+  }
+
+  private clearDeferredCommandStubs(pluginId: string): void {
+    const entry = this.deferredCommandDisposers.get(pluginId);
+    if (!entry) return;
+    this.deferredCommandDisposers.delete(pluginId);
+    entry.dispose();
+  }
+
+  private clearAllDeferredCommandStubs(): void {
+    for (const entry of this.deferredCommandDisposers.values()) {
+      entry.dispose();
+    }
+    this.deferredCommandDisposers.clear();
+  }
+
+  private syncDeferredCommandStubs(): void {
+    for (const [pluginId, entry] of [...this.deferredCommandDisposers.entries()]) {
+      const desired = this.latestDesiredById.get(pluginId);
+      if (!desired || this.active.has(pluginId) || entry.digest !== desired.packageDigest) {
+        this.clearDeferredCommandStubs(pluginId);
+      }
+    }
+    for (const plugin of this.latestDesiredById.values()) {
+      if (this.active.has(plugin.id)) continue;
+      if (shouldActivatePluginEagerly(plugin.manifest.activationEvents)) continue;
+      if (this.deferredCommandDisposers.has(plugin.id)) continue;
+      const commands = plugin.manifest.contributes.commands?.filter((cmd) =>
+        matchesPluginActivationEvent(plugin.manifest.activationEvents, `onCommand:${cmd.id}`),
+      );
+      if (!commands?.length) continue;
+      const disposers: Array<() => void> = [];
+      for (const cmd of commands) {
+        const stubRun = async () => {
+          const activated = await this.activateByEvent(`onCommand:${cmd.id}`, plugin.id);
+          if (!activated) return;
+          const realCmd = this.registry
+            .getCommands()
+            .find(
+              (item) => item.pluginId === plugin.id && item.id === cmd.id && item.run !== stubRun,
+            );
+          if (realCmd) {
+            await realCmd.run();
+          }
+        };
+        disposers.push(
+          this.registry.registerCommand(plugin.id, {
+            id: cmd.id,
+            title: cmd.title,
+            shortcut: cmd.shortcut,
+            when: cmd.when,
+            run: stubRun,
+          }),
+        );
+      }
+      this.deferredCommandDisposers.set(plugin.id, {
+        digest: plugin.packageDigest,
+        dispose: () => {
+          for (const dispose of disposers) dispose();
+        },
+      });
+    }
   }
 
   private scheduleLoad(plugin: InstalledExternalPlugin): Promise<void> {
@@ -244,7 +522,9 @@ export class TrustedHostPluginLoader {
         !this.reloadTriggered &&
         !this.active.has(plugin.id) &&
         !this.inflight.has(plugin.id) &&
-        this.failedDigests.get(plugin.id) !== latestDesired.packageDigest
+        this.failedDigests.get(plugin.id) !== latestDesired.packageDigest &&
+        (shouldActivatePluginEagerly(latestDesired.manifest.activationEvents) ||
+          this.demandedPluginIds.has(plugin.id))
       ) {
         const loadedDigest = this.loadedRealmDigests.get(plugin.id);
         if (loadedDigest && loadedDigest !== latestDesired.packageDigest) {
@@ -464,6 +744,40 @@ export class TrustedHostPluginLoader {
           return result;
         },
       }),
+      files: Object.freeze<AtelierHostSDK['workbench']['files']>({
+        openPreview: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openFilePreview(request);
+        },
+      }),
+      git: Object.freeze<AtelierHostSDK['workbench']['git']>({
+        isAvailable: () => {
+          if (disposables.isDisposed) return false;
+          const status = workbenchPluginBridge.getModuleStatus('atelier.git');
+          const ctx = workbenchPluginBridge.getActiveContext();
+          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.projectId);
+        },
+        openPanel: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openGitPanel(request ?? {});
+        },
+        openDiff: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openGitDiff(request ?? {});
+        },
+      }),
+      browser: Object.freeze<AtelierHostSDK['workbench']['browser']>({
+        isAvailable: () => {
+          if (disposables.isDisposed) return false;
+          const status = workbenchPluginBridge.getModuleStatus('atelier.browser');
+          const ctx = workbenchPluginBridge.getActiveContext();
+          return status.enabled && status.availability !== 'unavailable' && Boolean(ctx.sessionId);
+        },
+        openUrl: async (request) => {
+          if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
+          return workbenchPluginBridge.openBrowserUrl(request);
+        },
+      }),
       chat: Object.freeze<AtelierHostSDK['workbench']['chat']>({
         insertToComposer: async (request) => {
           if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
@@ -499,6 +813,7 @@ export class TrustedHostPluginLoader {
 
     const moduleUrl = buildTrustedAssetUrl(plugin, uiBundle, activeProjectId);
     const disposables = new PluginDisposableStore();
+    const activationStartedAt = this.nowMs();
     try {
       this.loadedRealmDigests.set(plugin.id, plugin.packageDigest);
       const mod = await this.importModule(moduleUrl);
@@ -535,24 +850,49 @@ export class TrustedHostPluginLoader {
         return;
       }
 
+      const rawDuration = this.nowMs() - activationStartedAt;
+      const durationMs =
+        Number.isFinite(rawDuration) && rawDuration >= 0 ? Math.round(rawDuration * 10) / 10 : 0;
+      const prevMetrics = this.clientMetrics.get(plugin.id);
+      const sameDigest = prevMetrics?.digest === plugin.packageDigest;
+      this.clientMetrics.set(plugin.id, {
+        digest: plugin.packageDigest,
+        coldActivationMs: durationMs,
+        activationCount: (sameDigest ? prevMetrics.activationCount : 0) + 1,
+        lastError: null,
+      });
+
+      this.clearDeferredCommandStubs(plugin.id);
       this.active.set(plugin.id, {
         pluginId: plugin.id,
         digest: plugin.packageDigest,
         module: mod,
         disposables,
       });
+      this.notifyStateChange();
     } catch (error) {
       this.failedDigests.set(plugin.id, plugin.packageDigest);
+      const prevMetrics = this.clientMetrics.get(plugin.id);
+      const sameDigest = prevMetrics?.digest === plugin.packageDigest;
+      this.clientMetrics.set(plugin.id, {
+        digest: plugin.packageDigest,
+        coldActivationMs: sameDigest ? prevMetrics.coldActivationMs : null,
+        activationCount: sameDigest ? prevMetrics.activationCount : 0,
+        lastError: formatDiagnosticError(error),
+      });
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
       this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
+      this.notifyStateChange();
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
     }
   }
 
   private unloadPlugin(pluginId: string): Promise<void> {
+    this.clearDeferredCommandStubs(pluginId);
+    this.demandedPluginIds.delete(pluginId);
     const existingUnload = this.unloading.get(pluginId);
     if (existingUnload) return existingUnload;
 
@@ -560,6 +900,7 @@ export class TrustedHostPluginLoader {
     if (!entry) return Promise.resolve();
     this.active.delete(pluginId);
     entry.disposables.dispose();
+    this.notifyStateChange();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
     this.wsClient.closePlugin(pluginId);

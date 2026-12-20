@@ -4,6 +4,16 @@
   "description": "Tier 2 Git commit composer, live diff inspector, Conventional Changelog generator, and release studio.",
   "version": "2.0.0",
   "apiVersion": 1,
+  "engines": {
+    "atelier": ">=0.2.0"
+  },
+  "activationEvents": [
+    "onSurface:release-pilot",
+    "onCommand:open-pilot",
+    "onSlashCommand:review",
+    "onSlashCommand:commit-msg",
+    "onSlashCommand:changelog"
+  ],
   "trustLevel": "trusted-host",
   "icon": "folder-git-2",
   "defaultEnabled": true,

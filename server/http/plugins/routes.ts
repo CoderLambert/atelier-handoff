@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台插件偏好设置、通用 PluginStorage、外部插件生命周期以及 Tier 2 运行时桥接与受信资产的 HTTP 路由。
  * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化，并挂载 runtime-shims 与 trusted-assets 子路由。
- * @updated 2026-12-18T11:15:00+08:00
+ * @updated 2026-12-20T02:06:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -76,6 +76,20 @@ export function createPluginRoutes(options: {
         const updated = await lifecycle.updatePreference(patch);
         return json(res, updated);
       }
+    }
+
+    // Read-only runtime diagnostics: GET /api/plugins/diagnostics
+    if (
+      parts.length === 3 &&
+      parts[0] === 'api' &&
+      parts[1] === 'plugins' &&
+      parts[2] === 'diagnostics' &&
+      method === 'GET'
+    ) {
+      return json(res, {
+        generatedAt: Date.now(),
+        workers: workerHost ? workerHost.getDiagnostics() : [],
+      });
     }
 
     // External plugin install/preview/update/uninstall

@@ -3,13 +3,13 @@
 // examples/plugins/git-release-pilot/src/client/index.tsx
 import { useCallback, useEffect, useMemo as useMemo2, useState } from "react";
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -22,7 +22,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -41,16 +41,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -62,7 +62,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -75,7 +75,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -128,7 +128,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -143,7 +143,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -156,12 +156,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// node_modules/lucide-react/dist/esm/context.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -215,7 +215,7 @@ var Icon = forwardRef(
   }
 );
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -232,7 +232,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
 var __iconData = {
   name: "check",
   size: 24,
@@ -241,7 +241,7 @@ var __iconData = {
 __iconData.node;
 var Check = createLucideIcon(__iconData);
 
-// node_modules/lucide-react/dist/esm/icons/circle-check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-check.mjs
 var __iconData2 = {
   name: "circle-check",
   size: 24,
@@ -254,7 +254,7 @@ var __iconData2 = {
 __iconData2.node;
 var CircleCheck = createLucideIcon(__iconData2);
 
-// node_modules/lucide-react/dist/esm/icons/copy.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
 var __iconData3 = {
   name: "copy",
   size: 24,
@@ -266,8 +266,21 @@ var __iconData3 = {
 __iconData3.node;
 var Copy = createLucideIcon(__iconData3);
 
-// node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
 var __iconData4 = {
+  name: "external-link",
+  size: 24,
+  node: [
+    ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
+    ["path", { d: "M10 14 21 3", key: "gplh6r" }],
+    ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
+  ]
+};
+__iconData4.node;
+var ExternalLink = createLucideIcon(__iconData4);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+var __iconData5 = {
   name: "file-diff",
   size: 24,
   node: [
@@ -283,11 +296,11 @@ var __iconData4 = {
     ["path", { d: "M9 17h6", key: "r8uit2" }]
   ]
 };
-__iconData4.node;
-var FileDiff = createLucideIcon(__iconData4);
+__iconData5.node;
+var FileDiff = createLucideIcon(__iconData5);
 
-// node_modules/lucide-react/dist/esm/icons/file-text.mjs
-var __iconData5 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-text.mjs
+var __iconData6 = {
   name: "file-text",
   size: 24,
   node: [
@@ -304,11 +317,11 @@ var __iconData5 = {
     ["path", { d: "M16 17H8", key: "z1uh3a" }]
   ]
 };
-__iconData5.node;
-var FileText = createLucideIcon(__iconData5);
+__iconData6.node;
+var FileText = createLucideIcon(__iconData6);
 
-// node_modules/lucide-react/dist/esm/icons/git-branch.mjs
-var __iconData6 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+var __iconData7 = {
   name: "git-branch",
   size: 24,
   node: [
@@ -317,11 +330,11 @@ var __iconData6 = {
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
   ]
 };
-__iconData6.node;
-var GitBranch = createLucideIcon(__iconData6);
+__iconData7.node;
+var GitBranch = createLucideIcon(__iconData7);
 
-// node_modules/lucide-react/dist/esm/icons/git-commit-horizontal.mjs
-var __iconData7 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-commit-horizontal.mjs
+var __iconData8 = {
   name: "git-commit-horizontal",
   size: 24,
   node: [
@@ -331,11 +344,11 @@ var __iconData7 = {
   ],
   aliases: ["git-commit"]
 };
-__iconData7.node;
-var GitCommitHorizontal = createLucideIcon(__iconData7);
+__iconData8.node;
+var GitCommitHorizontal = createLucideIcon(__iconData8);
 
-// node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData8 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+var __iconData9 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -345,11 +358,11 @@ var __iconData8 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData8.node;
-var RefreshCw = createLucideIcon(__iconData8);
+__iconData9.node;
+var RefreshCw = createLucideIcon(__iconData9);
 
-// node_modules/lucide-react/dist/esm/icons/rocket.mjs
-var __iconData9 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/rocket.mjs
+var __iconData10 = {
   name: "rocket",
   size: 24,
   node: [
@@ -371,11 +384,11 @@ var __iconData9 = {
     ["path", { d: "M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05", key: "92ym6u" }]
   ]
 };
-__iconData9.node;
-var Rocket = createLucideIcon(__iconData9);
+__iconData10.node;
+var Rocket = createLucideIcon(__iconData10);
 
-// node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData10 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
+var __iconData11 = {
   name: "save",
   size: 24,
   node: [
@@ -390,11 +403,11 @@ var __iconData10 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData10.node;
-var Save = createLucideIcon(__iconData10);
+__iconData11.node;
+var Save = createLucideIcon(__iconData11);
 
-// node_modules/lucide-react/dist/esm/icons/tag.mjs
-var __iconData11 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/tag.mjs
+var __iconData12 = {
   name: "tag",
   size: 24,
   node: [
@@ -408,11 +421,11 @@ var __iconData11 = {
     ["circle", { cx: "7.5", cy: "7.5", r: ".5", fill: "currentColor", key: "kqv944" }]
   ]
 };
-__iconData11.node;
-var Tag = createLucideIcon(__iconData11);
+__iconData12.node;
+var Tag = createLucideIcon(__iconData12);
 
-// node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData12 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+var __iconData13 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -428,11 +441,11 @@ var __iconData12 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData12.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData12);
+__iconData13.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData13);
 
 // examples/plugins/git-release-pilot/src/client/styles.css
-var styles_default = '[data-plugin-id="community.git-release-pilot"] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id="community.git-release-pilot"] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="dirty"] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-status-dot[data-state="clean"] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id="community.git-release-pilot"] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-height: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-tab[data-active="true"] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id="community.git-release-pilot"] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id="community.git-release-pilot"] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id="community.git-release-pilot"] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row[data-active="true"] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id="community.git-release-pilot"] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id="community.git-release-pilot"] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id="community.git-release-pilot"] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-chip-btn[data-active="true"] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id="community.git-release-pilot"] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id="community.git-release-pilot"] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n';
+var styles_default = "[data-plugin-id='community.git-release-pilot'] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='dirty'] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='clean'] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id='community.git-release-pilot'] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab[data-active='true'] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id='community.git-release-pilot'] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id='community.git-release-pilot'] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row[data-active='true'] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id='community.git-release-pilot'] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn[data-active='true'] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id='community.git-release-pilot'] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n";
 
 // examples/plugins/git-release-pilot/src/client/index.tsx
 import { jsx, jsxs } from "react/jsx-runtime";
@@ -813,18 +826,58 @@ function activate(sdk) {
             /* @__PURE__ */ jsx("span", { children: branch })
           ] })
         ] }),
-        /* @__PURE__ */ jsx(
-          Button,
-          {
-            type: "button",
-            variant: "ghost",
-            size: "icon-xs",
-            onClick: () => setLocalRefresh((n) => n + 1),
-            title: "Refresh Git state",
-            "aria-label": "Refresh Git state",
-            children: /* @__PURE__ */ jsx(RefreshCw, { size: 13, className: isRefreshing ? "grp-spin" : void 0, "aria-hidden": "true" })
-          }
-        )
+        /* @__PURE__ */ jsxs("div", { className: "grp-header-actions", children: [
+          sdk.workbench?.git?.isAvailable?.() && /* @__PURE__ */ jsxs(
+            Button,
+            {
+              type: "button",
+              variant: "outline",
+              size: "xs",
+              onClick: () => {
+                const req = activeTab === "release" ? sdk.workbench.git.openPanel?.({ tab: "history" }) : activeFilePath ? sdk.workbench.git.openDiff?.({ path: activeFilePath }) : sdk.workbench.git.openPanel?.({ tab: "files" });
+                void req?.then((res) => {
+                  if (!res.ok) {
+                    sdk.ui.toast({
+                      message: res.message || "Unable to open host Git panel.",
+                      tone: "warning",
+                      durationMs: 2200
+                    });
+                  }
+                }).catch((err) => {
+                  sdk.ui.toast({
+                    message: err instanceof Error ? err.message : "Unable to open host Git panel.",
+                    tone: "warning",
+                    durationMs: 2200
+                  });
+                });
+              },
+              title: "Open in Workbench Git Panel",
+              children: [
+                /* @__PURE__ */ jsx(ExternalLink, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx("span", { children: "Host Git" })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsx(
+            Button,
+            {
+              type: "button",
+              variant: "ghost",
+              size: "icon-xs",
+              onClick: () => setLocalRefresh((n) => n + 1),
+              title: "Refresh Git state",
+              "aria-label": "Refresh Git state",
+              children: /* @__PURE__ */ jsx(
+                RefreshCw,
+                {
+                  size: 13,
+                  className: isRefreshing ? "grp-spin" : void 0,
+                  "aria-hidden": "true"
+                }
+              )
+            }
+          )
+        ] })
       ] }),
       error && /* @__PURE__ */ jsxs("div", { className: "grp-error", role: "alert", children: [
         /* @__PURE__ */ jsx(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),

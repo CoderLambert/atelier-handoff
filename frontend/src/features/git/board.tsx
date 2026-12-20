@@ -65,6 +65,7 @@ export function GitBoard({
   initialTree,
   initialTab,
   tabRequestSeq,
+  fileRequest,
   busy,
   onBusy,
   onCreated,
@@ -75,6 +76,13 @@ export function GitBoard({
   initialTree?: string;
   initialTab?: GitTab;
   tabRequestSeq?: number;
+  fileRequest?: {
+    readonly path: string;
+    readonly ref?: string;
+    readonly line?: number;
+    readonly column?: number;
+    readonly seq: number;
+  };
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onCreated: (id: string) => void;
@@ -87,9 +95,12 @@ export function GitBoard({
   useEffect(() => {
     if (initialTab) {
       setTab(initialTab);
-      setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+      // Preserve file tab activation when a new fileRequest accompanies this tab switch.
+      if (!fileRequest || fileRequest.seq <= lastHandledFileSeq.current) {
+        setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+      }
     }
-  }, [initialTab, tabRequestSeq]);
+  }, [fileRequest, initialTab, tabRequestSeq]);
   const [selectedTree, selectTree] = useState(initialTree ?? projectId);
   const [creating, setCreating] = useState(false);
   const [fileTabs, setFileTabs] = useState<{ items: OpenFileTab[]; active?: string }>({
@@ -100,6 +111,7 @@ export function GitBoard({
   const tabList = useRef<HTMLDivElement>(null);
   const fileStrip = useRef<HTMLDivElement>(null);
   const focusSelectedTab = useRef(false);
+  const lastHandledFileSeq = useRef(0);
   const readerScroll = useRef(new Map<string, GitReaderScroll>());
   const fileTabId = (key: string) => baseId + '-file-' + encodeURIComponent(key);
   const selectedTabId = fileTabs.active ? fileTabId(fileTabs.active) : baseId + '-' + tab;
@@ -109,16 +121,51 @@ export function GitBoard({
   };
   const selectFile = (key: string) => setFileTabs((current) => ({ ...current, active: key }));
 
-  const openFile = (file: GitOpenFile) => {
+  const openFile = useCallback((file: GitOpenFile) => {
     const key = gitOpenFileKey(file);
     focusSelectedTab.current = true;
     setFileTabs((current) => ({
       items: current.items.some((item) => item.key === key)
-        ? current.items
+        ? current.items.map((item) =>
+            item.key === key &&
+            (file.initialLine !== undefined ||
+              file.initialColumn !== undefined ||
+              file.initialLineSeq !== undefined)
+              ? {
+                  ...item,
+                  initialLine: file.initialLine,
+                  initialColumn: file.initialColumn,
+                  initialLineSeq: file.initialLineSeq,
+                }
+              : item,
+          )
         : [...current.items, { ...file, key }],
       active: key,
     }));
-  };
+  }, []);
+  useEffect(() => {
+    if (!fileRequest || fileRequest.seq <= lastHandledFileSeq.current) return;
+    lastHandledFileSeq.current = fileRequest.seq;
+    openFile({
+      worktreeId: selectedTree,
+      initialLine: fileRequest.line,
+      initialColumn: fileRequest.column,
+      initialLineSeq: fileRequest.seq,
+      target: fileRequest.ref
+        ? {
+            kind: 'history',
+            commitOid: fileRequest.ref,
+            source: 'commit',
+            path: fileRequest.path,
+          }
+        : {
+            kind: 'worktree',
+            worktreeId: selectedTree,
+            source: 'worktree',
+            path: fileRequest.path,
+          },
+    });
+  }, [fileRequest, openFile, selectedTree]);
   const closeFile = (key: string) => {
     readerScroll.current.delete(key);
     focusSelectedTab.current = true;

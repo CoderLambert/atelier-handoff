@@ -72,6 +72,7 @@ export function WorkspaceRightPanel({
             initialTree: board.tree,
             initialTab: board.tab,
             tabRequestSeq: board.tabRequestSeq,
+            fileRequest: board.fileRequest,
             busy: panel.gitBusy,
             onBusy: (busy) => panel.reportGitBusy(board.selectionId, busy),
             onQuoteCode: canQuoteGit ? onQuoteGitCode : undefined,

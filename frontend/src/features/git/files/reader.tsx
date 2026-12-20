@@ -54,7 +54,7 @@ export function GitFileReader({
 
   const isMarkdown = isMarkdownPath(target.path);
   const [viewMode, setViewMode] = useState<'preview' | 'source'>(() =>
-    isMarkdown ? 'preview' : 'source',
+    isMarkdown && !file.initialLine ? 'preview' : 'source',
   );
   const [wordWrap, setWordWrap] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -64,8 +64,8 @@ export function GitFileReader({
   const [previewMatchCount, setPreviewMatchCount] = useState(0);
 
   useEffect(() => {
-    setViewMode(isMarkdownPath(target.path) ? 'preview' : 'source');
-  }, [target.path]);
+    setViewMode(isMarkdownPath(target.path) && !file.initialLine ? 'preview' : 'source');
+  }, [file.initialLine, target.path]);
 
   const effectiveQuery = searchOpen ? searchQuery : '';
   const sourceLines = useMemo(
@@ -367,6 +367,8 @@ export function GitFileReader({
           matchesByLine={matchesByLine}
           activeMatchIndex={safeActiveMatch}
           searchActive={Boolean(effectiveQuery)}
+          initialLine={file.initialLine}
+          initialLineSeq={file.initialLineSeq}
         />
       )}
     </div>

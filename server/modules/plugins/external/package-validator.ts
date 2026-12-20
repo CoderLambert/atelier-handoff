@@ -8,6 +8,8 @@ import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import {
+  ATELIER_HOST_VERSION,
+  checkAtelierEngineCompatibility,
   externalPluginManifestSchema,
   type ExternalPluginManifestFile,
 } from '#shared/plugins/index.js';
@@ -115,6 +117,7 @@ export function normalizeManifestEntryPath(entryPath: string): string {
 export function parseAndValidatePluginManifest(
   rawText: string,
   filePaths: ReadonlySet<string>,
+  hostVersion: string = ATELIER_HOST_VERSION,
 ): ExternalPluginManifestFile {
   let parsedJson: unknown;
   try {
@@ -137,6 +140,14 @@ export function parseAndValidatePluginManifest(
     );
   }
   const manifest = result.data;
+  const engineCompat = checkAtelierEngineCompatibility(hostVersion, manifest.engines?.atelier);
+  if (!engineCompat.compatible) {
+    throw new AppError(
+      'PLUGIN_ENGINE_INCOMPATIBLE',
+      engineCompat.reason ?? '插件与当前 Atelier 宿主版本不兼容。',
+      422,
+    );
+  }
   const uiEntry = normalizeManifestEntryPath(manifest.uiEntry);
   let uiBundle: string | undefined;
   if (manifest.uiBundle) {

@@ -86,6 +86,8 @@ export function SourceViewport({
   matchesByLine,
   activeMatchIndex,
   searchActive,
+  initialLine,
+  initialLineSeq,
 }: {
   path: string;
   lines: readonly string[];
@@ -96,13 +98,27 @@ export function SourceViewport({
   matchesByLine: ReadonlyMap<number, LineMatch[]>;
   activeMatchIndex: number;
   searchActive: boolean;
+  initialLine?: number;
+  initialLineSeq?: number;
 }) {
   const { t } = useUiTranslation('git');
   const viewport = useRef<HTMLDivElement>(null);
   const initial = useRef(position);
   useLayoutEffect(() => {
-    if (initial.current) viewport.current?.scrollTo(initial.current);
-  }, []);
+    const el = viewport.current;
+    if (!el) return;
+    if (initialLine && initialLine > 0 && lines.length > 0) {
+      const clampedLine = Math.min(initialLine, lines.length);
+      const lineHeight = el.scrollHeight / Math.max(lines.length, 1);
+      const targetTop = Math.max(
+        0,
+        Math.round((clampedLine - 1) * lineHeight - el.clientHeight / 3),
+      );
+      el.scrollTo({ top: targetTop, left: 0 });
+      return;
+    }
+    if (initial.current) el.scrollTo(initial.current);
+  }, [initialLine, initialLineSeq, lines.length]);
 
   const source = useMemo(() => lines.join('\n'), [lines]);
   const numbers = useMemo(() => lines.map((_, index) => index + 1).join('\n'), [lines]);
