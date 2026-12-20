@@ -84,10 +84,10 @@ export const plugins = {
   'diagnostics.state.inactive': ['未激活', 'Inactive'],
   'diagnostics.coldActivation': ['冷启 {{ms}}ms', 'Cold start {{ms}}ms'],
   'diagnostics.workerRunning': ['Worker 运行中', 'Worker running'],
-  'diagnostics.workerRpc': ['RPC {{calls}} 次', '{{calls}} RPC'],
+  'diagnostics.workerRpc': ['RPC {{calls}} 次', 'RPC: {{calls}}'],
   'diagnostics.workerP95': ['P95 {{ms}}ms', 'P95 {{ms}}ms'],
-  'diagnostics.workerErrors': ['{{count}} 次错误', '{{count}} errors'],
-  'diagnostics.workerCrashes': ['{{count}} 次崩溃', '{{count}} crashes'],
+  'diagnostics.workerErrors': ['{{count}} 次错误', 'Errors: {{count}}'],
+  'diagnostics.workerCrashes': ['{{count}} 次崩溃', 'Crashes: {{count}}'],
   'diagnostics.refresh': ['刷新诊断', 'Refresh diagnostics'],
   'route.incompatible': [
     '插件「{{name}}」与当前 Atelier 宿主版本不兼容：{{reason}}',

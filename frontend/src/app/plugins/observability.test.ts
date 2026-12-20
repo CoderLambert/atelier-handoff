@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 TrustedHostPluginLoader 冷启耗时/诊断快照与 PluginErrorBoundary 重试状态恢复机制。
- * @implementation 覆盖 deferred/active/failed/incompatible 状态诊断、可控时钟冷启计时、摘要更新清空旧错误以及错误边界重试计数递增与回调触发。
- * @updated 2026-12-20T02:10:00-08:00
+ * @implementation 覆盖 deferred/active/failed/incompatible 状态诊断、可控时钟冷启计时、超长错误截断、摘要升级重置旧指标与卸载裁剪，以及错误边界重试计数递增与 pluginId 切换复位。
+ * @updated 2026-12-20T02:16:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -58,8 +58,9 @@ function makeWsClientStub() {
   };
 }
 
-test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed, and incompatible diagnostics', async () => {
+test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed truncation, digest upgrade reset, and uninstall pruning', async () => {
   let clock = 100;
+  let brokenShouldFail = true;
   const loader = new TrustedHostPluginLoader({
     registry: new TrustedPluginContributionRegistry(),
     surfaceRegistry: new PluginSurfaceRegistry(),
@@ -69,8 +70,8 @@ test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed, 
     nowMs: () => clock,
     onRequestReload: () => {},
     importModule: async (url) => {
-      if (url.includes('community.broken')) {
-        throw new Error('module init failed: boom');
+      if (url.includes('community.broken') && brokenShouldFail) {
+        throw new Error(`module init failed: ${'E'.repeat(260)}`);
       }
       clock += 24.5;
       return {
@@ -86,6 +87,7 @@ test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed, 
     activationEvents: ['onRoute:community.lazy'],
   });
   const brokenPlugin = makePlugin('community.broken', {
+    digest: 'a'.repeat(64),
     activationEvents: ['onStartup'],
   });
   const incompatPlugin = makePlugin('community.future', {
@@ -109,11 +111,15 @@ test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed, 
   assert.equal(deferredDiag.coldActivationMs, null);
   assert.equal(deferredDiag.activationCount, 0);
 
-  // Failed plugin records truncated error
+  // Failed plugin records truncated error (<= 200 chars ending with ellipsis)
   const failedDiag = loader.getPluginDiagnostics('community.broken');
   assert.equal(failedDiag.state, 'failed');
   assert.equal(failedDiag.activationCount, 0);
-  assert.equal(failedDiag.lastError, 'module init failed: boom');
+  assert.ok(
+    failedDiag.lastError &&
+      failedDiag.lastError.length === 200 &&
+      failedDiag.lastError.endsWith('…'),
+  );
 
   // Incompatible plugin records incompatible state & reason
   const incompatDiag = loader.getPluginDiagnostics('community.future');
@@ -130,16 +136,39 @@ test('TrustedHostPluginLoader tracks deferred, active coldActivationMs, failed, 
   assert.equal(activeDiag.lastError, null);
 
   // Snapshot returns all 3 plugins sorted by pluginId
-  const snapshot = loader.getDiagnosticsSnapshot();
   assert.deepEqual(
-    snapshot.map((item) => item.pluginId),
+    loader.getDiagnosticsSnapshot().map((item) => item.pluginId),
     ['community.broken', 'community.future', 'community.lazy'],
+  );
+
+  // Digest upgrade clears old error on brokenPlugin, and uninstalling incompatPlugin prunes it
+  brokenShouldFail = false;
+  const upgradedBroken = makePlugin('community.broken', {
+    digest: 'b'.repeat(64),
+    activationEvents: ['onRoute:community.broken'],
+  });
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    activeProjectId: null,
+    isStreamingRun: true,
+    targets: [
+      { plugin: lazyPlugin, enabled: true },
+      { plugin: upgradedBroken, enabled: true },
+    ],
+  });
+  const afterUpgradeDiag = loader.getPluginDiagnostics('community.broken');
+  assert.equal(afterUpgradeDiag.lastError, null);
+  assert.equal(afterUpgradeDiag.coldActivationMs, null);
+  assert.equal(afterUpgradeDiag.activationCount, 0);
+  assert.equal(
+    loader.getDiagnosticsSnapshot().some((item) => item.pluginId === 'community.future'),
+    false,
   );
 
   await loader.disposeAll();
 });
 
-test('PluginErrorBoundary retry resets error state, increments retryKey, and invokes onRetry callback', () => {
+test('PluginErrorBoundary retry and pluginId switch reset error state and increment retryKey', () => {
   const retriedPlugins: string[] = [];
   const boundary = new PluginErrorBoundary({
     pluginId: 'community.demo',
@@ -147,13 +176,11 @@ test('PluginErrorBoundary retry resets error state, increments retryKey, and inv
     children: null,
   });
 
-  // Simulate caught render error
   const errorPatch = PluginErrorBoundary.getDerivedStateFromError();
   boundary.state = { ...boundary.state, ...errorPatch };
   assert.equal(boundary.state.hasError, true);
   assert.equal(boundary.state.retryKey, 0);
 
-  // Mock setState to apply updater synchronously for unit verification
   boundary.setState = ((
     updater:
       | Partial<typeof boundary.state>
@@ -163,9 +190,19 @@ test('PluginErrorBoundary retry resets error state, increments retryKey, and inv
     boundary.state = { ...boundary.state, ...next };
   }) as typeof boundary.setState;
 
-  // Trigger retry handler
+  // Retry resets error state, increments retryKey, and fires onRetry
   (boundary as unknown as { handleRetry: () => void }).handleRetry();
   assert.equal(boundary.state.hasError, false);
   assert.equal(boundary.state.retryKey, 1);
   assert.deepEqual(retriedPlugins, ['community.demo']);
+
+  // Switching pluginId while in error state also resets error state and increments retryKey
+  boundary.state = { ...boundary.state, hasError: true };
+  boundary.componentDidUpdate({
+    pluginId: 'community.other',
+    onRetry: (id) => retriedPlugins.push(id),
+    children: null,
+  });
+  assert.equal(boundary.state.hasError, false);
+  assert.equal(boundary.state.retryKey, 2);
 });

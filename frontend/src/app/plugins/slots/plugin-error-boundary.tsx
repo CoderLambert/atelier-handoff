@@ -42,11 +42,13 @@ function PluginErrorFallback({
           size="sm"
           variant="outline"
           data-plugin-error-retry={pluginId}
-          className="h-6 px-2 text-[11px]"
+          aria-label={t('slot.retryPlugin')}
+          title={t('slot.retryPlugin')}
+          className={compact ? 'h-5 px-1.5 text-[11px]' : 'h-6 px-2 text-[11px]'}
           onClick={onRetry}
         >
-          <RotateCcw size={11} className="mr-1" aria-hidden="true" />
-          {t('slot.retryPlugin')}
+          <RotateCcw size={11} className={compact ? undefined : 'mr-1'} aria-hidden="true" />
+          {compact ? null : t('slot.retryPlugin')}
         </Button>
         {onDisablePlugin ? (
           <Button

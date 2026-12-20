@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T02:07:00-08:00
+ * @updated 2026-12-20T02:15:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -86,6 +86,7 @@ function formatDiagnosticError(error: unknown): string {
 }
 
 interface ClientPluginMetrics {
+  digest: string;
   coldActivationMs: number | null;
   activationCount: number;
   lastError: string | null;
@@ -332,10 +333,12 @@ export class TrustedHostPluginLoader {
       const desired = desiredById.get(failedId);
       if (!desired || desired.packageDigest !== failedDigest) {
         this.failedDigests.delete(failedId);
-        const existingMetrics = this.clientMetrics.get(failedId);
-        if (existingMetrics) {
-          existingMetrics.lastError = null;
-        }
+      }
+    }
+    for (const [metricId, metrics] of [...this.clientMetrics.entries()]) {
+      const target = targetById.get(metricId);
+      if (!target || target.plugin.packageDigest !== metrics.digest) {
+        this.clientMetrics.delete(metricId);
       }
     }
 
@@ -851,9 +854,11 @@ export class TrustedHostPluginLoader {
       const durationMs =
         Number.isFinite(rawDuration) && rawDuration >= 0 ? Math.round(rawDuration * 10) / 10 : 0;
       const prevMetrics = this.clientMetrics.get(plugin.id);
+      const sameDigest = prevMetrics?.digest === plugin.packageDigest;
       this.clientMetrics.set(plugin.id, {
+        digest: plugin.packageDigest,
         coldActivationMs: durationMs,
-        activationCount: (prevMetrics?.activationCount ?? 0) + 1,
+        activationCount: (sameDigest ? prevMetrics.activationCount : 0) + 1,
         lastError: null,
       });
 
@@ -868,9 +873,11 @@ export class TrustedHostPluginLoader {
     } catch (error) {
       this.failedDigests.set(plugin.id, plugin.packageDigest);
       const prevMetrics = this.clientMetrics.get(plugin.id);
+      const sameDigest = prevMetrics?.digest === plugin.packageDigest;
       this.clientMetrics.set(plugin.id, {
-        coldActivationMs: prevMetrics?.coldActivationMs ?? null,
-        activationCount: prevMetrics?.activationCount ?? 0,
+        digest: plugin.packageDigest,
+        coldActivationMs: sameDigest ? prevMetrics.coldActivationMs : null,
+        activationCount: sameDigest ? prevMetrics.activationCount : 0,
         lastError: formatDiagnosticError(error),
       });
       disposables.dispose();

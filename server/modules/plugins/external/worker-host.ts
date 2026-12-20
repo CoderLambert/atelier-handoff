@@ -1,7 +1,7 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-20T02:06:00-08:00
+ * @updated 2026-12-20T02:15:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -234,8 +234,13 @@ export function createExternalPluginWorkerHost(
     }
     if (error !== undefined) {
       acc.errorCount += 1;
-      const rawMessage = error instanceof Error ? error.message : String(error);
-      acc.lastError = truncateDiagnosticError(rawMessage || 'Unknown worker error');
+      const isCrashRejection =
+        error instanceof AppError &&
+        (error.code === 'PLUGIN_WORKER_EXITED' || error.code === 'PLUGIN_WORKER_HEARTBEAT_TIMEOUT');
+      if (!isCrashRejection || !acc.lastError) {
+        const rawMessage = error instanceof Error ? error.message : String(error);
+        acc.lastError = truncateDiagnosticError(rawMessage || 'Unknown worker error');
+      }
     }
   }
   const eventSubscribers = new Map<
@@ -879,15 +884,14 @@ export function createExternalPluginWorkerHost(
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
+    const worker = await ensureWorker(pluginId, normalizedProjectId);
+    if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
+      throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
+    }
+    const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
+    const id = randomUUID();
     const startedAt = now();
     try {
-      const worker = await ensureWorker(pluginId, normalizedProjectId);
-      if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
-        throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
-      }
-      const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
-      const id = randomUUID();
-
       const result = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           if (worker.isTier2) {
@@ -1051,6 +1055,7 @@ export function createExternalPluginWorkerHost(
     terminateAll: () => {
       ticketManager.clear();
       crashStates.clear();
+      diagnosticsByPlugin.clear();
       const keys = new Set([...workers.keys(), ...pendingSpawns.keys()]);
       for (const key of keys) {
         const sepIdx = key.indexOf('::');
@@ -1066,37 +1071,55 @@ export function createExternalPluginWorkerHost(
     },
     getDiagnostics: () => {
       const currentTs = now();
-      const pluginIds = new Set<string>(diagnosticsByPlugin.keys());
+      const activeCountByPlugin = new Map<string, number>();
       for (const worker of workers.values()) {
-        pluginIds.add(worker.pluginId);
+        activeCountByPlugin.set(
+          worker.pluginId,
+          (activeCountByPlugin.get(worker.pluginId) ?? 0) + 1,
+        );
       }
-      for (const key of crashStates.keys()) {
+      const crashSummaryByPlugin = new Map<
+        string,
+        { maxConsecutiveCrashes: number; maxCooldownUntil: number | null }
+      >();
+      for (const [key, state] of crashStates.entries()) {
         const sepIdx = key.indexOf('::');
-        if (sepIdx > 0) pluginIds.add(key.slice(0, sepIdx));
+        if (sepIdx <= 0) continue;
+        const pluginId = key.slice(0, sepIdx);
+        const existing = crashSummaryByPlugin.get(pluginId) ?? {
+          maxConsecutiveCrashes: 0,
+          maxCooldownUntil: null,
+        };
+        if (state.consecutiveCrashes > existing.maxConsecutiveCrashes) {
+          existing.maxConsecutiveCrashes = state.consecutiveCrashes;
+        }
+        if (state.cooldownUntil > currentTs) {
+          existing.maxCooldownUntil =
+            existing.maxCooldownUntil === null
+              ? state.cooldownUntil
+              : Math.max(existing.maxCooldownUntil, state.cooldownUntil);
+        }
+        crashSummaryByPlugin.set(pluginId, existing);
       }
+
+      // Prune stale diagnostics for uninstalled plugins with no running workers.
+      for (const pluginId of [...diagnosticsByPlugin.keys()]) {
+        if (!lifecycle.getInstalledRecord(pluginId) && !activeCountByPlugin.has(pluginId)) {
+          diagnosticsByPlugin.delete(pluginId);
+        }
+      }
+
+      const pluginIds = new Set<string>([
+        ...diagnosticsByPlugin.keys(),
+        ...activeCountByPlugin.keys(),
+        ...crashSummaryByPlugin.keys(),
+      ]);
 
       const items: PluginWorkerDiagnostics[] = [];
       for (const pluginId of [...pluginIds].sort()) {
         const acc = diagnosticsByPlugin.get(pluginId);
-        let activeCount = 0;
-        for (const worker of workers.values()) {
-          if (worker.pluginId === pluginId) activeCount += 1;
-        }
-        let maxConsecutiveCrashes = 0;
-        let maxCooldownUntil: number | null = null;
-        const prefix = `${pluginId}::`;
-        for (const [key, state] of crashStates.entries()) {
-          if (!key.startsWith(prefix)) continue;
-          if (state.consecutiveCrashes > maxConsecutiveCrashes) {
-            maxConsecutiveCrashes = state.consecutiveCrashes;
-          }
-          if (state.cooldownUntil > currentTs) {
-            maxCooldownUntil =
-              maxCooldownUntil === null
-                ? state.cooldownUntil
-                : Math.max(maxCooldownUntil, state.cooldownUntil);
-          }
-        }
+        const activeCount = activeCountByPlugin.get(pluginId) ?? 0;
+        const crashSummary = crashSummaryByPlugin.get(pluginId);
         items.push({
           pluginId,
           running: activeCount > 0,
@@ -1105,8 +1128,8 @@ export function createExternalPluginWorkerHost(
           errorCount: acc?.errorCount ?? 0,
           p95LatencyMs: acc ? computeLatencyPercentile(acc.latencies, 95) : null,
           crashCount: acc?.crashCount ?? 0,
-          consecutiveCrashes: maxConsecutiveCrashes,
-          circuitOpenUntil: maxCooldownUntil,
+          consecutiveCrashes: crashSummary?.maxConsecutiveCrashes ?? 0,
+          circuitOpenUntil: crashSummary?.maxCooldownUntil ?? null,
           lastError: acc?.lastError ?? null,
           lastCallAt: acc?.lastCallAt ?? null,
         });

@@ -50,8 +50,11 @@ export function PluginDiagnosticsStrip({
         ? 'secondary'
         : 'outline';
 
-  const errorDetail =
-    clientDiag?.incompatibleReason ?? clientDiag?.lastError ?? workerDiagnostics?.lastError ?? null;
+  const errorParts = [
+    clientDiag?.incompatibleReason ?? clientDiag?.lastError ?? null,
+    workerDiagnostics?.lastError ?? null,
+  ].filter((part, idx, arr): part is string => Boolean(part) && arr.indexOf(part) === idx);
+  const errorDetail = errorParts.length > 0 ? errorParts.join(' · ') : null;
 
   return (
     <div
@@ -98,6 +101,7 @@ export function PluginDiagnosticsStrip({
         <span
           className="text-destructive inline-flex max-w-full items-center gap-1 truncate"
           title={errorDetail}
+          aria-label={errorDetail}
         >
           <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
           <span className="truncate">{errorDetail}</span>
