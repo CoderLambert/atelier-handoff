@@ -12046,20 +12046,31 @@ function redactActualRequestSnapshot(snapshot, secretValues = []) {
 // examples/plugins/api-studio/src/shared/test-data.ts
 var MAX_TEST_DATASET_ROWS = 100;
 var MAX_TEST_DATASET_BYTES = 512 * 1024;
-function extractDatasetRowSecretValues(row) {
+function collectBaseSecretKeys(baseEnv) {
+  const set = /* @__PURE__ */ new Set();
+  if (!baseEnv) return set;
+  for (const v of baseEnv.variables) {
+    if (v.secret && v.key.trim()) set.add(v.key.trim());
+  }
+  return set;
+}
+function extractDatasetRowSecretValues(row, baseEnv) {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
   const secrets = [];
   for (const [k, v] of Object.entries(row)) {
-    if (isSensitiveEnvKey(k) && v && v.length >= 4) {
+    if ((isSensitiveEnvKey(k) || baseSecretKeys.has(k.trim())) && v && v.length >= 4) {
       secrets.push(v);
     }
   }
   return secrets;
 }
-function extractDatasetRowSecretKeys(row) {
+function extractDatasetRowSecretKeys(row, baseEnv) {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
   const keys = [];
   for (const k of Object.keys(row)) {
-    if (isSensitiveEnvKey(k)) {
-      keys.push(k);
+    const trimmed = k.trim();
+    if (trimmed && (isSensitiveEnvKey(trimmed) || baseSecretKeys.has(trimmed))) {
+      keys.push(trimmed);
     }
   }
   return keys;
@@ -17143,7 +17154,7 @@ async function executeHttpRequest(options) {
   const preExtractedSecrets = [];
   const variables = {};
   const secretKeys = new Set(
-    Array.isArray(options.extraSecretKeys) ? options.extraSecretKeys.filter((k) => typeof k === "string" && k.trim().length > 0) : []
+    Array.isArray(options.extraSecretKeys) ? options.extraSecretKeys.filter((k) => typeof k === "string").map((k) => k.trim()).filter(Boolean) : []
   );
   const secretValues = Array.isArray(options.extraSecretValues) ? options.extraSecretValues.filter((s) => typeof s === "string" && s.length >= 4) : [];
   if (environment) {
@@ -18394,7 +18405,16 @@ function createLocalMockServer(onStatusChange) {
         "X-API-Studio-Mock": "1"
       };
       const rawRuleLabel = (matchedRule.name || matchedRule.id).trim();
-      const asciiRuleLabel = /^[\x20-\x7E]+$/u.test(rawRuleLabel) ? rawRuleLabel : encodeURIComponent(rawRuleLabel);
+      let asciiRuleLabel = matchedRule.id;
+      if (/^[\x20-\x7E]+$/u.test(rawRuleLabel)) {
+        asciiRuleLabel = rawRuleLabel;
+      } else {
+        try {
+          asciiRuleLabel = encodeURIComponent(rawRuleLabel);
+        } catch {
+          asciiRuleLabel = matchedRule.id;
+        }
+      }
       const ruleNameHeader = sanitizeMockHeaderPair("X-API-Studio-Mock-Rule", asciiRuleLabel || matchedRule.id);
       if (ruleNameHeader) {
         customHeaders[ruleNameHeader[0]] = ruleNameHeader[1];
@@ -18405,7 +18425,7 @@ function createLocalMockServer(onStatusChange) {
         const pair = sanitizeMockHeaderPair(h.key, expandMockFakerTokens(h.value));
         if (!pair) continue;
         const lowerKey = pair[0].toLowerCase();
-        if (lowerKey === "access-control-allow-origin" || lowerKey.startsWith("x-api-studio-mock")) {
+        if (lowerKey === "access-control-allow-origin" || lowerKey.startsWith("x-api-studio-mock") || lowerKey === "content-length" || lowerKey === "transfer-encoding") {
           continue;
         }
         if (lowerKey === "content-type") hasContentType = true;
@@ -22056,8 +22076,10 @@ async function executeCollectionRun(params) {
   for (let iterIdx = 0; iterIdx < iterations.length && !stopped; iterIdx++) {
     const iter = iterations[iterIdx];
     const iterEnv = iter.row ? mergeEnvWithDatasetRow(env, iter.row) : env;
-    const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row) : void 0;
-    const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row) : void 0;
+    const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row, env) : void 0;
+    const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row, env) : void 0;
+    const iterSecretResolver = iter.row ? { ...secretResolver, setEnvSecret: async () => {
+    } } : secretResolver;
     for (let i = 0; i < runTargets.length; i++) {
       if (params.isCancelled?.()) {
         stopped = true;
@@ -22080,7 +22102,7 @@ async function executeCollectionRun(params) {
         collection: col,
         schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
         environment: iterEnv,
-        secrets: secretResolver,
+        secrets: iterSecretResolver,
         cookieJar: cookies,
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: remainingTimeoutMs,

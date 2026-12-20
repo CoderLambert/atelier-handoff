@@ -469,8 +469,22 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
     await mock.stop();
   }
 
-  // 3. extractDatasetRowSecretKeys identifies sensitive columns
-  assert.deepEqual(extractDatasetRowSecretKeys({ userId: '1', api_token: 'tok_123456' }), ['api_token']);
+  // 3. extractDatasetRowSecretKeys/Values preserve custom-named secret:true baseEnv variables
+  const customSecretEnv: ApiEnvironment = {
+    id: 'env-custom-sec',
+    name: 'Prod',
+    baseUrl: 'https://api.example.com',
+    variables: [{ id: 'v1', key: 'customHeaderVal', value: '', enabled: true, secret: true }],
+    updatedAt: new Date().toISOString(),
+  };
+  assert.deepEqual(
+    extractDatasetRowSecretKeys({ userId: '1', api_token: 'tok_123456', customHeaderVal: 'secret_custom_99' }, customSecretEnv),
+    ['api_token', 'customHeaderVal'],
+  );
+  assert.deepEqual(
+    extractDatasetRowSecretValues({ userId: '1', customHeaderVal: 'secret_custom_99' }, customSecretEnv),
+    ['secret_custom_99'],
+  );
 
   // 4. exportCollectionAsHtmlDoc scrubs secrets inside endpoint name, description, and param description
   const epSec = createEmptyEndpoint({

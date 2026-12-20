@@ -351,7 +351,7 @@ export async function executeHttpRequest(
   const variables: Record<string, string> = {};
   const secretKeys = new Set<string>(
     Array.isArray(options.extraSecretKeys)
-      ? options.extraSecretKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+      ? options.extraSecretKeys.filter((k): k is string => typeof k === 'string').map((k) => k.trim()).filter(Boolean)
       : [],
   );
   const secretValues: string[] = Array.isArray(options.extraSecretValues)

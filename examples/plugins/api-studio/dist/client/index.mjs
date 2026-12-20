@@ -4650,13 +4650,14 @@ function exportCollectionAsHtmlDoc(collection, extraSecretValues = []) {
   const sections = [];
   collection.endpoints.forEach((ep, idx) => {
     const anchor = `ep-${idx + 1}`;
-    const color = methodColors[ep.method] ?? "#64748b";
+    const color = Object.prototype.hasOwnProperty.call(methodColors, ep.method) ? methodColors[ep.method] : "#64748b";
     const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
     const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
     const safeEpName = redactSecretsInString(ep.name || safeUrl, epSecrets);
     const safeEpDesc = ep.description ? redactSecretsInString(ep.description, epSecrets) : "";
     const curl = redactSecretsInString(buildRedactedCurl(ep, safeUrl, epSecrets), epSecrets);
-    const folderLabel = ep.folderId ? folderNameById.get(ep.folderId) : void 0;
+    const rawFolderLabel = ep.folderId ? folderNameById.get(ep.folderId) : void 0;
+    const folderLabel = rawFolderLabel ? redactSecretsInString(rawFolderLabel, epSecrets) : void 0;
     const params = getEffectiveParams(ep);
     navItems.push(
       `<li><a href="#${anchor}"><span class="m" style="background:${color}">${escapeHtml(ep.method)}</span><span class="t">${escapeHtml(safeEpName)}</span></a></li>`

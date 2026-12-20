@@ -180,21 +180,39 @@ export function redactDatasetRow(row: TestDatasetRow): Record<string, string> {
 /**
  * Extracts raw secret values from a dataset row (for sensitive column names) so the executor scrubs them from outputs.
  */
-export function extractDatasetRowSecretValues(row: TestDatasetRow): string[] {
+function collectBaseSecretKeys(baseEnv?: ApiEnvironment | null): Set<string> {
+  const set = new Set<string>();
+  if (!baseEnv) return set;
+  for (const v of baseEnv.variables) {
+    if (v.secret && v.key.trim()) set.add(v.key.trim());
+  }
+  return set;
+}
+
+export function extractDatasetRowSecretValues(
+  row: TestDatasetRow,
+  baseEnv?: ApiEnvironment | null,
+): string[] {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
   const secrets: string[] = [];
   for (const [k, v] of Object.entries(row)) {
-    if (isSensitiveEnvKey(k) && v && v.length >= 4) {
+    if ((isSensitiveEnvKey(k) || baseSecretKeys.has(k.trim())) && v && v.length >= 4) {
       secrets.push(v);
     }
   }
   return secrets;
 }
 
-export function extractDatasetRowSecretKeys(row: TestDatasetRow): string[] {
+export function extractDatasetRowSecretKeys(
+  row: TestDatasetRow,
+  baseEnv?: ApiEnvironment | null,
+): string[] {
+  const baseSecretKeys = collectBaseSecretKeys(baseEnv);
   const keys: string[] = [];
   for (const k of Object.keys(row)) {
-    if (isSensitiveEnvKey(k)) {
-      keys.push(k);
+    const trimmed = k.trim();
+    if (trimmed && (isSensitiveEnvKey(trimmed) || baseSecretKeys.has(trimmed))) {
+      keys.push(trimmed);
     }
   }
   return keys;

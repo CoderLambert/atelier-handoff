@@ -201,9 +201,16 @@ export function createLocalMockServer(
         'X-API-Studio-Mock': '1',
       };
       const rawRuleLabel = (matchedRule.name || matchedRule.id).trim();
-      const asciiRuleLabel = /^[\x20-\x7E]+$/u.test(rawRuleLabel)
-        ? rawRuleLabel
-        : encodeURIComponent(rawRuleLabel);
+      let asciiRuleLabel = matchedRule.id;
+      if (/^[\x20-\x7E]+$/u.test(rawRuleLabel)) {
+        asciiRuleLabel = rawRuleLabel;
+      } else {
+        try {
+          asciiRuleLabel = encodeURIComponent(rawRuleLabel);
+        } catch {
+          asciiRuleLabel = matchedRule.id;
+        }
+      }
       const ruleNameHeader = sanitizeMockHeaderPair('X-API-Studio-Mock-Rule', asciiRuleLabel || matchedRule.id);
       if (ruleNameHeader) {
         customHeaders[ruleNameHeader[0]] = ruleNameHeader[1];
@@ -214,7 +221,7 @@ export function createLocalMockServer(
         const pair = sanitizeMockHeaderPair(h.key, expandMockFakerTokens(h.value));
         if (!pair) continue;
         const lowerKey = pair[0].toLowerCase();
-        if (lowerKey === 'access-control-allow-origin' || lowerKey.startsWith('x-api-studio-mock')) {
+        if (lowerKey === 'access-control-allow-origin' || lowerKey.startsWith('x-api-studio-mock') || lowerKey === 'content-length' || lowerKey === 'transfer-encoding') {
           continue;
         }
         if (lowerKey === 'content-type') hasContentType = true;

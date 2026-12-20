@@ -709,8 +709,11 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
   for (let iterIdx = 0; iterIdx < iterations.length && !stopped; iterIdx++) {
     const iter = iterations[iterIdx]!;
     const iterEnv = iter.row ? mergeEnvWithDatasetRow(env, iter.row) : env;
-    const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row) : undefined;
-    const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row) : undefined;
+    const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row, env) : undefined;
+    const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row, env) : undefined;
+    const iterSecretResolver = iter.row
+      ? { ...secretResolver, setEnvSecret: async () => {} }
+      : secretResolver;
 
     for (let i = 0; i < runTargets.length; i++) {
       if (params.isCancelled?.()) {
@@ -734,7 +737,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
         collection: col,
         schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
         environment: iterEnv,
-        secrets: secretResolver,
+        secrets: iterSecretResolver,
         cookieJar: cookies,
         resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
         timeoutMs: remainingTimeoutMs,
