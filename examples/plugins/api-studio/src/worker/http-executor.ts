@@ -93,6 +93,8 @@ export interface ExecuteHttpRequestOptions {
   blockCloudMetadata?: boolean;
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
+  extraSecretValues?: readonly string[];
+  extraSecretKeys?: readonly string[];
   onNonSecretExtracted?: (envId: string, varKey: string, value: string) => void;
 }
 
@@ -347,8 +349,14 @@ export async function executeHttpRequest(
 
   // 1. Build variable map (non-secret + decrypted vault secrets)
   const variables: Record<string, string> = {};
-  const secretKeys = new Set<string>();
-  const secretValues: string[] = [];
+  const secretKeys = new Set<string>(
+    Array.isArray(options.extraSecretKeys)
+      ? options.extraSecretKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0)
+      : [],
+  );
+  const secretValues: string[] = Array.isArray(options.extraSecretValues)
+    ? options.extraSecretValues.filter((s): s is string => typeof s === 'string' && s.length >= 4)
+    : [];
 
   if (environment) {
     const hasExplicitBaseUrlRow = environment.variables.some((v) => v.key.trim() === 'baseUrl');

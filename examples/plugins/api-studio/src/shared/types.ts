@@ -300,6 +300,7 @@ export interface ApiEndpoint {
   validationEnabled?: boolean;
   expectedResponseStatus?: string;
   cases?: ApiEndpointCase[];
+  mockRules?: MockExpectationRule[];
   docMeta?: EndpointDocMeta;
   source?: EndpointSourceMeta;
   updatedAt: string;
@@ -495,6 +496,30 @@ export interface ApifoxConfig {
   lastSyncedAt?: string;
 }
 
+export type TestDatasetRow = Record<string, string>;
+
+export type MockMatchLocation = 'query' | 'header' | 'body';
+export type MockMatchOperator = 'equals' | 'contains' | 'exists';
+
+export interface MockMatchCondition {
+  id: string;
+  location: MockMatchLocation;
+  key: string;
+  operator: MockMatchOperator;
+  value: string;
+}
+
+export interface MockExpectationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  conditions: MockMatchCondition[];
+  statusCode: number;
+  delayMs?: number;
+  headers?: KeyValueRow[];
+  body: string;
+}
+
 export interface MockServerState {
   running: boolean;
   port: number | null;
@@ -636,6 +661,8 @@ export interface CollectionRunItemResult {
   total: number;
   endpointId: string;
   endpointName: string;
+  iterationIndex?: number;
+  rowLabel?: string;
   caseId?: string;
   caseName?: string;
   method: HttpMethod;
@@ -659,6 +686,8 @@ export interface CollectionRunSummary {
   collectionName: string;
   folderId?: string | null;
   folderName?: string | null;
+  datasetName?: string;
+  iterationCount?: number;
   startedAt: string;
   finishedAt: string;
   durationMs: number;
@@ -676,6 +705,8 @@ export type CollectionRunStreamChunk =
       collectionName: string;
       folderId?: string | null;
       folderName?: string | null;
+      datasetName?: string;
+      iterationCount?: number;
       total: number;
     }
   | {
@@ -780,6 +811,7 @@ export function createEmptyEndpoint(overrides?: Partial<ApiEndpoint>): ApiEndpoi
     ...(overrides?.expectedResponseStatus !== undefined
       ? { expectedResponseStatus: overrides.expectedResponseStatus }
       : {}),
+    ...(overrides?.mockRules ? { mockRules: overrides.mockRules } : {}),
     docMeta: overrides?.docMeta,
     source: overrides?.source ?? { kind: 'manual' },
     updatedAt: overrides?.updatedAt ?? now,

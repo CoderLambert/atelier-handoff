@@ -7,6 +7,14 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { expandRunTargetsWithCases } from '../shared/cases.js';
 import {
+  MAX_TEST_DATASET_BYTES,
+  MAX_TEST_DATASET_ROWS,
+  buildDatasetRowLabel,
+  extractDatasetRowSecretKeys,
+  extractDatasetRowSecretValues,
+  mergeEnvWithDatasetRow,
+} from '../shared/test-data.js';
+import {
   buildSchemaRootDoc,
   generateTypeScriptFromSchema,
   findSchemaUsages,
@@ -32,6 +40,7 @@ import {
   type CollectionRunItemResult,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
+  type TestDatasetRow,
   type CookieJarEntry,
   type HistoryEntry,
   type HttpMethod,
@@ -586,6 +595,8 @@ interface RunCollectionParams {
   folderId?: string | null;
   endpointIds?: string[];
   envId?: string | null;
+  datasetRows?: TestDatasetRow[];
+  datasetName?: string;
   stopOnError?: boolean;
   blockCloudMetadata?: boolean;
   onChunk?: (chunk: CollectionRunStreamChunk) => void;
@@ -647,6 +658,37 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
   const startMs = Date.now();
   const env = resolveActiveEnvironment(params.envId);
 
+  const safeDatasetRows: TestDatasetRow[] = Array.isArray(params.datasetRows)
+    ? params.datasetRows.slice(0, MAX_TEST_DATASET_ROWS).map((raw) => {
+        const clean: TestDatasetRow = Object.create(null) as TestDatasetRow;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+          for (const [k, v] of Object.entries(raw)) {
+            const key = k.trim();
+            if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+            clean[key] = typeof v === 'string' ? v : String(v ?? '');
+          }
+        }
+        return clean;
+      })
+    : [];
+  if (safeDatasetRows.length > 0) {
+    const serializedBytes = Buffer.byteLength(JSON.stringify(safeDatasetRows), 'utf8');
+    if (serializedBytes > MAX_TEST_DATASET_BYTES) {
+      throw new Error(`Test dataset exceeds the ${Math.round(MAX_TEST_DATASET_BYTES / 1024)} KB limit.`);
+    }
+  }
+  const iterations: Array<{ row: TestDatasetRow | null; label?: string }> =
+    safeDatasetRows.length > 0
+      ? safeDatasetRows.map((row, idx) => ({ row, label: buildDatasetRowLabel(row, idx) }))
+      : [{ row: null }];
+  const totalRuns = runTargets.length * iterations.length;
+  const datasetName =
+    typeof params.datasetName === 'string' && params.datasetName.trim()
+      ? params.datasetName.trim()
+      : safeDatasetRows.length > 0
+        ? 'Test Dataset'
+        : undefined;
+
   params.onChunk?.({
     kind: 'start',
     runId,
@@ -654,88 +696,109 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     collectionName: col.name,
     folderId: folder?.id ?? params.folderId ?? null,
     folderName: folder?.name ?? null,
-    total: runTargets.length,
+    ...(datasetName ? { datasetName } : {}),
+    ...(safeDatasetRows.length > 0 ? { iterationCount: safeDatasetRows.length } : {}),
+    total: totalRuns,
   });
 
   const items: CollectionRunItemResult[] = [];
   let passedCount = 0;
   let failedCount = 0;
+  let stopped = false;
 
-  for (let i = 0; i < runTargets.length; i++) {
-    if (params.isCancelled?.()) break;
-    let remainingTimeoutMs: number | undefined;
-    if (typeof params.maxDurationMs === 'number') {
-      const elapsed = Date.now() - startMs;
-      const remaining = params.maxDurationMs - elapsed;
-      if (remaining < 500) break;
-      remainingTimeoutMs = remaining;
-    }
-    const target = runTargets[i]!;
-    const ep = target.endpoint;
-    const execRes = await executeHttpRequest({
-      endpoint: ep,
-      collection: col,
-      schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
-      environment: env,
-      secrets: secretResolver,
-      cookieJar: cookies,
-      resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
-      timeoutMs: remainingTimeoutMs,
-      allowLongTimeout: params.allowLongTimeout,
-      blockCloudMetadata: params.blockCloudMetadata ?? false,
-      onNonSecretExtracted: upsertNonSecretEnvVar,
-    });
-    if (execRes.updatedCookieJar) {
-      cookies = execRes.updatedCookieJar;
-      studioDb?.setMeta('cookieJar', cookies);
-    }
-    pushHistory(execRes.historyEntry);
+  for (let iterIdx = 0; iterIdx < iterations.length && !stopped; iterIdx++) {
+    const iter = iterations[iterIdx]!;
+    const iterEnv = iter.row ? mergeEnvWithDatasetRow(env, iter.row) : env;
+    const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row) : undefined;
+    const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row) : undefined;
 
-    const safeAssertions = redactAssertions(execRes.response.assertions, execRes.secretValues);
-    const failedAssertions = safeAssertions.filter((a) => !a.passed);
-    const schemaValid = execRes.response.schemaValidation?.checked
-      ? execRes.response.schemaValidation.valid
-      : undefined;
-    const safeViolations = execRes.response.schemaValidation?.violations
-      ? redactSchemaViolations(execRes.response.schemaValidation.violations, execRes.secretValues)
-      : undefined;
-    const itemPassed =
-      !execRes.response.error &&
-      execRes.response.ok &&
-      failedAssertions.length === 0 &&
-      schemaValid !== false;
+    for (let i = 0; i < runTargets.length; i++) {
+      if (params.isCancelled?.()) {
+        stopped = true;
+        break;
+      }
+      let remainingTimeoutMs: number | undefined;
+      if (typeof params.maxDurationMs === 'number') {
+        const elapsed = Date.now() - startMs;
+        const remaining = params.maxDurationMs - elapsed;
+        if (remaining < 500) {
+          stopped = true;
+          break;
+        }
+        remainingTimeoutMs = remaining;
+      }
+      const target = runTargets[i]!;
+      const ep = target.endpoint;
+      const execRes = await executeHttpRequest({
+        endpoint: ep,
+        collection: col,
+        schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
+        environment: iterEnv,
+        secrets: secretResolver,
+        cookieJar: cookies,
+        resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
+        timeoutMs: remainingTimeoutMs,
+        allowLongTimeout: params.allowLongTimeout,
+        blockCloudMetadata: params.blockCloudMetadata ?? false,
+        extraSecretValues: iterSecrets,
+        extraSecretKeys: iterSecretKeys,
+        onNonSecretExtracted: iter.row ? undefined : env ? upsertNonSecretEnvVar : undefined,
+      });
+      if (execRes.updatedCookieJar) {
+        cookies = execRes.updatedCookieJar;
+        studioDb?.setMeta('cookieJar', cookies);
+      }
+      pushHistory(execRes.historyEntry);
 
-    if (itemPassed) passedCount += 1;
-    else failedCount += 1;
+      const safeAssertions = redactAssertions(execRes.response.assertions, execRes.secretValues);
+      const failedAssertions = safeAssertions.filter((a) => !a.passed);
+      const schemaValid = execRes.response.schemaValidation?.checked
+        ? execRes.response.schemaValidation.valid
+        : undefined;
+      const safeViolations = execRes.response.schemaValidation?.violations
+        ? redactSchemaViolations(execRes.response.schemaValidation.violations, execRes.secretValues)
+        : undefined;
+      const itemPassed =
+        !execRes.response.error &&
+        execRes.response.ok &&
+        failedAssertions.length === 0 &&
+        schemaValid !== false;
 
-    const item: CollectionRunItemResult = {
-      index: i + 1,
-      total: runTargets.length,
-      endpointId: ep.id,
-      endpointName: target.caseName ? `${ep.name} · ${target.caseName}` : ep.name,
-      ...(target.caseId ? { caseId: target.caseId } : {}),
-      ...(target.caseName ? { caseName: target.caseName } : {}),
-      method: ep.method,
-      url: redactUrl(execRes.response.resolvedUrl || ep.url, execRes.secretValues),
-      status: execRes.response.status,
-      ok: execRes.response.ok,
-      passed: itemPassed,
-      durationMs: execRes.response.durationMs,
-      sizeBytes: execRes.response.sizeBytes,
-      error: execRes.response.error
-        ? redactSecretsInString(execRes.response.error, execRes.secretValues)
-        : undefined,
-      assertionsPassed: safeAssertions.length - failedAssertions.length,
-      assertionsTotal: safeAssertions.length,
-      failedAssertions,
-      schemaValid,
-      schemaViolations: safeViolations,
-    };
-    items.push(item);
-    params.onChunk?.({ kind: 'item', runId, item });
+      if (itemPassed) passedCount += 1;
+      else failedCount += 1;
 
-    if (!itemPassed && params.stopOnError) {
-      break;
+      const seqIndex = iterIdx * runTargets.length + i + 1;
+      const item: CollectionRunItemResult = {
+        index: seqIndex,
+        total: totalRuns,
+        endpointId: ep.id,
+        endpointName: target.caseName ? `${ep.name} · ${target.caseName}` : ep.name,
+        ...(iter.row ? { iterationIndex: iterIdx + 1, rowLabel: iter.label } : {}),
+        ...(target.caseId ? { caseId: target.caseId } : {}),
+        ...(target.caseName ? { caseName: target.caseName } : {}),
+        method: ep.method,
+        url: redactUrl(execRes.response.resolvedUrl || ep.url, execRes.secretValues),
+        status: execRes.response.status,
+        ok: execRes.response.ok,
+        passed: itemPassed,
+        durationMs: execRes.response.durationMs,
+        sizeBytes: execRes.response.sizeBytes,
+        error: execRes.response.error
+          ? redactSecretsInString(execRes.response.error, execRes.secretValues)
+          : undefined,
+        assertionsPassed: safeAssertions.length - failedAssertions.length,
+        assertionsTotal: safeAssertions.length,
+        failedAssertions,
+        schemaValid,
+        schemaViolations: safeViolations,
+      };
+      items.push(item);
+      params.onChunk?.({ kind: 'item', runId, item });
+
+      if (!itemPassed && params.stopOnError) {
+        stopped = true;
+        break;
+      }
     }
   }
 
@@ -745,10 +808,12 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     collectionName: col.name,
     folderId: folder?.id ?? params.folderId ?? null,
     folderName: folder?.name ?? null,
+    ...(datasetName ? { datasetName } : {}),
+    ...(safeDatasetRows.length > 0 ? { iterationCount: safeDatasetRows.length } : {}),
     startedAt,
     finishedAt: new Date().toISOString(),
     durationMs: Math.max(0, Date.now() - startMs),
-    total: runTargets.length,
+    total: totalRuns,
     passed: passedCount,
     failed: failedCount,
     items,
@@ -826,6 +891,8 @@ async function handleStreamOpen(streamId: string, method: string, rawParams: unk
       folderId: typeof input.folderId === 'string' ? input.folderId : undefined,
       endpointIds: endpointIds && endpointIds.length > 0 ? endpointIds : undefined,
       envId: typeof input.envId === 'string' ? input.envId : undefined,
+      datasetRows: Array.isArray(input.datasetRows) ? (input.datasetRows as TestDatasetRow[]) : undefined,
+      datasetName: typeof input.datasetName === 'string' ? input.datasetName : undefined,
       stopOnError: Boolean(input.stopOnError),
       blockCloudMetadata: false,
       onChunk: (chunk) => enqueueStreamChunk(state, chunk),

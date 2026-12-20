@@ -1610,7 +1610,7 @@ export function exportCollectionAsPostmanJson(collection: ApiCollection): string
 
 export function buildCollectionDownloadFilename(
   collectionName: string,
-  format: 'openapi' | 'postman',
+  format: 'openapi' | 'postman' | 'html',
 ): string {
   const slug =
     collectionName
@@ -1619,6 +1619,7 @@ export function buildCollectionDownloadFilename(
       .replace(/[^a-z0-9\u4e00-\u9fa5_-]+/gu, '-')
       .replace(/^-+|-+$/gu, '')
       .slice(0, 60) || 'api-collection';
+  if (format === 'html') return `${slug}-api-docs.html`;
   return format === 'openapi' ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
 }
 
@@ -1726,6 +1727,9 @@ export function exportCollectionRunAsMarkdown(summary: CollectionRunSummary): st
     `- **Started**: ${summary.startedAt}`,
     `- **Finished**: ${summary.finishedAt}`,
     `- **Duration**: ${summary.durationMs} ms`,
+    ...(summary.datasetName
+      ? [`- **Dataset**: ${escapeMdCell(summary.datasetName)} (${summary.iterationCount ?? 1} rows)`]
+      : []),
     `- **Result**: ${summary.passed} Passed / ${summary.failed} Failed (${summary.total} Total, ${passRate}%)`,
     '',
     '| # | Method | Endpoint | Status | Duration | Assertions | Schema | Result |',
@@ -1744,7 +1748,7 @@ export function exportCollectionRunAsMarkdown(summary: CollectionRunSummary): st
           : `Invalid (${item.schemaViolations?.length ?? 0})`;
     const resultCell = item.passed ? 'PASS' : 'FAIL';
     lines.push(
-      `| ${item.index} | \`${item.method}\` | ${escapeMdCell(item.endpointName)} | ${statusCell} | ${item.durationMs} ms | ${assertCell} | ${schemaCell} | ${resultCell} |`,
+      `| ${item.index} | \`${item.method}\` | ${escapeMdCell(item.rowLabel ? `[${item.rowLabel}] ${item.endpointName}` : item.endpointName)} | ${statusCell} | ${item.durationMs} ms | ${assertCell} | ${schemaCell} | ${resultCell} |`,
     );
   }
 
@@ -2052,4 +2056,154 @@ export function buildWsTranscriptFilename(
   }
   const slug = slugifyDownloadName(label, 'websocket');
   return format === 'markdown' ? `${slug}-ws-transcript.md` : `${slug}-ws-transcript.json`;
+}
+
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/gu, '&amp;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;')
+    .replace(/"/gu, '&quot;')
+    .replace(/'/gu, '&#39;');
+}
+
+/**
+ * Generates a self-contained, offline single-file HTML5 API documentation page for a collection.
+ * All user-authored text is strictly HTML-escaped (XSS-safe) and all secrets are scrubbed.
+ */
+export function exportCollectionAsHtmlDoc(
+  collection: ApiCollection,
+  extraSecretValues: readonly string[] = [],
+): string {
+  const safeTitle = escapeHtml(redactSecretsInString(collection.name || 'API Documentation', extraSecretValues));
+  const safeDesc = collection.description
+    ? escapeHtml(redactSecretsInString(collection.description, extraSecretValues))
+    : '';
+  const generatedAt = new Date().toISOString();
+
+  const methodColors: Record<string, string> = {
+    GET: '#10b981',
+    POST: '#3b82f6',
+    PUT: '#f59e0b',
+    PATCH: '#8b5cf6',
+    DELETE: '#ef4444',
+    HEAD: '#64748b',
+    OPTIONS: '#06b6d4',
+  };
+
+  const folderNameById = new Map<string, string>();
+  for (const f of collection.folders ?? []) {
+    folderNameById.set(f.id, f.name);
+  }
+
+  const navItems: string[] = [];
+  const sections: string[] = [];
+
+  collection.endpoints.forEach((ep, idx) => {
+    const anchor = `ep-${idx + 1}`;
+    const color = methodColors[ep.method] ?? '#64748b';
+    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
+    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
+    const safeEpName = redactSecretsInString(ep.name || safeUrl, epSecrets);
+    const safeEpDesc = ep.description ? redactSecretsInString(ep.description, epSecrets) : '';
+    const curl = redactSecretsInString(buildRedactedCurl(ep, safeUrl, epSecrets), epSecrets);
+    const folderLabel = ep.folderId ? folderNameById.get(ep.folderId) : undefined;
+    const params = getEffectiveParams(ep);
+
+    navItems.push(
+      `<li><a href="#${anchor}"><span class="m" style="background:${color}">${escapeHtml(ep.method)}</span><span class="t">${escapeHtml(safeEpName)}</span></a></li>`,
+    );
+
+    const paramRows = params
+      .map(
+        (p) =>
+          `<tr><td><code>${escapeHtml(p.name)}</code></td><td>${escapeHtml(p.in)}</td><td>${escapeHtml(p.type || 'string')}</td><td>${p.required ? 'Yes' : 'No'}</td><td>${escapeHtml(redactSecretsInString(p.description || '', epSecrets))}</td></tr>`,
+      )
+      .join('');
+
+    const paramsHtml =
+      params.length > 0
+        ? `<h3>Parameters</h3><table><thead><tr><th>Name</th><th>In</th><th>Type</th><th>Required</th><th>Description</th></tr></thead><tbody>${paramRows}</tbody></table>`
+        : '';
+
+    const reqSchemaHtml = ep.requestSchema
+      ? `<h3>Request Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.requestSchema, null, 2), epSecrets))}</code></pre>`
+      : '';
+
+    const respSchemaHtml = ep.responseSchema
+      ? `<h3>Response Schema</h3><pre><code>${escapeHtml(redactSecretsInString(JSON.stringify(ep.responseSchema, null, 2), epSecrets))}</code></pre>`
+      : '';
+
+    sections.push(`<section id="${anchor}" class="ep-card">
+  <div class="ep-head">
+    <span class="m-lg" style="background:${color}">${escapeHtml(ep.method)}</span>
+    <h2>${escapeHtml(safeEpName)}</h2>
+    ${folderLabel ? `<span class="tag">${escapeHtml(folderLabel)}</span>` : ''}
+    ${ep.docMeta?.deprecated ? '<span class="tag dep">Deprecated</span>' : ''}
+  </div>
+  <div class="ep-url"><code>${escapeHtml(safeUrl)}</code></div>
+  ${safeEpDesc ? `<p class="ep-desc">${escapeHtml(safeEpDesc)}</p>` : ''}
+  ${paramsHtml}
+  ${reqSchemaHtml}
+  ${respSchemaHtml}
+  <h3>cURL Example</h3>
+  <pre><code>${escapeHtml(curl)}</code></pre>
+</section>`);
+  });
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${safeTitle} — API Documentation</title>
+<style>
+  :root { --bg:#ffffff; --fg:#0f172a; --muted:#64748b; --card:#f8fafc; --border:#e2e8f0; --code:#0f172a; --code-bg:#f1f5f9; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b1120; --fg:#f1f5f9; --muted:#94a3b8; --card:#111827; --border:#1e293b; --code:#e2e8f0; --code-bg:#0f172a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:280px; flex-shrink:0; border-right:1px solid var(--border); padding:20px 14px; position:sticky; top:0; height:100vh; overflow-y:auto; background:var(--card); }
+  aside h1 { font-size:16px; margin:0 0 6px; }
+  aside .meta { font-size:12px; color:var(--muted); margin-bottom:14px; }
+  aside ul { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; }
+  aside li a { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; text-decoration:none; color:var(--fg); font-size:13px; }
+  aside li a:hover { background:var(--border); }
+  .m { font-size:10px; font-weight:700; color:#fff; padding:2px 6px; border-radius:4px; min-width:44px; text-align:center; }
+  .m-lg { font-size:12px; font-weight:700; color:#fff; padding:4px 8px; border-radius:5px; }
+  .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { flex:1; max-width:920px; padding:28px 36px; }
+  .ep-card { border:1px solid var(--border); border-radius:10px; padding:20px; margin-bottom:24px; background:var(--card); }
+  .ep-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .ep-head h2 { margin:0; font-size:18px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted); }
+  .tag.dep { color:#ef4444; border-color:#ef4444; }
+  .ep-url { font-size:13px; background:var(--code-bg); padding:8px 12px; border-radius:6px; overflow-x:auto; margin-bottom:12px; }
+  .ep-desc { color:var(--muted); font-size:14px; line-height:1.5; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin:16px 0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--border); }
+  pre { background:var(--code-bg); color:var(--code); padding:12px; border-radius:6px; overflow-x:auto; font-size:12px; line-height:1.5; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  @media (max-width: 780px) { body { flex-direction:column; } aside { width:100%; height:auto; position:static; border-right:none; border-bottom:1px solid var(--border); } main { padding:18px; } }
+</style>
+</head>
+<body>
+  <aside>
+    <h1>${safeTitle}</h1>
+    <div class="meta">${collection.endpoints.length} endpoints · Generated ${escapeHtml(generatedAt)}</div>
+    <ul>${navItems.join('')}</ul>
+  </aside>
+  <main>
+    <header style="margin-bottom:24px;">
+      <h1 style="margin:0 0 8px;">${safeTitle}</h1>
+      ${safeDesc ? `<p class="ep-desc">${safeDesc}</p>` : ''}
+    </header>
+    ${sections.join('\n')}
+  </main>
+</body>
+</html>
+`;
 }

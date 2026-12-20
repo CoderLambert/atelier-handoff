@@ -26,6 +26,7 @@ import {
   type CollectionRunItemResult,
   type CollectionRunStreamChunk,
   type CollectionRunSummary,
+  type TestDatasetRow,
   type CookieJarEntry,
   type HistoryEntry,
   type HttpResponseRecord,
@@ -113,6 +114,8 @@ export interface ActiveBatchRunState {
   folderId: string | null;
   collectionName: string;
   folderName?: string | null;
+  datasetName?: string;
+  iterationCount?: number;
   total: number;
   items: CollectionRunItemResult[];
   summary: CollectionRunSummary | null;
@@ -131,6 +134,7 @@ export type ActiveModalKind =
   | 'sse'
   | 'cookies'
   | 'scope-defaults'
+  | 'run-dataset'
   | 'settings';
 
 export interface ScopeDefaultsTarget {
@@ -170,6 +174,7 @@ export interface ApiStudioStoreState {
   activeModal: ActiveModalKind;
   exportCollectionId: string | null;
   scopeDefaultsTarget: ScopeDefaultsTarget | null;
+  datasetRunTarget: { collectionId: string; folderId?: string | null; collectionName: string; folderName?: string | null } | null;
   collections: ApiCollection[];
   activeCollectionId: string | null;
   collectionEndpointCounts?: Record<string, number>;
@@ -321,6 +326,7 @@ export interface ApiStudioStoreController {
     setActiveModal(modal: ActiveModalKind): void;
     openExportCollectionModal(collectionId: string): void;
     openScopeDefaultsModal(target: ScopeDefaultsTarget): void;
+    openDatasetRunModal(target: { collectionId: string; folderId?: string | null; collectionName: string; folderName?: string | null }): void;
     saveScopeDefaults(target: ScopeDefaultsTarget, defaults: SharedRequestDefaults): Promise<void>;
     fetchOAuth2Token(
       scopeKind: 'endpoint' | 'folder' | 'collection',
@@ -414,7 +420,7 @@ export interface ApiStudioStoreController {
       token?: string;
     }): Promise<void>;
     syncApifox(): Promise<{ message: string }>;
-    runCollectionStream(collectionId: string, folderId?: string | null, endpointIds?: string[]): Promise<void>;
+    runCollectionStream(collectionId: string, folderId?: string | null, endpointIds?: string[], datasetOptions?: { datasetRows?: TestDatasetRow[]; datasetName?: string }): Promise<void>;
     cancelCollectionRun(): void;
     clearBatchRun(): void;
     startMockServer(port?: number): Promise<void>;
@@ -470,6 +476,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     activeModal: null,
     exportCollectionId: null,
     scopeDefaultsTarget: null,
+    datasetRunTarget: null,
     collections: [],
     activeCollectionId: null,
     collectionEndpointCounts: {},
@@ -1514,6 +1521,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     },
     openScopeDefaultsModal(target) {
       setState({ activeModal: 'scope-defaults', scopeDefaultsTarget: target });
+    },
+    openDatasetRunModal(target) {
+      setState({ activeModal: 'run-dataset', datasetRunTarget: target });
     },
     async saveScopeDefaults(target, defaults) {
       const scopeId = target.kind === 'folder' ? (target.folderId || '') : target.collectionId;
@@ -3067,7 +3077,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         message: `Synced Apifox "${res.collectionName}": +${res.added} new, ${res.updated} updated`,
       };
     },
-    async runCollectionStream(collectionId, folderId = null, endpointIds) {
+    async runCollectionStream(collectionId, folderId = null, endpointIds, datasetOptions) {
       activeStreamSub?.cancel();
       activeStreamSub = null;
 
@@ -3075,6 +3085,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       const folder = folderId ? col?.folders.find((f) => f.id === folderId) : null;
 
       setState({
+        activeModal: state.activeModal === 'run-dataset' ? null : state.activeModal,
         batchRun: {
           running: true,
           runId: 'pending',
@@ -3082,6 +3093,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           folderId: folderId ?? null,
           collectionName: col?.name ?? collectionId,
           folderName: folder?.name ?? null,
+          ...(datasetOptions?.datasetName ? { datasetName: datasetOptions.datasetName } : {}),
+          ...(datasetOptions?.datasetRows?.length ? { iterationCount: datasetOptions.datasetRows.length } : {}),
           total: 0,
           items: [],
           summary: null,
@@ -3095,6 +3108,9 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
             collectionId,
             folderId,
             ...(endpointIds && endpointIds.length > 0 ? { endpointIds } : {}),
+            ...(datasetOptions?.datasetRows && datasetOptions.datasetRows.length > 0
+              ? { datasetRows: datasetOptions.datasetRows, datasetName: datasetOptions.datasetName }
+              : {}),
             envId: state.activeEnvId,
           },
           {
@@ -3109,6 +3125,8 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
                     runId: chunk.runId,
                     collectionName: chunk.collectionName,
                     folderName: chunk.folderName,
+                    ...(chunk.datasetName ? { datasetName: chunk.datasetName } : {}),
+                    ...(chunk.iterationCount ? { iterationCount: chunk.iterationCount } : {}),
                     total: chunk.total,
                   },
                 });

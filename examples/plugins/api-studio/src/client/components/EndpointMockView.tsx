@@ -10,6 +10,7 @@ import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import { MockExpectationsPanel } from './MockExpectationsPanel.js';
 import type { HostUiKit } from './ui-types.js';
 
 interface EndpointMockViewProps {
@@ -155,6 +156,13 @@ export function EndpointMockView({
             maxHeightClassName="max-h-96"
           />
         </div>
+
+        <MockExpectationsPanel
+          activeTab={activeTab}
+          actions={actions}
+          ui={ui}
+          t={t}
+        />
       </div>
     </div>
   );

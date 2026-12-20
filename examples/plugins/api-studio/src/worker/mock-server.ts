@@ -6,6 +6,12 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { buildSchemaRootDoc } from '../shared/data-models.js';
+import {
+  clampMockDelayMs,
+  expandMockFakerTokens,
+  matchMockExpectationRule,
+  sanitizeMockHeaderPair,
+} from '../shared/mock-rules.js';
 import { generateExampleFromSchema, resolveSchemaRef } from '../shared/schema-engine.js';
 import type { ApiCollection, ApiEndpoint, MockServerState } from '../shared/types.js';
 
@@ -153,7 +159,77 @@ export function createLocalMockServer(
     }
 
     const ep = matched.endpoint;
-    // Validate required query params declared in OpenAPI / endpoint params
+    const enabledMockRules = (ep.mockRules ?? []).filter((r) => r.enabled);
+    const needsBodyForRule = enabledMockRules.some((r) =>
+      (r.conditions ?? []).some((c) => c.location === 'body'),
+    );
+    const needsBodyForSchema = Boolean(ep.requestSchema && method !== 'GET' && method !== 'HEAD');
+
+    let rawBody = '';
+    let parsedBody: unknown = undefined;
+    let bodyJsonInvalid = false;
+    if ((needsBodyForRule || needsBodyForSchema) && method !== 'GET' && method !== 'HEAD') {
+      rawBody = await readIncomingBody(req);
+      if (rawBody.trim()) {
+        try {
+          parsedBody = JSON.parse(rawBody);
+        } catch {
+          bodyJsonInvalid = true;
+        }
+      }
+    }
+
+    // 1. Evaluate advanced conditional Mock Expectations before schema fallback
+    const matchedRule = matchMockExpectationRule(enabledMockRules, {
+      query: reqUrl.searchParams,
+      headers: req.headers,
+      parsedBody,
+    });
+    if (matchedRule) {
+      const delayMs = clampMockDelayMs(matchedRule.delayMs);
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      const statusCode =
+        Number.isInteger(matchedRule.statusCode) &&
+        matchedRule.statusCode >= 100 &&
+        matchedRule.statusCode <= 599
+          ? matchedRule.statusCode
+          : 200;
+      const customHeaders: Record<string, string> = {
+        'Access-Control-Allow-Origin': '*',
+        'X-API-Studio-Mock': '1',
+      };
+      const rawRuleLabel = (matchedRule.name || matchedRule.id).trim();
+      const asciiRuleLabel = /^[\x20-\x7E]+$/u.test(rawRuleLabel)
+        ? rawRuleLabel
+        : encodeURIComponent(rawRuleLabel);
+      const ruleNameHeader = sanitizeMockHeaderPair('X-API-Studio-Mock-Rule', asciiRuleLabel || matchedRule.id);
+      if (ruleNameHeader) {
+        customHeaders[ruleNameHeader[0]] = ruleNameHeader[1];
+      }
+      let hasContentType = false;
+      for (const h of matchedRule.headers ?? []) {
+        if (!h.enabled || !h.key.trim()) continue;
+        const pair = sanitizeMockHeaderPair(h.key, expandMockFakerTokens(h.value));
+        if (!pair) continue;
+        const lowerKey = pair[0].toLowerCase();
+        if (lowerKey === 'access-control-allow-origin' || lowerKey.startsWith('x-api-studio-mock')) {
+          continue;
+        }
+        if (lowerKey === 'content-type') hasContentType = true;
+        customHeaders[pair[0]] = pair[1];
+      }
+      if (!hasContentType) {
+        customHeaders['Content-Type'] = 'application/json; charset=utf-8';
+      }
+      const bodyText = expandMockFakerTokens(matchedRule.body ?? '');
+      res.writeHead(statusCode, customHeaders);
+      res.end(bodyText);
+      return;
+    }
+
+    // 2. Fallback: Validate required query params declared in OpenAPI / endpoint params
     const requiredQueryParams = ep.params.filter((p) => p.enabled && p.required && p.key.trim());
     if (requiredQueryParams.length > 0) {
       const missingParams = requiredQueryParams
@@ -171,21 +247,15 @@ export function createLocalMockServer(
         return;
       }
     }
-    if (ep.requestSchema && method !== 'GET' && method !== 'HEAD') {
-      const rawBody = await readIncomingBody(req);
-      let parsedBody: unknown = undefined;
-      if (rawBody.trim()) {
-        try {
-          parsedBody = JSON.parse(rawBody);
-        } catch {
-          sendJson(res, 400, {
-            error: 'MOCK_INVALID_JSON',
-            message: 'Request body must be valid JSON.',
-          });
-          return;
-        }
+    if (needsBodyForSchema) {
+      if (bodyJsonInvalid) {
+        sendJson(res, 400, {
+          error: 'MOCK_INVALID_JSON',
+          message: 'Request body must be valid JSON.',
+        });
+        return;
       }
-      const resolvedReqSchema = resolveSchemaRef(ep.requestSchema, matched.schemaRootDoc) ?? ep.requestSchema;
+      const resolvedReqSchema = resolveSchemaRef(ep.requestSchema!, matched.schemaRootDoc) ?? ep.requestSchema!;
       const requiredFields = Array.isArray(resolvedReqSchema.required)
         ? resolvedReqSchema.required.filter((f): f is string => typeof f === 'string')
         : [];

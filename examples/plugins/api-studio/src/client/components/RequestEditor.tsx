@@ -8,6 +8,7 @@ import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Activity,
   BookOpen,
+  AlertTriangle,
   ChevronDown,
   Copy,
   Link2,
@@ -31,6 +32,11 @@ import {
   type InheritedKeyValueRow,
 } from '../../shared/inheritance.js';
 import { buildRedactedCurl } from '../../shared/redaction.js';
+import {
+  detectEndpointSpecDrift,
+  revertEndpointToSpec,
+  syncEndpointToSpec,
+} from '../../shared/spec-drift.js';
 import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
 import {
@@ -120,6 +126,10 @@ export function RequestEditor({
   const sendCaretRef = useRef<HTMLButtonElement | null>(null);
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const ep = activeTab.endpoint;
+  const specDrift = useMemo(
+    () => detectEndpointSpecDrift(ep),
+    [ep.params, ep.headers, ep.cookies, ep.docMeta],
+  );
 
   const activeEnv = store.environments.find((e) => e.id === store.activeEnvId) ?? null;
   const activeCollection = activeTab.collectionId
@@ -713,6 +723,49 @@ export function RequestEditor({
           )}
         </div>
       </div>
+
+      {/* Spec Drift Banner */}
+      {specDrift.hasDrift && (
+        <div className="as-drift-banner" role="status">
+          <div className="as-drift-head">
+            <AlertTriangle size={13} aria-hidden="true" />
+            <span>{t('specDriftTitle')}</span>
+            <div className="as-drift-items">
+              {specDrift.items.slice(0, 6).map((item) => (
+                <span
+                  key={`${item.location}-${item.kind}-${item.name}`}
+                  className="as-drift-chip"
+                  data-kind={item.kind}
+                >
+                  {item.kind === 'added_in_debug' ? '+' : '-'}
+                  {item.location}:{item.name}
+                </span>
+              ))}
+              {specDrift.items.length > 6 && (
+                <span className="as-drift-chip">+{specDrift.items.length - 6}</span>
+              )}
+            </div>
+          </div>
+          <div className="as-drift-actions">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => actions.updateActiveEndpoint((cur) => revertEndpointToSpec(cur))}
+            >
+              {t('specDriftRevertBtn')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => actions.updateActiveEndpoint((cur) => syncEndpointToSpec(cur))}
+            >
+              {t('specDriftSyncBtn')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Active Case Banner */}
       {activeTab.activeCaseId && (

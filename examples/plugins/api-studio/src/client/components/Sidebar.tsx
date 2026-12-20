@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Database,
   Download,
   Filter,
   FlaskConical,
@@ -351,6 +352,21 @@ export function Sidebar({
               }}
             >
               <Download size={11} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
+              title={t('runnerDatasetBtn')}
+              aria-label={`${t('runnerDatasetBtn')} ${col.name}`}
+              onClick={() => {
+                actions.openDatasetRunModal({
+                  collectionId: col.id,
+                  folderId: null,
+                  collectionName: col.name,
+                });
+              }}
+            >
+              <Database size={11} aria-hidden="true" />
             </button>
             <button
               type="button"

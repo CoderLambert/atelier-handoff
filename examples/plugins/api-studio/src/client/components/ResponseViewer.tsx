@@ -194,6 +194,11 @@ export function ResponseViewer({
             <Badge variant={failed > 0 ? 'destructive' : 'default'} className="as-tabular">
               {passed} Pass / {failed} Fail
             </Badge>
+            {run.datasetName && (
+              <Badge variant="outline" className="as-tabular">
+                {run.datasetName} ({run.iterationCount ?? 1})
+              </Badge>
+            )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
             {run.running ? (
@@ -211,6 +216,21 @@ export function ResponseViewer({
                 >
                   <RotateCcw size={11} aria-hidden="true" />
                   <span>{t('runnerRerunAll')}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    actions.openDatasetRunModal({
+                      collectionId: run.collectionId,
+                      folderId: run.folderId,
+                      collectionName: run.collectionName,
+                      folderName: run.folderName,
+                    })
+                  }
+                >
+                  <span>{t('runnerDatasetBtn')}</span>
                 </Button>
                 {failedEndpointIds.length > 0 && (
                   <Button
@@ -329,6 +349,11 @@ export function ResponseViewer({
                     <span className="as-method" data-method={item.method}>
                       {item.method}
                     </span>
+                    {item.rowLabel && (
+                      <Badge variant="secondary" className="as-tabular">
+                        {item.rowLabel}
+                      </Badge>
+                    )}
                     <span className="as-tree-label" style={{ fontWeight: 500 }}>
                       {item.endpointName}
                     </span>
