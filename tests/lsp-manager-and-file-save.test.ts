@@ -607,7 +607,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     assert.equal(manager.getStatus('proj-1').servers.length, 0);
 
     // Also verify disposeAll() disposes an in-flight spawn immediately
-    spawnGate.release = undefined;
+    delete spawnGate.release;
     const pendingOnAll = manager.getDefinition('proj-1', 'src/app.ts', 1, 1);
     await new Promise((r) => setTimeout(r, 20));
     await manager.disposeAll();
