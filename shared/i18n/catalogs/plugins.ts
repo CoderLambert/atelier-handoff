@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-18T17:58:00+08:00
+ * @updated 2026-12-20T01:36:00-08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -76,6 +76,14 @@ export const plugins = {
     'Plugin “{{pluginId}}” crashed while rendering and was isolated.',
   ],
   'slot.disablePlugin': ['停用插件', 'Disable plugin'],
+  'route.incompatible': [
+    '插件「{{name}}」与当前 Atelier 宿主版本不兼容：{{reason}}',
+    'Plugin “{{name}}” is incompatible with this Atelier host version: {{reason}}',
+  ],
+  'route.activationFailed': [
+    '插件「{{name}}」激活失败，请检查插件配置或在设置中停用。',
+    'Plugin “{{name}}” failed to activate. Check plugin settings or disable it.',
+  ],
   'trusted.policyTitle': [
     '允许受信宿主扩展（Tier 2 · Trusted Host）',
     'Allow Trusted Host extensions (Tier 2)',

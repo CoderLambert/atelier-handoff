@@ -1,10 +1,10 @@
 /**
  * @file 渲染通用动态插件主视图路由（/plugins/$pluginId）宿主容器。
- * @implementation 支持 Tier 1 外部沙箱插件（iframe）与 Tier 2 受信宿主路由型 Surface 插件（全屏独占当前工作区视图），未就绪或禁用时提供加载状态与前往插件设置入口。
- * @updated 2026-12-19T21:42:00+08:00
+ * @implementation 支持 Tier 1 外部沙箱插件（iframe）与 Tier 2 受信宿主路由型 Surface 插件（全屏独占当前工作区视图），支持按需触发 onSurface 懒激活，并在版本不兼容、激活失败或禁用时提供明确提示与前往插件设置入口。
+ * @updated 2026-12-20T01:36:00-08:00
  */
 import { useCallback, useEffect, useSyncExternalStore, type ComponentType } from 'react';
-import { Puzzle } from 'lucide-react';
+import { AlertTriangle, Puzzle } from 'lucide-react';
 import type { InstalledExternalPlugin, PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -43,6 +43,11 @@ export function PluginViewHost({
     pluginSurfaceRegistry.getDefinitionVersion,
     pluginSurfaceRegistry.getDefinitionVersion,
   );
+  useSyncExternalStore(
+    trustedPluginLoader.subscribeState,
+    trustedPluginLoader.getStateVersion,
+    trustedPluginLoader.getStateVersion,
+  );
   const registryProjectId = useSyncExternalStore(
     trustedPluginRegistry.subscribeActiveProject,
     trustedPluginRegistry.getActiveProjectId,
@@ -70,11 +75,34 @@ export function PluginViewHost({
   const definition = primarySurfaceId
     ? pluginSurfaceRegistry.getDefinition(pluginId, primarySurfaceId)
     : undefined;
+  const incompatibleInfo = isTrustedEnabled
+    ? trustedPluginLoader.getIncompatiblePlugins().get(pluginId)
+    : undefined;
+  const activationFailed = Boolean(
+    isTrustedEnabled &&
+    installed?.packageDigest &&
+    trustedPluginLoader.getFailedPluginDigest(pluginId) === installed.packageDigest,
+  );
 
   useEffect(() => {
-    if (!isTrustedEnabled || !primarySurfaceId || definition) return;
+    if (
+      !isTrustedEnabled ||
+      !primarySurfaceId ||
+      definition ||
+      incompatibleInfo ||
+      activationFailed
+    ) {
+      return;
+    }
     void trustedPluginLoader.activateByEvent(`onSurface:${primarySurfaceId}`, pluginId);
-  }, [definition, isTrustedEnabled, pluginId, primarySurfaceId]);
+  }, [
+    activationFailed,
+    definition,
+    incompatibleInfo,
+    isTrustedEnabled,
+    pluginId,
+    primarySurfaceId,
+  ]);
 
   if (isTrustedEnabled) {
     if (definition) {
@@ -98,6 +126,28 @@ export function PluginViewHost({
             />
           </PluginErrorBoundary>
         </div>
+      );
+    }
+
+    if (incompatibleInfo || activationFailed) {
+      return (
+        <section
+          role="alert"
+          className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center"
+        >
+          <div className="bg-destructive/10 text-destructive flex size-11 items-center justify-center rounded-xl">
+            <AlertTriangle size={20} aria-hidden="true" />
+          </div>
+          <h2 className="text-base font-medium">{displayName}</h2>
+          <p className="text-muted-foreground max-w-md text-sm">
+            {incompatibleInfo
+              ? t('route.incompatible', { name: displayName, reason: incompatibleInfo.reason })
+              : t('route.activationFailed', { name: displayName })}
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={onOpenPluginSettings}>
+            {t('settingsTitle')}
+          </Button>
+        </section>
       );
     }
 

@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-19T21:42:00+08:00
+ * @updated 2026-12-20T01:36:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -89,7 +89,12 @@ export class TrustedHostPluginLoader {
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
   >();
   private readonly demandedPluginIds = new Set<string>();
-  private readonly deferredCommandDisposers = new Map<string, () => void>();
+  private readonly deferredCommandDisposers = new Map<
+    string,
+    { readonly digest: string; readonly dispose: () => void }
+  >();
+  private readonly stateListeners = new Set<() => void>();
+  private stateVersion = 0;
   private readonly prevEnabledById = new Map<string, boolean>();
   private readonly prevEnabledInAnyScopeById = new Map<string, boolean>();
   private prevActiveProjectId: string | null | undefined = undefined;
@@ -132,11 +137,46 @@ export class TrustedHostPluginLoader {
     return this.failedDigests.get(pluginId);
   }
 
+  subscribeState = (listener: () => void): (() => void) => {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  };
+
+  getStateVersion = (): number => this.stateVersion;
+
+  private notifyStateChange(): void {
+    this.stateVersion += 1;
+    for (const listener of [...this.stateListeners]) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber errors so loader state updates stay consistent.
+      }
+    }
+  }
+
   getIncompatiblePlugins(): ReadonlyMap<
     string,
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
   > {
     return this.incompatibleById;
+  }
+
+  hasDeferredForEvent(event: string): boolean {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    for (const desired of this.latestDesiredById.values()) {
+      if (this.active.has(desired.id) || this.inflight.has(desired.id)) continue;
+      if (this.failedDigests.get(desired.id) === desired.packageDigest) continue;
+      if (shouldActivatePluginEagerly(desired.manifest.activationEvents)) continue;
+      if (matchesPluginActivationEvent(desired.manifest.activationEvents, event)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   isPluginDeferred(pluginId: string): boolean {
@@ -294,10 +334,12 @@ export class TrustedHostPluginLoader {
     }
 
     if (epoch !== this.syncEpoch || !this.latestAllowTrustedHostPlugins || this.reloadTriggered) {
+      this.notifyStateChange();
       return;
     }
 
     this.syncDeferredCommandStubs();
+    this.notifyStateChange();
 
     const loads: Promise<void>[] = [];
     for (const plugin of this.latestDesiredById.values()) {
@@ -324,34 +366,38 @@ export class TrustedHostPluginLoader {
     this.demandedPluginIds.clear();
     this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
+    this.notifyStateChange();
   }
 
   private clearDeferredCommandStubs(pluginId: string): void {
-    const dispose = this.deferredCommandDisposers.get(pluginId);
-    if (!dispose) return;
+    const entry = this.deferredCommandDisposers.get(pluginId);
+    if (!entry) return;
     this.deferredCommandDisposers.delete(pluginId);
-    dispose();
+    entry.dispose();
   }
 
   private clearAllDeferredCommandStubs(): void {
-    for (const dispose of this.deferredCommandDisposers.values()) {
-      dispose();
+    for (const entry of this.deferredCommandDisposers.values()) {
+      entry.dispose();
     }
     this.deferredCommandDisposers.clear();
   }
 
   private syncDeferredCommandStubs(): void {
-    for (const pluginId of [...this.deferredCommandDisposers.keys()]) {
+    for (const [pluginId, entry] of [...this.deferredCommandDisposers.entries()]) {
       const desired = this.latestDesiredById.get(pluginId);
-      if (!desired || this.active.has(pluginId)) {
+      if (!desired || this.active.has(pluginId) || entry.digest !== desired.packageDigest) {
         this.clearDeferredCommandStubs(pluginId);
       }
     }
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id)) continue;
       if (shouldActivatePluginEagerly(plugin.manifest.activationEvents)) continue;
-      const commands = plugin.manifest.contributes.commands;
-      if (!commands?.length || this.deferredCommandDisposers.has(plugin.id)) continue;
+      if (this.deferredCommandDisposers.has(plugin.id)) continue;
+      const commands = plugin.manifest.contributes.commands?.filter((cmd) =>
+        matchesPluginActivationEvent(plugin.manifest.activationEvents, `onCommand:${cmd.id}`),
+      );
+      if (!commands?.length) continue;
       const disposers: Array<() => void> = [];
       for (const cmd of commands) {
         const stubRun = async () => {
@@ -376,8 +422,11 @@ export class TrustedHostPluginLoader {
           }),
         );
       }
-      this.deferredCommandDisposers.set(plugin.id, () => {
-        for (const dispose of disposers) dispose();
+      this.deferredCommandDisposers.set(plugin.id, {
+        digest: plugin.packageDigest,
+        dispose: () => {
+          for (const dispose of disposers) dispose();
+        },
       });
     }
   }
@@ -695,6 +744,7 @@ export class TrustedHostPluginLoader {
         module: mod,
         disposables,
       });
+      this.notifyStateChange();
     } catch (error) {
       this.failedDigests.set(plugin.id, plugin.packageDigest);
       disposables.dispose();
@@ -702,6 +752,7 @@ export class TrustedHostPluginLoader {
       this.surfaceRegistry.unregisterPlugin(plugin.id);
       this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
+      this.notifyStateChange();
       console.error(`[atelier-plugin] Failed to activate trusted plugin "${plugin.id}":`, error);
     }
   }
@@ -716,6 +767,7 @@ export class TrustedHostPluginLoader {
     if (!entry) return Promise.resolve();
     this.active.delete(pluginId);
     entry.disposables.dispose();
+    this.notifyStateChange();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
     this.wsClient.closePlugin(pluginId);

@@ -1,7 +1,7 @@
 /**
  * @file 提供 Atelier 插件宿主版本（engines.atelier）Semver 区间兼容校验与声明式 activationEvents 契约工具。
- * @implementation 零外部依赖纯函数，支持精确版本与 >=/>/<=/</^/~ 区间组合校验，以及按需懒激活事件匹配与向后兼容判定。
- * @updated 2026-12-20T01:25:00-08:00
+ * @implementation 零外部依赖纯函数，严格按 SemVer 2.0.0 与 npm semver 预发布规则校验精确版本与 >=/>/<=/</^/~ 区间组合，以及按需懒激活事件匹配与向后兼容判定。
+ * @updated 2026-12-20T01:36:00-08:00
  */
 import { z } from 'zod';
 import { pluginSlotIds } from './types.js';
@@ -15,8 +15,15 @@ export interface ParsedSemver {
   readonly prerelease: readonly (number | string)[];
 }
 
-const SEMVER_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/u;
-const COMPARATOR_PATTERN = /^(>=|<=|>|<|\^|~|=)?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u;
+const STRICT_NUMERIC_PART = '(?:0|[1-9]\\d*)';
+const STRICT_PRERELEASE_ID = '(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)';
+const STRICT_VERSION_CORE = `${STRICT_NUMERIC_PART}\\.${STRICT_NUMERIC_PART}\\.${STRICT_NUMERIC_PART}(?:-(?:${STRICT_PRERELEASE_ID}(?:\\.${STRICT_PRERELEASE_ID})*))?`;
+
+const SEMVER_PATTERN = new RegExp(
+  `^(${STRICT_NUMERIC_PART})\\.(${STRICT_NUMERIC_PART})\\.(${STRICT_NUMERIC_PART})(?:-(${STRICT_PRERELEASE_ID}(?:\\.${STRICT_PRERELEASE_ID})*))?$`,
+  'u',
+);
+const COMPARATOR_PATTERN = new RegExp(`^(>=|<=|>|<|\\^|~|=)?(${STRICT_VERSION_CORE})$`, 'u');
 
 export function parseSemver(raw: string): ParsedSemver | null {
   const trimmed = raw.trim();
@@ -82,6 +89,19 @@ function parseRangeComparators(range: string): ParsedComparator[] | null {
   return comparators;
 }
 
+function isSameCoreTuple(a: ParsedSemver, b: ParsedSemver): boolean {
+  return a.major === b.major && a.minor === b.minor && a.patch === b.patch;
+}
+
+function isStrictlyBelowReleaseUpper(host: ParsedSemver, upper: ParsedSemver): boolean {
+  if (compareSemver(host, upper) >= 0) return false;
+  // Prereleases of the exclusive upper bound (e.g. 0.3.0-alpha.1 < 0.3.0) must not satisfy ^0.2.0 / ~0.2.0.
+  if (host.prerelease.length > 0 && isSameCoreTuple(host, upper)) {
+    return false;
+  }
+  return true;
+}
+
 function satisfiesComparator(host: ParsedSemver, comp: ParsedComparator): boolean {
   const cmp = compareSemver(host, comp.version);
   switch (comp.operator) {
@@ -103,7 +123,7 @@ function satisfiesComparator(host: ParsedSemver, comp: ParsedComparator): boolea
         patch: 0,
         prerelease: [],
       };
-      return compareSemver(host, upper) < 0;
+      return isStrictlyBelowReleaseUpper(host, upper);
     }
     case '^': {
       if (cmp < 0) return false;
@@ -113,9 +133,29 @@ function satisfiesComparator(host: ParsedSemver, comp: ParsedComparator): boolea
           : comp.version.minor > 0
             ? { major: 0, minor: comp.version.minor + 1, patch: 0, prerelease: [] }
             : { major: 0, minor: 0, patch: comp.version.patch + 1, prerelease: [] };
-      return compareSemver(host, upper) < 0;
+      return isStrictlyBelowReleaseUpper(host, upper);
     }
   }
+}
+
+function satisfiesRangeComparators(
+  host: ParsedSemver,
+  comparators: readonly ParsedComparator[],
+): boolean {
+  if (!comparators.every((comp) => satisfiesComparator(host, comp))) {
+    return false;
+  }
+  // Follow npm semver prerelease rule: a prerelease host only satisfies a comparator set
+  // if at least one comparator explicitly specifies a prerelease on the same [major, minor, patch] tuple.
+  if (host.prerelease.length > 0) {
+    const allowedByPrereleaseTuple = comparators.some(
+      (comp) => comp.version.prerelease.length > 0 && isSameCoreTuple(host, comp.version),
+    );
+    if (!allowedByPrereleaseTuple) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isValidAtelierEngineRange(range: string): boolean {
@@ -164,7 +204,7 @@ export function checkAtelierEngineCompatibility(
       reason: `插件声明的 engines.atelier "${requiredRange}" 格式非法。`,
     };
   }
-  const ok = comparators.every((comp) => satisfiesComparator(parsedHost, comp));
+  const ok = satisfiesRangeComparators(parsedHost, comparators);
   if (ok) {
     return { compatible: true, hostVersion, requiredRange };
   }

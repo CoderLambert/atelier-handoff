@@ -22,6 +22,7 @@
 **现网问题**：`use-trusted-plugin-sync.ts` 与 `TrustedHostPluginLoader.sync()` 在总开关开启且插件启用时，立即 `import()` 并 `activate()` 全部已启用 Tier 2 插件的 `uiBundle`，拖慢冷启动与项目切换。
 
 **设计方案**：
+
 - 在 `shared/plugins/external-manifest.ts` 的 `externalPluginManifestSchema` 增量新增可选字段 `activationEvents`（`string[]`，上限 32 条），支持 5 类合法格式：
   - `onStartup`（显式启动即激活）
   - `onSurface:<surfaceId>`（打开指定 Surface 或路由型 Surface 时激活）
@@ -32,14 +33,15 @@
 - **按需调度**：
   - `TrustedHostPluginLoader.sync()` 仅急加载满足 `shouldActivatePluginEagerly(manifest.activationEvents)` 的插件；其余已启用插件登记为 `deferred` 目标，不执行 `import()`。
   - 新增 `ensureActivated(pluginId)` 与 `activateByEvent(event, pluginId?)`：幂等、单飞（复用 `inflight` Map）、受 `syncEpoch` 与 `allowTrustedHostPlugins` 门禁保护。
-  - Surface 宿主（`plugin-view-host.tsx` / `activity-rail.tsx`）与命令占位分发在命中未激活的 `deferred` 插件时触发 `activateByEvent()`。
-  - 优先为 `examples/plugins/api-studio/atelier-plugin.json` 接入 `onSurface:api-studio` / `onCommand:open-studio` 懒激活试点。
+  - Surface 宿主（`plugin-view-host.tsx` / `activity-rail.tsx`）、Slot 宿主（`lazy-plugin-slot-host.tsx`）、Slash Command 分发器（`plugin-commands.ts`）与命令占位分发在命中未激活的 `deferred` 插件时触发 `activateByEvent()`。
+  - 优先为 `examples/plugins/api-studio/atelier-plugin.json` 接入 `onSurface:api-studio` / `onCommand:open-studio` 懒激活试点（设计取舍：其 `status-bar` Mock 槽位在首次打开 API Studio 或执行命令前不渲染，以换取工作台冷启动零 bundle 加载开销）。
 
 ### 2.2 `engines.atelier` 宿主版本兼容门禁
 
 **现网问题**：`external-manifest.ts` 仅有 `apiVersion: z.literal(1)`，无法在 `apiVersion: 1` 内部随宿主迭代校验最低宿主版本。
 
 **设计方案**：
+
 - 在 `externalPluginManifestSchema` 增加可选 `engines: z.strictObject({ atelier: atelierEngineRangeSchema })`（支持精确版本 `X.Y.Z` 及 `>=` / `>` / `<=` / `<` / `^` / `~` 区间表达式，纯函数零第三方依赖实现）。
 - 提供共享纯函数 `checkAtelierEngineCompatibility(hostVersion, range)`（放置于 `shared/plugins/engine-compat.ts`），同时在以下两处生效：
   1. **安装/预览期（`package-validator.ts`）**：宿主版本不满足时抛出 `PLUGIN_ENGINE_INCOMPATIBLE`（422）。
@@ -48,6 +50,7 @@
 ### 2.3 P1 Workbench Capability Providers（沿用现有桥接模式）
 
 不推倒重写已有的 `atelier.git` / `atelier.browser`，而是沿用 `frontend/src/app/plugins/host-sdk/workbench-bridge.ts` 的零循环依赖单例桥接模式，在 `sdk.workbench` 上增量开放 P1 能力：
+
 - **File Preview**：`openFilePreview({ path, line?, column? })`（路径相对工作区校验 + 复用宿主只读预览容器）。
 - **Git**：`openGitDiff({ path?, ref? })` / `openGitPanel({ tab? })`（受 `atelier.git` 模块可用性门控）。
 - **Browser**：`openBrowserUrl({ url })`（仅允许 `http:` / `https:` 安全协议消毒，受 `atelier.browser` 门控）。

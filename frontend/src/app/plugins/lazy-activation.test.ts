@@ -1,12 +1,13 @@
 /**
- * @file 验证 TrustedHostPluginLoader 的声明式 activationEvents 懒激活、命令占位触发与 engines.atelier 宿主版本门禁。
- * @implementation 覆盖冷启动零 import、单飞并发懒激活、deferred command stub 替换执行、停用清理及不兼容宿主版本安全跳过路径。
- * @updated 2026-12-20T01:26:00-08:00
+ * @file 验证 TrustedHostPluginLoader 的声明式 activationEvents 懒激活、命令占位过滤与刷新、槽位/斜杠命令触发、状态订阅及 engines.atelier 宿主版本门禁。
+ * @implementation 覆盖冷启动零 import、单飞并发懒激活、deferred command stub 精准过滤与摘要刷新、onSlot/onSlashCommand 触发、状态变更订阅及不兼容/激活失败状态追踪。
+ * @updated 2026-12-20T01:37:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { InstalledExternalPlugin } from '@shared/plugins';
 import { HostToastStore } from '@components/ui/toast-store';
+import { executePluginSlashCommand } from '@features/chat/commands/plugin-commands';
 import { TrustedPluginContributionRegistry } from './host-sdk/slot-registry';
 import { TrustedHostPluginLoader } from './host-sdk/trusted-loader';
 import { PluginSurfaceRegistry } from './surfaces/surface-store';
@@ -49,6 +50,7 @@ function makeTrustedPlugin(overrides?: {
       ...(overrides?.activationEvents ? { activationEvents: overrides.activationEvents } : {}),
       contributes: {
         surfaces: [{ id: 'studio.main', title: 'Studio Main', placement: 'route' }],
+        slots: [{ slot: 'status-bar', id: 'studio-status' }],
         commands: overrides?.commands ?? [{ id: 'open-studio', title: 'Open Studio' }],
       },
     },
@@ -117,7 +119,7 @@ test('Phase 1: deferred plugin skips cold-start import and activates single-flig
   await loader.disposeAll();
 });
 
-test('Phase 1: deferred command stub triggers onCommand lazy activation and invokes real handler', async () => {
+test('Phase 1: deferred command stubs only register commands matched by activationEvents and refresh on digest change', async () => {
   const registry = new TrustedPluginContributionRegistry();
   const surfaceRegistry = new PluginSurfaceRegistry();
   const toastStore = new HostToastStore();
@@ -134,8 +136,8 @@ test('Phase 1: deferred command stub triggers onCommand lazy activation and invo
       return {
         activate(sdk) {
           sdk.ui.registerCommand({
-            id: 'open-studio',
-            title: 'Open Studio',
+            id: 'open-studio-v2',
+            title: 'Open Studio V2',
             run: () => {
               realCommandRuns += 1;
             },
@@ -146,24 +148,50 @@ test('Phase 1: deferred command stub triggers onCommand lazy activation and invo
     onRequestReload: () => undefined,
   });
 
-  const lazyPlugin = makeTrustedPlugin({
+  // Plugin declares two commands, but only 'open-studio' is in activationEvents.
+  const v1 = makeTrustedPlugin({
+    digest: DIGEST_A,
     activationEvents: ['onCommand:open-studio'],
+    commands: [
+      { id: 'open-studio', title: 'Open Studio' },
+      { id: 'unlisted-cmd', title: 'Unlisted Command' },
+    ],
   });
 
   await loader.sync({
     allowTrustedHostPlugins: true,
     activeProjectId: 'proj-1',
     isStreamingRun: false,
-    targets: [{ plugin: lazyPlugin, enabled: true }],
+    targets: [{ plugin: v1, enabled: true }],
   });
 
-  // Command is discoverable in Quick Actions before activation without importing bundle.
   assert.equal(importCount, 0);
-  const initialCmds = registry.getCommands();
-  assert.equal(initialCmds.length, 1);
-  assert.equal(initialCmds[0]?.id, 'open-studio');
+  assert.deepEqual(
+    registry.getCommands().map((c) => c.id),
+    ['open-studio'],
+  );
 
-  await initialCmds[0]?.run();
+  // Updating manifest digest before activation refreshes deferred stubs cleanly.
+  const v2 = makeTrustedPlugin({
+    digest: DIGEST_B,
+    activationEvents: ['onCommand:open-studio-v2'],
+    commands: [{ id: 'open-studio-v2', title: 'Open Studio V2' }],
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+    targets: [{ plugin: v2, enabled: true }],
+  });
+
+  const updatedCmds = registry.getCommands();
+  assert.deepEqual(
+    updatedCmds.map((c) => c.id),
+    ['open-studio-v2'],
+  );
+
+  await updatedCmds[0]?.run();
   assert.equal(importCount, 1);
   assert.equal(realCommandRuns, 1);
   assert.equal(registry.getCommands().length, 1);
@@ -172,11 +200,12 @@ test('Phase 1: deferred command stub triggers onCommand lazy activation and invo
   assert.equal(registry.getCommands().length, 0);
 });
 
-test('Phase 1: engines.atelier incompatibility skips activation cleanly without blocking compatible plugins', async () => {
+test('Phase 1: onSlot and onSlashCommand triggers activate deferred plugins on demand', async () => {
   const registry = new TrustedPluginContributionRegistry();
   const surfaceRegistry = new PluginSurfaceRegistry();
   const toastStore = new HostToastStore();
-  const imported: string[] = [];
+  let slotPluginImports = 0;
+  let slashPluginImports = 0;
 
   const loader = new TrustedHostPluginLoader({
     registry,
@@ -184,10 +213,97 @@ test('Phase 1: engines.atelier incompatibility skips activation cleanly without 
     toastStore,
     hostVersion: '0.2.0',
     importModule: async (url) => {
-      imported.push(url);
+      if (url.includes('slot-plugin')) {
+        slotPluginImports += 1;
+      } else {
+        slashPluginImports += 1;
+      }
       return { activate: () => undefined };
     },
     onRequestReload: () => undefined,
+  });
+
+  const slotPlugin = makeTrustedPlugin({
+    id: 'community.slot-plugin',
+    digest: DIGEST_A,
+    activationEvents: ['onSlot:status-bar'],
+  });
+  const slashPlugin = makeTrustedPlugin({
+    id: 'community.slash-plugin',
+    digest: DIGEST_B,
+    activationEvents: ['onSlashCommand:ping'],
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+    targets: [
+      { plugin: slotPlugin, enabled: true },
+      { plugin: slashPlugin, enabled: true },
+    ],
+  });
+
+  assert.equal(loader.hasDeferredForEvent('onSlot:status-bar'), true);
+  assert.equal(loader.hasDeferredForEvent('onSlot:right-panel'), false);
+  assert.equal(await loader.activateByEvent('onSlot:status-bar'), true);
+  assert.equal(slotPluginImports, 1);
+  assert.equal(loader.hasDeferredForEvent('onSlot:status-bar'), false);
+
+  const workerCalls: string[] = [];
+  const handled = await executePluginSlashCommand({
+    text: '/ping hello',
+    commands: [
+      {
+        pluginId: slashPlugin.id,
+        pluginName: 'Slash Plugin',
+        name: 'ping',
+        description: 'Ping plugin',
+        mode: 'worker',
+        method: 'commands.ping',
+      },
+    ],
+    canSendPrompt: true,
+    onCancelEnhancement: () => undefined,
+    onUpdateDraftText: () => undefined,
+    sendPrompt: async () => undefined,
+    activateByEvent: (event, pluginId) => loader.activateByEvent(event, pluginId),
+    callWorker: async (_pluginId, method) => {
+      workerCalls.push(method);
+      return { message: 'pong' };
+    },
+    showToast: () => () => undefined,
+  });
+
+  assert.equal(handled, true);
+  assert.equal(slashPluginImports, 1);
+  assert.deepEqual(workerCalls, ['commands.ping']);
+
+  await loader.disposeAll();
+});
+
+test('Phase 1: engines.atelier incompatibility and activation failure emit state notifications cleanly', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaceRegistry = new PluginSurfaceRegistry();
+  const toastStore = new HostToastStore();
+  let notifications = 0;
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry,
+    toastStore,
+    hostVersion: '0.2.0',
+    importModule: async (url) => {
+      if (url.includes('failing-plugin')) {
+        throw new Error('simulated bundle failure');
+      }
+      return { activate: () => undefined };
+    },
+    onRequestReload: () => undefined,
+  });
+
+  const unsubscribe = loader.subscribeState(() => {
+    notifications += 1;
   });
 
   const incompatible = makeTrustedPlugin({
@@ -195,10 +311,11 @@ test('Phase 1: engines.atelier incompatibility skips activation cleanly without 
     digest: DIGEST_A,
     engines: { atelier: '>=1.0.0' },
   });
-  const compatible = makeTrustedPlugin({
-    id: 'community.eager-ok',
+  const failing = makeTrustedPlugin({
+    id: 'community.failing-plugin',
     digest: DIGEST_B,
     engines: { atelier: '>=0.2.0' },
+    activationEvents: ['onSurface:studio.main'],
   });
 
   await loader.sync({
@@ -207,15 +324,21 @@ test('Phase 1: engines.atelier incompatibility skips activation cleanly without 
     isStreamingRun: false,
     targets: [
       { plugin: incompatible, enabled: true },
-      { plugin: compatible, enabled: true },
+      { plugin: failing, enabled: true },
     ],
   });
 
   assert.equal(loader.getIncompatiblePlugins().has(incompatible.id), true);
   assert.equal(loader.getIncompatiblePlugins().get(incompatible.id)?.requiredRange, '>=1.0.0');
-  assert.deepEqual(loader.getActivePluginIds(), [compatible.id]);
-  assert.equal(imported.length, 1);
   assert.equal(await loader.ensureActivated(incompatible.id), false);
+  const versionBeforeFail = loader.getStateVersion();
 
+  const activated = await loader.activateByEvent('onSurface:studio.main', failing.id);
+  assert.equal(activated, false);
+  assert.equal(loader.getFailedPluginDigest(failing.id), DIGEST_B);
+  assert.ok(loader.getStateVersion() > versionBeforeFail);
+  assert.ok(notifications >= 2);
+
+  unsubscribe();
   await loader.disposeAll();
 });
