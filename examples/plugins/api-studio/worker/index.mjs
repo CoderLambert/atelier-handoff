@@ -23841,15 +23841,16 @@ async function handleRpc(method, rawParams) {
       let targetCollectionId = collectionId;
       let targetCollectionName = "";
       let targetSchemaName = name;
+      let resolvedFromDb = false;
       if (studioDb && !studioDb.isEmpty()) {
         if (schemaId) {
           const found = studioDb.getSchema(schemaId);
-          if (!found) {
-            throw new Error(`Data model "${schemaId}" not found.`);
+          if (found) {
+            targetCollectionId = found.collectionId;
+            targetCollectionName = found.collectionName;
+            targetSchemaName = found.schema.name;
+            resolvedFromDb = true;
           }
-          targetCollectionId = found.collectionId;
-          targetCollectionName = found.collectionName;
-          targetSchemaName = found.schema.name;
         } else {
           const summaries = studioDb.listCollectionSummaries();
           const candidates = collectionId ? summaries.filter((c) => c.id === collectionId) : summaries;
@@ -23859,12 +23860,13 @@ async function handleRpc(method, rawParams) {
               targetCollectionId = c.id;
               targetCollectionName = c.name;
               targetSchemaName = byName.name;
+              resolvedFromDb = true;
               break;
             }
           }
         }
       }
-      if (!targetCollectionName) {
+      if (!resolvedFromDb) {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
@@ -23882,7 +23884,7 @@ async function handleRpc(method, rawParams) {
       if (!targetCollectionId || !targetSchemaName) {
         throw new Error(`Data model "${schemaId || name}" not found.`);
       }
-      const usages = studioDb && !studioDb.isEmpty() ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {
+      const usages = resolvedFromDb && studioDb ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {
         const col = collections.find((c) => c.id === targetCollectionId);
         return col ? findSchemaUsages(targetSchemaName, col.endpoints, col.schemas ?? []) : [];
       })();

@@ -500,7 +500,7 @@ async function handleRpc(method, params) {
     case 'tools.listAudit': {
       const rawFilter = typeof input.filter === 'string' ? input.filter.trim().toLowerCase() : 'all';
       const filter = rawFilter === 'blocked' || rawFilter === 'allowed' ? rawFilter : 'all';
-      const limit = Math.max(1, Math.min(30, Number(input.limit) || 10));
+      const limit = Math.max(1, Math.min(30, Math.trunc(Number(input.limit) || 10)));
       let matched = state.auditLog;
       if (filter === 'blocked') {
         matched = matched.filter((e) => e.status === 'blocked');
@@ -510,9 +510,9 @@ async function handleRpc(method, params) {
       const redactAuditText = (raw, maxLen = 300) => {
         if (typeof raw !== 'string') return '';
         let text = raw
-          .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]')
+          .replace(/\b((?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}/gi, '$1[REDACTED]')
           .replace(
-            /((?:api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|token|secret|password|passwd)\s*[=:]\s*["']?)[^\s"'&;]{4,}/gi,
+            /((?:x-api-key|x-auth-token|cookie|set-cookie|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|client[_-]?secret|webhook[_-]?secret|private[_-]?key|token|secret|password|passwd)\s*[=:]\s*["']?)[^\s"'&;]{4,}/gi,
             '$1[REDACTED]',
           )
           .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g, '[REDACTED]')

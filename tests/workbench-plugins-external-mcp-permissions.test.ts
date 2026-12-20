@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件声明式 storageTools 与 workerTools 的四档权限裁剪、审批门禁、TOCTOU 复检、Hook 联动与子代理隔离。
  * @implementation 覆盖 Phase 2A ADR 全量矩阵：manifest access 默认值与 8 个官方插件静态契约、readonly 注册/执行兜底、approval/auto_edits 人工审批、trusted 自动放行、64 KiB 参数上限、TOCTOU 二次复检、toolSignal 取消语义、beforeToolCall 不可绕过宿主审批及 buildSubagentToolLists 白名单隔离。
- * @updated 2026-12-20T07:16:00-08:00
+ * @updated 2026-12-20T07:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -1325,6 +1325,9 @@ test('agentHooks.beforeToolCall deny blocks immediately, allow never bypasses ho
 
 test('Phase 2B-1: readOnlyHint propagates only to pure-read storageTools and access=read workerTools, and oversized outputs are bounded to 64 KiB', async () => {
   const small = boundPluginMcpOutput({ ok: true, items: [1, 2, 3] });
+  const nullProtoCircular = Object.create(null) as Record<string, unknown>;
+  nullProtoCircular.self = nullProtoCircular;
+  assert.doesNotThrow(() => boundPluginMcpOutput(nullProtoCircular));
   assert.equal(small.truncated, false);
   assert.deepEqual(small.value, { ok: true, items: [1, 2, 3] });
 
@@ -1520,6 +1523,64 @@ test('Phase 2B-1: official agent-guard tools.listAudit enforces limit cap (<=30)
     assert.equal(first.targetPreview.includes('my_key_12345'), false);
     assert.equal(first.targetPreview.includes('sk-1234567890abcdef1234567890'), false);
     assert.match(first.targetPreview, /\[REDACTED\]/);
+  } finally {
+    workerHost.terminateAll();
+    store.close();
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2B-1: official task-runner tools.listTasks returns counts and filters by source', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-p2b1-task-runner-'));
+  const store = new Store(dataDir);
+  const lifecycle = createPluginLifecycleService({
+    repo: store.plugins,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+  });
+  const workerHost = createExternalPluginWorkerHost({ lifecycle, dataDir });
+  const installer = createExternalPluginInstallerService({
+    dataDir,
+    repo: store.plugins,
+    lifecycle,
+    transaction: (work) => store.transaction(work),
+    emitEvent: () => undefined,
+    localAuth: { isEnvEnabled: () => true },
+  });
+
+  try {
+    await lifecycle.updateTrustPolicy({ allowTrustedHostPlugins: true });
+    const runnerSrc = join(process.cwd(), 'examples', 'plugins', 'task-runner');
+    const preview = await installer.preview(`local:${runnerSrc}`);
+    await installer.install({
+      source: `local:${runnerSrc}`,
+      expectedDigest: preview.packageDigest,
+      grantedPermissions: [...preview.manifest.permissions],
+      confirmPermissions: true,
+      confirmTrustedHost: true,
+    });
+
+    const res = (await workerHost.call(
+      'community.task-runner',
+      'tools.listTasks',
+      { source: 'npm' },
+      { projectId: null },
+    )) as {
+      sourceFilter: string;
+      total: number;
+      counts: Record<string, number>;
+      tasks: Array<{ source: string }>;
+      truncated: boolean;
+    };
+
+    assert.equal(res.sourceFilter, 'npm');
+    assert.equal(typeof res.total, 'number');
+    assert.equal(typeof res.counts, 'object');
+    assert.ok(res.counts !== null);
+    assert.equal(typeof res.truncated, 'boolean');
+    for (const task of res.tasks) {
+      assert.equal(task.source, 'npm');
+    }
   } finally {
     workerHost.terminateAll();
     store.close();

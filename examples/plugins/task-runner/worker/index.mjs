@@ -516,7 +516,7 @@ async function handleRpc(method, params) {
       return {
         sourceFilter,
         total: filtered.length,
-        sources: discovered.sources,
+        counts: discovered.counts,
         tasks: filtered.slice(0, 100),
         truncated: filtered.length > 100,
       };

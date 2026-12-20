@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-20T07:15:00-08:00
+ * @updated 2026-12-20T07:28:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -2696,16 +2696,17 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       let targetCollectionId = collectionId;
       let targetCollectionName = '';
       let targetSchemaName = name;
+      let resolvedFromDb = false;
 
       if (studioDb && !studioDb.isEmpty()) {
         if (schemaId) {
           const found = studioDb.getSchema(schemaId);
-          if (!found) {
-            throw new Error(`Data model "${schemaId}" not found.`);
+          if (found) {
+            targetCollectionId = found.collectionId;
+            targetCollectionName = found.collectionName;
+            targetSchemaName = found.schema.name;
+            resolvedFromDb = true;
           }
-          targetCollectionId = found.collectionId;
-          targetCollectionName = found.collectionName;
-          targetSchemaName = found.schema.name;
         } else {
           const summaries = studioDb.listCollectionSummaries();
           const candidates = collectionId
@@ -2717,13 +2718,14 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
               targetCollectionId = c.id;
               targetCollectionName = c.name;
               targetSchemaName = byName.name;
+              resolvedFromDb = true;
               break;
             }
           }
         }
       }
 
-      if (!targetCollectionName) {
+      if (!resolvedFromDb) {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
@@ -2744,7 +2746,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       }
 
       const usages =
-        studioDb && !studioDb.isEmpty()
+        resolvedFromDb && studioDb
           ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName)
           : (() => {
               const col = collections.find((c) => c.id === targetCollectionId);
