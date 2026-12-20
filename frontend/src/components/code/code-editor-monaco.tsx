@@ -1,0 +1,212 @@
+/**
+ * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
+ * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 保存与行号定位。
+ * @updated 2026-12-20T15:45:00-08:00
+ */
+import { useEffect, useMemo, useRef } from 'react';
+import Editor, { type OnMount } from '@monaco-editor/react';
+import type * as Monaco from 'monaco-editor';
+import type { AtelierHostCodeEditorProps } from '@shared/plugins';
+import { ensureMonacoConfigured } from './monaco-setup';
+import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
+import {
+  ATELIER_LSP_MARKER_OWNER,
+  attachModelToBackendLsp,
+  isBackendLspFile,
+  mapFilePathToMonacoLanguage,
+  mapLspDiagnosticsToMarkers,
+  type AttachedModelLspHandle,
+} from './monaco-lsp-bridge';
+
+export default function CodeEditorMonaco({
+  value,
+  filePath,
+  language,
+  projectId,
+  readOnly = false,
+  wrapLines = false,
+  minimap = false,
+  height = '100%',
+  className,
+  revealLine,
+  revealColumn,
+  diagnostics,
+  onChange,
+  onSave,
+  onOpenLocation,
+  onCursorChange,
+}: AtelierHostCodeEditorProps) {
+  const monacoRef = useRef<typeof Monaco | null>(null);
+  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
+  const onSaveRef = useRef(onSave);
+  const onOpenLocationRef = useRef(onOpenLocation);
+  const onCursorChangeRef = useRef(onCursorChange);
+
+  onSaveRef.current = onSave;
+  onOpenLocationRef.current = onOpenLocation;
+  onCursorChangeRef.current = onCursorChange;
+
+  const monacoInstance = useMemo(() => ensureMonacoConfigured(), []);
+  const resolvedLanguage = useMemo(
+    () => mapFilePathToMonacoLanguage(filePath, language),
+    [filePath, language],
+  );
+  const modelPath = useMemo(() => {
+    if (!filePath) return undefined;
+    const normalized = filePath.replace(/^\/+/u, '');
+    return projectId
+      ? `atelier://${encodeURIComponent(projectId)}/${normalized}`
+      : `atelier://local/${normalized}`;
+  }, [filePath, projectId]);
+
+  useEffect(() => {
+    return observeAtelierMonacoTheme(monacoInstance);
+  }, [monacoInstance]);
+
+  // Attach / re-attach backend LSP bridge whenever projectId, filePath, or language changes.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current ?? monacoInstance;
+    lspHandleRef.current?.dispose();
+    lspHandleRef.current = null;
+
+    if (!editor || !projectId || !filePath || !isBackendLspFile(filePath, resolvedLanguage)) {
+      return;
+    }
+    const model = editor.getModel();
+    if (!model || model.isDisposed()) return;
+
+    const handle = attachModelToBackendLsp(monaco, model, {
+      projectId,
+      filePath,
+      onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
+    });
+    lspHandleRef.current = handle;
+
+    return () => {
+      handle.dispose();
+      if (lspHandleRef.current === handle) {
+        lspHandleRef.current = null;
+      }
+    };
+  }, [filePath, monacoInstance, projectId, resolvedLanguage]);
+
+  // Apply explicit diagnostics prop if caller passes diagnostics directly.
+  useEffect(() => {
+    if (!diagnostics) return;
+    const editor = editorRef.current;
+    const monaco = monacoRef.current ?? monacoInstance;
+    const model = editor?.getModel();
+    if (!model || model.isDisposed()) return;
+    monaco.editor.setModelMarkers(
+      model,
+      ATELIER_LSP_MARKER_OWNER,
+      mapLspDiagnosticsToMarkers(monaco, diagnostics),
+    );
+  }, [diagnostics, monacoInstance]);
+
+  // Reveal target line/column when requested (Problems click, search match, Go-to-Definition).
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !revealLine || revealLine < 1) return;
+    const lineNumber = Math.max(1, Math.trunc(revealLine));
+    const column = Math.max(1, Math.trunc(revealColumn ?? 1));
+    editor.revealPositionInCenter({ lineNumber, column });
+    editor.setPosition({ lineNumber, column });
+    editor.focus();
+  }, [revealLine, revealColumn, filePath]);
+
+  const handleMount: OnMount = (editor, monaco) => {
+    editorRef.current = editor;
+    monacoRef.current = monaco;
+
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      const currentValue = editor.getValue();
+      void onSaveRef.current?.(currentValue);
+    });
+
+    editor.onDidChangeCursorPosition((ev) => {
+      onCursorChangeRef.current?.({
+        line: ev.position.lineNumber,
+        column: ev.position.column,
+      });
+    });
+
+    if (projectId && filePath && isBackendLspFile(filePath, resolvedLanguage)) {
+      const model = editor.getModel();
+      if (model && !model.isDisposed()) {
+        lspHandleRef.current?.dispose();
+        lspHandleRef.current = attachModelToBackendLsp(monaco, model, {
+          projectId,
+          filePath,
+          onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
+        });
+      }
+    }
+
+    if (revealLine && revealLine >= 1) {
+      const lineNumber = Math.max(1, Math.trunc(revealLine));
+      const column = Math.max(1, Math.trunc(revealColumn ?? 1));
+      editor.revealPositionInCenter({ lineNumber, column });
+      editor.setPosition({ lineNumber, column });
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      lspHandleRef.current?.dispose();
+      lspHandleRef.current = null;
+    };
+  }, []);
+
+  const editorOptions = useMemo<Monaco.editor.IStandaloneEditorConstructionOptions>(
+    () => ({
+      readOnly,
+      wordWrap: wrapLines ? 'on' : 'off',
+      minimap: { enabled: minimap },
+      automaticLayout: true,
+      fontSize: 13,
+      lineHeight: 20,
+      fontFamily: "var(--font-mono, 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace)",
+      fontLigatures: false,
+      tabSize: 2,
+      scrollBeyondLastLine: false,
+      smoothScrolling: false,
+      renderLineHighlight: 'line',
+      bracketPairColorization: { enabled: true },
+      padding: { top: 8, bottom: 12 },
+      fixedOverflowWidgets: true,
+    }),
+    [minimap, readOnly, wrapLines],
+  );
+
+  return (
+    <div
+      className={className}
+      style={{
+        width: '100%',
+        height: typeof height === 'number' ? `${height}px` : height,
+        minHeight: '240px',
+        position: 'relative',
+      }}
+    >
+      <Editor
+        value={value}
+        path={modelPath}
+        language={resolvedLanguage}
+        theme={ATELIER_MONACO_THEME_NAME}
+        height="100%"
+        options={editorOptions}
+        onMount={handleMount}
+        onChange={(next) => {
+          const nextValue = next ?? '';
+          onChange?.(nextValue);
+          if (!readOnly) {
+            lspHandleRef.current?.scheduleSync(nextValue);
+          }
+        }}
+      />
+    </div>
+  );
+}

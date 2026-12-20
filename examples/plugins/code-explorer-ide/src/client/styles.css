@@ -1,4 +1,4 @@
-[data-plugin-id="community.code-explorer-ide"] {
+[data-plugin-id='community.code-explorer-ide'] {
   --ce-radius: var(--radius-sm, 6px);
   --ce-bg: var(--ui-background);
   --ce-fg: var(--ui-foreground);
@@ -16,14 +16,22 @@
   --ce-destructive: var(--ui-destructive);
   --ce-info: var(--ui-info);
   --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);
-  --ce-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  --ce-font-mono: var(
+    --font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace
+  );
 
   color: var(--ce-fg);
   font-family: var(--ce-font-body);
 }
 
 /* ── Shared Controls ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-btn {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,43 +46,46 @@
   font-weight: 450;
   line-height: 1.3;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
   white-space: nowrap;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn:hover:not(:disabled) {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {
   background: var(--ce-hover);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn:disabled {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn[data-active="true"] {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {
   background: var(--ce-active);
   border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);
   color: var(--ce-fg);
   font-weight: 550;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn-outline {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {
   border-color: var(--ce-border);
   background: var(--ce-card);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn-primary {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {
   background: var(--ce-primary);
   color: var(--ce-primary-fg);
   border-color: var(--ce-primary);
   font-weight: 550;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-btn-primary:hover:not(:disabled) {
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-icon-btn {
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -87,24 +98,26 @@
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-icon-btn:hover {
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {
   background: var(--ce-hover);
   color: var(--ce-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-icon-btn--sm {
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {
   width: 18px;
   height: 18px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-icon-btn[data-pinned="true"] {
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {
   color: var(--ce-primary);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input {
+[data-plugin-id='community.code-explorer-ide'] .ce-input {
   width: 100%;
   min-width: 0;
   height: 26px;
@@ -116,33 +129,35 @@
   font-size: 11px;
   font-family: var(--ce-font-body);
   outline: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input::placeholder {
+[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {
   color: var(--ce-muted-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input:focus {
+[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {
   border-color: var(--ce-primary);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input--clearable {
+[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {
   padding-right: 22px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input--find {
+[data-plugin-id='community.code-explorer-ide'] .ce-input--find {
   width: 148px;
   height: 24px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-input--search {
+[data-plugin-id='community.code-explorer-ide'] .ce-input--search {
   flex: 1;
   height: 28px;
   font-size: 12px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-tabs {
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -152,14 +167,14 @@
   border: 1px solid var(--ce-border);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-tabs .ce-btn {
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {
   height: 20px;
   padding: 0 7px;
   border-radius: calc(var(--ce-radius) - 2px);
   color: var(--ce-muted-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-tabs .ce-btn[data-active="true"] {
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {
   background: var(--ce-card);
   border-color: var(--ce-border);
   color: var(--ce-fg);
@@ -168,7 +183,7 @@
 }
 
 /* ── Rows & Tree ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-row {
+[data-plugin-id='community.code-explorer-ide'] .ce-row {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -186,16 +201,16 @@
   transition: background-color 100ms ease;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row:hover {
+[data-plugin-id='community.code-explorer-ide'] .ce-row:hover {
   background: var(--ce-hover);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row[data-active="true"] {
+[data-plugin-id='community.code-explorer-ide'] .ce-row[data-active='true'] {
   background: var(--ce-active);
   font-weight: 500;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row-label {
+[data-plugin-id='community.code-explorer-ide'] .ce-row-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -203,11 +218,11 @@
   white-space: nowrap;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row-label--compact {
+[data-plugin-id='community.code-explorer-ide'] .ce-row-label--compact {
   font-size: 11px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row-actions {
+[data-plugin-id='community.code-explorer-ide'] .ce-row-actions {
   opacity: 0;
   transition: opacity 100ms ease;
   display: inline-flex;
@@ -216,13 +231,13 @@
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-row:hover .ce-row-actions,
-[data-plugin-id="community.code-explorer-ide"] .ce-row:focus-within .ce-row-actions {
+[data-plugin-id='community.code-explorer-ide'] .ce-row:hover .ce-row-actions,
+[data-plugin-id='community.code-explorer-ide'] .ce-row:focus-within .ce-row-actions {
   opacity: 1;
 }
 
 /* ── Pills, Badges & Dots ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-pill {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -236,101 +251,101 @@
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--muted {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--muted {
   background: var(--ce-hover);
   color: var(--ce-muted-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--active {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--active {
   background: var(--ce-active);
   color: var(--ce-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--success {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--success {
   color: var(--ce-success);
   background: color-mix(in srgb, var(--ce-success) 15%, transparent);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--warning {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--warning {
   color: var(--ce-warning);
   background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--destructive {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--destructive {
   color: var(--ce-destructive);
   background: color-mix(in srgb, var(--ce-destructive) 15%, transparent);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-pill--info {
+[data-plugin-id='community.code-explorer-ide'] .ce-pill--info {
   color: var(--ce-info);
   background: color-mix(in srgb, var(--ce-info) 15%, transparent);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-dot {
+[data-plugin-id='community.code-explorer-ide'] .ce-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-dot--warning {
+[data-plugin-id='community.code-explorer-ide'] .ce-dot--warning {
   background: var(--ce-warning);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-dot--success {
+[data-plugin-id='community.code-explorer-ide'] .ce-dot--success {
   background: var(--ce-success);
 }
 
 /* ── File & Folder Icon Accents ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-icon-muted {
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-muted {
   color: var(--ce-muted-fg);
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-folder-icon {
+[data-plugin-id='community.code-explorer-ide'] .ce-folder-icon {
   color: var(--ce-info);
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon {
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--ts {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--ts {
   color: var(--ce-info);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--js,
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--json {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--js,
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--json {
   color: var(--ce-warning);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--css {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--css {
   color: color-mix(in srgb, var(--ce-info) 65%, var(--ce-destructive));
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--py {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--py {
   color: var(--ce-success);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--rs {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--rs {
   color: var(--ce-destructive);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--md,
-[data-plugin-id="community.code-explorer-ide"] .ce-file-icon--default {
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--md,
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--default {
   color: var(--ce-muted-fg);
 }
 
 /* ── Sidebar Explorer ── */
-[data-plugin-id="community.code-explorer-ide"].ce-sidebar {
+[data-plugin-id='community.code-explorer-ide'].ce-sidebar {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-sidebar-sticky {
+[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-sticky {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -341,63 +356,63 @@
   gap: 5px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-sidebar-bar {
+[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-sidebar-actions {
+[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-filter-wrap {
+[data-plugin-id='community.code-explorer-ide'] .ce-filter-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-filter-clear {
+[data-plugin-id='community.code-explorer-ide'] .ce-filter-clear {
   position: absolute;
   right: 3px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-list {
+[data-plugin-id='community.code-explorer-ide'] .ce-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-loading-row {
+[data-plugin-id='community.code-explorer-ide'] .ce-loading-row {
   font-size: 11px;
   color: var(--ce-muted-fg);
   padding-block: 2px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-empty {
+[data-plugin-id='community.code-explorer-ide'] .ce-empty {
   font-size: 11px;
   color: var(--ce-muted-fg);
   padding: 8px 4px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-error {
+[data-plugin-id='community.code-explorer-ide'] .ce-error {
   font-size: 11px;
   color: var(--ce-destructive);
   padding: 2px 4px;
 }
 
 /* ── Surfaces (CodeViewer, Git Inspector, Search) ── */
-[data-plugin-id="community.code-explorer-ide"].ce-surface {
+[data-plugin-id='community.code-explorer-ide'].ce-surface {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-height: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-toolbar {
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -406,7 +421,7 @@
   padding: 2px 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-toolbar-group {
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -414,13 +429,13 @@
   min-width: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-meta-mono {
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {
   font-size: 11px;
   color: var(--ce-muted-fg);
   font-family: var(--ce-font-mono);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-branch-tag {
+[data-plugin-id='community.code-explorer-ide'] .ce-branch-tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -430,14 +445,14 @@
 }
 
 /* ── Git Inspector Split ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-diff-split {
+[data-plugin-id='community.code-explorer-ide'] .ce-diff-split {
   display: flex;
   gap: 10px;
   min-height: 0;
   align-items: flex-start;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-diff-files {
+[data-plugin-id='community.code-explorer-ide'] .ce-diff-files {
   width: 210px;
   flex-shrink: 0;
   display: flex;
@@ -449,12 +464,12 @@
   padding-right: 8px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-diff-pane {
+[data-plugin-id='community.code-explorer-ide'] .ce-diff-pane {
   flex: 1;
   min-width: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-list {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -462,7 +477,7 @@
   overflow-y: auto;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-row {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -473,7 +488,7 @@
   font-size: 12px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-sha {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-sha {
   font-family: var(--ce-font-mono);
   font-size: 11px;
   padding: 1px 6px;
@@ -483,7 +498,7 @@
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-msg {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-msg {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -492,13 +507,13 @@
   font-weight: 500;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-meta {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-meta {
   font-size: 11px;
   color: var(--ce-muted-fg);
   flex-shrink: 0;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-commit-date {
+[data-plugin-id='community.code-explorer-ide'] .ce-commit-date {
   font-size: 11px;
   color: var(--ce-muted-fg);
   flex-shrink: 0;
@@ -506,18 +521,18 @@
 }
 
 /* ── Workspace Search ── */
-[data-plugin-id="community.code-explorer-ide"] .ce-search-form {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-form {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-summary {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {
   font-size: 11px;
   color: var(--ce-muted-fg);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-results {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -525,14 +540,14 @@
   overflow-y: auto;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-group {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-group {
   border: 1px solid var(--ce-border);
   border-radius: var(--ce-radius);
   overflow: hidden;
   background: var(--ce-card);
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-group-hdr {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -543,14 +558,14 @@
   font-weight: 600;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-match {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-match {
   border-radius: 0;
   padding: 3px 8px;
   font-family: var(--ce-font-mono);
   font-size: 11px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-search-line {
+[data-plugin-id='community.code-explorer-ide'] .ce-search-line {
   color: var(--ce-muted-fg);
   min-width: 34px;
   text-align: right;
@@ -558,27 +573,287 @@
 }
 
 /* ── Status Bar ── */
-[data-plugin-id="community.code-explorer-ide"].ce-status-bar {
+[data-plugin-id='community.code-explorer-ide'].ce-status-bar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-status-branch {
+[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {
   font-family: var(--ce-font-mono);
   font-weight: 500;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-status-dirty {
+[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {
   color: var(--ce-warning);
   font-weight: 600;
 }
 
-[data-plugin-id="community.code-explorer-ide"] .ce-status-tools {
+[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-size: 11px;
   color: var(--ce-muted-fg);
   padding-left: 2px;
+}
+
+/* ── Monaco Editable Surface, Conflict Banner & Problems Drawer ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-surface--editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 360px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {
+  flex: 1 1 auto;
+  min-height: 260px;
+  border: 1px solid var(--ce-border);
+  border-radius: var(--ce-radius);
+  overflow: hidden;
+  background: var(--ce-bg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono,
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-count,
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc,
+[data-plugin-id='community.code-explorer-ide'] .ce-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:focus-visible {
+  outline: 2px solid var(--ce-primary);
+  outline-offset: 1px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {
+  background: var(--ce-destructive);
+  color: #ffffff;
+  border-color: var(--ce-destructive);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dirty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  height: 20px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
+  color: var(--ce-warning);
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ce-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-trigger,
+[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--error {
+  color: var(--ce-destructive);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--warning {
+  color: var(--ce-warning);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-conflict-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--ce-radius);
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));
+  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));
+  color: var(--ce-fg);
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy svg {
+  color: var(--ce-warning);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  max-height: 220px;
+  border: 1px solid var(--ce-border);
+  border-radius: var(--ce-radius);
+  background: var(--ce-card);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--ce-border);
+  background: var(--ce-muted);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ce-fg);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-list {
+  overflow-y: auto;
+  padding: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-group + .ce-problems-group {
+  margin-top: 4px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-path {
+  font-family: var(--ce-font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--error {
+  color: var(--ce-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--warning {
+  color: var(--ce-warning);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--info,
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--hint {
+  color: var(--ce-info);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-code {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-btn,
+  [data-plugin-id='community.code-explorer-ide'] .ce-icon-btn,
+  [data-plugin-id='community.code-explorer-ide'] .ce-row,
+  [data-plugin-id='community.code-explorer-ide'] .ce-row-actions {
+    transition: none;
+  }
 }

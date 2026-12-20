@@ -11,6 +11,7 @@ import type {
   AtelierHostSwitchProps,
   AtelierHostUiPrimitives,
 } from '@shared/plugins';
+import { CodeEditor } from '@components/code/code-editor';
 import { CodeViewer } from '@components/code/code-viewer';
 import { SchemaViewer } from '@components/code/schema-viewer';
 import { DiffBlock } from '@components/code/diff-block';
@@ -107,6 +108,7 @@ function HostPluginSwitch({
 export const HOST_UI_COMPONENTS: Readonly<AtelierHostUiPrimitives> = Object.freeze({
   DiffBlock,
   CodeViewer,
+  CodeEditor,
   SchemaViewer,
   Button: HostPluginButton,
   Badge: HostPluginBadge,

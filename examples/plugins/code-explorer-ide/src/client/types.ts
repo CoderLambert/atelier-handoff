@@ -16,6 +16,7 @@ export interface ListDirResponse {
 export interface FileStatResponse {
   readonly path?: string;
   readonly size?: number;
+  readonly mtimeMs?: number;
   readonly isFile?: boolean;
   readonly isDirectory?: boolean;
 }
@@ -78,10 +79,16 @@ export interface GitBadgeInfo {
 }
 
 export interface CodeExplorerActions {
-  readonly openFileSurface: (filePath: string, highlightLine?: number) => void;
+  readonly openFileSurface: (
+    filePath: string,
+    highlightLine?: number,
+    highlightColumn?: number,
+  ) => void;
   readonly openDiffSurface: (filePath?: string) => void;
   readonly openSearchSurface: () => void;
-  readonly usePinnedFiles: (projectId: string | null) => readonly [readonly string[], (filePath: string) => void];
+  readonly usePinnedFiles: (
+    projectId: string | null,
+  ) => readonly [readonly string[], (filePath: string) => void];
 }
 
 export function scopeKey(projectId: string | null): string {
@@ -90,8 +97,14 @@ export function scopeKey(projectId: string | null): string {
 
 export function inferLanguage(filePath: string): string {
   const lower = String(filePath || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts')) return 'typescript';
-  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs') || lower.endsWith('.jsx')) {
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts'))
+    return 'typescript';
+  if (
+    lower.endsWith('.js') ||
+    lower.endsWith('.mjs') ||
+    lower.endsWith('.cjs') ||
+    lower.endsWith('.jsx')
+  ) {
     return 'javascript';
   }
   if (lower.endsWith('.json')) return 'json';
@@ -108,8 +121,14 @@ export function inferLanguage(filePath: string): string {
 
 export function fileAccentClass(name: string): string {
   const lower = String(name || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts')) return 'ce-file-icon--ts';
-  if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.jsx') || lower.endsWith('.cjs')) {
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts'))
+    return 'ce-file-icon--ts';
+  if (
+    lower.endsWith('.js') ||
+    lower.endsWith('.mjs') ||
+    lower.endsWith('.jsx') ||
+    lower.endsWith('.cjs')
+  ) {
     return 'ce-file-icon--js';
   }
   if (lower.endsWith('.json')) return 'ce-file-icon--json';

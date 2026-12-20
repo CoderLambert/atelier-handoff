@@ -113,12 +113,16 @@ export function activate(sdk: AtelierHostSDK): void {
   }
 
   const actions: CodeExplorerActions = {
-    openFileSurface(filePath: string, highlightLine?: number) {
+    openFileSurface(filePath: string, highlightLine?: number, highlightColumn?: number) {
       sdk.ui.openSurface({
         surfaceId: 'code-viewer',
         resourceKey: filePath,
         title: basename(filePath),
-        params: { path: filePath, ...(highlightLine ? { highlightLine } : {}) },
+        params: {
+          path: filePath,
+          ...(highlightLine ? { highlightLine } : {}),
+          ...(highlightColumn ? { highlightColumn } : {}),
+        },
       });
     },
     openDiffSurface(filePath?: string) {

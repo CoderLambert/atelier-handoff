@@ -5,6 +5,7 @@
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
+  LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspHoverResult,
@@ -13,6 +14,17 @@ import type {
   LspStatusSummary,
   SaveProjectFileResponse,
 } from '../lsp/index.js';
+
+export type {
+  LspDiagnostic,
+  LspDiagnosticsEvent,
+  LspDiagnosticsListResponse,
+  LspHoverResult,
+  LspLocation,
+  LspSeverity,
+  LspStatusSummary,
+  SaveProjectFileResponse,
+};
 import type { PluginStorageItem } from './external-manifest.js';
 import type { BuiltinPluginId, PluginAvailability, PluginSlotId } from './types.js';
 
@@ -115,6 +127,25 @@ export interface AtelierHostCodeViewerProps {
   };
 }
 
+export interface AtelierHostCodeEditorProps {
+  readonly value: string;
+  readonly filePath?: string;
+  readonly language?: string;
+  readonly projectId?: string | null;
+  readonly readOnly?: boolean;
+  readonly wrapLines?: boolean;
+  readonly minimap?: boolean;
+  readonly height?: string | number;
+  readonly className?: string;
+  readonly revealLine?: number;
+  readonly revealColumn?: number;
+  readonly diagnostics?: readonly LspDiagnostic[];
+  readonly onChange?: (nextValue: string) => void;
+  readonly onSave?: (content: string) => void | Promise<void>;
+  readonly onOpenLocation?: (location: LspLocation) => void;
+  readonly onCursorChange?: (position: { readonly line: number; readonly column: number }) => void;
+}
+
 export interface AtelierHostSchemaViewerProps {
   readonly schema: unknown;
   readonly title?: string;
@@ -168,6 +199,7 @@ export interface AtelierHostSwitchProps {
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
+  readonly CodeEditor: (props: AtelierHostCodeEditorProps) => unknown;
   readonly SchemaViewer: (props: AtelierHostSchemaViewerProps) => unknown;
   readonly Button: (props: AtelierHostButtonProps) => unknown;
   readonly Badge: (props: AtelierHostBadgeProps) => unknown;

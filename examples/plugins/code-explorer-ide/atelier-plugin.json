@@ -26,6 +26,7 @@
     "storage",
     "backend-worker",
     "workspace-fs:read",
+    "workspace-fs:write",
     "git:read",
     "workspace-events",
     "terminal",

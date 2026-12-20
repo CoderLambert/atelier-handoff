@@ -1,0 +1,118 @@
+/**
+ * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
+ * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护。
+ * @updated 2026-12-20T15:47:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type * as Monaco from 'monaco-editor';
+import {
+  buildMonacoThemeData,
+  hexWithAlpha,
+  isDarkHex,
+  normalizeCssColorToHex,
+} from './monaco-theme-sync';
+import {
+  isBackendLspFile,
+  mapFilePathToMonacoLanguage,
+  mapLspDiagnosticsToMarkers,
+} from './monaco-lsp-bridge';
+
+test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark theme data', () => {
+  assert.equal(normalizeCssColorToHex('#abc', '#000000'), '#aabbcc');
+  assert.equal(normalizeCssColorToHex('#112233', '#000000'), '#112233');
+  assert.equal(normalizeCssColorToHex('#11223380', '#000000'), '#11223380');
+  assert.equal(normalizeCssColorToHex('rgb(16, 32, 48)', '#000000'), '#102030');
+  assert.equal(normalizeCssColorToHex('rgba(255, 0, 128, 0.5)', '#000000'), '#ff008080');
+  assert.equal(normalizeCssColorToHex('', '#123456'), '#123456');
+
+  assert.equal(hexWithAlpha('#2563eb', 0.5), '#2563eb80');
+  assert.equal(isDarkHex('#111318'), true);
+  assert.equal(isDarkHex('#ffffff'), false);
+
+  const darkTheme = buildMonacoThemeData({
+    isDark: true,
+    background: '#111318',
+    card: '#181b22',
+    foreground: '#e5e7eb',
+    muted: '#20242e',
+    mutedForeground: '#9ca3af',
+    border: '#2c3240',
+    primary: '#60a5fa',
+    destructive: '#f87171',
+    warning: '#fbbf24',
+  });
+  assert.equal(darkTheme.base, 'vs-dark');
+  assert.equal(darkTheme.colors['editor.background'], '#111318');
+  assert.equal(darkTheme.colors['editorError.foreground'], '#f87171');
+
+  const lightTheme = buildMonacoThemeData({
+    isDark: false,
+    background: '#ffffff',
+    card: '#f8fafc',
+    foreground: '#111827',
+    muted: '#f1f5f9',
+    mutedForeground: '#64748b',
+    border: '#e2e8f0',
+    primary: '#2563eb',
+    destructive: '#dc2626',
+    warning: '#d97706',
+  });
+  assert.equal(lightTheme.base, 'vs');
+  assert.equal(lightTheme.colors['editor.background'], '#ffffff');
+});
+
+test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Monaco markers', () => {
+  assert.equal(isBackendLspFile('src/app.ts'), true);
+  assert.equal(isBackendLspFile('src/App.tsx'), true);
+  assert.equal(isBackendLspFile('scripts/build.mts'), true);
+  assert.equal(isBackendLspFile('worker/index.mjs'), true);
+  assert.equal(isBackendLspFile('package.json'), false);
+  assert.equal(isBackendLspFile('styles.css'), false);
+  assert.equal(isBackendLspFile('index.html'), false);
+
+  assert.equal(mapFilePathToMonacoLanguage('src/app.tsx'), 'typescript');
+  assert.equal(mapFilePathToMonacoLanguage('src/mod.cjs'), 'javascript');
+  assert.equal(mapFilePathToMonacoLanguage('tsconfig.json'), 'json');
+  assert.equal(mapFilePathToMonacoLanguage('styles.scss'), 'scss');
+  assert.equal(mapFilePathToMonacoLanguage('index.html'), 'html');
+  assert.equal(mapFilePathToMonacoLanguage('README.md'), 'markdown');
+  assert.equal(mapFilePathToMonacoLanguage('unknown.xyz'), 'plaintext');
+
+  const fakeMonaco = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+  } as unknown as typeof Monaco;
+
+  const markers = mapLspDiagnosticsToMarkers(fakeMonaco, [
+    {
+      path: 'src/app.ts',
+      line: 3,
+      column: 10,
+      endLine: 3,
+      endColumn: 10,
+      severity: 'error',
+      code: '2322',
+      source: 'ts',
+      message: "Type 'string' is not assignable to type 'number'.",
+    },
+    {
+      path: 'src/app.ts',
+      line: 7,
+      column: 2,
+      endLine: 7,
+      endColumn: 12,
+      severity: 'warning',
+      message: 'Unused variable',
+    },
+  ]);
+
+  assert.equal(markers.length, 2);
+  assert.equal(markers[0]?.severity, 8);
+  assert.equal(markers[0]?.startLineNumber, 3);
+  assert.equal(markers[0]?.startColumn, 10);
+  // Zero-width same-line range is clamped to at least 1 character wide for squiggle visibility.
+  assert.equal(markers[0]?.endColumn, 11);
+  assert.equal(markers[0]?.code, '2322');
+  assert.equal(markers[0]?.source, 'ts');
+  assert.equal(markers[1]?.severity, 4);
+});
