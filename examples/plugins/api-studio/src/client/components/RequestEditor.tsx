@@ -16,6 +16,7 @@ import {
   Lock,
   Plus,
   FlaskConical,
+  Gauge,
   Save,
   Send,
   ShieldCheck,
@@ -608,6 +609,18 @@ export function RequestEditor({
               >
                 <Activity size={13} aria-hidden="true" />
                 <span>{t('sseStreamCurrent')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="as-dropdown-item"
+                onClick={() => {
+                  setSendMenuOpen(false);
+                  actions.setActiveModal('load-test');
+                }}
+              >
+                <Gauge size={13} aria-hidden="true" />
+                <span>{t('loadTestAction')}</span>
               </button>
               <button
                 type="button"

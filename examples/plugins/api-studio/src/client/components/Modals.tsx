@@ -42,6 +42,7 @@ import {
   exportCollectionAsHtmlDoc,
   exportCollectionAsOpenApiJson,
   exportCollectionAsPostmanJson,
+  exportCollectionAsTsSdk,
   exportEnvironmentAsDotEnv,
   exportEnvironmentAsPostmanJson,
 } from '../../shared/exporters.js';
@@ -53,6 +54,7 @@ import type { ApiStudioStoreController, ApiStudioStoreState, ImportPreviewResult
 import type { HostUiKit } from './ui-types.js';
 import { CookieManagerModal } from './CookieManagerModal.js';
 import { DatasetRunModal } from './DatasetRunModal.js';
+import { LoadTestModal } from './LoadTestModal.js';
 import { ScopeDefaultsModal } from './ScopeDefaultsModal.js';
 import { SseModalContent } from './SseModal.js';
 import { WebSocketModalContent } from './WebSocketModal.js';
@@ -81,7 +83,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     template: ApiHubTemplate;
     message: string;
   } | null>(null);
-  const [exportFormat, setExportFormat] = useState<'openapi' | 'postman' | 'html'>('openapi');
+  const [exportFormat, setExportFormat] = useState<'openapi' | 'postman' | 'html' | 'ts-sdk'>('openapi');
   const [exportCopied, setExportCopied] = useState(false);
   const exportCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewReqIdRef = useRef(0);
@@ -205,6 +207,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   const exportedCollectionJson = useMemo(() => {
     if (!exportCollectionTarget) return '';
     if (exportFormat === 'html') return exportCollectionAsHtmlDoc(exportCollectionTarget);
+    if (exportFormat === 'ts-sdk') return exportCollectionAsTsSdk(exportCollectionTarget);
     return exportFormat === 'openapi'
       ? exportCollectionAsOpenApiJson(exportCollectionTarget)
       : exportCollectionAsPostmanJson(exportCollectionTarget);
@@ -229,6 +232,20 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     return (
       <DatasetRunModal
         target={store.datasetRunTarget}
+        actions={actions}
+        ui={ui}
+        t={t}
+        onClose={() => actions.setActiveModal(null)}
+      />
+    );
+  }
+
+  if (store.activeModal === 'load-test') {
+    const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
+    if (!activeTab) return null;
+    return (
+      <LoadTestModal
+        endpoint={activeTab.endpoint}
         actions={actions}
         ui={ui}
         t={t}
@@ -1406,10 +1423,11 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
 
   /* ── 2c. Export Collection Modal (OpenAPI 3.0 / Postman v2.1) ── */
   if (store.activeModal === 'export-collection') {
-    const exportFormats: ReadonlyArray<{ id: 'openapi' | 'postman' | 'html'; label: string }> = [
+    const exportFormats: ReadonlyArray<{ id: 'openapi' | 'postman' | 'html' | 'ts-sdk'; label: string }> = [
       { id: 'openapi', label: t('exportFormatOpenApi') },
       { id: 'postman', label: t('exportFormatPostman') },
       { id: 'html', label: t('exportFormatHtmlDoc') },
+      { id: 'ts-sdk', label: t('exportFormatTsSdk') },
     ];
 
     const handleFormatKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
@@ -1447,7 +1465,7 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     const handleDownloadExport = () => {
       if (!exportCollectionTarget || !exportedCollectionJson) return;
       const filename = buildCollectionDownloadFilename(exportCollectionTarget.name, exportFormat);
-      const blob = new Blob([exportedCollectionJson], { type: exportFormat === 'html' ? 'text/html;charset=utf-8' : 'application/json;charset=utf-8' });
+      const blob = new Blob([exportedCollectionJson], { type: exportFormat === 'html' ? 'text/html;charset=utf-8' : exportFormat === 'ts-sdk' ? 'text/typescript;charset=utf-8' : 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;

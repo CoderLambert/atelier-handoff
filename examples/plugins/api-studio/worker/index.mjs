@@ -11117,6 +11117,56 @@ function expandRunTargetsWithCases(endpoints, includeCases = true) {
   return out;
 }
 
+// examples/plugins/api-studio/src/shared/load-test.ts
+var MAX_LOAD_TEST_REQUESTS = 200;
+var MAX_LOAD_TEST_CONCURRENCY = 20;
+var MAX_LOAD_TEST_DURATION_MS = 3e4;
+function clampLoadTestConfig(input) {
+  const rawTotal = typeof input?.totalRequests === "number" && Number.isFinite(input.totalRequests) ? Math.trunc(input.totalRequests) : 20;
+  const totalRequests = Math.max(1, Math.min(MAX_LOAD_TEST_REQUESTS, rawTotal));
+  const rawConc = typeof input?.concurrency === "number" && Number.isFinite(input.concurrency) ? Math.trunc(input.concurrency) : 5;
+  const concurrency = Math.max(1, Math.min(MAX_LOAD_TEST_CONCURRENCY, Math.min(totalRequests, rawConc)));
+  const rawTimeout = typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.trunc(input.timeoutMs) : 1e4;
+  const timeoutMs = Math.max(500, Math.min(MAX_LOAD_TEST_DURATION_MS, rawTimeout));
+  return { totalRequests, concurrency, timeoutMs };
+}
+function computePercentile(sortedAsc, p) {
+  if (sortedAsc.length === 0) return 0;
+  const idx = Math.min(
+    sortedAsc.length - 1,
+    Math.max(0, Math.ceil(p / 100 * sortedAsc.length) - 1)
+  );
+  return Math.round(sortedAsc[idx]);
+}
+function computeLatencyStats(params) {
+  const sorted = [...params.latenciesMs].sort((a, b) => a - b);
+  const completed = sorted.length;
+  const sum = sorted.reduce((acc, v) => acc + v, 0);
+  const safeDuration = Math.max(1, Math.round(params.totalDurationMs));
+  const rps = Math.round(completed / (safeDuration / 1e3) * 10) / 10;
+  return {
+    url: params.url,
+    method: params.method,
+    totalPlanned: params.totalPlanned,
+    completed,
+    concurrency: params.concurrency,
+    successCount: params.successCount,
+    errorCount: params.errorCount,
+    cancelled: params.cancelled,
+    totalDurationMs: safeDuration,
+    rps,
+    minMs: completed > 0 ? Math.round(sorted[0]) : 0,
+    avgMs: completed > 0 ? Math.round(sum / completed) : 0,
+    p50Ms: computePercentile(sorted, 50),
+    p90Ms: computePercentile(sorted, 90),
+    p95Ms: computePercentile(sorted, 95),
+    p99Ms: computePercentile(sorted, 99),
+    maxMs: completed > 0 ? Math.round(sorted[completed - 1]) : 0,
+    statusCounts: { ...params.statusCounts },
+    sampleErrors: params.sampleErrors.slice(0, 5)
+  };
+}
+
 // examples/plugins/api-studio/src/shared/types.ts
 var PLUGIN_ID = "community.api-studio";
 var MAX_HISTORY_ENTRIES = 50;
@@ -22175,6 +22225,7 @@ async function executeCollectionRun(params) {
   return summary;
 }
 var activeStreams = /* @__PURE__ */ new Map();
+var loadTestInFlight = false;
 function drainStream(state) {
   if (state.cancelled) return;
   while (state.queue.length > 0 && state.sentBytes - state.ackedBytes < STREAM_WINDOW_BYTES) {
@@ -23242,6 +23293,103 @@ async function handleRpc(method, rawParams) {
         extractedSecrets: result.extractedSecrets,
         snapshot
       };
+    }
+    case "http.loadTest": {
+      if (loadTestInFlight) {
+        throw new Error("A load test is already in progress. Wait for it to finish before starting another.");
+      }
+      const endpoint = input.endpoint;
+      if (!endpoint || typeof endpoint !== "object" || !String(endpoint.url ?? "").trim()) {
+        throw new Error("endpoint object with a non-empty url is required.");
+      }
+      loadTestInFlight = true;
+      try {
+        const cfg = clampLoadTestConfig({
+          totalRequests: typeof input.totalRequests === "number" ? input.totalRequests : void 0,
+          concurrency: typeof input.concurrency === "number" ? input.concurrency : void 0,
+          timeoutMs: typeof input.timeoutMs === "number" ? input.timeoutMs : void 0
+        });
+        const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+        const env = resolveActiveEnvironment(envId);
+        const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
+        const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
+        const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {
+        } };
+        const latenciesMs = [];
+        const statusCounts = {};
+        const sampleErrors = [];
+        let successCount = 0;
+        let errorCount = 0;
+        let nextIdx = 0;
+        let cancelled = false;
+        let redactedFinalUrl = redactUrl(endpoint.url);
+        const startedAtMs = Date.now();
+        const worker = async () => {
+          while (true) {
+            if (Date.now() - startedAtMs >= MAX_LOAD_TEST_DURATION_MS) {
+              cancelled = true;
+              return;
+            }
+            const idx = nextIdx;
+            if (idx >= cfg.totalRequests) return;
+            nextIdx += 1;
+            const remaining = MAX_LOAD_TEST_DURATION_MS - (Date.now() - startedAtMs);
+            if (remaining <= 0) {
+              cancelled = true;
+              return;
+            }
+            const reqTimeout = Math.min(cfg.timeoutMs, remaining);
+            const execRes = await executeHttpRequest({
+              endpoint,
+              collection: sendCol,
+              environment: env,
+              secrets: readonlySecrets,
+              cookieJar: cookies,
+              schemaRootDoc: resolveSchemaRootDocForCollection(sendColId),
+              resolveEndpointById: (id) => findEndpointById(id)?.endpoint ?? null,
+              timeoutMs: reqTimeout,
+              allowLongTimeout: true,
+              blockCloudMetadata: true,
+              onNonSecretExtracted: void 0
+            });
+            redactedFinalUrl = redactUrl(execRes.response.resolvedUrl || endpoint.url, execRes.secretValues);
+            latenciesMs.push(execRes.response.durationMs);
+            if (execRes.response.status !== null) {
+              const key = String(execRes.response.status);
+              statusCounts[key] = (statusCounts[key] ?? 0) + 1;
+            } else {
+              statusCounts["ERR"] = (statusCounts["ERR"] ?? 0) + 1;
+            }
+            if (!execRes.response.error && execRes.response.ok) {
+              successCount += 1;
+            } else {
+              errorCount += 1;
+              if (sampleErrors.length < 5) {
+                const rawErr = execRes.response.error || (execRes.response.status !== null ? `HTTP ${execRes.response.status}` : "Request failed");
+                const cleanErr = redactSecretsInString(rawErr, execRes.secretValues);
+                if (!sampleErrors.includes(cleanErr)) sampleErrors.push(cleanErr);
+              }
+            }
+          }
+        };
+        const pool = Array.from({ length: cfg.concurrency }, () => worker());
+        await Promise.all(pool);
+        return computeLatencyStats({
+          url: redactedFinalUrl,
+          method: endpoint.method,
+          totalPlanned: cfg.totalRequests,
+          concurrency: cfg.concurrency,
+          latenciesMs,
+          totalDurationMs: Date.now() - startedAtMs,
+          successCount,
+          errorCount,
+          cancelled,
+          statusCounts,
+          sampleErrors
+        });
+      } finally {
+        loadTestInFlight = false;
+      }
     }
     case "graphql.introspect": {
       const endpoint = input.endpoint;

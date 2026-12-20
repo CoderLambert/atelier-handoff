@@ -3,7 +3,7 @@
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
  * @updated 2026-12-19T07:36:00-08:00
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
@@ -36,11 +36,12 @@ import {
 } from '../../shared/redaction.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
+import { computeLineDiff, formatBodyForDiff } from '../../shared/response-diff.js';
 import { inferJsonSchemaFromValue } from '../../shared/schema-engine.js';
 import { JsonTreeViewer } from './JsonTreeViewer.js';
 import type { HostUiKit } from './ui-types.js';
 
-type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'assertions' | 'schema';
+type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'diff' | 'assertions' | 'schema';
 
 interface ResponseViewerProps {
   store: ApiStudioStoreState;
@@ -79,6 +80,35 @@ export function ResponseViewer({
 }: ResponseViewerProps): React.ReactElement {
   const { Button, Badge, Switch, CodeViewer, SchemaViewer } = ui;
   const [subTab, setSubTab] = useState<ResponseSubTab>('body');
+  const [diffHistoryId, setDiffHistoryId] = useState<string>('');
+  const diffCandidates = useMemo(() => {
+    if (!activeTab) return [];
+    const history = Array.isArray(store.history) ? store.history : [];
+    const epHistory = history.filter(
+      (h) => h.endpointId === activeTab.endpoint.id || (activeTab.response?.resolvedUrl && h.url === activeTab.response.resolvedUrl),
+    );
+    return epHistory.length > 0 ? epHistory : history.slice(0, 20);
+  }, [store.history, activeTab?.endpoint.id, activeTab?.response?.resolvedUrl]);
+
+  const selectedDiffHistory = useMemo(
+    () =>
+      diffCandidates.find((h) => h.id === diffHistoryId) ??
+      diffCandidates[1] ??
+      diffCandidates[0] ??
+      null,
+    [diffCandidates, diffHistoryId],
+  );
+
+  const computedDiff = useMemo(() => {
+    if (subTab !== 'diff' || !selectedDiffHistory || !activeTab?.response) return null;
+    const rawBefore = selectedDiffHistory.responseSummary.bodyPreview || '';
+    const rawAfter = activeTab.response.body || '';
+    const isPreviewTruncated = rawBefore.length >= 1536 && rawAfter.length > 1536;
+    const leftText = isPreviewTruncated ? rawBefore.slice(0, 1536) : formatBodyForDiff(rawBefore);
+    const rightText = isPreviewTruncated ? rawAfter.slice(0, 1536) : formatBodyForDiff(rawAfter);
+    const result = computeLineDiff(leftText, rightText);
+    return { ...result, truncated: result.truncated || isPreviewTruncated };
+  }, [subTab, selectedDiffHistory, activeTab?.response]);
   const [runnerFilter, setRunnerFilter] = useState<'all' | 'passed' | 'failed'>('all');
   const subTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -728,6 +758,7 @@ export function ResponseViewer({
               'cookies',
               'headers',
               'actual',
+              'diff',
               'assertions',
               'schema',
             ];
@@ -764,6 +795,7 @@ export function ResponseViewer({
               ],
               ['headers', `${t('respHeaders')} (${Object.keys(resp.headers).length})`],
               ['actual', t('respActualRequest')],
+              ['diff', t('respDiff')],
               ['assertions', `${t('respAssertions')} (${resp.assertions.length})`],
               [
                 'schema',
@@ -1002,6 +1034,61 @@ export function ResponseViewer({
                     wrapLines
                     maxHeightClassName="max-h-72"
                   />
+                </div>
+              )}
+            </div>
+          )
+        )}
+
+
+        {subTab === 'diff' && (
+          !selectedDiffHistory || !computedDiff ? (
+            <div className="as-empty"><p>{t('respDiffEmpty')}</p></div>
+          ) : (
+            <div className="as-diff-panel">
+              <div className="as-diff-toolbar">
+                <label className="as-mock-inline-field" style={{ flex: 1, minWidth: 200 }}>
+                  <span>{t('respDiffSelectHistory')}</span>
+                  <select
+                    className="as-env-select"
+                    value={selectedDiffHistory.id}
+                    onChange={(e) => setDiffHistoryId(e.target.value)}
+                  >
+                    {diffCandidates.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {new Date(h.timestamp).toLocaleTimeString()} · {h.method} · HTTP {h.status ?? 'ERR'} ({h.durationMs}ms)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <Badge variant="secondary" className="as-tabular">
+                    HTTP {selectedDiffHistory.status ?? 'ERR'} → {resp.status ?? 'ERR'}
+                  </Badge>
+                  <Badge variant="secondary" className="as-tabular">
+                    {resp.durationMs - selectedDiffHistory.durationMs >= 0
+                      ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms`
+                      : `${resp.durationMs - selectedDiffHistory.durationMs}ms`}
+                  </Badge>
+                  <Badge variant="default" className="as-tabular">+{computedDiff.addedCount}</Badge>
+                  <Badge variant="destructive" className="as-tabular">-{computedDiff.removedCount}</Badge>
+                </div>
+              </div>
+              {computedDiff.truncated && <div className="as-diag-banner">{t('respDiffTruncated')}</div>}
+              {computedDiff.addedCount === 0 && computedDiff.removedCount === 0 ? (
+                <div className="as-empty"><p>{t('respDiffIdentical')}</p></div>
+              ) : (
+                <div className="as-diff-lines font-mono">
+                  {computedDiff.lines.map((line, i) => (
+                    <div key={i} className="as-diff-line" data-type={line.type}>
+                      <span className="as-diff-ln">{line.leftLine ?? ''}</span>
+                      <span className="as-diff-ln">{line.rightLine ?? ''}</span>
+                      <span className="as-diff-sig">
+                        {line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' '}
+                      </span>
+                      <span className="as-diff-text">{line.text}</span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

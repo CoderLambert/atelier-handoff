@@ -1,0 +1,256 @@
+/**
+ * @file 覆盖 API Studio Sprint 8 (P2) 三大能力（Java/Rust/PHP 代码生成与 TS SDK 导出、响应体行级 Diff 对比、轻量并发基准压测）的单元、安全与 UI 渲染测试。
+ * @implementation 验证多语言代码生成凭据脱敏与引号转义、集合级 TypeScript SDK 类型与方法去重、有界 LCS Diff 性能与截断边界、并发压测参数钳位与分位数计算，以及 LoadTestModal SSR 渲染。
+ * @updated 2026-12-20T00:28:00-08:00
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  buildCollectionDownloadFilename,
+  buildEndpointCodeSample,
+  exportCollectionAsTsSdk,
+} from '../examples/plugins/api-studio/src/shared/exporters.js';
+import {
+  MAX_LOAD_TEST_CONCURRENCY,
+  MAX_LOAD_TEST_REQUESTS,
+  clampLoadTestConfig,
+  computeLatencyStats,
+  computePercentile,
+} from '../examples/plugins/api-studio/src/shared/load-test.js';
+import {
+  MAX_DIFF_LINES,
+  computeLineDiff,
+  formatBodyForDiff,
+} from '../examples/plugins/api-studio/src/shared/response-diff.js';
+import {
+  createEmptyEndpoint,
+  type ApiCollection,
+} from '../examples/plugins/api-studio/src/shared/types.js';
+import { createTranslator } from '../examples/plugins/api-studio/src/client/i18n.js';
+import { LoadTestModal } from '../examples/plugins/api-studio/src/client/components/LoadTestModal.js';
+
+/* ── P8-01: Java / Rust / PHP Codegen & Collection TypeScript SDK ── */
+
+test('P8-01: buildEndpointCodeSample generates secret-redacted Java, Rust & PHP snippets', () => {
+  const ep = createEmptyEndpoint({
+    id: 'ep-lang',
+    name: 'Create Item',
+    method: 'POST',
+    url: 'https://api.example.com/v1/items?api_key=secret_q_999',
+    auth: { type: 'bearer', token: 'super_secret_bearer_token' },
+    headers: [{ id: 'h1', key: 'X-Custom', value: "o'reilly", enabled: true }],
+    body: { mode: 'json', content: '{"title":"hello","password":"my_secret_password"}' },
+  });
+
+  const javaCode = buildEndpointCodeSample(ep, 'java');
+  assert.ok(javaCode.includes('HttpClient.newHttpClient()'));
+  assert.ok(javaCode.includes('.method("POST"'));
+  assert.equal(javaCode.includes('super_secret_bearer_token'), false);
+  assert.equal(javaCode.includes('secret_q_999'), false);
+  assert.equal(javaCode.includes('my_secret_password'), false);
+
+  const rustCode = buildEndpointCodeSample(ep, 'rust');
+  assert.ok(rustCode.includes('use reqwest::Client;'));
+  assert.ok(rustCode.includes('client.post('));
+  assert.equal(rustCode.includes('super_secret_bearer_token'), false);
+
+  const phpCode = buildEndpointCodeSample(ep, 'php');
+  assert.ok(phpCode.includes('<?php'));
+  assert.ok(phpCode.includes("o\\'reilly"));
+  assert.equal(phpCode.includes('super_secret_bearer_token'), false);
+});
+
+test('P8-01: exportCollectionAsTsSdk emits typed client with deduplicated methods and secret scrubbing', () => {
+  const ep1 = createEmptyEndpoint({
+    id: 'ep-1',
+    name: 'Get User */ injected',
+    method: 'GET',
+    url: 'https://api.example.com/users/{id}?api_key=leaked_sdk_secret',
+    auth: { type: 'bearer', token: 'bearer_secret_xyz' },
+    responseSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, active: { type: 'boolean' } },
+      required: ['id'],
+    },
+  });
+  const ep2 = createEmptyEndpoint({
+    id: 'ep-2',
+    name: 'Get User',
+    method: 'GET',
+    url: 'https://api.example.com/users/{id}/profile',
+  });
+  const col: ApiCollection = {
+    id: 'col-sdk',
+    name: 'Acme Store',
+    folders: [],
+    endpoints: [ep1, ep2],
+    schemas: {
+      User: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id'],
+      },
+    },
+    updatedAt: new Date().toISOString(),
+  };
+
+  const sdk = exportCollectionAsTsSdk(col, ['extra_vault_secret']);
+  assert.ok(sdk.includes('export type User ='));
+  assert.ok(sdk.includes('export function createAcmeStoreClient(config: ApiClientConfig)'));
+  assert.ok(sdk.includes('async getGetUserInjected('));
+  assert.ok(sdk.includes('async getGetUser('));
+  assert.equal(sdk.includes('leaked_sdk_secret'), false);
+  assert.equal(sdk.includes('bearer_secret_xyz'), false);
+  assert.equal(sdk.includes('*/ injected'), false);
+  assert.equal(buildCollectionDownloadFilename('Acme Store', 'ts-sdk'), 'acme-store-sdk.ts');
+});
+
+/* ── P8-02: Response Diff Engine ── */
+
+test('P8-02: formatBodyForDiff and computeLineDiff accurately detect JSON changes and enforce line caps', () => {
+  const before = formatBodyForDiff('{"id":1,"status":"pending","tags":["a"]}');
+  const after = formatBodyForDiff('{"id":1,"status":"paid","tags":["a","b"]}');
+  const diff = computeLineDiff(before, after);
+  assert.equal(diff.truncated, false);
+  assert.ok(diff.addedCount > 0);
+  assert.ok(diff.removedCount > 0);
+  assert.ok(diff.unchangedCount > 0);
+  assert.ok(diff.lines.some((l) => l.type === 'remove' && l.text.includes('"pending"')));
+  assert.ok(diff.lines.some((l) => l.type === 'add' && l.text.includes('"paid"')));
+
+  // Identical payloads have 0 adds/removes
+  const same = computeLineDiff(after, after);
+  assert.equal(same.addedCount, 0);
+  assert.equal(same.removedCount, 0);
+
+  // Oversized input truncates cleanly at MAX_DIFF_LINES
+  const hugeLeft = Array.from({ length: MAX_DIFF_LINES + 50 }, (_, i) => `line-${i}`).join('\n');
+  const hugeRight = Array.from({ length: MAX_DIFF_LINES + 50 }, (_, i) => `line-${i}`).join('\n');
+  const hugeDiff = computeLineDiff(hugeLeft, hugeRight);
+  assert.equal(hugeDiff.truncated, true);
+  assert.equal(hugeDiff.lines.length, MAX_DIFF_LINES);
+});
+
+/* ── P8-03: Lightweight Load Benchmark ── */
+
+test('P8-03: clampLoadTestConfig & computeLatencyStats enforce caps and compute accurate percentiles', () => {
+  const clamped = clampLoadTestConfig({ totalRequests: 9999, concurrency: 500, timeoutMs: 100 });
+  assert.equal(clamped.totalRequests, MAX_LOAD_TEST_REQUESTS);
+  assert.equal(clamped.concurrency, MAX_LOAD_TEST_CONCURRENCY);
+  assert.equal(clamped.timeoutMs, 500);
+
+  // Concurrency cannot exceed totalRequests
+  const small = clampLoadTestConfig({ totalRequests: 3, concurrency: 10 });
+  assert.equal(small.concurrency, 3);
+
+  const samples = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+  assert.equal(computePercentile(samples, 50), 50);
+  assert.equal(computePercentile(samples, 90), 90);
+  assert.equal(computePercentile(samples, 99), 100);
+
+  const stats = computeLatencyStats({
+    url: 'https://api.example.com/health',
+    method: 'GET',
+    totalPlanned: 10,
+    concurrency: 2,
+    latenciesMs: samples,
+    totalDurationMs: 500,
+    successCount: 9,
+    errorCount: 1,
+    cancelled: false,
+    statusCounts: { '200': 9, '503': 1 },
+    sampleErrors: ['HTTP 503'],
+  });
+  assert.equal(stats.rps, 20);
+  assert.equal(stats.minMs, 10);
+  assert.equal(stats.avgMs, 55);
+  assert.equal(stats.p50Ms, 50);
+  assert.equal(stats.p95Ms, 100);
+  assert.equal(stats.maxMs, 100);
+});
+
+test('P8 UI smoke render: LoadTestModal renders cleanly with host UI kit', () => {
+  const t = createTranslator('zh');
+  const stubUi = {
+    Button: ({ children, ...props }: any) => React.createElement('button', props, children),
+    Badge: ({ children }: any) => React.createElement('span', null, children),
+  } as any;
+  const ep = createEmptyEndpoint({
+    id: 'ep-load',
+    name: 'Health Check',
+    method: 'GET',
+    url: 'https://api.example.com/health',
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(LoadTestModal, {
+      endpoint: ep,
+      actions: { runLoadTest: async () => ({} as any) } as any,
+      ui: stubUi,
+      t,
+      onClose: () => {},
+    }),
+  );
+  assert.ok(html.includes('https://api.example.com/health'));
+  assert.ok(html.includes('as-load-controls'));
+});
+
+test('P8 Review Regressions: Rust OPTIONS & method injection guard, TS SDK boundary path params & LoadTestModal URL redaction', () => {
+  const epOpt = createEmptyEndpoint({
+    id: 'ep-opt',
+    name: 'CORS Preflight',
+    method: 'OPTIONS',
+    url: 'https://api.example.com/v1/items',
+  });
+  const rustOpt = buildEndpointCodeSample(epOpt, 'rust');
+  assert.ok(rustOpt.includes('client.request(reqwest::Method::OPTIONS,'));
+  assert.equal(rustOpt.includes('client.options('), false);
+
+  const epBad = createEmptyEndpoint({
+    id: 'ep-bad',
+    name: 'Bad Method',
+    method: 'GET; std::process::exit(1);//' as any,
+    url: 'https://api.example.com/v1/items',
+  });
+  const rustBad = buildEndpointCodeSample(epBad, 'rust');
+  assert.equal(rustBad.includes('std::process::exit'), false);
+
+  const col: ApiCollection = {
+    id: 'col-path',
+    name: 'Path Test',
+    folders: [],
+    endpoints: [
+      createEmptyEndpoint({
+        id: 'ep-path',
+        name: 'Get Identity',
+        method: 'GET',
+        url: 'https://api.example.com/users/:id/:identity',
+      }),
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+  const sdk = exportCollectionAsTsSdk(col);
+  assert.ok(sdk.includes('new RegExp(`:${escapedKey}(?=/|$)`'));
+
+  const t = createTranslator('zh');
+  const stubUi = {
+    Button: ({ children, ...props }: any) => React.createElement('button', props, children),
+    Badge: ({ children }: any) => React.createElement('span', null, children),
+  } as any;
+  const html = renderToStaticMarkup(
+    React.createElement(LoadTestModal, {
+      endpoint: createEmptyEndpoint({
+        id: 'ep-sec',
+        name: 'Sec',
+        method: 'GET',
+        url: 'https://api.example.com/health?api_key=leaked_load_secret',
+      }),
+      actions: { runLoadTest: async () => ({} as any) } as any,
+      ui: stubUi,
+      t,
+      onClose: () => {},
+    }),
+  );
+  assert.equal(html.includes('leaked_load_secret'), false);
+});

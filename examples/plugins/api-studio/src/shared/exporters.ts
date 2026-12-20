@@ -28,7 +28,7 @@ import type {
   WsSessionState,
 } from './types.js';
 
-export type CodeSampleLanguage = 'curl' | 'javascript' | 'python' | 'go';
+export type CodeSampleLanguage = 'curl' | 'javascript' | 'python' | 'go' | 'java' | 'rust' | 'php';
 
 export interface RequestCookieItem {
   key: string;
@@ -1024,6 +1024,91 @@ export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguag
     return lines.join('\n');
   }
 
+  if (lang === 'java') {
+    const lines: string[] = [
+      'import java.net.URI;',
+      'import java.net.http.HttpClient;',
+      'import java.net.http.HttpRequest;',
+      'import java.net.http.HttpResponse;',
+      '',
+      'HttpClient client = HttpClient.newHttpClient();',
+      'HttpRequest.Builder builder = HttpRequest.newBuilder()',
+      `    .uri(URI.create(${JSON.stringify(url)}))`,
+    ];
+    for (const [k, v] of headers) {
+      lines.push(`    .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+    }
+    if (hasBody) {
+      lines.push(
+        `    .method(${JSON.stringify(ep.method)}, HttpRequest.BodyPublishers.ofString(${JSON.stringify(rawBody)}));`,
+      );
+    } else {
+      lines.push(`    .method(${JSON.stringify(ep.method)}, HttpRequest.BodyPublishers.noBody());`);
+    }
+    lines.push('HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());');
+    lines.push('System.out.println(response.statusCode() + " " + response.body());');
+    return lines.join('\n');
+  }
+
+  if (lang === 'rust') {
+    const methodUpper = String(ep.method || 'GET').trim().toUpperCase();
+    const safeShorthand = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
+    let reqExpr: string;
+    if (safeShorthand.has(methodUpper)) {
+      reqExpr = `client.${methodUpper.toLowerCase()}(${JSON.stringify(url)})`;
+    } else if (methodUpper === 'OPTIONS') {
+      reqExpr = `client.request(reqwest::Method::OPTIONS, ${JSON.stringify(url)})`;
+    } else {
+      const safeToken = /^[A-Z0-9!#$%&'*+\-.^_`|~]+$/u.test(methodUpper) ? methodUpper : 'GET';
+      reqExpr = `client.request(reqwest::Method::from_bytes(${JSON.stringify(safeToken)}.as_bytes())?, ${JSON.stringify(url)})`;
+    }
+    const lines: string[] = [
+      'use reqwest::Client;',
+      '',
+      '#[tokio::main]',
+      'async fn main() -> Result<(), Box<dyn std::error::Error>> {',
+      '    let client = Client::new();',
+      `    let res = ${reqExpr}`,
+    ];
+    for (const [k, v] of headers) {
+      lines.push(`        .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+    }
+    if (hasBody) {
+      lines.push(`        .body(${JSON.stringify(rawBody)})`);
+    }
+    lines.push('        .send()');
+    lines.push('        .await?;');
+    lines.push('    println!("{} {}", res.status(), res.text().await?);');
+    lines.push('    Ok(())');
+    lines.push('}');
+    return lines.join('\n');
+  }
+
+  if (lang === 'php') {
+    const phpEscape = (s: string) => `'${s.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'")}'`;
+    const lines: string[] = [
+      '<?php',
+      `$ch = curl_init(${phpEscape(url)});`,
+      'curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);',
+      `curl_setopt($ch, CURLOPT_CUSTOMREQUEST, ${phpEscape(ep.method)});`,
+    ];
+    if (headers.length > 0) {
+      lines.push('curl_setopt($ch, CURLOPT_HTTPHEADER, [');
+      for (const [k, v] of headers) {
+        lines.push(`    ${phpEscape(`${k}: ${v}`)},`);
+      }
+      lines.push(']);');
+    }
+    if (hasBody) {
+      lines.push(`curl_setopt($ch, CURLOPT_POSTFIELDS, ${phpEscape(rawBody)});`);
+    }
+    lines.push('$response = curl_exec($ch);');
+    lines.push('$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);');
+    lines.push('curl_close($ch);');
+    lines.push('echo "$status $response\n";');
+    return lines.join('\n');
+  }
+
   // Go (net/http)
   const imports = ['"fmt"', '"io"', '"net/http"'];
   if (hasBody) imports.push('"strings"');
@@ -1610,7 +1695,7 @@ export function exportCollectionAsPostmanJson(collection: ApiCollection): string
 
 export function buildCollectionDownloadFilename(
   collectionName: string,
-  format: 'openapi' | 'postman' | 'html',
+  format: 'openapi' | 'postman' | 'html' | 'ts-sdk',
 ): string {
   const slug =
     collectionName
@@ -1620,6 +1705,7 @@ export function buildCollectionDownloadFilename(
       .replace(/^-+|-+$/gu, '')
       .slice(0, 60) || 'api-collection';
   if (format === 'html') return `${slug}-api-docs.html`;
+  if (format === 'ts-sdk') return `${slug}-sdk.ts`;
   return format === 'openapi' ? `${slug}.openapi.json` : `${slug}.postman_collection.json`;
 }
 
@@ -2207,4 +2293,136 @@ export function exportCollectionAsHtmlDoc(
 </body>
 </html>
 `;
+}
+
+
+function toCamelIdentifier(raw: string, fallback = 'callEndpoint'): string {
+  const pascal = toPascalIdentifier(raw, fallback);
+  return pascal.charAt(0).toLowerCase() + pascal.slice(1);
+}
+
+/**
+ * Generates a zero-dependency, strongly-typed TypeScript Fetch SDK client for an entire collection.
+ * All secrets are scrubbed and all string literals are JSON-escaped.
+ */
+export function exportCollectionAsTsSdk(
+  collection: ApiCollection,
+  extraSecretValues: readonly string[] = [],
+): string {
+  const clientPascal = toPascalIdentifier(collection.name || 'Api', 'Api');
+  const lines: string[] = [
+    `/* Auto-generated TypeScript Fetch SDK for ${redactSecretsInString(collection.name || 'API Collection', extraSecretValues).replace(/\*\//gu, '* /')} */`,
+    '/* Zero dependencies — works in Node 18+, Deno, Bun, and modern browsers. */',
+    '',
+    'export interface ApiClientConfig {',
+    '  baseUrl: string;',
+    '  headers?: Record<string, string>;',
+    '  fetchImpl?: typeof fetch;',
+    '}',
+    '',
+    'export interface ApiCallOptions {',
+    '  pathParams?: Record<string, string | number>;',
+    '  query?: Record<string, string | number | boolean | undefined>;',
+    '  headers?: Record<string, string>;',
+    '  body?: unknown;',
+    '  signal?: AbortSignal;',
+    '}',
+    '',
+  ];
+
+  // Emit reusable Data Models if present
+  const usedTypes = new Set<string>(['ApiClientConfig', 'ApiCallOptions']);
+  if (collection.schemas && typeof collection.schemas === 'object') {
+    for (const [schemaName, schemaObj] of Object.entries(collection.schemas)) {
+      let typeName = toPascalIdentifier(schemaName, 'Model');
+      let suffix = 2;
+      while (usedTypes.has(typeName)) {
+        typeName = `${toPascalIdentifier(schemaName, 'Model')}${suffix}`;
+        suffix += 1;
+      }
+      usedTypes.add(typeName);
+      lines.push(`export type ${typeName} = ${schemaToTsType(schemaObj)};`, '');
+    }
+  }
+
+  const usedMethods = new Set<string>();
+  const methodBlocks: string[] = [];
+
+  for (const ep of collection.endpoints) {
+    const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
+    const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);
+    let pathTemplate = safeUrl;
+    try {
+      if (/^https?:\/\//iu.test(safeUrl)) {
+        pathTemplate = new URL(safeUrl).pathname || '/';
+      }
+    } catch {
+      pathTemplate = safeUrl.replace(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u, '').split(/[?#]/u)[0] || '/';
+    }
+    if (!pathTemplate.startsWith('/')) pathTemplate = `/${pathTemplate}`;
+
+    const baseFnName = toCamelIdentifier(`${ep.method.toLowerCase()} ${ep.name || pathTemplate}`, 'request');
+    let fnName = baseFnName;
+    let idx = 2;
+    while (usedMethods.has(fnName)) {
+      fnName = `${baseFnName}${idx}`;
+      idx += 1;
+    }
+    usedMethods.add(fnName);
+
+    const respType = ep.responseSchema ? schemaToTsType(ep.responseSchema) : 'unknown';
+    const safeDocName = redactSecretsInString(ep.name || pathTemplate, epSecrets).replace(/\*\//gu, '* /');
+
+    methodBlocks.push(
+      `    /** ${ep.method} ${safeDocName} */`,
+      `    async ${fnName}(options: ApiCallOptions = {}): Promise<${respType}> {`,
+      `      return request<${respType}>(${JSON.stringify(ep.method)}, ${JSON.stringify(pathTemplate)}, options);`,
+      '    },',
+    );
+  }
+
+  lines.push(
+    `export function create${clientPascal}Client(config: ApiClientConfig) {`,
+    '  const fetchFn = config.fetchImpl ?? fetch;',
+    '  const base = config.baseUrl.replace(/\/+$/u, "");',
+    '',
+    '  async function request<T>(method: string, pathTpl: string, options: ApiCallOptions = {}): Promise<T> {',
+    '    let resolvedPath = pathTpl;',
+    '    if (options.pathParams) {',
+    '      for (const [k, v] of Object.entries(options.pathParams)) {',
+    '        const encoded = encodeURIComponent(String(v));',
+    '        const escapedKey = k.replace(/[.*+?^${}()|[\\]\\\\]/gu, "\\\\$&");',
+    '        resolvedPath = resolvedPath.replaceAll(`{${k}}`, encoded).replace(new RegExp(`:${escapedKey}(?=/|$)`, "gu"), encoded);',
+    '      }',
+    '    }',
+    '    const url = new URL(`${base}${resolvedPath}`);',
+    '    if (options.query) {',
+    '      for (const [k, v] of Object.entries(options.query)) {',
+    '        if (v !== undefined) url.searchParams.set(k, String(v));',
+    '      }',
+    '    }',
+    '    const headers: Record<string, string> = { ...(config.headers ?? {}), ...(options.headers ?? {}) };',
+    '    let body: string | undefined;',
+    '    if (options.body !== undefined && method !== "GET" && method !== "HEAD") {',
+    '      if (!Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) {',
+    '        headers["Content-Type"] = "application/json";',
+    '      }',
+    '      body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);',
+    '    }',
+    '    const res = await fetchFn(url.toString(), { method, headers, body, signal: options.signal });',
+    '    if (!res.ok) {',
+    '      throw new Error(`HTTP ${res.status} ${res.statusText}`);',
+    '    }',
+    '    const ct = res.headers.get("content-type") ?? "";',
+    '    return (ct.includes("application/json") ? await res.json() : await res.text()) as T;',
+    '  }',
+    '',
+    '  return {',
+    ...methodBlocks,
+    '  };',
+    '}',
+    '',
+  );
+
+  return lines.join('\n');
 }

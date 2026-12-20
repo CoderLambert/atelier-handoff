@@ -74,6 +74,7 @@ import {
 } from '../shared/cases.js';
 import { sanitizeWsSessionForSave } from '../shared/exporters.js';
 import { parseGraphqlIntrospection, type GraphqlSchemaModel } from '../shared/graphql.js';
+import type { LoadTestSummary } from '../shared/load-test.js';
 import type { CollectionMergeDiffSummary } from '../shared/importers.js';
 import { detectDefaultLocale, type StudioLocale } from './i18n.js';
 
@@ -135,6 +136,7 @@ export type ActiveModalKind =
   | 'cookies'
   | 'scope-defaults'
   | 'run-dataset'
+  | 'load-test'
   | 'settings';
 
 export interface ScopeDefaultsTarget {
@@ -395,6 +397,7 @@ export interface ApiStudioStoreController {
     selectSchemaTab(tabId: string): void;
     closeSchemaTab(tabId: string): void;
     sendActiveRequest(): Promise<void>;
+    runLoadTest(config: { totalRequests: number; concurrency: number; timeoutMs?: number }): Promise<LoadTestSummary>;
     importRawText(
       content: string,
       origin?: string,
@@ -2723,6 +2726,18 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
           ? (nextSchemaTabs[nextSchemaTabs.length - 1]?.tabId ?? null)
           : state.activeSchemaTabId;
       setState({ schemaTabs: nextSchemaTabs, activeSchemaTabId: nextActiveSchemaTabId });
+    },
+    async runLoadTest(config) {
+      const tab = state.tabs.find((t) => t.tabId === state.activeTabId);
+      if (!tab) throw new Error('No active endpoint tab.');
+      return await sdk.worker.call<LoadTestSummary>('http.loadTest', {
+        endpoint: tab.endpoint,
+        collectionId: tab.collectionId,
+        envId: state.activeEnvId,
+        totalRequests: config.totalRequests,
+        concurrency: config.concurrency,
+        timeoutMs: config.timeoutMs,
+      });
     },
     async sendActiveRequest() {
       const initialTab = state.tabs.find((t) => t.tabId === state.activeTabId);

@@ -61,6 +61,9 @@ const CODE_SAMPLE_LANGS: Array<{ id: CodeSampleLanguage; label: string; highligh
   { id: 'javascript', label: 'JavaScript', highlight: 'javascript' },
   { id: 'python', label: 'Python', highlight: 'python' },
   { id: 'go', label: 'Go', highlight: 'go' },
+  { id: 'java', label: 'Java', highlight: 'java' },
+  { id: 'rust', label: 'Rust', highlight: 'rust' },
+  { id: 'php', label: 'PHP', highlight: 'php' },
 ];
 
 function statusTone(code: string): '2xx' | '3xx' | '4xx' | '5xx' | 'other' {
