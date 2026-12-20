@@ -1,7 +1,7 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
  * @implementation 分组展示核心/内置模块与已安装外部插件，提供 Tier 2 受信宿主全局策略总开关、按项目（byProject）三态覆写、availability 环境状态徽章以及受单飞锁与二次确认弹窗保护的开关控制。
- * @updated 2026-12-17T21:50:00+08:00
+ * @updated 2026-12-20T02:09:00-08:00
  */
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
@@ -49,6 +49,7 @@ import {
   pluginLayoutStore,
   type PluginDockPosition,
 } from '@/app/plugins/slots/plugin-layout-store';
+import { usePluginDiagnostics } from '@/use-query/plugins/use-plugin-diagnostics';
 import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
 import { useUpdatePluginTrustPolicy } from '@/use-query/plugins/use-update-plugin-trust-policy';
 import { useSchedules } from '@/use-query/schedules/use-schedules';
@@ -58,6 +59,7 @@ import {
   ExternalPluginRowActions,
   OFFICIAL_PLUGIN_EXAMPLES,
 } from './external-plugin-manager';
+import { PluginDiagnosticsStrip } from './plugin-diagnostics-strip';
 
 interface PendingConfirmDialog {
   readonly pluginId: string;
@@ -120,6 +122,11 @@ export function PluginSettingsPanel() {
   const [installDialogAutoPreview, setInstallDialogAutoPreview] = useState(false);
   const [batchUpdateResult, setBatchUpdateResult] =
     useState<ExternalPluginUpdateAllLocalResponse>();
+  const diagnosticsQuery = usePluginDiagnostics(installed.length > 0);
+  const workerDiagnosticsById = useMemo(
+    () => new Map((diagnosticsQuery.data?.workers ?? []).map((entry) => [entry.pluginId, entry])),
+    [diagnosticsQuery.data?.workers],
+  );
   const installedById = useMemo(
     () => new Map(installed.map((entry) => [entry.id, entry])),
     [installed],
@@ -315,18 +322,24 @@ export function PluginSettingsPanel() {
               <p className="text-muted-foreground text-xs">{availabilityHint}</p>
             ) : null}
             {extRecord ? (
-              <div className="pt-1">
-                <ExternalPluginRowActions
+              <>
+                <PluginDiagnosticsStrip
                   installed={extRecord}
-                  onUpgradeReady={(source, preview) => {
-                    setInstallDialogSource(source);
-                    setInstallDialogPreview(preview);
-                    setInstallDialogAutoPreview(false);
-                    setInstallDialogOpen(true);
-                  }}
-                  onError={(msg) => setErrorText(msg)}
+                  workerDiagnostics={workerDiagnosticsById.get(extRecord.id)}
                 />
-              </div>
+                <div className="pt-1">
+                  <ExternalPluginRowActions
+                    installed={extRecord}
+                    onUpgradeReady={(source, preview) => {
+                      setInstallDialogSource(source);
+                      setInstallDialogPreview(preview);
+                      setInstallDialogAutoPreview(false);
+                      setInstallDialogOpen(true);
+                    }}
+                    onError={(msg) => setErrorText(msg)}
+                  />
+                </div>
+              </>
             ) : null}
           </div>
         </div>
@@ -532,6 +545,24 @@ export function PluginSettingsPanel() {
             {t('group.external')}
           </h3>
           <div className="flex items-center gap-1.5">
+            {installed.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-refresh-plugin-diagnostics="true"
+                aria-label={t('diagnostics.refresh')}
+                title={t('diagnostics.refresh')}
+                disabled={diagnosticsQuery.isFetching}
+                onClick={() => void diagnosticsQuery.refetch()}
+              >
+                <RefreshCw
+                  size={13}
+                  className={diagnosticsQuery.isFetching ? 'animate-spin' : undefined}
+                  aria-hidden="true"
+                />
+              </Button>
+            ) : null}
             {localInstalledCount > 0 ? (
               <Button
                 type="button"

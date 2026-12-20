@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T01:46:00-08:00
+ * @updated 2026-12-20T02:07:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -12,6 +12,8 @@ import {
   type AtelierHostSDK,
   type AtelierTrustedPluginModule,
   type InstalledExternalPlugin,
+  type PluginClientDiagnostics,
+  type PluginClientLifecycleState,
 } from '@shared/plugins';
 import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
 import { deletePluginStorageItem } from '@/use-query/plugins/use-delete-plugin-storage';
@@ -69,6 +71,25 @@ const defaultReload = () => {
 };
 
 const NOOP_DISPOSE = () => {};
+const MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH = 200;
+
+const defaultNowMs = () =>
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+
+function formatDiagnosticError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const normalized = raw.replace(/\s+/g, ' ').trim() || 'Unknown activation error';
+  if (normalized.length <= MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH) return normalized;
+  return `${normalized.slice(0, MAX_CLIENT_DIAGNOSTIC_ERROR_LENGTH - 1)}…`;
+}
+
+interface ClientPluginMetrics {
+  coldActivationMs: number | null;
+  activationCount: number;
+  lastError: string | null;
+}
 
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
@@ -79,7 +100,9 @@ export class TrustedHostPluginLoader {
   private readonly onRequestReload: () => void;
   private readonly deactivateTimeoutMs: number;
   private readonly hostVersion: string;
+  private readonly nowMs: () => number;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
+  private readonly clientMetrics = new Map<string, ClientPluginMetrics>();
   private readonly inflight = new Map<string, Promise<void>>();
   private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
@@ -115,6 +138,7 @@ export class TrustedHostPluginLoader {
     onRequestReload?: () => void;
     deactivateTimeoutMs?: number;
     hostVersion?: string;
+    nowMs?: () => number;
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
@@ -124,6 +148,7 @@ export class TrustedHostPluginLoader {
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
     this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
     this.hostVersion = options?.hostVersion ?? ATELIER_HOST_VERSION;
+    this.nowMs = options?.nowMs ?? defaultNowMs;
   }
 
   getActivePluginIds(): string[] {
@@ -167,6 +192,43 @@ export class TrustedHostPluginLoader {
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
   > {
     return this.incompatibleById;
+  }
+
+  getPluginDiagnostics(pluginId: string): PluginClientDiagnostics {
+    const metrics = this.clientMetrics.get(pluginId);
+    const incompatible = this.incompatibleById.get(pluginId);
+    const desired = this.latestDesiredById.get(pluginId);
+    let state: PluginClientLifecycleState;
+    if (this.active.has(pluginId)) {
+      state = 'active';
+    } else if (incompatible) {
+      state = 'incompatible';
+    } else if (desired && this.failedDigests.get(pluginId) === desired.packageDigest) {
+      state = 'failed';
+    } else if (this.isPluginDeferred(pluginId)) {
+      state = 'deferred';
+    } else {
+      state = 'inactive';
+    }
+    return {
+      pluginId,
+      state,
+      coldActivationMs: metrics?.coldActivationMs ?? null,
+      activationCount: metrics?.activationCount ?? 0,
+      lastError: metrics?.lastError ?? null,
+      incompatibleReason: incompatible?.reason ?? null,
+    };
+  }
+
+  getDiagnosticsSnapshot(): PluginClientDiagnostics[] {
+    const pluginIds = new Set<string>([
+      ...this.active.keys(),
+      ...this.latestDesiredById.keys(),
+      ...this.incompatibleById.keys(),
+      ...this.failedDigests.keys(),
+      ...this.clientMetrics.keys(),
+    ]);
+    return [...pluginIds].sort().map((id) => this.getPluginDiagnostics(id));
   }
 
   hasDeferredForEvent(event: string): boolean {
@@ -270,6 +332,10 @@ export class TrustedHostPluginLoader {
       const desired = desiredById.get(failedId);
       if (!desired || desired.packageDigest !== failedDigest) {
         this.failedDigests.delete(failedId);
+        const existingMetrics = this.clientMetrics.get(failedId);
+        if (existingMetrics) {
+          existingMetrics.lastError = null;
+        }
       }
     }
 
@@ -372,6 +438,7 @@ export class TrustedHostPluginLoader {
     this.failedDigests.clear();
     this.incompatibleById.clear();
     this.demandedPluginIds.clear();
+    this.clientMetrics.clear();
     this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
     this.notifyStateChange();
@@ -743,6 +810,7 @@ export class TrustedHostPluginLoader {
 
     const moduleUrl = buildTrustedAssetUrl(plugin, uiBundle, activeProjectId);
     const disposables = new PluginDisposableStore();
+    const activationStartedAt = this.nowMs();
     try {
       this.loadedRealmDigests.set(plugin.id, plugin.packageDigest);
       const mod = await this.importModule(moduleUrl);
@@ -779,6 +847,16 @@ export class TrustedHostPluginLoader {
         return;
       }
 
+      const rawDuration = this.nowMs() - activationStartedAt;
+      const durationMs =
+        Number.isFinite(rawDuration) && rawDuration >= 0 ? Math.round(rawDuration * 10) / 10 : 0;
+      const prevMetrics = this.clientMetrics.get(plugin.id);
+      this.clientMetrics.set(plugin.id, {
+        coldActivationMs: durationMs,
+        activationCount: (prevMetrics?.activationCount ?? 0) + 1,
+        lastError: null,
+      });
+
       this.clearDeferredCommandStubs(plugin.id);
       this.active.set(plugin.id, {
         pluginId: plugin.id,
@@ -789,6 +867,12 @@ export class TrustedHostPluginLoader {
       this.notifyStateChange();
     } catch (error) {
       this.failedDigests.set(plugin.id, plugin.packageDigest);
+      const prevMetrics = this.clientMetrics.get(plugin.id);
+      this.clientMetrics.set(plugin.id, {
+        coldActivationMs: prevMetrics?.coldActivationMs ?? null,
+        activationCount: prevMetrics?.activationCount ?? 0,
+        lastError: formatDiagnosticError(error),
+      });
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);

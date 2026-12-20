@@ -1,7 +1,7 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-17T23:24:00+08:00
+ * @updated 2026-12-20T02:06:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,9 @@ import { AppError } from '#shared/errors.js';
 import {
   ATELIER_HOST_VERSION,
   checkAtelierEngineCompatibility,
+  computeLatencyPercentile,
   PLUGIN_STREAM_WINDOW_BYTES,
+  type PluginWorkerDiagnostics,
   type PluginWsTicketResponse,
 } from '#shared/plugins/index.js';
 import type { HostServiceContainer } from '../host-services/index.js';
@@ -62,6 +64,19 @@ interface ActiveWorkerStream {
 interface CrashCircuitState {
   consecutiveCrashes: number;
   cooldownUntil: number;
+}
+
+const MAX_LATENCY_SAMPLES = 64;
+const MAX_DIAGNOSTIC_ERROR_LENGTH = 200;
+
+interface WorkerDiagnosticsAccumulator {
+  callCount: number;
+  errorCount: number;
+  latencies: number[];
+  latencyCursor: number;
+  crashCount: number;
+  lastError: string | null;
+  lastCallAt: number | null;
 }
 
 interface ActiveWorker {
@@ -116,6 +131,7 @@ export interface ExternalPluginWorkerHost {
   terminateAndWait(pluginId: string, timeoutMs?: number): Promise<void>;
   terminateAll(): void;
   isRunning(pluginId: string): boolean;
+  getDiagnostics(): PluginWorkerDiagnostics[];
 }
 
 export interface CreateExternalPluginWorkerHostOptions {
@@ -175,6 +191,53 @@ export function createExternalPluginWorkerHost(
   const stoppingWorkers = new Map<string, Promise<void>>();
   const spawnEpoch = new Map<string, number>();
   const crashStates = new Map<string, CrashCircuitState>();
+  const diagnosticsByPlugin = new Map<string, WorkerDiagnosticsAccumulator>();
+
+  function getOrCreateDiagnostics(pluginId: string): WorkerDiagnosticsAccumulator {
+    let acc = diagnosticsByPlugin.get(pluginId);
+    if (!acc) {
+      acc = {
+        callCount: 0,
+        errorCount: 0,
+        latencies: [],
+        latencyCursor: 0,
+        crashCount: 0,
+        lastError: null,
+        lastCallAt: null,
+      };
+      diagnosticsByPlugin.set(pluginId, acc);
+    }
+    return acc;
+  }
+
+  function truncateDiagnosticError(message: string): string {
+    const normalized = message.replace(/\s+/g, ' ').trim();
+    if (normalized.length <= MAX_DIAGNOSTIC_ERROR_LENGTH) return normalized;
+    return `${normalized.slice(0, MAX_DIAGNOSTIC_ERROR_LENGTH - 1)}…`;
+  }
+
+  function recordRpcDiagnostic(
+    pluginId: string,
+    durationMs: number,
+    finishedAt: number,
+    error?: unknown,
+  ): void {
+    const acc = getOrCreateDiagnostics(pluginId);
+    acc.callCount += 1;
+    acc.lastCallAt = finishedAt;
+    const boundedDuration = Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : 0;
+    if (acc.latencies.length < MAX_LATENCY_SAMPLES) {
+      acc.latencies.push(boundedDuration);
+    } else {
+      acc.latencies[acc.latencyCursor] = boundedDuration;
+      acc.latencyCursor = (acc.latencyCursor + 1) % MAX_LATENCY_SAMPLES;
+    }
+    if (error !== undefined) {
+      acc.errorCount += 1;
+      const rawMessage = error instanceof Error ? error.message : String(error);
+      acc.lastError = truncateDiagnosticError(rawMessage || 'Unknown worker error');
+    }
+  }
   const eventSubscribers = new Map<
     string,
     Set<(event: { event: string; payload?: unknown }) => void>
@@ -243,6 +306,10 @@ export function createExternalPluginWorkerHost(
     projectId: string | null,
     reason: string,
   ): void {
+    const acc = getOrCreateDiagnostics(pluginId);
+    acc.crashCount += 1;
+    acc.lastError = truncateDiagnosticError(reason);
+
     const current = crashStates.get(key) ?? { consecutiveCrashes: 0, cooldownUntil: 0 };
     current.consecutiveCrashes += 1;
     if (current.consecutiveCrashes >= maxConsecutiveCrashes) {
@@ -812,44 +879,54 @@ export function createExternalPluginWorkerHost(
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
-    const worker = await ensureWorker(pluginId, normalizedProjectId);
-    if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
-      throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
-    }
-    const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
-    const id = randomUUID();
-
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (worker.isTier2) {
-          const entry = worker.pending.get(id);
-          if (!entry) return;
-          worker.pending.delete(id);
-          entry.reject(
-            new AppError(
-              'PLUGIN_WORKER_TIMEOUT',
-              `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms）。`,
-              504,
-            ),
-          );
-          return;
-        }
-        const timeoutError = new AppError(
-          'PLUGIN_WORKER_TIMEOUT',
-          `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms），已强制终止进程。`,
-          504,
-        );
-        killWorkerByKey(worker.key, pluginId, timeoutError, 'rpc-timeout');
-      }, timeoutMs);
-
-      worker.pending.set(id, { resolve, reject, timer });
-      worker.lastActiveAt = now();
-      if (!sendSafe(worker.child, { id, method, params: params ?? null })) {
-        clearTimeout(timer);
-        worker.pending.delete(id);
-        reject(new AppError('PLUGIN_WORKER_IPC_ERROR', '无法向插件 Worker 发送消息。', 502));
+    const startedAt = now();
+    try {
+      const worker = await ensureWorker(pluginId, normalizedProjectId);
+      if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
+        throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
       }
-    });
+      const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
+      const id = randomUUID();
+
+      const result = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (worker.isTier2) {
+            const entry = worker.pending.get(id);
+            if (!entry) return;
+            worker.pending.delete(id);
+            entry.reject(
+              new AppError(
+                'PLUGIN_WORKER_TIMEOUT',
+                `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms）。`,
+                504,
+              ),
+            );
+            return;
+          }
+          const timeoutError = new AppError(
+            'PLUGIN_WORKER_TIMEOUT',
+            `插件「${pluginId}」Worker 调用「${method}」超时（${timeoutMs}ms），已强制终止进程。`,
+            504,
+          );
+          killWorkerByKey(worker.key, pluginId, timeoutError, 'rpc-timeout');
+        }, timeoutMs);
+
+        worker.pending.set(id, { resolve, reject, timer });
+        worker.lastActiveAt = now();
+        if (!sendSafe(worker.child, { id, method, params: params ?? null })) {
+          clearTimeout(timer);
+          worker.pending.delete(id);
+          reject(new AppError('PLUGIN_WORKER_IPC_ERROR', '无法向插件 Worker 发送消息。', 502));
+        }
+      });
+      const finishedAt = now();
+      recordRpcDiagnostic(pluginId, finishedAt - startedAt, finishedAt);
+      return result;
+    } catch (error) {
+      const finishedAt = now();
+      recordRpcDiagnostic(pluginId, finishedAt - startedAt, finishedAt, error);
+      throw error;
+    }
   }
 
   async function openStream(
@@ -986,6 +1063,55 @@ export function createExternalPluginWorkerHost(
         if (worker.pluginId === pluginId) return true;
       }
       return false;
+    },
+    getDiagnostics: () => {
+      const currentTs = now();
+      const pluginIds = new Set<string>(diagnosticsByPlugin.keys());
+      for (const worker of workers.values()) {
+        pluginIds.add(worker.pluginId);
+      }
+      for (const key of crashStates.keys()) {
+        const sepIdx = key.indexOf('::');
+        if (sepIdx > 0) pluginIds.add(key.slice(0, sepIdx));
+      }
+
+      const items: PluginWorkerDiagnostics[] = [];
+      for (const pluginId of [...pluginIds].sort()) {
+        const acc = diagnosticsByPlugin.get(pluginId);
+        let activeCount = 0;
+        for (const worker of workers.values()) {
+          if (worker.pluginId === pluginId) activeCount += 1;
+        }
+        let maxConsecutiveCrashes = 0;
+        let maxCooldownUntil: number | null = null;
+        const prefix = `${pluginId}::`;
+        for (const [key, state] of crashStates.entries()) {
+          if (!key.startsWith(prefix)) continue;
+          if (state.consecutiveCrashes > maxConsecutiveCrashes) {
+            maxConsecutiveCrashes = state.consecutiveCrashes;
+          }
+          if (state.cooldownUntil > currentTs) {
+            maxCooldownUntil =
+              maxCooldownUntil === null
+                ? state.cooldownUntil
+                : Math.max(maxCooldownUntil, state.cooldownUntil);
+          }
+        }
+        items.push({
+          pluginId,
+          running: activeCount > 0,
+          activeWorkerCount: activeCount,
+          callCount: acc?.callCount ?? 0,
+          errorCount: acc?.errorCount ?? 0,
+          p95LatencyMs: acc ? computeLatencyPercentile(acc.latencies, 95) : null,
+          crashCount: acc?.crashCount ?? 0,
+          consecutiveCrashes: maxConsecutiveCrashes,
+          circuitOpenUntil: maxCooldownUntil,
+          lastError: acc?.lastError ?? null,
+          lastCallAt: acc?.lastCallAt ?? null,
+        });
+      }
+      return items;
     },
   };
 }
