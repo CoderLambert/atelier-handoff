@@ -342,11 +342,30 @@ export function SchemaEditorView({
 
       {/* Sub-Toolbar: Mode Switch + Generate + Codegen */}
       <div className="as-schema-subtoolbar">
-        <div className="as-jtv-mode-group" role="tablist">
+        <div
+          className="as-jtv-mode-group"
+          role="tablist"
+          aria-label={t('schemaModeVisual')}
+          onKeyDown={(e) => {
+            const order = ['visual', 'source', 'mock'] as const;
+            const idx = order.indexOf(mode);
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + order.length) % order.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = order.length - 1;
+            if (nextIdx >= 0) {
+              e.preventDefault();
+              setMode(order[nextIdx]!);
+              e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
+            }
+          }}
+        >
           <button
             type="button"
             role="tab"
             aria-selected={mode === 'visual'}
+            tabIndex={mode === 'visual' ? 0 : -1}
             className="as-jtv-btn"
             data-active={mode === 'visual'}
             onClick={() => setMode('visual')}
@@ -520,13 +539,33 @@ export function SchemaEditorView({
             </div>
             <div className="as-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div className="as-jtv-mode-group" role="tablist">
+                <div
+                  className="as-jtv-mode-group"
+                  role="tablist"
+                  aria-label={t('schemaCodegenTitle')}
+                  onKeyDown={(e) => {
+                    const order = ['typescript', 'zod', 'json-schema'] as const;
+                    const idx = order.indexOf(codegenLang);
+                    let nextIdx = -1;
+                    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
+                    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + order.length) % order.length;
+                    else if (e.key === 'Home') nextIdx = 0;
+                    else if (e.key === 'End') nextIdx = order.length - 1;
+                    if (nextIdx >= 0) {
+                      e.preventDefault();
+                      setCodegenLang(order[nextIdx]!);
+                      setCopiedCode(false);
+                      e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
+                    }
+                  }}
+                >
                   {(['typescript', 'zod', 'json-schema'] as const).map((lang) => (
                     <button
                       key={lang}
                       type="button"
                       role="tab"
                       aria-selected={codegenLang === lang}
+                      tabIndex={codegenLang === lang ? 0 : -1}
                       className="as-jtv-btn"
                       data-active={codegenLang === lang}
                       onClick={() => {

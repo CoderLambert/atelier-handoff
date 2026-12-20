@@ -1104,7 +1104,16 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
               <span>{t('importOrDivider')}</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-              <input type="file" accept=".json,.yaml,.yml" onChange={handleFileUpload} />
+              <label className="as-file-pick-btn">
+                <Upload size={12} aria-hidden="true" />
+                <span>{t('formDataPickFile')} (.json / .yaml / .yml)</span>
+                <input
+                  type="file"
+                  accept=".json,.yaml,.yml"
+                  className="as-sr-only"
+                  onChange={handleFileUpload}
+                />
+              </label>
               <button
                 type="button"
                 className="as-hub-jump-btn"

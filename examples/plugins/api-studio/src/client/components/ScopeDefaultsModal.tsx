@@ -126,7 +126,25 @@ export function ScopeDefaultsModal({
             {t('scopeDefaultsHint')}
           </p>
 
-          <div className="as-subtabs" role="tablist">
+          <div
+            className="as-subtabs"
+            role="tablist"
+            aria-label={target.kind === 'folder' ? t('scopeDefaultsTitleFolder') : t('scopeDefaultsTitleCollection')}
+            onKeyDown={(e) => {
+              const order = ['auth', 'headers', 'params', 'cookies'] as const;
+              const idx = order.indexOf(tab);
+              let nextIdx = -1;
+              if (e.key === 'ArrowRight') nextIdx = (idx + 1) % order.length;
+              else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + order.length) % order.length;
+              else if (e.key === 'Home') nextIdx = 0;
+              else if (e.key === 'End') nextIdx = order.length - 1;
+              if (nextIdx >= 0) {
+                e.preventDefault();
+                setTab(order[nextIdx]!);
+                e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
+              }
+            }}
+          >
             {(
               [
                 { id: 'auth', label: t('tabAuth') },
@@ -140,6 +158,7 @@ export function ScopeDefaultsModal({
                 type="button"
                 role="tab"
                 aria-selected={tab === item.id}
+                tabIndex={tab === item.id ? 0 : -1}
                 className={`as-subtab ${tab === item.id ? 'as-subtab-active' : ''}`}
                 onClick={() => setTab(item.id)}
               >

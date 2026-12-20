@@ -1,7 +1,7 @@
 // Built by scripts/build-plugins.mts from src/client — do not edit dist/ directly.
 
 // examples/plugins/api-studio/src/client/index.tsx
-import { useCallback as useCallback3, useEffect as useEffect21, useRef as useRef20, useState as useState24 } from "react";
+import { useCallback as useCallback4, useEffect as useEffect21, useRef as useRef20, useState as useState24 } from "react";
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
@@ -5054,7 +5054,8 @@ function BottomBar({
 }
 
 // examples/plugins/api-studio/src/client/components/StudioSelect.tsx
-import { useEffect, useId, useMemo as useMemo2, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo as useMemo2, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function StudioSelect({
   id,
@@ -5074,22 +5075,63 @@ function StudioSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [menuCoords, setMenuCoords] = useState(null);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
+  const menuRef = useRef(null);
   const listboxId = useId();
   const selectedIndex = useMemo2(
     () => options.findIndex((opt) => opt.value === value),
     [options, value]
   );
   const selectedOption = selectedIndex >= 0 ? options[selectedIndex] : null;
+  const updateMenuPosition = useCallback(() => {
+    if (!triggerRef.current || typeof window === "undefined") return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const gap = 4;
+    const viewportPadding = 8;
+    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
+    const spaceAbove = rect.top - viewportPadding;
+    const openUp = spaceBelow < 210 && spaceAbove > spaceBelow;
+    const maxHeight = Math.min(260, Math.max(120, (openUp ? spaceAbove : spaceBelow) - gap));
+    const minWidth = Math.max(rect.width, 112);
+    if (align === "right") {
+      const right = Math.max(viewportPadding, window.innerWidth - rect.right);
+      setMenuCoords({
+        ...openUp ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap },
+        right,
+        minWidth,
+        maxHeight,
+        placement: openUp ? "top" : "bottom"
+      });
+    } else {
+      const maxLeft = Math.max(viewportPadding, window.innerWidth - minWidth - viewportPadding);
+      const left = Math.max(viewportPadding, Math.min(rect.left, maxLeft));
+      setMenuCoords({
+        ...openUp ? { bottom: window.innerHeight - rect.top + gap } : { top: rect.bottom + gap },
+        left,
+        minWidth,
+        maxHeight,
+        placement: openUp ? "top" : "bottom"
+      });
+    }
+  }, [align]);
   useEffect(() => {
     if (!open) return;
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
   }, [open, selectedIndex]);
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuCoords(null);
+      return;
+    }
+    updateMenuPosition();
+  }, [open, updateMenuPosition]);
   useEffect(() => {
     if (!open) return;
     const handlePointerDown = (e) => {
-      if (rootRef.current && !rootRef.current.contains(e.target)) {
+      const target = e.target;
+      if (target && !rootRef.current?.contains(target) && !menuRef.current?.contains(target)) {
         setOpen(false);
       }
     };
@@ -5100,13 +5142,18 @@ function StudioSelect({
         triggerRef.current?.focus();
       }
     };
+    const handleViewportChange = () => updateMenuPosition();
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
     };
-  }, [open]);
+  }, [open, updateMenuPosition]);
   const moveActive = (delta) => {
     if (options.length === 0) return;
     let next = activeIndex < 0 ? 0 : activeIndex;
@@ -5157,6 +5204,57 @@ function StudioSelect({
       setOpen(false);
     }
   };
+  const portalHost = open && typeof document !== "undefined" ? rootRef.current?.closest('[data-plugin-id="community.api-studio"]') ?? document.body : null;
+  const menuElement = open && menuCoords ? /* @__PURE__ */ jsx2(
+    "div",
+    {
+      ref: menuRef,
+      id: listboxId,
+      role: "listbox",
+      "aria-label": ariaLabel,
+      className: "as-cselect-menu",
+      "data-portal": "api-studio",
+      "data-align": align,
+      "data-placement": menuCoords.placement,
+      style: {
+        position: "fixed",
+        top: menuCoords.top,
+        bottom: menuCoords.bottom,
+        left: menuCoords.left,
+        right: menuCoords.right,
+        minWidth: menuCoords.minWidth,
+        maxHeight: menuCoords.maxHeight
+      },
+      children: options.map((opt, idx) => {
+        const selected = opt.value === value;
+        const highlighted = idx === activeIndex;
+        return /* @__PURE__ */ jsxs2(
+          "button",
+          {
+            type: "button",
+            role: "option",
+            "aria-selected": selected,
+            disabled: opt.disabled,
+            className: "as-cselect-option",
+            "data-method": opt.dataMethod,
+            "data-selected": selected ? "true" : "false",
+            "data-highlighted": highlighted ? "true" : "false",
+            onMouseEnter: () => setActiveIndex(idx),
+            onClick: () => commitOption(opt),
+            children: [
+              /* @__PURE__ */ jsx2("span", { className: "as-cselect-check", "aria-hidden": "true", children: selected && /* @__PURE__ */ jsx2(Check, { size: 12 }) }),
+              /* @__PURE__ */ jsxs2("span", { className: "as-cselect-option-main", children: [
+                /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-label", children: opt.label }),
+                opt.description && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-desc as-tabular", children: opt.description })
+              ] }),
+              opt.badge && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-badge as-tabular", children: opt.badge })
+            ]
+          },
+          opt.value
+        );
+      })
+    }
+  ) : null;
   return /* @__PURE__ */ jsxs2(
     "div",
     {
@@ -5190,44 +5288,7 @@ function StudioSelect({
             ]
           }
         ),
-        open && /* @__PURE__ */ jsx2(
-          "div",
-          {
-            id: listboxId,
-            role: "listbox",
-            "aria-label": ariaLabel,
-            className: "as-cselect-menu",
-            "data-align": align,
-            children: options.map((opt, idx) => {
-              const selected = opt.value === value;
-              const highlighted = idx === activeIndex;
-              return /* @__PURE__ */ jsxs2(
-                "button",
-                {
-                  type: "button",
-                  role: "option",
-                  "aria-selected": selected,
-                  disabled: opt.disabled,
-                  className: "as-cselect-option",
-                  "data-method": opt.dataMethod,
-                  "data-selected": selected ? "true" : "false",
-                  "data-highlighted": highlighted ? "true" : "false",
-                  onMouseEnter: () => setActiveIndex(idx),
-                  onClick: () => commitOption(opt),
-                  children: [
-                    /* @__PURE__ */ jsx2("span", { className: "as-cselect-check", "aria-hidden": "true", children: selected && /* @__PURE__ */ jsx2(Check, { size: 12 }) }),
-                    /* @__PURE__ */ jsxs2("span", { className: "as-cselect-option-main", children: [
-                      /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-label", children: opt.label }),
-                      opt.description && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-desc as-tabular", children: opt.description })
-                    ] }),
-                    opt.badge && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-badge as-tabular", children: opt.badge })
-                  ]
-                },
-                opt.value
-              );
-            })
-          }
-        )
+        portalHost && menuElement ? createPortal(menuElement, portalHost) : null
       ]
     }
   );
@@ -13963,23 +14024,46 @@ function ScopeDefaultsModal({
         ] }),
         /* @__PURE__ */ jsxs12("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
           /* @__PURE__ */ jsx12("p", { className: "as-muted-text", style: { fontSize: 12, margin: 0 }, children: t("scopeDefaultsHint") }),
-          /* @__PURE__ */ jsx12("div", { className: "as-subtabs", role: "tablist", children: [
-            { id: "auth", label: t("tabAuth") },
-            { id: "headers", label: `${t("tabHeaders")} (${headers.filter((r) => r.enabled && r.key.trim()).length})` },
-            { id: "params", label: `${t("tabParams")} (${params.filter((r) => r.enabled && r.key.trim()).length})` },
-            { id: "cookies", label: `${t("cookiesTab")} (${cookies.filter((r) => r.enabled && r.key.trim()).length})` }
-          ].map((item) => /* @__PURE__ */ jsx12(
-            "button",
+          /* @__PURE__ */ jsx12(
+            "div",
             {
-              type: "button",
-              role: "tab",
-              "aria-selected": tab === item.id,
-              className: `as-subtab ${tab === item.id ? "as-subtab-active" : ""}`,
-              onClick: () => setTab(item.id),
-              children: item.label
-            },
-            item.id
-          )) }),
+              className: "as-subtabs",
+              role: "tablist",
+              "aria-label": target.kind === "folder" ? t("scopeDefaultsTitleFolder") : t("scopeDefaultsTitleCollection"),
+              onKeyDown: (e) => {
+                const order = ["auth", "headers", "params", "cookies"];
+                const idx = order.indexOf(tab);
+                let nextIdx = -1;
+                if (e.key === "ArrowRight") nextIdx = (idx + 1) % order.length;
+                else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + order.length) % order.length;
+                else if (e.key === "Home") nextIdx = 0;
+                else if (e.key === "End") nextIdx = order.length - 1;
+                if (nextIdx >= 0) {
+                  e.preventDefault();
+                  setTab(order[nextIdx]);
+                  e.currentTarget.querySelectorAll('[role="tab"]')[nextIdx]?.focus();
+                }
+              },
+              children: [
+                { id: "auth", label: t("tabAuth") },
+                { id: "headers", label: `${t("tabHeaders")} (${headers.filter((r) => r.enabled && r.key.trim()).length})` },
+                { id: "params", label: `${t("tabParams")} (${params.filter((r) => r.enabled && r.key.trim()).length})` },
+                { id: "cookies", label: `${t("cookiesTab")} (${cookies.filter((r) => r.enabled && r.key.trim()).length})` }
+              ].map((item) => /* @__PURE__ */ jsx12(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": tab === item.id,
+                  tabIndex: tab === item.id ? 0 : -1,
+                  className: `as-subtab ${tab === item.id ? "as-subtab-active" : ""}`,
+                  onClick: () => setTab(item.id),
+                  children: item.label
+                },
+                item.id
+              ))
+            }
+          ),
           /* @__PURE__ */ jsxs12("div", { style: { minHeight: 220 }, children: [
             tab === "auth" && /* @__PURE__ */ jsx12(
               AuthConfigPanel,
@@ -16699,7 +16783,22 @@ function StudioModals({ store, actions, sdk, ui, t }) {
           ] }),
           /* @__PURE__ */ jsx15("div", { className: "as-import-divider", children: /* @__PURE__ */ jsx15("span", { children: t("importOrDivider") }) }),
           /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ jsx15("input", { type: "file", accept: ".json,.yaml,.yml", onChange: handleFileUpload }),
+            /* @__PURE__ */ jsxs15("label", { className: "as-file-pick-btn", children: [
+              /* @__PURE__ */ jsx15(Upload, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsxs15("span", { children: [
+                t("formDataPickFile"),
+                " (.json / .yaml / .yml)"
+              ] }),
+              /* @__PURE__ */ jsx15(
+                "input",
+                {
+                  type: "file",
+                  accept: ".json,.yaml,.yml",
+                  className: "as-sr-only",
+                  onChange: handleFileUpload
+                }
+              )
+            ] }),
             /* @__PURE__ */ jsxs15(
               "button",
               {
@@ -19675,26 +19774,64 @@ function RequestEditor({
         }
       ),
       subTab === "body" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
-        /* @__PURE__ */ jsx18("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }, children: ["none", "json", "graphql", "form-data", "form-urlencoded", "binary", "text"].map((mode) => /* @__PURE__ */ jsxs18("label", { style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11.5 }, children: [
-          /* @__PURE__ */ jsx18(
-            "input",
-            {
-              type: "radio",
-              name: `body-mode-${activeTab.tabId}`,
-              checked: ep.body.mode === mode,
-              onChange: () => actions.updateActiveEndpoint((cur) => ({
-                ...cur,
-                method: mode === "graphql" && cur.method === "GET" ? "POST" : cur.method,
-                body: {
-                  ...cur.body,
-                  mode,
-                  ...mode === "graphql" && !cur.body.graphql ? { graphql: { query: "", variables: "" } } : {}
-                }
-              }))
-            }
-          ),
-          /* @__PURE__ */ jsx18("span", { children: mode === "graphql" ? "GraphQL" : mode })
-        ] }, mode)) }),
+        /* @__PURE__ */ jsx18(
+          "div",
+          {
+            className: "as-body-mode-group",
+            role: "radiogroup",
+            "aria-label": t("tabBody"),
+            onKeyDown: (e) => {
+              const modes = ["none", "json", "graphql", "form-data", "form-urlencoded", "binary", "text"];
+              const idx = modes.indexOf(ep.body.mode);
+              if (idx < 0) return;
+              let nextIdx = -1;
+              if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % modes.length;
+              else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextIdx = (idx - 1 + modes.length) % modes.length;
+              else if (e.key === "Home") nextIdx = 0;
+              else if (e.key === "End") nextIdx = modes.length - 1;
+              if (nextIdx >= 0) {
+                e.preventDefault();
+                const nextMode = modes[nextIdx];
+                actions.updateActiveEndpoint((cur) => ({
+                  ...cur,
+                  method: nextMode === "graphql" && cur.method === "GET" ? "POST" : cur.method,
+                  body: {
+                    ...cur.body,
+                    mode: nextMode,
+                    ...nextMode === "graphql" && !cur.body.graphql ? { graphql: { query: "", variables: "" } } : {}
+                  }
+                }));
+                const btns = e.currentTarget.querySelectorAll('[role="radio"]');
+                btns[nextIdx]?.focus();
+              }
+            },
+            children: ["none", "json", "graphql", "form-data", "form-urlencoded", "binary", "text"].map((mode) => {
+              const active = ep.body.mode === mode;
+              return /* @__PURE__ */ jsx18(
+                "button",
+                {
+                  type: "button",
+                  role: "radio",
+                  "aria-checked": active,
+                  tabIndex: active ? 0 : -1,
+                  className: "as-body-mode-btn",
+                  "data-active": active ? "true" : "false",
+                  onClick: () => actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    method: mode === "graphql" && cur.method === "GET" ? "POST" : cur.method,
+                    body: {
+                      ...cur.body,
+                      mode,
+                      ...mode === "graphql" && !cur.body.graphql ? { graphql: { query: "", variables: "" } } : {}
+                    }
+                  })),
+                  children: mode === "graphql" ? "GraphQL" : mode
+                },
+                mode
+              );
+            })
+          }
+        ),
         ep.body.mode === "graphql" ? (() => {
           const gql = ep.body.graphql ?? { query: "", variables: "", operationName: "" };
           let varsError = null;
@@ -20535,7 +20672,7 @@ function computeLineDiff(beforeText, afterText, maxLines = MAX_DIFF_LINES) {
 }
 
 // examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx
-import { useCallback, useEffect as useEffect14, useMemo as useMemo14, useRef as useRef14, useState as useState17 } from "react";
+import { useCallback as useCallback2, useEffect as useEffect14, useMemo as useMemo14, useRef as useRef14, useState as useState17 } from "react";
 import { Fragment as Fragment9, jsx as jsx19, jsxs as jsxs19 } from "react/jsx-runtime";
 function collectCollapsiblePaths(val, path = "$", out = /* @__PURE__ */ new Set(), depth = 0) {
   if (depth > 20 || val === null || typeof val !== "object") return out;
@@ -20843,7 +20980,7 @@ function JsonTreeViewer({
       lineRefs.current[activeLineNo]?.scrollIntoView({ block: "nearest" });
     }
   }, [activeLineNo, activeMatchIdx]);
-  const toggleCollapse = useCallback((path) => {
+  const toggleCollapse = useCallback2((path) => {
     setCollapsedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(path)) next.delete(path);
@@ -20858,7 +20995,7 @@ function JsonTreeViewer({
     all.delete("$");
     setCollapsedPaths(all);
   };
-  const openSearch = useCallback(() => {
+  const openSearch = useCallback2(() => {
     setSearchOpen(true);
     if (searchFocusTimerRef.current) clearTimeout(searchFocusTimerRef.current);
     searchFocusTimerRef.current = setTimeout(() => {
@@ -20867,7 +21004,7 @@ function JsonTreeViewer({
       searchInputRef.current?.select();
     }, 0);
   }, []);
-  const closeSearch = useCallback(() => {
+  const closeSearch = useCallback2(() => {
     setSearchOpen(false);
     setSearchQuery("");
     searchBtnRef.current?.focus();
@@ -21997,7 +22134,7 @@ function ResponseViewer({
               border: "1px solid var(--ui-border, #e4e5e9)"
             },
             children: [
-              a.passed ? /* @__PURE__ */ jsx20(CircleCheck, { size: 13, style: { color: "#16a34a" } }) : /* @__PURE__ */ jsx20(CircleX, { size: 13, style: { color: "#dc2626" } }),
+              a.passed ? /* @__PURE__ */ jsx20(CircleCheck, { size: 13, className: "as-assert-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(CircleX, { size: 13, className: "as-assert-icon-fail", "aria-hidden": "true" }),
               /* @__PURE__ */ jsx20("span", { children: a.message })
             ]
           },
@@ -22016,26 +22153,13 @@ function ResponseViewer({
         ] })
       ] }),
       subTab === "schema" && /* @__PURE__ */ jsxs20("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx20("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs20(
-          "div",
-          {
-            style: {
-              padding: "5px 8px",
-              borderRadius: 6,
-              background: "color-mix(in srgb, #dc2626 10%, transparent)",
-              color: "#b91c1c",
-              fontSize: 11.5
-            },
-            children: [
-              /* @__PURE__ */ jsx20("code", { children: v.path }),
-              " (",
-              v.kind,
-              "): ",
-              v.message
-            ]
-          },
-          `${v.path}-${idx}`
-        )) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsxs20("div", { style: { color: "#15803d", fontWeight: 500 }, children: [
+        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx20("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs20("div", { className: "as-schema-violation-item", children: [
+          /* @__PURE__ */ jsx20("code", { children: v.path }),
+          " (",
+          v.kind,
+          "): ",
+          v.message
+        ] }, `${v.path}-${idx}`)) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsxs20("div", { className: "as-schema-valid-banner", children: [
           "\u2713 Response matches OpenAPI response schema",
           resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : "",
           "."
@@ -22055,7 +22179,7 @@ function ResponseViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/SchemaEditorView.tsx
-import { useCallback as useCallback2, useEffect as useEffect16, useMemo as useMemo16, useRef as useRef16, useState as useState19 } from "react";
+import { useCallback as useCallback3, useEffect as useEffect16, useMemo as useMemo16, useRef as useRef16, useState as useState19 } from "react";
 import { jsx as jsx21, jsxs as jsxs21 } from "react/jsx-runtime";
 function SchemaEditorView({
   store,
@@ -22101,7 +22225,7 @@ function SchemaEditorView({
     }
     return buildSchemaRootDoc(baseMap);
   }, [collectionId, model.name, model.schema, store.schemaMapByCollection]);
-  const refreshUsages = useCallback2(async () => {
+  const refreshUsages = useCallback3(async () => {
     if (!model.name.trim()) {
       setUsages([]);
       return;
@@ -22129,7 +22253,7 @@ function SchemaEditorView({
       document.removeEventListener("keydown", onKey);
     };
   }, [usagesOpen]);
-  const handleKeyDown = useCallback2(
+  const handleKeyDown = useCallback3(
     (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
@@ -22320,53 +22444,76 @@ function SchemaEditorView({
       }
     ) }),
     /* @__PURE__ */ jsxs21("div", { className: "as-schema-subtoolbar", children: [
-      /* @__PURE__ */ jsxs21("div", { className: "as-jtv-mode-group", role: "tablist", children: [
-        /* @__PURE__ */ jsxs21(
-          "button",
-          {
-            type: "button",
-            role: "tab",
-            "aria-selected": mode === "visual",
-            className: "as-jtv-btn",
-            "data-active": mode === "visual",
-            onClick: () => setMode("visual"),
-            children: [
-              /* @__PURE__ */ jsx21(PenTool, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
-              t("schemaModeVisual")
-            ]
-          }
-        ),
-        /* @__PURE__ */ jsxs21(
-          "button",
-          {
-            type: "button",
-            role: "tab",
-            "aria-selected": mode === "source",
-            className: "as-jtv-btn",
-            "data-active": mode === "source",
-            onClick: () => setMode("source"),
-            children: [
-              /* @__PURE__ */ jsx21(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
-              t("schemaModeSource")
-            ]
-          }
-        ),
-        /* @__PURE__ */ jsxs21(
-          "button",
-          {
-            type: "button",
-            role: "tab",
-            "aria-selected": mode === "mock",
-            className: "as-jtv-btn",
-            "data-active": mode === "mock",
-            onClick: () => setMode("mock"),
-            children: [
-              /* @__PURE__ */ jsx21(Eye, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
-              t("schemaModeMock")
-            ]
-          }
-        )
-      ] }),
+      /* @__PURE__ */ jsxs21(
+        "div",
+        {
+          className: "as-jtv-mode-group",
+          role: "tablist",
+          "aria-label": t("schemaModeVisual"),
+          onKeyDown: (e) => {
+            const order = ["visual", "source", "mock"];
+            const idx = order.indexOf(mode);
+            let nextIdx = -1;
+            if (e.key === "ArrowRight") nextIdx = (idx + 1) % order.length;
+            else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + order.length) % order.length;
+            else if (e.key === "Home") nextIdx = 0;
+            else if (e.key === "End") nextIdx = order.length - 1;
+            if (nextIdx >= 0) {
+              e.preventDefault();
+              setMode(order[nextIdx]);
+              e.currentTarget.querySelectorAll('[role="tab"]')[nextIdx]?.focus();
+            }
+          },
+          children: [
+            /* @__PURE__ */ jsxs21(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": mode === "visual",
+                tabIndex: mode === "visual" ? 0 : -1,
+                className: "as-jtv-btn",
+                "data-active": mode === "visual",
+                onClick: () => setMode("visual"),
+                children: [
+                  /* @__PURE__ */ jsx21(PenTool, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  t("schemaModeVisual")
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs21(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": mode === "source",
+                className: "as-jtv-btn",
+                "data-active": mode === "source",
+                onClick: () => setMode("source"),
+                children: [
+                  /* @__PURE__ */ jsx21(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  t("schemaModeSource")
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs21(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": mode === "mock",
+                className: "as-jtv-btn",
+                "data-active": mode === "mock",
+                onClick: () => setMode("mock"),
+                children: [
+                  /* @__PURE__ */ jsx21(Eye, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  t("schemaModeMock")
+                ]
+              }
+            )
+          ]
+        }
+      ),
       /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
         /* @__PURE__ */ jsxs21(
           Button,
@@ -22510,22 +22657,46 @@ function SchemaEditorView({
       ] }),
       /* @__PURE__ */ jsxs21("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
         /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
-          /* @__PURE__ */ jsx21("div", { className: "as-jtv-mode-group", role: "tablist", children: ["typescript", "zod", "json-schema"].map((lang) => /* @__PURE__ */ jsx21(
-            "button",
+          /* @__PURE__ */ jsx21(
+            "div",
             {
-              type: "button",
-              role: "tab",
-              "aria-selected": codegenLang === lang,
-              className: "as-jtv-btn",
-              "data-active": codegenLang === lang,
-              onClick: () => {
-                setCodegenLang(lang);
-                setCopiedCode(false);
+              className: "as-jtv-mode-group",
+              role: "tablist",
+              "aria-label": t("schemaCodegenTitle"),
+              onKeyDown: (e) => {
+                const order = ["typescript", "zod", "json-schema"];
+                const idx = order.indexOf(codegenLang);
+                let nextIdx = -1;
+                if (e.key === "ArrowRight") nextIdx = (idx + 1) % order.length;
+                else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + order.length) % order.length;
+                else if (e.key === "Home") nextIdx = 0;
+                else if (e.key === "End") nextIdx = order.length - 1;
+                if (nextIdx >= 0) {
+                  e.preventDefault();
+                  setCodegenLang(order[nextIdx]);
+                  setCopiedCode(false);
+                  e.currentTarget.querySelectorAll('[role="tab"]')[nextIdx]?.focus();
+                }
               },
-              children: lang === "typescript" ? "TypeScript" : lang === "zod" ? "Zod" : "JSON Schema"
-            },
-            lang
-          )) }),
+              children: ["typescript", "zod", "json-schema"].map((lang) => /* @__PURE__ */ jsx21(
+                "button",
+                {
+                  type: "button",
+                  role: "tab",
+                  "aria-selected": codegenLang === lang,
+                  tabIndex: codegenLang === lang ? 0 : -1,
+                  className: "as-jtv-btn",
+                  "data-active": codegenLang === lang,
+                  onClick: () => {
+                    setCodegenLang(lang);
+                    setCopiedCode(false);
+                  },
+                  children: lang === "typescript" ? "TypeScript" : lang === "zod" ? "Zod" : "JSON Schema"
+                },
+                lang
+              ))
+            }
+          ),
           /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCode(), children: [
             copiedCode ? /* @__PURE__ */ jsx21(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx21(Copy, { size: 12, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx21("span", { children: copiedCode ? "Copied" : t("schemaCopyCode") })
@@ -37676,6 +37847,229 @@ var styles_default = `/**
   display: flex;
   width: 100%;
 }
+
+/* ==========================================================================
+   Unified Form Controls, Portal Menu, Semantic Status & Subtle Scrollbars
+   ========================================================================== */
+
+[data-plugin-id="community.api-studio"] .as-cselect-menu[data-portal='api-studio'],
+.as-cselect-menu[data-portal='api-studio'] {
+  z-index: 9999;
+}
+
+/* Custom accessible checkbox replacing raw browser defaults across all 28 checkboxes */
+[data-plugin-id="community.api-studio"] input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  min-height: 14px;
+  margin: 0;
+  border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--ui-foreground) 32%, transparent);
+  background: var(--ui-card);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 1.8px solid #ffffff;
+  border-bottom: 1.8px solid #ffffff;
+  transform: rotate(-45deg) scale(0);
+  transform-origin: center;
+  margin-top: -2px;
+  transition: transform 110ms ease;
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]:checked {
+  background: var(--ui-primary, #2563eb);
+  border-color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]:checked::after {
+  transform: rotate(-45deg) scale(1);
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-primary, #2563eb) 32%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] input[type="checkbox"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Number inputs: hide raw OS spin arrows + use tabular figures */
+[data-plugin-id="community.api-studio"] input[type="number"] {
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+
+[data-plugin-id="community.api-studio"] input[type="number"]::-webkit-outer-spin-button,
+[data-plugin-id="community.api-studio"] input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Segmented Body Mode Radio Group (replaces raw native radios in RequestEditor) */
+[data-plugin-id="community.api-studio"] .as-body-mode-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  width: fit-content;
+}
+
+[data-plugin-id="community.api-studio"] .as-body-mode-btn {
+  padding: 3px 9px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-body-mode-btn:hover:not([data-active='true']) {
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-body-mode-btn[data-active='true'] {
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+[data-plugin-id="community.api-studio"] .as-body-mode-btn:focus-visible {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+/* Styled File Picker Button (replaces raw <input type="file"> in Import modal) */
+[data-plugin-id="community.api-studio"] .as-file-pick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--ui-foreground) 24%, transparent);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+[data-plugin-id="community.api-studio"] .as-file-pick-btn:hover {
+  border-color: var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 6%, var(--ui-card));
+}
+
+[data-plugin-id="community.api-studio"] .as-file-pick-btn:focus-within {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Semantic Assertion & Schema Validation Colors (light + dark WCAG AA) */
+[data-plugin-id="community.api-studio"] .as-assert-icon-pass {
+  color: #16a34a;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-assert-icon-fail {
+  color: #dc2626;
+  flex-shrink: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-violation-item {
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, #dc2626 24%, transparent);
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+  color: #b91c1c;
+  font-size: 11.5px;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-valid-banner {
+  color: #15803d;
+  font-weight: 500;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-assert-icon-pass,
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-schema-valid-banner {
+  color: #4ade80;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-assert-icon-fail,
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-schema-violation-item {
+  color: #fca5a5;
+}
+
+/* Subtle Thin Scrollbars (Linux/Windows Electron polish) */
+[data-plugin-id="community.api-studio"] * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ui-foreground) 18%, transparent) transparent;
+}
+
+[data-plugin-id="community.api-studio"] *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ui-foreground) 18%, transparent);
+  border-radius: 999px;
+}
+
+[data-plugin-id="community.api-studio"] *::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ui-foreground) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] input[type="checkbox"],
+  [data-plugin-id="community.api-studio"] input[type="checkbox"]::after,
+  [data-plugin-id="community.api-studio"] .as-body-mode-btn,
+  [data-plugin-id="community.api-studio"] .as-file-pick-btn {
+    transition: none !important;
+  }
+}
 `;
 
 // examples/plugins/api-studio/src/client/index.tsx
@@ -37774,13 +38168,13 @@ function activate(sdk) {
     }, []);
     const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId) ?? store.tabs[0];
     const activeSchemaTab = store.activeSchemaTabId ? store.schemaTabs.find((st) => st.tabId === store.activeSchemaTabId) ?? null : null;
-    const triggerFocusSearch = useCallback3(() => {
+    const triggerFocusSearch = useCallback4(() => {
       if (store.sidebarCollapsed) {
         actions.toggleSidebar();
       }
       setFocusSearchSeq((seq2) => seq2 + 1);
     }, [store.sidebarCollapsed]);
-    const handleRootKeyDown = useCallback3(
+    const handleRootKeyDown = useCallback4(
       (e) => {
         if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
           e.preventDefault();
@@ -37790,7 +38184,7 @@ function activate(sdk) {
       },
       [triggerFocusSearch]
     );
-    const handleSplitterPointerDown = useCallback3(
+    const handleSplitterPointerDown = useCallback4(
       (e) => {
         const container = splitContainerRef.current;
         if (!container) return;
@@ -37826,7 +38220,7 @@ function activate(sdk) {
       },
       [store.splitDirection]
     );
-    const handleSplitterKeyDown = useCallback3(
+    const handleSplitterKeyDown = useCallback4(
       (e) => {
         const isHorizontal = store.splitDirection === "horizontal";
         if (isHorizontal && e.key === "ArrowLeft" || !isHorizontal && e.key === "ArrowUp") {

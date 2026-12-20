@@ -1000,14 +1000,50 @@ export function RequestEditor({
 
         {subTab === 'body' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {(['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'] as BodyMode[]).map((mode) => (
-                <label key={mode} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
-                  <input
-                    type="radio"
-                    name={`body-mode-${activeTab.tabId}`}
-                    checked={ep.body.mode === mode}
-                    onChange={() =>
+            <div
+              className="as-body-mode-group"
+              role="radiogroup"
+              aria-label={t('tabBody')}
+              onKeyDown={(e) => {
+                const modes: BodyMode[] = ['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'];
+                const idx = modes.indexOf(ep.body.mode);
+                if (idx < 0) return;
+                let nextIdx = -1;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % modes.length;
+                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + modes.length) % modes.length;
+                else if (e.key === 'Home') nextIdx = 0;
+                else if (e.key === 'End') nextIdx = modes.length - 1;
+                if (nextIdx >= 0) {
+                  e.preventDefault();
+                  const nextMode = modes[nextIdx]!;
+                  actions.updateActiveEndpoint((cur) => ({
+                    ...cur,
+                    method: nextMode === 'graphql' && cur.method === 'GET' ? 'POST' : cur.method,
+                    body: {
+                      ...cur.body,
+                      mode: nextMode,
+                      ...(nextMode === 'graphql' && !cur.body.graphql
+                        ? { graphql: { query: '', variables: '' } }
+                        : {}),
+                    },
+                  }));
+                  const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                  btns[nextIdx]?.focus();
+                }
+              }}
+            >
+              {(['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'] as BodyMode[]).map((mode) => {
+                const active = ep.body.mode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    tabIndex={active ? 0 : -1}
+                    className="as-body-mode-btn"
+                    data-active={active ? 'true' : 'false'}
+                    onClick={() =>
                       actions.updateActiveEndpoint((cur) => ({
                         ...cur,
                         method: mode === 'graphql' && cur.method === 'GET' ? 'POST' : cur.method,
@@ -1020,10 +1056,11 @@ export function RequestEditor({
                         },
                       }))
                     }
-                  />
-                  <span>{mode === 'graphql' ? 'GraphQL' : mode}</span>
-                </label>
-              ))}
+                  >
+                    {mode === 'graphql' ? 'GraphQL' : mode}
+                  </button>
+                );
+              })}
             </div>
 
             {ep.body.mode === 'graphql' ? (

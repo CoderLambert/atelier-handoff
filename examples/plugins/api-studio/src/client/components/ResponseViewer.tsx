@@ -1135,9 +1135,9 @@ export function ResponseViewer({
                   }}
                 >
                   {a.passed ? (
-                    <CheckCircle2 size={13} style={{ color: '#16a34a' }} />
+                    <CheckCircle2 size={13} className="as-assert-icon-pass" aria-hidden="true" />
                   ) : (
-                    <XCircle size={13} style={{ color: '#dc2626' }} />
+                    <XCircle size={13} className="as-assert-icon-fail" aria-hidden="true" />
                   )}
                   <span>{a.message}</span>
                 </div>
@@ -1163,22 +1163,13 @@ export function ResponseViewer({
             {resp.schemaValidation?.violations.length ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {resp.schemaValidation.violations.map((v, idx) => (
-                  <div
-                    key={`${v.path}-${idx}`}
-                    style={{
-                      padding: '5px 8px',
-                      borderRadius: 6,
-                      background: 'color-mix(in srgb, #dc2626 10%, transparent)',
-                      color: '#b91c1c',
-                      fontSize: 11.5,
-                    }}
-                  >
+                  <div key={`${v.path}-${idx}`} className="as-schema-violation-item">
                     <code>{v.path}</code> ({v.kind}): {v.message}
                   </div>
                 ))}
               </div>
             ) : resp.schemaValidation?.checked ? (
-              <div style={{ color: '#15803d', fontWeight: 500 }}>
+              <div className="as-schema-valid-banner">
                 ✓ Response matches OpenAPI response schema
                 {resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ''}.
               </div>
