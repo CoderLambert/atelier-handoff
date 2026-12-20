@@ -3,6 +3,7 @@
  * @implementation 展示目录面包屑、接口标题与弃用标识、Method+路径栏、鉴权说明卡片、按 Path/Query/Header/Cookie 分组的参数表、复用宿主 SchemaViewer/CodeViewer 的请求体与多状态码返回响应结构。
  * @updated 2026-12-19T07:38:00-08:00
  */
+import { InlineMarkdown, MarkdownText } from './MarkdownText.js';
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -689,7 +690,7 @@ export function DocView({
         </div>
 
         {/* Description */}
-        {ep.description && <p className="as-doc-desc">{ep.description}</p>}
+        {ep.description && <MarkdownText text={ep.description} className="as-doc-desc" />}
 
         {/* ── Request Parameters Section ── */}
         <section className="as-doc-section" aria-label={t('docRequestParams')}>
@@ -762,7 +763,9 @@ export function DocView({
                       </span>
                     </div>
                     {param.description && (
-                      <p className="as-doc-param-desc">{param.description}</p>
+                      <p className="as-doc-param-desc">
+                        <InlineMarkdown text={param.description} />
+                      </p>
                     )}
                     {(param.defaultValue !== undefined ||
                       param.example ||
@@ -809,7 +812,9 @@ export function DocView({
                 </div>
               </div>
               {docMeta?.requestBodyDescription && (
-                <p className="as-doc-body-desc">{docMeta.requestBodyDescription}</p>
+                <div className="as-doc-body-desc">
+                  <MarkdownText text={docMeta.requestBodyDescription} />
+                </div>
               )}
               <div className="as-doc-schema-wrap">
                 {ep.requestSchema ? (() => {

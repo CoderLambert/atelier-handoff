@@ -3,12 +3,14 @@
  * @implementation 支持编辑接口基础信息（Method/URL/名称/说明/标签/Deprecated）、请求参数定义、以及可视化嵌套字段树与原始 JSON Schema 双模式编辑；变更实时同步至 docMeta、requestSchema 与 responseSchema，驱动文档预览与响应校验器。
  * @updated 2026-12-19T07:55:00-08:00
  */
+import { MarkdownText, InlineMarkdown } from './MarkdownText.js';
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   Braces,
   Check,
+  Eye,
   ExternalLink,
   Unlink,
   PenTool,
@@ -758,42 +760,114 @@ export function SchemaFieldEditor({
         </div>
       </div>
 
-      {mode === 'visual' && rootRefName ? (
-        <div className="as-schema-ref-banner">
-          <div className="as-schema-ref-banner-info">
-            <span className="as-muted-note" style={{ fontSize: 12 }}>{t('schemaRootRefBanner')}:</span>
-            <button
-              type="button"
-              className="as-ref-chip font-mono"
-              onClick={() => onJumpToSchema?.(rootRefName)}
-            >
-              <span>{rootRefName}</span>
-              <ExternalLink size={11} aria-hidden="true" />
-            </button>
+      {mode === 'visual' && rootRefName ? (() => {
+        const resolvedRef = dereferenceSchemaOnce(schema ?? {}, schemaRootDoc);
+        const previewNodes = schemaToFieldNodes(resolvedRef, 0);
+        const renderPreviewRows = (items: SchemaFieldNode[], depth: number): React.ReactNode =>
+          items.map((node) => (
+            <React.Fragment key={node.id}>
+              <div className="as-schema-ref-preview-row">
+                <span
+                  className="as-schema-ref-preview-name font-mono"
+                  style={{ paddingLeft: depth * 14 }}
+                  title={node.name}
+                >
+                  {depth > 0 && <span className="as-schema-ref-branch" aria-hidden="true">└</span>}
+                  <span>{node.name}</span>
+                </span>
+                <span className="as-schema-ref-preview-type font-mono">
+                  {node.type === '$ref' && node.refName ? (
+                    <button
+                      type="button"
+                      className="as-ref-chip font-mono"
+                      onClick={() => onJumpToSchema?.(node.refName!)}
+                    >
+                      <span>{node.refName}</span>
+                    </button>
+                  ) : (
+                    <>
+                      {node.type}
+                      {node.format ? `<${node.format}>` : ''}
+                      {node.nullable ? ' | null' : ''}
+                    </>
+                  )}
+                </span>
+                <span
+                  className="as-doc-param-req"
+                  data-required={node.required ? 'true' : 'false'}
+                >
+                  {node.required ? t('docRequired') : t('docOptional')}
+                </span>
+                <span className="as-schema-ref-preview-desc">
+                  {node.description ? <InlineMarkdown text={node.description} /> : '—'}
+                </span>
+              </div>
+              {node.children.length > 0 && depth < 2 && renderPreviewRows(node.children, depth + 1)}
+            </React.Fragment>
+          ));
+
+        return (
+          <div className="as-schema-ref-block">
+            <div className="as-schema-ref-banner">
+              <div className="as-schema-ref-banner-info">
+                <span className="as-muted-note" style={{ fontSize: 12 }}>{t('schemaRootRefBanner')}:</span>
+                <button
+                  type="button"
+                  className="as-ref-chip font-mono"
+                  onClick={() => onJumpToSchema?.(rootRefName)}
+                >
+                  <span>{rootRefName}</span>
+                  <ExternalLink size={11} aria-hidden="true" />
+                </button>
+                {previewNodes.length > 0 && (
+                  <span className="as-doc-chip-muted as-tabular">{previewNodes.length} fields</span>
+                )}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {onJumpToSchema && (
+                  <Button type="button" variant="outline" size="xs" onClick={() => onJumpToSchema(rootRefName)}>
+                    <ExternalLink size={11} aria-hidden="true" />
+                    <span>{t('schemaJumpToModel')}</span>
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => {
+                    const unlinked = dereferenceSchemaOnce(schema ?? {}, schemaRootDoc);
+                    lastCommittedSigRef.current = null;
+                    onChangeSchema(unlinked);
+                  }}
+                >
+                  <Unlink size={11} aria-hidden="true" />
+                  <span>{t('schemaUnlinkRef')}</span>
+                </Button>
+              </div>
+            </div>
+            {previewNodes.length > 0 ? (
+              <div className="as-schema-ref-preview">
+                <div className="as-schema-ref-preview-head">
+                  <span>{t('designFieldName')}</span>
+                  <span>{t('designFieldType')}</span>
+                  <span>{t('designFieldReq')}</span>
+                  <span>{t('designFieldDesc')}</span>
+                </div>
+                {renderPreviewRows(previewNodes, 0)}
+              </div>
+            ) : resolvedRef && typeof resolvedRef.type === 'string' ? (
+              <div className="as-schema-ref-primitive">
+                <span className="as-doc-param-type font-mono">{String(resolvedRef.type)}</span>
+                {typeof resolvedRef.description === 'string' && resolvedRef.description && (
+                  <span className="as-schema-ref-preview-desc">
+                    <InlineMarkdown text={resolvedRef.description} />
+                  </span>
+                )}
+              </div>
+            ) : null}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            {onJumpToSchema && (
-              <Button type="button" variant="outline" size="xs" onClick={() => onJumpToSchema(rootRefName)}>
-                <ExternalLink size={11} aria-hidden="true" />
-                <span>{t('schemaJumpToModel')}</span>
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                const unlinked = dereferenceSchemaOnce(schema ?? {}, schemaRootDoc);
-                lastCommittedSigRef.current = null;
-                onChangeSchema(unlinked);
-              }}
-            >
-              <Unlink size={11} aria-hidden="true" />
-              <span>{t('schemaUnlinkRef')}</span>
-            </Button>
-          </div>
-        </div>
-      ) : mode === 'visual' ? (
+        );
+      })() : mode === 'visual' ? (
         <div className="as-design-schema-table">
           <div className="as-design-schema-head">
             <span>{t('designFieldName')}</span>
@@ -879,6 +953,11 @@ export function DesignView({
   const [tagDraft, setTagDraft] = useState('');
   const [newStatusDraft, setNewStatusDraft] = useState('');
   const [addingStatus, setAddingStatus] = useState(false);
+  const [descEditing, setDescEditing] = useState(!ep.description?.trim());
+
+  useEffect(() => {
+    setDescEditing(!ep.description?.trim());
+  }, [ep.id]);
 
   useEffect(() => {
     if (!responses.some((r) => r.statusCode === selectedStatus)) {
@@ -1111,17 +1190,62 @@ export function DesignView({
             </div>
           </div>
 
-          <label className="as-design-field-label">
-            <span>{t('designEndpointDesc')}</span>
-            <textarea
-              className="as-design-desc-input"
-              rows={2}
-              value={ep.description ?? ''}
-              onChange={(e) =>
-                actions.updateActiveEndpoint((cur) => ({ ...cur, description: e.target.value }))
-              }
-            />
-          </label>
+          <div className="as-design-field-label">
+            <div className="as-design-desc-head">
+              <span>{t('designEndpointDesc')}</span>
+              <div className="as-body-mode-group" role="tablist" aria-label={t('designEndpointDesc')}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!descEditing}
+                  className="as-body-mode-btn"
+                  data-active={!descEditing ? 'true' : 'false'}
+                  onClick={() => setDescEditing(false)}
+                >
+                  <Eye size={11} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={descEditing}
+                  className="as-body-mode-btn"
+                  data-active={descEditing ? 'true' : 'false'}
+                  onClick={() => setDescEditing(true)}
+                >
+                  <PenTool size={11} aria-hidden="true" style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                  Markdown
+                </button>
+              </div>
+            </div>
+            {descEditing ? (
+              <textarea
+                className="as-design-desc-input"
+                rows={5}
+                value={ep.description ?? ''}
+                placeholder="Supports Markdown: `code`, **bold**, lists, and > [!NOTE] callouts"
+                onChange={(e) =>
+                  actions.updateActiveEndpoint((cur) => ({ ...cur, description: e.target.value }))
+                }
+              />
+            ) : ep.description?.trim() ? (
+              <div
+                className="as-design-desc-preview"
+                onDoubleClick={() => setDescEditing(true)}
+                title="Double-click to edit"
+              >
+                <MarkdownText text={ep.description} />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="as-design-desc-empty"
+                onClick={() => setDescEditing(true)}
+              >
+                + {t('designEndpointDesc')}
+              </button>
+            )}
+          </div>
 
           <div className="as-design-field-label">
             <span>{t('designTags')}</span>
@@ -1181,6 +1305,15 @@ export function DesignView({
 
           {parameters.length > 0 && (
             <div className="as-design-param-table">
+              <div className="as-design-param-head">
+                <span>{t('designFieldName')}</span>
+                <span>In</span>
+                <span>{t('designFieldType')}</span>
+                <span style={{ textAlign: 'center' }}>{t('designFieldReq')}</span>
+                <span>{t('docExample')}</span>
+                <span>{t('designFieldDesc')}</span>
+                <span />
+              </div>
               {parameters.map((param, idx) => (
                 <div key={`${param.in}-${idx}`} className="as-design-param-row">
                   <input
@@ -1374,7 +1507,6 @@ export function DesignView({
               aria-label={t('designStatusDescPlaceholder')}
               value={activeResp.description ?? ''}
               placeholder={t('designStatusDescPlaceholder')}
-              className="flex-1"
               onChange={(e) =>
                 updateResponseEntry(activeResp.statusCode, (r) => ({
                   ...r,
@@ -1382,15 +1514,26 @@ export function DesignView({
                 }))
               }
             />
-            <Input
-              aria-label="Content-Type"
-              spellCheck={false}
-              value={activeResp.contentType ?? 'application/json'}
-              className="font-mono"
-              onChange={(e) =>
+            <StudioSelect
+              size="sm"
+              className="as-cselect--block font-mono"
+              ariaLabel="Content-Type"
+              value={activeResp.contentType || 'application/json'}
+              options={Array.from(
+                new Set([
+                  'application/json',
+                  'text/plain',
+                  'application/xml',
+                  'text/html',
+                  'text/event-stream',
+                  'application/octet-stream',
+                  ...(activeResp.contentType ? [activeResp.contentType] : []),
+                ]),
+              ).map((ct) => ({ value: ct, label: ct }))}
+              onChange={(val) =>
                 updateResponseEntry(activeResp.statusCode, (r) => ({
                   ...r,
-                  contentType: e.target.value,
+                  contentType: val,
                 }))
               }
             />

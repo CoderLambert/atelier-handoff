@@ -5053,10 +5053,159 @@ function BottomBar({
   ] });
 }
 
+// examples/plugins/api-studio/src/client/components/MarkdownText.tsx
+import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+var CALLOUT_LABELS = {
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution"
+};
+function isSafeHttpUrl(url) {
+  return /^https?:\/\/[^\s<>]+$/iu.test(url.trim());
+}
+function renderInlineMarkdown(text) {
+  const nodes = [];
+  const tokenRe = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\(([^)\s]+)\)/gu;
+  let lastIndex = 0;
+  let key = 0;
+  let match;
+  while ((match = tokenRe.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    if (match[1] !== void 0) {
+      nodes.push(
+        /* @__PURE__ */ jsx2("code", { className: "as-md-code", children: match[1] }, `c-${key++}`)
+      );
+    } else if (match[2] !== void 0) {
+      nodes.push(/* @__PURE__ */ jsx2("strong", { children: match[2] }, `b-${key++}`));
+    } else if (match[3] !== void 0 && match[4] !== void 0) {
+      const href = match[4];
+      if (isSafeHttpUrl(href)) {
+        nodes.push(
+          /* @__PURE__ */ jsx2(
+            "a",
+            {
+              className: "as-md-link",
+              href,
+              target: "_blank",
+              rel: "noopener noreferrer",
+              children: match[3]
+            },
+            `a-${key++}`
+          )
+        );
+      } else {
+        nodes.push(match[0]);
+      }
+    }
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
+}
+function InlineMarkdown({
+  text,
+  className
+}) {
+  return /* @__PURE__ */ jsx2("span", { className, children: renderInlineMarkdown(text) });
+}
+function parseMarkdownBlocks(raw) {
+  const lines = raw.replace(/\r\n?/gu, "\n").split("\n");
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const trimmed = line.trim();
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+    if (/^>\s?/u.test(trimmed)) {
+      const qLines = [];
+      while (i < lines.length && /^>\s?/u.test((lines[i] ?? "").trim())) {
+        qLines.push((lines[i] ?? "").trim().replace(/^>\s?/u, ""));
+        i += 1;
+      }
+      const first = (qLines[0] ?? "").trim();
+      const calloutMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/iu.exec(first);
+      if (calloutMatch) {
+        const callout = calloutMatch[1].toLowerCase();
+        const bodyLines = qLines.slice(1).filter((l) => l.trim().length > 0);
+        blocks.push({ kind: "callout", callout, lines: bodyLines });
+      } else {
+        blocks.push({ kind: "quote", lines: qLines.filter((l) => l.trim().length > 0) });
+      }
+      continue;
+    }
+    if (/^[-*]\s+/u.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*]\s+/u.test((lines[i] ?? "").trim())) {
+        items.push((lines[i] ?? "").trim().replace(/^[-*]\s+/u, ""));
+        i += 1;
+      }
+      blocks.push({ kind: "ul", items });
+      continue;
+    }
+    if (/^\d+\.\s+/u.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/u.test((lines[i] ?? "").trim())) {
+        items.push((lines[i] ?? "").trim().replace(/^\d+\.\s+/u, ""));
+        i += 1;
+      }
+      blocks.push({ kind: "ol", items });
+      continue;
+    }
+    const pLines = [];
+    while (i < lines.length) {
+      const cur = (lines[i] ?? "").trim();
+      if (!cur || /^>\s?/u.test(cur) || /^[-*]\s+/u.test(cur) || /^\d+\.\s+/u.test(cur)) {
+        break;
+      }
+      pLines.push(cur);
+      i += 1;
+    }
+    if (pLines.length > 0) {
+      blocks.push({ kind: "p", lines: pLines });
+    }
+  }
+  return blocks;
+}
+function MarkdownText({
+  text,
+  className = ""
+}) {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const blocks = parseMarkdownBlocks(trimmed);
+  return /* @__PURE__ */ jsx2("div", { className: `as-md-root ${className}`.trim(), children: blocks.map((block, idx) => {
+    if (block.kind === "callout") {
+      return /* @__PURE__ */ jsxs2("div", { className: "as-md-callout", "data-kind": block.callout, children: [
+        /* @__PURE__ */ jsx2("div", { className: "as-md-callout-title", children: CALLOUT_LABELS[block.callout] }),
+        /* @__PURE__ */ jsx2("div", { className: "as-md-callout-body", children: block.lines.map((line, li) => /* @__PURE__ */ jsx2("p", { className: "as-md-p", children: renderInlineMarkdown(line) }, li)) })
+      ] }, idx);
+    }
+    if (block.kind === "quote") {
+      return /* @__PURE__ */ jsx2("blockquote", { className: "as-md-quote", children: block.lines.map((line, li) => /* @__PURE__ */ jsx2("p", { className: "as-md-p", children: renderInlineMarkdown(line) }, li)) }, idx);
+    }
+    if (block.kind === "ul") {
+      return /* @__PURE__ */ jsx2("ul", { className: "as-md-list", children: block.items.map((item, li) => /* @__PURE__ */ jsx2("li", { children: renderInlineMarkdown(item) }, li)) }, idx);
+    }
+    if (block.kind === "ol") {
+      return /* @__PURE__ */ jsx2("ol", { className: "as-md-list as-md-list-ol", children: block.items.map((item, li) => /* @__PURE__ */ jsx2("li", { children: renderInlineMarkdown(item) }, li)) }, idx);
+    }
+    return /* @__PURE__ */ jsx2("p", { className: "as-md-p", children: renderInlineMarkdown(block.lines.join(" ")) }, idx);
+  }) });
+}
+
 // examples/plugins/api-studio/src/client/components/StudioSelect.tsx
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo as useMemo2, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function StudioSelect({
   id,
   value,
@@ -5205,7 +5354,7 @@ function StudioSelect({
     }
   };
   const portalHost = open && typeof document !== "undefined" ? rootRef.current?.closest('[data-plugin-id="community.api-studio"]') ?? document.body : null;
-  const menuElement = open && menuCoords ? /* @__PURE__ */ jsx2(
+  const menuElement = open && menuCoords ? /* @__PURE__ */ jsx3(
     "div",
     {
       ref: menuRef,
@@ -5228,7 +5377,7 @@ function StudioSelect({
       children: options.map((opt, idx) => {
         const selected = opt.value === value;
         const highlighted = idx === activeIndex;
-        return /* @__PURE__ */ jsxs2(
+        return /* @__PURE__ */ jsxs3(
           "button",
           {
             type: "button",
@@ -5242,12 +5391,12 @@ function StudioSelect({
             onMouseEnter: () => setActiveIndex(idx),
             onClick: () => commitOption(opt),
             children: [
-              /* @__PURE__ */ jsx2("span", { className: "as-cselect-check", "aria-hidden": "true", children: selected && /* @__PURE__ */ jsx2(Check, { size: 12 }) }),
-              /* @__PURE__ */ jsxs2("span", { className: "as-cselect-option-main", children: [
-                /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-label", children: opt.label }),
-                opt.description && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-desc as-tabular", children: opt.description })
+              /* @__PURE__ */ jsx3("span", { className: "as-cselect-check", "aria-hidden": "true", children: selected && /* @__PURE__ */ jsx3(Check, { size: 12 }) }),
+              /* @__PURE__ */ jsxs3("span", { className: "as-cselect-option-main", children: [
+                /* @__PURE__ */ jsx3("span", { className: "as-cselect-option-label", children: opt.label }),
+                opt.description && /* @__PURE__ */ jsx3("span", { className: "as-cselect-option-desc as-tabular", children: opt.description })
               ] }),
-              opt.badge && /* @__PURE__ */ jsx2("span", { className: "as-cselect-option-badge as-tabular", children: opt.badge })
+              opt.badge && /* @__PURE__ */ jsx3("span", { className: "as-cselect-option-badge as-tabular", children: opt.badge })
             ]
           },
           opt.value
@@ -5255,7 +5404,7 @@ function StudioSelect({
       })
     }
   ) : null;
-  return /* @__PURE__ */ jsxs2(
+  return /* @__PURE__ */ jsxs3(
     "div",
     {
       ref: rootRef,
@@ -5264,7 +5413,7 @@ function StudioSelect({
       "data-open": open ? "true" : "false",
       style,
       children: [
-        /* @__PURE__ */ jsxs2(
+        /* @__PURE__ */ jsxs3(
           "button",
           {
             ref: triggerRef,
@@ -5282,9 +5431,9 @@ function StudioSelect({
             onClick: () => !disabled && setOpen((prev) => !prev),
             onKeyDown: handleTriggerKeyDown,
             children: [
-              /* @__PURE__ */ jsx2("span", { className: "as-cselect-value", children: selectedOption ? selectedOption.label : placeholder }),
-              selectedOption?.badge && /* @__PURE__ */ jsx2("span", { className: "as-cselect-badge as-tabular", children: selectedOption.badge }),
-              /* @__PURE__ */ jsx2(ChevronDown, { size: 13, className: "as-cselect-chevron", "aria-hidden": "true" })
+              /* @__PURE__ */ jsx3("span", { className: "as-cselect-value", children: selectedOption ? selectedOption.label : placeholder }),
+              selectedOption?.badge && /* @__PURE__ */ jsx3("span", { className: "as-cselect-badge as-tabular", children: selectedOption.badge }),
+              /* @__PURE__ */ jsx3(ChevronDown, { size: 13, className: "as-cselect-chevron", "aria-hidden": "true" })
             ]
           }
         ),
@@ -6149,7 +6298,7 @@ ${indent}})`;
 }
 
 // examples/plugins/api-studio/src/client/components/DesignView.tsx
-import { Fragment, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+import { Fragment, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 var FIELD_TYPES = ["string", "integer", "number", "boolean", "object", "array", "$ref"];
 var STRING_FORMATS = ["", "email", "uuid", "date-time", "date", "uri", "ipv4"];
 var PARAM_LOCATIONS = ["path", "query", "header", "cookie"];
@@ -6398,9 +6547,9 @@ function SchemaFieldEditor({
       setJsonError(t("designInvalidJson"));
     }
   };
-  const renderRows = (list, depth) => list.map((node) => /* @__PURE__ */ jsxs3(React2.Fragment, { children: [
-    /* @__PURE__ */ jsxs3("div", { className: "as-design-schema-row", style: { paddingLeft: 8 + depth * 18 }, children: [
-      /* @__PURE__ */ jsx3(
+  const renderRows = (list, depth) => list.map((node) => /* @__PURE__ */ jsxs4(React2.Fragment, { children: [
+    /* @__PURE__ */ jsxs4("div", { className: "as-design-schema-row", style: { paddingLeft: 8 + depth * 18 }, children: [
+      /* @__PURE__ */ jsx4(
         "input",
         {
           type: "text",
@@ -6412,7 +6561,7 @@ function SchemaFieldEditor({
           onChange: (e) => commitNodes(updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, name: e.target.value })))
         }
       ),
-      /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4(
         StudioSelect,
         {
           size: "xs",
@@ -6428,7 +6577,7 @@ function SchemaFieldEditor({
           )
         }
       ),
-      /* @__PURE__ */ jsx3("label", { className: "as-design-chk-cell", title: t("designFieldReq"), children: /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4("label", { className: "as-design-chk-cell", title: t("designFieldReq"), children: /* @__PURE__ */ jsx4(
         "input",
         {
           type: "checkbox",
@@ -6438,7 +6587,7 @@ function SchemaFieldEditor({
           )
         }
       ) }),
-      /* @__PURE__ */ jsx3("label", { className: "as-design-chk-cell", title: t("designFieldNull"), children: /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4("label", { className: "as-design-chk-cell", title: t("designFieldNull"), children: /* @__PURE__ */ jsx4(
         "input",
         {
           type: "checkbox",
@@ -6448,9 +6597,9 @@ function SchemaFieldEditor({
           )
         }
       ) }),
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-rules-cell", children: [
-        node.type === "$ref" && /* @__PURE__ */ jsxs3(Fragment, { children: [
-          /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-rules-cell", children: [
+        node.type === "$ref" && /* @__PURE__ */ jsxs4(Fragment, { children: [
+          /* @__PURE__ */ jsx4(
             StudioSelect,
             {
               size: "xs",
@@ -6467,7 +6616,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          node.refName && onJumpToSchema && /* @__PURE__ */ jsx3(
+          node.refName && onJumpToSchema && /* @__PURE__ */ jsx4(
             "button",
             {
               type: "button",
@@ -6475,10 +6624,10 @@ function SchemaFieldEditor({
               title: t("schemaJumpToModel"),
               "aria-label": t("schemaJumpToModel"),
               onClick: () => onJumpToSchema(node.refName),
-              children: /* @__PURE__ */ jsx3(ExternalLink, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx4(ExternalLink, { size: 11, "aria-hidden": "true" })
             }
           ),
-          node.refName && schemaRootDoc && /* @__PURE__ */ jsx3(
+          node.refName && schemaRootDoc && /* @__PURE__ */ jsx4(
             "button",
             {
               type: "button",
@@ -6513,12 +6662,12 @@ function SchemaFieldEditor({
                   )
                 );
               },
-              children: /* @__PURE__ */ jsx3(Unlink, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx4(Unlink, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }),
-        node.type === "string" && /* @__PURE__ */ jsxs3(Fragment, { children: [
-          /* @__PURE__ */ jsx3(
+        node.type === "string" && /* @__PURE__ */ jsxs4(Fragment, { children: [
+          /* @__PURE__ */ jsx4(
             StudioSelect,
             {
               size: "xs",
@@ -6530,7 +6679,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6542,7 +6691,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6554,7 +6703,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6568,8 +6717,8 @@ function SchemaFieldEditor({
             }
           )
         ] }),
-        (node.type === "integer" || node.type === "number") && /* @__PURE__ */ jsxs3(Fragment, { children: [
-          /* @__PURE__ */ jsx3(
+        (node.type === "integer" || node.type === "number") && /* @__PURE__ */ jsxs4(Fragment, { children: [
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6581,7 +6730,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6593,7 +6742,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6606,8 +6755,8 @@ function SchemaFieldEditor({
             }
           )
         ] }),
-        node.type === "array" && /* @__PURE__ */ jsxs3(Fragment, { children: [
-          /* @__PURE__ */ jsx3(
+        node.type === "array" && /* @__PURE__ */ jsxs4(Fragment, { children: [
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6619,7 +6768,7 @@ function SchemaFieldEditor({
               )
             }
           ),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -6632,7 +6781,7 @@ function SchemaFieldEditor({
             }
           )
         ] }),
-        node.type !== "$ref" && /* @__PURE__ */ jsx3(
+        node.type !== "$ref" && /* @__PURE__ */ jsx4(
           "input",
           {
             type: "text",
@@ -6646,7 +6795,7 @@ function SchemaFieldEditor({
           }
         )
       ] }),
-      /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4(
         "input",
         {
           type: "text",
@@ -6659,8 +6808,8 @@ function SchemaFieldEditor({
           )
         }
       ),
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-row-actions", children: [
-        (node.type === "object" || node.type === "array") && depth < 5 && /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-row-actions", children: [
+        (node.type === "object" || node.type === "array") && depth < 5 && /* @__PURE__ */ jsx4(
           "button",
           {
             type: "button",
@@ -6668,10 +6817,10 @@ function SchemaFieldEditor({
             title: t("designAddChild"),
             "aria-label": t("designAddChild"),
             onClick: () => commitNodes(addChildToNode(nodes, node.id)),
-            children: /* @__PURE__ */ jsx3(Plus, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx4(Plus, { size: 11, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx3(
+        /* @__PURE__ */ jsx4(
           "button",
           {
             type: "button",
@@ -6679,17 +6828,17 @@ function SchemaFieldEditor({
             title: t("delete"),
             "aria-label": t("delete"),
             onClick: () => commitNodes(deleteNodeById(nodes, node.id)),
-            children: /* @__PURE__ */ jsx3(Trash, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx4(Trash, { size: 11, "aria-hidden": "true" })
           }
         )
       ] })
     ] }),
     node.children.length > 0 && renderRows(node.children, depth + 1)
   ] }, node.id));
-  return /* @__PURE__ */ jsxs3("div", { className: "as-design-schema-box", children: [
-    /* @__PURE__ */ jsxs3("div", { className: "as-design-schema-toolbar", children: [
-      !hideModeSwitch ? /* @__PURE__ */ jsxs3("div", { className: "as-jtv-mode-group", role: "group", children: [
-        /* @__PURE__ */ jsx3(
+  return /* @__PURE__ */ jsxs4("div", { className: "as-design-schema-box", children: [
+    /* @__PURE__ */ jsxs4("div", { className: "as-design-schema-toolbar", children: [
+      !hideModeSwitch ? /* @__PURE__ */ jsxs4("div", { className: "as-jtv-mode-group", role: "group", children: [
+        /* @__PURE__ */ jsx4(
           "button",
           {
             type: "button",
@@ -6700,7 +6849,7 @@ function SchemaFieldEditor({
             children: t("designVisualMode")
           }
         ),
-        /* @__PURE__ */ jsxs3(
+        /* @__PURE__ */ jsxs4(
           "button",
           {
             type: "button",
@@ -6709,16 +6858,16 @@ function SchemaFieldEditor({
             "aria-pressed": mode === "json",
             onClick: () => setMode("json"),
             children: [
-              /* @__PURE__ */ jsx3(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 3 } }),
+              /* @__PURE__ */ jsx4(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 3 } }),
               t("designRawJsonMode")
             ]
           }
         )
-      ] }) : /* @__PURE__ */ jsx3("div", {}),
-      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-        mode === "visual" && /* @__PURE__ */ jsxs3(Fragment, { children: [
-          /* @__PURE__ */ jsxs3("label", { className: "as-cookie-flag-chk", children: [
-            /* @__PURE__ */ jsx3(
+      ] }) : /* @__PURE__ */ jsx4("div", {}),
+      /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
+        mode === "visual" && /* @__PURE__ */ jsxs4(Fragment, { children: [
+          /* @__PURE__ */ jsxs4("label", { className: "as-cookie-flag-chk", children: [
+            /* @__PURE__ */ jsx4(
               "input",
               {
                 type: "checkbox",
@@ -6729,9 +6878,9 @@ function SchemaFieldEditor({
                 }
               }
             ),
-            /* @__PURE__ */ jsx3("span", { children: t("designStrictProps") })
+            /* @__PURE__ */ jsx4("span", { children: t("designStrictProps") })
           ] }),
-          allowRootRef && availableModels.length > 0 && /* @__PURE__ */ jsx3(
+          allowRootRef && availableModels.length > 0 && /* @__PURE__ */ jsx4(
             StudioSelect,
             {
               size: "xs",
@@ -6752,72 +6901,133 @@ function SchemaFieldEditor({
               }
             }
           ),
-          !rootRefName && /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddRootField, children: [
-            /* @__PURE__ */ jsx3(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx3("span", { children: t("designAddField") })
+          !rootRefName && /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddRootField, children: [
+            /* @__PURE__ */ jsx4(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("designAddField") })
           ] })
         ] }),
-        mode === "json" && /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "default", size: "xs", onClick: handleApplyRawJson, children: [
-          /* @__PURE__ */ jsx3(Check, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx3("span", { children: t("designApplyJson") })
+        mode === "json" && /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "default", size: "xs", onClick: handleApplyRawJson, children: [
+          /* @__PURE__ */ jsx4(Check, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx4("span", { children: t("designApplyJson") })
         ] })
       ] })
     ] }),
-    mode === "visual" && rootRefName ? /* @__PURE__ */ jsxs3("div", { className: "as-schema-ref-banner", children: [
-      /* @__PURE__ */ jsxs3("div", { className: "as-schema-ref-banner-info", children: [
-        /* @__PURE__ */ jsxs3("span", { className: "as-muted-note", style: { fontSize: 12 }, children: [
-          t("schemaRootRefBanner"),
-          ":"
+    mode === "visual" && rootRefName ? (() => {
+      const resolvedRef = dereferenceSchemaOnce(schema4 ?? {}, schemaRootDoc);
+      const previewNodes = schemaToFieldNodes(resolvedRef, 0);
+      const renderPreviewRows = (items, depth) => items.map((node) => /* @__PURE__ */ jsxs4(React2.Fragment, { children: [
+        /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-preview-row", children: [
+          /* @__PURE__ */ jsxs4(
+            "span",
+            {
+              className: "as-schema-ref-preview-name font-mono",
+              style: { paddingLeft: depth * 14 },
+              title: node.name,
+              children: [
+                depth > 0 && /* @__PURE__ */ jsx4("span", { className: "as-schema-ref-branch", "aria-hidden": "true", children: "\u2514" }),
+                /* @__PURE__ */ jsx4("span", { children: node.name })
+              ]
+            }
+          ),
+          /* @__PURE__ */ jsx4("span", { className: "as-schema-ref-preview-type font-mono", children: node.type === "$ref" && node.refName ? /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "as-ref-chip font-mono",
+              onClick: () => onJumpToSchema?.(node.refName),
+              children: /* @__PURE__ */ jsx4("span", { children: node.refName })
+            }
+          ) : /* @__PURE__ */ jsxs4(Fragment, { children: [
+            node.type,
+            node.format ? `<${node.format}>` : "",
+            node.nullable ? " | null" : ""
+          ] }) }),
+          /* @__PURE__ */ jsx4(
+            "span",
+            {
+              className: "as-doc-param-req",
+              "data-required": node.required ? "true" : "false",
+              children: node.required ? t("docRequired") : t("docOptional")
+            }
+          ),
+          /* @__PURE__ */ jsx4("span", { className: "as-schema-ref-preview-desc", children: node.description ? /* @__PURE__ */ jsx4(InlineMarkdown, { text: node.description }) : "\u2014" })
         ] }),
-        /* @__PURE__ */ jsxs3(
-          "button",
-          {
-            type: "button",
-            className: "as-ref-chip font-mono",
-            onClick: () => onJumpToSchema?.(rootRefName),
-            children: [
-              /* @__PURE__ */ jsx3("span", { children: rootRefName }),
-              /* @__PURE__ */ jsx3(ExternalLink, { size: 11, "aria-hidden": "true" })
-            ]
-          }
-        )
-      ] }),
-      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        onJumpToSchema && /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: () => onJumpToSchema(rootRefName), children: [
-          /* @__PURE__ */ jsx3(ExternalLink, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx3("span", { children: t("schemaJumpToModel") })
+        node.children.length > 0 && depth < 2 && renderPreviewRows(node.children, depth + 1)
+      ] }, node.id));
+      return /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-block", children: [
+        /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-banner", children: [
+          /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-banner-info", children: [
+            /* @__PURE__ */ jsxs4("span", { className: "as-muted-note", style: { fontSize: 12 }, children: [
+              t("schemaRootRefBanner"),
+              ":"
+            ] }),
+            /* @__PURE__ */ jsxs4(
+              "button",
+              {
+                type: "button",
+                className: "as-ref-chip font-mono",
+                onClick: () => onJumpToSchema?.(rootRefName),
+                children: [
+                  /* @__PURE__ */ jsx4("span", { children: rootRefName }),
+                  /* @__PURE__ */ jsx4(ExternalLink, { size: 11, "aria-hidden": "true" })
+                ]
+              }
+            ),
+            previewNodes.length > 0 && /* @__PURE__ */ jsxs4("span", { className: "as-doc-chip-muted as-tabular", children: [
+              previewNodes.length,
+              " fields"
+            ] })
+          ] }),
+          /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+            onJumpToSchema && /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: () => onJumpToSchema(rootRefName), children: [
+              /* @__PURE__ */ jsx4(ExternalLink, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx4("span", { children: t("schemaJumpToModel") })
+            ] }),
+            /* @__PURE__ */ jsxs4(
+              Button,
+              {
+                type: "button",
+                variant: "outline",
+                size: "xs",
+                onClick: () => {
+                  const unlinked = dereferenceSchemaOnce(schema4 ?? {}, schemaRootDoc);
+                  lastCommittedSigRef.current = null;
+                  onChangeSchema(unlinked);
+                },
+                children: [
+                  /* @__PURE__ */ jsx4(Unlink, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx4("span", { children: t("schemaUnlinkRef") })
+                ]
+              }
+            )
+          ] })
         ] }),
-        /* @__PURE__ */ jsxs3(
-          Button,
-          {
-            type: "button",
-            variant: "outline",
-            size: "xs",
-            onClick: () => {
-              const unlinked = dereferenceSchemaOnce(schema4 ?? {}, schemaRootDoc);
-              lastCommittedSigRef.current = null;
-              onChangeSchema(unlinked);
-            },
-            children: [
-              /* @__PURE__ */ jsx3(Unlink, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx3("span", { children: t("schemaUnlinkRef") })
-            ]
-          }
-        )
-      ] })
-    ] }) : mode === "visual" ? /* @__PURE__ */ jsxs3("div", { className: "as-design-schema-table", children: [
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-schema-head", children: [
-        /* @__PURE__ */ jsx3("span", { children: t("designFieldName") }),
-        /* @__PURE__ */ jsx3("span", { children: t("designFieldType") }),
-        /* @__PURE__ */ jsx3("span", { style: { textAlign: "center" }, children: t("designFieldReq") }),
-        /* @__PURE__ */ jsx3("span", { style: { textAlign: "center" }, children: t("designFieldNull") }),
-        /* @__PURE__ */ jsx3("span", { children: t("designFieldRules") }),
-        /* @__PURE__ */ jsx3("span", { children: t("designFieldDesc") }),
-        /* @__PURE__ */ jsx3("span", {})
+        previewNodes.length > 0 ? /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-preview", children: [
+          /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-preview-head", children: [
+            /* @__PURE__ */ jsx4("span", { children: t("designFieldName") }),
+            /* @__PURE__ */ jsx4("span", { children: t("designFieldType") }),
+            /* @__PURE__ */ jsx4("span", { children: t("designFieldReq") }),
+            /* @__PURE__ */ jsx4("span", { children: t("designFieldDesc") })
+          ] }),
+          renderPreviewRows(previewNodes, 0)
+        ] }) : resolvedRef && typeof resolvedRef.type === "string" ? /* @__PURE__ */ jsxs4("div", { className: "as-schema-ref-primitive", children: [
+          /* @__PURE__ */ jsx4("span", { className: "as-doc-param-type font-mono", children: String(resolvedRef.type) }),
+          typeof resolvedRef.description === "string" && resolvedRef.description && /* @__PURE__ */ jsx4("span", { className: "as-schema-ref-preview-desc", children: /* @__PURE__ */ jsx4(InlineMarkdown, { text: resolvedRef.description }) })
+        ] }) : null
+      ] });
+    })() : mode === "visual" ? /* @__PURE__ */ jsxs4("div", { className: "as-design-schema-table", children: [
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-schema-head", children: [
+        /* @__PURE__ */ jsx4("span", { children: t("designFieldName") }),
+        /* @__PURE__ */ jsx4("span", { children: t("designFieldType") }),
+        /* @__PURE__ */ jsx4("span", { style: { textAlign: "center" }, children: t("designFieldReq") }),
+        /* @__PURE__ */ jsx4("span", { style: { textAlign: "center" }, children: t("designFieldNull") }),
+        /* @__PURE__ */ jsx4("span", { children: t("designFieldRules") }),
+        /* @__PURE__ */ jsx4("span", { children: t("designFieldDesc") }),
+        /* @__PURE__ */ jsx4("span", {})
       ] }),
-      nodes.length === 0 ? /* @__PURE__ */ jsx3("div", { className: "as-muted-note", style: { padding: "12px 10px", fontSize: 12 }, children: t("designAddField") }) : renderRows(nodes, 0)
-    ] }) : /* @__PURE__ */ jsxs3("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-      /* @__PURE__ */ jsx3(
+      nodes.length === 0 ? /* @__PURE__ */ jsx4("div", { className: "as-muted-note", style: { padding: "12px 10px", fontSize: 12 }, children: t("designAddField") }) : renderRows(nodes, 0)
+    ] }) : /* @__PURE__ */ jsxs4("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      /* @__PURE__ */ jsx4(
         "textarea",
         {
           className: "as-design-raw-textarea font-mono",
@@ -6831,8 +7041,8 @@ function SchemaFieldEditor({
           }
         }
       ),
-      jsonError2 && /* @__PURE__ */ jsx3("div", { className: "as-design-error", children: jsonError2 }),
-      rawApplied && !jsonError2 && /* @__PURE__ */ jsxs3("div", { className: "as-muted-note", role: "status", children: [
+      jsonError2 && /* @__PURE__ */ jsx4("div", { className: "as-design-error", children: jsonError2 }),
+      rawApplied && !jsonError2 && /* @__PURE__ */ jsxs4("div", { className: "as-muted-note", role: "status", children: [
         t("designApplyJson"),
         " \u2713"
       ] })
@@ -6879,6 +7089,10 @@ function DesignView({
   const [tagDraft, setTagDraft] = useState2("");
   const [newStatusDraft, setNewStatusDraft] = useState2("");
   const [addingStatus, setAddingStatus] = useState2(false);
+  const [descEditing, setDescEditing] = useState2(!ep.description?.trim());
+  useEffect2(() => {
+    setDescEditing(!ep.description?.trim());
+  }, [ep.id]);
   useEffect2(() => {
     if (!responses.some((r) => r.statusCode === selectedStatus)) {
       setSelectedStatus(responses[0]?.statusCode ?? "200");
@@ -7003,27 +7217,27 @@ function DesignView({
     await actions.saveActiveEndpoint();
     sdk.ui.toast({ message: t("designSavedToast"), tone: "success", durationMs: 2e3 });
   };
-  return /* @__PURE__ */ jsx3("div", { className: "as-design-root", children: /* @__PURE__ */ jsxs3("div", { className: "as-design-inner", children: [
-    /* @__PURE__ */ jsxs3("div", { className: "as-design-header", children: [
-      /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-        /* @__PURE__ */ jsx3(PenTool, { size: 14, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx3("h2", { className: "as-design-title", children: t("designBasicInfo") })
+  return /* @__PURE__ */ jsx4("div", { className: "as-design-root", children: /* @__PURE__ */ jsxs4("div", { className: "as-design-inner", children: [
+    /* @__PURE__ */ jsxs4("div", { className: "as-design-header", children: [
+      /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        /* @__PURE__ */ jsx4(PenTool, { size: 14, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx4("h2", { className: "as-design-title", children: t("designBasicInfo") })
       ] }),
-      /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "default", size: "sm", onClick: () => void handleSaveDesign(), children: [
-        /* @__PURE__ */ jsx3(Save, { size: 13, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx3("span", { children: t("designSaveBtn") })
+      /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "default", size: "sm", onClick: () => void handleSaveDesign(), children: [
+        /* @__PURE__ */ jsx4(Save, { size: 13, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx4("span", { children: t("designSaveBtn") })
       ] })
     ] }),
-    activeTab.activeCaseId && /* @__PURE__ */ jsxs3("div", { className: "as-case-banner", role: "status", children: [
-      /* @__PURE__ */ jsxs3("span", { children: [
-        /* @__PURE__ */ jsxs3("strong", { children: [
+    activeTab.activeCaseId && /* @__PURE__ */ jsxs4("div", { className: "as-case-banner", role: "status", children: [
+      /* @__PURE__ */ jsxs4("span", { children: [
+        /* @__PURE__ */ jsxs4("strong", { children: [
           t("caseBannerLabel"),
           ":"
         ] }),
         " ",
         activeTab.activeCaseName
       ] }),
-      /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4(
         "button",
         {
           type: "button",
@@ -7033,9 +7247,9 @@ function DesignView({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs3("section", { className: "as-design-card", "aria-label": t("designBasicInfo"), children: [
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-url-row", children: [
-        /* @__PURE__ */ jsx3(
+    /* @__PURE__ */ jsxs4("section", { className: "as-design-card", "aria-label": t("designBasicInfo"), children: [
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-url-row", children: [
+        /* @__PURE__ */ jsx4(
           StudioSelect,
           {
             size: "sm",
@@ -7050,7 +7264,7 @@ function DesignView({
             }))
           }
         ),
-        /* @__PURE__ */ jsx3(
+        /* @__PURE__ */ jsx4(
           Input,
           {
             value: ep.url,
@@ -7061,10 +7275,10 @@ function DesignView({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-meta-grid", children: [
-        /* @__PURE__ */ jsxs3("label", { className: "as-design-field-label", children: [
-          /* @__PURE__ */ jsx3("span", { children: t("designEndpointName") }),
-          /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-meta-grid", children: [
+        /* @__PURE__ */ jsxs4("label", { className: "as-design-field-label", children: [
+          /* @__PURE__ */ jsx4("span", { children: t("designEndpointName") }),
+          /* @__PURE__ */ jsx4(
             Input,
             {
               value: ep.name,
@@ -7072,10 +7286,10 @@ function DesignView({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs3("div", { className: "as-design-field-label", children: [
-          /* @__PURE__ */ jsx3("span", { children: t("designDeprecated") }),
-          /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 8, height: 32 }, children: [
-            /* @__PURE__ */ jsx3(
+        /* @__PURE__ */ jsxs4("div", { className: "as-design-field-label", children: [
+          /* @__PURE__ */ jsx4("span", { children: t("designDeprecated") }),
+          /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 8, height: 32 }, children: [
+            /* @__PURE__ */ jsx4(
               Switch,
               {
                 checked: Boolean(docMeta.deprecated),
@@ -7083,39 +7297,93 @@ function DesignView({
                 "aria-label": t("designDeprecated")
               }
             ),
-            /* @__PURE__ */ jsx3("span", { className: "as-muted-note", style: { fontSize: 12 }, children: docMeta.deprecated ? t("deprecatedBadge") : "Active" })
+            /* @__PURE__ */ jsx4("span", { className: "as-muted-note", style: { fontSize: 12 }, children: docMeta.deprecated ? t("deprecatedBadge") : "Active" })
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ jsxs3("label", { className: "as-design-field-label", children: [
-        /* @__PURE__ */ jsx3("span", { children: t("designEndpointDesc") }),
-        /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-field-label", children: [
+        /* @__PURE__ */ jsxs4("div", { className: "as-design-desc-head", children: [
+          /* @__PURE__ */ jsx4("span", { children: t("designEndpointDesc") }),
+          /* @__PURE__ */ jsxs4("div", { className: "as-body-mode-group", role: "tablist", "aria-label": t("designEndpointDesc"), children: [
+            /* @__PURE__ */ jsxs4(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": !descEditing,
+                className: "as-body-mode-btn",
+                "data-active": !descEditing ? "true" : "false",
+                onClick: () => setDescEditing(false),
+                children: [
+                  /* @__PURE__ */ jsx4(Eye, { size: 11, "aria-hidden": "true", style: { marginRight: 4, verticalAlign: "-1px" } }),
+                  "Preview"
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs4(
+              "button",
+              {
+                type: "button",
+                role: "tab",
+                "aria-selected": descEditing,
+                className: "as-body-mode-btn",
+                "data-active": descEditing ? "true" : "false",
+                onClick: () => setDescEditing(true),
+                children: [
+                  /* @__PURE__ */ jsx4(PenTool, { size: 11, "aria-hidden": "true", style: { marginRight: 4, verticalAlign: "-1px" } }),
+                  "Markdown"
+                ]
+              }
+            )
+          ] })
+        ] }),
+        descEditing ? /* @__PURE__ */ jsx4(
           "textarea",
           {
             className: "as-design-desc-input",
-            rows: 2,
+            rows: 5,
             value: ep.description ?? "",
+            placeholder: "Supports Markdown: `code`, **bold**, lists, and > [!NOTE] callouts",
             onChange: (e) => actions.updateActiveEndpoint((cur) => ({ ...cur, description: e.target.value }))
+          }
+        ) : ep.description?.trim() ? /* @__PURE__ */ jsx4(
+          "div",
+          {
+            className: "as-design-desc-preview",
+            onDoubleClick: () => setDescEditing(true),
+            title: "Double-click to edit",
+            children: /* @__PURE__ */ jsx4(MarkdownText, { text: ep.description })
+          }
+        ) : /* @__PURE__ */ jsxs4(
+          "button",
+          {
+            type: "button",
+            className: "as-design-desc-empty",
+            onClick: () => setDescEditing(true),
+            children: [
+              "+ ",
+              t("designEndpointDesc")
+            ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-field-label", children: [
-        /* @__PURE__ */ jsx3("span", { children: t("designTags") }),
-        /* @__PURE__ */ jsxs3("div", { className: "as-design-tags-wrap", children: [
-          tags.map((tag) => /* @__PURE__ */ jsxs3("span", { className: "as-design-tag-pill", children: [
-            /* @__PURE__ */ jsx3("span", { children: tag }),
-            /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-field-label", children: [
+        /* @__PURE__ */ jsx4("span", { children: t("designTags") }),
+        /* @__PURE__ */ jsxs4("div", { className: "as-design-tags-wrap", children: [
+          tags.map((tag) => /* @__PURE__ */ jsxs4("span", { className: "as-design-tag-pill", children: [
+            /* @__PURE__ */ jsx4("span", { children: tag }),
+            /* @__PURE__ */ jsx4(
               "button",
               {
                 type: "button",
                 className: "as-design-tag-rm",
                 "aria-label": `${t("delete")} ${tag}`,
                 onClick: () => updateDocMeta({ tags: tags.filter((x) => x !== tag) }),
-                children: /* @__PURE__ */ jsx3(X, { size: 10, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx4(X, { size: 10, "aria-hidden": "true" })
               }
             )
           ] }, tag)),
-          /* @__PURE__ */ jsx3(
+          /* @__PURE__ */ jsx4(
             "input",
             {
               type: "text",
@@ -7129,15 +7397,15 @@ function DesignView({
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs3("section", { className: "as-design-card", "aria-label": t("designParamsTitle"), children: [
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-sec-head", children: [
-        /* @__PURE__ */ jsx3("h3", { className: "as-design-h3", children: t("designParamsTitle") }),
-        /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-          /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: handleSyncParamsFromDebug, children: [
-            /* @__PURE__ */ jsx3(RefreshCw, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx3("span", { children: t("designSyncFromDebug") })
+    /* @__PURE__ */ jsxs4("section", { className: "as-design-card", "aria-label": t("designParamsTitle"), children: [
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-sec-head", children: [
+        /* @__PURE__ */ jsx4("h3", { className: "as-design-h3", children: t("designParamsTitle") }),
+        /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: handleSyncParamsFromDebug, children: [
+            /* @__PURE__ */ jsx4(RefreshCw, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("designSyncFromDebug") })
           ] }),
-          /* @__PURE__ */ jsxs3(
+          /* @__PURE__ */ jsxs4(
             Button,
             {
               type: "button",
@@ -7150,116 +7418,127 @@ function DesignView({
                 ]
               }),
               children: [
-                /* @__PURE__ */ jsx3(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: t("designAddParam") })
+                /* @__PURE__ */ jsx4(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx4("span", { children: t("designAddParam") })
               ]
             }
           )
         ] })
       ] }),
-      parameters.length > 0 && /* @__PURE__ */ jsx3("div", { className: "as-design-param-table", children: parameters.map((param, idx) => /* @__PURE__ */ jsxs3("div", { className: "as-design-param-row", children: [
-        /* @__PURE__ */ jsx3(
-          "input",
-          {
-            type: "text",
-            className: "as-design-cell-input font-mono",
-            value: param.name,
-            placeholder: t("designFieldName"),
-            spellCheck: false,
-            onChange: (e) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, name: e.target.value } : p
-              )
-            })
-          }
-        ),
-        /* @__PURE__ */ jsx3(
-          StudioSelect,
-          {
-            size: "xs",
-            ariaLabel: "Parameter location",
-            value: param.in,
-            options: PARAM_LOCATIONS.map((loc) => ({ value: loc, label: loc })),
-            onChange: (val) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, in: val } : p
-              )
-            })
-          }
-        ),
-        /* @__PURE__ */ jsx3(
-          StudioSelect,
-          {
-            size: "xs",
-            className: "font-mono",
-            ariaLabel: "Parameter type",
-            value: param.type || "string",
-            options: FIELD_TYPES.map((ft) => ({ value: ft, label: ft })),
-            onChange: (val) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, type: val } : p
-              )
-            })
-          }
-        ),
-        /* @__PURE__ */ jsx3("label", { className: "as-design-chk-cell", title: t("designFieldReq"), children: /* @__PURE__ */ jsx3(
-          "input",
-          {
-            type: "checkbox",
-            checked: param.required,
-            onChange: (e) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, required: e.target.checked } : p
-              )
-            })
-          }
-        ) }),
-        /* @__PURE__ */ jsx3(
-          "input",
-          {
-            type: "text",
-            className: "as-design-cell-input font-mono",
-            value: param.example ?? "",
-            placeholder: "example",
-            spellCheck: false,
-            onChange: (e) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, example: e.target.value } : p
-              )
-            })
-          }
-        ),
-        /* @__PURE__ */ jsx3(
-          "input",
-          {
-            type: "text",
-            className: "as-design-cell-input",
-            value: param.description ?? "",
-            placeholder: t("designFieldDesc"),
-            onChange: (e) => updateDocMeta({
-              parameters: parameters.map(
-                (p, i) => i === idx ? { ...p, description: e.target.value } : p
-              )
-            })
-          }
-        ),
-        /* @__PURE__ */ jsx3(
-          "button",
-          {
-            type: "button",
-            className: "as-icon-btn",
-            "aria-label": t("delete"),
-            onClick: () => updateDocMeta({
-              parameters: parameters.filter((_, i) => i !== idx)
-            }),
-            children: /* @__PURE__ */ jsx3(Trash, { size: 11, "aria-hidden": "true" })
-          }
-        )
-      ] }, `${param.in}-${idx}`)) })
+      parameters.length > 0 && /* @__PURE__ */ jsxs4("div", { className: "as-design-param-table", children: [
+        /* @__PURE__ */ jsxs4("div", { className: "as-design-param-head", children: [
+          /* @__PURE__ */ jsx4("span", { children: t("designFieldName") }),
+          /* @__PURE__ */ jsx4("span", { children: "In" }),
+          /* @__PURE__ */ jsx4("span", { children: t("designFieldType") }),
+          /* @__PURE__ */ jsx4("span", { style: { textAlign: "center" }, children: t("designFieldReq") }),
+          /* @__PURE__ */ jsx4("span", { children: t("docExample") }),
+          /* @__PURE__ */ jsx4("span", { children: t("designFieldDesc") }),
+          /* @__PURE__ */ jsx4("span", {})
+        ] }),
+        parameters.map((param, idx) => /* @__PURE__ */ jsxs4("div", { className: "as-design-param-row", children: [
+          /* @__PURE__ */ jsx4(
+            "input",
+            {
+              type: "text",
+              className: "as-design-cell-input font-mono",
+              value: param.name,
+              placeholder: t("designFieldName"),
+              spellCheck: false,
+              onChange: (e) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, name: e.target.value } : p
+                )
+              })
+            }
+          ),
+          /* @__PURE__ */ jsx4(
+            StudioSelect,
+            {
+              size: "xs",
+              ariaLabel: "Parameter location",
+              value: param.in,
+              options: PARAM_LOCATIONS.map((loc) => ({ value: loc, label: loc })),
+              onChange: (val) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, in: val } : p
+                )
+              })
+            }
+          ),
+          /* @__PURE__ */ jsx4(
+            StudioSelect,
+            {
+              size: "xs",
+              className: "font-mono",
+              ariaLabel: "Parameter type",
+              value: param.type || "string",
+              options: FIELD_TYPES.map((ft) => ({ value: ft, label: ft })),
+              onChange: (val) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, type: val } : p
+                )
+              })
+            }
+          ),
+          /* @__PURE__ */ jsx4("label", { className: "as-design-chk-cell", title: t("designFieldReq"), children: /* @__PURE__ */ jsx4(
+            "input",
+            {
+              type: "checkbox",
+              checked: param.required,
+              onChange: (e) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, required: e.target.checked } : p
+                )
+              })
+            }
+          ) }),
+          /* @__PURE__ */ jsx4(
+            "input",
+            {
+              type: "text",
+              className: "as-design-cell-input font-mono",
+              value: param.example ?? "",
+              placeholder: "example",
+              spellCheck: false,
+              onChange: (e) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, example: e.target.value } : p
+                )
+              })
+            }
+          ),
+          /* @__PURE__ */ jsx4(
+            "input",
+            {
+              type: "text",
+              className: "as-design-cell-input",
+              value: param.description ?? "",
+              placeholder: t("designFieldDesc"),
+              onChange: (e) => updateDocMeta({
+                parameters: parameters.map(
+                  (p, i) => i === idx ? { ...p, description: e.target.value } : p
+                )
+              })
+            }
+          ),
+          /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "as-icon-btn",
+              "aria-label": t("delete"),
+              onClick: () => updateDocMeta({
+                parameters: parameters.filter((_, i) => i !== idx)
+              }),
+              children: /* @__PURE__ */ jsx4(Trash, { size: 11, "aria-hidden": "true" })
+            }
+          )
+        ] }, `${param.in}-${idx}`))
+      ] })
     ] }),
-    ep.method !== "GET" && ep.method !== "HEAD" && /* @__PURE__ */ jsxs3("section", { className: "as-design-card", "aria-label": t("designRequestSchema"), children: [
-      /* @__PURE__ */ jsx3("div", { className: "as-design-sec-head", children: /* @__PURE__ */ jsx3("h3", { className: "as-design-h3", children: t("designRequestSchema") }) }),
-      /* @__PURE__ */ jsx3(
+    ep.method !== "GET" && ep.method !== "HEAD" && /* @__PURE__ */ jsxs4("section", { className: "as-design-card", "aria-label": t("designRequestSchema"), children: [
+      /* @__PURE__ */ jsx4("div", { className: "as-design-sec-head", children: /* @__PURE__ */ jsx4("h3", { className: "as-design-h3", children: t("designRequestSchema") }) }),
+      /* @__PURE__ */ jsx4(
         SchemaFieldEditor,
         {
           schema: ep.requestSchema,
@@ -7272,12 +7551,12 @@ function DesignView({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs3("section", { className: "as-design-card", "aria-label": t("designResponsesTitle"), children: [
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-sec-head", children: [
-        /* @__PURE__ */ jsx3("h3", { className: "as-design-h3", children: t("designResponsesTitle") }),
-        /* @__PURE__ */ jsxs3("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-          responses.map((resp) => /* @__PURE__ */ jsxs3("span", { className: "as-doc-resp-pill-wrap", children: [
-            /* @__PURE__ */ jsx3(
+    /* @__PURE__ */ jsxs4("section", { className: "as-design-card", "aria-label": t("designResponsesTitle"), children: [
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-sec-head", children: [
+        /* @__PURE__ */ jsx4("h3", { className: "as-design-h3", children: t("designResponsesTitle") }),
+        /* @__PURE__ */ jsxs4("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+          responses.map((resp) => /* @__PURE__ */ jsxs4("span", { className: "as-doc-resp-pill-wrap", children: [
+            /* @__PURE__ */ jsx4(
               "button",
               {
                 type: "button",
@@ -7285,10 +7564,10 @@ function DesignView({
                 "data-active": resp.statusCode === activeResp.statusCode,
                 "aria-pressed": resp.statusCode === activeResp.statusCode,
                 onClick: () => setSelectedStatus(resp.statusCode),
-                children: /* @__PURE__ */ jsx3("span", { className: "as-tabular", children: resp.statusCode })
+                children: /* @__PURE__ */ jsx4("span", { className: "as-tabular", children: resp.statusCode })
               }
             ),
-            responses.length > 1 && /* @__PURE__ */ jsx3(
+            responses.length > 1 && /* @__PURE__ */ jsx4(
               "button",
               {
                 type: "button",
@@ -7296,12 +7575,12 @@ function DesignView({
                 "aria-label": `${t("delete")} ${resp.statusCode}`,
                 title: `${t("delete")} ${resp.statusCode}`,
                 onClick: () => handleDeleteStatusCode(resp.statusCode),
-                children: /* @__PURE__ */ jsx3(X, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx4(X, { size: 11, "aria-hidden": "true" })
               }
             )
           ] }, resp.statusCode)),
-          addingStatus ? /* @__PURE__ */ jsxs3("div", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
-            /* @__PURE__ */ jsx3(
+          addingStatus ? /* @__PURE__ */ jsxs4("div", { style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
+            /* @__PURE__ */ jsx4(
               "input",
               {
                 type: "text",
@@ -7319,7 +7598,7 @@ function DesignView({
                 }
               }
             ),
-            /* @__PURE__ */ jsx3(
+            /* @__PURE__ */ jsx4(
               Button,
               {
                 type: "button",
@@ -7327,44 +7606,54 @@ function DesignView({
                 size: "xs",
                 "aria-label": t("designAddStatus"),
                 onClick: handleAddStatusCode,
-                children: /* @__PURE__ */ jsx3(Check, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx4(Check, { size: 11, "aria-hidden": "true" })
               }
             )
-          ] }) : /* @__PURE__ */ jsxs3(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setAddingStatus(true), children: [
-            /* @__PURE__ */ jsx3(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx3("span", { children: t("designAddStatus") })
+          ] }) : /* @__PURE__ */ jsxs4(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setAddingStatus(true), children: [
+            /* @__PURE__ */ jsx4(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx4("span", { children: t("designAddStatus") })
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ jsxs3("div", { className: "as-design-resp-meta", children: [
-        /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsxs4("div", { className: "as-design-resp-meta", children: [
+        /* @__PURE__ */ jsx4(
           Input,
           {
             "aria-label": t("designStatusDescPlaceholder"),
             value: activeResp.description ?? "",
             placeholder: t("designStatusDescPlaceholder"),
-            className: "flex-1",
             onChange: (e) => updateResponseEntry(activeResp.statusCode, (r) => ({
               ...r,
               description: e.target.value
             }))
           }
         ),
-        /* @__PURE__ */ jsx3(
-          Input,
+        /* @__PURE__ */ jsx4(
+          StudioSelect,
           {
-            "aria-label": "Content-Type",
-            spellCheck: false,
-            value: activeResp.contentType ?? "application/json",
-            className: "font-mono",
-            onChange: (e) => updateResponseEntry(activeResp.statusCode, (r) => ({
+            size: "sm",
+            className: "as-cselect--block font-mono",
+            ariaLabel: "Content-Type",
+            value: activeResp.contentType || "application/json",
+            options: Array.from(
+              /* @__PURE__ */ new Set([
+                "application/json",
+                "text/plain",
+                "application/xml",
+                "text/html",
+                "text/event-stream",
+                "application/octet-stream",
+                ...activeResp.contentType ? [activeResp.contentType] : []
+              ])
+            ).map((ct) => ({ value: ct, label: ct })),
+            onChange: (val) => updateResponseEntry(activeResp.statusCode, (r) => ({
               ...r,
-              contentType: e.target.value
+              contentType: val
             }))
           }
         )
       ] }),
-      /* @__PURE__ */ jsx3(
+      /* @__PURE__ */ jsx4(
         SchemaFieldEditor,
         {
           schema: activeResp.schema,
@@ -7382,7 +7671,7 @@ function DesignView({
 
 // examples/plugins/api-studio/src/client/components/DocView.tsx
 import React3, { useEffect as useEffect3, useMemo as useMemo4, useRef as useRef3, useState as useState3 } from "react";
-import { Fragment as Fragment2, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+import { Fragment as Fragment2, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 var PARAM_LOCATION_ORDER = ["path", "query", "header", "cookie"];
 var EMPTY_SERVERS = [];
 var CODE_SAMPLE_LANGS = [
@@ -7694,26 +7983,26 @@ function DocView({
   };
   const renderSecurityGuide = (sec) => {
     if (sec.type === "http" && sec.scheme === "bearer") {
-      return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-        /* @__PURE__ */ jsx4("p", { className: "as-doc-sec-text", children: sec.description || t("docBearerGuide") }),
-        /* @__PURE__ */ jsxs4("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs4("span", { className: "as-muted", children: [
+      return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+        /* @__PURE__ */ jsx5("p", { className: "as-doc-sec-text", children: sec.description || t("docBearerGuide") }),
+        /* @__PURE__ */ jsxs5("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs5("span", { className: "as-muted", children: [
             t("docExample"),
             ":"
           ] }),
-          /* @__PURE__ */ jsx4("code", { children: "Authorization: Bearer ************" })
+          /* @__PURE__ */ jsx5("code", { children: "Authorization: Bearer ************" })
         ] })
       ] });
     }
     if (sec.type === "http" && sec.scheme === "basic") {
-      return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-        /* @__PURE__ */ jsx4("p", { className: "as-doc-sec-text", children: sec.description || t("docBasicGuide") }),
-        /* @__PURE__ */ jsxs4("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs4("span", { className: "as-muted", children: [
+      return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+        /* @__PURE__ */ jsx5("p", { className: "as-doc-sec-text", children: sec.description || t("docBasicGuide") }),
+        /* @__PURE__ */ jsxs5("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs5("span", { className: "as-muted", children: [
             t("docExample"),
             ":"
           ] }),
-          /* @__PURE__ */ jsx4("code", { children: "Authorization: Basic <base64(user:pass)>" })
+          /* @__PURE__ */ jsx5("code", { children: "Authorization: Basic <base64(user:pass)>" })
         ] })
       ] });
     }
@@ -7721,39 +8010,39 @@ function DocView({
       const locText = sec.in === "query" ? "Query" : sec.in === "cookie" ? "Cookie" : "Header";
       const paramName = sec.paramName || "X-API-Key";
       const guide = t("docApiKeyGuide").replace("{location}", locText).replace("{param}", paramName);
-      return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-        /* @__PURE__ */ jsx4("p", { className: "as-doc-sec-text", children: sec.description || guide }),
-        /* @__PURE__ */ jsxs4("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs4("span", { className: "as-muted", children: [
+      return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+        /* @__PURE__ */ jsx5("p", { className: "as-doc-sec-text", children: sec.description || guide }),
+        /* @__PURE__ */ jsxs5("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs5("span", { className: "as-muted", children: [
             t("docExample"),
             ":"
           ] }),
-          /* @__PURE__ */ jsx4("code", { children: sec.in === "query" ? `?${paramName}=************` : `${paramName}: ************` })
+          /* @__PURE__ */ jsx5("code", { children: sec.in === "query" ? `?${paramName}=************` : `${paramName}: ************` })
         ] })
       ] });
     }
     if (sec.type === "oauth2" || sec.type === "openIdConnect") {
-      return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-        /* @__PURE__ */ jsx4("p", { className: "as-doc-sec-text", children: sec.description || t("docOAuthGuide") }),
-        sec.scopes && sec.scopes.length > 0 && /* @__PURE__ */ jsxs4("div", { className: "as-doc-sec-example", children: [
-          /* @__PURE__ */ jsxs4("span", { className: "as-muted", children: [
+      return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+        /* @__PURE__ */ jsx5("p", { className: "as-doc-sec-text", children: sec.description || t("docOAuthGuide") }),
+        sec.scopes && sec.scopes.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-doc-sec-example", children: [
+          /* @__PURE__ */ jsxs5("span", { className: "as-muted", children: [
             t("docScopes"),
             ":"
           ] }),
-          sec.scopes.map((scope, idx) => /* @__PURE__ */ jsx4("code", { children: scope }, `${scope}-${idx}`))
+          sec.scopes.map((scope, idx) => /* @__PURE__ */ jsx5("code", { children: scope }, `${scope}-${idx}`))
         ] })
       ] });
     }
-    return sec.description ? /* @__PURE__ */ jsx4("p", { className: "as-doc-sec-text", children: sec.description }) : null;
+    return sec.description ? /* @__PURE__ */ jsx5("p", { className: "as-doc-sec-text", children: sec.description }) : null;
   };
-  return /* @__PURE__ */ jsx4("article", { className: "as-doc-pane", "aria-label": t("docAriaLabel"), children: /* @__PURE__ */ jsxs4("div", { className: "as-doc-inner", children: [
-    /* @__PURE__ */ jsxs4("div", { className: "as-doc-toprow", children: [
-      /* @__PURE__ */ jsx4("div", { className: "as-doc-breadcrumb", children: breadcrumb.map((part, idx) => /* @__PURE__ */ jsxs4(React3.Fragment, { children: [
-        idx > 0 && /* @__PURE__ */ jsx4("span", { className: "as-doc-crumb-sep", children: "/" }),
-        /* @__PURE__ */ jsx4("span", { children: part })
+  return /* @__PURE__ */ jsx5("article", { className: "as-doc-pane", "aria-label": t("docAriaLabel"), children: /* @__PURE__ */ jsxs5("div", { className: "as-doc-inner", children: [
+    /* @__PURE__ */ jsxs5("div", { className: "as-doc-toprow", children: [
+      /* @__PURE__ */ jsx5("div", { className: "as-doc-breadcrumb", children: breadcrumb.map((part, idx) => /* @__PURE__ */ jsxs5(React3.Fragment, { children: [
+        idx > 0 && /* @__PURE__ */ jsx5("span", { className: "as-doc-crumb-sep", children: "/" }),
+        /* @__PURE__ */ jsx5("span", { children: part })
       ] }, `${part}-${idx}`)) }),
-      /* @__PURE__ */ jsxs4("div", { className: "as-doc-top-actions", children: [
-        /* @__PURE__ */ jsxs4(
+      /* @__PURE__ */ jsxs5("div", { className: "as-doc-top-actions", children: [
+        /* @__PURE__ */ jsxs5(
           "button",
           {
             type: "button",
@@ -7761,13 +8050,13 @@ function DocView({
             onClick: () => void handleSendToAi(),
             title: t("docSendToAi"),
             children: [
-              /* @__PURE__ */ jsx4(Sparkles, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx4("span", { children: t("docSendToAi") })
+              /* @__PURE__ */ jsx5(Sparkles, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx5("span", { children: t("docSendToAi") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs4("div", { className: "as-dropdown-wrap", ref: copyMenuRef, children: [
-          /* @__PURE__ */ jsxs4(
+        /* @__PURE__ */ jsxs5("div", { className: "as-dropdown-wrap", ref: copyMenuRef, children: [
+          /* @__PURE__ */ jsxs5(
             "button",
             {
               ref: copyTriggerRef,
@@ -7777,14 +8066,14 @@ function DocView({
               "aria-expanded": copyMenuOpen,
               "aria-haspopup": "menu",
               children: [
-                copiedPage ? /* @__PURE__ */ jsx4(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx4(Copy, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx4("span", { children: copiedPage ? t("copied") : t("docCopyPage") }),
-                /* @__PURE__ */ jsx4(ChevronDown, { size: 11, "aria-hidden": "true" })
+                copiedPage ? /* @__PURE__ */ jsx5(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx5(Copy, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: copiedPage ? t("copied") : t("docCopyPage") }),
+                /* @__PURE__ */ jsx5(ChevronDown, { size: 11, "aria-hidden": "true" })
               ]
             }
           ),
-          copyMenuOpen && /* @__PURE__ */ jsxs4("div", { className: "as-dropdown-menu", role: "menu", children: [
-            /* @__PURE__ */ jsxs4(
+          copyMenuOpen && /* @__PURE__ */ jsxs5("div", { className: "as-dropdown-menu", role: "menu", children: [
+            /* @__PURE__ */ jsxs5(
               "button",
               {
                 type: "button",
@@ -7792,12 +8081,12 @@ function DocView({
                 className: "as-dropdown-item",
                 onClick: () => void handleCopyExport("markdown"),
                 children: [
-                  /* @__PURE__ */ jsx4(FileText, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx4("span", { children: t("docCopyMarkdown") })
+                  /* @__PURE__ */ jsx5(FileText, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx5("span", { children: t("docCopyMarkdown") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs4(
+            /* @__PURE__ */ jsxs5(
               "button",
               {
                 type: "button",
@@ -7805,12 +8094,12 @@ function DocView({
                 className: "as-dropdown-item",
                 onClick: () => void handleCopyExport("openapi"),
                 children: [
-                  /* @__PURE__ */ jsx4(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx4("span", { children: t("docCopyOpenApi") })
+                  /* @__PURE__ */ jsx5(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx5("span", { children: t("docCopyOpenApi") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs4(
+            /* @__PURE__ */ jsxs5(
               "button",
               {
                 type: "button",
@@ -7818,12 +8107,12 @@ function DocView({
                 className: "as-dropdown-item",
                 onClick: () => void handleCopyExport("curl"),
                 children: [
-                  /* @__PURE__ */ jsx4(Terminal, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx4("span", { children: t("docCopyCurl") })
+                  /* @__PURE__ */ jsx5(Terminal, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx5("span", { children: t("docCopyCurl") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs4(
+            /* @__PURE__ */ jsxs5(
               "button",
               {
                 type: "button",
@@ -7831,8 +8120,8 @@ function DocView({
                 className: "as-dropdown-item",
                 onClick: () => void handleCopyExport("ts"),
                 children: [
-                  /* @__PURE__ */ jsx4(CodeXml, { size: 13, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx4("span", { children: t("docCopyTs") })
+                  /* @__PURE__ */ jsx5(CodeXml, { size: 13, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx5("span", { children: t("docCopyTs") })
                 ]
               }
             )
@@ -7840,15 +8129,15 @@ function DocView({
         ] })
       ] })
     ] }),
-    activeCollection && (activeCollection.version || activeCollection.description || collectionServers.length > 1) && /* @__PURE__ */ jsxs4("div", { className: "as-doc-overview", children: [
-      /* @__PURE__ */ jsxs4("div", { className: "as-doc-overview-main", children: [
-        /* @__PURE__ */ jsx4("span", { className: "as-doc-overview-name", children: activeCollection.name }),
-        activeCollection.version && /* @__PURE__ */ jsx4("span", { className: "as-doc-version-badge", children: /^[vV]/u.test(activeCollection.version) ? activeCollection.version : `v${activeCollection.version}` }),
-        activeCollection.description && /* @__PURE__ */ jsx4("span", { className: "as-doc-overview-desc", title: activeCollection.description, children: activeCollection.description })
+    activeCollection && (activeCollection.version || activeCollection.description || collectionServers.length > 1) && /* @__PURE__ */ jsxs5("div", { className: "as-doc-overview", children: [
+      /* @__PURE__ */ jsxs5("div", { className: "as-doc-overview-main", children: [
+        /* @__PURE__ */ jsx5("span", { className: "as-doc-overview-name", children: activeCollection.name }),
+        activeCollection.version && /* @__PURE__ */ jsx5("span", { className: "as-doc-version-badge", children: /^[vV]/u.test(activeCollection.version) ? activeCollection.version : `v${activeCollection.version}` }),
+        activeCollection.description && /* @__PURE__ */ jsx5("span", { className: "as-doc-overview-desc", title: activeCollection.description, children: activeCollection.description })
       ] }),
-      collectionServers.length > 1 && /* @__PURE__ */ jsxs4("label", { className: "as-doc-server-picker", children: [
-        /* @__PURE__ */ jsx4("span", { className: "as-muted", children: t("docServerLabel") }),
-        /* @__PURE__ */ jsx4(
+      collectionServers.length > 1 && /* @__PURE__ */ jsxs5("label", { className: "as-doc-server-picker", children: [
+        /* @__PURE__ */ jsx5("span", { className: "as-muted", children: t("docServerLabel") }),
+        /* @__PURE__ */ jsx5(
           StudioSelect,
           {
             size: "xs",
@@ -7871,14 +8160,14 @@ function DocView({
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsx4("div", { className: "as-doc-header", children: /* @__PURE__ */ jsxs4("h1", { className: "as-doc-title", children: [
-      /* @__PURE__ */ jsx4("span", { children: ep.name || t("unsavedRequest") }),
-      docMeta?.deprecated && /* @__PURE__ */ jsx4("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
+    /* @__PURE__ */ jsx5("div", { className: "as-doc-header", children: /* @__PURE__ */ jsxs5("h1", { className: "as-doc-title", children: [
+      /* @__PURE__ */ jsx5("span", { children: ep.name || t("unsavedRequest") }),
+      docMeta?.deprecated && /* @__PURE__ */ jsx5("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
     ] }) }),
-    /* @__PURE__ */ jsxs4("div", { className: "as-doc-pathbar", children: [
-      /* @__PURE__ */ jsx4("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-      /* @__PURE__ */ jsx4("code", { className: "as-doc-url", title: ep.url, children: ep.url || "/" }),
-      /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsxs5("div", { className: "as-doc-pathbar", children: [
+      /* @__PURE__ */ jsx5("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+      /* @__PURE__ */ jsx5("code", { className: "as-doc-url", title: ep.url, children: ep.url || "/" }),
+      /* @__PURE__ */ jsx5(
         "button",
         {
           type: "button",
@@ -7886,12 +8175,12 @@ function DocView({
           onClick: handleCopyUrl,
           title: t("copyUrl"),
           "aria-label": t("copyUrl"),
-          children: copiedUrl ? /* @__PURE__ */ jsx4(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx4(Copy, { size: 12, "aria-hidden": "true" })
+          children: copiedUrl ? /* @__PURE__ */ jsx5(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx5(Copy, { size: 12, "aria-hidden": "true" })
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs4("div", { className: "as-doc-actions", children: [
-      /* @__PURE__ */ jsxs4(
+    /* @__PURE__ */ jsxs5("div", { className: "as-doc-actions", children: [
+      /* @__PURE__ */ jsxs5(
         "button",
         {
           type: "button",
@@ -7899,30 +8188,30 @@ function DocView({
           "data-active": store.tryItDrawerOpen,
           onClick: () => actions.toggleTryItDrawer(true),
           children: [
-            /* @__PURE__ */ jsx4(Play, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx4("span", { children: t("tryItOut") })
+            /* @__PURE__ */ jsx5(Play, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx5("span", { children: t("tryItOut") })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs4(
+      /* @__PURE__ */ jsxs5(
         "button",
         {
           type: "button",
           className: "as-icon-btn",
           onClick: () => actions.setViewMode("debug"),
           children: [
-            /* @__PURE__ */ jsx4(Terminal, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx4("span", { children: t("openInDebugger") })
+            /* @__PURE__ */ jsx5(Terminal, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx5("span", { children: t("openInDebugger") })
           ]
         }
       )
     ] }),
-    ep.description && /* @__PURE__ */ jsx4("p", { className: "as-doc-desc", children: ep.description }),
-    /* @__PURE__ */ jsxs4("section", { className: "as-doc-section", "aria-label": t("docRequestParams"), children: [
-      /* @__PURE__ */ jsx4("h2", { className: "as-doc-h2", children: t("docRequestParams") }),
-      !hasAnyRequestParam && /* @__PURE__ */ jsx4("p", { className: "as-doc-empty-hint", children: t("docNoParams") }),
-      securityDocs.length > 0 && /* @__PURE__ */ jsxs4("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs4(
+    ep.description && /* @__PURE__ */ jsx5(MarkdownText, { text: ep.description, className: "as-doc-desc" }),
+    /* @__PURE__ */ jsxs5("section", { className: "as-doc-section", "aria-label": t("docRequestParams"), children: [
+      /* @__PURE__ */ jsx5("h2", { className: "as-doc-h2", children: t("docRequestParams") }),
+      !hasAnyRequestParam && /* @__PURE__ */ jsx5("p", { className: "as-doc-empty-hint", children: t("docNoParams") }),
+      securityDocs.length > 0 && /* @__PURE__ */ jsxs5("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs5(
           "button",
           {
             type: "button",
@@ -7930,33 +8219,33 @@ function DocView({
             onClick: () => setAuthExpanded((v) => !v),
             "aria-expanded": authExpanded,
             children: [
-              /* @__PURE__ */ jsxs4("span", { className: "as-doc-card-head-left", children: [
-                authExpanded ? /* @__PURE__ */ jsx4(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx4(ChevronRight, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx4(ShieldCheck, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx4("span", { children: t("docAuthorization") })
+              /* @__PURE__ */ jsxs5("span", { className: "as-doc-card-head-left", children: [
+                authExpanded ? /* @__PURE__ */ jsx5(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx5(ChevronRight, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx5("span", { children: t("docAuthorization") })
               ] }),
-              /* @__PURE__ */ jsx4("span", { className: "as-doc-chip-muted", children: securityDocs.map((s) => s.name).join(" \xB7 ") })
+              /* @__PURE__ */ jsx5("span", { className: "as-doc-chip-muted", children: securityDocs.map((s) => s.name).join(" \xB7 ") })
             ]
           }
         ),
-        authExpanded && /* @__PURE__ */ jsx4("div", { className: "as-doc-card-body", children: securityDocs.map((sec, idx) => /* @__PURE__ */ jsx4("div", { className: "as-doc-sec-item", children: renderSecurityGuide(sec) }, `${sec.name}-${idx}`)) })
+        authExpanded && /* @__PURE__ */ jsx5("div", { className: "as-doc-card-body", children: securityDocs.map((sec, idx) => /* @__PURE__ */ jsx5("div", { className: "as-doc-sec-item", children: renderSecurityGuide(sec) }, `${sec.name}-${idx}`)) })
       ] }),
-      groupedParams.map((group) => /* @__PURE__ */ jsxs4("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs4("div", { className: "as-doc-card-title", children: [
-          /* @__PURE__ */ jsx4("span", { children: locationLabel(group.location) }),
-          /* @__PURE__ */ jsx4("span", { className: "as-doc-chip-muted", children: group.items.length })
+      groupedParams.map((group) => /* @__PURE__ */ jsxs5("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs5("div", { className: "as-doc-card-title", children: [
+          /* @__PURE__ */ jsx5("span", { children: locationLabel(group.location) }),
+          /* @__PURE__ */ jsx5("span", { className: "as-doc-chip-muted", children: group.items.length })
         ] }),
-        /* @__PURE__ */ jsx4("div", { className: "as-doc-param-list", children: group.items.map((param, idx) => /* @__PURE__ */ jsxs4("div", { className: "as-doc-param-row", children: [
-          /* @__PURE__ */ jsxs4("div", { className: "as-doc-param-top", children: [
-            /* @__PURE__ */ jsxs4("div", { className: "as-doc-param-main", children: [
-              /* @__PURE__ */ jsx4("code", { className: "as-doc-param-name", children: param.name }),
-              /* @__PURE__ */ jsxs4("span", { className: "as-doc-param-type", children: [
+        /* @__PURE__ */ jsx5("div", { className: "as-doc-param-list", children: group.items.map((param, idx) => /* @__PURE__ */ jsxs5("div", { className: "as-doc-param-row", children: [
+          /* @__PURE__ */ jsxs5("div", { className: "as-doc-param-top", children: [
+            /* @__PURE__ */ jsxs5("div", { className: "as-doc-param-main", children: [
+              /* @__PURE__ */ jsx5("code", { className: "as-doc-param-name", children: param.name }),
+              /* @__PURE__ */ jsxs5("span", { className: "as-doc-param-type", children: [
                 param.type,
                 param.format ? ` <${param.format}>` : ""
               ] }),
-              param.deprecated && /* @__PURE__ */ jsx4("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
+              param.deprecated && /* @__PURE__ */ jsx5("span", { className: "as-doc-deprecated", children: t("deprecatedBadge") })
             ] }),
-            /* @__PURE__ */ jsx4(
+            /* @__PURE__ */ jsx5(
               "span",
               {
                 className: "as-doc-param-req",
@@ -7965,36 +8254,36 @@ function DocView({
               }
             )
           ] }),
-          param.description && /* @__PURE__ */ jsx4("p", { className: "as-doc-param-desc", children: param.description }),
-          (param.defaultValue !== void 0 || param.example || param.enum && param.enum.length > 0) && /* @__PURE__ */ jsxs4("div", { className: "as-doc-param-meta", children: [
-            param.defaultValue !== void 0 && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
+          param.description && /* @__PURE__ */ jsx5("p", { className: "as-doc-param-desc", children: /* @__PURE__ */ jsx5(InlineMarkdown, { text: param.description }) }),
+          (param.defaultValue !== void 0 || param.example || param.enum && param.enum.length > 0) && /* @__PURE__ */ jsxs5("div", { className: "as-doc-param-meta", children: [
+            param.defaultValue !== void 0 && /* @__PURE__ */ jsxs5("span", { className: "as-doc-meta-chip", children: [
               t("docDefault"),
               ": ",
-              /* @__PURE__ */ jsx4("code", { children: param.defaultValue })
+              /* @__PURE__ */ jsx5("code", { children: param.defaultValue })
             ] }),
-            param.example && param.example !== param.defaultValue && /* @__PURE__ */ jsxs4("span", { className: "as-doc-meta-chip", children: [
+            param.example && param.example !== param.defaultValue && /* @__PURE__ */ jsxs5("span", { className: "as-doc-meta-chip", children: [
               t("docExample"),
               ": ",
-              /* @__PURE__ */ jsx4("code", { children: param.example })
+              /* @__PURE__ */ jsx5("code", { children: param.example })
             ] }),
-            param.enum && param.enum.map((val, eIdx) => /* @__PURE__ */ jsx4("span", { className: "as-doc-meta-chip", children: /* @__PURE__ */ jsx4("code", { children: val }) }, `${val}-${eIdx}`))
+            param.enum && param.enum.map((val, eIdx) => /* @__PURE__ */ jsx5("span", { className: "as-doc-meta-chip", children: /* @__PURE__ */ jsx5("code", { children: val }) }, `${val}-${eIdx}`))
           ] })
         ] }, `${group.location}-${param.name}-${idx}`)) })
       ] }, group.location)),
-      hasBodyDoc && /* @__PURE__ */ jsxs4("div", { className: "as-doc-card", children: [
-        /* @__PURE__ */ jsxs4("div", { className: "as-doc-card-title", children: [
-          /* @__PURE__ */ jsx4("span", { children: t("docRequestBody") }),
-          /* @__PURE__ */ jsxs4("div", { className: "as-doc-card-badges", children: [
-            /* @__PURE__ */ jsx4("span", { className: "as-doc-chip-muted", children: docMeta?.requestBodyContentType || "application/json" }),
-            docMeta?.requestBodyRequired && /* @__PURE__ */ jsx4("span", { className: "as-doc-param-req", "data-required": "true", children: t("docRequired") })
+      hasBodyDoc && /* @__PURE__ */ jsxs5("div", { className: "as-doc-card", children: [
+        /* @__PURE__ */ jsxs5("div", { className: "as-doc-card-title", children: [
+          /* @__PURE__ */ jsx5("span", { children: t("docRequestBody") }),
+          /* @__PURE__ */ jsxs5("div", { className: "as-doc-card-badges", children: [
+            /* @__PURE__ */ jsx5("span", { className: "as-doc-chip-muted", children: docMeta?.requestBodyContentType || "application/json" }),
+            docMeta?.requestBodyRequired && /* @__PURE__ */ jsx5("span", { className: "as-doc-param-req", "data-required": "true", children: t("docRequired") })
           ] })
         ] }),
-        docMeta?.requestBodyDescription && /* @__PURE__ */ jsx4("p", { className: "as-doc-body-desc", children: docMeta.requestBodyDescription }),
-        /* @__PURE__ */ jsx4("div", { className: "as-doc-schema-wrap", children: ep.requestSchema ? (() => {
+        docMeta?.requestBodyDescription && /* @__PURE__ */ jsx5("div", { className: "as-doc-body-desc", children: /* @__PURE__ */ jsx5(MarkdownText, { text: docMeta.requestBodyDescription }) }),
+        /* @__PURE__ */ jsx5("div", { className: "as-doc-schema-wrap", children: ep.requestSchema ? (() => {
           const reqRefName = typeof ep.requestSchema.$ref === "string" ? extractRefSchemaName(ep.requestSchema.$ref) : ep.requestSchema.type === "array" && ep.requestSchema.items && typeof ep.requestSchema.items === "object" && typeof ep.requestSchema.items.$ref === "string" ? extractRefSchemaName(ep.requestSchema.items.$ref) : null;
           const resolvedReq = resolveSchemaRef(ep.requestSchema, schemaRootDoc) ?? ep.requestSchema;
-          return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-            reqRefName && docColId && /* @__PURE__ */ jsx4("div", { style: { marginBottom: 6 }, children: /* @__PURE__ */ jsx4(
+          return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+            reqRefName && docColId && /* @__PURE__ */ jsx5("div", { style: { marginBottom: 6 }, children: /* @__PURE__ */ jsx5(
               "button",
               {
                 type: "button",
@@ -8004,7 +8293,7 @@ function DocView({
                 children: ep.requestSchema.type === "array" ? `array<${reqRefName}>` : reqRefName
               }
             ) }),
-            /* @__PURE__ */ jsx4(
+            /* @__PURE__ */ jsx5(
               SchemaViewer,
               {
                 schema: resolvedReq,
@@ -8013,7 +8302,7 @@ function DocView({
               }
             )
           ] });
-        })() : /* @__PURE__ */ jsx4(
+        })() : /* @__PURE__ */ jsx5(
           CodeViewer,
           {
             code: ep.body.content,
@@ -8023,10 +8312,10 @@ function DocView({
         ) })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs4("section", { className: "as-doc-section", "aria-label": t("docResponses"), children: [
-      /* @__PURE__ */ jsx4("h2", { className: "as-doc-h2", children: t("docResponses") }),
-      responseDocs.length === 0 ? /* @__PURE__ */ jsx4("p", { className: "as-doc-empty-hint", children: t("docNoResponses") }) : /* @__PURE__ */ jsxs4(Fragment2, { children: [
-        /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsxs5("section", { className: "as-doc-section", "aria-label": t("docResponses"), children: [
+      /* @__PURE__ */ jsx5("h2", { className: "as-doc-h2", children: t("docResponses") }),
+      responseDocs.length === 0 ? /* @__PURE__ */ jsx5("p", { className: "as-doc-empty-hint", children: t("docNoResponses") }) : /* @__PURE__ */ jsxs5(Fragment2, { children: [
+        /* @__PURE__ */ jsx5(
           "div",
           {
             className: "as-doc-resp-tabs",
@@ -8071,7 +8360,7 @@ function DocView({
               const active = activeResponse?.statusCode === resp.statusCode;
               const tabId = `as-doc-resp-tab-${ep.id}-${resp.statusCode}`;
               const panelId = `as-doc-resp-panel-${ep.id}-${resp.statusCode}`;
-              return /* @__PURE__ */ jsxs4(
+              return /* @__PURE__ */ jsxs5(
                 "button",
                 {
                   ref: (el) => {
@@ -8087,7 +8376,7 @@ function DocView({
                   "data-active": active,
                   onClick: () => setSelectedStatus(resp.statusCode),
                   children: [
-                    /* @__PURE__ */ jsx4(
+                    /* @__PURE__ */ jsx5(
                       "span",
                       {
                         className: "as-doc-status-dot",
@@ -8095,8 +8384,8 @@ function DocView({
                         "aria-hidden": "true"
                       }
                     ),
-                    /* @__PURE__ */ jsx4("span", { children: resp.statusCode }),
-                    resp.description && /* @__PURE__ */ jsx4("span", { className: "as-doc-resp-pill-desc", children: resp.description })
+                    /* @__PURE__ */ jsx5("span", { children: resp.statusCode }),
+                    resp.description && /* @__PURE__ */ jsx5("span", { className: "as-doc-resp-pill-desc", children: resp.description })
                   ]
                 },
                 resp.statusCode
@@ -8104,7 +8393,7 @@ function DocView({
             })
           }
         ),
-        activeResponse && /* @__PURE__ */ jsxs4(
+        activeResponse && /* @__PURE__ */ jsxs5(
           "div",
           {
             className: "as-doc-card",
@@ -8112,9 +8401,9 @@ function DocView({
             id: `as-doc-resp-panel-${ep.id}-${activeResponse.statusCode}`,
             "aria-labelledby": `as-doc-resp-tab-${ep.id}-${activeResponse.statusCode}`,
             children: [
-              /* @__PURE__ */ jsxs4("div", { className: "as-doc-card-title", children: [
-                /* @__PURE__ */ jsxs4("span", { className: "as-doc-card-head-left", children: [
-                  /* @__PURE__ */ jsx4(
+              /* @__PURE__ */ jsxs5("div", { className: "as-doc-card-title", children: [
+                /* @__PURE__ */ jsxs5("span", { className: "as-doc-card-head-left", children: [
+                  /* @__PURE__ */ jsx5(
                     "span",
                     {
                       className: "as-doc-status-dot",
@@ -8122,15 +8411,15 @@ function DocView({
                       "aria-hidden": "true"
                     }
                   ),
-                  /* @__PURE__ */ jsxs4("span", { children: [
+                  /* @__PURE__ */ jsxs5("span", { children: [
                     activeResponse.statusCode,
                     activeResponse.description ? ` \xB7 ${activeResponse.description}` : ` ${t("docResponseFallback")}`
                   ] })
                 ] }),
-                /* @__PURE__ */ jsxs4("div", { className: "as-doc-card-badges", children: [
-                  activeResponse.contentType && /* @__PURE__ */ jsx4("span", { className: "as-doc-chip-muted", children: activeResponse.contentType }),
-                  activeResponse.schema && resolvedResponseExample !== void 0 && /* @__PURE__ */ jsxs4("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
-                    /* @__PURE__ */ jsx4(
+                /* @__PURE__ */ jsxs5("div", { className: "as-doc-card-badges", children: [
+                  activeResponse.contentType && /* @__PURE__ */ jsx5("span", { className: "as-doc-chip-muted", children: activeResponse.contentType }),
+                  activeResponse.schema && resolvedResponseExample !== void 0 && /* @__PURE__ */ jsxs5("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
+                    /* @__PURE__ */ jsx5(
                       "button",
                       {
                         type: "button",
@@ -8141,7 +8430,7 @@ function DocView({
                         children: t("docSchemaTab")
                       }
                     ),
-                    /* @__PURE__ */ jsx4(
+                    /* @__PURE__ */ jsx5(
                       "button",
                       {
                         type: "button",
@@ -8155,12 +8444,12 @@ function DocView({
                   ] })
                 ] })
               ] }),
-              /* @__PURE__ */ jsx4("div", { className: "as-doc-schema-wrap", children: activeResponse.schema && respViewMode === "schema" ? /* @__PURE__ */ jsxs4(Fragment2, { children: [
+              /* @__PURE__ */ jsx5("div", { className: "as-doc-schema-wrap", children: activeResponse.schema && respViewMode === "schema" ? /* @__PURE__ */ jsxs5(Fragment2, { children: [
                 (() => {
                   const respRefName = typeof activeResponse.schema.$ref === "string" ? extractRefSchemaName(activeResponse.schema.$ref) : activeResponse.schema.type === "array" && activeResponse.schema.items && typeof activeResponse.schema.items === "object" && typeof activeResponse.schema.items.$ref === "string" ? extractRefSchemaName(activeResponse.schema.items.$ref) : null;
                   const flatFields = extractTopLevelFields(activeResponse.schema, schemaRootDoc);
-                  return /* @__PURE__ */ jsxs4(Fragment2, { children: [
-                    respRefName && docColId && /* @__PURE__ */ jsx4("div", { style: { marginBottom: 6 }, children: /* @__PURE__ */ jsx4(
+                  return /* @__PURE__ */ jsxs5(Fragment2, { children: [
+                    respRefName && docColId && /* @__PURE__ */ jsx5("div", { style: { marginBottom: 6 }, children: /* @__PURE__ */ jsx5(
                       "button",
                       {
                         type: "button",
@@ -8170,10 +8459,10 @@ function DocView({
                         children: activeResponse.schema.type === "array" ? `array<${respRefName}>` : respRefName
                       }
                     ) }),
-                    flatFields.length > 0 && /* @__PURE__ */ jsx4("div", { className: "as-doc-flat-fields", role: "list", "aria-label": "Response fields", children: flatFields.map((f) => /* @__PURE__ */ jsxs4("div", { className: "as-doc-flat-row", role: "listitem", children: [
-                      /* @__PURE__ */ jsxs4("div", { className: "as-doc-flat-main", children: [
-                        /* @__PURE__ */ jsx4("code", { className: "as-doc-flat-name", children: f.name }),
-                        f.refName && docColId ? /* @__PURE__ */ jsx4(
+                    flatFields.length > 0 && /* @__PURE__ */ jsx5("div", { className: "as-doc-flat-fields", role: "list", "aria-label": "Response fields", children: flatFields.map((f) => /* @__PURE__ */ jsxs5("div", { className: "as-doc-flat-row", role: "listitem", children: [
+                      /* @__PURE__ */ jsxs5("div", { className: "as-doc-flat-main", children: [
+                        /* @__PURE__ */ jsx5("code", { className: "as-doc-flat-name", children: f.name }),
+                        f.refName && docColId ? /* @__PURE__ */ jsx5(
                           "button",
                           {
                             type: "button",
@@ -8182,14 +8471,14 @@ function DocView({
                             title: t("schemaJumpToModel"),
                             children: f.typeLabel
                           }
-                        ) : /* @__PURE__ */ jsx4("span", { className: "as-doc-flat-type", children: f.typeLabel }),
-                        f.description && /* @__PURE__ */ jsx4("span", { className: "as-doc-flat-desc", children: f.description })
+                        ) : /* @__PURE__ */ jsx5("span", { className: "as-doc-flat-type", children: f.typeLabel }),
+                        f.description && /* @__PURE__ */ jsx5("span", { className: "as-doc-flat-desc", children: f.description })
                       ] }),
-                      f.required && /* @__PURE__ */ jsx4("span", { className: "as-doc-flat-req", children: t("docFlatRequired") })
+                      f.required && /* @__PURE__ */ jsx5("span", { className: "as-doc-flat-req", children: t("docFlatRequired") })
                     ] }, f.name)) })
                   ] });
                 })(),
-                /* @__PURE__ */ jsx4(
+                /* @__PURE__ */ jsx5(
                   SchemaViewer,
                   {
                     schema: resolveSchemaRef(activeResponse.schema, schemaRootDoc) ?? activeResponse.schema,
@@ -8197,9 +8486,9 @@ function DocView({
                     defaultExpandDepth: 2
                   }
                 )
-              ] }) : resolvedResponseExample !== void 0 ? /* @__PURE__ */ jsxs4("div", { className: "as-doc-example-box", children: [
-                isAutoResponseExample && /* @__PURE__ */ jsx4("div", { className: "as-doc-auto-hint", children: /* @__PURE__ */ jsx4("span", { className: "as-doc-chip-muted", children: t("docAutoExample") }) }),
-                /* @__PURE__ */ jsx4(
+              ] }) : resolvedResponseExample !== void 0 ? /* @__PURE__ */ jsxs5("div", { className: "as-doc-example-box", children: [
+                isAutoResponseExample && /* @__PURE__ */ jsx5("div", { className: "as-doc-auto-hint", children: /* @__PURE__ */ jsx5("span", { className: "as-doc-chip-muted", children: t("docAutoExample") }) }),
+                /* @__PURE__ */ jsx5(
                   CodeViewer,
                   {
                     code: formatExampleJson(resolvedResponseExample),
@@ -8207,16 +8496,16 @@ function DocView({
                     maxHeightClassName: "max-h-80"
                   }
                 )
-              ] }) : /* @__PURE__ */ jsx4("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
+              ] }) : /* @__PURE__ */ jsx5("p", { className: "as-doc-empty-hint", style: { padding: "10px 12px" }, children: t("docNoResponseSchema") }) })
             ]
           }
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs4("section", { className: "as-doc-section", "aria-label": t("docCodeSamples"), children: [
-      /* @__PURE__ */ jsxs4("div", { className: "as-doc-sec-row", children: [
-        /* @__PURE__ */ jsx4("h2", { className: "as-doc-h2", children: t("docCodeSamples") }),
-        /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsxs5("section", { className: "as-doc-section", "aria-label": t("docCodeSamples"), children: [
+      /* @__PURE__ */ jsxs5("div", { className: "as-doc-sec-row", children: [
+        /* @__PURE__ */ jsx5("h2", { className: "as-doc-h2", children: t("docCodeSamples") }),
+        /* @__PURE__ */ jsx5(
           "div",
           {
             className: "as-doc-code-tabs",
@@ -8248,7 +8537,7 @@ function DocView({
             },
             children: CODE_SAMPLE_LANGS.map((item) => {
               const active = codeLang === item.id;
-              return /* @__PURE__ */ jsx4(
+              return /* @__PURE__ */ jsx5(
                 "button",
                 {
                   ref: (el) => {
@@ -8271,14 +8560,14 @@ function DocView({
           }
         )
       ] }),
-      /* @__PURE__ */ jsx4(
+      /* @__PURE__ */ jsx5(
         "div",
         {
           id: `as-doc-code-panel-${ep.id}`,
           role: "tabpanel",
           "aria-labelledby": `as-doc-code-tab-${ep.id}-${codeLang}`,
           className: "as-doc-card",
-          children: /* @__PURE__ */ jsx4("div", { className: "as-doc-schema-wrap", children: /* @__PURE__ */ jsx4(
+          children: /* @__PURE__ */ jsx5("div", { className: "as-doc-schema-wrap", children: /* @__PURE__ */ jsx5(
             CodeViewer,
             {
               code: codeSampleText,
@@ -8296,7 +8585,7 @@ function DocView({
 import { useMemo as useMemo5, useState as useState4 } from "react";
 
 // examples/plugins/api-studio/src/client/components/MockExpectationsPanel.tsx
-import { jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function makeId(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -8410,14 +8699,14 @@ function MockExpectationsPanel({
       )
     );
   };
-  return /* @__PURE__ */ jsxs5("div", { className: "as-mock-rules", children: [
-    /* @__PURE__ */ jsxs5("div", { className: "as-endpoint-mock-head", children: [
-      /* @__PURE__ */ jsxs5("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        /* @__PURE__ */ jsx5("strong", { children: t("mockRulesTitle") }),
-        /* @__PURE__ */ jsx5(Badge, { variant: "secondary", className: "as-tabular", children: rules.length })
+  return /* @__PURE__ */ jsxs6("div", { className: "as-mock-rules", children: [
+    /* @__PURE__ */ jsxs6("div", { className: "as-endpoint-mock-head", children: [
+      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        /* @__PURE__ */ jsx6("strong", { children: t("mockRulesTitle") }),
+        /* @__PURE__ */ jsx6(Badge, { variant: "secondary", className: "as-tabular", children: rules.length })
       ] }),
-      /* @__PURE__ */ jsxs5("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        activeTab.dirty && /* @__PURE__ */ jsxs5(
+      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        activeTab.dirty && /* @__PURE__ */ jsxs6(
           Button,
           {
             type: "button",
@@ -8425,29 +8714,29 @@ function MockExpectationsPanel({
             size: "xs",
             onClick: () => void actions.saveActiveEndpoint(),
             children: [
-              /* @__PURE__ */ jsx5(Save, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx5("span", { children: t("save") })
+              /* @__PURE__ */ jsx6(Save, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx6("span", { children: t("save") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs5(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddRule, children: [
-          /* @__PURE__ */ jsx5(Plus, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx5("span", { children: t("mockRulesAddBtn") })
+        /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: handleAddRule, children: [
+          /* @__PURE__ */ jsx6(Plus, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx6("span", { children: t("mockRulesAddBtn") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsx5("p", { className: "as-endpoint-mock-hint", children: t("mockRuleFakerHint") }),
-    rules.length === 0 ? /* @__PURE__ */ jsx5("div", { className: "as-endpoint-mock-hint", children: t("mockRulesEmpty") }) : /* @__PURE__ */ jsx5("div", { className: "as-mock-rules-list", children: rules.map((rule) => /* @__PURE__ */ jsxs5("div", { className: "as-mock-rule-card", "data-enabled": rule.enabled, children: [
-      /* @__PURE__ */ jsxs5("div", { className: "as-mock-rule-head", children: [
-        /* @__PURE__ */ jsxs5("div", { style: { display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }, children: [
-          /* @__PURE__ */ jsx5(
+    /* @__PURE__ */ jsx6("p", { className: "as-endpoint-mock-hint", children: t("mockRuleFakerHint") }),
+    rules.length === 0 ? /* @__PURE__ */ jsx6("div", { className: "as-endpoint-mock-hint", children: t("mockRulesEmpty") }) : /* @__PURE__ */ jsx6("div", { className: "as-mock-rules-list", children: rules.map((rule) => /* @__PURE__ */ jsxs6("div", { className: "as-mock-rule-card", "data-enabled": rule.enabled, children: [
+      /* @__PURE__ */ jsxs6("div", { className: "as-mock-rule-head", children: [
+        /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }, children: [
+          /* @__PURE__ */ jsx6(
             Switch,
             {
               checked: rule.enabled,
               onCheckedChange: (checked) => updateRule(rule.id, { enabled: checked })
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: rule.name,
@@ -8457,10 +8746,10 @@ function MockExpectationsPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs5("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-          /* @__PURE__ */ jsxs5("label", { className: "as-mock-inline-field", children: [
-            /* @__PURE__ */ jsx5("span", { children: t("mockRuleStatusLabel") }),
-            /* @__PURE__ */ jsx5(
+        /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ jsxs6("label", { className: "as-mock-inline-field", children: [
+            /* @__PURE__ */ jsx6("span", { children: t("mockRuleStatusLabel") }),
+            /* @__PURE__ */ jsx6(
               "input",
               {
                 type: "number",
@@ -8474,9 +8763,9 @@ function MockExpectationsPanel({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs5("label", { className: "as-mock-inline-field", children: [
-            /* @__PURE__ */ jsx5("span", { children: t("mockRuleDelayLabel") }),
-            /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsxs6("label", { className: "as-mock-inline-field", children: [
+            /* @__PURE__ */ jsx6("span", { children: t("mockRuleDelayLabel") }),
+            /* @__PURE__ */ jsx6(
               "input",
               {
                 type: "number",
@@ -8491,7 +8780,7 @@ function MockExpectationsPanel({
               }
             )
           ] }),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             "button",
             {
               type: "button",
@@ -8499,21 +8788,21 @@ function MockExpectationsPanel({
               title: t("mockRuleDelete"),
               "aria-label": t("mockRuleDelete"),
               onClick: () => deleteRule(rule.id),
-              children: /* @__PURE__ */ jsx5(Trash, { size: 12, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx6(Trash, { size: 12, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs5("div", { className: "as-mock-section", children: [
-        /* @__PURE__ */ jsxs5("div", { className: "as-mock-section-head", children: [
-          /* @__PURE__ */ jsx5("span", { children: t("mockRuleConditionsLabel") }),
-          /* @__PURE__ */ jsxs5(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => addCondition(rule.id), children: [
-            /* @__PURE__ */ jsx5(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx5("span", { children: t("mockRuleAddCondition") })
+      /* @__PURE__ */ jsxs6("div", { className: "as-mock-section", children: [
+        /* @__PURE__ */ jsxs6("div", { className: "as-mock-section-head", children: [
+          /* @__PURE__ */ jsx6("span", { children: t("mockRuleConditionsLabel") }),
+          /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => addCondition(rule.id), children: [
+            /* @__PURE__ */ jsx6(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx6("span", { children: t("mockRuleAddCondition") })
           ] })
         ] }),
-        (rule.conditions ?? []).map((cond) => /* @__PURE__ */ jsxs5("div", { className: "as-mock-cond-row", children: [
-          /* @__PURE__ */ jsx5(
+        (rule.conditions ?? []).map((cond) => /* @__PURE__ */ jsxs6("div", { className: "as-mock-cond-row", children: [
+          /* @__PURE__ */ jsx6(
             StudioSelect,
             {
               size: "xs",
@@ -8529,7 +8818,7 @@ function MockExpectationsPanel({
               })
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: cond.key,
@@ -8538,7 +8827,7 @@ function MockExpectationsPanel({
               className: "h-7 text-xs"
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             StudioSelect,
             {
               size: "xs",
@@ -8554,7 +8843,7 @@ function MockExpectationsPanel({
               })
             }
           ),
-          cond.operator !== "exists" && /* @__PURE__ */ jsx5(
+          cond.operator !== "exists" && /* @__PURE__ */ jsx6(
             Input,
             {
               value: cond.value,
@@ -8563,28 +8852,28 @@ function MockExpectationsPanel({
               className: "h-7 text-xs"
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             "button",
             {
               type: "button",
               className: "as-icon-btn",
               onClick: () => removeCondition(rule.id, cond.id),
               "aria-label": t("delete"),
-              children: /* @__PURE__ */ jsx5(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx6(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, cond.id))
       ] }),
-      /* @__PURE__ */ jsxs5("div", { className: "as-mock-section", children: [
-        /* @__PURE__ */ jsxs5("div", { className: "as-mock-section-head", children: [
-          /* @__PURE__ */ jsx5("span", { children: t("mockRuleHeadersLabel") }),
-          /* @__PURE__ */ jsxs5(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => addHeader(rule.id), children: [
-            /* @__PURE__ */ jsx5(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx5("span", { children: t("mockRuleAddHeader") })
+      /* @__PURE__ */ jsxs6("div", { className: "as-mock-section", children: [
+        /* @__PURE__ */ jsxs6("div", { className: "as-mock-section-head", children: [
+          /* @__PURE__ */ jsx6("span", { children: t("mockRuleHeadersLabel") }),
+          /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => addHeader(rule.id), children: [
+            /* @__PURE__ */ jsx6(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx6("span", { children: t("mockRuleAddHeader") })
           ] })
         ] }),
-        (rule.headers ?? []).map((hdr) => /* @__PURE__ */ jsxs5("div", { className: "as-mock-cond-row", children: [
-          /* @__PURE__ */ jsx5(
+        (rule.headers ?? []).map((hdr) => /* @__PURE__ */ jsxs6("div", { className: "as-mock-cond-row", children: [
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: hdr.key,
@@ -8593,7 +8882,7 @@ function MockExpectationsPanel({
               className: "h-7 text-xs"
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             Input,
             {
               value: hdr.value,
@@ -8602,21 +8891,21 @@ function MockExpectationsPanel({
               className: "h-7 text-xs"
             }
           ),
-          /* @__PURE__ */ jsx5(
+          /* @__PURE__ */ jsx6(
             "button",
             {
               type: "button",
               className: "as-icon-btn",
               onClick: () => removeHeader(rule.id, hdr.id),
               "aria-label": t("delete"),
-              children: /* @__PURE__ */ jsx5(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx6(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, hdr.id))
       ] }),
-      /* @__PURE__ */ jsxs5("div", { className: "as-mock-section", children: [
-        /* @__PURE__ */ jsx5("div", { className: "as-mock-section-head", children: /* @__PURE__ */ jsx5("span", { children: t("mockRuleBodyLabel") }) }),
-        /* @__PURE__ */ jsx5(
+      /* @__PURE__ */ jsxs6("div", { className: "as-mock-section", children: [
+        /* @__PURE__ */ jsx6("div", { className: "as-mock-section-head", children: /* @__PURE__ */ jsx6("span", { children: t("mockRuleBodyLabel") }) }),
+        /* @__PURE__ */ jsx6(
           "textarea",
           {
             className: "as-textarea font-mono",
@@ -8632,7 +8921,7 @@ function MockExpectationsPanel({
 }
 
 // examples/plugins/api-studio/src/client/components/EndpointMockView.tsx
-import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
 function extractMockPathname(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) return "/";
@@ -8703,15 +8992,15 @@ function EndpointMockView({
     actions.updateActiveEndpoint((cur) => ({ ...cur, url: fullMockUrl }));
     actions.setTabSubView(activeTab.tabId, "debug");
   };
-  return /* @__PURE__ */ jsx6("div", { className: "as-endpoint-mock", children: /* @__PURE__ */ jsxs6("div", { className: "as-endpoint-mock-card", children: [
-    /* @__PURE__ */ jsxs6("div", { className: "as-endpoint-mock-head", children: [
-      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-        /* @__PURE__ */ jsx6(Radio, { size: 15, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx6("strong", { children: t("endpointMockTitle") }),
-        /* @__PURE__ */ jsx6(Badge, { variant: store.mock.running ? "default" : "secondary", children: store.mock.running ? `${t("mockOn")} :${store.mock.port}` : t("mockOff") })
+  return /* @__PURE__ */ jsx7("div", { className: "as-endpoint-mock", children: /* @__PURE__ */ jsxs7("div", { className: "as-endpoint-mock-card", children: [
+    /* @__PURE__ */ jsxs7("div", { className: "as-endpoint-mock-head", children: [
+      /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+        /* @__PURE__ */ jsx7(Radio, { size: 15, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx7("strong", { children: t("endpointMockTitle") }),
+        /* @__PURE__ */ jsx7(Badge, { variant: store.mock.running ? "default" : "secondary", children: store.mock.running ? `${t("mockOn")} :${store.mock.port}` : t("mockOff") })
       ] }),
-      /* @__PURE__ */ jsxs6("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        /* @__PURE__ */ jsxs6(
+      /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        /* @__PURE__ */ jsxs7(
           Button,
           {
             type: "button",
@@ -8720,29 +9009,29 @@ function EndpointMockView({
             disabled: busy,
             onClick: () => void handleToggleMock(),
             children: [
-              store.mock.running ? /* @__PURE__ */ jsx6(Square, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx6(Play, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx6("span", { children: store.mock.running ? t("stopMock") : t("startMock") })
+              store.mock.running ? /* @__PURE__ */ jsx7(Square, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx7(Play, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx7("span", { children: store.mock.running ? t("stopMock") : t("startMock") })
             ]
           }
         ),
-        store.mock.running && /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDebugWithMock, children: [
-          /* @__PURE__ */ jsx6(Play, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx6("span", { children: t("endpointMockTestBtn") })
+        store.mock.running && /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDebugWithMock, children: [
+          /* @__PURE__ */ jsx7(Play, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx7("span", { children: t("endpointMockTestBtn") })
         ] })
       ] })
     ] }),
-    !store.mock.running && /* @__PURE__ */ jsx6("p", { className: "as-endpoint-mock-hint", children: t("endpointMockNotRunning") }),
-    /* @__PURE__ */ jsxs6("div", { className: "as-endpoint-mock-url-row", children: [
-      /* @__PURE__ */ jsx6("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-      /* @__PURE__ */ jsx6("code", { className: "as-endpoint-mock-url", children: fullMockUrl }),
-      /* @__PURE__ */ jsxs6(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyMockUrl(), children: [
-        /* @__PURE__ */ jsx6(Copy, { size: 11, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx6("span", { children: t("copyUrl") })
+    !store.mock.running && /* @__PURE__ */ jsx7("p", { className: "as-endpoint-mock-hint", children: t("endpointMockNotRunning") }),
+    /* @__PURE__ */ jsxs7("div", { className: "as-endpoint-mock-url-row", children: [
+      /* @__PURE__ */ jsx7("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+      /* @__PURE__ */ jsx7("code", { className: "as-endpoint-mock-url", children: fullMockUrl }),
+      /* @__PURE__ */ jsxs7(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyMockUrl(), children: [
+        /* @__PURE__ */ jsx7(Copy, { size: 11, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx7("span", { children: t("copyUrl") })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs6("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-      /* @__PURE__ */ jsx6("div", { style: { fontSize: 12.5, fontWeight: 600 }, children: t("endpointMockPreviewLabel") }),
-      /* @__PURE__ */ jsx6(
+    /* @__PURE__ */ jsxs7("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      /* @__PURE__ */ jsx7("div", { style: { fontSize: 12.5, fontWeight: 600 }, children: t("endpointMockPreviewLabel") }),
+      /* @__PURE__ */ jsx7(
         CodeViewer,
         {
           code: previewJson,
@@ -8753,7 +9042,7 @@ function EndpointMockView({
         }
       )
     ] }),
-    /* @__PURE__ */ jsx6(
+    /* @__PURE__ */ jsx7(
       MockExpectationsPanel,
       {
         activeTab,
@@ -12094,7 +12383,7 @@ function parseEnvironmentImport(rawText) {
 
 // examples/plugins/api-studio/src/client/components/CookieManagerModal.tsx
 import { useEffect as useEffect4, useMemo as useMemo6, useRef as useRef4, useState as useState5 } from "react";
-import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs7 } from "react/jsx-runtime";
+import { Fragment as Fragment3, jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
 function CookieManagerModal({
   cookies,
   actions,
@@ -12160,7 +12449,7 @@ function CookieManagerModal({
       setSaving(false);
     }
   };
-  return /* @__PURE__ */ jsx7(
+  return /* @__PURE__ */ jsx8(
     "div",
     {
       className: "as-modal-backdrop",
@@ -12168,7 +12457,7 @@ function CookieManagerModal({
       onMouseDown: (e) => {
         if (e.target === e.currentTarget) onClose();
       },
-      children: /* @__PURE__ */ jsxs7(
+      children: /* @__PURE__ */ jsxs8(
         "div",
         {
           ref: dialogRef,
@@ -12178,27 +12467,27 @@ function CookieManagerModal({
           "aria-modal": "true",
           "aria-label": t("cookieManagerTitle"),
           children: [
-            /* @__PURE__ */ jsxs7("div", { className: "as-modal-header", children: [
-              /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                /* @__PURE__ */ jsx7(Cookie, { size: 15, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx7("span", { children: t("cookieManagerTitle") }),
-                /* @__PURE__ */ jsx7("span", { className: "as-cookie-count-pill as-tabular", children: cookies.length })
+            /* @__PURE__ */ jsxs8("div", { className: "as-modal-header", children: [
+              /* @__PURE__ */ jsxs8("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+                /* @__PURE__ */ jsx8(Cookie, { size: 15, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx8("span", { children: t("cookieManagerTitle") }),
+                /* @__PURE__ */ jsx8("span", { className: "as-cookie-count-pill as-tabular", children: cookies.length })
               ] }),
-              /* @__PURE__ */ jsx7(
+              /* @__PURE__ */ jsx8(
                 "button",
                 {
                   type: "button",
                   className: "as-icon-btn",
                   onClick: onClose,
                   "aria-label": t("close"),
-                  children: /* @__PURE__ */ jsx7(X, { size: 14, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx8(X, { size: 14, "aria-hidden": "true" })
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs7("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-              /* @__PURE__ */ jsx7("p", { className: "as-muted-note", style: { margin: 0 }, children: t("cookieManagerHint") }),
-              /* @__PURE__ */ jsxs7("form", { className: "as-cookie-add-form", onSubmit: (e) => void handleAdd(e), children: [
-                /* @__PURE__ */ jsx7(
+            /* @__PURE__ */ jsxs8("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+              /* @__PURE__ */ jsx8("p", { className: "as-muted-note", style: { margin: 0 }, children: t("cookieManagerHint") }),
+              /* @__PURE__ */ jsxs8("form", { className: "as-cookie-add-form", onSubmit: (e) => void handleAdd(e), children: [
+                /* @__PURE__ */ jsx8(
                   Input,
                   {
                     value: domain,
@@ -12207,7 +12496,7 @@ function CookieManagerModal({
                     spellCheck: false
                   }
                 ),
-                /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsx8(
                   Input,
                   {
                     value: path,
@@ -12216,7 +12505,7 @@ function CookieManagerModal({
                     spellCheck: false
                   }
                 ),
-                /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsx8(
                   Input,
                   {
                     value: name,
@@ -12225,7 +12514,7 @@ function CookieManagerModal({
                     spellCheck: false
                   }
                 ),
-                /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsx8(
                   Input,
                   {
                     value,
@@ -12234,8 +12523,8 @@ function CookieManagerModal({
                     spellCheck: false
                   }
                 ),
-                /* @__PURE__ */ jsxs7("label", { className: "as-cookie-flag-chk", children: [
-                  /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsxs8("label", { className: "as-cookie-flag-chk", children: [
+                  /* @__PURE__ */ jsx8(
                     "input",
                     {
                       type: "checkbox",
@@ -12243,10 +12532,10 @@ function CookieManagerModal({
                       onChange: (e) => setSecure(e.target.checked)
                     }
                   ),
-                  /* @__PURE__ */ jsx7("span", { children: "Secure" })
+                  /* @__PURE__ */ jsx8("span", { children: "Secure" })
                 ] }),
-                /* @__PURE__ */ jsxs7("label", { className: "as-cookie-flag-chk", children: [
-                  /* @__PURE__ */ jsx7(
+                /* @__PURE__ */ jsxs8("label", { className: "as-cookie-flag-chk", children: [
+                  /* @__PURE__ */ jsx8(
                     "input",
                     {
                       type: "checkbox",
@@ -12254,9 +12543,9 @@ function CookieManagerModal({
                       onChange: (e) => setHttpOnly(e.target.checked)
                     }
                   ),
-                  /* @__PURE__ */ jsx7("span", { children: "HttpOnly" })
+                  /* @__PURE__ */ jsx8("span", { children: "HttpOnly" })
                 ] }),
-                /* @__PURE__ */ jsxs7(
+                /* @__PURE__ */ jsxs8(
                   Button,
                   {
                     type: "submit",
@@ -12264,14 +12553,14 @@ function CookieManagerModal({
                     size: "xs",
                     disabled: !domain.trim() || !name.trim() || saving,
                     children: [
-                      /* @__PURE__ */ jsx7(Plus, { size: 12, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx7("span", { children: t("cookieAdd") })
+                      /* @__PURE__ */ jsx8(Plus, { size: 12, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx8("span", { children: t("cookieAdd") })
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs7("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-                /* @__PURE__ */ jsx7(
+              /* @__PURE__ */ jsxs8("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+                /* @__PURE__ */ jsx8(
                   Input,
                   {
                     "aria-label": t("cookieSearchPlaceholder"),
@@ -12282,7 +12571,7 @@ function CookieManagerModal({
                     spellCheck: false
                   }
                 ),
-                search.trim() !== "" && /* @__PURE__ */ jsx7(
+                search.trim() !== "" && /* @__PURE__ */ jsx8(
                   Button,
                   {
                     type: "button",
@@ -12290,10 +12579,10 @@ function CookieManagerModal({
                     size: "xs",
                     "aria-label": t("clearSearch"),
                     onClick: () => setSearch(""),
-                    children: /* @__PURE__ */ jsx7(X, { size: 12, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx8(X, { size: 12, "aria-hidden": "true" })
                   }
                 ),
-                cookies.length > 0 && /* @__PURE__ */ jsxs7(
+                cookies.length > 0 && /* @__PURE__ */ jsxs8(
                   Button,
                   {
                     type: "button",
@@ -12301,15 +12590,15 @@ function CookieManagerModal({
                     size: "xs",
                     onClick: () => void actions.clearCookies(),
                     children: [
-                      /* @__PURE__ */ jsx7(Trash, { size: 12, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx7("span", { children: t("cookieClearAll") })
+                      /* @__PURE__ */ jsx8(Trash, { size: 12, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx8("span", { children: t("cookieClearAll") })
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsx7("div", { className: "as-cookie-groups", children: groupedByDomain.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "as-empty", style: { padding: "20px 12px" }, children: cookies.length > 0 && search.trim() !== "" ? /* @__PURE__ */ jsxs7(Fragment3, { children: [
-                /* @__PURE__ */ jsx7("p", { children: t("noMatchingEndpoints") }),
-                /* @__PURE__ */ jsx7(
+              /* @__PURE__ */ jsx8("div", { className: "as-cookie-groups", children: groupedByDomain.length === 0 ? /* @__PURE__ */ jsx8("div", { className: "as-empty", style: { padding: "20px 12px" }, children: cookies.length > 0 && search.trim() !== "" ? /* @__PURE__ */ jsxs8(Fragment3, { children: [
+                /* @__PURE__ */ jsx8("p", { children: t("noMatchingEndpoints") }),
+                /* @__PURE__ */ jsx8(
                   Button,
                   {
                     type: "button",
@@ -12319,18 +12608,18 @@ function CookieManagerModal({
                     children: t("clearSearch")
                   }
                 )
-              ] }) : /* @__PURE__ */ jsx7("p", { children: t("cookieJarEmpty") }) }) : groupedByDomain.map(([dom, list]) => /* @__PURE__ */ jsxs7("div", { className: "as-cookie-domain-group", children: [
-                /* @__PURE__ */ jsxs7("div", { className: "as-cookie-domain-head", children: [
-                  /* @__PURE__ */ jsxs7("span", { className: "as-cookie-domain-title", children: [
+              ] }) : /* @__PURE__ */ jsx8("p", { children: t("cookieJarEmpty") }) }) : groupedByDomain.map(([dom, list]) => /* @__PURE__ */ jsxs8("div", { className: "as-cookie-domain-group", children: [
+                /* @__PURE__ */ jsxs8("div", { className: "as-cookie-domain-head", children: [
+                  /* @__PURE__ */ jsxs8("span", { className: "as-cookie-domain-title", children: [
                     dom,
                     " ",
-                    /* @__PURE__ */ jsxs7("span", { className: "as-tabular", children: [
+                    /* @__PURE__ */ jsxs8("span", { className: "as-tabular", children: [
                       "(",
                       list.length,
                       ")"
                     ] })
                   ] }),
-                  /* @__PURE__ */ jsx7(
+                  /* @__PURE__ */ jsx8(
                     "button",
                     {
                       type: "button",
@@ -12340,10 +12629,10 @@ function CookieManagerModal({
                     }
                   )
                 ] }),
-                /* @__PURE__ */ jsx7("div", { className: "as-cookie-list", children: list.map((ck) => {
+                /* @__PURE__ */ jsx8("div", { className: "as-cookie-list", children: list.map((ck) => {
                   const revealed = revealedIds.has(ck.id);
-                  return /* @__PURE__ */ jsxs7("div", { className: "as-cookie-row", "data-enabled": ck.enabled, children: [
-                    /* @__PURE__ */ jsx7(
+                  return /* @__PURE__ */ jsxs8("div", { className: "as-cookie-row", "data-enabled": ck.enabled, children: [
+                    /* @__PURE__ */ jsx8(
                       "input",
                       {
                         type: "checkbox",
@@ -12355,27 +12644,27 @@ function CookieManagerModal({
                         "aria-label": `${t("cookieToggleEnabled")} ${ck.name}`
                       }
                     ),
-                    /* @__PURE__ */ jsxs7("div", { className: "as-cookie-main", children: [
-                      /* @__PURE__ */ jsxs7("div", { className: "as-cookie-top", children: [
-                        /* @__PURE__ */ jsx7("code", { className: "as-cookie-name", children: ck.name }),
-                        /* @__PURE__ */ jsx7("span", { className: "as-cookie-path", children: ck.path }),
-                        ck.secure && /* @__PURE__ */ jsx7("span", { className: "as-cookie-badge", children: "Secure" }),
-                        ck.httpOnly && /* @__PURE__ */ jsx7("span", { className: "as-cookie-badge", children: "HttpOnly" }),
-                        ck.sameSite && /* @__PURE__ */ jsxs7("span", { className: "as-cookie-badge", children: [
+                    /* @__PURE__ */ jsxs8("div", { className: "as-cookie-main", children: [
+                      /* @__PURE__ */ jsxs8("div", { className: "as-cookie-top", children: [
+                        /* @__PURE__ */ jsx8("code", { className: "as-cookie-name", children: ck.name }),
+                        /* @__PURE__ */ jsx8("span", { className: "as-cookie-path", children: ck.path }),
+                        ck.secure && /* @__PURE__ */ jsx8("span", { className: "as-cookie-badge", children: "Secure" }),
+                        ck.httpOnly && /* @__PURE__ */ jsx8("span", { className: "as-cookie-badge", children: "HttpOnly" }),
+                        ck.sameSite && /* @__PURE__ */ jsxs8("span", { className: "as-cookie-badge", children: [
                           "SameSite=",
                           ck.sameSite
                         ] })
                       ] }),
-                      /* @__PURE__ */ jsxs7("div", { className: "as-cookie-val-row", children: [
-                        /* @__PURE__ */ jsx7("code", { className: "as-cookie-val", children: revealed ? ck.value || "(empty)" : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" }),
-                        ck.expires && /* @__PURE__ */ jsxs7("span", { className: "as-cookie-exp as-tabular", children: [
+                      /* @__PURE__ */ jsxs8("div", { className: "as-cookie-val-row", children: [
+                        /* @__PURE__ */ jsx8("code", { className: "as-cookie-val", children: revealed ? ck.value || "(empty)" : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" }),
+                        ck.expires && /* @__PURE__ */ jsxs8("span", { className: "as-cookie-exp as-tabular", children: [
                           "Exp: ",
                           ck.expires.slice(0, 19).replace("T", " ")
                         ] })
                       ] })
                     ] }),
-                    /* @__PURE__ */ jsxs7("div", { className: "as-cookie-actions", children: [
-                      /* @__PURE__ */ jsx7(
+                    /* @__PURE__ */ jsxs8("div", { className: "as-cookie-actions", children: [
+                      /* @__PURE__ */ jsx8(
                         "button",
                         {
                           type: "button",
@@ -12383,10 +12672,10 @@ function CookieManagerModal({
                           onClick: () => toggleReveal(ck.id),
                           title: t("cookieRevealValue"),
                           "aria-label": t("cookieRevealValue"),
-                          children: revealed ? /* @__PURE__ */ jsx7(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx7(Eye, { size: 12, "aria-hidden": "true" })
+                          children: revealed ? /* @__PURE__ */ jsx8(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(Eye, { size: 12, "aria-hidden": "true" })
                         }
                       ),
-                      /* @__PURE__ */ jsx7(
+                      /* @__PURE__ */ jsx8(
                         "button",
                         {
                           type: "button",
@@ -12394,7 +12683,7 @@ function CookieManagerModal({
                           onClick: () => void actions.deleteCookie(ck.id),
                           title: t("tryItRemoveRow"),
                           "aria-label": `Delete cookie ${ck.name}`,
-                          children: /* @__PURE__ */ jsx7(Trash, { size: 12, "aria-hidden": "true" })
+                          children: /* @__PURE__ */ jsx8(Trash, { size: 12, "aria-hidden": "true" })
                         }
                       )
                     ] })
@@ -12548,7 +12837,7 @@ function parseTestDataset(rawText, formatHint) {
 }
 
 // examples/plugins/api-studio/src/client/components/DatasetRunModal.tsx
-import { jsx as jsx8, jsxs as jsxs8 } from "react/jsx-runtime";
+import { jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
 function DatasetRunModal({
   target,
   actions,
@@ -12604,7 +12893,7 @@ function DatasetRunModal({
       }
     );
   };
-  return /* @__PURE__ */ jsx8("div", { className: "as-modal-backdrop", onClick: onClose, children: /* @__PURE__ */ jsxs8(
+  return /* @__PURE__ */ jsx9("div", { className: "as-modal-backdrop", onClick: onClose, children: /* @__PURE__ */ jsxs9(
     "div",
     {
       className: "as-modal as-modal--wide",
@@ -12613,19 +12902,19 @@ function DatasetRunModal({
       "aria-label": t("datasetModalTitle"),
       onClick: (e) => e.stopPropagation(),
       children: [
-        /* @__PURE__ */ jsxs8("div", { className: "as-modal-header", children: [
-          /* @__PURE__ */ jsxs8("span", { children: [
+        /* @__PURE__ */ jsxs9("div", { className: "as-modal-header", children: [
+          /* @__PURE__ */ jsxs9("span", { children: [
             t("datasetModalTitle"),
             " \xB7 ",
             target.collectionName,
             target.folderName ? ` / ${target.folderName}` : ""
           ] }),
-          /* @__PURE__ */ jsx8("button", { type: "button", className: "as-icon-btn", onClick: onClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx8(X, { size: 13 }) })
+          /* @__PURE__ */ jsx9("button", { type: "button", className: "as-icon-btn", onClick: onClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx9(X, { size: 13 }) })
         ] }),
-        /* @__PURE__ */ jsxs8("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-          /* @__PURE__ */ jsx8("p", { className: "as-endpoint-mock-hint", children: t("datasetModalDesc") }),
-          /* @__PURE__ */ jsxs8("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ jsx8("div", { style: { flex: 1, minWidth: 180 }, children: /* @__PURE__ */ jsx8(
+        /* @__PURE__ */ jsxs9("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+          /* @__PURE__ */ jsx9("p", { className: "as-endpoint-mock-hint", children: t("datasetModalDesc") }),
+          /* @__PURE__ */ jsxs9("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ jsx9("div", { style: { flex: 1, minWidth: 180 }, children: /* @__PURE__ */ jsx9(
               Input,
               {
                 value: datasetName,
@@ -12635,7 +12924,7 @@ function DatasetRunModal({
                 className: "h-8 text-xs"
               }
             ) }),
-            /* @__PURE__ */ jsx8(
+            /* @__PURE__ */ jsx9(
               "input",
               {
                 ref: fileInputRef,
@@ -12645,7 +12934,7 @@ function DatasetRunModal({
                 onChange: handleFileChange
               }
             ),
-            /* @__PURE__ */ jsxs8(
+            /* @__PURE__ */ jsxs9(
               Button,
               {
                 type: "button",
@@ -12653,13 +12942,13 @@ function DatasetRunModal({
                 size: "sm",
                 onClick: () => fileInputRef.current?.click(),
                 children: [
-                  /* @__PURE__ */ jsx8(Upload, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx8("span", { children: t("datasetUploadBtn") })
+                  /* @__PURE__ */ jsx9(Upload, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx9("span", { children: t("datasetUploadBtn") })
                 ]
               }
             )
           ] }),
-          /* @__PURE__ */ jsx8(
+          /* @__PURE__ */ jsx9(
             "textarea",
             {
               className: "as-textarea font-mono",
@@ -12673,26 +12962,26 @@ function DatasetRunModal({
               spellCheck: false
             }
           ),
-          (fileError || parsedResult.error) && /* @__PURE__ */ jsx8("div", { className: "as-diag-banner", children: fileError || parsedResult.error }),
-          parsedResult.data && /* @__PURE__ */ jsxs8("div", { className: "as-dataset-preview", children: [
-            /* @__PURE__ */ jsxs8("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ jsx8(Badge, { variant: "default", className: "as-tabular", children: parsedResult.data.format.toUpperCase() }),
-              /* @__PURE__ */ jsxs8(Badge, { variant: "secondary", className: "as-tabular", children: [
+          (fileError || parsedResult.error) && /* @__PURE__ */ jsx9("div", { className: "as-diag-banner", children: fileError || parsedResult.error }),
+          parsedResult.data && /* @__PURE__ */ jsxs9("div", { className: "as-dataset-preview", children: [
+            /* @__PURE__ */ jsxs9("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ jsx9(Badge, { variant: "default", className: "as-tabular", children: parsedResult.data.format.toUpperCase() }),
+              /* @__PURE__ */ jsxs9(Badge, { variant: "secondary", className: "as-tabular", children: [
                 t("datasetPreviewRows"),
                 ": ",
                 parsedResult.data.rows.length
               ] }),
-              parsedResult.data.truncated && /* @__PURE__ */ jsx8(Badge, { variant: "destructive", children: t("datasetTruncatedNotice") })
+              parsedResult.data.truncated && /* @__PURE__ */ jsx9(Badge, { variant: "destructive", children: t("datasetTruncatedNotice") })
             ] }),
-            /* @__PURE__ */ jsx8("div", { className: "as-dataset-cols", children: parsedResult.data.columns.map((col) => /* @__PURE__ */ jsx8("code", { className: "as-var-chip", "data-resolved": "true", children: `{{${col}}}` }, col)) })
+            /* @__PURE__ */ jsx9("div", { className: "as-dataset-cols", children: parsedResult.data.columns.map((col) => /* @__PURE__ */ jsx9("code", { className: "as-var-chip", "data-resolved": "true", children: `{{${col}}}` }, col)) })
           ] }),
-          /* @__PURE__ */ jsxs8("div", { className: "as-export-note", children: [
-            /* @__PURE__ */ jsx8(ShieldCheck, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx8("span", { children: t("datasetSensitiveNote") })
+          /* @__PURE__ */ jsxs9("div", { className: "as-export-note", children: [
+            /* @__PURE__ */ jsx9(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx9("span", { children: t("datasetSensitiveNote") })
           ] }),
-          /* @__PURE__ */ jsxs8("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-            /* @__PURE__ */ jsx8(Button, { type: "button", variant: "outline", size: "sm", onClick: onClose, children: t("close") }),
-            /* @__PURE__ */ jsxs8(
+          /* @__PURE__ */ jsxs9("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+            /* @__PURE__ */ jsx9(Button, { type: "button", variant: "outline", size: "sm", onClick: onClose, children: t("close") }),
+            /* @__PURE__ */ jsxs9(
               Button,
               {
                 type: "button",
@@ -12701,8 +12990,8 @@ function DatasetRunModal({
                 disabled: !parsedResult.data || parsedResult.data.rows.length === 0,
                 onClick: handleStartRun,
                 children: [
-                  /* @__PURE__ */ jsx8(Play, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx8("span", { children: t("datasetStartRun") })
+                  /* @__PURE__ */ jsx9(Play, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx9("span", { children: t("datasetStartRun") })
                 ]
               }
             )
@@ -12721,7 +13010,7 @@ var MAX_LOAD_TEST_REQUESTS = 200;
 var MAX_LOAD_TEST_CONCURRENCY = 20;
 
 // examples/plugins/api-studio/src/client/components/LoadTestModal.tsx
-import { jsx as jsx9, jsxs as jsxs9 } from "react/jsx-runtime";
+import { jsx as jsx10, jsxs as jsxs10 } from "react/jsx-runtime";
 function LoadTestModal({
   endpoint,
   actions,
@@ -12781,7 +13070,7 @@ function LoadTestModal({
     }
   };
   const successRate = summary && summary.completed > 0 ? Math.round(summary.successCount / summary.completed * 1e3) / 10 : 0;
-  return /* @__PURE__ */ jsx9("div", { className: "as-modal-backdrop", onClick: handleClose, children: /* @__PURE__ */ jsxs9(
+  return /* @__PURE__ */ jsx10("div", { className: "as-modal-backdrop", onClick: handleClose, children: /* @__PURE__ */ jsxs10(
     "div",
     {
       className: "as-modal as-modal--wide",
@@ -12790,23 +13079,23 @@ function LoadTestModal({
       "aria-label": t("loadTestModalTitle"),
       onClick: (e) => e.stopPropagation(),
       children: [
-        /* @__PURE__ */ jsxs9("div", { className: "as-modal-header", children: [
-          /* @__PURE__ */ jsxs9("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-            /* @__PURE__ */ jsx9(Gauge, { size: 14, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx9("span", { children: t("loadTestModalTitle") })
+        /* @__PURE__ */ jsxs10("div", { className: "as-modal-header", children: [
+          /* @__PURE__ */ jsxs10("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+            /* @__PURE__ */ jsx10(Gauge, { size: 14, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx10("span", { children: t("loadTestModalTitle") })
           ] }),
-          /* @__PURE__ */ jsx9("button", { type: "button", className: "as-icon-btn", onClick: handleClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx9(X, { size: 13 }) })
+          /* @__PURE__ */ jsx10("button", { type: "button", className: "as-icon-btn", onClick: handleClose, "aria-label": t("close"), children: /* @__PURE__ */ jsx10(X, { size: 13 }) })
         ] }),
-        /* @__PURE__ */ jsxs9("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-          /* @__PURE__ */ jsxs9("div", { className: "as-endpoint-mock-url-row", children: [
-            /* @__PURE__ */ jsx9("span", { className: "as-method", "data-method": endpoint.method, children: endpoint.method }),
-            /* @__PURE__ */ jsx9("code", { className: "as-endpoint-mock-url", children: summary?.url ?? (endpoint.url ? redactUrl(endpoint.url) : "\u2014") })
+        /* @__PURE__ */ jsxs10("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          /* @__PURE__ */ jsxs10("div", { className: "as-endpoint-mock-url-row", children: [
+            /* @__PURE__ */ jsx10("span", { className: "as-method", "data-method": endpoint.method, children: endpoint.method }),
+            /* @__PURE__ */ jsx10("code", { className: "as-endpoint-mock-url", children: summary?.url ?? (endpoint.url ? redactUrl(endpoint.url) : "\u2014") })
           ] }),
-          /* @__PURE__ */ jsx9("p", { className: "as-endpoint-mock-hint", children: t("loadTestDesc") }),
-          /* @__PURE__ */ jsxs9("div", { className: "as-load-controls", children: [
-            /* @__PURE__ */ jsxs9("label", { className: "as-load-field", children: [
-              /* @__PURE__ */ jsx9("span", { children: t("loadTestTotalLabel") }),
-              /* @__PURE__ */ jsx9(
+          /* @__PURE__ */ jsx10("p", { className: "as-endpoint-mock-hint", children: t("loadTestDesc") }),
+          /* @__PURE__ */ jsxs10("div", { className: "as-load-controls", children: [
+            /* @__PURE__ */ jsxs10("label", { className: "as-load-field", children: [
+              /* @__PURE__ */ jsx10("span", { children: t("loadTestTotalLabel") }),
+              /* @__PURE__ */ jsx10(
                 "input",
                 {
                   type: "number",
@@ -12821,9 +13110,9 @@ function LoadTestModal({
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs9("label", { className: "as-load-field", children: [
-              /* @__PURE__ */ jsx9("span", { children: t("loadTestConcurrencyLabel") }),
-              /* @__PURE__ */ jsx9(
+            /* @__PURE__ */ jsxs10("label", { className: "as-load-field", children: [
+              /* @__PURE__ */ jsx10("span", { children: t("loadTestConcurrencyLabel") }),
+              /* @__PURE__ */ jsx10(
                 "input",
                 {
                   type: "number",
@@ -12838,9 +13127,9 @@ function LoadTestModal({
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs9("label", { className: "as-load-field", children: [
-              /* @__PURE__ */ jsx9("span", { children: t("loadTestTimeoutLabel") }),
-              /* @__PURE__ */ jsx9(
+            /* @__PURE__ */ jsxs10("label", { className: "as-load-field", children: [
+              /* @__PURE__ */ jsx10("span", { children: t("loadTestTimeoutLabel") }),
+              /* @__PURE__ */ jsx10(
                 "input",
                 {
                   type: "number",
@@ -12854,8 +13143,8 @@ function LoadTestModal({
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs9("div", { className: "as-load-actions", children: [
-              /* @__PURE__ */ jsxs9(
+            /* @__PURE__ */ jsxs10("div", { className: "as-load-actions", children: [
+              /* @__PURE__ */ jsxs10(
                 Button,
                 {
                   type: "button",
@@ -12864,12 +13153,12 @@ function LoadTestModal({
                   disabled: running || !endpoint.url.trim(),
                   onClick: () => void handleRun(),
                   children: [
-                    running ? /* @__PURE__ */ jsx9(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx9(Play, { size: 12, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx9("span", { children: running ? t("loadTestRunning") : t("loadTestStartBtn") })
+                    running ? /* @__PURE__ */ jsx10(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(Play, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx10("span", { children: running ? t("loadTestRunning") : t("loadTestStartBtn") })
                   ]
                 }
               ),
-              running && /* @__PURE__ */ jsxs9(
+              running && /* @__PURE__ */ jsxs10(
                 Button,
                 {
                   type: "button",
@@ -12877,65 +13166,65 @@ function LoadTestModal({
                   size: "sm",
                   onClick: () => void actions.cancelLoadTest?.(),
                   children: [
-                    /* @__PURE__ */ jsx9(Square, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx9("span", { children: t("loadTestStopBtn") })
+                    /* @__PURE__ */ jsx10(Square, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx10("span", { children: t("loadTestStopBtn") })
                   ]
                 }
               )
             ] })
           ] }),
-          error && /* @__PURE__ */ jsx9("div", { className: "as-diag-banner", role: "alert", children: error }),
-          summary && /* @__PURE__ */ jsxs9("div", { className: "as-load-summary", "aria-live": "polite", "aria-busy": running, children: [
-            /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi-grid", children: [
-              /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi", "data-tone": "primary", children: [
-                /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: "RPS" }),
-                /* @__PURE__ */ jsx9("strong", { className: "as-tabular", children: summary.rps })
+          error && /* @__PURE__ */ jsx10("div", { className: "as-diag-banner", role: "alert", children: error }),
+          summary && /* @__PURE__ */ jsxs10("div", { className: "as-load-summary", "aria-live": "polite", "aria-busy": running, children: [
+            /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi-grid", children: [
+              /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi", "data-tone": "primary", children: [
+                /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: "RPS" }),
+                /* @__PURE__ */ jsx10("strong", { className: "as-tabular", children: summary.rps })
               ] }),
-              /* @__PURE__ */ jsxs9(
+              /* @__PURE__ */ jsxs10(
                 "div",
                 {
                   className: "as-load-kpi",
                   "data-tone": successRate >= 95 ? "success" : successRate >= 80 ? "warning" : "danger",
                   children: [
-                    /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: t("loadTestSuccessRate") }),
-                    /* @__PURE__ */ jsxs9("strong", { className: "as-tabular", children: [
+                    /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: t("loadTestSuccessRate") }),
+                    /* @__PURE__ */ jsxs10("strong", { className: "as-tabular", children: [
                       successRate,
                       "%"
                     ] })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi", children: [
-                /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: "P50" }),
-                /* @__PURE__ */ jsxs9("strong", { className: "as-tabular", children: [
+              /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi", children: [
+                /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: "P50" }),
+                /* @__PURE__ */ jsxs10("strong", { className: "as-tabular", children: [
                   summary.p50Ms,
                   " ms"
                 ] })
               ] }),
-              /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi", children: [
-                /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: "P90" }),
-                /* @__PURE__ */ jsxs9("strong", { className: "as-tabular", children: [
+              /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi", children: [
+                /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: "P90" }),
+                /* @__PURE__ */ jsxs10("strong", { className: "as-tabular", children: [
                   summary.p90Ms,
                   " ms"
                 ] })
               ] }),
-              /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi", children: [
-                /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: "P95" }),
-                /* @__PURE__ */ jsxs9("strong", { className: "as-tabular", children: [
+              /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi", children: [
+                /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: "P95" }),
+                /* @__PURE__ */ jsxs10("strong", { className: "as-tabular", children: [
                   summary.p95Ms,
                   " ms"
                 ] })
               ] }),
-              /* @__PURE__ */ jsxs9("div", { className: "as-load-kpi", children: [
-                /* @__PURE__ */ jsx9("span", { className: "as-load-kpi-label", children: "P99" }),
-                /* @__PURE__ */ jsxs9("strong", { className: "as-tabular", children: [
+              /* @__PURE__ */ jsxs10("div", { className: "as-load-kpi", children: [
+                /* @__PURE__ */ jsx10("span", { className: "as-load-kpi-label", children: "P99" }),
+                /* @__PURE__ */ jsxs10("strong", { className: "as-tabular", children: [
                   summary.p99Ms,
                   " ms"
                 ] })
               ] })
             ] }),
-            /* @__PURE__ */ jsxs9("div", { className: "as-load-meta-row", children: [
-              /* @__PURE__ */ jsxs9("span", { className: "as-tabular", children: [
+            /* @__PURE__ */ jsxs10("div", { className: "as-load-meta-row", children: [
+              /* @__PURE__ */ jsxs10("span", { className: "as-tabular", children: [
                 "Min ",
                 summary.minMs,
                 "ms \xB7 Avg ",
@@ -12951,7 +13240,7 @@ function LoadTestModal({
                 summary.totalPlanned,
                 ")"
               ] }),
-              /* @__PURE__ */ jsx9("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: Object.entries(summary.statusCounts).map(([code, count]) => /* @__PURE__ */ jsxs9(
+              /* @__PURE__ */ jsx10("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: Object.entries(summary.statusCounts).map(([code, count]) => /* @__PURE__ */ jsxs10(
                 "span",
                 {
                   className: "as-load-status-chip",
@@ -12965,9 +13254,9 @@ function LoadTestModal({
                 code
               )) })
             ] }),
-            summary.sampleErrors.length > 0 && /* @__PURE__ */ jsx9("div", { className: "as-diag-banner", children: summary.sampleErrors.map((e, i) => /* @__PURE__ */ jsx9("div", { children: e }, i)) })
+            summary.sampleErrors.length > 0 && /* @__PURE__ */ jsx10("div", { className: "as-diag-banner", children: summary.sampleErrors.map((e, i) => /* @__PURE__ */ jsx10("div", { children: e }, i)) })
           ] }),
-          /* @__PURE__ */ jsx9("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ jsx9(Button, { type: "button", variant: "outline", size: "sm", onClick: handleClose, children: t("close") }) })
+          /* @__PURE__ */ jsx10("div", { style: { display: "flex", justifyContent: "flex-end" }, children: /* @__PURE__ */ jsx10(Button, { type: "button", variant: "outline", size: "sm", onClick: handleClose, children: t("close") }) })
         ] })
       ]
     }
@@ -12989,7 +13278,7 @@ function isOAuth2TokenExpired(expiresAt, skewSeconds = 30) {
 }
 
 // examples/plugins/api-studio/src/client/components/AuthConfigPanel.tsx
-import { Fragment as Fragment4, jsx as jsx10, jsxs as jsxs10 } from "react/jsx-runtime";
+import { Fragment as Fragment4, jsx as jsx11, jsxs as jsxs11 } from "react/jsx-runtime";
 function createDefaultOAuth2Config() {
   return {
     type: "oauth2",
@@ -13161,10 +13450,10 @@ function AuthConfigPanel({
     }
   };
   const tokenExpired = auth.type === "oauth2" ? isOAuth2TokenExpired(auth.expiresAt, 30) : false;
-  return /* @__PURE__ */ jsxs10("div", { className: "as-auth-panel", children: [
-    /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { maxWidth: 320 }, children: [
-      /* @__PURE__ */ jsx10("label", { className: "as-field-label", htmlFor: `as-auth-type-${scopeKind}-${scopeId}`, children: t("authType") }),
-      /* @__PURE__ */ jsx10(
+  return /* @__PURE__ */ jsxs11("div", { className: "as-auth-panel", children: [
+    /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { maxWidth: 320 }, children: [
+      /* @__PURE__ */ jsx11("label", { className: "as-field-label", htmlFor: `as-auth-type-${scopeKind}-${scopeId}`, children: t("authType") }),
+      /* @__PURE__ */ jsx11(
         StudioSelect,
         {
           id: `as-auth-type-${scopeKind}-${scopeId}`,
@@ -13183,14 +13472,14 @@ function AuthConfigPanel({
         }
       )
     ] }),
-    auth.type === "inherit" && /* @__PURE__ */ jsxs10("div", { className: "as-inherit-banner", children: [
-      /* @__PURE__ */ jsx10(ShieldCheck, { size: 14, "aria-hidden": "true" }),
-      /* @__PURE__ */ jsxs10("div", { children: [
-        /* @__PURE__ */ jsxs10("strong", { children: [
+    auth.type === "inherit" && /* @__PURE__ */ jsxs11("div", { className: "as-inherit-banner", children: [
+      /* @__PURE__ */ jsx11(ShieldCheck, { size: 14, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsxs11("div", { children: [
+        /* @__PURE__ */ jsxs11("strong", { children: [
           t("authInheritSummary"),
           ": "
         ] }),
-        inheritedResolution && inheritedResolution.auth.type !== "none" ? /* @__PURE__ */ jsxs10("span", { children: [
+        inheritedResolution && inheritedResolution.auth.type !== "none" ? /* @__PURE__ */ jsxs11("span", { children: [
           inheritedResolution.auth.type.toUpperCase(),
           " \xB7",
           " ",
@@ -13199,12 +13488,12 @@ function AuthConfigPanel({
           "(",
           inheritedResolution.source.name,
           ")"
-        ] }) : /* @__PURE__ */ jsx10("span", { children: t("authInheritNone") })
+        ] }) : /* @__PURE__ */ jsx11("span", { children: t("authInheritNone") })
       ] })
     ] }),
-    auth.type === "bearer" && /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { maxWidth: 520 }, children: [
-      /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("bearerToken") }),
-      /* @__PURE__ */ jsx10(
+    auth.type === "bearer" && /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { maxWidth: 520 }, children: [
+      /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("bearerToken") }),
+      /* @__PURE__ */ jsx11(
         Input,
         {
           type: "text",
@@ -13216,10 +13505,10 @@ function AuthConfigPanel({
         }
       )
     ] }),
-    auth.type === "basic" && /* @__PURE__ */ jsxs10("div", { className: "as-auth-grid", children: [
-      /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-        /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("username") }),
-        /* @__PURE__ */ jsx10(
+    auth.type === "basic" && /* @__PURE__ */ jsxs11("div", { className: "as-auth-grid", children: [
+      /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+        /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("username") }),
+        /* @__PURE__ */ jsx11(
           Input,
           {
             type: "text",
@@ -13230,9 +13519,9 @@ function AuthConfigPanel({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-        /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("password") }),
-        /* @__PURE__ */ jsx10(
+      /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+        /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("password") }),
+        /* @__PURE__ */ jsx11(
           Input,
           {
             type: "password",
@@ -13243,10 +13532,10 @@ function AuthConfigPanel({
         )
       ] })
     ] }),
-    auth.type === "apikey" && /* @__PURE__ */ jsxs10("div", { className: "as-auth-grid", children: [
-      /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-        /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("keyName") }),
-        /* @__PURE__ */ jsx10(
+    auth.type === "apikey" && /* @__PURE__ */ jsxs11("div", { className: "as-auth-grid", children: [
+      /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+        /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("keyName") }),
+        /* @__PURE__ */ jsx11(
           Input,
           {
             type: "text",
@@ -13257,9 +13546,9 @@ function AuthConfigPanel({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-        /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("keyValue") }),
-        /* @__PURE__ */ jsx10(
+      /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+        /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("keyValue") }),
+        /* @__PURE__ */ jsx11(
           Input,
           {
             type: "text",
@@ -13271,9 +13560,9 @@ function AuthConfigPanel({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-        /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("addTo") }),
-        /* @__PURE__ */ jsx10(
+      /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+        /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("addTo") }),
+        /* @__PURE__ */ jsx11(
           StudioSelect,
           {
             size: "md",
@@ -13289,21 +13578,21 @@ function AuthConfigPanel({
         )
       ] })
     ] }),
-    auth.type === "oauth2" && /* @__PURE__ */ jsxs10("div", { className: "as-oauth2-box", children: [
-      /* @__PURE__ */ jsxs10("div", { className: "as-oauth2-status-bar", children: [
-        /* @__PURE__ */ jsxs10("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-          /* @__PURE__ */ jsx10(KeyRound, { size: 13, "aria-hidden": "true" }),
-          auth.hasAccessToken ? /* @__PURE__ */ jsxs10(Badge, { variant: tokenExpired ? "secondary" : "default", children: [
-            /* @__PURE__ */ jsx10(CircleCheck, { size: 11, style: { marginRight: 4 }, "aria-hidden": "true" }),
+    auth.type === "oauth2" && /* @__PURE__ */ jsxs11("div", { className: "as-oauth2-box", children: [
+      /* @__PURE__ */ jsxs11("div", { className: "as-oauth2-status-bar", children: [
+        /* @__PURE__ */ jsxs11("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+          /* @__PURE__ */ jsx11(KeyRound, { size: 13, "aria-hidden": "true" }),
+          auth.hasAccessToken ? /* @__PURE__ */ jsxs11(Badge, { variant: tokenExpired ? "secondary" : "default", children: [
+            /* @__PURE__ */ jsx11(CircleCheck, { size: 11, style: { marginRight: 4 }, "aria-hidden": "true" }),
             tokenExpired ? t("oauth2TokenExpired") : t("oauth2TokenActive")
-          ] }) : /* @__PURE__ */ jsx10(Badge, { variant: "outline", children: t("oauth2TokenMissing") }),
-          auth.expiresAt && /* @__PURE__ */ jsxs10("span", { className: "as-muted-text as-tabular", style: { fontSize: 11 }, children: [
+          ] }) : /* @__PURE__ */ jsx11(Badge, { variant: "outline", children: t("oauth2TokenMissing") }),
+          auth.expiresAt && /* @__PURE__ */ jsxs11("span", { className: "as-muted-text as-tabular", style: { fontSize: 11 }, children: [
             "Exp: ",
             new Date(auth.expiresAt).toLocaleTimeString()
           ] })
         ] }),
-        /* @__PURE__ */ jsxs10("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-          auth.hasRefreshToken && /* @__PURE__ */ jsxs10(
+        /* @__PURE__ */ jsxs11("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+          auth.hasRefreshToken && /* @__PURE__ */ jsxs11(
             Button,
             {
               type: "button",
@@ -13312,12 +13601,12 @@ function AuthConfigPanel({
               disabled: busy || !auth.tokenUrl.trim(),
               onClick: () => void handleFetchToken("refresh_token"),
               children: [
-                /* @__PURE__ */ jsx10(RefreshCw, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx10("span", { children: t("oauth2RefreshToken") })
+                /* @__PURE__ */ jsx11(RefreshCw, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx11("span", { children: t("oauth2RefreshToken") })
               ]
             }
           ),
-          auth.hasAccessToken && /* @__PURE__ */ jsxs10(
+          auth.hasAccessToken && /* @__PURE__ */ jsxs11(
             Button,
             {
               type: "button",
@@ -13326,17 +13615,17 @@ function AuthConfigPanel({
               disabled: busy,
               onClick: () => void handleClearToken(),
               children: [
-                /* @__PURE__ */ jsx10(Trash, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx10("span", { children: t("oauth2ClearToken") })
+                /* @__PURE__ */ jsx11(Trash, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx11("span", { children: t("oauth2ClearToken") })
               ]
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs10("div", { className: "as-auth-grid", children: [
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2GrantType") }),
-          /* @__PURE__ */ jsx10(
+      /* @__PURE__ */ jsxs11("div", { className: "as-auth-grid", children: [
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2GrantType") }),
+          /* @__PURE__ */ jsx11(
             StudioSelect,
             {
               size: "md",
@@ -13354,9 +13643,9 @@ function AuthConfigPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2TokenPrefix") }),
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2TokenPrefix") }),
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13367,9 +13656,9 @@ function AuthConfigPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2TokenUrl") }),
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2TokenUrl") }),
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13381,10 +13670,10 @@ function AuthConfigPanel({
             }
           )
         ] }),
-        auth.grantType === "authorization_code" && /* @__PURE__ */ jsxs10(Fragment4, { children: [
-          /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
-            /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2AuthUrl") }),
-            /* @__PURE__ */ jsx10(
+        auth.grantType === "authorization_code" && /* @__PURE__ */ jsxs11(Fragment4, { children: [
+          /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
+            /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2AuthUrl") }),
+            /* @__PURE__ */ jsx11(
               Input,
               {
                 type: "text",
@@ -13396,9 +13685,9 @@ function AuthConfigPanel({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
-            /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2RedirectUri") }),
-            /* @__PURE__ */ jsx10(
+          /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
+            /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2RedirectUri") }),
+            /* @__PURE__ */ jsx11(
               Input,
               {
                 type: "text",
@@ -13411,9 +13700,9 @@ function AuthConfigPanel({
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2ClientId") }),
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2ClientId") }),
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13425,9 +13714,9 @@ function AuthConfigPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2ClientSecret") }),
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2ClientSecret") }),
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "password",
@@ -13437,9 +13726,9 @@ function AuthConfigPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
-          /* @__PURE__ */ jsx10("label", { className: "as-field-label", children: t("oauth2Scope") }),
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-field-row", style: { gridColumn: "1 / -1" }, children: [
+          /* @__PURE__ */ jsx11("label", { className: "as-field-label", children: t("oauth2Scope") }),
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13452,7 +13741,7 @@ function AuthConfigPanel({
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsx10("div", { className: "as-oauth2-actions", children: auth.grantType === "client_credentials" ? /* @__PURE__ */ jsxs10(
+      /* @__PURE__ */ jsx11("div", { className: "as-oauth2-actions", children: auth.grantType === "client_credentials" ? /* @__PURE__ */ jsxs11(
         Button,
         {
           type: "button",
@@ -13461,13 +13750,13 @@ function AuthConfigPanel({
           disabled: busy || !auth.tokenUrl.trim(),
           onClick: () => void handleFetchToken("client_credentials"),
           children: [
-            busy ? /* @__PURE__ */ jsx10(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(KeyRound, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx10("span", { children: t("oauth2FetchToken") })
+            busy ? /* @__PURE__ */ jsx11(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx11(KeyRound, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx11("span", { children: t("oauth2FetchToken") })
           ]
         }
-      ) : /* @__PURE__ */ jsxs10(Fragment4, { children: [
-        /* @__PURE__ */ jsxs10("label", { className: "as-check-inline", children: [
-          /* @__PURE__ */ jsx10(
+      ) : /* @__PURE__ */ jsxs11(Fragment4, { children: [
+        /* @__PURE__ */ jsxs11("label", { className: "as-check-inline", children: [
+          /* @__PURE__ */ jsx11(
             "input",
             {
               type: "checkbox",
@@ -13475,9 +13764,9 @@ function AuthConfigPanel({
               onChange: (e) => onChange({ ...auth, usePkce: e.target.checked })
             }
           ),
-          /* @__PURE__ */ jsx10("span", { children: t("oauth2UsePkce") })
+          /* @__PURE__ */ jsx11("span", { children: t("oauth2UsePkce") })
         ] }),
-        /* @__PURE__ */ jsxs10(
+        /* @__PURE__ */ jsxs11(
           Button,
           {
             type: "button",
@@ -13486,16 +13775,16 @@ function AuthConfigPanel({
             disabled: busy || !auth.authUrl?.trim() || !auth.tokenUrl.trim(),
             onClick: () => void handleStartPkce(),
             children: [
-              busy ? /* @__PURE__ */ jsx10(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx10(ExternalLink, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx10("span", { children: t("oauth2StartPkce") })
+              busy ? /* @__PURE__ */ jsx11(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx11(ExternalLink, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx11("span", { children: t("oauth2StartPkce") })
             ]
           }
         )
       ] }) }),
-      pkceSession && /* @__PURE__ */ jsxs10("div", { className: "as-pkce-box", children: [
-        /* @__PURE__ */ jsx10("div", { className: "as-muted-text", style: { fontSize: 11 }, children: t("oauth2WaitingCallback") }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-pkce-url-row", children: [
-          /* @__PURE__ */ jsx10(
+      pkceSession && /* @__PURE__ */ jsxs11("div", { className: "as-pkce-box", children: [
+        /* @__PURE__ */ jsx11("div", { className: "as-muted-text", style: { fontSize: 11 }, children: t("oauth2WaitingCallback") }),
+        /* @__PURE__ */ jsxs11("div", { className: "as-pkce-url-row", children: [
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13504,7 +13793,7 @@ function AuthConfigPanel({
               value: pkceSession.authorizeUrl
             }
           ),
-          /* @__PURE__ */ jsxs10(
+          /* @__PURE__ */ jsxs11(
             Button,
             {
               type: "button",
@@ -13515,12 +13804,12 @@ function AuthConfigPanel({
                 sdk.ui.toast({ message: t("copied"), tone: "success", durationMs: 1600 });
               },
               children: [
-                /* @__PURE__ */ jsx10(Copy, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx10("span", { children: t("oauth2CopyAuthUrl") })
+                /* @__PURE__ */ jsx11(Copy, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx11("span", { children: t("oauth2CopyAuthUrl") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs10(
+          /* @__PURE__ */ jsxs11(
             Button,
             {
               type: "button",
@@ -13532,14 +13821,14 @@ function AuthConfigPanel({
                 }
               },
               children: [
-                /* @__PURE__ */ jsx10(ExternalLink, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx10("span", { children: t("oauth2OpenAuthUrl") })
+                /* @__PURE__ */ jsx11(ExternalLink, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx11("span", { children: t("oauth2OpenAuthUrl") })
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs10("div", { className: "as-pkce-url-row", children: [
-          /* @__PURE__ */ jsx10(
+        /* @__PURE__ */ jsxs11("div", { className: "as-pkce-url-row", children: [
+          /* @__PURE__ */ jsx11(
             Input,
             {
               type: "text",
@@ -13550,7 +13839,7 @@ function AuthConfigPanel({
               onChange: (e) => setManualCodeInput(e.target.value)
             }
           ),
-          /* @__PURE__ */ jsx10(
+          /* @__PURE__ */ jsx11(
             Button,
             {
               type: "button",
@@ -13558,19 +13847,19 @@ function AuthConfigPanel({
               variant: "default",
               disabled: busy || !manualCodeInput.trim(),
               onClick: () => void handleExchangeCode(pkceSession.sessionId, manualCodeInput),
-              children: /* @__PURE__ */ jsx10("span", { children: t("oauth2ExchangeCode") })
+              children: /* @__PURE__ */ jsx11("span", { children: t("oauth2ExchangeCode") })
             }
           )
         ] })
       ] }),
-      oauthError && /* @__PURE__ */ jsx10("div", { className: "as-error-banner", children: oauthError })
+      oauthError && /* @__PURE__ */ jsx11("div", { className: "as-error-banner", children: oauthError })
     ] })
   ] });
 }
 
 // examples/plugins/api-studio/src/client/components/ParamGrid.tsx
 import { useEffect as useEffect7, useRef as useRef8, useState as useState9 } from "react";
-import { jsx as jsx11, jsxs as jsxs11 } from "react/jsx-runtime";
+import { jsx as jsx12, jsxs as jsxs12 } from "react/jsx-runtime";
 var BUILTIN_DYNAMIC_VARS = [
   { token: "{{$uuid}}", label: "$uuid", hint: "UUID v4" },
   { token: "{{$timestamp}}", label: "$timestamp", hint: "Unix (s)" },
@@ -13670,7 +13959,7 @@ function ParamGrid({
   };
   const renderWandPopover = (rowKey, isGhost) => {
     if (wandRowKey !== rowKey) return null;
-    return /* @__PURE__ */ jsxs11(
+    return /* @__PURE__ */ jsxs12(
       "div",
       {
         ref: popoverRef,
@@ -13678,48 +13967,48 @@ function ParamGrid({
         role: "dialog",
         "aria-label": t("wandTooltip"),
         children: [
-          /* @__PURE__ */ jsx11("div", { className: "as-wand-group-title", children: t("wandBuiltins") }),
-          /* @__PURE__ */ jsx11("div", { className: "as-wand-list", children: BUILTIN_DYNAMIC_VARS.map((item) => /* @__PURE__ */ jsxs11(
+          /* @__PURE__ */ jsx12("div", { className: "as-wand-group-title", children: t("wandBuiltins") }),
+          /* @__PURE__ */ jsx12("div", { className: "as-wand-list", children: BUILTIN_DYNAMIC_VARS.map((item) => /* @__PURE__ */ jsxs12(
             "button",
             {
               type: "button",
               className: "as-wand-item",
               onClick: () => insertToken(rowKey, item.token, isGhost),
               children: [
-                /* @__PURE__ */ jsx11("code", { className: "as-wand-token", children: item.token }),
-                /* @__PURE__ */ jsx11("span", { className: "as-wand-hint", children: item.hint })
+                /* @__PURE__ */ jsx12("code", { className: "as-wand-token", children: item.token }),
+                /* @__PURE__ */ jsx12("span", { className: "as-wand-hint", children: item.hint })
               ]
             },
             item.token
           )) }),
-          /* @__PURE__ */ jsx11("div", { className: "as-wand-group-title", children: t("wandEnvVars") }),
-          /* @__PURE__ */ jsxs11("div", { className: "as-wand-list", children: [
-            hasBaseUrlVar && activeEnv?.baseUrl && /* @__PURE__ */ jsxs11(
+          /* @__PURE__ */ jsx12("div", { className: "as-wand-group-title", children: t("wandEnvVars") }),
+          /* @__PURE__ */ jsxs12("div", { className: "as-wand-list", children: [
+            hasBaseUrlVar && activeEnv?.baseUrl && /* @__PURE__ */ jsxs12(
               "button",
               {
                 type: "button",
                 className: "as-wand-item",
                 onClick: () => insertToken(rowKey, "{{baseUrl}}", isGhost),
                 children: [
-                  /* @__PURE__ */ jsx11("code", { className: "as-wand-token", children: "{{baseUrl}}" }),
-                  /* @__PURE__ */ jsx11("span", { className: "as-wand-hint", children: activeEnv.baseUrl })
+                  /* @__PURE__ */ jsx12("code", { className: "as-wand-token", children: "{{baseUrl}}" }),
+                  /* @__PURE__ */ jsx12("span", { className: "as-wand-hint", children: activeEnv.baseUrl })
                 ]
               }
             ),
-            envVars.length === 0 && !hasBaseUrlVar ? /* @__PURE__ */ jsx11("div", { className: "as-wand-empty", children: t("wandNoEnvVars") }) : envVars.map((v) => {
+            envVars.length === 0 && !hasBaseUrlVar ? /* @__PURE__ */ jsx12("div", { className: "as-wand-empty", children: t("wandNoEnvVars") }) : envVars.map((v) => {
               const token = `{{${v.key.trim()}}}`;
-              return /* @__PURE__ */ jsxs11(
+              return /* @__PURE__ */ jsxs12(
                 "button",
                 {
                   type: "button",
                   className: "as-wand-item",
                   onClick: () => insertToken(rowKey, token, isGhost),
                   children: [
-                    /* @__PURE__ */ jsxs11("code", { className: "as-wand-token", children: [
-                      v.secret && /* @__PURE__ */ jsx11(Lock, { size: 10, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsxs12("code", { className: "as-wand-token", children: [
+                      v.secret && /* @__PURE__ */ jsx12(Lock, { size: 10, "aria-hidden": "true" }),
                       token
                     ] }),
-                    /* @__PURE__ */ jsx11("span", { className: "as-wand-hint", children: v.secret ? "\u2022\u2022\u2022" : v.value || "(empty)" })
+                    /* @__PURE__ */ jsx12("span", { className: "as-wand-hint", children: v.secret ? "\u2022\u2022\u2022" : v.value || "(empty)" })
                   ]
                 },
                 v.id
@@ -13731,21 +14020,21 @@ function ParamGrid({
     );
   };
   const keyPlaceholder = mode === "header" ? t("paramGhostHeaderPlaceholder") : t("paramGhostKeyPlaceholder");
-  return /* @__PURE__ */ jsx11("div", { className: "as-param-grid-wrap", role: "region", "aria-label": ariaLabel, children: /* @__PURE__ */ jsxs11("table", { className: "as-param-grid", children: [
-    /* @__PURE__ */ jsx11("thead", { children: /* @__PURE__ */ jsxs11("tr", { children: [
-      /* @__PURE__ */ jsx11("th", { className: "as-pg-col-check", "aria-label": t("tryItEnableRow") }),
-      /* @__PURE__ */ jsx11("th", { className: "as-pg-col-key", children: t("paramColName") }),
-      /* @__PURE__ */ jsx11("th", { className: "as-pg-col-val", children: t("paramColValue") }),
-      /* @__PURE__ */ jsx11("th", { className: "as-pg-col-type", children: t("paramColType") }),
-      /* @__PURE__ */ jsx11("th", { className: "as-pg-col-desc", children: t("paramColDesc") }),
-      !isPath && /* @__PURE__ */ jsx11("th", { className: "as-pg-col-act", "aria-label": "Actions" })
+  return /* @__PURE__ */ jsx12("div", { className: "as-param-grid-wrap", role: "region", "aria-label": ariaLabel, children: /* @__PURE__ */ jsxs12("table", { className: "as-param-grid", children: [
+    /* @__PURE__ */ jsx12("thead", { children: /* @__PURE__ */ jsxs12("tr", { children: [
+      /* @__PURE__ */ jsx12("th", { className: "as-pg-col-check", "aria-label": t("tryItEnableRow") }),
+      /* @__PURE__ */ jsx12("th", { className: "as-pg-col-key", children: t("paramColName") }),
+      /* @__PURE__ */ jsx12("th", { className: "as-pg-col-val", children: t("paramColValue") }),
+      /* @__PURE__ */ jsx12("th", { className: "as-pg-col-type", children: t("paramColType") }),
+      /* @__PURE__ */ jsx12("th", { className: "as-pg-col-desc", children: t("paramColDesc") }),
+      !isPath && /* @__PURE__ */ jsx12("th", { className: "as-pg-col-act", "aria-label": "Actions" })
     ] }) }),
-    /* @__PURE__ */ jsxs11("tbody", { children: [
+    /* @__PURE__ */ jsxs12("tbody", { children: [
       rows.map((row) => {
         const rowKey = isPath ? row.key : row.id;
         const rowType = row.type ?? "string";
-        return /* @__PURE__ */ jsxs11("tr", { className: "as-pg-row", "data-disabled": !row.enabled, children: [
-          /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-check", children: isPath ? /* @__PURE__ */ jsx11("span", { className: "as-pg-dot", title: t("docRequired"), "aria-hidden": "true" }) : /* @__PURE__ */ jsx11(
+        return /* @__PURE__ */ jsxs12("tr", { className: "as-pg-row", "data-disabled": !row.enabled, children: [
+          /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-check", children: isPath ? /* @__PURE__ */ jsx12("span", { className: "as-pg-dot", title: t("docRequired"), "aria-hidden": "true" }) : /* @__PURE__ */ jsx12(
             "input",
             {
               type: "checkbox",
@@ -13755,17 +14044,17 @@ function ParamGrid({
               onChange: (e) => updateRow(row.id, { enabled: e.target.checked })
             }
           ) }),
-          /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-key", children: isPath ? /* @__PURE__ */ jsxs11(
+          /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-key", children: isPath ? /* @__PURE__ */ jsxs12(
             "div",
             {
               className: "as-pg-path-key",
               title: row.description ? `${row.key}: ${row.description}` : row.key,
               children: [
-                /* @__PURE__ */ jsx11("span", { className: "font-mono", children: row.key }),
-                row.required !== false && /* @__PURE__ */ jsx11("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
+                /* @__PURE__ */ jsx12("span", { className: "font-mono", children: row.key }),
+                row.required !== false && /* @__PURE__ */ jsx12("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
               ]
             }
-          ) : /* @__PURE__ */ jsx11(
+          ) : /* @__PURE__ */ jsx12(
             "input",
             {
               ref: (el) => {
@@ -13780,8 +14069,8 @@ function ParamGrid({
               onChange: (e) => updateRow(row.id, { key: e.target.value })
             }
           ) }),
-          /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-val", children: /* @__PURE__ */ jsxs11("div", { className: "as-pg-val-wrap", children: [
-            /* @__PURE__ */ jsx11(
+          /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-val", children: /* @__PURE__ */ jsxs12("div", { className: "as-pg-val-wrap", children: [
+            /* @__PURE__ */ jsx12(
               "input",
               {
                 ref: (el) => {
@@ -13802,7 +14091,7 @@ function ParamGrid({
                 }
               }
             ),
-            /* @__PURE__ */ jsx11(
+            /* @__PURE__ */ jsx12(
               "button",
               {
                 ref: (el) => {
@@ -13814,12 +14103,12 @@ function ParamGrid({
                 title: t("wandTooltip"),
                 "aria-label": t("wandTooltip"),
                 onClick: () => setWandRowKey((prev) => prev === rowKey ? null : rowKey),
-                children: /* @__PURE__ */ jsx11(WandSparkles, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx12(WandSparkles, { size: 11, "aria-hidden": "true" })
               }
             ),
             renderWandPopover(rowKey, false)
           ] }) }),
-          /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-type", children: /* @__PURE__ */ jsx11(
+          /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-type", children: /* @__PURE__ */ jsx12(
             StudioSelect,
             {
               size: "xs",
@@ -13837,7 +14126,7 @@ function ParamGrid({
               }
             }
           ) }),
-          /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-desc", children: /* @__PURE__ */ jsx11(
+          /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-desc", children: /* @__PURE__ */ jsx12(
             "input",
             {
               ref: (el) => {
@@ -13857,7 +14146,7 @@ function ParamGrid({
               }
             }
           ) }),
-          !isPath && /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-act", children: /* @__PURE__ */ jsx11(
+          !isPath && /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-act", children: /* @__PURE__ */ jsx12(
             "button",
             {
               type: "button",
@@ -13865,14 +14154,14 @@ function ParamGrid({
               title: t("tryItRemoveRow"),
               "aria-label": t("tryItRemoveRow"),
               onClick: () => removeRow(row.id),
-              children: /* @__PURE__ */ jsx11(Trash, { size: 12, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx12(Trash, { size: 12, "aria-hidden": "true" })
             }
           ) })
         ] }, rowKey);
       }),
-      !isPath && /* @__PURE__ */ jsxs11("tr", { className: "as-pg-row as-pg-ghost-row", children: [
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-check", children: /* @__PURE__ */ jsx11("span", { className: "as-pg-ghost-dot", "aria-hidden": "true" }) }),
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-key", children: /* @__PURE__ */ jsx11(
+      !isPath && /* @__PURE__ */ jsxs12("tr", { className: "as-pg-row as-pg-ghost-row", children: [
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-check", children: /* @__PURE__ */ jsx12("span", { className: "as-pg-ghost-dot", "aria-hidden": "true" }) }),
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-key", children: /* @__PURE__ */ jsx12(
           "input",
           {
             type: "text",
@@ -13888,8 +14177,8 @@ function ParamGrid({
             }
           }
         ) }),
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-val", children: /* @__PURE__ */ jsxs11("div", { className: "as-pg-val-wrap", children: [
-          /* @__PURE__ */ jsx11(
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-val", children: /* @__PURE__ */ jsxs12("div", { className: "as-pg-val-wrap", children: [
+          /* @__PURE__ */ jsx12(
             "input",
             {
               type: "text",
@@ -13905,7 +14194,7 @@ function ParamGrid({
               }
             }
           ),
-          /* @__PURE__ */ jsx11(
+          /* @__PURE__ */ jsx12(
             "button",
             {
               ref: (el) => {
@@ -13917,13 +14206,13 @@ function ParamGrid({
               title: t("wandTooltip"),
               "aria-label": t("wandTooltip"),
               onClick: () => setWandRowKey((prev) => prev === "__ghost__" ? null : "__ghost__"),
-              children: /* @__PURE__ */ jsx11(WandSparkles, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx12(WandSparkles, { size: 11, "aria-hidden": "true" })
             }
           ),
           renderWandPopover("__ghost__", true)
         ] }) }),
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-type", children: /* @__PURE__ */ jsx11("span", { className: "as-pg-ghost-type", children: "string" }) }),
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-desc", children: /* @__PURE__ */ jsx11(
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-type", children: /* @__PURE__ */ jsx12("span", { className: "as-pg-ghost-type", children: "string" }) }),
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-desc", children: /* @__PURE__ */ jsx12(
           "input",
           {
             type: "text",
@@ -13938,14 +14227,14 @@ function ParamGrid({
             }
           }
         ) }),
-        /* @__PURE__ */ jsx11("td", { className: "as-pg-cell as-pg-col-act" })
+        /* @__PURE__ */ jsx12("td", { className: "as-pg-cell as-pg-col-act" })
       ] })
     ] })
   ] }) });
 }
 
 // examples/plugins/api-studio/src/client/components/ScopeDefaultsModal.tsx
-import { jsx as jsx12, jsxs as jsxs12 } from "react/jsx-runtime";
+import { jsx as jsx13, jsxs as jsxs13 } from "react/jsx-runtime";
 function ScopeDefaultsModal({
   store,
   target,
@@ -13992,7 +14281,7 @@ function ScopeDefaultsModal({
       setSaving(false);
     }
   };
-  return /* @__PURE__ */ jsx12(
+  return /* @__PURE__ */ jsx13(
     "div",
     {
       className: "as-modal-backdrop",
@@ -14002,29 +14291,29 @@ function ScopeDefaultsModal({
       onMouseDown: (e) => {
         if (e.target === e.currentTarget) actions.setActiveModal(null);
       },
-      children: /* @__PURE__ */ jsxs12("div", { className: "as-modal as-modal-lg", children: [
-        /* @__PURE__ */ jsxs12("div", { className: "as-modal-header", children: [
-          /* @__PURE__ */ jsxs12("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 }, children: [
-            /* @__PURE__ */ jsx12(ShieldCheck, { size: 15, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsxs12("div", { style: { minWidth: 0 }, children: [
-              /* @__PURE__ */ jsx12("h3", { className: "as-modal-title", children: target.kind === "folder" ? t("scopeDefaultsTitleFolder") : t("scopeDefaultsTitleCollection") }),
-              /* @__PURE__ */ jsx12("div", { className: "as-muted-text", style: { fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: scopeName })
+      children: /* @__PURE__ */ jsxs13("div", { className: "as-modal as-modal-lg", children: [
+        /* @__PURE__ */ jsxs13("div", { className: "as-modal-header", children: [
+          /* @__PURE__ */ jsxs13("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 }, children: [
+            /* @__PURE__ */ jsx13(ShieldCheck, { size: 15, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs13("div", { style: { minWidth: 0 }, children: [
+              /* @__PURE__ */ jsx13("h3", { className: "as-modal-title", children: target.kind === "folder" ? t("scopeDefaultsTitleFolder") : t("scopeDefaultsTitleCollection") }),
+              /* @__PURE__ */ jsx13("div", { className: "as-muted-text", style: { fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: scopeName })
             ] })
           ] }),
-          /* @__PURE__ */ jsx12(
+          /* @__PURE__ */ jsx13(
             "button",
             {
               type: "button",
               className: "as-icon-btn",
               "aria-label": t("close"),
               onClick: () => actions.setActiveModal(null),
-              children: /* @__PURE__ */ jsx12(X, { size: 15, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx13(X, { size: 15, "aria-hidden": "true" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs12("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-          /* @__PURE__ */ jsx12("p", { className: "as-muted-text", style: { fontSize: 12, margin: 0 }, children: t("scopeDefaultsHint") }),
-          /* @__PURE__ */ jsx12(
+        /* @__PURE__ */ jsxs13("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+          /* @__PURE__ */ jsx13("p", { className: "as-muted-text", style: { fontSize: 12, margin: 0 }, children: t("scopeDefaultsHint") }),
+          /* @__PURE__ */ jsx13(
             "div",
             {
               className: "as-subtabs",
@@ -14049,7 +14338,7 @@ function ScopeDefaultsModal({
                 { id: "headers", label: `${t("tabHeaders")} (${headers.filter((r) => r.enabled && r.key.trim()).length})` },
                 { id: "params", label: `${t("tabParams")} (${params.filter((r) => r.enabled && r.key.trim()).length})` },
                 { id: "cookies", label: `${t("cookiesTab")} (${cookies.filter((r) => r.enabled && r.key.trim()).length})` }
-              ].map((item) => /* @__PURE__ */ jsx12(
+              ].map((item) => /* @__PURE__ */ jsx13(
                 "button",
                 {
                   type: "button",
@@ -14064,8 +14353,8 @@ function ScopeDefaultsModal({
               ))
             }
           ),
-          /* @__PURE__ */ jsxs12("div", { style: { minHeight: 220 }, children: [
-            tab === "auth" && /* @__PURE__ */ jsx12(
+          /* @__PURE__ */ jsxs13("div", { style: { minHeight: 220 }, children: [
+            tab === "auth" && /* @__PURE__ */ jsx13(
               AuthConfigPanel,
               {
                 scopeKind: target.kind,
@@ -14079,7 +14368,7 @@ function ScopeDefaultsModal({
                 t
               }
             ),
-            tab === "headers" && /* @__PURE__ */ jsx12(
+            tab === "headers" && /* @__PURE__ */ jsx13(
               ParamGrid,
               {
                 mode: "header",
@@ -14090,7 +14379,7 @@ function ScopeDefaultsModal({
                 ariaLabel: t("tabHeaders")
               }
             ),
-            tab === "params" && /* @__PURE__ */ jsx12(
+            tab === "params" && /* @__PURE__ */ jsx13(
               ParamGrid,
               {
                 mode: "query",
@@ -14101,7 +14390,7 @@ function ScopeDefaultsModal({
                 ariaLabel: t("tabParams")
               }
             ),
-            tab === "cookies" && /* @__PURE__ */ jsx12(
+            tab === "cookies" && /* @__PURE__ */ jsx13(
               ParamGrid,
               {
                 mode: "header",
@@ -14114,9 +14403,9 @@ function ScopeDefaultsModal({
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsxs12("div", { className: "as-modal-footer", children: [
-          /* @__PURE__ */ jsx12(Button, { type: "button", variant: "outline", size: "sm", onClick: () => actions.setActiveModal(null), children: t("cancel") }),
-          /* @__PURE__ */ jsx12(Button, { type: "button", variant: "default", size: "sm", disabled: saving, onClick: () => void handleSave(), children: t("save") })
+        /* @__PURE__ */ jsxs13("div", { className: "as-modal-footer", children: [
+          /* @__PURE__ */ jsx13(Button, { type: "button", variant: "outline", size: "sm", onClick: () => actions.setActiveModal(null), children: t("cancel") }),
+          /* @__PURE__ */ jsx13(Button, { type: "button", variant: "default", size: "sm", disabled: saving, onClick: () => void handleSave(), children: t("save") })
         ] })
       ] })
     }
@@ -14168,7 +14457,7 @@ function buildSseDiagnosticPrompt(state, locale = "zh") {
 }
 
 // examples/plugins/api-studio/src/client/components/SseModal.tsx
-import { Fragment as Fragment5, jsx as jsx13, jsxs as jsxs13 } from "react/jsx-runtime";
+import { Fragment as Fragment5, jsx as jsx14, jsxs as jsxs14 } from "react/jsx-runtime";
 function formatBytes(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -14357,13 +14646,13 @@ function SseModalContent({
   const statusLabel = sse.status === "streaming" ? t("sseStatusStreaming") : sse.status === "connecting" ? t("sseStatusConnecting") : sse.status === "completed" ? t("sseStatusCompleted") : sse.status === "stopped" ? t("sseStatusStopped") : sse.status === "error" ? t("sseStatusError") : t("sseStatusIdle");
   const responseHeaderEntries = Object.entries(sse.responseHeaders ?? {});
   const hasAiText = Boolean(sse.aggregatedText || sse.aggregatedReasoning);
-  return /* @__PURE__ */ jsxs13("div", { className: "as-sse-workbench", children: [
-    /* @__PURE__ */ jsxs13("div", { className: "as-sse-bar", children: [
-      /* @__PURE__ */ jsxs13("span", { className: "as-sse-status-pill", "data-status": sse.status, children: [
-        /* @__PURE__ */ jsx13("span", { className: "as-sse-status-dot", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx13("span", { children: statusLabel })
+  return /* @__PURE__ */ jsxs14("div", { className: "as-sse-workbench", children: [
+    /* @__PURE__ */ jsxs14("div", { className: "as-sse-bar", children: [
+      /* @__PURE__ */ jsxs14("span", { className: "as-sse-status-pill", "data-status": sse.status, children: [
+        /* @__PURE__ */ jsx14("span", { className: "as-sse-status-dot", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx14("span", { children: statusLabel })
       ] }),
-      /* @__PURE__ */ jsx13(
+      /* @__PURE__ */ jsx14(
         StudioSelect,
         {
           size: "sm",
@@ -14379,7 +14668,7 @@ function SseModalContent({
           onChange: (val) => setMethod(val)
         }
       ),
-      /* @__PURE__ */ jsx13(
+      /* @__PURE__ */ jsx14(
         Input,
         {
           value: url,
@@ -14397,10 +14686,10 @@ function SseModalContent({
           }
         }
       ),
-      isActive ? /* @__PURE__ */ jsxs13(Button, { type: "button", variant: "destructive", size: "sm", disabled: busy, onClick: () => void handleStop(), children: [
-        /* @__PURE__ */ jsx13(Square, { size: 12, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx13("span", { children: t("sseStop") })
-      ] }) : /* @__PURE__ */ jsxs13(
+      isActive ? /* @__PURE__ */ jsxs14(Button, { type: "button", variant: "destructive", size: "sm", disabled: busy, onClick: () => void handleStop(), children: [
+        /* @__PURE__ */ jsx14(Square, { size: 12, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx14("span", { children: t("sseStop") })
+      ] }) : /* @__PURE__ */ jsxs14(
         Button,
         {
           type: "button",
@@ -14409,14 +14698,14 @@ function SseModalContent({
           disabled: busy || !url.trim(),
           onClick: () => void handleConnect(),
           children: [
-            /* @__PURE__ */ jsx13(Activity, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx13("span", { children: t("sseConnect") })
+            /* @__PURE__ */ jsx14(Activity, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx14("span", { children: t("sseConnect") })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs13("div", { className: "as-sse-options", children: [
-      /* @__PURE__ */ jsxs13(
+    /* @__PURE__ */ jsxs14("div", { className: "as-sse-options", children: [
+      /* @__PURE__ */ jsxs14(
         "button",
         {
           type: "button",
@@ -14424,9 +14713,9 @@ function SseModalContent({
           "aria-expanded": showConfig,
           onClick: () => setShowConfig((v) => !v),
           children: [
-            showConfig ? /* @__PURE__ */ jsx13(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx13(ChevronRight, { size: 13, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx13("span", { children: t("sseRequestConfig") }),
-            (headers.some((h) => h.enabled && h.key.trim()) || bodyContent.trim()) && /* @__PURE__ */ jsxs13("span", { className: "as-sse-options-badge", children: [
+            showConfig ? /* @__PURE__ */ jsx14(ChevronDown, { size: 13, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(ChevronRight, { size: 13, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx14("span", { children: t("sseRequestConfig") }),
+            (headers.some((h) => h.enabled && h.key.trim()) || bodyContent.trim()) && /* @__PURE__ */ jsxs14("span", { className: "as-sse-options-badge", children: [
               headers.filter((h) => h.enabled && h.key.trim()).length,
               "H",
               bodyContent.trim() ? " + Body" : ""
@@ -14434,8 +14723,8 @@ function SseModalContent({
           ]
         }
       ),
-      showConfig && /* @__PURE__ */ jsxs13("div", { className: "as-sse-options-body", children: [
-        /* @__PURE__ */ jsx13("div", { className: "as-sse-subtabs", role: "tablist", "aria-label": t("sseRequestConfig"), children: ["headers", "body"].map((tab, idx) => /* @__PURE__ */ jsx13(
+      showConfig && /* @__PURE__ */ jsxs14("div", { className: "as-sse-options-body", children: [
+        /* @__PURE__ */ jsx14("div", { className: "as-sse-subtabs", role: "tablist", "aria-label": t("sseRequestConfig"), children: ["headers", "body"].map((tab, idx) => /* @__PURE__ */ jsx14(
           "button",
           {
             type: "button",
@@ -14450,9 +14739,9 @@ function SseModalContent({
           },
           tab
         )) }),
-        configTab === "headers" ? /* @__PURE__ */ jsxs13("div", { className: "as-sse-headers-list", children: [
-          headers.map((h) => /* @__PURE__ */ jsxs13("div", { className: "as-sse-header-row", children: [
-            /* @__PURE__ */ jsx13(
+        configTab === "headers" ? /* @__PURE__ */ jsxs14("div", { className: "as-sse-headers-list", children: [
+          headers.map((h) => /* @__PURE__ */ jsxs14("div", { className: "as-sse-header-row", children: [
+            /* @__PURE__ */ jsx14(
               "input",
               {
                 type: "checkbox",
@@ -14464,7 +14753,7 @@ function SseModalContent({
                 )
               }
             ),
-            /* @__PURE__ */ jsx13(
+            /* @__PURE__ */ jsx14(
               Input,
               {
                 value: h.key,
@@ -14478,7 +14767,7 @@ function SseModalContent({
                 )
               }
             ),
-            /* @__PURE__ */ jsx13(
+            /* @__PURE__ */ jsx14(
               Input,
               {
                 value: h.value,
@@ -14492,7 +14781,7 @@ function SseModalContent({
                 )
               }
             ),
-            /* @__PURE__ */ jsx13(
+            /* @__PURE__ */ jsx14(
               "button",
               {
                 type: "button",
@@ -14500,11 +14789,11 @@ function SseModalContent({
                 disabled: isActive,
                 "aria-label": t("tryItRemoveRow"),
                 onClick: () => setHeaders((prev) => prev.filter((row) => row.id !== h.id)),
-                children: /* @__PURE__ */ jsx13(Trash, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx14(Trash, { size: 11, "aria-hidden": "true" })
               }
             )
           ] }, h.id)),
-          /* @__PURE__ */ jsx13("div", { children: /* @__PURE__ */ jsxs13(
+          /* @__PURE__ */ jsx14("div", { children: /* @__PURE__ */ jsxs14(
             "button",
             {
               type: "button",
@@ -14515,12 +14804,12 @@ function SseModalContent({
                 { id: `sse-h-${Date.now().toString(36)}-${prev.length}`, key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx13(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx13("span", { children: t("sseAddHeader") })
+                /* @__PURE__ */ jsx14(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx14("span", { children: t("sseAddHeader") })
               ]
             }
           ) })
-        ] }) : /* @__PURE__ */ jsx13("div", { className: "as-sse-body-editor", children: /* @__PURE__ */ jsx13(
+        ] }) : /* @__PURE__ */ jsx14("div", { className: "as-sse-body-editor", children: /* @__PURE__ */ jsx14(
           "textarea",
           {
             className: "as-code-textarea as-sse-body-textarea",
@@ -14534,8 +14823,8 @@ function SseModalContent({
         ) })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs13("div", { className: "as-sse-metrics", "aria-label": t("sseMetricsLabel"), children: [
-      sse.httpStatus !== void 0 && /* @__PURE__ */ jsxs13(
+    /* @__PURE__ */ jsxs14("div", { className: "as-sse-metrics", "aria-label": t("sseMetricsLabel"), children: [
+      sse.httpStatus !== void 0 && /* @__PURE__ */ jsxs14(
         "span",
         {
           className: "as-sse-metric-pill",
@@ -14546,29 +14835,29 @@ function SseModalContent({
           ]
         }
       ),
-      /* @__PURE__ */ jsxs13("span", { className: "as-sse-metric-item", children: [
-        /* @__PURE__ */ jsx13("span", { className: "as-sse-metric-label", children: "TTFT" }),
-        /* @__PURE__ */ jsx13("strong", { children: sse.ttftMs !== void 0 ? `${sse.ttftMs} ms` : "\u2014" })
+      /* @__PURE__ */ jsxs14("span", { className: "as-sse-metric-item", children: [
+        /* @__PURE__ */ jsx14("span", { className: "as-sse-metric-label", children: "TTFT" }),
+        /* @__PURE__ */ jsx14("strong", { children: sse.ttftMs !== void 0 ? `${sse.ttftMs} ms` : "\u2014" })
       ] }),
-      /* @__PURE__ */ jsxs13("span", { className: "as-sse-metric-item", children: [
-        /* @__PURE__ */ jsx13("span", { className: "as-sse-metric-label", children: t("sseElapsed") }),
-        /* @__PURE__ */ jsx13("strong", { children: sse.durationMs !== void 0 ? `${sse.durationMs} ms` : "\u2014" })
+      /* @__PURE__ */ jsxs14("span", { className: "as-sse-metric-item", children: [
+        /* @__PURE__ */ jsx14("span", { className: "as-sse-metric-label", children: t("sseElapsed") }),
+        /* @__PURE__ */ jsx14("strong", { children: sse.durationMs !== void 0 ? `${sse.durationMs} ms` : "\u2014" })
       ] }),
-      /* @__PURE__ */ jsxs13("span", { className: "as-sse-metric-item", children: [
-        /* @__PURE__ */ jsx13("span", { className: "as-sse-metric-label", children: t("sseEventsCount") }),
-        /* @__PURE__ */ jsxs13("strong", { children: [
+      /* @__PURE__ */ jsxs14("span", { className: "as-sse-metric-item", children: [
+        /* @__PURE__ */ jsx14("span", { className: "as-sse-metric-label", children: t("sseEventsCount") }),
+        /* @__PURE__ */ jsxs14("strong", { children: [
           sse.eventCount,
           sse.droppedEvents > 0 ? ` (+${sse.droppedEvents} trimmed)` : ""
         ] })
       ] }),
-      /* @__PURE__ */ jsxs13("span", { className: "as-sse-metric-item", children: [
-        /* @__PURE__ */ jsx13("span", { className: "as-sse-metric-label", children: t("sseSize") }),
-        /* @__PURE__ */ jsx13("strong", { children: formatBytes(sse.totalBytes) })
+      /* @__PURE__ */ jsxs14("span", { className: "as-sse-metric-item", children: [
+        /* @__PURE__ */ jsx14("span", { className: "as-sse-metric-label", children: t("sseSize") }),
+        /* @__PURE__ */ jsx14("strong", { children: formatBytes(sse.totalBytes) })
       ] })
     ] }),
-    sse.lastError && /* @__PURE__ */ jsx13("div", { className: "as-sse-error", role: "alert", children: sse.lastError }),
-    /* @__PURE__ */ jsxs13("div", { className: "as-sse-toolbar", children: [
-      /* @__PURE__ */ jsx13("div", { className: "as-sse-subtabs", role: "tablist", "aria-label": t("sseViewTabsLabel"), children: [
+    sse.lastError && /* @__PURE__ */ jsx14("div", { className: "as-sse-error", role: "alert", children: sse.lastError }),
+    /* @__PURE__ */ jsxs14("div", { className: "as-sse-toolbar", children: [
+      /* @__PURE__ */ jsx14("div", { className: "as-sse-subtabs", role: "tablist", "aria-label": t("sseViewTabsLabel"), children: [
         { id: "events", label: `${t("sseTabEvents")} (${sse.events.length})` },
         {
           id: "ai-preview",
@@ -14578,7 +14867,7 @@ function SseModalContent({
           id: "headers",
           label: `${t("sseTabHeaders")} (${responseHeaderEntries.length})`
         }
-      ].map((tab, idx) => /* @__PURE__ */ jsx13(
+      ].map((tab, idx) => /* @__PURE__ */ jsx14(
         "button",
         {
           type: "button",
@@ -14593,9 +14882,9 @@ function SseModalContent({
         },
         tab.id
       )) }),
-      /* @__PURE__ */ jsxs13("div", { className: "as-sse-toolbar-actions", children: [
-        viewTab === "events" && /* @__PURE__ */ jsxs13(Fragment5, { children: [
-          /* @__PURE__ */ jsx13(
+      /* @__PURE__ */ jsxs14("div", { className: "as-sse-toolbar-actions", children: [
+        viewTab === "events" && /* @__PURE__ */ jsxs14(Fragment5, { children: [
+          /* @__PURE__ */ jsx14(
             "button",
             {
               type: "button",
@@ -14603,10 +14892,10 @@ function SseModalContent({
               "data-active": prettyJson,
               "aria-pressed": prettyJson,
               onClick: () => setPrettyJson((v) => !v),
-              children: /* @__PURE__ */ jsx13("span", { children: "JSON" })
+              children: /* @__PURE__ */ jsx14("span", { children: "JSON" })
             }
           ),
-          /* @__PURE__ */ jsxs13(
+          /* @__PURE__ */ jsxs14(
             "button",
             {
               type: "button",
@@ -14616,13 +14905,13 @@ function SseModalContent({
               title: autoScroll ? t("ssePauseScroll") : t("sseResumeScroll"),
               onClick: () => setAutoScroll((v) => !v),
               children: [
-                autoScroll ? /* @__PURE__ */ jsx13(Pause, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx13(Play, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx13("span", { children: autoScroll ? t("ssePauseScroll") : t("sseResumeScroll") })
+                autoScroll ? /* @__PURE__ */ jsx14(Pause, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Play, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx14("span", { children: autoScroll ? t("ssePauseScroll") : t("sseResumeScroll") })
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs13(
+        /* @__PURE__ */ jsxs14(
           "button",
           {
             type: "button",
@@ -14630,12 +14919,12 @@ function SseModalContent({
             disabled: sse.events.length === 0 && !sse.lastError,
             onClick: () => void handleAskAi(),
             children: [
-              /* @__PURE__ */ jsx13(Sparkles, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx13("span", { children: t("askAi") })
+              /* @__PURE__ */ jsx14(Sparkles, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx14("span", { children: t("askAi") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs13(
+        /* @__PURE__ */ jsxs14(
           "button",
           {
             type: "button",
@@ -14643,17 +14932,17 @@ function SseModalContent({
             disabled: sse.events.length === 0 && !sse.aggregatedText && !sse.lastError,
             onClick: () => void actions.sseClear(),
             children: [
-              /* @__PURE__ */ jsx13(Trash, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx13("span", { children: t("wsClearLog") })
+              /* @__PURE__ */ jsx14(Trash, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx14("span", { children: t("wsClearLog") })
             ]
           }
         )
       ] })
     ] }),
-    viewTab === "events" && /* @__PURE__ */ jsxs13("div", { id: "as-sse-panel-events", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-events", children: [
-      /* @__PURE__ */ jsxs13("div", { className: "as-sse-filter-bar", children: [
-        /* @__PURE__ */ jsx13(Search, { size: 12, "aria-hidden": "true", className: "as-sse-filter-icon" }),
-        /* @__PURE__ */ jsx13(
+    viewTab === "events" && /* @__PURE__ */ jsxs14("div", { id: "as-sse-panel-events", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-events", children: [
+      /* @__PURE__ */ jsxs14("div", { className: "as-sse-filter-bar", children: [
+        /* @__PURE__ */ jsx14(Search, { size: 12, "aria-hidden": "true", className: "as-sse-filter-icon" }),
+        /* @__PURE__ */ jsx14(
           "input",
           {
             type: "text",
@@ -14665,21 +14954,21 @@ function SseModalContent({
             onChange: (e) => setSearchQuery(e.target.value)
           }
         ),
-        searchQuery && /* @__PURE__ */ jsx13(
+        searchQuery && /* @__PURE__ */ jsx14(
           "button",
           {
             type: "button",
             className: "as-icon-btn",
             "aria-label": t("sseClearFilter"),
             onClick: () => setSearchQuery(""),
-            children: /* @__PURE__ */ jsx13(X, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx14(X, { size: 11, "aria-hidden": "true" })
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs13("div", { className: "as-sse-event-list", role: "log", "aria-live": "polite", children: [
-        filteredEvents.length === 0 ? /* @__PURE__ */ jsx13("div", { className: "as-sse-empty", children: sse.events.length === 0 ? /* @__PURE__ */ jsx13("span", { children: t("sseEmptyEvents") }) : /* @__PURE__ */ jsxs13(Fragment5, { children: [
-          /* @__PURE__ */ jsx13("span", { children: t("sseEmptyFiltered") }),
-          /* @__PURE__ */ jsx13(
+      /* @__PURE__ */ jsxs14("div", { className: "as-sse-event-list", role: "log", "aria-live": "polite", children: [
+        filteredEvents.length === 0 ? /* @__PURE__ */ jsx14("div", { className: "as-sse-empty", children: sse.events.length === 0 ? /* @__PURE__ */ jsx14("span", { children: t("sseEmptyEvents") }) : /* @__PURE__ */ jsxs14(Fragment5, { children: [
+          /* @__PURE__ */ jsx14("span", { children: t("sseEmptyFiltered") }),
+          /* @__PURE__ */ jsx14(
             "button",
             {
               type: "button",
@@ -14688,42 +14977,42 @@ function SseModalContent({
               children: t("sseClearFilter")
             }
           )
-        ] }) }) : filteredEvents.map((ev) => /* @__PURE__ */ jsxs13("div", { className: "as-sse-event-card", children: [
-          /* @__PURE__ */ jsxs13("div", { className: "as-sse-event-head", children: [
-            /* @__PURE__ */ jsxs13("span", { className: "as-sse-event-seq", children: [
+        ] }) }) : filteredEvents.map((ev) => /* @__PURE__ */ jsxs14("div", { className: "as-sse-event-card", children: [
+          /* @__PURE__ */ jsxs14("div", { className: "as-sse-event-head", children: [
+            /* @__PURE__ */ jsxs14("span", { className: "as-sse-event-seq", children: [
               "#",
               ev.seq
             ] }),
-            /* @__PURE__ */ jsx13("span", { className: "as-sse-event-type", children: ev.event }),
-            ev.eventId && /* @__PURE__ */ jsxs13("span", { className: "as-sse-event-meta", children: [
+            /* @__PURE__ */ jsx14("span", { className: "as-sse-event-type", children: ev.event }),
+            ev.eventId && /* @__PURE__ */ jsxs14("span", { className: "as-sse-event-meta", children: [
               "id: ",
               ev.eventId
             ] }),
-            /* @__PURE__ */ jsxs13("span", { className: "as-sse-event-meta", children: [
+            /* @__PURE__ */ jsxs14("span", { className: "as-sse-event-meta", children: [
               "+",
               ev.elapsedMs,
               " ms"
             ] }),
-            /* @__PURE__ */ jsx13("span", { className: "as-sse-event-meta", children: formatBytes(ev.sizeBytes) }),
-            /* @__PURE__ */ jsx13(
+            /* @__PURE__ */ jsx14("span", { className: "as-sse-event-meta", children: formatBytes(ev.sizeBytes) }),
+            /* @__PURE__ */ jsx14(
               "button",
               {
                 type: "button",
                 className: "as-icon-btn as-sse-event-copy",
                 "aria-label": t("sseCopyEvent"),
                 onClick: () => copyText(ev.data, ev.id),
-                children: copiedKey === ev.id ? /* @__PURE__ */ jsx13(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx13(Copy, { size: 11, "aria-hidden": "true" })
+                children: copiedKey === ev.id ? /* @__PURE__ */ jsx14(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Copy, { size: 11, "aria-hidden": "true" })
               }
             )
           ] }),
-          /* @__PURE__ */ jsx13("pre", { className: "as-sse-event-data", children: formatEventPayload(ev.data, prettyJson) })
+          /* @__PURE__ */ jsx14("pre", { className: "as-sse-event-data", children: formatEventPayload(ev.data, prettyJson) })
         ] }, ev.id)),
-        /* @__PURE__ */ jsx13("div", { ref: listEndRef })
+        /* @__PURE__ */ jsx14("div", { ref: listEndRef })
       ] })
     ] }),
-    viewTab === "ai-preview" && /* @__PURE__ */ jsx13("div", { id: "as-sse-panel-ai-preview", className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-ai-preview", children: !hasAiText ? /* @__PURE__ */ jsx13("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs13(Fragment5, { children: [
-      sse.aggregatedReasoning && /* @__PURE__ */ jsxs13("div", { className: "as-sse-reasoning-box", children: [
-        /* @__PURE__ */ jsxs13(
+    viewTab === "ai-preview" && /* @__PURE__ */ jsx14("div", { id: "as-sse-panel-ai-preview", className: "as-sse-panel as-sse-ai-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-ai-preview", children: !hasAiText ? /* @__PURE__ */ jsx14("div", { className: "as-sse-empty", children: t("sseAiPreviewEmpty") }) : /* @__PURE__ */ jsxs14(Fragment5, { children: [
+      sse.aggregatedReasoning && /* @__PURE__ */ jsxs14("div", { className: "as-sse-reasoning-box", children: [
+        /* @__PURE__ */ jsxs14(
           "button",
           {
             type: "button",
@@ -14731,41 +15020,41 @@ function SseModalContent({
             "aria-expanded": showReasoning,
             onClick: () => setShowReasoning((v) => !v),
             children: [
-              showReasoning ? /* @__PURE__ */ jsx13(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx13(ChevronRight, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx13("span", { children: t("sseReasoningBlock") })
+              showReasoning ? /* @__PURE__ */ jsx14(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(ChevronRight, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx14("span", { children: t("sseReasoningBlock") })
             ]
           }
         ),
-        showReasoning && /* @__PURE__ */ jsx13("pre", { className: "as-sse-reasoning-pre", children: sse.aggregatedReasoning })
+        showReasoning && /* @__PURE__ */ jsx14("pre", { className: "as-sse-reasoning-pre", children: sse.aggregatedReasoning })
       ] }),
-      /* @__PURE__ */ jsxs13("div", { className: "as-sse-ai-output-head", children: [
-        /* @__PURE__ */ jsx13("strong", { children: t("sseAggregatedOutput") }),
-        /* @__PURE__ */ jsxs13(
+      /* @__PURE__ */ jsxs14("div", { className: "as-sse-ai-output-head", children: [
+        /* @__PURE__ */ jsx14("strong", { children: t("sseAggregatedOutput") }),
+        /* @__PURE__ */ jsxs14(
           "button",
           {
             type: "button",
             className: "as-icon-btn",
             onClick: () => copyText(sse.aggregatedText, "ai-all"),
             children: [
-              copiedKey === "ai-all" ? /* @__PURE__ */ jsx13(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx13(Copy, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx13("span", { children: t("sseCopyEvent") })
+              copiedKey === "ai-all" ? /* @__PURE__ */ jsx14(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Copy, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx14("span", { children: t("sseCopyEvent") })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs13("pre", { className: "as-sse-ai-output-pre", children: [
+      /* @__PURE__ */ jsxs14("pre", { className: "as-sse-ai-output-pre", children: [
         sse.aggregatedText || "(empty)",
         sse.aggregatedTruncated ? "\n\n\u2026 [aggregated preview truncated at 200K chars]" : ""
       ] })
     ] }) }),
-    viewTab === "headers" && /* @__PURE__ */ jsx13("div", { id: "as-sse-panel-headers", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-headers", children: responseHeaderEntries.length === 0 ? /* @__PURE__ */ jsx13("div", { className: "as-sse-empty", children: t("sseEmptyHeaders") }) : /* @__PURE__ */ jsxs13("table", { className: "as-sse-headers-table", children: [
-      /* @__PURE__ */ jsx13("thead", { children: /* @__PURE__ */ jsxs13("tr", { children: [
-        /* @__PURE__ */ jsx13("th", { children: "Header" }),
-        /* @__PURE__ */ jsx13("th", { children: "Value" })
+    viewTab === "headers" && /* @__PURE__ */ jsx14("div", { id: "as-sse-panel-headers", className: "as-sse-panel", role: "tabpanel", "aria-labelledby": "as-sse-tab-headers", children: responseHeaderEntries.length === 0 ? /* @__PURE__ */ jsx14("div", { className: "as-sse-empty", children: t("sseEmptyHeaders") }) : /* @__PURE__ */ jsxs14("table", { className: "as-sse-headers-table", children: [
+      /* @__PURE__ */ jsx14("thead", { children: /* @__PURE__ */ jsxs14("tr", { children: [
+        /* @__PURE__ */ jsx14("th", { children: "Header" }),
+        /* @__PURE__ */ jsx14("th", { children: "Value" })
       ] }) }),
-      /* @__PURE__ */ jsx13("tbody", { children: responseHeaderEntries.map(([k, v]) => /* @__PURE__ */ jsxs13("tr", { children: [
-        /* @__PURE__ */ jsx13("td", { className: "font-mono", children: k }),
-        /* @__PURE__ */ jsx13("td", { className: "font-mono", children: v })
+      /* @__PURE__ */ jsx14("tbody", { children: responseHeaderEntries.map(([k, v]) => /* @__PURE__ */ jsxs14("tr", { children: [
+        /* @__PURE__ */ jsx14("td", { className: "font-mono", children: k }),
+        /* @__PURE__ */ jsx14("td", { className: "font-mono", children: v })
       ] }, k)) })
     ] }) })
   ] });
@@ -14773,7 +15062,7 @@ function SseModalContent({
 
 // examples/plugins/api-studio/src/client/components/WebSocketModal.tsx
 import { useEffect as useEffect10, useMemo as useMemo9, useRef as useRef10, useState as useState12 } from "react";
-import { jsx as jsx14, jsxs as jsxs14 } from "react/jsx-runtime";
+import { jsx as jsx15, jsxs as jsxs15 } from "react/jsx-runtime";
 var DIRECTION_FILTERS = ["all", "sent", "received", "system"];
 var PAYLOAD_MODES = ["text", "json"];
 var DEFAULT_HEARTBEAT = {
@@ -15130,9 +15419,9 @@ function WebSocketModalContent({
     if (dir === "system") return t("wsFilterSystem");
     return t("wsFilterAll");
   };
-  return /* @__PURE__ */ jsxs14("div", { className: "as-ws-shell", children: [
-    /* @__PURE__ */ jsxs14("div", { className: "as-ws-saved-bar", children: [
-      /* @__PURE__ */ jsx14(
+  return /* @__PURE__ */ jsxs15("div", { className: "as-ws-shell", children: [
+    /* @__PURE__ */ jsxs15("div", { className: "as-ws-saved-bar", children: [
+      /* @__PURE__ */ jsx15(
         StudioSelect,
         {
           size: "sm",
@@ -15149,7 +15438,7 @@ function WebSocketModalContent({
           onChange: (val) => handleLoadSession(val)
         }
       ),
-      selectedSavedOption && /* @__PURE__ */ jsx14(
+      selectedSavedOption && /* @__PURE__ */ jsx15(
         "button",
         {
           type: "button",
@@ -15158,10 +15447,10 @@ function WebSocketModalContent({
           onClick: () => void handleDeleteSelectedSession(),
           "aria-label": t("wsDeleteSession"),
           title: t("wsDeleteSession"),
-          children: /* @__PURE__ */ jsx14(Trash, { size: 11, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx15(Trash, { size: 11, "aria-hidden": "true" })
         }
       ),
-      /* @__PURE__ */ jsxs14(
+      /* @__PURE__ */ jsxs15(
         "button",
         {
           type: "button",
@@ -15176,14 +15465,14 @@ function WebSocketModalContent({
             }
           },
           children: [
-            /* @__PURE__ */ jsx14(BookmarkPlus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx14("span", { children: t("wsSaveSessionBtn") })
+            /* @__PURE__ */ jsx15(BookmarkPlus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: t("wsSaveSessionBtn") })
           ]
         }
       )
     ] }),
-    savePanelOpen && /* @__PURE__ */ jsxs14("div", { className: "as-ws-save-panel", children: [
-      /* @__PURE__ */ jsx14(
+    savePanelOpen && /* @__PURE__ */ jsxs15("div", { className: "as-ws-save-panel", children: [
+      /* @__PURE__ */ jsx15(
         Input,
         {
           value: saveName,
@@ -15199,7 +15488,7 @@ function WebSocketModalContent({
           }
         }
       ),
-      store.collections.length > 0 && /* @__PURE__ */ jsx14(
+      store.collections.length > 0 && /* @__PURE__ */ jsx15(
         StudioSelect,
         {
           size: "xs",
@@ -15209,7 +15498,7 @@ function WebSocketModalContent({
           onChange: (val) => setSaveCollectionId(val)
         }
       ),
-      /* @__PURE__ */ jsxs14(
+      /* @__PURE__ */ jsxs15(
         Button,
         {
           type: "button",
@@ -15218,28 +15507,28 @@ function WebSocketModalContent({
           disabled: savingSession || !urlInput.trim(),
           onClick: () => void handleSaveSession(),
           children: [
-            /* @__PURE__ */ jsx14(Check, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx14("span", { children: t("wsConfirmSaveSession") })
+            /* @__PURE__ */ jsx15(Check, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: t("wsConfirmSaveSession") })
           ]
         }
       ),
-      /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsx15(
         "button",
         {
           type: "button",
           className: "as-tryit-del-btn",
           "aria-label": t("close"),
           onClick: () => setSavePanelOpen(false),
-          children: /* @__PURE__ */ jsx14(X, { size: 12, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx15(X, { size: 12, "aria-hidden": "true" })
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs14("div", { className: "as-ws-connect-row", children: [
-      /* @__PURE__ */ jsxs14("span", { className: "as-ws-status-pill", "data-tone": statusTone2, role: "status", "aria-live": "polite", children: [
-        /* @__PURE__ */ jsx14("span", { className: "as-ws-status-dot", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx14("span", { className: "as-tabular", children: statusLabel })
+    /* @__PURE__ */ jsxs15("div", { className: "as-ws-connect-row", children: [
+      /* @__PURE__ */ jsxs15("span", { className: "as-ws-status-pill", "data-tone": statusTone2, role: "status", "aria-live": "polite", children: [
+        /* @__PURE__ */ jsx15("span", { className: "as-ws-status-dot", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx15("span", { className: "as-tabular", children: statusLabel })
       ] }),
-      /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsx15(
         Input,
         {
           value: urlInput,
@@ -15257,7 +15546,7 @@ function WebSocketModalContent({
           className: "h-8 flex-1 font-mono text-xs"
         }
       ),
-      isActiveSocket ? /* @__PURE__ */ jsxs14(
+      isActiveSocket ? /* @__PURE__ */ jsxs15(
         Button,
         {
           type: "button",
@@ -15266,11 +15555,11 @@ function WebSocketModalContent({
           disabled: busy,
           onClick: () => void handleDisconnect(),
           children: [
-            /* @__PURE__ */ jsx14(Plug, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx14("span", { children: isReconnecting ? t("wsCancelReconnect") : t("wsDisconnect") })
+            /* @__PURE__ */ jsx15(Plug, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: isReconnecting ? t("wsCancelReconnect") : t("wsDisconnect") })
           ]
         }
-      ) : /* @__PURE__ */ jsxs14(
+      ) : /* @__PURE__ */ jsxs15(
         Button,
         {
           type: "button",
@@ -15279,14 +15568,14 @@ function WebSocketModalContent({
           disabled: busy || !urlInput.trim(),
           onClick: () => void handleConnect(),
           children: [
-            /* @__PURE__ */ jsx14(PlugZap, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx14("span", { children: t("wsConnect") })
+            /* @__PURE__ */ jsx15(PlugZap, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: t("wsConnect") })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs14("div", { className: "as-ws-options-bar", children: [
-      /* @__PURE__ */ jsxs14(
+    /* @__PURE__ */ jsxs15("div", { className: "as-ws-options-bar", children: [
+      /* @__PURE__ */ jsxs15(
         "button",
         {
           type: "button",
@@ -15294,29 +15583,29 @@ function WebSocketModalContent({
           "aria-expanded": optionsOpen,
           onClick: () => setOptionsOpen((v) => !v),
           children: [
-            optionsOpen ? /* @__PURE__ */ jsx14(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(ChevronRight, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx14("span", { children: t("wsOptionsTitle") }),
-            activeOptionsCount > 0 && /* @__PURE__ */ jsx14("span", { className: "as-ws-count-chip", children: activeOptionsCount })
+            optionsOpen ? /* @__PURE__ */ jsx15(ChevronDown, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(ChevronRight, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx15("span", { children: t("wsOptionsTitle") }),
+            activeOptionsCount > 0 && /* @__PURE__ */ jsx15("span", { className: "as-ws-count-chip", children: activeOptionsCount })
           ]
         }
       ),
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-telemetry", children: [
-        ws.protocol && /* @__PURE__ */ jsxs14("span", { className: "as-ws-proto-badge", children: [
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-telemetry", children: [
+        ws.protocol && /* @__PURE__ */ jsxs15("span", { className: "as-ws-proto-badge", children: [
           t("wsSubprotocolLabel"),
           ": ",
           ws.protocol
         ] }),
-        ws.heartbeat?.enabled && /* @__PURE__ */ jsxs14("span", { className: "as-ws-metric-chip", children: [
-          /* @__PURE__ */ jsx14(Activity, { size: 10, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx14("span", { children: ws.heartbeat.mode === "ping" ? `Ping ${ws.pingsSent ?? 0}/${ws.pongsReceived ?? 0}` : `HB ${ws.pingsSent ?? 0}` }),
-          typeof ws.lastRttMs === "number" && /* @__PURE__ */ jsxs14("span", { className: "as-ws-rtt-badge", children: [
+        ws.heartbeat?.enabled && /* @__PURE__ */ jsxs15("span", { className: "as-ws-metric-chip", children: [
+          /* @__PURE__ */ jsx15(Activity, { size: 10, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx15("span", { children: ws.heartbeat.mode === "ping" ? `Ping ${ws.pingsSent ?? 0}/${ws.pongsReceived ?? 0}` : `HB ${ws.pingsSent ?? 0}` }),
+          typeof ws.lastRttMs === "number" && /* @__PURE__ */ jsxs15("span", { className: "as-ws-rtt-badge", children: [
             ws.lastRttMs,
             " ms"
           ] })
         ] }),
-        ws.reconnect?.enabled && /* @__PURE__ */ jsxs14("span", { className: "as-ws-metric-chip", children: [
-          /* @__PURE__ */ jsx14(RefreshCw, { size: 10, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsxs14("span", { children: [
+        ws.reconnect?.enabled && /* @__PURE__ */ jsxs15("span", { className: "as-ws-metric-chip", children: [
+          /* @__PURE__ */ jsx15(RefreshCw, { size: 10, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsxs15("span", { children: [
             ws.reconnectAttempt ?? 0,
             "/",
             ws.reconnect.maxAttempts
@@ -15324,10 +15613,10 @@ function WebSocketModalContent({
         ] })
       ] })
     ] }),
-    optionsOpen && /* @__PURE__ */ jsxs14("div", { className: "as-ws-options-panel", children: [
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-proto-row", children: [
-        /* @__PURE__ */ jsx14("span", { className: "as-ws-field-label", children: t("wsSubprotocols") }),
-        /* @__PURE__ */ jsx14(
+    optionsOpen && /* @__PURE__ */ jsxs15("div", { className: "as-ws-options-panel", children: [
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-proto-row", children: [
+        /* @__PURE__ */ jsx15("span", { className: "as-ws-field-label", children: t("wsSubprotocols") }),
+        /* @__PURE__ */ jsx15(
           Input,
           {
             "aria-label": t("wsSubprotocols"),
@@ -15340,10 +15629,10 @@ function WebSocketModalContent({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-policy-section", children: [
-        /* @__PURE__ */ jsxs14("div", { className: "as-ws-policy-row", children: [
-          /* @__PURE__ */ jsxs14("label", { className: "as-ws-checkbox-label", children: [
-            /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-policy-section", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "as-ws-policy-row", children: [
+          /* @__PURE__ */ jsxs15("label", { className: "as-ws-checkbox-label", children: [
+            /* @__PURE__ */ jsx15(
               "input",
               {
                 type: "checkbox",
@@ -15352,10 +15641,10 @@ function WebSocketModalContent({
                 onChange: (e) => setHeartbeat((prev) => ({ ...prev, enabled: e.target.checked }))
               }
             ),
-            /* @__PURE__ */ jsx14("span", { children: t("wsHeartbeatEnable") })
+            /* @__PURE__ */ jsx15("span", { children: t("wsHeartbeatEnable") })
           ] }),
-          heartbeat.enabled && /* @__PURE__ */ jsxs14("div", { className: "as-ws-policy-controls", children: [
-            /* @__PURE__ */ jsx14(
+          heartbeat.enabled && /* @__PURE__ */ jsxs15("div", { className: "as-ws-policy-controls", children: [
+            /* @__PURE__ */ jsx15(
               StudioSelect,
               {
                 size: "xs",
@@ -15372,9 +15661,9 @@ function WebSocketModalContent({
                 }))
               }
             ),
-            /* @__PURE__ */ jsxs14("label", { className: "as-ws-num-field", children: [
-              /* @__PURE__ */ jsx14("span", { children: t("wsHeartbeatIntervalMs") }),
-              /* @__PURE__ */ jsx14(
+            /* @__PURE__ */ jsxs15("label", { className: "as-ws-num-field", children: [
+              /* @__PURE__ */ jsx15("span", { children: t("wsHeartbeatIntervalMs") }),
+              /* @__PURE__ */ jsx15(
                 "input",
                 {
                   type: "number",
@@ -15393,7 +15682,7 @@ function WebSocketModalContent({
             ] })
           ] })
         ] }),
-        heartbeat.enabled && heartbeat.mode === "payload" && /* @__PURE__ */ jsx14(
+        heartbeat.enabled && heartbeat.mode === "payload" && /* @__PURE__ */ jsx15(
           Input,
           {
             value: heartbeat.payload ?? "",
@@ -15406,9 +15695,9 @@ function WebSocketModalContent({
           }
         )
       ] }),
-      /* @__PURE__ */ jsx14("div", { className: "as-ws-policy-section", children: /* @__PURE__ */ jsxs14("div", { className: "as-ws-policy-row", children: [
-        /* @__PURE__ */ jsxs14("label", { className: "as-ws-checkbox-label", children: [
-          /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsx15("div", { className: "as-ws-policy-section", children: /* @__PURE__ */ jsxs15("div", { className: "as-ws-policy-row", children: [
+        /* @__PURE__ */ jsxs15("label", { className: "as-ws-checkbox-label", children: [
+          /* @__PURE__ */ jsx15(
             "input",
             {
               type: "checkbox",
@@ -15417,12 +15706,12 @@ function WebSocketModalContent({
               onChange: (e) => setReconnect((prev) => ({ ...prev, enabled: e.target.checked }))
             }
           ),
-          /* @__PURE__ */ jsx14("span", { children: t("wsReconnectEnable") })
+          /* @__PURE__ */ jsx15("span", { children: t("wsReconnectEnable") })
         ] }),
-        reconnect.enabled && /* @__PURE__ */ jsxs14("div", { className: "as-ws-policy-controls", children: [
-          /* @__PURE__ */ jsxs14("label", { className: "as-ws-num-field", children: [
-            /* @__PURE__ */ jsx14("span", { children: t("wsReconnectMaxAttempts") }),
-            /* @__PURE__ */ jsx14(
+        reconnect.enabled && /* @__PURE__ */ jsxs15("div", { className: "as-ws-policy-controls", children: [
+          /* @__PURE__ */ jsxs15("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx15("span", { children: t("wsReconnectMaxAttempts") }),
+            /* @__PURE__ */ jsx15(
               "input",
               {
                 type: "number",
@@ -15438,9 +15727,9 @@ function WebSocketModalContent({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs14("label", { className: "as-ws-num-field", children: [
-            /* @__PURE__ */ jsx14("span", { children: t("wsReconnectInitialDelayMs") }),
-            /* @__PURE__ */ jsx14(
+          /* @__PURE__ */ jsxs15("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx15("span", { children: t("wsReconnectInitialDelayMs") }),
+            /* @__PURE__ */ jsx15(
               "input",
               {
                 type: "number",
@@ -15457,9 +15746,9 @@ function WebSocketModalContent({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs14("label", { className: "as-ws-num-field", children: [
-            /* @__PURE__ */ jsx14("span", { children: t("wsReconnectMaxDelayMs") }),
-            /* @__PURE__ */ jsx14(
+          /* @__PURE__ */ jsxs15("label", { className: "as-ws-num-field", children: [
+            /* @__PURE__ */ jsx15("span", { children: t("wsReconnectMaxDelayMs") }),
+            /* @__PURE__ */ jsx15(
               "input",
               {
                 type: "number",
@@ -15478,9 +15767,9 @@ function WebSocketModalContent({
           ] })
         ] })
       ] }) }),
-      /* @__PURE__ */ jsxs14("div", { className: "as-kv-grid", children: [
-        headers.map((row) => /* @__PURE__ */ jsxs14("div", { className: "as-kv-row", children: [
-          /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsxs15("div", { className: "as-kv-grid", children: [
+        headers.map((row) => /* @__PURE__ */ jsxs15("div", { className: "as-kv-row", children: [
+          /* @__PURE__ */ jsx15(
             "input",
             {
               type: "checkbox",
@@ -15492,7 +15781,7 @@ function WebSocketModalContent({
               )
             }
           ),
-          /* @__PURE__ */ jsx14(
+          /* @__PURE__ */ jsx15(
             Input,
             {
               value: row.key,
@@ -15505,7 +15794,7 @@ function WebSocketModalContent({
               )
             }
           ),
-          /* @__PURE__ */ jsx14(
+          /* @__PURE__ */ jsx15(
             Input,
             {
               value: row.value,
@@ -15518,7 +15807,7 @@ function WebSocketModalContent({
               )
             }
           ),
-          /* @__PURE__ */ jsx14(
+          /* @__PURE__ */ jsx15(
             "button",
             {
               type: "button",
@@ -15526,11 +15815,11 @@ function WebSocketModalContent({
               disabled: isActiveSocket,
               "aria-label": t("tryItRemoveRow"),
               onClick: () => setHeaders((prev) => prev.filter((r) => r.id !== row.id)),
-              children: /* @__PURE__ */ jsx14(X, { size: 12, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx15(X, { size: 12, "aria-hidden": "true" })
             }
           )
         ] }, row.id)),
-        /* @__PURE__ */ jsx14("div", { children: /* @__PURE__ */ jsxs14(
+        /* @__PURE__ */ jsx15("div", { children: /* @__PURE__ */ jsxs15(
           "button",
           {
             type: "button",
@@ -15538,20 +15827,20 @@ function WebSocketModalContent({
             disabled: isActiveSocket,
             onClick: () => setHeaders((prev) => [...prev, makeHeaderRow()]),
             children: [
-              /* @__PURE__ */ jsx14(Plus, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx14("span", { children: t("tryItAddHeader") })
+              /* @__PURE__ */ jsx15(Plus, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx15("span", { children: t("tryItAddHeader") })
             ]
           }
         ) })
       ] })
     ] }),
-    ws.lastError && /* @__PURE__ */ jsxs14("div", { className: "as-ws-error-banner", role: "alert", children: [
-      /* @__PURE__ */ jsx14(Info, { size: 13, "aria-hidden": "true" }),
-      /* @__PURE__ */ jsx14("span", { children: ws.lastError })
+    ws.lastError && /* @__PURE__ */ jsxs15("div", { className: "as-ws-error-banner", role: "alert", children: [
+      /* @__PURE__ */ jsx15(Info, { size: 13, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsx15("span", { children: ws.lastError })
     ] }),
-    /* @__PURE__ */ jsxs14("div", { className: "as-ws-composer", children: [
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-composer-head", children: [
-        /* @__PURE__ */ jsx14("div", { className: "as-ws-mode-tabs", role: "tablist", "aria-label": t("wsPayloadFormat"), children: PAYLOAD_MODES.map((mode, idx) => /* @__PURE__ */ jsx14(
+    /* @__PURE__ */ jsxs15("div", { className: "as-ws-composer", children: [
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-composer-head", children: [
+        /* @__PURE__ */ jsx15("div", { className: "as-ws-mode-tabs", role: "tablist", "aria-label": t("wsPayloadFormat"), children: PAYLOAD_MODES.map((mode, idx) => /* @__PURE__ */ jsx15(
           "button",
           {
             type: "button",
@@ -15569,8 +15858,8 @@ function WebSocketModalContent({
           },
           mode
         )) }),
-        /* @__PURE__ */ jsxs14("div", { className: "as-ws-composer-actions", children: [
-          payloadMode === "json" && /* @__PURE__ */ jsxs14(
+        /* @__PURE__ */ jsxs15("div", { className: "as-ws-composer-actions", children: [
+          payloadMode === "json" && /* @__PURE__ */ jsxs15(
             "button",
             {
               type: "button",
@@ -15578,12 +15867,12 @@ function WebSocketModalContent({
               onClick: handleFormatJson,
               title: t("wsFormatJson"),
               children: [
-                /* @__PURE__ */ jsx14(Sparkles, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsFormatJson") })
+                /* @__PURE__ */ jsx15(Sparkles, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsFormatJson") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs14(
+          /* @__PURE__ */ jsxs15(
             Button,
             {
               type: "button",
@@ -15592,14 +15881,14 @@ function WebSocketModalContent({
               disabled: !isConnected || !messageInput.trim(),
               onClick: () => void handleSend(),
               children: [
-                /* @__PURE__ */ jsx14(Send, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsSend") })
+                /* @__PURE__ */ jsx15(Send, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsSend") })
               ]
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsx15(
         "textarea",
         {
           className: "as-textarea as-ws-textarea",
@@ -15619,17 +15908,17 @@ function WebSocketModalContent({
           }
         }
       ),
-      jsonError2 && /* @__PURE__ */ jsx14("div", { className: "as-ws-inline-error", role: "alert", children: jsonError2 })
+      jsonError2 && /* @__PURE__ */ jsx15("div", { className: "as-ws-inline-error", role: "alert", children: jsonError2 })
     ] }),
-    /* @__PURE__ */ jsxs14("div", { className: "as-ws-timeline-wrap", children: [
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-timeline-head", children: [
-        /* @__PURE__ */ jsx14(
+    /* @__PURE__ */ jsxs15("div", { className: "as-ws-timeline-wrap", children: [
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-timeline-head", children: [
+        /* @__PURE__ */ jsx15(
           "div",
           {
             className: "as-ws-filter-tabs",
             role: "tablist",
             "aria-label": t("wsTimelineFilterLabel"),
-            children: DIRECTION_FILTERS.map((dir, idx) => /* @__PURE__ */ jsxs14(
+            children: DIRECTION_FILTERS.map((dir, idx) => /* @__PURE__ */ jsxs15(
               "button",
               {
                 id: `as-ws-filter-tab-${dir}`,
@@ -15643,16 +15932,16 @@ function WebSocketModalContent({
                 onKeyDown: (e) => handleFilterKeyDown(e, idx),
                 onClick: () => setFilter(dir),
                 children: [
-                  /* @__PURE__ */ jsx14("span", { children: filterLabel(dir) }),
-                  /* @__PURE__ */ jsx14("span", { className: "as-ws-tab-count", children: counts[dir] })
+                  /* @__PURE__ */ jsx15("span", { children: filterLabel(dir) }),
+                  /* @__PURE__ */ jsx15("span", { className: "as-ws-tab-count", children: counts[dir] })
                 ]
               },
               dir
             ))
           }
         ),
-        /* @__PURE__ */ jsxs14("div", { className: "as-ws-timeline-actions", children: [
-          /* @__PURE__ */ jsxs14(
+        /* @__PURE__ */ jsxs15("div", { className: "as-ws-timeline-actions", children: [
+          /* @__PURE__ */ jsxs15(
             "button",
             {
               type: "button",
@@ -15661,12 +15950,12 @@ function WebSocketModalContent({
               onClick: handleCopyTranscript,
               title: t("wsCopyTranscript"),
               children: [
-                copiedAll ? /* @__PURE__ */ jsx14(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Copy, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsCopyTranscript") })
+                copiedAll ? /* @__PURE__ */ jsx15(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(Copy, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsCopyTranscript") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs14(
+          /* @__PURE__ */ jsxs15(
             "button",
             {
               type: "button",
@@ -15675,12 +15964,12 @@ function WebSocketModalContent({
               onClick: () => handleExportTranscript("markdown"),
               title: t("wsExportMd"),
               children: [
-                /* @__PURE__ */ jsx14(Download, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsExportMd") })
+                /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsExportMd") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs14(
+          /* @__PURE__ */ jsxs15(
             "button",
             {
               type: "button",
@@ -15689,12 +15978,12 @@ function WebSocketModalContent({
               onClick: () => handleExportTranscript("json"),
               title: t("wsExportJson"),
               children: [
-                /* @__PURE__ */ jsx14(Download, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsExportJson") })
+                /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsExportJson") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs14(
+          /* @__PURE__ */ jsxs15(
             "button",
             {
               type: "button",
@@ -15703,16 +15992,16 @@ function WebSocketModalContent({
               onClick: () => void actions.wsClear(),
               title: t("wsClearLog"),
               children: [
-                /* @__PURE__ */ jsx14(Trash, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx14("span", { children: t("wsClearLog") })
+                /* @__PURE__ */ jsx15(Trash, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx15("span", { children: t("wsClearLog") })
               ]
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs14("div", { className: "as-ws-search-row", children: [
-        /* @__PURE__ */ jsx14(Search, { size: 12, className: "as-ws-search-icon", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx14(
+      /* @__PURE__ */ jsxs15("div", { className: "as-ws-search-row", children: [
+        /* @__PURE__ */ jsx15(Search, { size: 12, className: "as-ws-search-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx15(
           "input",
           {
             type: "text",
@@ -15724,18 +16013,18 @@ function WebSocketModalContent({
             spellCheck: false
           }
         ),
-        searchQuery && /* @__PURE__ */ jsx14(
+        searchQuery && /* @__PURE__ */ jsx15(
           "button",
           {
             type: "button",
             className: "as-ws-search-clear",
             "aria-label": t("clearSearch"),
             onClick: () => setSearchQuery(""),
-            children: /* @__PURE__ */ jsx14(X, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx15(X, { size: 11, "aria-hidden": "true" })
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs14(
+      /* @__PURE__ */ jsxs15(
         "div",
         {
           id: "as-ws-timeline-panel",
@@ -15743,9 +16032,9 @@ function WebSocketModalContent({
           "aria-labelledby": `as-ws-filter-tab-${filter}`,
           className: "as-ws-timeline-list",
           children: [
-            ws.messages.length === 0 ? /* @__PURE__ */ jsx14("div", { className: "as-ws-empty", children: t("wsEmptyMessages") }) : filteredMessages.length === 0 ? /* @__PURE__ */ jsxs14("div", { className: "as-ws-empty", children: [
-              /* @__PURE__ */ jsx14("span", { children: t("wsEmptyFiltered") }),
-              /* @__PURE__ */ jsx14(
+            ws.messages.length === 0 ? /* @__PURE__ */ jsx15("div", { className: "as-ws-empty", children: t("wsEmptyMessages") }) : filteredMessages.length === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-ws-empty", children: [
+              /* @__PURE__ */ jsx15("span", { children: t("wsEmptyFiltered") }),
+              /* @__PURE__ */ jsx15(
                 "button",
                 {
                   type: "button",
@@ -15757,36 +16046,36 @@ function WebSocketModalContent({
                   children: t("clearSearch")
                 }
               )
-            ] }) : filteredMessages.map((frame) => /* @__PURE__ */ jsxs14(
+            ] }) : filteredMessages.map((frame) => /* @__PURE__ */ jsxs15(
               "div",
               {
                 className: "as-ws-frame-row",
                 "data-direction": frame.direction,
                 children: [
-                  /* @__PURE__ */ jsxs14("div", { className: "as-ws-frame-meta", children: [
-                    /* @__PURE__ */ jsxs14("span", { className: "as-ws-dir-badge", "data-direction": frame.direction, children: [
-                      frame.direction === "sent" ? /* @__PURE__ */ jsx14(ArrowUpRight, { size: 11, "aria-hidden": "true" }) : frame.direction === "received" ? /* @__PURE__ */ jsx14(ArrowDownLeft, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Info, { size: 11, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx14("span", { children: filterLabel(frame.direction) })
+                  /* @__PURE__ */ jsxs15("div", { className: "as-ws-frame-meta", children: [
+                    /* @__PURE__ */ jsxs15("span", { className: "as-ws-dir-badge", "data-direction": frame.direction, children: [
+                      frame.direction === "sent" ? /* @__PURE__ */ jsx15(ArrowUpRight, { size: 11, "aria-hidden": "true" }) : frame.direction === "received" ? /* @__PURE__ */ jsx15(ArrowDownLeft, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(Info, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx15("span", { children: filterLabel(frame.direction) })
                     ] }),
-                    /* @__PURE__ */ jsx14("span", { className: "as-ws-meta-num", children: formatTimeMs(frame.timestamp) }),
-                    /* @__PURE__ */ jsx14("span", { className: "as-ws-meta-num", children: formatBytes2(frame.sizeBytes) }),
-                    /* @__PURE__ */ jsx14(
+                    /* @__PURE__ */ jsx15("span", { className: "as-ws-meta-num", children: formatTimeMs(frame.timestamp) }),
+                    /* @__PURE__ */ jsx15("span", { className: "as-ws-meta-num", children: formatBytes2(frame.sizeBytes) }),
+                    /* @__PURE__ */ jsx15(
                       "button",
                       {
                         type: "button",
                         className: "as-ws-frame-copy",
                         "aria-label": t("wsCopyFrame"),
                         onClick: () => void copyText(frame.payload, frame.id),
-                        children: copiedId === frame.id ? /* @__PURE__ */ jsx14(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx14(Copy, { size: 11, "aria-hidden": "true" })
+                        children: copiedId === frame.id ? /* @__PURE__ */ jsx15(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(Copy, { size: 11, "aria-hidden": "true" })
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ jsx14("pre", { className: "as-ws-frame-body", children: tryPrettyJson(frame.payload) })
+                  /* @__PURE__ */ jsx15("pre", { className: "as-ws-frame-body", children: tryPrettyJson(frame.payload) })
                 ]
               },
               frame.id
             )),
-            /* @__PURE__ */ jsx14("div", { ref: listEndRef })
+            /* @__PURE__ */ jsx15("div", { ref: listEndRef })
           ]
         }
       )
@@ -15795,7 +16084,7 @@ function WebSocketModalContent({
 }
 
 // examples/plugins/api-studio/src/client/components/Modals.tsx
-import { Fragment as Fragment6, jsx as jsx15, jsxs as jsxs15 } from "react/jsx-runtime";
+import { Fragment as Fragment6, jsx as jsx16, jsxs as jsxs16 } from "react/jsx-runtime";
 function StudioModals({ store, actions, sdk, ui, t }) {
   const { Button, Input, Badge } = ui;
   const [importText, setImportText] = useState13("");
@@ -15921,7 +16210,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   }, [exportCollectionTarget, exportFormat]);
   if (!store.activeModal) return null;
   if (store.activeModal === "scope-defaults" && store.scopeDefaultsTarget) {
-    return /* @__PURE__ */ jsx15(
+    return /* @__PURE__ */ jsx16(
       ScopeDefaultsModal,
       {
         store,
@@ -15934,7 +16223,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     );
   }
   if (store.activeModal === "run-dataset" && store.datasetRunTarget) {
-    return /* @__PURE__ */ jsx15(
+    return /* @__PURE__ */ jsx16(
       DatasetRunModal,
       {
         target: store.datasetRunTarget,
@@ -15948,7 +16237,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
   if (store.activeModal === "load-test") {
     const activeTab = store.tabs.find((tab) => tab.tabId === store.activeTabId);
     if (!activeTab) return null;
-    return /* @__PURE__ */ jsx15(
+    return /* @__PURE__ */ jsx16(
       LoadTestModal,
       {
         endpoint: activeTab.endpoint,
@@ -15960,7 +16249,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     );
   }
   if (store.activeModal === "cookies") {
-    return /* @__PURE__ */ jsx15(
+    return /* @__PURE__ */ jsx16(
       CookieManagerModal,
       {
         cookies: store.cookies,
@@ -15972,7 +16261,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     );
   }
   const close = () => actions.setActiveModal(null);
-  const renderModalShell = (title, children, wide = false) => /* @__PURE__ */ jsx15("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs15(
+  const renderModalShell = (title, children, wide = false) => /* @__PURE__ */ jsx16("div", { className: "as-modal-backdrop", onClick: close, children: /* @__PURE__ */ jsxs16(
     "div",
     {
       ref: modalRef,
@@ -15983,11 +16272,11 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       "aria-label": title,
       onClick: (e) => e.stopPropagation(),
       children: [
-        /* @__PURE__ */ jsxs15("div", { className: "as-modal-header", children: [
-          /* @__PURE__ */ jsx15("span", { children: title }),
-          /* @__PURE__ */ jsx15("button", { type: "button", className: "as-icon-btn", onClick: close, "aria-label": t("close"), children: /* @__PURE__ */ jsx15(X, { size: 13 }) })
+        /* @__PURE__ */ jsxs16("div", { className: "as-modal-header", children: [
+          /* @__PURE__ */ jsx16("span", { children: title }),
+          /* @__PURE__ */ jsx16("button", { type: "button", className: "as-icon-btn", onClick: close, "aria-label": t("close"), children: /* @__PURE__ */ jsx16(X, { size: 13 }) })
         ] }),
-        /* @__PURE__ */ jsx15("div", { className: "as-modal-body", children })
+        /* @__PURE__ */ jsx16("div", { className: "as-modal-body", children })
       ]
     }
   ) });
@@ -16134,20 +16423,20 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     return renderModalShell(
       t("envModalTitle"),
-      /* @__PURE__ */ jsxs15(Fragment6, { children: [
-        /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-          store.environments.map((env) => /* @__PURE__ */ jsx15(
+      /* @__PURE__ */ jsxs16(Fragment6, { children: [
+        /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+          store.environments.map((env) => /* @__PURE__ */ jsx16(
             "button",
             {
               type: "button",
               className: "as-icon-btn",
               "data-active": currentEnv?.id === env.id,
               onClick: () => setSelectedEnvId(env.id),
-              children: /* @__PURE__ */ jsx15("span", { children: env.name })
+              children: /* @__PURE__ */ jsx16("span", { children: env.name })
             },
             env.id
           )),
-          /* @__PURE__ */ jsx15(
+          /* @__PURE__ */ jsx16(
             Input,
             {
               value: newEnvName,
@@ -16163,7 +16452,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               }
             }
           ),
-          /* @__PURE__ */ jsxs15(
+          /* @__PURE__ */ jsxs16(
             Button,
             {
               type: "button",
@@ -16172,16 +16461,16 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               disabled: !newEnvName.trim(),
               onClick: handleAddEnv,
               children: [
-                /* @__PURE__ */ jsx15(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx15("span", { children: t("addEnv") })
+                /* @__PURE__ */ jsx16(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx16("span", { children: t("addEnv") })
               ]
             }
           )
         ] }),
-        currentEnv && /* @__PURE__ */ jsxs15("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-env-toolbar", children: [
-            /* @__PURE__ */ jsxs15("div", { className: "as-env-toolbar-group", children: [
-              /* @__PURE__ */ jsxs15(
+        currentEnv && /* @__PURE__ */ jsxs16("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-env-toolbar", children: [
+            /* @__PURE__ */ jsxs16("div", { className: "as-env-toolbar-group", children: [
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16189,12 +16478,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   size: "xs",
                   onClick: () => setEnvImportOpen((prev) => !prev),
                   children: [
-                    /* @__PURE__ */ jsx15(Upload, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx15("span", { children: t("envImportToggle") })
+                    /* @__PURE__ */ jsx16(Upload, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: t("envImportToggle") })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16202,12 +16491,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   size: "xs",
                   onClick: () => handleExportEnv("dotenv"),
                   children: [
-                    /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx15("span", { children: t("envExportDotEnv") })
+                    /* @__PURE__ */ jsx16(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: t("envExportDotEnv") })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16215,18 +16504,18 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   size: "xs",
                   onClick: () => handleExportEnv("postman"),
                   children: [
-                    /* @__PURE__ */ jsx15(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx15("span", { children: t("envExportPostman") })
+                    /* @__PURE__ */ jsx16(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: t("envExportPostman") })
                   ]
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-env-toolbar-group", children: [
-              /* @__PURE__ */ jsxs15(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDuplicateEnv, children: [
-                /* @__PURE__ */ jsx15(Copy, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx15("span", { children: t("envDuplicate") })
+            /* @__PURE__ */ jsxs16("div", { className: "as-env-toolbar-group", children: [
+              /* @__PURE__ */ jsxs16(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDuplicateEnv, children: [
+                /* @__PURE__ */ jsx16(Copy, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx16("span", { children: t("envDuplicate") })
               ] }),
-              /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16235,15 +16524,15 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   disabled: store.environments.length <= 1,
                   onClick: () => void handleDeleteEnv(),
                   children: [
-                    /* @__PURE__ */ jsx15(Trash, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx15("span", { children: t("envDelete") })
+                    /* @__PURE__ */ jsx16(Trash, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: t("envDelete") })
                   ]
                 }
               )
             ] })
           ] }),
-          envImportOpen && /* @__PURE__ */ jsxs15("div", { className: "as-env-import-box", children: [
-            /* @__PURE__ */ jsx15(
+          envImportOpen && /* @__PURE__ */ jsxs16("div", { className: "as-env-import-box", children: [
+            /* @__PURE__ */ jsx16(
               "textarea",
               {
                 className: "as-textarea",
@@ -16254,8 +16543,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 onChange: (e) => setEnvImportText(e.target.value)
               }
             ),
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-              /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+              /* @__PURE__ */ jsx16(
                 Button,
                 {
                   type: "button",
@@ -16268,7 +16557,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   children: t("close")
                 }
               ),
-              /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsx16(
                 Button,
                 {
                   type: "button",
@@ -16281,10 +16570,10 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               )
             ] })
           ] }),
-          /* @__PURE__ */ jsx15("div", { className: "as-kv-grid", children: currentEnv.variables.map((v) => {
+          /* @__PURE__ */ jsx16("div", { className: "as-kv-grid", children: currentEnv.variables.map((v) => {
             const draftKey = `${currentEnv.id}:${v.id}`;
-            return /* @__PURE__ */ jsxs15("div", { className: "as-kv-row", children: [
-              /* @__PURE__ */ jsx15(
+            return /* @__PURE__ */ jsxs16("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx16(
                 "input",
                 {
                   type: "checkbox",
@@ -16298,7 +16587,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsx16(
                 Input,
                 {
                   value: v.key,
@@ -16313,8 +16602,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   }))
                 }
               ),
-              v.secret ? /* @__PURE__ */ jsxs15(Fragment6, { children: [
-                /* @__PURE__ */ jsx15(
+              v.secret ? /* @__PURE__ */ jsxs16(Fragment6, { children: [
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     type: "password",
@@ -16324,7 +16613,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                     onChange: (e) => setSecretDrafts((prev) => ({ ...prev, [draftKey]: e.target.value }))
                   }
                 ),
-                /* @__PURE__ */ jsxs15(
+                /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -16343,12 +16632,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                       });
                     },
                     children: [
-                      /* @__PURE__ */ jsx15(Lock, { size: 11, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx15("span", { children: t("envSaveSecret") })
+                      /* @__PURE__ */ jsx16(Lock, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx16("span", { children: t("envSaveSecret") })
                     ]
                   }
                 )
-              ] }) : /* @__PURE__ */ jsx15(
+              ] }) : /* @__PURE__ */ jsx16(
                 Input,
                 {
                   value: v.value,
@@ -16363,8 +16652,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   }))
                 }
               ),
-              /* @__PURE__ */ jsxs15("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10.5 }, children: [
-                /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsxs16("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 10.5 }, children: [
+                /* @__PURE__ */ jsx16(
                   "input",
                   {
                     type: "checkbox",
@@ -16377,9 +16666,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                     }))
                   }
                 ),
-                /* @__PURE__ */ jsx15("span", { children: t("envSecretLabel") })
+                /* @__PURE__ */ jsx16("span", { children: t("envSecretLabel") })
               ] }),
-              /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsx16(
                 "button",
                 {
                   type: "button",
@@ -16394,12 +16683,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                       variables: env.variables.filter((row) => row.id !== v.id)
                     }));
                   },
-                  children: /* @__PURE__ */ jsx15(Trash, { size: 11, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx16(Trash, { size: 11, "aria-hidden": "true" })
                 }
               )
             ] }, v.id);
           }) }),
-          /* @__PURE__ */ jsx15("div", { children: /* @__PURE__ */ jsxs15(
+          /* @__PURE__ */ jsx16("div", { children: /* @__PURE__ */ jsxs16(
             Button,
             {
               type: "button",
@@ -16419,8 +16708,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 ]
               })),
               children: [
-                /* @__PURE__ */ jsx15(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx15("span", { children: t("addVar") })
+                /* @__PURE__ */ jsx16(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx16("span", { children: t("addVar") })
               ]
             }
           ) })
@@ -16572,40 +16861,40 @@ function StudioModals({ store, actions, sdk, ui, t }) {
       };
       return renderModalShell(
         t("diffPreviewTitle"),
-        /* @__PURE__ */ jsxs15(Fragment6, { children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-diff-banner", children: [
-            /* @__PURE__ */ jsxs15("div", { className: "as-diff-banner-target", children: [
-              /* @__PURE__ */ jsxs15("span", { className: "as-diff-banner-label", children: [
+        /* @__PURE__ */ jsxs16(Fragment6, { children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-diff-banner", children: [
+            /* @__PURE__ */ jsxs16("div", { className: "as-diff-banner-target", children: [
+              /* @__PURE__ */ jsxs16("span", { className: "as-diff-banner-label", children: [
                 diff.existingCollectionId ? t("diffMergeInto") : t("diffNewCollection"),
                 ":"
               ] }),
-              /* @__PURE__ */ jsx15("strong", { className: "as-diff-banner-name", children: diff.existingCollectionName ?? diff.collectionName }),
-              diff.preservedManual > 0 && /* @__PURE__ */ jsxs15("span", { className: "as-diff-preserved as-tabular", children: [
+              /* @__PURE__ */ jsx16("strong", { className: "as-diff-banner-name", children: diff.existingCollectionName ?? diff.collectionName }),
+              diff.preservedManual > 0 && /* @__PURE__ */ jsxs16("span", { className: "as-diff-preserved as-tabular", children: [
                 t("diffPreservedManual"),
                 ": ",
                 diff.preservedManual
               ] })
             ] }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-diff-counters as-tabular", children: [
-              /* @__PURE__ */ jsxs15("span", { className: "as-diff-pill as-diff-pill--added", children: [
+            /* @__PURE__ */ jsxs16("div", { className: "as-diff-counters as-tabular", children: [
+              /* @__PURE__ */ jsxs16("span", { className: "as-diff-pill as-diff-pill--added", children: [
                 "+",
                 diff.added
               ] }),
-              /* @__PURE__ */ jsxs15("span", { className: "as-diff-pill as-diff-pill--updated", children: [
+              /* @__PURE__ */ jsxs16("span", { className: "as-diff-pill as-diff-pill--updated", children: [
                 "~",
                 diff.updated
               ] }),
-              /* @__PURE__ */ jsxs15("span", { className: "as-diff-pill as-diff-pill--unchanged", children: [
+              /* @__PURE__ */ jsxs16("span", { className: "as-diff-pill as-diff-pill--unchanged", children: [
                 "=",
                 diff.unchanged
               ] })
             ] })
           ] }),
-          diff.existingCollectionId && diff.added === 0 && diff.updated === 0 && /* @__PURE__ */ jsx15("div", { className: "as-diff-notice", children: t("diffNoChangesNotice") }),
-          /* @__PURE__ */ jsxs15("div", { className: "as-diff-toolbar", children: [
-            /* @__PURE__ */ jsx15("div", { className: "as-diff-tabs", role: "tablist", "aria-label": t("diffPreviewTitle"), children: filterTabs.map((tab, idx) => {
+          diff.existingCollectionId && diff.added === 0 && diff.updated === 0 && /* @__PURE__ */ jsx16("div", { className: "as-diff-notice", children: t("diffNoChangesNotice") }),
+          /* @__PURE__ */ jsxs16("div", { className: "as-diff-toolbar", children: [
+            /* @__PURE__ */ jsx16("div", { className: "as-diff-tabs", role: "tablist", "aria-label": t("diffPreviewTitle"), children: filterTabs.map((tab, idx) => {
               const active = diffFilter === tab.id;
-              return /* @__PURE__ */ jsxs15(
+              return /* @__PURE__ */ jsxs16(
                 "button",
                 {
                   id: `as-diff-tab-${tab.id}`,
@@ -16619,36 +16908,36 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   onClick: () => setDiffFilter(tab.id),
                   onKeyDown: (e) => handleFilterKeyDown(e, idx),
                   children: [
-                    /* @__PURE__ */ jsx15("span", { children: tab.label }),
-                    /* @__PURE__ */ jsx15("span", { className: "as-diff-tab-count as-tabular", children: tab.count })
+                    /* @__PURE__ */ jsx16("span", { children: tab.label }),
+                    /* @__PURE__ */ jsx16("span", { className: "as-diff-tab-count as-tabular", children: tab.count })
                   ]
                 },
                 tab.id
               );
             }) }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-diff-select-actions", children: [
-              /* @__PURE__ */ jsx15("span", { className: "as-diff-selected-count as-tabular", children: diffFilter === "all" ? `${selectedDiffKeys.size}/${diff.items.length}` : `${visibleItems.filter((it) => selectedDiffKeys.has(it.key)).length}/${visibleItems.length}` }),
-              /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "xs", onClick: selectVisible, children: t("diffSelectAll") }),
-              /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "xs", onClick: clearVisible, children: t("diffDeselectAll") })
+            /* @__PURE__ */ jsxs16("div", { className: "as-diff-select-actions", children: [
+              /* @__PURE__ */ jsx16("span", { className: "as-diff-selected-count as-tabular", children: diffFilter === "all" ? `${selectedDiffKeys.size}/${diff.items.length}` : `${visibleItems.filter((it) => selectedDiffKeys.has(it.key)).length}/${visibleItems.length}` }),
+              /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "xs", onClick: selectVisible, children: t("diffSelectAll") }),
+              /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "xs", onClick: clearVisible, children: t("diffDeselectAll") })
             ] })
           ] }),
-          /* @__PURE__ */ jsx15(
+          /* @__PURE__ */ jsx16(
             "div",
             {
               id: "as-diff-panel",
               role: "tabpanel",
               "aria-labelledby": `as-diff-tab-${diffFilter}`,
               className: "as-diff-list",
-              children: visibleItems.length === 0 ? /* @__PURE__ */ jsx15("div", { className: "as-diff-empty", children: t("diffEmptyFilter") }) : visibleItems.map((item) => {
+              children: visibleItems.length === 0 ? /* @__PURE__ */ jsx16("div", { className: "as-diff-empty", children: t("diffEmptyFilter") }) : visibleItems.map((item) => {
                 const checked = selectedDiffKeys.has(item.key);
-                return /* @__PURE__ */ jsxs15(
+                return /* @__PURE__ */ jsxs16(
                   "label",
                   {
                     className: "as-diff-row",
                     "data-status": item.status,
                     "data-checked": checked ? "true" : "false",
                     children: [
-                      /* @__PURE__ */ jsx15(
+                      /* @__PURE__ */ jsx16(
                         "input",
                         {
                           type: "checkbox",
@@ -16656,11 +16945,11 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                           onChange: () => toggleDiffKey(item.key)
                         }
                       ),
-                      /* @__PURE__ */ jsxs15("div", { className: "as-diff-row-body", children: [
-                        /* @__PURE__ */ jsxs15("div", { className: "as-diff-row-top", children: [
-                          /* @__PURE__ */ jsx15("span", { className: "as-method", "data-method": item.method, children: item.method }),
-                          /* @__PURE__ */ jsx15("span", { className: "as-diff-row-name", children: item.name }),
-                          /* @__PURE__ */ jsx15(
+                      /* @__PURE__ */ jsxs16("div", { className: "as-diff-row-body", children: [
+                        /* @__PURE__ */ jsxs16("div", { className: "as-diff-row-top", children: [
+                          /* @__PURE__ */ jsx16("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                          /* @__PURE__ */ jsx16("span", { className: "as-diff-row-name", children: item.name }),
+                          /* @__PURE__ */ jsx16(
                             "span",
                             {
                               className: `as-diff-status as-diff-status--${item.status}`,
@@ -16668,15 +16957,15 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                             }
                           )
                         ] }),
-                        /* @__PURE__ */ jsx15("div", { className: "as-diff-row-url", children: item.url }),
-                        item.changes.length > 0 && /* @__PURE__ */ jsx15("div", { className: "as-diff-changes", children: item.changes.map((chg, ci) => /* @__PURE__ */ jsxs15(
+                        /* @__PURE__ */ jsx16("div", { className: "as-diff-row-url", children: item.url }),
+                        item.changes.length > 0 && /* @__PURE__ */ jsx16("div", { className: "as-diff-changes", children: item.changes.map((chg, ci) => /* @__PURE__ */ jsxs16(
                           "span",
                           {
                             className: "as-diff-chip",
                             title: chg.before !== void 0 || chg.after !== void 0 ? `${chg.field}: ${chg.before ?? ""} \u2192 ${chg.after ?? ""}` : chg.field,
                             children: [
-                              /* @__PURE__ */ jsx15("strong", { children: chg.field }),
-                              chg.before !== void 0 && chg.after !== void 0 && /* @__PURE__ */ jsxs15("span", { className: "as-diff-chip-val", children: [
+                              /* @__PURE__ */ jsx16("strong", { children: chg.field }),
+                              chg.before !== void 0 && chg.after !== void 0 && /* @__PURE__ */ jsxs16("span", { className: "as-diff-chip-val", children: [
                                 chg.before.slice(0, 28),
                                 " \u2192 ",
                                 chg.after.slice(0, 28)
@@ -16693,8 +16982,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               })
             }
           ),
-          /* @__PURE__ */ jsxs15("div", { className: "as-diff-footer", children: [
-            /* @__PURE__ */ jsxs15(
+          /* @__PURE__ */ jsxs16("div", { className: "as-diff-footer", children: [
+            /* @__PURE__ */ jsxs16(
               Button,
               {
                 type: "button",
@@ -16703,14 +16992,14 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 disabled: importBusy,
                 onClick: () => setImportPreview(null),
                 children: [
-                  /* @__PURE__ */ jsx15(ArrowLeft, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx15("span", { children: t("diffBackToEdit") })
+                  /* @__PURE__ */ jsx16(ArrowLeft, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx16("span", { children: t("diffBackToEdit") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6 }, children: [
-              /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "sm", disabled: importBusy, onClick: close, children: t("close") }),
-              /* @__PURE__ */ jsxs15(
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "sm", disabled: importBusy, onClick: close, children: t("close") }),
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16719,8 +17008,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   disabled: importBusy || selectedDiffKeys.size === 0,
                   onClick: () => void handleConfirmMerge(),
                   children: [
-                    /* @__PURE__ */ jsx15(Check, { size: 12, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsxs15("span", { children: [
+                    /* @__PURE__ */ jsx16(Check, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsxs16("span", { children: [
                       t("diffConfirmMerge"),
                       " (",
                       selectedDiffKeys.size,
@@ -16737,15 +17026,15 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     }
     return renderModalShell(
       isCurl ? t("importCurl") : t("importModalTitle"),
-      /* @__PURE__ */ jsxs15(Fragment6, { children: [
-        !isCurl && /* @__PURE__ */ jsxs15(Fragment6, { children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-import-url-box", children: [
-            /* @__PURE__ */ jsxs15("label", { className: "as-import-url-label", htmlFor: "as-import-remote-url", children: [
-              /* @__PURE__ */ jsx15(Globe, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx15("span", { children: t("importUrlLabel") })
+      /* @__PURE__ */ jsxs16(Fragment6, { children: [
+        !isCurl && /* @__PURE__ */ jsxs16(Fragment6, { children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-import-url-box", children: [
+            /* @__PURE__ */ jsxs16("label", { className: "as-import-url-label", htmlFor: "as-import-remote-url", children: [
+              /* @__PURE__ */ jsx16(Globe, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx16("span", { children: t("importUrlLabel") })
             ] }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-import-url-row", children: [
-              /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("div", { className: "as-import-url-row", children: [
+              /* @__PURE__ */ jsx16(
                 "input",
                 {
                   id: "as-import-remote-url",
@@ -16765,7 +17054,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   }
                 }
               ),
-              /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -16774,22 +17063,22 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                   disabled: importUrlBusy || importBusy || !importUrl.trim(),
                   onClick: () => void handleFetchUrlPreview(),
                   children: [
-                    /* @__PURE__ */ jsx15(CloudDownload, { size: 12, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx15("span", { children: importUrlBusy ? t("importUrlFetching") : t("importUrlPreviewBtn") })
+                    /* @__PURE__ */ jsx16(CloudDownload, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx16("span", { children: importUrlBusy ? t("importUrlFetching") : t("importUrlPreviewBtn") })
                   ]
                 }
               )
             ] })
           ] }),
-          /* @__PURE__ */ jsx15("div", { className: "as-import-divider", children: /* @__PURE__ */ jsx15("span", { children: t("importOrDivider") }) }),
-          /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ jsxs15("label", { className: "as-file-pick-btn", children: [
-              /* @__PURE__ */ jsx15(Upload, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsxs15("span", { children: [
+          /* @__PURE__ */ jsx16("div", { className: "as-import-divider", children: /* @__PURE__ */ jsx16("span", { children: t("importOrDivider") }) }),
+          /* @__PURE__ */ jsxs16("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ jsxs16("label", { className: "as-file-pick-btn", children: [
+              /* @__PURE__ */ jsx16(Upload, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsxs16("span", { children: [
                 t("formDataPickFile"),
                 " (.json / .yaml / .yml)"
               ] }),
-              /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsx16(
                 "input",
                 {
                   type: "file",
@@ -16799,22 +17088,22 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs15(
+            /* @__PURE__ */ jsxs16(
               "button",
               {
                 type: "button",
                 className: "as-hub-jump-btn",
                 onClick: () => actions.setActiveModal("import-hub"),
                 children: [
-                  /* @__PURE__ */ jsx15(Library, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx15("span", { children: t("hubBrowseLink") }),
-                  /* @__PURE__ */ jsx15(ArrowRight, { size: 11, "aria-hidden": "true" })
+                  /* @__PURE__ */ jsx16(Library, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx16("span", { children: t("hubBrowseLink") }),
+                  /* @__PURE__ */ jsx16(ArrowRight, { size: 11, "aria-hidden": "true" })
                 ]
               }
             )
           ] })
         ] }),
-        /* @__PURE__ */ jsx15(
+        /* @__PURE__ */ jsx16(
           "textarea",
           {
             className: "as-textarea",
@@ -16826,9 +17115,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             onChange: (e) => setImportText(e.target.value)
           }
         ),
-        /* @__PURE__ */ jsxs15("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-          /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
-          /* @__PURE__ */ jsx15(
+        /* @__PURE__ */ jsxs16("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+          /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
+          /* @__PURE__ */ jsx16(
             Button,
             {
               type: "button",
@@ -16836,7 +17125,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               size: "sm",
               disabled: importBusy || importUrlBusy || !importText.trim(),
               onClick: () => void handleImportOrPreview(),
-              children: /* @__PURE__ */ jsx15("span", { children: isCurl ? t("importBtn") : t("importPreviewBtn") })
+              children: /* @__PURE__ */ jsx16("span", { children: isCurl ? t("importBtn") : t("importPreviewBtn") })
             }
           )
         ] })
@@ -16926,19 +17215,19 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     return renderModalShell(
       t("hubModalTitle"),
-      /* @__PURE__ */ jsxs15(Fragment6, { children: [
-        /* @__PURE__ */ jsx15("p", { className: "as-hub-hint", children: t("hubOfficialHint") }),
-        hubOfficialError && /* @__PURE__ */ jsxs15("div", { className: "as-hub-error-banner", role: "alert", children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-hub-error-copy", children: [
-            /* @__PURE__ */ jsxs15("strong", { children: [
+      /* @__PURE__ */ jsxs16(Fragment6, { children: [
+        /* @__PURE__ */ jsx16("p", { className: "as-hub-hint", children: t("hubOfficialHint") }),
+        hubOfficialError && /* @__PURE__ */ jsxs16("div", { className: "as-hub-error-banner", role: "alert", children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-hub-error-copy", children: [
+            /* @__PURE__ */ jsxs16("strong", { children: [
               t("hubOfficialFailedTitle"),
               " (",
               hubOfficialError.template.name,
               ")"
             ] }),
-            /* @__PURE__ */ jsx15("span", { children: hubOfficialError.message })
+            /* @__PURE__ */ jsx16("span", { children: hubOfficialError.message })
           ] }),
-          /* @__PURE__ */ jsxs15(
+          /* @__PURE__ */ jsxs16(
             Button,
             {
               type: "button",
@@ -16947,16 +17236,16 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               disabled: hubImportingKey !== null,
               onClick: () => void handleImportTemplate(hubOfficialError.template),
               children: [
-                /* @__PURE__ */ jsx15(CloudDownload, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx15("span", { children: t("hubFallbackToSample") })
+                /* @__PURE__ */ jsx16(CloudDownload, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx16("span", { children: t("hubFallbackToSample") })
               ]
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs15("div", { className: "as-hub-toolbar", children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-hub-search", children: [
-            /* @__PURE__ */ jsx15(Search, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx15(
+        /* @__PURE__ */ jsxs16("div", { className: "as-hub-toolbar", children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-hub-search", children: [
+            /* @__PURE__ */ jsx16(Search, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx16(
               "input",
               {
                 type: "text",
@@ -16967,7 +17256,7 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 onChange: (e) => setHubQuery(e.target.value)
               }
             ),
-            hubQuery && /* @__PURE__ */ jsx15(
+            hubQuery && /* @__PURE__ */ jsx16(
               "button",
               {
                 type: "button",
@@ -16975,13 +17264,13 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                 "aria-label": t("clearSearch"),
                 title: t("clearSearch"),
                 onClick: () => setHubQuery(""),
-                children: /* @__PURE__ */ jsx15(X, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx16(X, { size: 11, "aria-hidden": "true" })
               }
             )
           ] }),
-          /* @__PURE__ */ jsx15("div", { className: "as-hub-cats", role: "tablist", "aria-label": t("hubCategoryLabel"), children: API_HUB_CATEGORIES.map((cat, idx) => {
+          /* @__PURE__ */ jsx16("div", { className: "as-hub-cats", role: "tablist", "aria-label": t("hubCategoryLabel"), children: API_HUB_CATEGORIES.map((cat, idx) => {
             const selected = hubCategory === cat;
-            return /* @__PURE__ */ jsx15(
+            return /* @__PURE__ */ jsx16(
               "button",
               {
                 type: "button",
@@ -16998,9 +17287,9 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             );
           }) })
         ] }),
-        /* @__PURE__ */ jsx15("div", { role: "tabpanel", "aria-label": categoryLabel(hubCategory), children: filteredTemplates.length === 0 ? /* @__PURE__ */ jsxs15("div", { className: "as-empty as-hub-empty", children: [
-          /* @__PURE__ */ jsx15("div", { children: t("hubNoMatch") }),
-          /* @__PURE__ */ jsx15(
+        /* @__PURE__ */ jsx16("div", { role: "tabpanel", "aria-label": categoryLabel(hubCategory), children: filteredTemplates.length === 0 ? /* @__PURE__ */ jsxs16("div", { className: "as-empty as-hub-empty", children: [
+          /* @__PURE__ */ jsx16("div", { children: t("hubNoMatch") }),
+          /* @__PURE__ */ jsx16(
             Button,
             {
               type: "button",
@@ -17013,49 +17302,49 @@ function StudioModals({ store, actions, sdk, ui, t }) {
               children: t("clearSearch")
             }
           )
-        ] }) : /* @__PURE__ */ jsx15("div", { className: "as-hub-grid", children: filteredTemplates.map((tpl) => {
+        ] }) : /* @__PURE__ */ jsx16("div", { className: "as-hub-grid", children: filteredTemplates.map((tpl) => {
           const officialImported = importedOrigins.has(`api-hub-official:${tpl.id}`);
           const sampleImported = importedOrigins.has(`api-hub:${tpl.id}`);
           const anyImported = officialImported || sampleImported;
           const isOfficialBusy = hubImportingKey === `${tpl.id}:official`;
           const isSampleBusy = hubImportingKey === `${tpl.id}:sample`;
           const hasOfficial = Boolean(tpl.officialSpecUrl);
-          return /* @__PURE__ */ jsxs15("article", { className: "as-hub-card", children: [
-            /* @__PURE__ */ jsxs15("div", { className: "as-hub-card-head", children: [
-              /* @__PURE__ */ jsxs15("div", { className: "as-hub-card-title-wrap", children: [
-                /* @__PURE__ */ jsx15("span", { className: "as-hub-provider", children: tpl.provider }),
-                /* @__PURE__ */ jsx15("strong", { className: "as-hub-title", children: tpl.name })
+          return /* @__PURE__ */ jsxs16("article", { className: "as-hub-card", children: [
+            /* @__PURE__ */ jsxs16("div", { className: "as-hub-card-head", children: [
+              /* @__PURE__ */ jsxs16("div", { className: "as-hub-card-title-wrap", children: [
+                /* @__PURE__ */ jsx16("span", { className: "as-hub-provider", children: tpl.provider }),
+                /* @__PURE__ */ jsx16("strong", { className: "as-hub-title", children: tpl.name })
               ] }),
-              /* @__PURE__ */ jsxs15("div", { className: "as-hub-badges", children: [
-                anyImported && /* @__PURE__ */ jsxs15("span", { className: "as-hub-imported", children: [
-                  /* @__PURE__ */ jsx15(Check, { size: 10, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx15("span", { children: officialImported ? t("hubOfficialBadge") : t("hubImportedBadge") })
+              /* @__PURE__ */ jsxs16("div", { className: "as-hub-badges", children: [
+                anyImported && /* @__PURE__ */ jsxs16("span", { className: "as-hub-imported", children: [
+                  /* @__PURE__ */ jsx16(Check, { size: 10, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx16("span", { children: officialImported ? t("hubOfficialBadge") : t("hubImportedBadge") })
                 ] }),
-                /* @__PURE__ */ jsx15("span", { className: "as-hub-version", children: tpl.version })
+                /* @__PURE__ */ jsx16("span", { className: "as-hub-version", children: tpl.version })
               ] })
             ] }),
-            /* @__PURE__ */ jsx15("p", { className: "as-hub-desc", children: store.locale === "zh" ? tpl.description.zh : tpl.description.en }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-hub-meta", children: [
-              /* @__PURE__ */ jsx15("code", { className: "as-hub-baseurl", title: tpl.baseUrl, children: tpl.baseUrl }),
-              hasOfficial && tpl.officialEndpointEstimate && /* @__PURE__ */ jsxs15("span", { className: "as-hub-official-meta", children: [
+            /* @__PURE__ */ jsx16("p", { className: "as-hub-desc", children: store.locale === "zh" ? tpl.description.zh : tpl.description.en }),
+            /* @__PURE__ */ jsxs16("div", { className: "as-hub-meta", children: [
+              /* @__PURE__ */ jsx16("code", { className: "as-hub-baseurl", title: tpl.baseUrl, children: tpl.baseUrl }),
+              hasOfficial && tpl.officialEndpointEstimate && /* @__PURE__ */ jsxs16("span", { className: "as-hub-official-meta", children: [
                 tpl.officialEndpointEstimate,
                 " ",
                 t("hubEndpointsUnit"),
                 tpl.officialSpecSizeHint ? ` \xB7 ${tpl.officialSpecSizeHint}` : ""
               ] })
             ] }),
-            /* @__PURE__ */ jsxs15("div", { className: "as-hub-foot", children: [
-              /* @__PURE__ */ jsxs15("div", { className: "as-hub-stats", children: [
-                /* @__PURE__ */ jsxs15("span", { className: "as-hub-stat-count", children: [
+            /* @__PURE__ */ jsxs16("div", { className: "as-hub-foot", children: [
+              /* @__PURE__ */ jsxs16("div", { className: "as-hub-stats", children: [
+                /* @__PURE__ */ jsxs16("span", { className: "as-hub-stat-count", children: [
                   tpl.endpointCount,
                   " ",
                   t("hubEndpointsUnit")
                 ] }),
-                /* @__PURE__ */ jsx15("span", { "aria-hidden": "true", children: "\xB7" }),
-                /* @__PURE__ */ jsx15("span", { children: tpl.authSummary })
+                /* @__PURE__ */ jsx16("span", { "aria-hidden": "true", children: "\xB7" }),
+                /* @__PURE__ */ jsx16("span", { children: tpl.authSummary })
               ] }),
-              /* @__PURE__ */ jsxs15("div", { className: "as-hub-actions", children: [
-                hasOfficial && /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16("div", { className: "as-hub-actions", children: [
+                hasOfficial && /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -17064,12 +17353,12 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                     disabled: hubImportingKey !== null,
                     onClick: () => void handleImportOfficialSpec(tpl),
                     children: [
-                      /* @__PURE__ */ jsx15(Globe, { size: 11, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx15("span", { children: isOfficialBusy ? t("hubImportingOfficial") : t("hubImportOfficial") })
+                      /* @__PURE__ */ jsx16(Globe, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx16("span", { children: isOfficialBusy ? t("hubImportingOfficial") : t("hubImportOfficial") })
                     ]
                   }
                 ),
-                /* @__PURE__ */ jsxs15(
+                /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -17078,8 +17367,8 @@ function StudioModals({ store, actions, sdk, ui, t }) {
                     disabled: hubImportingKey !== null,
                     onClick: () => void handleImportTemplate(tpl),
                     children: [
-                      /* @__PURE__ */ jsx15(CloudDownload, { size: 11, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx15("span", { children: isSampleBusy ? t("hubImporting") : hasOfficial ? t("hubImportSample") : sampleImported ? t("hubReimport") : t("hubImportOneClick") })
+                      /* @__PURE__ */ jsx16(CloudDownload, { size: 11, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx16("span", { children: isSampleBusy ? t("hubImporting") : hasOfficial ? t("hubImportSample") : sampleImported ? t("hubReimport") : t("hubImportOneClick") })
                     ]
                   }
                 )
@@ -17144,22 +17433,22 @@ function StudioModals({ store, actions, sdk, ui, t }) {
     };
     return renderModalShell(
       t("exportModalTitle"),
-      !exportCollectionTarget ? /* @__PURE__ */ jsxs15("div", { className: "as-empty", children: [
-        /* @__PURE__ */ jsx15("p", { children: t("exportCollectionEmpty") }),
-        /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") })
-      ] }) : /* @__PURE__ */ jsxs15(Fragment6, { children: [
-        /* @__PURE__ */ jsxs15("div", { className: "as-export-head", children: [
-          /* @__PURE__ */ jsxs15("div", { className: "as-export-meta", children: [
-            /* @__PURE__ */ jsx15("strong", { children: exportCollectionTarget.name }),
-            /* @__PURE__ */ jsxs15("span", { children: [
+      !exportCollectionTarget ? /* @__PURE__ */ jsxs16("div", { className: "as-empty", children: [
+        /* @__PURE__ */ jsx16("p", { children: t("exportCollectionEmpty") }),
+        /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") })
+      ] }) : /* @__PURE__ */ jsxs16(Fragment6, { children: [
+        /* @__PURE__ */ jsxs16("div", { className: "as-export-head", children: [
+          /* @__PURE__ */ jsxs16("div", { className: "as-export-meta", children: [
+            /* @__PURE__ */ jsx16("strong", { children: exportCollectionTarget.name }),
+            /* @__PURE__ */ jsxs16("span", { children: [
               exportCollectionTarget.endpoints.length,
               " ",
               t("hubEndpointsUnit")
             ] })
           ] }),
-          /* @__PURE__ */ jsx15("div", { className: "as-export-tabs", role: "tablist", "aria-label": t("exportFormatLabel"), children: exportFormats.map((fmt, idx) => {
+          /* @__PURE__ */ jsx16("div", { className: "as-export-tabs", role: "tablist", "aria-label": t("exportFormatLabel"), children: exportFormats.map((fmt, idx) => {
             const selected = exportFormat === fmt.id;
-            return /* @__PURE__ */ jsx15(
+            return /* @__PURE__ */ jsx16(
               "button",
               {
                 id: `as-export-tab-${fmt.id}`,
@@ -17181,28 +17470,28 @@ function StudioModals({ store, actions, sdk, ui, t }) {
             );
           }) })
         ] }),
-        /* @__PURE__ */ jsxs15("div", { className: "as-export-note", children: [
-          /* @__PURE__ */ jsx15(ShieldCheck, { size: 13, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx15("span", { children: t("exportRedactedNotice") })
+        /* @__PURE__ */ jsxs16("div", { className: "as-export-note", children: [
+          /* @__PURE__ */ jsx16(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx16("span", { children: t("exportRedactedNotice") })
         ] }),
-        /* @__PURE__ */ jsx15(
+        /* @__PURE__ */ jsx16(
           "div",
           {
             id: "as-export-tabpanel",
             role: "tabpanel",
             "aria-labelledby": `as-export-tab-${exportFormat}`,
-            children: /* @__PURE__ */ jsx15("pre", { className: "as-export-preview", children: /* @__PURE__ */ jsx15("code", { children: exportedCollectionJson }) })
+            children: /* @__PURE__ */ jsx16("pre", { className: "as-export-preview", children: /* @__PURE__ */ jsx16("code", { children: exportedCollectionJson }) })
           }
         ),
-        /* @__PURE__ */ jsxs15("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-          /* @__PURE__ */ jsx15(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
-          /* @__PURE__ */ jsxs15(Button, { type: "button", variant: "outline", size: "sm", onClick: () => void handleCopyExport(), children: [
-            exportCopied ? /* @__PURE__ */ jsx15(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx15(Copy, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx15("span", { children: exportCopied ? t("copied") : t("exportCopyJson") })
+        /* @__PURE__ */ jsxs16("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+          /* @__PURE__ */ jsx16(Button, { type: "button", variant: "outline", size: "sm", onClick: close, children: t("close") }),
+          /* @__PURE__ */ jsxs16(Button, { type: "button", variant: "outline", size: "sm", onClick: () => void handleCopyExport(), children: [
+            exportCopied ? /* @__PURE__ */ jsx16(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx16(Copy, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx16("span", { children: exportCopied ? t("copied") : t("exportCopyJson") })
           ] }),
-          /* @__PURE__ */ jsxs15(Button, { type: "button", variant: "default", size: "sm", onClick: handleDownloadExport, children: [
-            /* @__PURE__ */ jsx15(Download, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx15("span", { children: t("exportDownloadJson") })
+          /* @__PURE__ */ jsxs16(Button, { type: "button", variant: "default", size: "sm", onClick: handleDownloadExport, children: [
+            /* @__PURE__ */ jsx16(Download, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx16("span", { children: t("exportDownloadJson") })
           ] })
         ] })
       ] }),
@@ -17254,8 +17543,8 @@ ${toolsDesc}
     };
     return renderModalShell(
       t("mockModalTitle"),
-      /* @__PURE__ */ jsxs15(Fragment6, { children: [
-        /* @__PURE__ */ jsxs15(
+      /* @__PURE__ */ jsxs16(Fragment6, { children: [
+        /* @__PURE__ */ jsxs16(
           "div",
           {
             style: {
@@ -17267,28 +17556,28 @@ ${toolsDesc}
               gap: 8
             },
             children: [
-              /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-                /* @__PURE__ */ jsx15("strong", { children: "Built-in Mock Server (127.0.0.1)" }),
-                /* @__PURE__ */ jsx15(Badge, { variant: store.mock.running ? "default" : "secondary", children: store.mock.running ? `Running ${store.mock.baseUrl}` : "Stopped" })
+              /* @__PURE__ */ jsxs16("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+                /* @__PURE__ */ jsx16("strong", { children: "Built-in Mock Server (127.0.0.1)" }),
+                /* @__PURE__ */ jsx16(Badge, { variant: store.mock.running ? "default" : "secondary", children: store.mock.running ? `Running ${store.mock.baseUrl}` : "Stopped" })
               ] }),
-              store.mock.running ? /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
-                /* @__PURE__ */ jsxs15("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
+              store.mock.running ? /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }, children: [
+                /* @__PURE__ */ jsxs16("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
                   store.mock.routeCount,
                   " routes \xB7 ",
                   store.mock.requestCount,
                   " requests served"
                 ] }),
-                /* @__PURE__ */ jsx15(
+                /* @__PURE__ */ jsx16(
                   Button,
                   {
                     type: "button",
                     variant: "outline",
                     size: "xs",
                     onClick: () => void actions.applyMockBaseUrlToActiveEnv(),
-                    children: /* @__PURE__ */ jsx15("span", { children: t("useMockBaseUrl") })
+                    children: /* @__PURE__ */ jsx16("span", { children: t("useMockBaseUrl") })
                   }
                 ),
-                /* @__PURE__ */ jsxs15(
+                /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -17296,13 +17585,13 @@ ${toolsDesc}
                     size: "xs",
                     onClick: () => void actions.stopMockServer(),
                     children: [
-                      /* @__PURE__ */ jsx15(Square, { size: 11 }),
-                      /* @__PURE__ */ jsx15("span", { children: t("stopMock") })
+                      /* @__PURE__ */ jsx16(Square, { size: 11 }),
+                      /* @__PURE__ */ jsx16("span", { children: t("stopMock") })
                     ]
                   }
                 )
-              ] }) : /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
-                /* @__PURE__ */ jsx15(
+              ] }) : /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6, alignItems: "center" }, children: [
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: mockPort,
@@ -17311,7 +17600,7 @@ ${toolsDesc}
                     onChange: (e) => setMockPort(e.target.value)
                   }
                 ),
-                /* @__PURE__ */ jsxs15(
+                /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -17324,8 +17613,8 @@ ${toolsDesc}
                       );
                     },
                     children: [
-                      /* @__PURE__ */ jsx15(Radio, { size: 11 }),
-                      /* @__PURE__ */ jsx15("span", { children: t("startMock") })
+                      /* @__PURE__ */ jsx16(Radio, { size: 11 }),
+                      /* @__PURE__ */ jsx16("span", { children: t("startMock") })
                     ]
                   }
                 )
@@ -17333,7 +17622,7 @@ ${toolsDesc}
             ]
           }
         ),
-        /* @__PURE__ */ jsxs15(
+        /* @__PURE__ */ jsxs16(
           "div",
           {
             style: {
@@ -17345,9 +17634,9 @@ ${toolsDesc}
               gap: 8
             },
             children: [
-              /* @__PURE__ */ jsx15("strong", { children: "Long-Lived Terminal Mock (@scalar/cli)" }),
-              /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6 }, children: [
-                /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsx16("strong", { children: "Long-Lived Terminal Mock (@scalar/cli)" }),
+              /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6 }, children: [
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: scalarSpecPath,
@@ -17356,7 +17645,7 @@ ${toolsDesc}
                     onChange: (e) => setScalarSpecPath(e.target.value)
                   }
                 ),
-                /* @__PURE__ */ jsxs15(
+                /* @__PURE__ */ jsxs16(
                   Button,
                   {
                     type: "button",
@@ -17364,8 +17653,8 @@ ${toolsDesc}
                     size: "xs",
                     onClick: () => void handleStartScalarTerminal(),
                     children: [
-                      /* @__PURE__ */ jsx15(Terminal, { size: 11 }),
-                      /* @__PURE__ */ jsx15("span", { children: t("startScalarMock") })
+                      /* @__PURE__ */ jsx16(Terminal, { size: 11 }),
+                      /* @__PURE__ */ jsx16("span", { children: t("startScalarMock") })
                     ]
                   }
                 )
@@ -17373,7 +17662,7 @@ ${toolsDesc}
             ]
           }
         ),
-        /* @__PURE__ */ jsxs15(
+        /* @__PURE__ */ jsxs16(
           "div",
           {
             style: {
@@ -17385,10 +17674,10 @@ ${toolsDesc}
               gap: 8
             },
             children: [
-              /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-                /* @__PURE__ */ jsx15("strong", { children: t("cliBridgeTitle") }),
-                /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 4 }, children: [
-                  /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+                /* @__PURE__ */ jsx16("strong", { children: t("cliBridgeTitle") }),
+                /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 4 }, children: [
+                  /* @__PURE__ */ jsxs16(
                     Button,
                     {
                       type: "button",
@@ -17399,18 +17688,18 @@ ${toolsDesc}
                         sdk.ui.toast({ message: res.message, tone: "info" });
                       },
                       children: [
-                        /* @__PURE__ */ jsx15(RefreshCw, { size: 11 }),
-                        /* @__PURE__ */ jsx15("span", { children: t("rescanCli") })
+                        /* @__PURE__ */ jsx16(RefreshCw, { size: 11 }),
+                        /* @__PURE__ */ jsx16("span", { children: t("rescanCli") })
                       ]
                     }
                   ),
-                  /* @__PURE__ */ jsxs15(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAiCliFailure(), children: [
-                    /* @__PURE__ */ jsx15(Sparkles, { size: 11 }),
-                    /* @__PURE__ */ jsx15("span", { children: t("askAiCliError") })
+                  /* @__PURE__ */ jsxs16(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAiCliFailure(), children: [
+                    /* @__PURE__ */ jsx16(Sparkles, { size: 11 }),
+                    /* @__PURE__ */ jsx16("span", { children: t("askAiCliError") })
                   ] })
                 ] })
               ] }),
-              store.cliTools.length === 0 ? /* @__PURE__ */ jsx15("div", { style: { fontSize: 11.5, color: "var(--ui-muted-foreground)" }, children: "No `.bru` (Bruno) or `apifox.json` configs discovered yet. Click Rescan Workspace." }) : store.cliTools.map((tool) => /* @__PURE__ */ jsxs15(
+              store.cliTools.length === 0 ? /* @__PURE__ */ jsx16("div", { style: { fontSize: 11.5, color: "var(--ui-muted-foreground)" }, children: "No `.bru` (Bruno) or `apifox.json` configs discovered yet. Click Rescan Workspace." }) : store.cliTools.map((tool) => /* @__PURE__ */ jsxs16(
                 "div",
                 {
                   style: {
@@ -17423,11 +17712,11 @@ ${toolsDesc}
                     background: "var(--ui-background, #f4f5f8)"
                   },
                   children: [
-                    /* @__PURE__ */ jsxs15("div", { style: { minWidth: 0 }, children: [
-                      /* @__PURE__ */ jsx15("div", { style: { fontWeight: 500 }, children: tool.label }),
-                      /* @__PURE__ */ jsx15("code", { style: { fontSize: 10.5, color: "var(--ui-muted-foreground)" }, children: tool.command })
+                    /* @__PURE__ */ jsxs16("div", { style: { minWidth: 0 }, children: [
+                      /* @__PURE__ */ jsx16("div", { style: { fontWeight: 500 }, children: tool.label }),
+                      /* @__PURE__ */ jsx16("code", { style: { fontSize: 10.5, color: "var(--ui-muted-foreground)" }, children: tool.command })
                     ] }),
-                    /* @__PURE__ */ jsxs15(
+                    /* @__PURE__ */ jsxs16(
                       Button,
                       {
                         type: "button",
@@ -17435,8 +17724,8 @@ ${toolsDesc}
                         size: "xs",
                         onClick: () => void handleRunExternalCli(tool),
                         children: [
-                          /* @__PURE__ */ jsx15(Play, { size: 11 }),
-                          /* @__PURE__ */ jsx15("span", { children: t("runInTerminal") })
+                          /* @__PURE__ */ jsx16(Play, { size: 11 }),
+                          /* @__PURE__ */ jsx16("span", { children: t("runInTerminal") })
                         ]
                       }
                     )
@@ -17453,21 +17742,21 @@ ${toolsDesc}
   if (store.activeModal === "ws") {
     return renderModalShell(
       t("wsModalTitle"),
-      /* @__PURE__ */ jsx15(WebSocketModalContent, { store, actions, sdk, ui, t })
+      /* @__PURE__ */ jsx16(WebSocketModalContent, { store, actions, sdk, ui, t })
     );
   }
   if (store.activeModal === "sse") {
     return renderModalShell(
       t("sseModalTitle"),
-      /* @__PURE__ */ jsx15(SseModalContent, { store, actions, sdk, ui, t })
+      /* @__PURE__ */ jsx16(SseModalContent, { store, actions, sdk, ui, t })
     );
   }
   return renderModalShell(
     t("settingsModalTitle"),
-    /* @__PURE__ */ jsxs15(Fragment6, { children: [
-      /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-        /* @__PURE__ */ jsx15("span", { style: { fontWeight: 500 }, children: t("languageLabel") }),
-        /* @__PURE__ */ jsx15(
+    /* @__PURE__ */ jsxs16(Fragment6, { children: [
+      /* @__PURE__ */ jsxs16("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+        /* @__PURE__ */ jsx16("span", { style: { fontWeight: 500 }, children: t("languageLabel") }),
+        /* @__PURE__ */ jsx16(
           StudioSelect,
           {
             size: "sm",
@@ -17481,7 +17770,7 @@ ${toolsDesc}
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs15(
+      /* @__PURE__ */ jsxs16(
         "div",
         {
           style: {
@@ -17493,13 +17782,13 @@ ${toolsDesc}
             gap: 8
           },
           children: [
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
-              /* @__PURE__ */ jsx15("strong", { children: "Apifox Open API Sync" }),
-              /* @__PURE__ */ jsx15(Badge, { variant: store.apifox.hasToken ? "default" : "secondary", children: store.apifox.hasToken ? "Token Encrypted" : "No Token" })
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between" }, children: [
+              /* @__PURE__ */ jsx16("strong", { children: "Apifox Open API Sync" }),
+              /* @__PURE__ */ jsx16(Badge, { variant: store.apifox.hasToken ? "default" : "secondary", children: store.apifox.hasToken ? "Token Encrypted" : "No Token" })
             ] }),
-            /* @__PURE__ */ jsxs15("label", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
-              /* @__PURE__ */ jsx15("span", { style: { fontSize: 11 }, children: t("apifoxTokenLabel") }),
-              /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("label", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+              /* @__PURE__ */ jsx16("span", { style: { fontSize: 11 }, children: t("apifoxTokenLabel") }),
+              /* @__PURE__ */ jsx16(
                 Input,
                 {
                   type: "password",
@@ -17510,10 +17799,10 @@ ${toolsDesc}
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6 }, children: [
-              /* @__PURE__ */ jsxs15("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
-                /* @__PURE__ */ jsx15("span", { style: { fontSize: 11 }, children: t("apifoxProjectId") }),
-                /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsxs16("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx16("span", { style: { fontSize: 11 }, children: t("apifoxProjectId") }),
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: apifoxProjectId,
@@ -17523,9 +17812,9 @@ ${toolsDesc}
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs15("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
-                /* @__PURE__ */ jsx15("span", { style: { fontSize: 11 }, children: "API Base URL" }),
-                /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsxs16("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx16("span", { style: { fontSize: 11 }, children: "API Base URL" }),
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: apifoxBaseUrl,
@@ -17536,10 +17825,10 @@ ${toolsDesc}
                 )
               ] })
             ] }),
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", gap: 6 }, children: [
-              /* @__PURE__ */ jsxs15("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
-                /* @__PURE__ */ jsx15("span", { style: { fontSize: 11 }, children: t("apifoxBranchId") }),
-                /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", gap: 6 }, children: [
+              /* @__PURE__ */ jsxs16("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx16("span", { style: { fontSize: 11 }, children: t("apifoxBranchId") }),
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: apifoxBranchId,
@@ -17549,9 +17838,9 @@ ${toolsDesc}
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs15("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
-                /* @__PURE__ */ jsx15("span", { style: { fontSize: 11 }, children: t("apifoxFolderId") }),
-                /* @__PURE__ */ jsx15(
+              /* @__PURE__ */ jsxs16("label", { style: { flex: 1, display: "flex", flexDirection: "column", gap: 3 }, children: [
+                /* @__PURE__ */ jsx16("span", { style: { fontSize: 11 }, children: t("apifoxFolderId") }),
+                /* @__PURE__ */ jsx16(
                   Input,
                   {
                     value: apifoxFolderId,
@@ -17562,8 +17851,8 @@ ${toolsDesc}
                 )
               ] })
             ] }),
-            /* @__PURE__ */ jsxs15("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
-              /* @__PURE__ */ jsx15(
+            /* @__PURE__ */ jsxs16("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6 }, children: [
+              /* @__PURE__ */ jsx16(
                 Button,
                 {
                   type: "button",
@@ -17580,10 +17869,10 @@ ${toolsDesc}
                     setApifoxTokenInput("");
                     sdk.ui.toast({ message: "Apifox configuration saved", tone: "success" });
                   },
-                  children: /* @__PURE__ */ jsx15("span", { children: t("saveConfig") })
+                  children: /* @__PURE__ */ jsx16("span", { children: t("saveConfig") })
                 }
               ),
-              /* @__PURE__ */ jsxs15(
+              /* @__PURE__ */ jsxs16(
                 Button,
                 {
                   type: "button",
@@ -17616,8 +17905,8 @@ ${toolsDesc}
                     }
                   },
                   children: [
-                    /* @__PURE__ */ jsx15(CloudDownload, { size: 12 }),
-                    /* @__PURE__ */ jsx15("span", { children: t("syncNow") })
+                    /* @__PURE__ */ jsx16(CloudDownload, { size: 12 }),
+                    /* @__PURE__ */ jsx16("span", { children: t("syncNow") })
                   ]
                 }
               )
@@ -17863,7 +18152,7 @@ function syncEndpointToSpec(endpoint) {
 
 // examples/plugins/api-studio/src/client/components/GraphqlSchemaExplorer.tsx
 import { useMemo as useMemo11, useRef as useRef12, useState as useState14 } from "react";
-import { Fragment as Fragment7, jsx as jsx16, jsxs as jsxs16 } from "react/jsx-runtime";
+import { Fragment as Fragment7, jsx as jsx17, jsxs as jsxs17 } from "react/jsx-runtime";
 var EXPLORER_TABS = ["queries", "mutations", "subscriptions", "types"];
 function GraphqlSchemaExplorer({
   ui,
@@ -17963,9 +18252,9 @@ function GraphqlSchemaExplorer({
   const renderTypeLink = (refTypeName, formatted) => {
     const clickable = Boolean(getSchemaType(schema4, refTypeName));
     if (!clickable) {
-      return /* @__PURE__ */ jsx16("span", { className: "as-gql-type-token", children: formatted });
+      return /* @__PURE__ */ jsx17("span", { className: "as-gql-type-token", children: formatted });
     }
-    return /* @__PURE__ */ jsx16(
+    return /* @__PURE__ */ jsx17(
       "button",
       {
         type: "button",
@@ -17987,18 +18276,18 @@ function GraphqlSchemaExplorer({
     subscriptions: t("gqlExplorerTabSubscriptions"),
     types: t("gqlExplorerTabTypes")
   };
-  return /* @__PURE__ */ jsxs16(
+  return /* @__PURE__ */ jsxs17(
     "section",
     {
       id: "as-gql-explorer-panel",
       className: "as-gql-explorer",
       "aria-label": t("gqlExplorerTitle"),
       children: [
-        /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-header", children: [
-          /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-title", children: [
-            /* @__PURE__ */ jsx16(BookOpen, { size: 13 }),
-            /* @__PURE__ */ jsx16("span", { children: t("gqlExplorerTitle") }),
-            schema4 && /* @__PURE__ */ jsxs16("span", { className: "as-gql-explorer-stats as-tabular", children: [
+        /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-header", children: [
+          /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-title", children: [
+            /* @__PURE__ */ jsx17(BookOpen, { size: 13 }),
+            /* @__PURE__ */ jsx17("span", { children: t("gqlExplorerTitle") }),
+            schema4 && /* @__PURE__ */ jsxs17("span", { className: "as-gql-explorer-stats as-tabular", children: [
               schema4.stats.queries,
               " Q \xB7 ",
               schema4.stats.mutations,
@@ -18008,8 +18297,8 @@ function GraphqlSchemaExplorer({
               t("gqlExplorerTabTypes")
             ] })
           ] }),
-          /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-actions", children: [
-            /* @__PURE__ */ jsxs16(
+          /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-actions", children: [
+            /* @__PURE__ */ jsxs17(
               "button",
               {
                 type: "button",
@@ -18018,33 +18307,33 @@ function GraphqlSchemaExplorer({
                 onClick: () => void onFetchSchema(),
                 title: t("gqlFetchSchemaTooltip"),
                 children: [
-                  /* @__PURE__ */ jsx16(RefreshCw, { size: 11, className: introspecting ? "as-spin" : void 0 }),
-                  /* @__PURE__ */ jsx16("span", { children: introspecting ? t("gqlFetchingSchema") : t("gqlFetchSchemaBtn") })
+                  /* @__PURE__ */ jsx17(RefreshCw, { size: 11, className: introspecting ? "as-spin" : void 0 }),
+                  /* @__PURE__ */ jsx17("span", { children: introspecting ? t("gqlFetchingSchema") : t("gqlFetchSchemaBtn") })
                 ]
               }
             ),
-            responseHasSchema && responseBodyText && /* @__PURE__ */ jsxs16(
+            responseHasSchema && responseBodyText && /* @__PURE__ */ jsxs17(
               "button",
               {
                 type: "button",
                 className: "as-icon-btn",
                 onClick: () => onLoadSchemaText(responseBodyText, "response"),
                 children: [
-                  /* @__PURE__ */ jsx16(FileBraces, { size: 11 }),
-                  /* @__PURE__ */ jsx16("span", { children: t("gqlLoadFromResponseBtn") })
+                  /* @__PURE__ */ jsx17(FileBraces, { size: 11 }),
+                  /* @__PURE__ */ jsx17("span", { children: t("gqlLoadFromResponseBtn") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsx16(
+            /* @__PURE__ */ jsx17(
               "button",
               {
                 type: "button",
                 className: "as-icon-btn",
                 onClick: () => setPasteOpen((v) => !v),
-                children: /* @__PURE__ */ jsx16("span", { children: t("gqlPasteSchemaBtn") })
+                children: /* @__PURE__ */ jsx17("span", { children: t("gqlPasteSchemaBtn") })
               }
             ),
-            schema4 && /* @__PURE__ */ jsx16(
+            schema4 && /* @__PURE__ */ jsx17(
               "button",
               {
                 type: "button",
@@ -18056,10 +18345,10 @@ function GraphqlSchemaExplorer({
                   setSelected(null);
                   setNavStack([]);
                 },
-                children: /* @__PURE__ */ jsx16(Trash, { size: 11 })
+                children: /* @__PURE__ */ jsx17(Trash, { size: 11 })
               }
             ),
-            /* @__PURE__ */ jsx16(
+            /* @__PURE__ */ jsx17(
               "button",
               {
                 type: "button",
@@ -18067,13 +18356,13 @@ function GraphqlSchemaExplorer({
                 "aria-label": t("close"),
                 title: t("close"),
                 onClick: onClose,
-                children: /* @__PURE__ */ jsx16(X, { size: 12 })
+                children: /* @__PURE__ */ jsx17(X, { size: 12 })
               }
             )
           ] })
         ] }),
-        pasteOpen && /* @__PURE__ */ jsxs16("div", { className: "as-gql-paste-box", children: [
-          /* @__PURE__ */ jsx16(
+        pasteOpen && /* @__PURE__ */ jsxs17("div", { className: "as-gql-paste-box", children: [
+          /* @__PURE__ */ jsx17(
             "textarea",
             {
               className: "as-textarea as-gql-paste-textarea",
@@ -18084,7 +18373,7 @@ function GraphqlSchemaExplorer({
               onChange: (e) => setPasteText(e.target.value)
             }
           ),
-          /* @__PURE__ */ jsx16("div", { className: "as-gql-paste-actions", children: /* @__PURE__ */ jsx16(
+          /* @__PURE__ */ jsx17("div", { className: "as-gql-paste-actions", children: /* @__PURE__ */ jsx17(
             "button",
             {
               type: "button",
@@ -18097,16 +18386,16 @@ function GraphqlSchemaExplorer({
                   setPasteText("");
                 }
               },
-              children: /* @__PURE__ */ jsx16("span", { children: t("gqlParseSchemaBtn") })
+              children: /* @__PURE__ */ jsx17("span", { children: t("gqlParseSchemaBtn") })
             }
           ) })
         ] }),
-        error && /* @__PURE__ */ jsx16("div", { className: "as-ws-inline-error", role: "alert", style: { margin: "6px 10px" }, children: error }),
-        !schema4 ? /* @__PURE__ */ jsx16("div", { className: "as-gql-explorer-empty", children: /* @__PURE__ */ jsx16("span", { children: t("gqlExplorerEmpty") }) }) : /* @__PURE__ */ jsxs16(Fragment7, { children: [
-          /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-controls", children: [
-            /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-search", children: [
-              /* @__PURE__ */ jsx16(Search, { size: 12, className: "as-gql-search-icon" }),
-              /* @__PURE__ */ jsx16(
+        error && /* @__PURE__ */ jsx17("div", { className: "as-ws-inline-error", role: "alert", style: { margin: "6px 10px" }, children: error }),
+        !schema4 ? /* @__PURE__ */ jsx17("div", { className: "as-gql-explorer-empty", children: /* @__PURE__ */ jsx17("span", { children: t("gqlExplorerEmpty") }) }) : /* @__PURE__ */ jsxs17(Fragment7, { children: [
+          /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-controls", children: [
+            /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-search", children: [
+              /* @__PURE__ */ jsx17(Search, { size: 12, className: "as-gql-search-icon" }),
+              /* @__PURE__ */ jsx17(
                 Input,
                 {
                   value: searchQuery,
@@ -18116,18 +18405,18 @@ function GraphqlSchemaExplorer({
                   className: "h-7 flex-1 text-xs"
                 }
               ),
-              searchQuery && /* @__PURE__ */ jsx16(
+              searchQuery && /* @__PURE__ */ jsx17(
                 "button",
                 {
                   type: "button",
                   className: "as-icon-btn",
                   "aria-label": t("gqlClearSearch"),
                   onClick: () => setSearchQuery(""),
-                  children: /* @__PURE__ */ jsx16(X, { size: 11 })
+                  children: /* @__PURE__ */ jsx17(X, { size: 11 })
                 }
               )
             ] }),
-            !searchQuery.trim() && /* @__PURE__ */ jsx16(
+            !searchQuery.trim() && /* @__PURE__ */ jsx17(
               "div",
               {
                 className: "as-gql-explorer-tabs",
@@ -18135,7 +18424,7 @@ function GraphqlSchemaExplorer({
                 "aria-label": t("gqlExplorerTitle"),
                 children: EXPLORER_TABS.map((tab) => {
                   const isActive = effectiveTab === tab;
-                  return /* @__PURE__ */ jsxs16(
+                  return /* @__PURE__ */ jsxs17(
                     "button",
                     {
                       ref: (el) => {
@@ -18151,8 +18440,8 @@ function GraphqlSchemaExplorer({
                       onClick: () => setActiveTab(tab),
                       onKeyDown: (e) => handleTabKeyDown(e, tab),
                       children: [
-                        /* @__PURE__ */ jsx16("span", { children: tabLabels[tab] }),
-                        /* @__PURE__ */ jsx16("span", { className: "as-gql-tab-count as-tabular", children: tabCounts[tab] })
+                        /* @__PURE__ */ jsx17("span", { children: tabLabels[tab] }),
+                        /* @__PURE__ */ jsx17("span", { className: "as-gql-tab-count as-tabular", children: tabCounts[tab] })
                       ]
                     },
                     tab
@@ -18161,7 +18450,7 @@ function GraphqlSchemaExplorer({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs16(
+          /* @__PURE__ */ jsxs17(
             "div",
             {
               id: searchQuery.trim() ? "as-gql-panel-search" : `as-gql-panel-${effectiveTab}`,
@@ -18170,7 +18459,7 @@ function GraphqlSchemaExplorer({
               "aria-labelledby": searchQuery.trim() ? void 0 : `as-gql-tab-${effectiveTab}`,
               className: "as-gql-explorer-body",
               children: [
-                /* @__PURE__ */ jsx16("div", { className: "as-gql-explorer-list", children: searchQuery.trim() ? searchHits.length === 0 ? /* @__PURE__ */ jsx16("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoMatches") }) : searchHits.map((hit, i) => /* @__PURE__ */ jsxs16(
+                /* @__PURE__ */ jsx17("div", { className: "as-gql-explorer-list", children: searchQuery.trim() ? searchHits.length === 0 ? /* @__PURE__ */ jsx17("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoMatches") }) : searchHits.map((hit, i) => /* @__PURE__ */ jsxs17(
                   "button",
                   {
                     type: "button",
@@ -18185,26 +18474,26 @@ function GraphqlSchemaExplorer({
                       }
                     },
                     children: [
-                      /* @__PURE__ */ jsxs16("span", { className: "as-gql-item-main", children: [
-                        /* @__PURE__ */ jsx16("span", { className: `as-gql-kind-badge kind-${hit.category}`, children: hit.kind ?? hit.category.toUpperCase() }),
-                        /* @__PURE__ */ jsx16("span", { className: "as-gql-item-name", children: hit.parentType ? `${hit.parentType}.${hit.name}` : hit.name })
+                      /* @__PURE__ */ jsxs17("span", { className: "as-gql-item-main", children: [
+                        /* @__PURE__ */ jsx17("span", { className: `as-gql-kind-badge kind-${hit.category}`, children: hit.kind ?? hit.category.toUpperCase() }),
+                        /* @__PURE__ */ jsx17("span", { className: "as-gql-item-name", children: hit.parentType ? `${hit.parentType}.${hit.name}` : hit.name })
                       ] }),
-                      /* @__PURE__ */ jsx16("span", { className: "as-gql-item-sig", children: hit.signature })
+                      /* @__PURE__ */ jsx17("span", { className: "as-gql-item-sig", children: hit.signature })
                     ]
                   },
                   `${hit.category}-${hit.parentType ?? ""}-${hit.name}-${i}`
-                )) : effectiveTab === "types" ? schema4.types.length === 0 ? /* @__PURE__ */ jsx16("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") }) : schema4.types.map((tp) => {
+                )) : effectiveTab === "types" ? schema4.types.length === 0 ? /* @__PURE__ */ jsx17("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") }) : schema4.types.map((tp) => {
                   const isSelected = selected?.kind === "type" && selected.name === tp.name;
-                  return /* @__PURE__ */ jsx16(
+                  return /* @__PURE__ */ jsx17(
                     "button",
                     {
                       type: "button",
                       className: `as-gql-list-item ${isSelected ? "active" : ""}`,
                       "aria-current": isSelected ? "true" : void 0,
                       onClick: () => selectWithHistory({ kind: "type", name: tp.name }),
-                      children: /* @__PURE__ */ jsxs16("span", { className: "as-gql-item-main", children: [
-                        /* @__PURE__ */ jsx16("span", { className: `as-gql-kind-badge kind-${tp.kind.toLowerCase()}`, children: tp.kind === "INPUT_OBJECT" ? "INPUT" : tp.kind }),
-                        /* @__PURE__ */ jsx16("span", { className: "as-gql-item-name", children: tp.name })
+                      children: /* @__PURE__ */ jsxs17("span", { className: "as-gql-item-main", children: [
+                        /* @__PURE__ */ jsx17("span", { className: `as-gql-kind-badge kind-${tp.kind.toLowerCase()}`, children: tp.kind === "INPUT_OBJECT" ? "INPUT" : tp.kind }),
+                        /* @__PURE__ */ jsx17("span", { className: "as-gql-item-name", children: tp.name })
                       ] })
                     },
                     tp.name
@@ -18213,11 +18502,11 @@ function GraphqlSchemaExplorer({
                   const rootKind = effectiveTab === "queries" ? "query" : effectiveTab === "mutations" ? "mutation" : "subscription";
                   const list = rootKind === "query" ? schema4.queries : rootKind === "mutation" ? schema4.mutations : schema4.subscriptions;
                   if (list.length === 0) {
-                    return /* @__PURE__ */ jsx16("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") });
+                    return /* @__PURE__ */ jsx17("div", { className: "as-gql-list-empty", children: t("gqlExplorerNoItems") });
                   }
                   return list.map((f) => {
                     const isSelected = selected?.kind === rootKind && selected.name === f.name;
-                    return /* @__PURE__ */ jsxs16(
+                    return /* @__PURE__ */ jsxs17(
                       "button",
                       {
                         type: "button",
@@ -18225,161 +18514,161 @@ function GraphqlSchemaExplorer({
                         "aria-current": isSelected ? "true" : void 0,
                         onClick: () => selectWithHistory({ kind: rootKind, name: f.name }),
                         children: [
-                          /* @__PURE__ */ jsxs16("span", { className: "as-gql-item-main", children: [
-                            /* @__PURE__ */ jsx16("span", { className: "as-gql-item-name", children: f.name }),
-                            f.isDeprecated && /* @__PURE__ */ jsx16("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                          /* @__PURE__ */ jsxs17("span", { className: "as-gql-item-main", children: [
+                            /* @__PURE__ */ jsx17("span", { className: "as-gql-item-name", children: f.name }),
+                            f.isDeprecated && /* @__PURE__ */ jsx17("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
                           ] }),
-                          /* @__PURE__ */ jsx16("span", { className: "as-gql-item-sig", children: formatGraphqlTypeRef(f.type) })
+                          /* @__PURE__ */ jsx17("span", { className: "as-gql-item-sig", children: formatGraphqlTypeRef(f.type) })
                         ]
                       },
                       f.name
                     );
                   });
                 })() }),
-                /* @__PURE__ */ jsxs16("div", { className: "as-gql-explorer-detail", children: [
-                  navStack.length > 0 && /* @__PURE__ */ jsx16("div", { className: "as-gql-detail-nav", children: /* @__PURE__ */ jsxs16("button", { type: "button", className: "as-icon-btn", onClick: handleBack, children: [
-                    /* @__PURE__ */ jsx16(ArrowLeft, { size: 11 }),
-                    /* @__PURE__ */ jsx16("span", { children: t("gqlBackBtn") })
+                /* @__PURE__ */ jsxs17("div", { className: "as-gql-explorer-detail", children: [
+                  navStack.length > 0 && /* @__PURE__ */ jsx17("div", { className: "as-gql-detail-nav", children: /* @__PURE__ */ jsxs17("button", { type: "button", className: "as-icon-btn", onClick: handleBack, children: [
+                    /* @__PURE__ */ jsx17(ArrowLeft, { size: 11 }),
+                    /* @__PURE__ */ jsx17("span", { children: t("gqlBackBtn") })
                   ] }) }),
-                  activeField ? /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-content", children: [
-                    /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-head", children: [
-                      /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-title", children: [
-                        /* @__PURE__ */ jsx16("span", { className: `as-gql-kind-badge kind-${activeField.rootKind}`, children: activeField.rootKind.toUpperCase() }),
-                        /* @__PURE__ */ jsx16("strong", { children: activeField.field.name }),
-                        /* @__PURE__ */ jsx16("span", { className: "as-gql-detail-colon", children: ":" }),
+                  activeField ? /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-content", children: [
+                    /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-head", children: [
+                      /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-title", children: [
+                        /* @__PURE__ */ jsx17("span", { className: `as-gql-kind-badge kind-${activeField.rootKind}`, children: activeField.rootKind.toUpperCase() }),
+                        /* @__PURE__ */ jsx17("strong", { children: activeField.field.name }),
+                        /* @__PURE__ */ jsx17("span", { className: "as-gql-detail-colon", children: ":" }),
                         renderTypeLink(
                           unwrapGraphqlTypeRef(activeField.field.type).name,
                           formatGraphqlTypeRef(activeField.field.type)
                         )
                       ] }),
-                      /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-btns", children: [
-                        /* @__PURE__ */ jsxs16(
+                      /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-btns", children: [
+                        /* @__PURE__ */ jsxs17(
                           "button",
                           {
                             type: "button",
                             className: "as-icon-btn as-gql-primary-btn",
                             onClick: () => handleApplyGenerated(activeField.rootKind, activeField.field.name),
                             children: [
-                              /* @__PURE__ */ jsx16(Sparkles, { size: 11 }),
-                              /* @__PURE__ */ jsx16("span", { children: t("gqlGenerateOpBtn") })
+                              /* @__PURE__ */ jsx17(Sparkles, { size: 11 }),
+                              /* @__PURE__ */ jsx17("span", { children: t("gqlGenerateOpBtn") })
                             ]
                           }
                         ),
-                        /* @__PURE__ */ jsxs16(
+                        /* @__PURE__ */ jsxs17(
                           "button",
                           {
                             type: "button",
                             className: "as-icon-btn",
                             onClick: () => handleInsertField(activeField.rootKind, activeField.field),
                             children: [
-                              /* @__PURE__ */ jsx16(Plus, { size: 11 }),
-                              /* @__PURE__ */ jsx16("span", { children: t("gqlInsertFieldBtn") })
+                              /* @__PURE__ */ jsx17(Plus, { size: 11 }),
+                              /* @__PURE__ */ jsx17("span", { children: t("gqlInsertFieldBtn") })
                             ]
                           }
                         )
                       ] })
                     ] }),
-                    activeField.field.isDeprecated && /* @__PURE__ */ jsxs16("div", { className: "as-gql-deprecation-note", children: [
+                    activeField.field.isDeprecated && /* @__PURE__ */ jsxs17("div", { className: "as-gql-deprecation-note", children: [
                       t("gqlDeprecated"),
                       activeField.field.deprecationReason ? `: ${activeField.field.deprecationReason}` : ""
                     ] }),
-                    activeField.field.description && /* @__PURE__ */ jsx16("p", { className: "as-gql-detail-desc", children: activeField.field.description }),
-                    activeField.field.args.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsx16("div", { className: "as-gql-section-title", children: t("gqlArgumentsTitle") }),
-                      /* @__PURE__ */ jsx16("ul", { className: "as-gql-field-list", children: activeField.field.args.map((arg) => /* @__PURE__ */ jsxs16("li", { className: "as-gql-field-row", children: [
-                        /* @__PURE__ */ jsxs16("div", { className: "as-gql-field-sig", children: [
-                          /* @__PURE__ */ jsx16("span", { className: "as-gql-arg-name", children: arg.name }),
-                          /* @__PURE__ */ jsx16("span", { children: ": " }),
+                    activeField.field.description && /* @__PURE__ */ jsx17("p", { className: "as-gql-detail-desc", children: activeField.field.description }),
+                    activeField.field.args.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx17("div", { className: "as-gql-section-title", children: t("gqlArgumentsTitle") }),
+                      /* @__PURE__ */ jsx17("ul", { className: "as-gql-field-list", children: activeField.field.args.map((arg) => /* @__PURE__ */ jsxs17("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs17("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx17("span", { className: "as-gql-arg-name", children: arg.name }),
+                          /* @__PURE__ */ jsx17("span", { children: ": " }),
                           renderTypeLink(
                             unwrapGraphqlTypeRef(arg.type).name,
                             formatGraphqlTypeRef(arg.type)
                           ),
-                          arg.defaultValue !== void 0 && arg.defaultValue !== null && /* @__PURE__ */ jsxs16("span", { className: "as-gql-default-val", children: [
+                          arg.defaultValue !== void 0 && arg.defaultValue !== null && /* @__PURE__ */ jsxs17("span", { className: "as-gql-default-val", children: [
                             " = ",
                             arg.defaultValue
                           ] })
                         ] }),
-                        arg.description && /* @__PURE__ */ jsx16("div", { className: "as-gql-field-desc", children: arg.description })
+                        arg.description && /* @__PURE__ */ jsx17("div", { className: "as-gql-field-desc", children: arg.description })
                       ] }, arg.name)) })
                     ] })
-                  ] }) : activeType ? /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-content", children: [
-                    /* @__PURE__ */ jsx16("div", { className: "as-gql-detail-head", children: /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-title", children: [
-                      /* @__PURE__ */ jsx16("span", { className: `as-gql-kind-badge kind-${activeType.kind.toLowerCase()}`, children: activeType.kind }),
-                      /* @__PURE__ */ jsx16("strong", { children: activeType.name })
+                  ] }) : activeType ? /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-content", children: [
+                    /* @__PURE__ */ jsx17("div", { className: "as-gql-detail-head", children: /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-title", children: [
+                      /* @__PURE__ */ jsx17("span", { className: `as-gql-kind-badge kind-${activeType.kind.toLowerCase()}`, children: activeType.kind }),
+                      /* @__PURE__ */ jsx17("strong", { children: activeType.name })
                     ] }) }),
-                    activeType.description && /* @__PURE__ */ jsx16("p", { className: "as-gql-detail-desc", children: activeType.description }),
-                    activeType.interfaces.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsx16("div", { className: "as-gql-section-title", children: t("gqlImplementsTitle") }),
-                      /* @__PURE__ */ jsx16("div", { className: "as-gql-chip-row", children: activeType.interfaces.map((iface) => /* @__PURE__ */ jsx16("span", { children: renderTypeLink(iface, iface) }, iface)) })
+                    activeType.description && /* @__PURE__ */ jsx17("p", { className: "as-gql-detail-desc", children: activeType.description }),
+                    activeType.interfaces.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx17("div", { className: "as-gql-section-title", children: t("gqlImplementsTitle") }),
+                      /* @__PURE__ */ jsx17("div", { className: "as-gql-chip-row", children: activeType.interfaces.map((iface) => /* @__PURE__ */ jsx17("span", { children: renderTypeLink(iface, iface) }, iface)) })
                     ] }),
-                    activeType.possibleTypes.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsx16("div", { className: "as-gql-section-title", children: t("gqlPossibleTypesTitle") }),
-                      /* @__PURE__ */ jsx16("div", { className: "as-gql-chip-row", children: activeType.possibleTypes.map((pt) => /* @__PURE__ */ jsx16("span", { children: renderTypeLink(pt, pt) }, pt)) })
+                    activeType.possibleTypes.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsx17("div", { className: "as-gql-section-title", children: t("gqlPossibleTypesTitle") }),
+                      /* @__PURE__ */ jsx17("div", { className: "as-gql-chip-row", children: activeType.possibleTypes.map((pt) => /* @__PURE__ */ jsx17("span", { children: renderTypeLink(pt, pt) }, pt)) })
                     ] }),
-                    activeType.fields.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsxs16("div", { className: "as-gql-section-title as-tabular", children: [
+                    activeType.fields.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs17("div", { className: "as-gql-section-title as-tabular", children: [
                         t("gqlFieldsTitle"),
                         " (",
                         activeType.fields.length,
                         ")"
                       ] }),
-                      /* @__PURE__ */ jsx16("ul", { className: "as-gql-field-list", children: activeType.fields.map((f) => /* @__PURE__ */ jsxs16("li", { className: "as-gql-field-row", children: [
-                        /* @__PURE__ */ jsxs16("div", { className: "as-gql-field-sig", children: [
-                          /* @__PURE__ */ jsx16("span", { className: "as-gql-arg-name", children: f.name }),
-                          f.args.length > 0 && /* @__PURE__ */ jsxs16("span", { className: "as-gql-arg-summary", children: [
+                      /* @__PURE__ */ jsx17("ul", { className: "as-gql-field-list", children: activeType.fields.map((f) => /* @__PURE__ */ jsxs17("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs17("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx17("span", { className: "as-gql-arg-name", children: f.name }),
+                          f.args.length > 0 && /* @__PURE__ */ jsxs17("span", { className: "as-gql-arg-summary", children: [
                             "(",
                             f.args.map((a) => `${a.name}: ${formatGraphqlTypeRef(a.type)}`).join(", "),
                             ")"
                           ] }),
-                          /* @__PURE__ */ jsx16("span", { children: ": " }),
+                          /* @__PURE__ */ jsx17("span", { children: ": " }),
                           renderTypeLink(
                             unwrapGraphqlTypeRef(f.type).name,
                             formatGraphqlTypeRef(f.type)
                           ),
-                          f.isDeprecated && /* @__PURE__ */ jsx16("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                          f.isDeprecated && /* @__PURE__ */ jsx17("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
                         ] }),
-                        f.description && /* @__PURE__ */ jsx16("div", { className: "as-gql-field-desc", children: f.description })
+                        f.description && /* @__PURE__ */ jsx17("div", { className: "as-gql-field-desc", children: f.description })
                       ] }, f.name)) })
                     ] }),
-                    activeType.inputFields.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsxs16("div", { className: "as-gql-section-title as-tabular", children: [
+                    activeType.inputFields.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs17("div", { className: "as-gql-section-title as-tabular", children: [
                         t("gqlInputFieldsTitle"),
                         " (",
                         activeType.inputFields.length,
                         ")"
                       ] }),
-                      /* @__PURE__ */ jsx16("ul", { className: "as-gql-field-list", children: activeType.inputFields.map((f) => /* @__PURE__ */ jsxs16("li", { className: "as-gql-field-row", children: [
-                        /* @__PURE__ */ jsxs16("div", { className: "as-gql-field-sig", children: [
-                          /* @__PURE__ */ jsx16("span", { className: "as-gql-arg-name", children: f.name }),
-                          /* @__PURE__ */ jsx16("span", { children: ": " }),
+                      /* @__PURE__ */ jsx17("ul", { className: "as-gql-field-list", children: activeType.inputFields.map((f) => /* @__PURE__ */ jsxs17("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs17("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx17("span", { className: "as-gql-arg-name", children: f.name }),
+                          /* @__PURE__ */ jsx17("span", { children: ": " }),
                           renderTypeLink(
                             unwrapGraphqlTypeRef(f.type).name,
                             formatGraphqlTypeRef(f.type)
                           ),
-                          f.defaultValue !== void 0 && f.defaultValue !== null && /* @__PURE__ */ jsxs16("span", { className: "as-gql-default-val", children: [
+                          f.defaultValue !== void 0 && f.defaultValue !== null && /* @__PURE__ */ jsxs17("span", { className: "as-gql-default-val", children: [
                             " = ",
                             f.defaultValue
                           ] })
                         ] }),
-                        f.description && /* @__PURE__ */ jsx16("div", { className: "as-gql-field-desc", children: f.description })
+                        f.description && /* @__PURE__ */ jsx17("div", { className: "as-gql-field-desc", children: f.description })
                       ] }, f.name)) })
                     ] }),
-                    activeType.enumValues.length > 0 && /* @__PURE__ */ jsxs16("div", { className: "as-gql-detail-section", children: [
-                      /* @__PURE__ */ jsxs16("div", { className: "as-gql-section-title as-tabular", children: [
+                    activeType.enumValues.length > 0 && /* @__PURE__ */ jsxs17("div", { className: "as-gql-detail-section", children: [
+                      /* @__PURE__ */ jsxs17("div", { className: "as-gql-section-title as-tabular", children: [
                         t("gqlEnumValuesTitle"),
                         " (",
                         activeType.enumValues.length,
                         ")"
                       ] }),
-                      /* @__PURE__ */ jsx16("ul", { className: "as-gql-field-list", children: activeType.enumValues.map((ev) => /* @__PURE__ */ jsxs16("li", { className: "as-gql-field-row", children: [
-                        /* @__PURE__ */ jsxs16("div", { className: "as-gql-field-sig", children: [
-                          /* @__PURE__ */ jsx16("span", { className: "as-gql-enum-val", children: ev.name }),
-                          ev.isDeprecated && /* @__PURE__ */ jsx16("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
+                      /* @__PURE__ */ jsx17("ul", { className: "as-gql-field-list", children: activeType.enumValues.map((ev) => /* @__PURE__ */ jsxs17("li", { className: "as-gql-field-row", children: [
+                        /* @__PURE__ */ jsxs17("div", { className: "as-gql-field-sig", children: [
+                          /* @__PURE__ */ jsx17("span", { className: "as-gql-enum-val", children: ev.name }),
+                          ev.isDeprecated && /* @__PURE__ */ jsx17("span", { className: "as-gql-deprecated-badge", children: t("gqlDeprecated") })
                         ] }),
-                        ev.description && /* @__PURE__ */ jsx16("div", { className: "as-gql-field-desc", children: ev.description })
+                        ev.description && /* @__PURE__ */ jsx17("div", { className: "as-gql-field-desc", children: ev.description })
                       ] }, ev.name)) })
                     ] })
-                  ] }) : /* @__PURE__ */ jsx16("div", { className: "as-gql-detail-empty", children: t("gqlExplorerSelectHint") })
+                  ] }) : /* @__PURE__ */ jsx17("div", { className: "as-gql-detail-empty", children: t("gqlExplorerSelectHint") })
                 ] })
               ]
             }
@@ -18451,7 +18740,7 @@ function matchCookiesForUrl(jar, rawUrl, nowMs = Date.now()) {
 }
 
 // examples/plugins/api-studio/src/client/components/RequestSubPanels.tsx
-import { jsx as jsx17, jsxs as jsxs17 } from "react/jsx-runtime";
+import { jsx as jsx18, jsxs as jsxs18 } from "react/jsx-runtime";
 function CookiesTabPanel({
   ep,
   activeEnv,
@@ -18475,13 +18764,13 @@ function CookiesTabPanel({
     () => ep.settings?.useCookieJar === false ? [] : matchCookiesForUrl(cookieJar, resolvedPreviewUrl),
     [cookieJar, resolvedPreviewUrl, ep.settings?.useCookieJar]
   );
-  return /* @__PURE__ */ jsxs17("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
-    /* @__PURE__ */ jsxs17("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-param-section-head", children: [
-        /* @__PURE__ */ jsx17("span", { children: t("cookiePerRequest") }),
-        /* @__PURE__ */ jsx17("span", { className: "as-param-section-count", children: (ep.cookies ?? []).filter((c) => c.enabled && c.key.trim()).length })
+  return /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+    /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-param-section-head", children: [
+        /* @__PURE__ */ jsx18("span", { children: t("cookiePerRequest") }),
+        /* @__PURE__ */ jsx18("span", { className: "as-param-section-count", children: (ep.cookies ?? []).filter((c) => c.enabled && c.key.trim()).length })
       ] }),
-      /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsx18(
         ParamGrid,
         {
           mode: "query",
@@ -18493,14 +18782,14 @@ function CookiesTabPanel({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-jar-preview-card", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-jar-preview-head", children: [
-        /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-          /* @__PURE__ */ jsx17(Cookie, { size: 13, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx17("span", { children: t("cookieJarMatching") }),
-          /* @__PURE__ */ jsx17("span", { className: "as-param-section-count", children: matchedJarCookies.length })
+    /* @__PURE__ */ jsxs18("div", { className: "as-jar-preview-card", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-jar-preview-head", children: [
+        /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ jsx18(Cookie, { size: 13, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx18("span", { children: t("cookieJarMatching") }),
+          /* @__PURE__ */ jsx18("span", { className: "as-param-section-count", children: matchedJarCookies.length })
         ] }),
-        /* @__PURE__ */ jsx17(
+        /* @__PURE__ */ jsx18(
           Button,
           {
             type: "button",
@@ -18511,13 +18800,13 @@ function CookiesTabPanel({
           }
         )
       ] }),
-      matchedJarCookies.length === 0 ? /* @__PURE__ */ jsx17("div", { className: "as-muted-note", style: { fontSize: 12 }, children: t("cookieJarNoMatch") }) : /* @__PURE__ */ jsx17("div", { className: "as-jar-preview-list", children: matchedJarCookies.map((ck) => /* @__PURE__ */ jsxs17("div", { className: "as-jar-preview-row", children: [
-        /* @__PURE__ */ jsx17("code", { className: "as-cookie-name", children: ck.name }),
-        /* @__PURE__ */ jsxs17("span", { className: "as-cookie-path", children: [
+      matchedJarCookies.length === 0 ? /* @__PURE__ */ jsx18("div", { className: "as-muted-note", style: { fontSize: 12 }, children: t("cookieJarNoMatch") }) : /* @__PURE__ */ jsx18("div", { className: "as-jar-preview-list", children: matchedJarCookies.map((ck) => /* @__PURE__ */ jsxs18("div", { className: "as-jar-preview-row", children: [
+        /* @__PURE__ */ jsx18("code", { className: "as-cookie-name", children: ck.name }),
+        /* @__PURE__ */ jsxs18("span", { className: "as-cookie-path", children: [
           ck.domain,
           ck.path
         ] }),
-        /* @__PURE__ */ jsx17("code", { className: "as-cookie-val", children: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" })
+        /* @__PURE__ */ jsx18("code", { className: "as-cookie-val", children: "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" })
       ] }, ck.id)) })
     ] })
   ] });
@@ -18584,28 +18873,28 @@ function PreRequestTabPanel({
       return next;
     });
   };
-  return /* @__PURE__ */ jsxs17("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-    /* @__PURE__ */ jsxs17("div", { className: "as-prereq-header", children: [
-      /* @__PURE__ */ jsx17("span", { className: "as-muted-note", children: t("preReqTitle") }),
-      /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ jsxs17(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("setVar"), children: [
-          /* @__PURE__ */ jsx17(Variable, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx17("span", { children: t("preReqAddSetVar") })
+  return /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+    /* @__PURE__ */ jsxs18("div", { className: "as-prereq-header", children: [
+      /* @__PURE__ */ jsx18("span", { className: "as-muted-note", children: t("preReqTitle") }),
+      /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ jsxs18(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("setVar"), children: [
+          /* @__PURE__ */ jsx18(Variable, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx18("span", { children: t("preReqAddSetVar") })
         ] }),
-        /* @__PURE__ */ jsxs17(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("wait"), children: [
-          /* @__PURE__ */ jsx17(Clock, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx17("span", { children: t("preReqAddWait") })
+        /* @__PURE__ */ jsxs18(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("wait"), children: [
+          /* @__PURE__ */ jsx18(Clock, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx18("span", { children: t("preReqAddWait") })
         ] }),
-        /* @__PURE__ */ jsxs17(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("runEndpoint"), children: [
-          /* @__PURE__ */ jsx17(Play, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx17("span", { children: t("preReqAddRunEndpoint") })
+        /* @__PURE__ */ jsxs18(Button, { type: "button", variant: "outline", size: "xs", onClick: () => addStep("runEndpoint"), children: [
+          /* @__PURE__ */ jsx18(Play, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx18("span", { children: t("preReqAddRunEndpoint") })
         ] })
       ] })
     ] }),
-    steps.length === 0 ? /* @__PURE__ */ jsx17("div", { className: "as-empty", style: { padding: "24px 14px" }, children: /* @__PURE__ */ jsx17("p", { children: t("preReqEmpty") }) }) : /* @__PURE__ */ jsx17("div", { className: "as-prereq-list", children: steps.map((step, idx) => /* @__PURE__ */ jsxs17("div", { className: "as-prereq-card", "data-enabled": step.enabled, children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-prereq-card-head", children: [
-        /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-          /* @__PURE__ */ jsx17(
+    steps.length === 0 ? /* @__PURE__ */ jsx18("div", { className: "as-empty", style: { padding: "24px 14px" }, children: /* @__PURE__ */ jsx18("p", { children: t("preReqEmpty") }) }) : /* @__PURE__ */ jsx18("div", { className: "as-prereq-list", children: steps.map((step, idx) => /* @__PURE__ */ jsxs18("div", { className: "as-prereq-card", "data-enabled": step.enabled, children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-prereq-card-head", children: [
+        /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+          /* @__PURE__ */ jsx18(
             "input",
             {
               type: "checkbox",
@@ -18616,14 +18905,14 @@ function PreRequestTabPanel({
               "aria-label": `${t("preReqToggleStep")} ${idx + 1}`
             }
           ),
-          /* @__PURE__ */ jsxs17("span", { className: "as-prereq-index as-tabular", children: [
+          /* @__PURE__ */ jsxs18("span", { className: "as-prereq-index as-tabular", children: [
             "#",
             idx + 1
           ] }),
-          /* @__PURE__ */ jsx17("span", { className: "as-prereq-type-label", children: step.type === "setVar" ? t("preReqSetVarLabel") : step.type === "wait" ? t("preReqWaitLabel") : t("preReqRunEndpointLabel") })
+          /* @__PURE__ */ jsx18("span", { className: "as-prereq-type-label", children: step.type === "setVar" ? t("preReqSetVarLabel") : step.type === "wait" ? t("preReqWaitLabel") : t("preReqRunEndpointLabel") })
         ] }),
-        /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
-          /* @__PURE__ */ jsx17(
+        /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
+          /* @__PURE__ */ jsx18(
             "button",
             {
               type: "button",
@@ -18631,10 +18920,10 @@ function PreRequestTabPanel({
               disabled: idx === 0,
               onClick: () => moveStep(idx, -1),
               "aria-label": t("preReqMoveUp"),
-              children: /* @__PURE__ */ jsx17(ArrowUp, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx18(ArrowUp, { size: 11, "aria-hidden": "true" })
             }
           ),
-          /* @__PURE__ */ jsx17(
+          /* @__PURE__ */ jsx18(
             "button",
             {
               type: "button",
@@ -18642,24 +18931,24 @@ function PreRequestTabPanel({
               disabled: idx === steps.length - 1,
               onClick: () => moveStep(idx, 1),
               "aria-label": t("preReqMoveDown"),
-              children: /* @__PURE__ */ jsx17(ArrowDown, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx18(ArrowDown, { size: 11, "aria-hidden": "true" })
             }
           ),
-          /* @__PURE__ */ jsx17(
+          /* @__PURE__ */ jsx18(
             "button",
             {
               type: "button",
               className: "as-icon-btn",
               onClick: () => updateSteps((cur) => cur.filter((s) => s.id !== step.id)),
               "aria-label": t("preReqDeleteStep"),
-              children: /* @__PURE__ */ jsx17(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx18(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs17("div", { className: "as-prereq-card-body", children: [
-        step.type === "setVar" && /* @__PURE__ */ jsxs17("div", { className: "as-prereq-setvar-grid", children: [
-          /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsxs18("div", { className: "as-prereq-card-body", children: [
+        step.type === "setVar" && /* @__PURE__ */ jsxs18("div", { className: "as-prereq-setvar-grid", children: [
+          /* @__PURE__ */ jsx18(
             Input,
             {
               value: step.targetVar,
@@ -18672,7 +18961,7 @@ function PreRequestTabPanel({
               spellCheck: false
             }
           ),
-          /* @__PURE__ */ jsx17(
+          /* @__PURE__ */ jsx18(
             Input,
             {
               value: step.value,
@@ -18685,8 +18974,8 @@ function PreRequestTabPanel({
               spellCheck: false
             }
           ),
-          /* @__PURE__ */ jsxs17("label", { className: "as-cookie-flag-chk", children: [
-            /* @__PURE__ */ jsx17(
+          /* @__PURE__ */ jsxs18("label", { className: "as-cookie-flag-chk", children: [
+            /* @__PURE__ */ jsx18(
               "input",
               {
                 type: "checkbox",
@@ -18698,11 +18987,11 @@ function PreRequestTabPanel({
                 )
               }
             ),
-            /* @__PURE__ */ jsx17("span", { children: t("preReqSecretFlag") })
+            /* @__PURE__ */ jsx18("span", { children: t("preReqSecretFlag") })
           ] })
         ] }),
-        step.type === "wait" && /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
-          /* @__PURE__ */ jsx17(
+        step.type === "wait" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 8 }, children: [
+          /* @__PURE__ */ jsx18(
             "input",
             {
               type: "number",
@@ -18722,9 +19011,9 @@ function PreRequestTabPanel({
               style: { width: 110 }
             }
           ),
-          /* @__PURE__ */ jsx17("span", { className: "as-muted-note", children: "ms (0 \u2013 5000)" })
+          /* @__PURE__ */ jsx18("span", { className: "as-muted-note", children: "ms (0 \u2013 5000)" })
         ] }),
-        step.type === "runEndpoint" && /* @__PURE__ */ jsx17(
+        step.type === "runEndpoint" && /* @__PURE__ */ jsx18(
           StudioSelect,
           {
             size: "sm",
@@ -18782,17 +19071,17 @@ function RequestSettingsTabPanel({
       setTimeoutDraft(settings.timeoutMs !== void 0 ? String(settings.timeoutMs) : "");
     }
   };
-  return /* @__PURE__ */ jsxs17("div", { className: "as-settings-panel", children: [
-    /* @__PURE__ */ jsxs17("div", { className: "as-param-section-head", style: { marginBottom: 4 }, children: [
-      /* @__PURE__ */ jsx17(SlidersVertical, { size: 12, "aria-hidden": "true" }),
-      /* @__PURE__ */ jsx17("span", { children: t("settingsTitle") })
+  return /* @__PURE__ */ jsxs18("div", { className: "as-settings-panel", children: [
+    /* @__PURE__ */ jsxs18("div", { className: "as-param-section-head", style: { marginBottom: 4 }, children: [
+      /* @__PURE__ */ jsx18(SlidersVertical, { size: 12, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsx18("span", { children: t("settingsTitle") })
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-row", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-settings-meta", children: [
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-label", children: t("settingsTimeout") }),
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-desc", children: t("settingsTimeoutHint") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-row", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-settings-meta", children: [
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-label", children: t("settingsTimeout") }),
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-desc", children: t("settingsTimeoutHint") })
       ] }),
-      /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsx18(
         "input",
         {
           type: "number",
@@ -18814,15 +19103,15 @@ function RequestSettingsTabPanel({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-row", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-settings-meta", children: [
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-label", children: t("settingsFollowRedirects") }),
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-desc", children: t("settingsFollowRedirectsHint") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-row", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-settings-meta", children: [
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-label", children: t("settingsFollowRedirects") }),
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-desc", children: t("settingsFollowRedirectsHint") })
       ] }),
-      /* @__PURE__ */ jsxs17("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
-        settings.followRedirects !== false && /* @__PURE__ */ jsxs17("label", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }, children: [
-          /* @__PURE__ */ jsx17("span", { className: "as-muted-note", children: t("settingsMaxRedirects") }),
-          /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 10 }, children: [
+        settings.followRedirects !== false && /* @__PURE__ */ jsxs18("label", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }, children: [
+          /* @__PURE__ */ jsx18("span", { className: "as-muted-note", children: t("settingsMaxRedirects") }),
+          /* @__PURE__ */ jsx18(
             "input",
             {
               type: "number",
@@ -18838,7 +19127,7 @@ function RequestSettingsTabPanel({
             }
           )
         ] }),
-        /* @__PURE__ */ jsx17(
+        /* @__PURE__ */ jsx18(
           Switch,
           {
             checked: settings.followRedirects !== false,
@@ -18848,12 +19137,12 @@ function RequestSettingsTabPanel({
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-row", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-settings-meta", children: [
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-label", children: t("settingsEncodePath") }),
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-desc", children: t("settingsEncodePathHint") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-row", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-settings-meta", children: [
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-label", children: t("settingsEncodePath") }),
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-desc", children: t("settingsEncodePathHint") })
       ] }),
-      /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsx18(
         Switch,
         {
           checked: settings.encodePath !== false,
@@ -18862,12 +19151,12 @@ function RequestSettingsTabPanel({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-row", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-settings-meta", children: [
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-label", children: t("settingsUseCookieJar") }),
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-desc", children: t("settingsUseCookieJarHint") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-row", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-settings-meta", children: [
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-label", children: t("settingsUseCookieJar") }),
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-desc", children: t("settingsUseCookieJarHint") })
       ] }),
-      /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsx18(
         Switch,
         {
           checked: settings.useCookieJar !== false,
@@ -18876,12 +19165,12 @@ function RequestSettingsTabPanel({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-row", children: [
-      /* @__PURE__ */ jsxs17("div", { className: "as-settings-meta", children: [
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-label", children: t("settingsStrictAdditional") }),
-        /* @__PURE__ */ jsx17("div", { className: "as-settings-desc", children: t("settingsStrictAdditionalHint") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-row", children: [
+      /* @__PURE__ */ jsxs18("div", { className: "as-settings-meta", children: [
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-label", children: t("settingsStrictAdditional") }),
+        /* @__PURE__ */ jsx18("div", { className: "as-settings-desc", children: t("settingsStrictAdditionalHint") })
       ] }),
-      /* @__PURE__ */ jsx17(
+      /* @__PURE__ */ jsx18(
         Switch,
         {
           checked: Boolean(settings.strictAdditionalProperties),
@@ -18890,15 +19179,15 @@ function RequestSettingsTabPanel({
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs17("div", { className: "as-settings-ssl-note", children: [
-      /* @__PURE__ */ jsx17(ShieldCheck, { size: 13, "aria-hidden": "true" }),
-      /* @__PURE__ */ jsx17("span", { children: t("settingsSslNote") })
+    /* @__PURE__ */ jsxs18("div", { className: "as-settings-ssl-note", children: [
+      /* @__PURE__ */ jsx18(ShieldCheck, { size: 13, "aria-hidden": "true" }),
+      /* @__PURE__ */ jsx18("span", { children: t("settingsSslNote") })
     ] })
   ] });
 }
 
 // examples/plugins/api-studio/src/client/components/RequestEditor.tsx
-import { Fragment as Fragment8, jsx as jsx18, jsxs as jsxs18 } from "react/jsx-runtime";
+import { Fragment as Fragment8, jsx as jsx19, jsxs as jsxs19 } from "react/jsx-runtime";
 function makeRowId2(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -19087,23 +19376,23 @@ function RequestEditor({
   };
   const renderInheritedStrip = (kind, items) => {
     if (items.length === 0) return null;
-    return /* @__PURE__ */ jsxs18("div", { className: "as-inherited-strip", children: [
-      /* @__PURE__ */ jsxs18("div", { className: "as-inherited-head", children: [
-        /* @__PURE__ */ jsx18(ShieldCheck, { size: 12, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsxs18("span", { children: [
+    return /* @__PURE__ */ jsxs19("div", { className: "as-inherited-strip", children: [
+      /* @__PURE__ */ jsxs19("div", { className: "as-inherited-head", children: [
+        /* @__PURE__ */ jsx19(ShieldCheck, { size: 12, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsxs19("span", { children: [
           t("inheritedRowsHeading"),
           " (",
           items.length,
           ")"
         ] })
       ] }),
-      /* @__PURE__ */ jsx18("div", { className: "as-inherited-list", children: items.map((item) => /* @__PURE__ */ jsxs18(
+      /* @__PURE__ */ jsx19("div", { className: "as-inherited-list", children: items.map((item) => /* @__PURE__ */ jsxs19(
         "div",
         {
           className: "as-inherited-row",
           "data-disabled": item.disabledByEndpoint || item.overriddenByEndpoint,
           children: [
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               "input",
               {
                 type: "checkbox",
@@ -19113,14 +19402,14 @@ function RequestEditor({
                 onChange: (e) => toggleInheritedDisabled(kind, item.row.key, !e.target.checked)
               }
             ),
-            /* @__PURE__ */ jsxs18("span", { className: "as-inherited-badge", children: [
+            /* @__PURE__ */ jsxs19("span", { className: "as-inherited-badge", children: [
               item.sourceKind === "collection" ? t("inheritedFromCollection") : t("inheritedFromFolder"),
               ": ",
               item.sourceName
             ] }),
-            /* @__PURE__ */ jsx18("code", { className: "as-inherited-key", children: item.row.key }),
-            /* @__PURE__ */ jsx18("code", { className: "as-inherited-val", children: item.row.value }),
-            item.overriddenByEndpoint ? /* @__PURE__ */ jsx18("span", { className: "as-inherited-tag", children: t("inheritedOverridden") }) : /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19("code", { className: "as-inherited-key", children: item.row.key }),
+            /* @__PURE__ */ jsx19("code", { className: "as-inherited-val", children: item.row.value }),
+            item.overriddenByEndpoint ? /* @__PURE__ */ jsx19("span", { className: "as-inherited-tag", children: t("inheritedOverridden") }) : /* @__PURE__ */ jsx19(
               "button",
               {
                 type: "button",
@@ -19204,10 +19493,10 @@ function RequestEditor({
       };
     });
   };
-  return /* @__PURE__ */ jsxs18("section", { className: "as-pane", "aria-label": "Request Editor", children: [
-    /* @__PURE__ */ jsxs18("div", { className: "as-url-bar", children: [
-      /* @__PURE__ */ jsxs18("div", { className: "as-url-capsule", children: [
-        /* @__PURE__ */ jsx18(
+  return /* @__PURE__ */ jsxs19("section", { className: "as-pane", "aria-label": "Request Editor", children: [
+    /* @__PURE__ */ jsxs19("div", { className: "as-url-bar", children: [
+      /* @__PURE__ */ jsxs19("div", { className: "as-url-capsule", children: [
+        /* @__PURE__ */ jsx19(
           StudioSelect,
           {
             size: "sm",
@@ -19222,9 +19511,9 @@ function RequestEditor({
             }))
           }
         ),
-        /* @__PURE__ */ jsx18("span", { className: "as-capsule-sep", "aria-hidden": "true" }),
-        urlSplit.bound ? /* @__PURE__ */ jsxs18("div", { className: "as-baseurl-wrap", ref: baseWrapRef, children: [
-          /* @__PURE__ */ jsxs18(
+        /* @__PURE__ */ jsx19("span", { className: "as-capsule-sep", "aria-hidden": "true" }),
+        urlSplit.bound ? /* @__PURE__ */ jsxs19("div", { className: "as-baseurl-wrap", ref: baseWrapRef, children: [
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               ref: baseTriggerRef,
@@ -19234,14 +19523,14 @@ function RequestEditor({
               "aria-expanded": basePopoverOpen,
               title: t("baseUrlChipTooltip"),
               children: [
-                /* @__PURE__ */ jsx18("span", { className: "as-baseurl-chip-text font-mono", children: chipDisplayUrl }),
-                /* @__PURE__ */ jsx18(ChevronDown, { size: 11, "aria-hidden": "true" })
+                /* @__PURE__ */ jsx19("span", { className: "as-baseurl-chip-text font-mono", children: chipDisplayUrl }),
+                /* @__PURE__ */ jsx19(ChevronDown, { size: 11, "aria-hidden": "true" })
               ]
             }
           ),
-          basePopoverOpen && /* @__PURE__ */ jsxs18("div", { className: "as-baseurl-popover", role: "dialog", "aria-label": t("baseUrlPopoverTitle"), children: [
-            /* @__PURE__ */ jsx18("div", { className: "as-baseurl-popover-title", children: t("baseUrlPopoverTitle") }),
-            serverChoices.length === 0 ? /* @__PURE__ */ jsx18("div", { className: "as-wand-empty", children: t("baseUrlNoServers") }) : serverChoices.map((srv) => /* @__PURE__ */ jsxs18(
+          basePopoverOpen && /* @__PURE__ */ jsxs19("div", { className: "as-baseurl-popover", role: "dialog", "aria-label": t("baseUrlPopoverTitle"), children: [
+            /* @__PURE__ */ jsx19("div", { className: "as-baseurl-popover-title", children: t("baseUrlPopoverTitle") }),
+            serverChoices.length === 0 ? /* @__PURE__ */ jsx19("div", { className: "as-wand-empty", children: t("baseUrlNoServers") }) : serverChoices.map((srv) => /* @__PURE__ */ jsxs19(
               "button",
               {
                 type: "button",
@@ -19249,28 +19538,28 @@ function RequestEditor({
                 "data-active": urlSplit.basePrefix === srv.prefix || chipDisplayUrl === srv.displayUrl,
                 onClick: () => handleSelectBasePrefix(srv.prefix),
                 children: [
-                  /* @__PURE__ */ jsx18("span", { className: "as-baseurl-option-label", children: srv.label }),
-                  /* @__PURE__ */ jsx18("code", { className: "as-baseurl-option-url", children: srv.displayUrl })
+                  /* @__PURE__ */ jsx19("span", { className: "as-baseurl-option-label", children: srv.label }),
+                  /* @__PURE__ */ jsx19("code", { className: "as-baseurl-option-url", children: srv.displayUrl })
                 ]
               },
               srv.prefix
             )),
-            /* @__PURE__ */ jsx18("div", { className: "as-dropdown-sep", role: "separator" }),
-            /* @__PURE__ */ jsxs18(
+            /* @__PURE__ */ jsx19("div", { className: "as-dropdown-sep", role: "separator" }),
+            /* @__PURE__ */ jsxs19(
               "button",
               {
                 type: "button",
                 className: "as-baseurl-action",
                 onClick: handleDetachBaseUrl,
                 children: [
-                  /* @__PURE__ */ jsx18(Unlink2, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx18("span", { children: t("baseUrlDetach") })
+                  /* @__PURE__ */ jsx19(Unlink2, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx19("span", { children: t("baseUrlDetach") })
                 ]
               }
             )
           ] })
-        ] }) : serverChoices.length > 0 ? /* @__PURE__ */ jsxs18("div", { className: "as-baseurl-wrap", ref: baseWrapRef, children: [
-          /* @__PURE__ */ jsx18(
+        ] }) : serverChoices.length > 0 ? /* @__PURE__ */ jsxs19("div", { className: "as-baseurl-wrap", ref: baseWrapRef, children: [
+          /* @__PURE__ */ jsx19(
             "button",
             {
               ref: baseTriggerRef,
@@ -19280,27 +19569,27 @@ function RequestEditor({
               "aria-expanded": basePopoverOpen,
               title: t("baseUrlBindEnv"),
               "aria-label": t("baseUrlBindEnv"),
-              children: /* @__PURE__ */ jsx18(Link2, { size: 12, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx19(Link2, { size: 12, "aria-hidden": "true" })
             }
           ),
-          basePopoverOpen && /* @__PURE__ */ jsxs18("div", { className: "as-baseurl-popover", role: "dialog", "aria-label": t("baseUrlPopoverTitle"), children: [
-            /* @__PURE__ */ jsx18("div", { className: "as-baseurl-popover-title", children: t("baseUrlPopoverTitle") }),
-            serverChoices.map((srv) => /* @__PURE__ */ jsxs18(
+          basePopoverOpen && /* @__PURE__ */ jsxs19("div", { className: "as-baseurl-popover", role: "dialog", "aria-label": t("baseUrlPopoverTitle"), children: [
+            /* @__PURE__ */ jsx19("div", { className: "as-baseurl-popover-title", children: t("baseUrlPopoverTitle") }),
+            serverChoices.map((srv) => /* @__PURE__ */ jsxs19(
               "button",
               {
                 type: "button",
                 className: "as-baseurl-option",
                 onClick: () => handleSelectBasePrefix(srv.prefix),
                 children: [
-                  /* @__PURE__ */ jsx18("span", { className: "as-baseurl-option-label", children: srv.label }),
-                  /* @__PURE__ */ jsx18("code", { className: "as-baseurl-option-url", children: srv.displayUrl })
+                  /* @__PURE__ */ jsx19("span", { className: "as-baseurl-option-label", children: srv.label }),
+                  /* @__PURE__ */ jsx19("code", { className: "as-baseurl-option-url", children: srv.displayUrl })
                 ]
               },
               srv.prefix
             ))
           ] })
         ] }) : null,
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           "input",
           {
             type: "text",
@@ -19325,8 +19614,8 @@ function RequestEditor({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs18("div", { className: "as-split-send", ref: sendWrapRef, children: [
-        /* @__PURE__ */ jsxs18(
+      /* @__PURE__ */ jsxs19("div", { className: "as-split-send", ref: sendWrapRef, children: [
+        /* @__PURE__ */ jsxs19(
           Button,
           {
             type: "button",
@@ -19336,12 +19625,12 @@ function RequestEditor({
             disabled: activeTab.sending || !ep.url.trim(),
             onClick: () => void actions.sendActiveRequest(),
             children: [
-              activeTab.sending ? /* @__PURE__ */ jsx18(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx18(Send, { size: 13, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx18("span", { children: activeTab.sending ? t("sending") : t("send") })
+              activeTab.sending ? /* @__PURE__ */ jsx19(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx19(Send, { size: 13, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx19("span", { children: activeTab.sending ? t("sending") : t("send") })
             ]
           }
         ),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           "button",
           {
             ref: sendCaretRef,
@@ -19353,11 +19642,11 @@ function RequestEditor({
             "aria-label": t("sendMenuAria"),
             title: t("sendMenuAria"),
             onClick: () => setSendMenuOpen((v) => !v),
-            children: /* @__PURE__ */ jsx18(ChevronDown, { size: 12, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx19(ChevronDown, { size: 12, "aria-hidden": "true" })
           }
         ),
-        sendMenuOpen && /* @__PURE__ */ jsxs18("div", { className: "as-dropdown-menu", role: "menu", children: [
-          /* @__PURE__ */ jsxs18(
+        sendMenuOpen && /* @__PURE__ */ jsxs19("div", { className: "as-dropdown-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -19368,12 +19657,12 @@ function RequestEditor({
                 actions.openSseFromEndpoint(ep);
               },
               children: [
-                /* @__PURE__ */ jsx18(Activity, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: t("sseStreamCurrent") })
+                /* @__PURE__ */ jsx19(Activity, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: t("sseStreamCurrent") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs18(
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -19384,12 +19673,12 @@ function RequestEditor({
                 actions.setActiveModal("load-test");
               },
               children: [
-                /* @__PURE__ */ jsx18(Gauge, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: t("loadTestAction") })
+                /* @__PURE__ */ jsx19(Gauge, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: t("loadTestAction") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs18(
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -19397,15 +19686,15 @@ function RequestEditor({
               className: "as-dropdown-item",
               onClick: () => void handleCopyCurlFromSendMenu(),
               children: [
-                /* @__PURE__ */ jsx18(Copy, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: t("copyCurl") })
+                /* @__PURE__ */ jsx19(Copy, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: t("copyCurl") })
               ]
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs18("div", { className: "as-split-save", ref: saveWrapRef, children: [
-        /* @__PURE__ */ jsxs18(
+      /* @__PURE__ */ jsxs19("div", { className: "as-split-save", ref: saveWrapRef, children: [
+        /* @__PURE__ */ jsxs19(
           Button,
           {
             type: "button",
@@ -19414,12 +19703,12 @@ function RequestEditor({
             className: "as-split-save-main",
             onClick: () => void actions.saveActiveEndpoint(),
             children: [
-              /* @__PURE__ */ jsx18(Save, { size: 13, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx18("span", { children: activeTab.activeCaseId ? t("saveUpdateCaseAction") : t("save") })
+              /* @__PURE__ */ jsx19(Save, { size: 13, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx19("span", { children: activeTab.activeCaseId ? t("saveUpdateCaseAction") : t("save") })
             ]
           }
         ),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           "button",
           {
             ref: saveCaretRef,
@@ -19433,11 +19722,11 @@ function RequestEditor({
               setSaveCasePromptOpen(false);
               setSaveMenuOpen((v) => !v);
             },
-            children: /* @__PURE__ */ jsx18(ChevronDown, { size: 12, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx19(ChevronDown, { size: 12, "aria-hidden": "true" })
           }
         ),
-        saveMenuOpen && /* @__PURE__ */ jsxs18("div", { className: "as-dropdown-menu", role: "menu", children: [
-          /* @__PURE__ */ jsxs18(
+        saveMenuOpen && /* @__PURE__ */ jsxs19("div", { className: "as-dropdown-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -19448,12 +19737,12 @@ function RequestEditor({
                 void actions.saveActiveEndpoint();
               },
               children: [
-                /* @__PURE__ */ jsx18(Save, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: activeTab.activeCaseId ? t("saveUpdateCaseAction") : t("saveEndpointAction") })
+                /* @__PURE__ */ jsx19(Save, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: activeTab.activeCaseId ? t("saveUpdateCaseAction") : t("saveEndpointAction") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs18(
+          /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -19465,13 +19754,13 @@ function RequestEditor({
                 setSaveCasePromptOpen(true);
               },
               children: [
-                /* @__PURE__ */ jsx18(FlaskConical, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: t("saveAsCaseAction") })
+                /* @__PURE__ */ jsx19(FlaskConical, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: t("saveAsCaseAction") })
               ]
             }
           )
         ] }),
-        saveCasePromptOpen && /* @__PURE__ */ jsxs18(
+        saveCasePromptOpen && /* @__PURE__ */ jsxs19(
           "form",
           {
             className: "as-save-case-popover",
@@ -19486,8 +19775,8 @@ function RequestEditor({
               void actions.saveActiveAsCase(name);
             },
             children: [
-              /* @__PURE__ */ jsx18("div", { className: "as-baseurl-popover-title", children: t("saveAsCaseTitle") }),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19("div", { className: "as-baseurl-popover-title", children: t("saveAsCaseTitle") }),
+              /* @__PURE__ */ jsx19(
                 "input",
                 {
                   type: "text",
@@ -19499,8 +19788,8 @@ function RequestEditor({
                   onChange: (e) => setCaseNameDraft(e.target.value)
                 }
               ),
-              /* @__PURE__ */ jsxs18("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6 }, children: [
-                /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsxs19("div", { style: { display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6 }, children: [
+                /* @__PURE__ */ jsx19(
                   Button,
                   {
                     type: "button",
@@ -19513,19 +19802,19 @@ function RequestEditor({
                     children: t("cancel")
                   }
                 ),
-                /* @__PURE__ */ jsx18(Button, { type: "submit", variant: "default", size: "xs", disabled: !caseNameDraft.trim(), children: t("saveAsCaseConfirm") })
+                /* @__PURE__ */ jsx19(Button, { type: "submit", variant: "default", size: "xs", disabled: !caseNameDraft.trim(), children: t("saveAsCaseConfirm") })
               ] })
             ]
           }
         )
       ] })
     ] }),
-    specDrift.hasDrift && /* @__PURE__ */ jsxs18("div", { className: "as-drift-banner", role: "status", children: [
-      /* @__PURE__ */ jsxs18("div", { className: "as-drift-head", children: [
-        /* @__PURE__ */ jsx18(TriangleExclamationPoint, { size: 13, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx18("span", { children: t("specDriftTitle") }),
-        /* @__PURE__ */ jsxs18("div", { className: "as-drift-items", children: [
-          specDrift.items.slice(0, 6).map((item) => /* @__PURE__ */ jsxs18(
+    specDrift.hasDrift && /* @__PURE__ */ jsxs19("div", { className: "as-drift-banner", role: "status", children: [
+      /* @__PURE__ */ jsxs19("div", { className: "as-drift-head", children: [
+        /* @__PURE__ */ jsx19(TriangleExclamationPoint, { size: 13, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx19("span", { children: t("specDriftTitle") }),
+        /* @__PURE__ */ jsxs19("div", { className: "as-drift-items", children: [
+          specDrift.items.slice(0, 6).map((item) => /* @__PURE__ */ jsxs19(
             "span",
             {
               className: "as-drift-chip",
@@ -19539,14 +19828,14 @@ function RequestEditor({
             },
             `${item.location}-${item.kind}-${item.name}`
           )),
-          specDrift.items.length > 6 && /* @__PURE__ */ jsxs18("span", { className: "as-drift-chip", children: [
+          specDrift.items.length > 6 && /* @__PURE__ */ jsxs19("span", { className: "as-drift-chip", children: [
             "+",
             specDrift.items.length - 6
           ] })
         ] })
       ] }),
-      /* @__PURE__ */ jsxs18("div", { className: "as-drift-actions", children: [
-        /* @__PURE__ */ jsx18(
+      /* @__PURE__ */ jsxs19("div", { className: "as-drift-actions", children: [
+        /* @__PURE__ */ jsx19(
           Button,
           {
             type: "button",
@@ -19556,7 +19845,7 @@ function RequestEditor({
             children: t("specDriftRevertBtn")
           }
         ),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           Button,
           {
             type: "button",
@@ -19568,16 +19857,16 @@ function RequestEditor({
         )
       ] })
     ] }),
-    activeTab.activeCaseId && /* @__PURE__ */ jsxs18("div", { className: "as-case-banner", children: [
-      /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        /* @__PURE__ */ jsx18(FlaskConical, { size: 12, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsxs18("span", { children: [
+    activeTab.activeCaseId && /* @__PURE__ */ jsxs19("div", { className: "as-case-banner", children: [
+      /* @__PURE__ */ jsxs19("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        /* @__PURE__ */ jsx19(FlaskConical, { size: 12, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsxs19("span", { children: [
           t("caseBannerLabel"),
           ": ",
-          /* @__PURE__ */ jsx18("strong", { children: activeTab.activeCaseName })
+          /* @__PURE__ */ jsx19("strong", { children: activeTab.activeCaseName })
         ] })
       ] }),
-      /* @__PURE__ */ jsx18(
+      /* @__PURE__ */ jsx19(
         "button",
         {
           type: "button",
@@ -19587,16 +19876,16 @@ function RequestEditor({
         }
       )
     ] }),
-    templateTokens.length > 0 && /* @__PURE__ */ jsx18("div", { className: "as-var-chips", "aria-label": "Template Variables", children: templateTokens.map((tok) => /* @__PURE__ */ jsxs18(
+    templateTokens.length > 0 && /* @__PURE__ */ jsx19("div", { className: "as-var-chips", "aria-label": "Template Variables", children: templateTokens.map((tok) => /* @__PURE__ */ jsxs19(
       "span",
       {
         className: "as-var-chip",
         "data-resolved": tok.resolved,
         title: `${tok.raw} \u2192 ${tok.preview}`,
         children: [
-          tok.isSecret && /* @__PURE__ */ jsx18(Lock, { size: 9, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx18("span", { children: tok.raw }),
-          /* @__PURE__ */ jsxs18("span", { style: { opacity: 0.75 }, children: [
+          tok.isSecret && /* @__PURE__ */ jsx19(Lock, { size: 9, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx19("span", { children: tok.raw }),
+          /* @__PURE__ */ jsxs19("span", { style: { opacity: 0.75 }, children: [
             "\u2192 ",
             tok.preview.slice(0, 32)
           ] })
@@ -19604,8 +19893,8 @@ function RequestEditor({
       },
       tok.name
     )) }),
-    /* @__PURE__ */ jsxs18("div", { className: "as-subtabs", children: [
-      /* @__PURE__ */ jsx18(
+    /* @__PURE__ */ jsxs19("div", { className: "as-subtabs", children: [
+      /* @__PURE__ */ jsx19(
         "div",
         {
           className: "as-subtabs-left",
@@ -19643,7 +19932,7 @@ function RequestEditor({
             ],
             ["rules", `${t("tabRules")} (${activeExtractionCount + activeAssertionCount})`],
             ["settings", t("settingsTab")]
-          ].map(([id, label]) => /* @__PURE__ */ jsx18(
+          ].map(([id, label]) => /* @__PURE__ */ jsx19(
             "button",
             {
               ref: (el) => {
@@ -19662,25 +19951,25 @@ function RequestEditor({
           ))
         }
       ),
-      subTab === "body" && ep.body.mode !== "graphql" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
-        /* @__PURE__ */ jsxs18("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
-          /* @__PURE__ */ jsx18(WandSparkles, { size: 11 }),
-          /* @__PURE__ */ jsx18("span", { children: t("format") })
+      subTab === "body" && ep.body.mode !== "graphql" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", alignItems: "center", gap: 4 }, children: [
+        /* @__PURE__ */ jsxs19("button", { type: "button", className: "as-icon-btn", onClick: handleFormatJson, children: [
+          /* @__PURE__ */ jsx19(WandSparkles, { size: 11 }),
+          /* @__PURE__ */ jsx19("span", { children: t("format") })
         ] }),
-        /* @__PURE__ */ jsxs18("button", { type: "button", className: "as-icon-btn", onClick: handleGenerateExample, children: [
-          /* @__PURE__ */ jsx18(Sparkles, { size: 11 }),
-          /* @__PURE__ */ jsx18("span", { children: t("generateExample") })
+        /* @__PURE__ */ jsxs19("button", { type: "button", className: "as-icon-btn", onClick: handleGenerateExample, children: [
+          /* @__PURE__ */ jsx19(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx19("span", { children: t("generateExample") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs18("div", { className: "as-pane-scroll", children: [
-      subTab === "params" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
-        effectivePathParams.length > 0 && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-          /* @__PURE__ */ jsxs18("div", { className: "as-param-section-head", children: [
-            /* @__PURE__ */ jsx18("span", { children: t("docPathParams") }),
-            /* @__PURE__ */ jsx18("span", { className: "as-param-section-count", children: effectivePathParams.length })
+    /* @__PURE__ */ jsxs19("div", { className: "as-pane-scroll", children: [
+      subTab === "params" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 14 }, children: [
+        effectivePathParams.length > 0 && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+          /* @__PURE__ */ jsxs19("div", { className: "as-param-section-head", children: [
+            /* @__PURE__ */ jsx19("span", { children: t("docPathParams") }),
+            /* @__PURE__ */ jsx19("span", { className: "as-param-section-count", children: effectivePathParams.length })
           ] }),
-          /* @__PURE__ */ jsx18(
+          /* @__PURE__ */ jsx19(
             ParamGrid,
             {
               mode: "path",
@@ -19692,13 +19981,13 @@ function RequestEditor({
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-          effectivePathParams.length > 0 && /* @__PURE__ */ jsxs18("div", { className: "as-param-section-head", children: [
-            /* @__PURE__ */ jsx18("span", { children: t("docQueryParams") }),
-            /* @__PURE__ */ jsx18("span", { className: "as-param-section-count", children: ep.params.filter((p) => p.enabled && p.key).length })
+        /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+          effectivePathParams.length > 0 && /* @__PURE__ */ jsxs19("div", { className: "as-param-section-head", children: [
+            /* @__PURE__ */ jsx19("span", { children: t("docQueryParams") }),
+            /* @__PURE__ */ jsx19("span", { className: "as-param-section-count", children: ep.params.filter((p) => p.enabled && p.key).length })
           ] }),
           renderInheritedStrip("params", inheritedParams),
-          /* @__PURE__ */ jsx18(
+          /* @__PURE__ */ jsx19(
             ParamGrid,
             {
               mode: "query",
@@ -19711,9 +20000,9 @@ function RequestEditor({
           )
         ] })
       ] }),
-      subTab === "headers" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+      subTab === "headers" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
         renderInheritedStrip("headers", inheritedHeaders),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           ParamGrid,
           {
             mode: "header",
@@ -19725,9 +20014,9 @@ function RequestEditor({
           }
         )
       ] }),
-      subTab === "cookies" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+      subTab === "cookies" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
         renderInheritedStrip("cookies", inheritedCookies),
-        /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsx19(
           CookiesTabPanel,
           {
             ep,
@@ -19739,7 +20028,7 @@ function RequestEditor({
           }
         )
       ] }),
-      subTab === "prereq" && /* @__PURE__ */ jsx18(
+      subTab === "prereq" && /* @__PURE__ */ jsx19(
         PreRequestTabPanel,
         {
           ep,
@@ -19749,7 +20038,7 @@ function RequestEditor({
           t
         }
       ),
-      subTab === "settings" && /* @__PURE__ */ jsx18(
+      subTab === "settings" && /* @__PURE__ */ jsx19(
         RequestSettingsTabPanel,
         {
           ep,
@@ -19758,7 +20047,7 @@ function RequestEditor({
           t
         }
       ),
-      subTab === "auth" && /* @__PURE__ */ jsx18(
+      subTab === "auth" && /* @__PURE__ */ jsx19(
         AuthConfigPanel,
         {
           scopeKind: "endpoint",
@@ -19773,8 +20062,8 @@ function RequestEditor({
           t
         }
       ),
-      subTab === "body" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
-        /* @__PURE__ */ jsx18(
+      subTab === "body" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 8, height: "100%" }, children: [
+        /* @__PURE__ */ jsx19(
           "div",
           {
             className: "as-body-mode-group",
@@ -19807,7 +20096,7 @@ function RequestEditor({
             },
             children: ["none", "json", "graphql", "form-data", "form-urlencoded", "binary", "text"].map((mode) => {
               const active = ep.body.mode === mode;
-              return /* @__PURE__ */ jsx18(
+              return /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -19845,9 +20134,9 @@ function RequestEditor({
               varsError = err instanceof Error ? err.message : t("gqlVariablesInvalidJson");
             }
           }
-          return /* @__PURE__ */ jsxs18("div", { className: "as-gql-editor", children: [
-            /* @__PURE__ */ jsxs18("div", { className: "as-gql-toolbar", children: [
-              /* @__PURE__ */ jsx18(
+          return /* @__PURE__ */ jsxs19("div", { className: "as-gql-editor", children: [
+            /* @__PURE__ */ jsxs19("div", { className: "as-gql-toolbar", children: [
+              /* @__PURE__ */ jsx19(
                 Input,
                 {
                   value: gql.operationName ?? "",
@@ -19868,7 +20157,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -19887,10 +20176,10 @@ function RequestEditor({
                       }
                     }
                   })),
-                  children: /* @__PURE__ */ jsx18("span", { children: t("gqlIntrospectBtn") })
+                  children: /* @__PURE__ */ jsx19("span", { children: t("gqlIntrospectBtn") })
                 }
               ),
-              /* @__PURE__ */ jsxs18(
+              /* @__PURE__ */ jsxs19(
                 "button",
                 {
                   type: "button",
@@ -19899,13 +20188,13 @@ function RequestEditor({
                   "aria-controls": gqlExplorerOpen ? "as-gql-explorer-panel" : void 0,
                   onClick: () => setGqlExplorerOpen((v) => !v),
                   children: [
-                    /* @__PURE__ */ jsx18(BookOpen, { size: 11 }),
-                    /* @__PURE__ */ jsx18("span", { children: t("gqlSchemaBtn") }),
-                    store.graphqlSchemas[activeTab.tabId] && /* @__PURE__ */ jsx18("span", { className: "as-gql-schema-count as-tabular", children: store.graphqlSchemas[activeTab.tabId].schema.stats.totalTypes })
+                    /* @__PURE__ */ jsx19(BookOpen, { size: 11 }),
+                    /* @__PURE__ */ jsx19("span", { children: t("gqlSchemaBtn") }),
+                    store.graphqlSchemas[activeTab.tabId] && /* @__PURE__ */ jsx19("span", { className: "as-gql-schema-count as-tabular", children: store.graphqlSchemas[activeTab.tabId].schema.stats.totalTypes })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -19929,11 +20218,11 @@ function RequestEditor({
                     } catch {
                     }
                   },
-                  children: /* @__PURE__ */ jsx18("span", { children: t("gqlFormatVarsBtn") })
+                  children: /* @__PURE__ */ jsx19("span", { children: t("gqlFormatVarsBtn") })
                 }
               )
             ] }),
-            gqlExplorerOpen && /* @__PURE__ */ jsx18(
+            gqlExplorerOpen && /* @__PURE__ */ jsx19(
               GraphqlSchemaExplorer,
               {
                 ui,
@@ -19979,10 +20268,10 @@ function RequestEditor({
               },
               activeTab.tabId
             ),
-            /* @__PURE__ */ jsxs18("div", { className: "as-gql-split", children: [
-              /* @__PURE__ */ jsxs18("div", { className: "as-gql-pane", children: [
-                /* @__PURE__ */ jsx18("div", { className: "as-gql-pane-label", children: t("gqlQueryLabel") }),
-                /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsxs19("div", { className: "as-gql-split", children: [
+              /* @__PURE__ */ jsxs19("div", { className: "as-gql-pane", children: [
+                /* @__PURE__ */ jsx19("div", { className: "as-gql-pane-label", children: t("gqlQueryLabel") }),
+                /* @__PURE__ */ jsx19(
                   "textarea",
                   {
                     className: "as-textarea as-gql-textarea",
@@ -20005,9 +20294,9 @@ function RequestEditor({
                   }
                 )
               ] }),
-              /* @__PURE__ */ jsxs18("div", { className: "as-gql-pane", children: [
-                /* @__PURE__ */ jsx18("div", { className: "as-gql-pane-label", children: t("gqlVariablesLabel") }),
-                /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsxs19("div", { className: "as-gql-pane", children: [
+                /* @__PURE__ */ jsx19("div", { className: "as-gql-pane-label", children: t("gqlVariablesLabel") }),
+                /* @__PURE__ */ jsx19(
                   "textarea",
                   {
                     className: "as-textarea as-gql-textarea",
@@ -20029,11 +20318,11 @@ function RequestEditor({
                     }))
                   }
                 ),
-                varsError && /* @__PURE__ */ jsx18("div", { className: "as-ws-inline-error", role: "alert", children: varsError })
+                varsError && /* @__PURE__ */ jsx19("div", { className: "as-ws-inline-error", role: "alert", children: varsError })
               ] })
             ] })
           ] });
-        })() : ep.body.mode === "json" || ep.body.mode === "text" || ep.body.mode === "raw" ? /* @__PURE__ */ jsx18(
+        })() : ep.body.mode === "json" || ep.body.mode === "text" || ep.body.mode === "raw" ? /* @__PURE__ */ jsx19(
           "textarea",
           {
             className: "as-textarea",
@@ -20045,9 +20334,9 @@ function RequestEditor({
               body: { ...cur.body, content: e.target.value }
             }))
           }
-        ) : ep.body.mode === "form-urlencoded" ? /* @__PURE__ */ jsxs18("div", { className: "as-kv-grid", children: [
-          (ep.body.formRows ?? []).map((row) => /* @__PURE__ */ jsxs18("div", { className: "as-kv-row", children: [
-            /* @__PURE__ */ jsx18(
+        ) : ep.body.mode === "form-urlencoded" ? /* @__PURE__ */ jsxs19("div", { className: "as-kv-grid", children: [
+          (ep.body.formRows ?? []).map((row) => /* @__PURE__ */ jsxs19("div", { className: "as-kv-row", children: [
+            /* @__PURE__ */ jsx19(
               "input",
               {
                 type: "checkbox",
@@ -20063,7 +20352,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               Input,
               {
                 value: row.key,
@@ -20080,7 +20369,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               Input,
               {
                 value: row.value,
@@ -20098,7 +20387,7 @@ function RequestEditor({
               }
             )
           ] }, row.id)),
-          /* @__PURE__ */ jsx18("div", { children: /* @__PURE__ */ jsxs18(
+          /* @__PURE__ */ jsx19("div", { children: /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -20114,14 +20403,14 @@ function RequestEditor({
                 }
               })),
               children: [
-                /* @__PURE__ */ jsx18(Plus, { size: 11 }),
-                /* @__PURE__ */ jsx18("span", { children: "Add Field" })
+                /* @__PURE__ */ jsx19(Plus, { size: 11 }),
+                /* @__PURE__ */ jsx19("span", { children: "Add Field" })
               ]
             }
           ) })
-        ] }) : ep.body.mode === "form-data" ? /* @__PURE__ */ jsxs18("div", { className: "as-formdata-wrap", children: [
-          (ep.body.formDataRows ?? []).map((row) => /* @__PURE__ */ jsxs18("div", { className: "as-formdata-row", children: [
-            /* @__PURE__ */ jsx18(
+        ] }) : ep.body.mode === "form-data" ? /* @__PURE__ */ jsxs19("div", { className: "as-formdata-wrap", children: [
+          (ep.body.formDataRows ?? []).map((row) => /* @__PURE__ */ jsxs19("div", { className: "as-formdata-row", children: [
+            /* @__PURE__ */ jsx19(
               "input",
               {
                 type: "checkbox",
@@ -20138,7 +20427,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               Input,
               {
                 value: row.key,
@@ -20156,7 +20445,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               StudioSelect,
               {
                 size: "xs",
@@ -20180,11 +20469,11 @@ function RequestEditor({
                 }
               }
             ),
-            row.fieldType === "file" ? /* @__PURE__ */ jsxs18("div", { className: "as-file-picker-cell", children: [
-              /* @__PURE__ */ jsxs18("label", { className: "as-file-pick-btn", children: [
-                /* @__PURE__ */ jsx18(Upload, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: row.fileName ? t("formDataReplaceFile") : t("formDataPickFile") }),
-                /* @__PURE__ */ jsx18(
+            row.fieldType === "file" ? /* @__PURE__ */ jsxs19("div", { className: "as-file-picker-cell", children: [
+              /* @__PURE__ */ jsxs19("label", { className: "as-file-pick-btn", children: [
+                /* @__PURE__ */ jsx19(Upload, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: row.fileName ? t("formDataReplaceFile") : t("formDataPickFile") }),
+                /* @__PURE__ */ jsx19(
                   "input",
                   {
                     type: "file",
@@ -20208,13 +20497,13 @@ function RequestEditor({
                   }
                 )
               ] }),
-              row.fileName ? /* @__PURE__ */ jsxs18("span", { className: "as-file-chip as-tabular", title: row.fileName, children: [
+              row.fileName ? /* @__PURE__ */ jsxs19("span", { className: "as-file-chip as-tabular", title: row.fileName, children: [
                 row.fileName,
                 " (",
                 Math.max(1, Math.round((row.sizeBytes ?? 0) / 1024)),
                 " KB)"
-              ] }) : /* @__PURE__ */ jsx18("span", { className: "as-muted-text", style: { fontSize: 11 }, children: t("formDataNoFile") })
-            ] }) : /* @__PURE__ */ jsx18(
+              ] }) : /* @__PURE__ */ jsx19("span", { className: "as-muted-text", style: { fontSize: 11 }, children: t("formDataNoFile") })
+            ] }) : /* @__PURE__ */ jsx19(
               Input,
               {
                 value: row.value,
@@ -20232,7 +20521,7 @@ function RequestEditor({
                 }))
               }
             ),
-            /* @__PURE__ */ jsx18(
+            /* @__PURE__ */ jsx19(
               "button",
               {
                 type: "button",
@@ -20245,11 +20534,11 @@ function RequestEditor({
                     formDataRows: (cur.body.formDataRows ?? []).filter((r) => r.id !== row.id)
                   }
                 })),
-                children: /* @__PURE__ */ jsx18(Trash, { size: 11, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx19(Trash, { size: 11, "aria-hidden": "true" })
               }
             )
           ] }, row.id)),
-          /* @__PURE__ */ jsx18("div", { children: /* @__PURE__ */ jsxs18(
+          /* @__PURE__ */ jsx19("div", { children: /* @__PURE__ */ jsxs19(
             "button",
             {
               type: "button",
@@ -20271,18 +20560,18 @@ function RequestEditor({
                 };
               }),
               children: [
-                /* @__PURE__ */ jsx18(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx18("span", { children: t("formDataAddField") })
+                /* @__PURE__ */ jsx19(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx19("span", { children: t("formDataAddField") })
               ]
             }
           ) })
-        ] }) : ep.body.mode === "binary" ? /* @__PURE__ */ jsxs18("div", { className: "as-binary-upload-box", children: [
-          /* @__PURE__ */ jsx18("div", { className: "as-muted-text", style: { fontSize: 12 }, children: t("binaryPickPrompt") }),
-          /* @__PURE__ */ jsxs18("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ jsxs18("label", { className: "as-file-pick-btn", children: [
-              /* @__PURE__ */ jsx18(Upload, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx18("span", { children: ep.body.binary?.fileName ? t("formDataReplaceFile") : t("formDataPickFile") }),
-              /* @__PURE__ */ jsx18(
+        ] }) : ep.body.mode === "binary" ? /* @__PURE__ */ jsxs19("div", { className: "as-binary-upload-box", children: [
+          /* @__PURE__ */ jsx19("div", { className: "as-muted-text", style: { fontSize: 12 }, children: t("binaryPickPrompt") }),
+          /* @__PURE__ */ jsxs19("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+            /* @__PURE__ */ jsxs19("label", { className: "as-file-pick-btn", children: [
+              /* @__PURE__ */ jsx19(Upload, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx19("span", { children: ep.body.binary?.fileName ? t("formDataReplaceFile") : t("formDataPickFile") }),
+              /* @__PURE__ */ jsx19(
                 "input",
                 {
                   type: "file",
@@ -20301,8 +20590,8 @@ function RequestEditor({
                 }
               )
             ] }),
-            ep.body.binary?.fileName ? /* @__PURE__ */ jsxs18(Fragment8, { children: [
-              /* @__PURE__ */ jsxs18("span", { className: "as-file-chip as-tabular", children: [
+            ep.body.binary?.fileName ? /* @__PURE__ */ jsxs19(Fragment8, { children: [
+              /* @__PURE__ */ jsxs19("span", { className: "as-file-chip as-tabular", children: [
                 ep.body.binary.fileName,
                 " \xB7 ",
                 ep.body.binary.mimeType || "application/octet-stream",
@@ -20311,7 +20600,7 @@ function RequestEditor({
                 Math.max(1, Math.round((ep.body.binary.sizeBytes ?? 0) / 1024)),
                 " KB"
               ] }),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -20323,16 +20612,16 @@ function RequestEditor({
                   children: t("formDataClearFile")
                 }
               )
-            ] }) : /* @__PURE__ */ jsx18("span", { className: "as-muted-text", style: { fontSize: 11.5 }, children: t("formDataNoFile") })
+            ] }) : /* @__PURE__ */ jsx19("span", { className: "as-muted-text", style: { fontSize: 11.5 }, children: t("formDataNoFile") })
           ] })
-        ] }) : /* @__PURE__ */ jsx18("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: "This request does not have a body." })
+        ] }) : /* @__PURE__ */ jsx19("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: "This request does not have a body." })
       ] }),
-      subTab === "rules" && /* @__PURE__ */ jsxs18("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
-        /* @__PURE__ */ jsxs18("div", { children: [
-          /* @__PURE__ */ jsx18("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
-          /* @__PURE__ */ jsxs18("div", { className: "as-kv-grid", children: [
-            ep.extractions.map((rule) => /* @__PURE__ */ jsxs18("div", { className: "as-kv-row", children: [
-              /* @__PURE__ */ jsx18(
+      subTab === "rules" && /* @__PURE__ */ jsxs19("div", { style: { display: "flex", flexDirection: "column", gap: 12 }, children: [
+        /* @__PURE__ */ jsxs19("div", { children: [
+          /* @__PURE__ */ jsx19("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Post-Response Extractions (JSONPath / Header \u2192 Active Env)" }),
+          /* @__PURE__ */ jsxs19("div", { className: "as-kv-grid", children: [
+            ep.extractions.map((rule) => /* @__PURE__ */ jsxs19("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx19(
                 "input",
                 {
                   type: "checkbox",
@@ -20345,7 +20634,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 StudioSelect,
                 {
                   size: "xs",
@@ -20364,7 +20653,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 Input,
                 {
                   value: rule.expression,
@@ -20378,7 +20667,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 Input,
                 {
                   value: rule.targetVar,
@@ -20392,8 +20681,8 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsxs18("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11 }, children: [
-                /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsxs19("label", { style: { display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11 }, children: [
+                /* @__PURE__ */ jsx19(
                   "input",
                   {
                     type: "checkbox",
@@ -20406,9 +20695,9 @@ function RequestEditor({
                     }))
                   }
                 ),
-                /* @__PURE__ */ jsx18("span", { children: "Secret" })
+                /* @__PURE__ */ jsx19("span", { children: "Secret" })
               ] }),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -20419,11 +20708,11 @@ function RequestEditor({
                     ...cur,
                     extractions: cur.extractions.filter((r) => r.id !== rule.id)
                   })),
-                  children: /* @__PURE__ */ jsx18(Trash, { size: 11, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx19(Trash, { size: 11, "aria-hidden": "true" })
                 }
               )
             ] }, rule.id)),
-            /* @__PURE__ */ jsx18("div", { children: /* @__PURE__ */ jsxs18(
+            /* @__PURE__ */ jsx19("div", { children: /* @__PURE__ */ jsxs19(
               "button",
               {
                 type: "button",
@@ -20443,18 +20732,18 @@ function RequestEditor({
                   ]
                 })),
                 children: [
-                  /* @__PURE__ */ jsx18(Plus, { size: 11 }),
-                  /* @__PURE__ */ jsx18("span", { children: "Add Extraction" })
+                  /* @__PURE__ */ jsx19(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx19("span", { children: "Add Extraction" })
                 ]
               }
             ) })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs18("div", { children: [
-          /* @__PURE__ */ jsx18("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Assertions" }),
-          /* @__PURE__ */ jsxs18("div", { className: "as-kv-grid", children: [
-            ep.assertions.map((rule) => /* @__PURE__ */ jsxs18("div", { className: "as-kv-row", children: [
-              /* @__PURE__ */ jsx18(
+        /* @__PURE__ */ jsxs19("div", { children: [
+          /* @__PURE__ */ jsx19("div", { style: { fontWeight: 600, marginBottom: 6 }, children: "Assertions" }),
+          /* @__PURE__ */ jsxs19("div", { className: "as-kv-grid", children: [
+            ep.assertions.map((rule) => /* @__PURE__ */ jsxs19("div", { className: "as-kv-row", children: [
+              /* @__PURE__ */ jsx19(
                 "input",
                 {
                   type: "checkbox",
@@ -20467,7 +20756,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 StudioSelect,
                 {
                   size: "xs",
@@ -20488,7 +20777,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              rule.type.startsWith("jsonpath") && /* @__PURE__ */ jsx18(
+              rule.type.startsWith("jsonpath") && /* @__PURE__ */ jsx19(
                 Input,
                 {
                   value: rule.expression ?? "",
@@ -20502,7 +20791,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              rule.type !== "jsonpath-exists" && /* @__PURE__ */ jsx18(
+              rule.type !== "jsonpath-exists" && /* @__PURE__ */ jsx19(
                 Input,
                 {
                   value: rule.expected,
@@ -20516,7 +20805,7 @@ function RequestEditor({
                   }))
                 }
               ),
-              /* @__PURE__ */ jsx18(
+              /* @__PURE__ */ jsx19(
                 "button",
                 {
                   type: "button",
@@ -20527,11 +20816,11 @@ function RequestEditor({
                     ...cur,
                     assertions: cur.assertions.filter((r) => r.id !== rule.id)
                   })),
-                  children: /* @__PURE__ */ jsx18(Trash, { size: 11, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ jsx19(Trash, { size: 11, "aria-hidden": "true" })
                 }
               )
             ] }, rule.id)),
-            /* @__PURE__ */ jsx18("div", { children: /* @__PURE__ */ jsxs18(
+            /* @__PURE__ */ jsx19("div", { children: /* @__PURE__ */ jsxs19(
               "button",
               {
                 type: "button",
@@ -20544,8 +20833,8 @@ function RequestEditor({
                   ]
                 })),
                 children: [
-                  /* @__PURE__ */ jsx18(Plus, { size: 11 }),
-                  /* @__PURE__ */ jsx18("span", { children: "Add Assertion" })
+                  /* @__PURE__ */ jsx19(Plus, { size: 11 }),
+                  /* @__PURE__ */ jsx19("span", { children: "Add Assertion" })
                 ]
               }
             ) })
@@ -20553,9 +20842,9 @@ function RequestEditor({
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs18("div", { className: "as-rules-bar", children: [
-      /* @__PURE__ */ jsx18("span", { children: activeExtractionCount === 0 && activeAssertionCount === 0 ? t("rulesSummaryEmpty") : `Extractions: ${activeExtractionCount} \xB7 Assertions: ${activeAssertionCount}${ep.extractions.filter((r) => r.enabled && r.targetVar).slice(0, 2).map((r) => ` | ${r.expression}\u2192{{${r.targetVar}}}`).join("")}` }),
-      ep.responseSchema && /* @__PURE__ */ jsx18("span", { style: { fontSize: 10.5, color: "var(--ui-primary, #2563eb)" }, children: "OpenAPI Schema Linked" })
+    /* @__PURE__ */ jsxs19("div", { className: "as-rules-bar", children: [
+      /* @__PURE__ */ jsx19("span", { children: activeExtractionCount === 0 && activeAssertionCount === 0 ? t("rulesSummaryEmpty") : `Extractions: ${activeExtractionCount} \xB7 Assertions: ${activeAssertionCount}${ep.extractions.filter((r) => r.enabled && r.targetVar).slice(0, 2).map((r) => ` | ${r.expression}\u2192{{${r.targetVar}}}`).join("")}` }),
+      ep.responseSchema && /* @__PURE__ */ jsx19("span", { style: { fontSize: 10.5, color: "var(--ui-primary, #2563eb)" }, children: "OpenAPI Schema Linked" })
     ] })
   ] });
 }
@@ -20673,7 +20962,7 @@ function computeLineDiff(beforeText, afterText, maxLines = MAX_DIFF_LINES) {
 
 // examples/plugins/api-studio/src/client/components/JsonTreeViewer.tsx
 import { useCallback as useCallback2, useEffect as useEffect14, useMemo as useMemo14, useRef as useRef14, useState as useState17 } from "react";
-import { Fragment as Fragment9, jsx as jsx19, jsxs as jsxs19 } from "react/jsx-runtime";
+import { Fragment as Fragment9, jsx as jsx20, jsxs as jsxs20 } from "react/jsx-runtime";
 function collectCollapsiblePaths(val, path = "$", out = /* @__PURE__ */ new Set(), depth = 0) {
   if (depth > 20 || val === null || typeof val !== "object") return out;
   if (Array.isArray(val)) {
@@ -20896,7 +21185,7 @@ function renderHighlightedText(text, query) {
       nodes.push(text.slice(cursor, idx));
     }
     nodes.push(
-      /* @__PURE__ */ jsx19("mark", { className: "as-jtv-mark", children: text.slice(idx, idx + query.length) }, keyIdx++)
+      /* @__PURE__ */ jsx20("mark", { className: "as-jtv-mark", children: text.slice(idx, idx + query.length) }, keyIdx++)
     );
     cursor = idx + query.length;
     idx = lowerText.indexOf(lowerQuery, cursor);
@@ -21022,18 +21311,18 @@ function JsonTreeViewer({
       (prev) => (prev + delta + matchedLineNumbers.length) % matchedLineNumbers.length
     );
   };
-  return /* @__PURE__ */ jsxs19(
+  return /* @__PURE__ */ jsxs20(
     "div",
     {
       className: "as-jtv-root",
       tabIndex: -1,
       onKeyDown: handleContainerKeyDown,
       children: [
-        /* @__PURE__ */ jsxs19("div", { className: "as-jtv-toolbar", children: [
-          /* @__PURE__ */ jsxs19("div", { className: "as-jtv-toolbar-left", children: [
-            parsedJson.ok && /* @__PURE__ */ jsxs19(Fragment9, { children: [
-              /* @__PURE__ */ jsxs19("div", { className: "as-jtv-mode-group", role: "group", "aria-label": "View mode", children: [
-                /* @__PURE__ */ jsx19(
+        /* @__PURE__ */ jsxs20("div", { className: "as-jtv-toolbar", children: [
+          /* @__PURE__ */ jsxs20("div", { className: "as-jtv-toolbar-left", children: [
+            parsedJson.ok && /* @__PURE__ */ jsxs20(Fragment9, { children: [
+              /* @__PURE__ */ jsxs20("div", { className: "as-jtv-mode-group", role: "group", "aria-label": "View mode", children: [
+                /* @__PURE__ */ jsx20(
                   "button",
                   {
                     type: "button",
@@ -21044,7 +21333,7 @@ function JsonTreeViewer({
                     children: t("jsonPrettyToggle")
                   }
                 ),
-                /* @__PURE__ */ jsx19(
+                /* @__PURE__ */ jsx20(
                   "button",
                   {
                     type: "button",
@@ -21056,8 +21345,8 @@ function JsonTreeViewer({
                   }
                 )
               ] }),
-              viewMode === "pretty" && /* @__PURE__ */ jsxs19(Fragment9, { children: [
-                /* @__PURE__ */ jsx19(
+              viewMode === "pretty" && /* @__PURE__ */ jsxs20(Fragment9, { children: [
+                /* @__PURE__ */ jsx20(
                   "button",
                   {
                     type: "button",
@@ -21065,10 +21354,10 @@ function JsonTreeViewer({
                     onClick: handleExpandAll,
                     title: t("jsonExpandAll"),
                     "aria-label": t("jsonExpandAll"),
-                    children: /* @__PURE__ */ jsx19(ChevronsUpDown, { size: 12, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx20(ChevronsUpDown, { size: 12, "aria-hidden": "true" })
                   }
                 ),
-                /* @__PURE__ */ jsx19(
+                /* @__PURE__ */ jsx20(
                   "button",
                   {
                     type: "button",
@@ -21076,12 +21365,12 @@ function JsonTreeViewer({
                     onClick: handleCollapseAll,
                     title: t("jsonCollapseAll"),
                     "aria-label": t("jsonCollapseAll"),
-                    children: /* @__PURE__ */ jsx19(ChevronsDownUp, { size: 12, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx20(ChevronsDownUp, { size: 12, "aria-hidden": "true" })
                   }
                 )
               ] })
             ] }),
-            /* @__PURE__ */ jsx19(
+            /* @__PURE__ */ jsx20(
               "button",
               {
                 ref: searchBtnRef,
@@ -21092,15 +21381,15 @@ function JsonTreeViewer({
                 onClick: () => searchOpen ? closeSearch() : openSearch(),
                 title: `${t("jsonSearchPlaceholder")} (Ctrl+F)`,
                 "aria-label": t("jsonSearchPlaceholder"),
-                children: /* @__PURE__ */ jsx19(Search, { size: 12, "aria-hidden": "true" })
+                children: /* @__PURE__ */ jsx20(Search, { size: 12, "aria-hidden": "true" })
               }
             )
           ] }),
-          /* @__PURE__ */ jsx19("div", { className: "as-jtv-toolbar-right", children: extraToolbar })
+          /* @__PURE__ */ jsx20("div", { className: "as-jtv-toolbar-right", children: extraToolbar })
         ] }),
-        searchOpen && /* @__PURE__ */ jsxs19("div", { className: "as-jtv-searchbar", children: [
-          /* @__PURE__ */ jsx19(Search, { size: 12, "aria-hidden": "true", className: "as-jtv-search-icon" }),
-          /* @__PURE__ */ jsx19(
+        searchOpen && /* @__PURE__ */ jsxs20("div", { className: "as-jtv-searchbar", children: [
+          /* @__PURE__ */ jsx20(Search, { size: 12, "aria-hidden": "true", className: "as-jtv-search-icon" }),
+          /* @__PURE__ */ jsx20(
             "input",
             {
               ref: searchInputRef,
@@ -21121,8 +21410,8 @@ function JsonTreeViewer({
               spellCheck: false
             }
           ),
-          trimmedQuery && /* @__PURE__ */ jsx19("span", { className: "as-jtv-match-count as-tabular", children: matchedLineNumbers.length > 0 ? `${activeMatchIdx % matchedLineNumbers.length + 1}/${matchedLineNumbers.length}` : t("jsonNoMatches") }),
-          /* @__PURE__ */ jsx19(
+          trimmedQuery && /* @__PURE__ */ jsx20("span", { className: "as-jtv-match-count as-tabular", children: matchedLineNumbers.length > 0 ? `${activeMatchIdx % matchedLineNumbers.length + 1}/${matchedLineNumbers.length}` : t("jsonNoMatches") }),
+          /* @__PURE__ */ jsx20(
             "button",
             {
               type: "button",
@@ -21133,7 +21422,7 @@ function JsonTreeViewer({
               children: "\u2191"
             }
           ),
-          /* @__PURE__ */ jsx19(
+          /* @__PURE__ */ jsx20(
             "button",
             {
               type: "button",
@@ -21144,21 +21433,21 @@ function JsonTreeViewer({
               children: "\u2193"
             }
           ),
-          /* @__PURE__ */ jsx19(
+          /* @__PURE__ */ jsx20(
             "button",
             {
               type: "button",
               className: "as-jtv-icon-btn",
               onClick: closeSearch,
               "aria-label": "Close search",
-              children: /* @__PURE__ */ jsx19(X, { size: 12, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx20(X, { size: 12, "aria-hidden": "true" })
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs19("div", { className: "as-jtv-scroll", role: "region", "aria-label": "Response body viewer", children: [
+        /* @__PURE__ */ jsxs20("div", { className: "as-jtv-scroll", role: "region", "aria-label": "Response body viewer", children: [
           lines.map((line) => {
             const isMatch = activeLineNo === line.lineNo;
-            return /* @__PURE__ */ jsxs19(
+            return /* @__PURE__ */ jsxs20(
               "div",
               {
                 ref: (el) => {
@@ -21167,8 +21456,8 @@ function JsonTreeViewer({
                 className: "as-jtv-line",
                 "data-active-match": isMatch ? "true" : void 0,
                 children: [
-                  /* @__PURE__ */ jsx19("span", { className: "as-jtv-lineno as-tabular", "aria-hidden": "true", children: line.lineNo }),
-                  /* @__PURE__ */ jsx19("span", { className: "as-jtv-fold-col", children: line.collapsible && line.nodePath ? /* @__PURE__ */ jsx19(
+                  /* @__PURE__ */ jsx20("span", { className: "as-jtv-lineno as-tabular", "aria-hidden": "true", children: line.lineNo }),
+                  /* @__PURE__ */ jsx20("span", { className: "as-jtv-fold-col", children: line.collapsible && line.nodePath ? /* @__PURE__ */ jsx20(
                     "button",
                     {
                       type: "button",
@@ -21176,25 +21465,25 @@ function JsonTreeViewer({
                       onClick: () => toggleCollapse(line.nodePath),
                       "aria-label": line.collapsed ? "Expand node" : "Collapse node",
                       "aria-expanded": !line.collapsed,
-                      children: line.collapsed ? /* @__PURE__ */ jsx19(ChevronRight, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx19(ChevronDown, { size: 11, "aria-hidden": "true" })
+                      children: line.collapsed ? /* @__PURE__ */ jsx20(ChevronRight, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(ChevronDown, { size: 11, "aria-hidden": "true" })
                     }
                   ) : null }),
-                  /* @__PURE__ */ jsxs19(
+                  /* @__PURE__ */ jsxs20(
                     "span",
                     {
                       className: "as-jtv-code",
                       style: { paddingLeft: line.indent * 16 },
                       children: [
-                        line.keyName !== void 0 && /* @__PURE__ */ jsxs19(Fragment9, { children: [
-                          /* @__PURE__ */ jsxs19("span", { className: "as-jtv-key", children: [
+                        line.keyName !== void 0 && /* @__PURE__ */ jsxs20(Fragment9, { children: [
+                          /* @__PURE__ */ jsxs20("span", { className: "as-jtv-key", children: [
                             '"',
                             renderHighlightedText(line.keyName, trimmedQuery),
                             '"'
                           ] }),
-                          /* @__PURE__ */ jsx19("span", { className: "as-jtv-punct", children: ": " })
+                          /* @__PURE__ */ jsx20("span", { className: "as-jtv-punct", children: ": " })
                         ] }),
-                        /* @__PURE__ */ jsx19("span", { className: `as-jtv-val as-jtv-val-${line.valueKind ?? "raw"}`, children: renderHighlightedText(line.valueText, trimmedQuery) }),
-                        line.trailingComma && /* @__PURE__ */ jsx19("span", { className: "as-jtv-punct", children: "," })
+                        /* @__PURE__ */ jsx20("span", { className: `as-jtv-val as-jtv-val-${line.valueKind ?? "raw"}`, children: renderHighlightedText(line.valueText, trimmedQuery) }),
+                        line.trailingComma && /* @__PURE__ */ jsx20("span", { className: "as-jtv-punct", children: "," })
                       ]
                     }
                   )
@@ -21203,7 +21492,7 @@ function JsonTreeViewer({
               line.lineNo
             );
           }),
-          linesTruncated && /* @__PURE__ */ jsx19("div", { className: "as-muted-note", style: { padding: "8px 12px", fontSize: 12 }, children: t("jsonTruncatedNotice") })
+          linesTruncated && /* @__PURE__ */ jsx20("div", { className: "as-muted-note", style: { padding: "8px 12px", fontSize: 12 }, children: t("jsonTruncatedNotice") })
         ] })
       ]
     }
@@ -21211,7 +21500,7 @@ function JsonTreeViewer({
 }
 
 // examples/plugins/api-studio/src/client/components/ResponseViewer.tsx
-import { Fragment as Fragment10, jsx as jsx20, jsxs as jsxs20 } from "react/jsx-runtime";
+import { Fragment as Fragment10, jsx as jsx21, jsxs as jsxs21 } from "react/jsx-runtime";
 function formatBytes3(bytes) {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
@@ -21349,38 +21638,38 @@ function ResponseViewer({
         }
       }
     };
-    return /* @__PURE__ */ jsxs20("section", { className: "as-pane", "aria-label": "Collection Runner Output", children: [
-      /* @__PURE__ */ jsxs20("div", { className: "as-resp-meta", children: [
-        /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-          run.running && /* @__PURE__ */ jsx20(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }),
-          /* @__PURE__ */ jsxs20("strong", { children: [
+    return /* @__PURE__ */ jsxs21("section", { className: "as-pane", "aria-label": "Collection Runner Output", children: [
+      /* @__PURE__ */ jsxs21("div", { className: "as-resp-meta", children: [
+        /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+          run.running && /* @__PURE__ */ jsx21(LoaderCircle, { size: 13, className: "as-spin", "aria-hidden": "true" }),
+          /* @__PURE__ */ jsxs21("strong", { children: [
             run.collectionName,
             run.folderName ? ` / ${run.folderName}` : ""
           ] }),
-          /* @__PURE__ */ jsxs20(Badge, { variant: "secondary", className: "as-tabular", children: [
+          /* @__PURE__ */ jsxs21(Badge, { variant: "secondary", className: "as-tabular", children: [
             run.items.length,
             "/",
             run.total || run.items.length
           ] }),
-          /* @__PURE__ */ jsxs20(Badge, { variant: failed > 0 ? "destructive" : "default", className: "as-tabular", children: [
+          /* @__PURE__ */ jsxs21(Badge, { variant: failed > 0 ? "destructive" : "default", className: "as-tabular", children: [
             passed,
             " Pass / ",
             failed,
             " Fail"
           ] }),
-          run.datasetName && /* @__PURE__ */ jsxs20(Badge, { variant: "outline", className: "as-tabular", children: [
+          run.datasetName && /* @__PURE__ */ jsxs21(Badge, { variant: "outline", className: "as-tabular", children: [
             run.datasetName,
             " (",
             run.iterationCount ?? 1,
             ")"
           ] })
         ] }),
-        /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
-          run.running ? /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
-            /* @__PURE__ */ jsx20(Square, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx20("span", { children: t("stopRun") })
-          ] }) : /* @__PURE__ */ jsxs20(Fragment10, { children: [
-            /* @__PURE__ */ jsxs20(
+        /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
+          run.running ? /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "destructive", size: "xs", onClick: actions.cancelCollectionRun, children: [
+            /* @__PURE__ */ jsx21(Square, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx21("span", { children: t("stopRun") })
+          ] }) : /* @__PURE__ */ jsxs21(Fragment10, { children: [
+            /* @__PURE__ */ jsxs21(
               Button,
               {
                 type: "button",
@@ -21388,12 +21677,12 @@ function ResponseViewer({
                 size: "xs",
                 onClick: () => void actions.runCollectionStream(run.collectionId, run.folderId),
                 children: [
-                  /* @__PURE__ */ jsx20(RotateCcw, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx20("span", { children: t("runnerRerunAll") })
+                  /* @__PURE__ */ jsx21(RotateCcw, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx21("span", { children: t("runnerRerunAll") })
                 ]
               }
             ),
-            /* @__PURE__ */ jsx20(
+            /* @__PURE__ */ jsx21(
               Button,
               {
                 type: "button",
@@ -21405,10 +21694,10 @@ function ResponseViewer({
                   collectionName: run.collectionName,
                   folderName: run.folderName
                 }),
-                children: /* @__PURE__ */ jsx20("span", { children: t("runnerDatasetBtn") })
+                children: /* @__PURE__ */ jsx21("span", { children: t("runnerDatasetBtn") })
               }
             ),
-            failedEndpointIds.length > 0 && /* @__PURE__ */ jsxs20(
+            failedEndpointIds.length > 0 && /* @__PURE__ */ jsxs21(
               Button,
               {
                 type: "button",
@@ -21420,13 +21709,13 @@ function ResponseViewer({
                   failedEndpointIds
                 ),
                 children: [
-                  /* @__PURE__ */ jsx20(RotateCcw, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx20("span", { children: t("runnerRerunFailed") })
+                  /* @__PURE__ */ jsx21(RotateCcw, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx21("span", { children: t("runnerRerunFailed") })
                 ]
               }
             ),
-            run.items.length > 0 && /* @__PURE__ */ jsxs20(Fragment10, { children: [
-              /* @__PURE__ */ jsxs20(
+            run.items.length > 0 && /* @__PURE__ */ jsxs21(Fragment10, { children: [
+              /* @__PURE__ */ jsxs21(
                 Button,
                 {
                   type: "button",
@@ -21434,12 +21723,12 @@ function ResponseViewer({
                   size: "xs",
                   onClick: () => handleDownloadRunReport("markdown"),
                   children: [
-                    /* @__PURE__ */ jsx20(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx20("span", { children: t("runnerExportMd") })
+                    /* @__PURE__ */ jsx21(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx21("span", { children: t("runnerExportMd") })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs20(
+              /* @__PURE__ */ jsxs21(
                 Button,
                 {
                   type: "button",
@@ -21447,23 +21736,23 @@ function ResponseViewer({
                   size: "xs",
                   onClick: () => handleDownloadRunReport("json"),
                   children: [
-                    /* @__PURE__ */ jsx20(Download, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx20("span", { children: t("runnerExportJson") })
+                    /* @__PURE__ */ jsx21(Download, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx21("span", { children: t("runnerExportJson") })
                   ]
                 }
               )
             ] }),
-            failed > 0 && /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleSendFailuresToAi(), children: [
-              /* @__PURE__ */ jsx20(Sparkles, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx20("span", { children: t("sendFailedToAi") })
+            failed > 0 && /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleSendFailuresToAi(), children: [
+              /* @__PURE__ */ jsx21(Sparkles, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx21("span", { children: t("sendFailedToAi") })
             ] })
           ] }),
-          /* @__PURE__ */ jsx20("button", { type: "button", className: "as-icon-btn", onClick: actions.clearBatchRun, "aria-label": "Close Batch Run", children: /* @__PURE__ */ jsx20(X, { size: 12, "aria-hidden": "true" }) })
+          /* @__PURE__ */ jsx21("button", { type: "button", className: "as-icon-btn", onClick: actions.clearBatchRun, "aria-label": "Close Batch Run", children: /* @__PURE__ */ jsx21(X, { size: 12, "aria-hidden": "true" }) })
         ] })
       ] }),
-      /* @__PURE__ */ jsx20("div", { className: "as-runner-toolbar", children: /* @__PURE__ */ jsx20("div", { className: "as-export-tabs", role: "tablist", "aria-label": "Filter run results", children: filterOptions.map((opt, idx) => {
+      /* @__PURE__ */ jsx21("div", { className: "as-runner-toolbar", children: /* @__PURE__ */ jsx21("div", { className: "as-export-tabs", role: "tablist", "aria-label": "Filter run results", children: filterOptions.map((opt, idx) => {
         const selected = runnerFilter === opt.id;
-        return /* @__PURE__ */ jsxs20(
+        return /* @__PURE__ */ jsxs21(
           "button",
           {
             id: `as-runner-filter-${opt.id}`,
@@ -21486,18 +21775,18 @@ function ResponseViewer({
           opt.id
         );
       }) }) }),
-      run.error && /* @__PURE__ */ jsx20("div", { className: "as-diag-banner", children: run.error }),
-      /* @__PURE__ */ jsx20(
+      run.error && /* @__PURE__ */ jsx21("div", { className: "as-diag-banner", children: run.error }),
+      /* @__PURE__ */ jsx21(
         "div",
         {
           id: "as-runner-results-panel",
           role: "tabpanel",
           "aria-labelledby": `as-runner-filter-${runnerFilter}`,
           className: "as-pane-scroll",
-          children: filteredItems.length === 0 && run.items.length > 0 ? /* @__PURE__ */ jsxs20("div", { className: "as-empty", children: [
-            /* @__PURE__ */ jsx20("p", { children: t("runnerEmptyFilter") }),
-            /* @__PURE__ */ jsx20(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setRunnerFilter("all"), children: t("runnerFilterAll") })
-          ] }) : /* @__PURE__ */ jsx20("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: filteredItems.map((item) => /* @__PURE__ */ jsxs20(
+          children: filteredItems.length === 0 && run.items.length > 0 ? /* @__PURE__ */ jsxs21("div", { className: "as-empty", children: [
+            /* @__PURE__ */ jsx21("p", { children: t("runnerEmptyFilter") }),
+            /* @__PURE__ */ jsx21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => setRunnerFilter("all"), children: t("runnerFilterAll") })
+          ] }) : /* @__PURE__ */ jsx21("div", { style: { display: "flex", flexDirection: "column", gap: 5 }, children: filteredItems.map((item) => /* @__PURE__ */ jsxs21(
             "button",
             {
               type: "button",
@@ -21510,25 +21799,25 @@ function ResponseViewer({
                 if (col && ep2) actions.openEndpointTab(col.id, ep2);
               },
               children: [
-                /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
-                  item.passed ? /* @__PURE__ */ jsx20(CircleCheck, { size: 13, className: "as-runner-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(CircleX, { size: 13, className: "as-runner-icon-fail", "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx20("span", { className: "as-method", "data-method": item.method, children: item.method }),
-                  item.rowLabel && /* @__PURE__ */ jsx20(Badge, { variant: "secondary", className: "as-tabular", children: item.rowLabel }),
-                  /* @__PURE__ */ jsx20("span", { className: "as-tree-label", style: { fontWeight: 500 }, children: item.endpointName }),
-                  /* @__PURE__ */ jsx20("span", { className: "as-tree-label", style: { color: "var(--ui-muted-foreground)" }, children: item.url })
+                /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+                  item.passed ? /* @__PURE__ */ jsx21(CircleCheck, { size: 13, className: "as-runner-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx21(CircleX, { size: 13, className: "as-runner-icon-fail", "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx21("span", { className: "as-method", "data-method": item.method, children: item.method }),
+                  item.rowLabel && /* @__PURE__ */ jsx21(Badge, { variant: "secondary", className: "as-tabular", children: item.rowLabel }),
+                  /* @__PURE__ */ jsx21("span", { className: "as-tree-label", style: { fontWeight: 500 }, children: item.endpointName }),
+                  /* @__PURE__ */ jsx21("span", { className: "as-tree-label", style: { color: "var(--ui-muted-foreground)" }, children: item.url })
                 ] }),
-                /* @__PURE__ */ jsxs20("div", { className: "as-runner-metrics", children: [
-                  /* @__PURE__ */ jsx20("span", { children: item.status !== null ? `HTTP ${item.status}` : "ERR" }),
-                  /* @__PURE__ */ jsxs20("span", { children: [
+                /* @__PURE__ */ jsxs21("div", { className: "as-runner-metrics", children: [
+                  /* @__PURE__ */ jsx21("span", { children: item.status !== null ? `HTTP ${item.status}` : "ERR" }),
+                  /* @__PURE__ */ jsxs21("span", { children: [
                     item.durationMs,
                     "ms"
                   ] }),
-                  item.assertionsTotal > 0 && /* @__PURE__ */ jsxs20(Badge, { variant: item.assertionsPassed === item.assertionsTotal ? "secondary" : "destructive", children: [
+                  item.assertionsTotal > 0 && /* @__PURE__ */ jsxs21(Badge, { variant: item.assertionsPassed === item.assertionsTotal ? "secondary" : "destructive", children: [
                     item.assertionsPassed,
                     "/",
                     item.assertionsTotal
                   ] }),
-                  item.schemaValid === false && /* @__PURE__ */ jsxs20(Badge, { variant: "destructive", children: [
+                  item.schemaValid === false && /* @__PURE__ */ jsxs21(Badge, { variant: "destructive", children: [
                     "Schema (",
                     item.schemaViolations?.length ?? 0,
                     ")"
@@ -21606,11 +21895,11 @@ function ResponseViewer({
       sdk.ui.toast({ message: res.message || `Cannot insert: ${res.reason}`, tone: "error" });
     }
   };
-  const renderResponseHeaderBar = () => /* @__PURE__ */ jsxs20("div", { className: "as-resp-header-bar", children: [
-    /* @__PURE__ */ jsxs20("div", { className: "as-resp-header-left", children: [
-      /* @__PURE__ */ jsx20("span", { className: "as-resp-header-title", children: t("respHeaderTitle") }),
-      /* @__PURE__ */ jsxs20("label", { className: "as-resp-validate-toggle", children: [
-        /* @__PURE__ */ jsx20(
+  const renderResponseHeaderBar = () => /* @__PURE__ */ jsxs21("div", { className: "as-resp-header-bar", children: [
+    /* @__PURE__ */ jsxs21("div", { className: "as-resp-header-left", children: [
+      /* @__PURE__ */ jsx21("span", { className: "as-resp-header-title", children: t("respHeaderTitle") }),
+      /* @__PURE__ */ jsxs21("label", { className: "as-resp-validate-toggle", children: [
+        /* @__PURE__ */ jsx21(
           Switch,
           {
             checked: validationEnabled,
@@ -21621,9 +21910,9 @@ function ResponseViewer({
             "aria-label": t("respValidateToggle")
           }
         ),
-        /* @__PURE__ */ jsx20("span", { children: t("respValidateToggle") })
+        /* @__PURE__ */ jsx21("span", { children: t("respValidateToggle") })
       ] }),
-      (statusOptions.length > 0 || ep.responseSchema) && /* @__PURE__ */ jsx20(
+      (statusOptions.length > 0 || ep.responseSchema) && /* @__PURE__ */ jsx21(
         StudioSelect,
         {
           size: "xs",
@@ -21645,7 +21934,7 @@ function ResponseViewer({
         }
       )
     ] }),
-    /* @__PURE__ */ jsx20("div", { className: "as-resp-header-right", children: /* @__PURE__ */ jsx20(
+    /* @__PURE__ */ jsx21("div", { className: "as-resp-header-right", children: /* @__PURE__ */ jsx21(
       "button",
       {
         type: "button",
@@ -21654,14 +21943,14 @@ function ResponseViewer({
         onClick: actions.toggleSplitDirection,
         title: store.splitDirection === "vertical" ? t("splitHorizontal") : t("splitVertical"),
         "aria-label": "Toggle Split Layout",
-        children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx20(Columns2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(Rows2, { size: 12, "aria-hidden": "true" })
+        children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx21(Columns2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx21(Rows2, { size: 12, "aria-hidden": "true" })
       }
     ) })
   ] });
   if (!resp) {
-    return /* @__PURE__ */ jsxs20("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
+    return /* @__PURE__ */ jsxs21("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
       renderResponseHeaderBar(),
-      /* @__PURE__ */ jsxs20(
+      /* @__PURE__ */ jsxs21(
         "div",
         {
           style: {
@@ -21676,10 +21965,10 @@ function ResponseViewer({
             textAlign: "center"
           },
           children: [
-            /* @__PURE__ */ jsx20("div", { children: t("noResponseYet") }),
-            /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-              /* @__PURE__ */ jsx20(Copy, { size: 11 }),
-              /* @__PURE__ */ jsx20("span", { children: t("copyCurl") })
+            /* @__PURE__ */ jsx21("div", { children: t("noResponseYet") }),
+            /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+              /* @__PURE__ */ jsx21(Copy, { size: 11 }),
+              /* @__PURE__ */ jsx21("span", { children: t("copyCurl") })
             ] })
           ]
         }
@@ -21735,19 +22024,19 @@ function ResponseViewer({
   const actualReqHeadersText = actualReq ? Object.entries(actualReq.headers).map(([k, v]) => `${k}: ${v}`).join("\n") : "";
   const actualReqContentType = actualReq ? Object.entries(actualReq.headers).find(([k]) => k.toLowerCase() === "content-type")?.[1] ?? "" : "";
   const formattedActualBody = actualReq?.body !== void 0 ? formatBodyForDisplay(actualReq.body, actualReqContentType) : null;
-  return /* @__PURE__ */ jsxs20("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
+  return /* @__PURE__ */ jsxs21("section", { className: "as-pane", "aria-label": "Response Viewer", children: [
     renderResponseHeaderBar(),
-    isAnomaly && /* @__PURE__ */ jsxs20("div", { className: "as-diag-banner", role: "alert", children: [
-      /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
-        /* @__PURE__ */ jsx20(TriangleExclamationPoint, { size: 14, style: { flexShrink: 0 } }),
-        /* @__PURE__ */ jsx20("span", { className: "as-tree-label", children: resp.error ? resp.error : resp.status !== null && resp.status >= 400 ? `HTTP ${resp.status} ${resp.statusText}` : failedAssertions.length > 0 ? `${failedAssertions.length} assertion(s) failed` : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)` })
+    isAnomaly && /* @__PURE__ */ jsxs21("div", { className: "as-diag-banner", role: "alert", children: [
+      /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx21(TriangleExclamationPoint, { size: 14, style: { flexShrink: 0 } }),
+        /* @__PURE__ */ jsx21("span", { className: "as-tree-label", children: resp.error ? resp.error : resp.status !== null && resp.status >= 400 ? `HTTP ${resp.status} ${resp.statusText}` : failedAssertions.length > 0 ? `${failedAssertions.length} assertion(s) failed` : `${resp.schemaValidation?.violations.length ?? 0} schema violation(s)` })
       ] }),
-      /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }, children: [
-        /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleAskAi(), children: [
-          /* @__PURE__ */ jsx20(Sparkles, { size: 11 }),
-          /* @__PURE__ */ jsx20("span", { children: t("askAi") })
+      /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 5, flexShrink: 0 }, children: [
+        /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "default", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx21(Sparkles, { size: 11 }),
+          /* @__PURE__ */ jsx21("span", { children: t("askAi") })
         ] }),
-        /* @__PURE__ */ jsxs20(
+        /* @__PURE__ */ jsxs21(
           Button,
           {
             type: "button",
@@ -21756,39 +22045,39 @@ function ResponseViewer({
             onClick: handleDownloadBody,
             title: t("respDownload"),
             children: [
-              /* @__PURE__ */ jsx20(Download, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx20("span", { children: t("respDownload") })
+              /* @__PURE__ */ jsx21(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx21("span", { children: t("respDownload") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx20(Copy, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx20("span", { children: t("copyCurl") })
+        /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx21(Copy, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx21("span", { children: t("copyCurl") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs20("div", { className: "as-resp-meta", children: [
-      /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
-        /* @__PURE__ */ jsx20(Badge, { variant: resp.ok ? "default" : "destructive", children: resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || "Error" }),
-        /* @__PURE__ */ jsxs20("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
+    /* @__PURE__ */ jsxs21("div", { className: "as-resp-meta", children: [
+      /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }, children: [
+        /* @__PURE__ */ jsx21(Badge, { variant: resp.ok ? "default" : "destructive", children: resp.status !== null ? `${resp.status} ${resp.statusText}` : resp.statusText || "Error" }),
+        /* @__PURE__ */ jsxs21("span", { style: { fontSize: 11, color: "var(--ui-muted-foreground)" }, children: [
           resp.durationMs,
           "ms \xB7 ",
           formatBytes3(resp.sizeBytes),
           resp.truncated ? " (truncated 512KB)" : ""
         ] }),
-        resp.assertions.length > 0 && /* @__PURE__ */ jsxs20(Badge, { variant: failedAssertions.length === 0 ? "secondary" : "destructive", children: [
+        resp.assertions.length > 0 && /* @__PURE__ */ jsxs21(Badge, { variant: failedAssertions.length === 0 ? "secondary" : "destructive", children: [
           resp.assertions.length - failedAssertions.length,
           "/",
           resp.assertions.length,
           " Assertions"
         ] }),
-        resp.schemaValidation?.checked && /* @__PURE__ */ jsx20(Badge, { variant: resp.schemaValidation.valid ? "secondary" : "destructive", children: resp.schemaValidation.valid ? /* @__PURE__ */ jsxs20("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
-          /* @__PURE__ */ jsx20(ShieldCheck, { size: 11 }),
+        resp.schemaValidation?.checked && /* @__PURE__ */ jsx21(Badge, { variant: resp.schemaValidation.valid ? "secondary" : "destructive", children: resp.schemaValidation.valid ? /* @__PURE__ */ jsxs21("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx21(ShieldCheck, { size: 11 }),
           " ",
           t("schemaOk"),
           resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : ""
-        ] }) : /* @__PURE__ */ jsxs20("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
-          /* @__PURE__ */ jsx20(ShieldExclamationPoint, { size: 11 }),
+        ] }) : /* @__PURE__ */ jsxs21("span", { style: { display: "inline-flex", alignItems: "center", gap: 3 }, children: [
+          /* @__PURE__ */ jsx21(ShieldExclamationPoint, { size: 11 }),
           " ",
           t("schemaFail"),
           " (",
@@ -21796,8 +22085,8 @@ function ResponseViewer({
           ")"
         ] }) })
       ] }),
-      !isAnomaly && /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
-        /* @__PURE__ */ jsxs20(
+      !isAnomaly && /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 5 }, children: [
+        /* @__PURE__ */ jsxs21(
           Button,
           {
             type: "button",
@@ -21806,22 +22095,22 @@ function ResponseViewer({
             onClick: handleDownloadBody,
             title: t("respDownload"),
             children: [
-              /* @__PURE__ */ jsx20(Download, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx20("span", { children: t("respDownload") })
+              /* @__PURE__ */ jsx21(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx21("span", { children: t("respDownload") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
-          /* @__PURE__ */ jsx20(Copy, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx20("span", { children: t("copyCurl") })
+        /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCurl(), children: [
+          /* @__PURE__ */ jsx21(Copy, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx21("span", { children: t("copyCurl") })
         ] }),
-        /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
-          /* @__PURE__ */ jsx20(Sparkles, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx20("span", { children: t("askAi") })
+        /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "ghost", size: "xs", onClick: () => void handleAskAi(), children: [
+          /* @__PURE__ */ jsx21(Sparkles, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx21("span", { children: t("askAi") })
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsx20("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx20(
+    /* @__PURE__ */ jsx21("div", { className: "as-subtabs", children: /* @__PURE__ */ jsx21(
       "div",
       {
         className: "as-subtabs-left",
@@ -21873,7 +22162,7 @@ function ResponseViewer({
             "schema",
             `${t("respSchema")}${resp.schemaValidation?.violations.length ? ` (${resp.schemaValidation.violations.length})` : ""}`
           ]
-        ].map(([id, label]) => /* @__PURE__ */ jsx20(
+        ].map(([id, label]) => /* @__PURE__ */ jsx21(
           "button",
           {
             ref: (el) => {
@@ -21892,27 +22181,27 @@ function ResponseViewer({
         ))
       }
     ) }),
-    /* @__PURE__ */ jsxs20("div", { className: "as-pane-scroll", children: [
+    /* @__PURE__ */ jsxs21("div", { className: "as-pane-scroll", children: [
       subTab === "body" && resp.isBinary && resp.bodyBase64 ? (() => {
         const mime = (resp.contentType || "application/octet-stream").split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
         const dataUrl = `data:${mime};base64,${resp.bodyBase64}`;
         const isImg = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif"].includes(mime);
         const isPdf = mime === "application/pdf";
         const isAudio = mime.startsWith("audio/");
-        return /* @__PURE__ */ jsxs20("div", { className: "as-binary-preview", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-binary-preview-bar", children: [
-            /* @__PURE__ */ jsxs20("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
-              /* @__PURE__ */ jsx20("strong", { children: resp.fileName || t("binaryPreviewTitle") }),
-              /* @__PURE__ */ jsx20("span", { className: "as-doc-meta-chip", children: mime }),
-              /* @__PURE__ */ jsx20("span", { className: "as-muted-text as-tabular", style: { fontSize: 11 }, children: formatBytes3(resp.sizeBytes) })
+        return /* @__PURE__ */ jsxs21("div", { className: "as-binary-preview", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-binary-preview-bar", children: [
+            /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }, children: [
+              /* @__PURE__ */ jsx21("strong", { children: resp.fileName || t("binaryPreviewTitle") }),
+              /* @__PURE__ */ jsx21("span", { className: "as-doc-meta-chip", children: mime }),
+              /* @__PURE__ */ jsx21("span", { className: "as-muted-text as-tabular", style: { fontSize: 11 }, children: formatBytes3(resp.sizeBytes) })
             ] }),
-            /* @__PURE__ */ jsxs20(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDownloadBody, children: [
-              /* @__PURE__ */ jsx20(Download, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx20("span", { children: t("binaryDownloadFile") })
+            /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: handleDownloadBody, children: [
+              /* @__PURE__ */ jsx21(Download, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx21("span", { children: t("binaryDownloadFile") })
             ] })
           ] }),
-          resp.truncated && /* @__PURE__ */ jsx20("div", { className: "as-muted-text", style: { fontSize: 11.5 }, children: t("binaryTruncatedNotice") }),
-          isImg ? /* @__PURE__ */ jsx20("div", { className: "as-binary-img-stage", children: /* @__PURE__ */ jsx20("img", { src: dataUrl, alt: resp.fileName || "Response preview", className: "as-binary-img" }) }) : isPdf ? /* @__PURE__ */ jsx20(
+          resp.truncated && /* @__PURE__ */ jsx21("div", { className: "as-muted-text", style: { fontSize: 11.5 }, children: t("binaryTruncatedNotice") }),
+          isImg ? /* @__PURE__ */ jsx21("div", { className: "as-binary-img-stage", children: /* @__PURE__ */ jsx21("img", { src: dataUrl, alt: resp.fileName || "Response preview", className: "as-binary-img" }) }) : isPdf ? /* @__PURE__ */ jsx21(
             "iframe",
             {
               src: dataUrl,
@@ -21920,22 +22209,22 @@ function ResponseViewer({
               title: resp.fileName || "PDF Preview",
               className: "as-binary-pdf-frame"
             }
-          ) : isAudio ? /* @__PURE__ */ jsx20("div", { className: "as-binary-audio-stage", children: /* @__PURE__ */ jsx20("audio", { controls: true, src: dataUrl }) }) : /* @__PURE__ */ jsxs20("div", { className: "as-binary-file-card", children: [
-            /* @__PURE__ */ jsx20("div", { style: { fontWeight: 600 }, children: resp.fileName || "download.bin" }),
-            /* @__PURE__ */ jsxs20("div", { className: "as-muted-text as-tabular", style: { fontSize: 12 }, children: [
+          ) : isAudio ? /* @__PURE__ */ jsx21("div", { className: "as-binary-audio-stage", children: /* @__PURE__ */ jsx21("audio", { controls: true, src: dataUrl }) }) : /* @__PURE__ */ jsxs21("div", { className: "as-binary-file-card", children: [
+            /* @__PURE__ */ jsx21("div", { style: { fontWeight: 600 }, children: resp.fileName || "download.bin" }),
+            /* @__PURE__ */ jsxs21("div", { className: "as-muted-text as-tabular", style: { fontSize: 12 }, children: [
               mime,
               " \xB7 ",
               formatBytes3(resp.sizeBytes)
             ] })
           ] })
         ] });
-      })() : subTab === "body" && /* @__PURE__ */ jsx20(
+      })() : subTab === "body" && /* @__PURE__ */ jsx21(
         JsonTreeViewer,
         {
           body: resp.body || (resp.error ? `Error: ${resp.error}` : "(empty body)"),
           contentType: resp.contentType,
           t,
-          extraToolbar: parsedRespJson.ok ? /* @__PURE__ */ jsxs20(
+          extraToolbar: parsedRespJson.ok ? /* @__PURE__ */ jsxs21(
             "button",
             {
               type: "button",
@@ -21943,43 +22232,43 @@ function ResponseViewer({
               onClick: handleExtractToSpec,
               title: t("extractToSpecTitle"),
               children: [
-                /* @__PURE__ */ jsx20(FileCodeCorner, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx20("span", { children: t("extractToSpec") })
+                /* @__PURE__ */ jsx21(FileCodeCorner, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx21("span", { children: t("extractToSpec") })
               ]
             }
           ) : null
         }
       ),
-      subTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx20("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("respNoCookies") }) : /* @__PURE__ */ jsx20("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs20("table", { className: "as-cookie-table", children: [
-        /* @__PURE__ */ jsx20("thead", { children: /* @__PURE__ */ jsxs20("tr", { children: [
-          /* @__PURE__ */ jsx20("th", { children: t("cookieName") }),
-          /* @__PURE__ */ jsx20("th", { children: t("cookieValue") }),
-          /* @__PURE__ */ jsx20("th", { children: t("cookiePath") }),
-          /* @__PURE__ */ jsx20("th", { children: t("cookieFlags") })
+      subTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx21("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("respNoCookies") }) : /* @__PURE__ */ jsx21("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs21("table", { className: "as-cookie-table", children: [
+        /* @__PURE__ */ jsx21("thead", { children: /* @__PURE__ */ jsxs21("tr", { children: [
+          /* @__PURE__ */ jsx21("th", { children: t("cookieName") }),
+          /* @__PURE__ */ jsx21("th", { children: t("cookieValue") }),
+          /* @__PURE__ */ jsx21("th", { children: t("cookiePath") }),
+          /* @__PURE__ */ jsx21("th", { children: t("cookieFlags") })
         ] }) }),
-        /* @__PURE__ */ jsx20("tbody", { children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs20("tr", { children: [
-          /* @__PURE__ */ jsx20("td", { children: /* @__PURE__ */ jsx20("code", { children: c.name }) }),
-          /* @__PURE__ */ jsx20("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx20("code", { children: c.value }) }),
-          /* @__PURE__ */ jsx20("td", { children: [c.domain, c.path].filter(Boolean).join("") || "/" }),
-          /* @__PURE__ */ jsx20("td", { children: /* @__PURE__ */ jsxs20("div", { className: "as-cookie-flags", children: [
-            c.httpOnly && /* @__PURE__ */ jsx20("span", { className: "as-doc-meta-chip", children: "HttpOnly" }),
-            c.secure && /* @__PURE__ */ jsx20("span", { className: "as-doc-meta-chip", children: "Secure" }),
-            c.sameSite && /* @__PURE__ */ jsxs20("span", { className: "as-doc-meta-chip", children: [
+        /* @__PURE__ */ jsx21("tbody", { children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs21("tr", { children: [
+          /* @__PURE__ */ jsx21("td", { children: /* @__PURE__ */ jsx21("code", { children: c.name }) }),
+          /* @__PURE__ */ jsx21("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx21("code", { children: c.value }) }),
+          /* @__PURE__ */ jsx21("td", { children: [c.domain, c.path].filter(Boolean).join("") || "/" }),
+          /* @__PURE__ */ jsx21("td", { children: /* @__PURE__ */ jsxs21("div", { className: "as-cookie-flags", children: [
+            c.httpOnly && /* @__PURE__ */ jsx21("span", { className: "as-doc-meta-chip", children: "HttpOnly" }),
+            c.secure && /* @__PURE__ */ jsx21("span", { className: "as-doc-meta-chip", children: "Secure" }),
+            c.sameSite && /* @__PURE__ */ jsxs21("span", { className: "as-doc-meta-chip", children: [
               "SameSite=",
               c.sameSite
             ] }),
-            c.maxAge && /* @__PURE__ */ jsxs20("span", { className: "as-doc-meta-chip", children: [
+            c.maxAge && /* @__PURE__ */ jsxs21("span", { className: "as-doc-meta-chip", children: [
               "Max-Age=",
               c.maxAge
             ] }),
-            c.expires && /* @__PURE__ */ jsxs20("span", { className: "as-doc-meta-chip", children: [
+            c.expires && /* @__PURE__ */ jsxs21("span", { className: "as-doc-meta-chip", children: [
               "Expires=",
               c.expires
             ] })
           ] }) })
         ] }, `${c.name}-${idx}`)) })
       ] }) })),
-      subTab === "headers" && /* @__PURE__ */ jsx20(
+      subTab === "headers" && /* @__PURE__ */ jsx21(
         CodeViewer,
         {
           code: headersText || "(no response headers)",
@@ -21989,38 +22278,38 @@ function ResponseViewer({
           maxHeightClassName: "max-h-96"
         }
       ),
-      subTab === "actual" && (!actualReq ? /* @__PURE__ */ jsx20("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("actualReqEmpty") }) : /* @__PURE__ */ jsxs20("div", { className: "as-actual-req", children: [
-        resp.preProcessorResults && resp.preProcessorResults.length > 0 && /* @__PURE__ */ jsxs20("div", { className: "as-actual-section", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-actual-section-title", children: [
+      subTab === "actual" && (!actualReq ? /* @__PURE__ */ jsx21("div", { style: { color: "var(--ui-muted-foreground)", fontSize: 12 }, children: t("actualReqEmpty") }) : /* @__PURE__ */ jsxs21("div", { className: "as-actual-req", children: [
+        resp.preProcessorResults && resp.preProcessorResults.length > 0 && /* @__PURE__ */ jsxs21("div", { className: "as-actual-section", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-actual-section-title", children: [
             t("preReqResultsTitle"),
             " (",
             resp.preProcessorResults.length,
             ")"
           ] }),
-          /* @__PURE__ */ jsx20("div", { className: "as-prereq-log-list", children: resp.preProcessorResults.map((pr, idx) => /* @__PURE__ */ jsxs20("div", { className: "as-prereq-log-row", "data-ok": pr.ok, children: [
-            /* @__PURE__ */ jsx20("span", { className: "as-prereq-log-status", children: pr.ok ? "\u2713" : "\u2715" }),
-            /* @__PURE__ */ jsx20("span", { className: "as-prereq-log-summary", children: pr.summary }),
-            /* @__PURE__ */ jsxs20("span", { className: "as-prereq-log-ms as-tabular", children: [
+          /* @__PURE__ */ jsx21("div", { className: "as-prereq-log-list", children: resp.preProcessorResults.map((pr, idx) => /* @__PURE__ */ jsxs21("div", { className: "as-prereq-log-row", "data-ok": pr.ok, children: [
+            /* @__PURE__ */ jsx21("span", { className: "as-prereq-log-status", children: pr.ok ? "\u2713" : "\u2715" }),
+            /* @__PURE__ */ jsx21("span", { className: "as-prereq-log-summary", children: pr.summary }),
+            /* @__PURE__ */ jsxs21("span", { className: "as-prereq-log-ms as-tabular", children: [
               pr.durationMs,
               "ms"
             ] })
           ] }, `${pr.stepId}-${idx}`)) })
         ] }),
-        /* @__PURE__ */ jsxs20("div", { className: "as-actual-section", children: [
-          /* @__PURE__ */ jsx20("div", { className: "as-actual-section-title", children: t("actualReqUrl") }),
-          /* @__PURE__ */ jsxs20("div", { className: "as-actual-url-line", children: [
-            /* @__PURE__ */ jsx20("span", { className: "as-method-text", "data-method": actualReq.method, children: actualReq.method }),
-            /* @__PURE__ */ jsx20("code", { className: "as-actual-url-code", children: actualReq.url })
+        /* @__PURE__ */ jsxs21("div", { className: "as-actual-section", children: [
+          /* @__PURE__ */ jsx21("div", { className: "as-actual-section-title", children: t("actualReqUrl") }),
+          /* @__PURE__ */ jsxs21("div", { className: "as-actual-url-line", children: [
+            /* @__PURE__ */ jsx21("span", { className: "as-method-text", "data-method": actualReq.method, children: actualReq.method }),
+            /* @__PURE__ */ jsx21("code", { className: "as-actual-url-code", children: actualReq.url })
           ] })
         ] }),
-        /* @__PURE__ */ jsxs20("div", { className: "as-actual-section", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-actual-section-title", children: [
+        /* @__PURE__ */ jsxs21("div", { className: "as-actual-section", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-actual-section-title", children: [
             t("actualReqHeaders"),
             " (",
             Object.keys(actualReq.headers).length,
             ")"
           ] }),
-          /* @__PURE__ */ jsx20(
+          /* @__PURE__ */ jsx21(
             CodeViewer,
             {
               code: actualReqHeadersText || "(no outbound headers)",
@@ -22031,33 +22320,33 @@ function ResponseViewer({
             }
           )
         ] }),
-        actualReq.cookies.length > 0 && /* @__PURE__ */ jsxs20("div", { className: "as-actual-section", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-actual-section-title", children: [
+        actualReq.cookies.length > 0 && /* @__PURE__ */ jsxs21("div", { className: "as-actual-section", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-actual-section-title", children: [
             t("actualReqCookies"),
             " (",
             actualReq.cookies.length,
             ")"
           ] }),
-          /* @__PURE__ */ jsx20("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs20("table", { className: "as-cookie-table", children: [
-            /* @__PURE__ */ jsx20("thead", { children: /* @__PURE__ */ jsxs20("tr", { children: [
-              /* @__PURE__ */ jsx20("th", { children: t("cookieName") }),
-              /* @__PURE__ */ jsx20("th", { children: t("cookieValue") })
+          /* @__PURE__ */ jsx21("div", { className: "as-cookie-table-wrap", children: /* @__PURE__ */ jsxs21("table", { className: "as-cookie-table", children: [
+            /* @__PURE__ */ jsx21("thead", { children: /* @__PURE__ */ jsxs21("tr", { children: [
+              /* @__PURE__ */ jsx21("th", { children: t("cookieName") }),
+              /* @__PURE__ */ jsx21("th", { children: t("cookieValue") })
             ] }) }),
-            /* @__PURE__ */ jsx20("tbody", { children: actualReq.cookies.map((c, idx) => /* @__PURE__ */ jsxs20("tr", { children: [
-              /* @__PURE__ */ jsx20("td", { children: /* @__PURE__ */ jsx20("code", { children: c.name }) }),
-              /* @__PURE__ */ jsx20("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx20("code", { children: c.value }) })
+            /* @__PURE__ */ jsx21("tbody", { children: actualReq.cookies.map((c, idx) => /* @__PURE__ */ jsxs21("tr", { children: [
+              /* @__PURE__ */ jsx21("td", { children: /* @__PURE__ */ jsx21("code", { children: c.name }) }),
+              /* @__PURE__ */ jsx21("td", { className: "as-cookie-val", children: /* @__PURE__ */ jsx21("code", { children: c.value }) })
             ] }, `${c.name}-${idx}`)) })
           ] }) })
         ] }),
-        formattedActualBody && /* @__PURE__ */ jsxs20("div", { className: "as-actual-section", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-actual-section-title", children: [
+        formattedActualBody && /* @__PURE__ */ jsxs21("div", { className: "as-actual-section", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-actual-section-title", children: [
             t("actualReqBody"),
-            actualReq.bodyTruncated && /* @__PURE__ */ jsxs20("span", { className: "as-actual-truncated-badge", children: [
+            actualReq.bodyTruncated && /* @__PURE__ */ jsxs21("span", { className: "as-actual-truncated-badge", children: [
               " \xB7 ",
               t("actualReqTruncated")
             ] })
           ] }),
-          /* @__PURE__ */ jsx20(
+          /* @__PURE__ */ jsx21(
             CodeViewer,
             {
               code: formattedActualBody.code || "(empty body)",
@@ -22069,11 +22358,11 @@ function ResponseViewer({
           )
         ] })
       ] })),
-      subTab === "diff" && (!selectedDiffHistory || !computedDiff ? /* @__PURE__ */ jsx20("div", { className: "as-empty", children: /* @__PURE__ */ jsx20("p", { children: t("respDiffEmpty") }) }) : /* @__PURE__ */ jsxs20("div", { className: "as-diff-panel", children: [
-        /* @__PURE__ */ jsxs20("div", { className: "as-resp-diff-toolbar", children: [
-          /* @__PURE__ */ jsxs20("div", { className: "as-mock-inline-field", style: { flex: 1, minWidth: 220 }, children: [
-            /* @__PURE__ */ jsx20("span", { children: t("respDiffSelectHistory") }),
-            /* @__PURE__ */ jsx20(
+      subTab === "diff" && (!selectedDiffHistory || !computedDiff ? /* @__PURE__ */ jsx21("div", { className: "as-empty", children: /* @__PURE__ */ jsx21("p", { children: t("respDiffEmpty") }) }) : /* @__PURE__ */ jsxs21("div", { className: "as-diff-panel", children: [
+        /* @__PURE__ */ jsxs21("div", { className: "as-resp-diff-toolbar", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-mock-inline-field", style: { flex: 1, minWidth: 220 }, children: [
+            /* @__PURE__ */ jsx21("span", { children: t("respDiffSelectHistory") }),
+            /* @__PURE__ */ jsx21(
               StudioSelect,
               {
                 size: "sm",
@@ -22089,40 +22378,40 @@ function ResponseViewer({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs20("div", { className: "as-diff-stats", children: [
-            /* @__PURE__ */ jsxs20("span", { className: "as-diff-stat", children: [
+          /* @__PURE__ */ jsxs21("div", { className: "as-diff-stats", children: [
+            /* @__PURE__ */ jsxs21("span", { className: "as-diff-stat", children: [
               "HTTP ",
               selectedDiffHistory.status ?? "ERR",
               " \u2192 ",
               resp.status ?? "ERR"
             ] }),
-            /* @__PURE__ */ jsx20(
+            /* @__PURE__ */ jsx21(
               "span",
               {
                 className: `as-diff-stat ${resp.durationMs - selectedDiffHistory.durationMs < 0 ? "as-diff-stat--fast" : resp.durationMs - selectedDiffHistory.durationMs > 0 ? "as-diff-stat--slow" : ""}`,
                 children: resp.durationMs - selectedDiffHistory.durationMs >= 0 ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms` : `${resp.durationMs - selectedDiffHistory.durationMs}ms`
               }
             ),
-            /* @__PURE__ */ jsxs20("span", { className: "as-diff-stat as-diff-stat--add", children: [
+            /* @__PURE__ */ jsxs21("span", { className: "as-diff-stat as-diff-stat--add", children: [
               "+",
               computedDiff.addedCount
             ] }),
-            /* @__PURE__ */ jsxs20("span", { className: "as-diff-stat as-diff-stat--remove", children: [
+            /* @__PURE__ */ jsxs21("span", { className: "as-diff-stat as-diff-stat--remove", children: [
               "-",
               computedDiff.removedCount
             ] })
           ] })
         ] }),
-        computedDiff.truncated && /* @__PURE__ */ jsx20("div", { className: "as-diag-banner", children: t("respDiffTruncated") }),
-        computedDiff.addedCount === 0 && computedDiff.removedCount === 0 ? /* @__PURE__ */ jsx20("div", { className: "as-empty", children: /* @__PURE__ */ jsx20("p", { children: t("respDiffIdentical") }) }) : /* @__PURE__ */ jsx20("div", { className: "as-diff-lines font-mono", children: computedDiff.lines.map((line, i) => /* @__PURE__ */ jsxs20("div", { className: "as-diff-line", "data-type": line.type, children: [
-          /* @__PURE__ */ jsx20("span", { className: "as-diff-ln", children: line.leftLine ?? "" }),
-          /* @__PURE__ */ jsx20("span", { className: "as-diff-ln", children: line.rightLine ?? "" }),
-          /* @__PURE__ */ jsx20("span", { className: "as-diff-sig", children: line.type === "add" ? "+" : line.type === "remove" ? "-" : " " }),
-          /* @__PURE__ */ jsx20("span", { className: "as-diff-text", children: line.text })
+        computedDiff.truncated && /* @__PURE__ */ jsx21("div", { className: "as-diag-banner", children: t("respDiffTruncated") }),
+        computedDiff.addedCount === 0 && computedDiff.removedCount === 0 ? /* @__PURE__ */ jsx21("div", { className: "as-empty", children: /* @__PURE__ */ jsx21("p", { children: t("respDiffIdentical") }) }) : /* @__PURE__ */ jsx21("div", { className: "as-diff-lines font-mono", children: computedDiff.lines.map((line, i) => /* @__PURE__ */ jsxs21("div", { className: "as-diff-line", "data-type": line.type, children: [
+          /* @__PURE__ */ jsx21("span", { className: "as-diff-ln", children: line.leftLine ?? "" }),
+          /* @__PURE__ */ jsx21("span", { className: "as-diff-ln", children: line.rightLine ?? "" }),
+          /* @__PURE__ */ jsx21("span", { className: "as-diff-sig", children: line.type === "add" ? "+" : line.type === "remove" ? "-" : " " }),
+          /* @__PURE__ */ jsx21("span", { className: "as-diff-text", children: line.text })
         ] }, i)) })
       ] })),
-      subTab === "assertions" && /* @__PURE__ */ jsxs20("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        resp.assertions.length === 0 ? /* @__PURE__ */ jsx20("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No assertions configured." }) : resp.assertions.map((a) => /* @__PURE__ */ jsxs20(
+      subTab === "assertions" && /* @__PURE__ */ jsxs21("div", { style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        resp.assertions.length === 0 ? /* @__PURE__ */ jsx21("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No assertions configured." }) : resp.assertions.map((a) => /* @__PURE__ */ jsxs21(
           "div",
           {
             style: {
@@ -22134,37 +22423,37 @@ function ResponseViewer({
               border: "1px solid var(--ui-border, #e4e5e9)"
             },
             children: [
-              a.passed ? /* @__PURE__ */ jsx20(CircleCheck, { size: 13, className: "as-assert-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx20(CircleX, { size: 13, className: "as-assert-icon-fail", "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx20("span", { children: a.message })
+              a.passed ? /* @__PURE__ */ jsx21(CircleCheck, { size: 13, className: "as-assert-icon-pass", "aria-hidden": "true" }) : /* @__PURE__ */ jsx21(CircleX, { size: 13, className: "as-assert-icon-fail", "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx21("span", { children: a.message })
             ]
           },
           a.ruleId
         )),
-        resp.extractions.length > 0 && /* @__PURE__ */ jsxs20("div", { children: [
-          /* @__PURE__ */ jsx20("div", { style: { fontWeight: 600, marginBottom: 4 }, children: "Post-Response Extractions" }),
-          resp.extractions.map((ex) => /* @__PURE__ */ jsxs20("div", { style: { fontSize: 11.5, padding: "2px 0" }, children: [
+        resp.extractions.length > 0 && /* @__PURE__ */ jsxs21("div", { children: [
+          /* @__PURE__ */ jsx21("div", { style: { fontWeight: 600, marginBottom: 4 }, children: "Post-Response Extractions" }),
+          resp.extractions.map((ex) => /* @__PURE__ */ jsxs21("div", { style: { fontSize: 11.5, padding: "2px 0" }, children: [
             ex.ok ? "\u2713" : "\u2717",
             " ",
-            /* @__PURE__ */ jsx20("code", { children: `{{${ex.targetVar}}}` }),
+            /* @__PURE__ */ jsx21("code", { children: `{{${ex.targetVar}}}` }),
             " =",
             " ",
-            /* @__PURE__ */ jsx20("code", { children: ex.ok ? ex.valuePreview : ex.error })
+            /* @__PURE__ */ jsx21("code", { children: ex.ok ? ex.valuePreview : ex.error })
           ] }, ex.ruleId))
         ] })
       ] }),
-      subTab === "schema" && /* @__PURE__ */ jsxs20("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
-        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx20("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs20("div", { className: "as-schema-violation-item", children: [
-          /* @__PURE__ */ jsx20("code", { children: v.path }),
+      subTab === "schema" && /* @__PURE__ */ jsxs21("div", { style: { display: "flex", flexDirection: "column", gap: 8 }, children: [
+        resp.schemaValidation?.violations.length ? /* @__PURE__ */ jsx21("div", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: resp.schemaValidation.violations.map((v, idx) => /* @__PURE__ */ jsxs21("div", { className: "as-schema-violation-item", children: [
+          /* @__PURE__ */ jsx21("code", { children: v.path }),
           " (",
           v.kind,
           "): ",
           v.message
-        ] }, `${v.path}-${idx}`)) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsxs20("div", { className: "as-schema-valid-banner", children: [
+        ] }, `${v.path}-${idx}`)) }) : resp.schemaValidation?.checked ? /* @__PURE__ */ jsxs21("div", { className: "as-schema-valid-banner", children: [
           "\u2713 Response matches OpenAPI response schema",
           resp.schemaValidation.statusCode ? ` (${resp.schemaValidation.statusCode})` : "",
           "."
-        ] }) : !activeSchema ? /* @__PURE__ */ jsx20("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }) : null,
-        activeSchema && /* @__PURE__ */ jsx20(
+        ] }) : !activeSchema ? /* @__PURE__ */ jsx21("div", { style: { color: "var(--ui-muted-foreground)" }, children: "No OpenAPI response schema attached to this endpoint." }) : null,
+        activeSchema && /* @__PURE__ */ jsx21(
           SchemaViewer,
           {
             schema: activeSchema,
@@ -22180,7 +22469,7 @@ function ResponseViewer({
 
 // examples/plugins/api-studio/src/client/components/SchemaEditorView.tsx
 import { useCallback as useCallback3, useEffect as useEffect16, useMemo as useMemo16, useRef as useRef16, useState as useState19 } from "react";
-import { jsx as jsx21, jsxs as jsxs21 } from "react/jsx-runtime";
+import { jsx as jsx22, jsxs as jsxs22 } from "react/jsx-runtime";
 function SchemaEditorView({
   store,
   activeSchemaTab,
@@ -22331,11 +22620,11 @@ function SchemaEditorView({
       actions.openEndpointTab(collectionId, ep);
     }
   };
-  return /* @__PURE__ */ jsxs21("div", { className: "as-schema-editor-root", onKeyDown: handleKeyDown, children: [
-    /* @__PURE__ */ jsxs21("div", { className: "as-schema-editor-header", children: [
-      /* @__PURE__ */ jsxs21("div", { className: "as-schema-editor-title-row", children: [
-        /* @__PURE__ */ jsx21("span", { className: "as-schema-icon-badge", "aria-hidden": "true", children: /* @__PURE__ */ jsx21(Box, { size: 14 }) }),
-        /* @__PURE__ */ jsx21(
+  return /* @__PURE__ */ jsxs22("div", { className: "as-schema-editor-root", onKeyDown: handleKeyDown, children: [
+    /* @__PURE__ */ jsxs22("div", { className: "as-schema-editor-header", children: [
+      /* @__PURE__ */ jsxs22("div", { className: "as-schema-editor-title-row", children: [
+        /* @__PURE__ */ jsx22("span", { className: "as-schema-icon-badge", "aria-hidden": "true", children: /* @__PURE__ */ jsx22(Box, { size: 14 }) }),
+        /* @__PURE__ */ jsx22(
           "input",
           {
             type: "text",
@@ -22347,7 +22636,7 @@ function SchemaEditorView({
             onChange: (e) => actions.updateActiveSchema((cur) => ({ ...cur, name: e.target.value }))
           }
         ),
-        /* @__PURE__ */ jsx21(
+        /* @__PURE__ */ jsx22(
           "input",
           {
             type: "text",
@@ -22362,9 +22651,9 @@ function SchemaEditorView({
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs21("div", { className: "as-schema-editor-actions", children: [
-        /* @__PURE__ */ jsxs21("div", { className: "as-schema-usage-anchor", ref: usagesWrapRef, children: [
-          /* @__PURE__ */ jsxs21(
+      /* @__PURE__ */ jsxs22("div", { className: "as-schema-editor-actions", children: [
+        /* @__PURE__ */ jsxs22("div", { className: "as-schema-usage-anchor", ref: usagesWrapRef, children: [
+          /* @__PURE__ */ jsxs22(
             "button",
             {
               type: "button",
@@ -22375,8 +22664,8 @@ function SchemaEditorView({
                 void refreshUsages();
               },
               children: [
-                /* @__PURE__ */ jsx21(Link2, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxs21("span", { children: [
+                /* @__PURE__ */ jsx22(Link2, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsxs22("span", { children: [
                   t("schemaUsagesLabel"),
                   " (",
                   usages.length,
@@ -22385,22 +22674,22 @@ function SchemaEditorView({
               ]
             }
           ),
-          usagesOpen && /* @__PURE__ */ jsx21("div", { className: "as-schema-usage-popover", role: "dialog", "aria-label": t("schemaUsagesLabel"), children: usages.length === 0 ? /* @__PURE__ */ jsx21("div", { className: "as-muted-note", style: { padding: "8px 10px", fontSize: 12 }, children: t("schemaNoUsages") }) : usages.map((u) => /* @__PURE__ */ jsxs21(
+          usagesOpen && /* @__PURE__ */ jsx22("div", { className: "as-schema-usage-popover", role: "dialog", "aria-label": t("schemaUsagesLabel"), children: usages.length === 0 ? /* @__PURE__ */ jsx22("div", { className: "as-muted-note", style: { padding: "8px 10px", fontSize: 12 }, children: t("schemaNoUsages") }) : usages.map((u) => /* @__PURE__ */ jsxs22(
             "button",
             {
               type: "button",
               className: "as-schema-usage-item",
               onClick: () => handleUsageClick(u),
               children: [
-                /* @__PURE__ */ jsx21("span", { className: "as-schema-usage-badge font-mono", children: u.kind === "endpoint" ? u.method ?? "API" : "MODEL" }),
-                /* @__PURE__ */ jsx21("span", { className: "as-schema-usage-name", children: u.name }),
-                u.location && /* @__PURE__ */ jsx21("span", { className: "as-schema-usage-loc", children: u.location })
+                /* @__PURE__ */ jsx22("span", { className: "as-schema-usage-badge font-mono", children: u.kind === "endpoint" ? u.method ?? "API" : "MODEL" }),
+                /* @__PURE__ */ jsx22("span", { className: "as-schema-usage-name", children: u.name }),
+                u.location && /* @__PURE__ */ jsx22("span", { className: "as-schema-usage-loc", children: u.location })
               ]
             },
             `${u.kind}-${u.id}`
           )) })
         ] }),
-        /* @__PURE__ */ jsxs21(
+        /* @__PURE__ */ jsxs22(
           Button,
           {
             type: "button",
@@ -22408,12 +22697,12 @@ function SchemaEditorView({
             size: "xs",
             onClick: () => void actions.duplicateSchema(collectionId, model.id),
             children: [
-              /* @__PURE__ */ jsx21(Copy, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx21("span", { children: t("schemaDuplicateBtn") })
+              /* @__PURE__ */ jsx22(Copy, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx22("span", { children: t("schemaDuplicateBtn") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs21(
+        /* @__PURE__ */ jsxs22(
           Button,
           {
             type: "button",
@@ -22422,14 +22711,14 @@ function SchemaEditorView({
             disabled: saving,
             onClick: () => void actions.saveActiveSchema(),
             children: [
-              /* @__PURE__ */ jsx21(Save, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx21("span", { children: dirty ? `${t("save")} *` : t("save") })
+              /* @__PURE__ */ jsx22(Save, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx22("span", { children: dirty ? `${t("save")} *` : t("save") })
             ]
           }
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsx21("div", { className: "as-schema-desc-row", children: /* @__PURE__ */ jsx21(
+    /* @__PURE__ */ jsx22("div", { className: "as-schema-desc-row", children: /* @__PURE__ */ jsx22(
       "input",
       {
         type: "text",
@@ -22443,8 +22732,8 @@ function SchemaEditorView({
         }))
       }
     ) }),
-    /* @__PURE__ */ jsxs21("div", { className: "as-schema-subtoolbar", children: [
-      /* @__PURE__ */ jsxs21(
+    /* @__PURE__ */ jsxs22("div", { className: "as-schema-subtoolbar", children: [
+      /* @__PURE__ */ jsxs22(
         "div",
         {
           className: "as-jtv-mode-group",
@@ -22465,7 +22754,7 @@ function SchemaEditorView({
             }
           },
           children: [
-            /* @__PURE__ */ jsxs21(
+            /* @__PURE__ */ jsxs22(
               "button",
               {
                 type: "button",
@@ -22476,12 +22765,12 @@ function SchemaEditorView({
                 "data-active": mode === "visual",
                 onClick: () => setMode("visual"),
                 children: [
-                  /* @__PURE__ */ jsx21(PenTool, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  /* @__PURE__ */ jsx22(PenTool, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
                   t("schemaModeVisual")
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs21(
+            /* @__PURE__ */ jsxs22(
               "button",
               {
                 type: "button",
@@ -22491,12 +22780,12 @@ function SchemaEditorView({
                 "data-active": mode === "source",
                 onClick: () => setMode("source"),
                 children: [
-                  /* @__PURE__ */ jsx21(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  /* @__PURE__ */ jsx22(Braces, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
                   t("schemaModeSource")
                 ]
               }
             ),
-            /* @__PURE__ */ jsxs21(
+            /* @__PURE__ */ jsxs22(
               "button",
               {
                 type: "button",
@@ -22506,7 +22795,7 @@ function SchemaEditorView({
                 "data-active": mode === "mock",
                 onClick: () => setMode("mock"),
                 children: [
-                  /* @__PURE__ */ jsx21(Eye, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
+                  /* @__PURE__ */ jsx22(Eye, { size: 11, "aria-hidden": "true", style: { marginRight: 4 } }),
                   t("schemaModeMock")
                 ]
               }
@@ -22514,8 +22803,8 @@ function SchemaEditorView({
           ]
         }
       ),
-      /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
-        /* @__PURE__ */ jsxs21(
+      /* @__PURE__ */ jsxs22("div", { style: { display: "flex", alignItems: "center", gap: 6 }, children: [
+        /* @__PURE__ */ jsxs22(
           Button,
           {
             type: "button",
@@ -22526,12 +22815,12 @@ function SchemaEditorView({
               setGenOpen(true);
             },
             children: [
-              /* @__PURE__ */ jsx21(Sparkles, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx21("span", { children: t("schemaGenerateBtn") })
+              /* @__PURE__ */ jsx22(Sparkles, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx22("span", { children: t("schemaGenerateBtn") })
             ]
           }
         ),
-        /* @__PURE__ */ jsxs21(
+        /* @__PURE__ */ jsxs22(
           Button,
           {
             type: "button",
@@ -22542,21 +22831,21 @@ function SchemaEditorView({
               setCodegenOpen(true);
             },
             children: [
-              /* @__PURE__ */ jsx21(CodeXml, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx21("span", { children: t("schemaCodegenBtn") })
+              /* @__PURE__ */ jsx22(CodeXml, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx22("span", { children: t("schemaCodegenBtn") })
             ]
           }
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsx21("div", { className: "as-schema-editor-body", children: mode === "mock" ? /* @__PURE__ */ jsxs21("div", { className: "as-schema-mock-pane", children: [
-      /* @__PURE__ */ jsxs21("div", { className: "as-schema-mock-bar", children: [
-        /* @__PURE__ */ jsxs21("span", { className: "as-muted-note", style: { fontSize: 12 }, children: [
+    /* @__PURE__ */ jsx22("div", { className: "as-schema-editor-body", children: mode === "mock" ? /* @__PURE__ */ jsxs22("div", { className: "as-schema-mock-pane", children: [
+      /* @__PURE__ */ jsxs22("div", { className: "as-schema-mock-bar", children: [
+        /* @__PURE__ */ jsxs22("span", { className: "as-muted-note", style: { fontSize: 12 }, children: [
           t("schemaModeMock"),
           " \u2014 ",
-          /* @__PURE__ */ jsx21("code", { className: "font-mono", children: model.name })
+          /* @__PURE__ */ jsx22("code", { className: "font-mono", children: model.name })
         ] }),
-        /* @__PURE__ */ jsxs21(
+        /* @__PURE__ */ jsxs22(
           Button,
           {
             type: "button",
@@ -22564,14 +22853,14 @@ function SchemaEditorView({
             size: "xs",
             onClick: () => setMockNonce((n) => n + 1),
             children: [
-              /* @__PURE__ */ jsx21(RefreshCw, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx21("span", { children: t("schemaMockRefresh") })
+              /* @__PURE__ */ jsx22(RefreshCw, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx22("span", { children: t("schemaMockRefresh") })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ jsx21("div", { style: { maxHeight: "calc(100vh - 280px)", overflow: "auto" }, children: /* @__PURE__ */ jsx21(CodeViewer, { code: mockJson, language: "json" }) })
-    ] }) : /* @__PURE__ */ jsx21(
+      /* @__PURE__ */ jsx22("div", { style: { maxHeight: "calc(100vh - 280px)", overflow: "auto" }, children: /* @__PURE__ */ jsx22(CodeViewer, { code: mockJson, language: "json" }) })
+    ] }) : /* @__PURE__ */ jsx22(
       SchemaFieldEditor,
       {
         schema: model.schema,
@@ -22586,23 +22875,23 @@ function SchemaEditorView({
         forcedMode: mode === "source" ? "json" : "visual"
       }
     ) }),
-    genOpen && /* @__PURE__ */ jsx21("div", { className: "as-modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": t("schemaGenerateTitle"), children: /* @__PURE__ */ jsxs21("div", { className: "as-modal", style: { width: "min(640px, 92vw)" }, children: [
-      /* @__PURE__ */ jsxs21("div", { className: "as-modal-header", children: [
-        /* @__PURE__ */ jsx21("h3", { className: "as-schema-modal-title", children: t("schemaGenerateTitle") }),
-        /* @__PURE__ */ jsx21(
+    genOpen && /* @__PURE__ */ jsx22("div", { className: "as-modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": t("schemaGenerateTitle"), children: /* @__PURE__ */ jsxs22("div", { className: "as-modal", style: { width: "min(640px, 92vw)" }, children: [
+      /* @__PURE__ */ jsxs22("div", { className: "as-modal-header", children: [
+        /* @__PURE__ */ jsx22("h3", { className: "as-schema-modal-title", children: t("schemaGenerateTitle") }),
+        /* @__PURE__ */ jsx22(
           "button",
           {
             type: "button",
             className: "as-icon-btn",
             "aria-label": t("cancel"),
             onClick: () => setGenOpen(false),
-            children: /* @__PURE__ */ jsx21(X, { size: 14 })
+            children: /* @__PURE__ */ jsx22(X, { size: 14 })
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs21("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        /* @__PURE__ */ jsx21("p", { className: "as-muted-note", style: { margin: 0, fontSize: 12 }, children: t("schemaGenerateHint") }),
-        /* @__PURE__ */ jsx21(
+      /* @__PURE__ */ jsxs22("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        /* @__PURE__ */ jsx22("p", { className: "as-muted-note", style: { margin: 0, fontSize: 12 }, children: t("schemaGenerateHint") }),
+        /* @__PURE__ */ jsx22(
           "textarea",
           {
             className: "as-textarea font-mono",
@@ -22616,8 +22905,8 @@ function SchemaEditorView({
             }
           }
         ),
-        /* @__PURE__ */ jsxs21("label", { className: "as-cookie-flag-chk", children: [
-          /* @__PURE__ */ jsx21(
+        /* @__PURE__ */ jsxs22("label", { className: "as-cookie-flag-chk", children: [
+          /* @__PURE__ */ jsx22(
             "input",
             {
               type: "checkbox",
@@ -22625,39 +22914,39 @@ function SchemaEditorView({
               onChange: (e) => setGenSmartMerge(e.target.checked)
             }
           ),
-          /* @__PURE__ */ jsx21("span", { children: t("schemaSmartMergeLabel") })
+          /* @__PURE__ */ jsx22("span", { children: t("schemaSmartMergeLabel") })
         ] }),
-        genError && /* @__PURE__ */ jsx21("div", { className: "as-diag-banner", role: "alert", children: genError })
+        genError && /* @__PURE__ */ jsx22("div", { className: "as-diag-banner", role: "alert", children: genError })
       ] }),
-      /* @__PURE__ */ jsxs21("div", { className: "as-schema-modal-footer", children: [
-        /* @__PURE__ */ jsx21(Button, { type: "button", variant: "outline", size: "sm", onClick: () => setGenOpen(false), children: t("cancel") }),
-        /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "default", size: "sm", onClick: handleApplyGenerate, children: [
-          /* @__PURE__ */ jsx21(Sparkles, { size: 12, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx21("span", { children: t("schemaGenerateApply") })
+      /* @__PURE__ */ jsxs22("div", { className: "as-schema-modal-footer", children: [
+        /* @__PURE__ */ jsx22(Button, { type: "button", variant: "outline", size: "sm", onClick: () => setGenOpen(false), children: t("cancel") }),
+        /* @__PURE__ */ jsxs22(Button, { type: "button", variant: "default", size: "sm", onClick: handleApplyGenerate, children: [
+          /* @__PURE__ */ jsx22(Sparkles, { size: 12, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx22("span", { children: t("schemaGenerateApply") })
         ] })
       ] })
     ] }) }),
-    codegenOpen && /* @__PURE__ */ jsx21("div", { className: "as-modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": t("schemaCodegenTitle"), children: /* @__PURE__ */ jsxs21("div", { className: "as-modal", style: { width: "min(720px, 94vw)" }, children: [
-      /* @__PURE__ */ jsxs21("div", { className: "as-modal-header", children: [
-        /* @__PURE__ */ jsxs21("h3", { className: "as-schema-modal-title", children: [
+    codegenOpen && /* @__PURE__ */ jsx22("div", { className: "as-modal-backdrop", role: "dialog", "aria-modal": "true", "aria-label": t("schemaCodegenTitle"), children: /* @__PURE__ */ jsxs22("div", { className: "as-modal", style: { width: "min(720px, 94vw)" }, children: [
+      /* @__PURE__ */ jsxs22("div", { className: "as-modal-header", children: [
+        /* @__PURE__ */ jsxs22("h3", { className: "as-schema-modal-title", children: [
           t("schemaCodegenTitle"),
           " \u2014 ",
-          /* @__PURE__ */ jsx21("span", { className: "font-mono", children: model.name })
+          /* @__PURE__ */ jsx22("span", { className: "font-mono", children: model.name })
         ] }),
-        /* @__PURE__ */ jsx21(
+        /* @__PURE__ */ jsx22(
           "button",
           {
             type: "button",
             className: "as-icon-btn",
             "aria-label": t("cancel"),
             onClick: () => setCodegenOpen(false),
-            children: /* @__PURE__ */ jsx21(X, { size: 14 })
+            children: /* @__PURE__ */ jsx22(X, { size: 14 })
           }
         )
       ] }),
-      /* @__PURE__ */ jsxs21("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
-        /* @__PURE__ */ jsxs21("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
-          /* @__PURE__ */ jsx21(
+      /* @__PURE__ */ jsxs22("div", { className: "as-modal-body", style: { display: "flex", flexDirection: "column", gap: 10 }, children: [
+        /* @__PURE__ */ jsxs22("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }, children: [
+          /* @__PURE__ */ jsx22(
             "div",
             {
               className: "as-jtv-mode-group",
@@ -22678,7 +22967,7 @@ function SchemaEditorView({
                   e.currentTarget.querySelectorAll('[role="tab"]')[nextIdx]?.focus();
                 }
               },
-              children: ["typescript", "zod", "json-schema"].map((lang) => /* @__PURE__ */ jsx21(
+              children: ["typescript", "zod", "json-schema"].map((lang) => /* @__PURE__ */ jsx22(
                 "button",
                 {
                   type: "button",
@@ -22697,12 +22986,12 @@ function SchemaEditorView({
               ))
             }
           ),
-          /* @__PURE__ */ jsxs21(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCode(), children: [
-            copiedCode ? /* @__PURE__ */ jsx21(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx21(Copy, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx21("span", { children: copiedCode ? "Copied" : t("schemaCopyCode") })
+          /* @__PURE__ */ jsxs22(Button, { type: "button", variant: "outline", size: "xs", onClick: () => void handleCopyCode(), children: [
+            copiedCode ? /* @__PURE__ */ jsx22(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx22(Copy, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx22("span", { children: copiedCode ? "Copied" : t("schemaCopyCode") })
           ] })
         ] }),
-        /* @__PURE__ */ jsx21("div", { style: { maxHeight: "420px", overflow: "auto" }, children: /* @__PURE__ */ jsx21(
+        /* @__PURE__ */ jsx22("div", { style: { maxHeight: "420px", overflow: "auto" }, children: /* @__PURE__ */ jsx22(
           CodeViewer,
           {
             code: generatedCode,
@@ -22710,7 +22999,7 @@ function SchemaEditorView({
           }
         ) })
       ] }),
-      /* @__PURE__ */ jsx21("div", { className: "as-schema-modal-footer", children: /* @__PURE__ */ jsx21(Button, { type: "button", variant: "outline", size: "sm", onClick: () => setCodegenOpen(false), children: t("cancel") }) })
+      /* @__PURE__ */ jsx22("div", { className: "as-schema-modal-footer", children: /* @__PURE__ */ jsx22(Button, { type: "button", variant: "outline", size: "sm", onClick: () => setCodegenOpen(false), children: t("cancel") }) })
     ] }) })
   ] });
 }
@@ -22965,7 +23254,7 @@ function computeVirtualWindow(params) {
 }
 
 // examples/plugins/api-studio/src/client/components/Sidebar.tsx
-import { Fragment as Fragment11, jsx as jsx22, jsxs as jsxs22 } from "react/jsx-runtime";
+import { Fragment as Fragment11, jsx as jsx23, jsxs as jsxs23 } from "react/jsx-runtime";
 var SEARCH_DEBOUNCE_MS = 120;
 var FILTER_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 function isMacPlatform() {
@@ -23198,8 +23487,8 @@ function Sidebar({
     };
     if (row.kind === "collection") {
       const { collection: col, collapsed: colCollapsed, visibleCount } = row;
-      return /* @__PURE__ */ jsx22("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs22("div", { className: "as-tree-row", children: [
-        /* @__PURE__ */ jsxs22(
+      return /* @__PURE__ */ jsx23("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs23("div", { className: "as-tree-row", children: [
+        /* @__PURE__ */ jsxs23(
           "button",
           {
             type: "button",
@@ -23207,9 +23496,9 @@ function Sidebar({
             "aria-expanded": !colCollapsed,
             onClick: () => setCollapsedCols((prev) => ({ ...prev, [col.id]: !prev[col.id] })),
             children: [
-              colCollapsed ? /* @__PURE__ */ jsx22(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx22(ChevronDown, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx22("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
-              /* @__PURE__ */ jsxs22("span", { className: "as-tree-count as-tabular", children: [
+              colCollapsed ? /* @__PURE__ */ jsx23(ChevronRight, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx23(ChevronDown, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx23("span", { className: "as-tree-label", style: { fontWeight: 600 }, children: col.name }),
+              /* @__PURE__ */ jsxs23("span", { className: "as-tree-count as-tabular", children: [
                 "(",
                 visibleCount,
                 ")"
@@ -23217,7 +23506,7 @@ function Sidebar({
             ]
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23227,10 +23516,10 @@ function Sidebar({
             onClick: () => {
               actions.openScopeDefaultsModal({ kind: "collection", collectionId: col.id });
             },
-            children: /* @__PURE__ */ jsx22(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23240,10 +23529,10 @@ function Sidebar({
             onClick: () => {
               actions.openExportCollectionModal(col.id);
             },
-            children: /* @__PURE__ */ jsx22(Download, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(Download, { size: 11, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23257,10 +23546,10 @@ function Sidebar({
                 collectionName: col.name
               });
             },
-            children: /* @__PURE__ */ jsx22(Database, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(Database, { size: 11, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23270,15 +23559,15 @@ function Sidebar({
             onClick: () => {
               void actions.runCollectionStream(col.id, null);
             },
-            children: /* @__PURE__ */ jsx22(Play, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(Play, { size: 11, "aria-hidden": "true" })
           }
         )
       ] }) }, row.key);
     }
     if (row.kind === "folder") {
       const { collectionId: collectionId2, folder, displayCount, collapsed: fldCollapsed } = row;
-      return /* @__PURE__ */ jsx22("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs22("div", { className: "as-tree-row", children: [
-        /* @__PURE__ */ jsxs22(
+      return /* @__PURE__ */ jsx23("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs23("div", { className: "as-tree-row", children: [
+        /* @__PURE__ */ jsxs23(
           "button",
           {
             type: "button",
@@ -23289,9 +23578,9 @@ function Sidebar({
               [folder.id]: !prev[folder.id]
             })),
             children: [
-              fldCollapsed ? /* @__PURE__ */ jsx22(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx22(FolderOpen, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx22("span", { className: "as-tree-label", children: folder.name }),
-              /* @__PURE__ */ jsxs22("span", { className: "as-tree-count as-tabular", children: [
+              fldCollapsed ? /* @__PURE__ */ jsx23(Folder, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx23(FolderOpen, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx23("span", { className: "as-tree-label", children: folder.name }),
+              /* @__PURE__ */ jsxs23("span", { className: "as-tree-count as-tabular", children: [
                 "(",
                 displayCount,
                 ")"
@@ -23299,7 +23588,7 @@ function Sidebar({
             ]
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23313,10 +23602,10 @@ function Sidebar({
                 folderId: folder.id
               });
             },
-            children: /* @__PURE__ */ jsx22(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx22(
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23326,7 +23615,7 @@ function Sidebar({
             onClick: () => {
               void actions.runCollectionStream(collectionId2, folder.id);
             },
-            children: /* @__PURE__ */ jsx22(Play, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(Play, { size: 11, "aria-hidden": "true" })
           }
         )
       ] }) }, row.key);
@@ -23334,8 +23623,8 @@ function Sidebar({
     if (row.kind === "endpoint") {
       const { collectionId: collectionId2, endpoint: ep2, casesCount, casesExpanded } = row;
       const isDep = Boolean(ep2.docMeta?.deprecated);
-      return /* @__PURE__ */ jsx22("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs22("div", { className: "as-tree-ep-row", children: [
-        /* @__PURE__ */ jsx22(
+      return /* @__PURE__ */ jsx23("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs23("div", { className: "as-tree-ep-row", children: [
+        /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23344,8 +23633,8 @@ function Sidebar({
             "data-active": ep2.id === activeEndpointId && !activeCaseId,
             "data-deprecated": isDep,
             onClick: () => actions.openEndpointTab(collectionId2, ep2),
-            children: /* @__PURE__ */ jsxs22("span", { className: "as-tree-main", children: [
-              /* @__PURE__ */ jsx22(
+            children: /* @__PURE__ */ jsxs23("span", { className: "as-tree-main", children: [
+              /* @__PURE__ */ jsx23(
                 "span",
                 {
                   className: "as-method-text",
@@ -23354,7 +23643,7 @@ function Sidebar({
                   children: formatShortMethod(ep2.method)
                 }
               ),
-              /* @__PURE__ */ jsx22(
+              /* @__PURE__ */ jsx23(
                 "span",
                 {
                   className: "as-tree-label",
@@ -23365,7 +23654,7 @@ function Sidebar({
             ] })
           }
         ),
-        casesCount > 0 && /* @__PURE__ */ jsxs22(
+        casesCount > 0 && /* @__PURE__ */ jsxs23(
           "button",
           {
             type: "button",
@@ -23374,16 +23663,16 @@ function Sidebar({
             title: `${casesCount} cases`,
             onClick: () => setExpandedCaseEndpoints((prev) => ({ ...prev, [ep2.id]: !prev[ep2.id] })),
             children: [
-              /* @__PURE__ */ jsx22(FlaskConical, { size: 10, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx22("span", { children: casesCount })
+              /* @__PURE__ */ jsx23(FlaskConical, { size: 10, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx23("span", { children: casesCount })
             ]
           }
         )
       ] }) }, row.key);
     }
     const { collectionId, endpoint: ep, testCase: tc } = row;
-    return /* @__PURE__ */ jsx22("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs22("div", { className: "as-tree-case-row", children: [
-      /* @__PURE__ */ jsxs22(
+    return /* @__PURE__ */ jsx23("div", { className: "as-virtual-row", style: { paddingLeft: indentPx }, ...treeItemAria, children: /* @__PURE__ */ jsxs23("div", { className: "as-tree-case-row", children: [
+      /* @__PURE__ */ jsxs23(
         "button",
         {
           type: "button",
@@ -23391,12 +23680,12 @@ function Sidebar({
           "data-active": ep.id === activeEndpointId && activeCaseId === tc.id,
           onClick: () => actions.openEndpointCaseTab(collectionId, ep, tc),
           children: [
-            /* @__PURE__ */ jsx22(FlaskConical, { size: 11, "aria-hidden": "true", className: "as-case-icon" }),
-            /* @__PURE__ */ jsx22("span", { className: "as-tree-label", children: tc.name })
+            /* @__PURE__ */ jsx23(FlaskConical, { size: 11, "aria-hidden": "true", className: "as-case-icon" }),
+            /* @__PURE__ */ jsx23("span", { className: "as-tree-label", children: tc.name })
           ]
         }
       ),
-      /* @__PURE__ */ jsx22(
+      /* @__PURE__ */ jsx23(
         "button",
         {
           type: "button",
@@ -23404,7 +23693,7 @@ function Sidebar({
           title: t("caseDeleteAria"),
           "aria-label": `${t("caseDeleteAria")} ${tc.name}`,
           onClick: () => void actions.deleteEndpointCase(collectionId, ep.id, tc.id),
-          children: /* @__PURE__ */ jsx22(X, { size: 10, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx23(X, { size: 10, "aria-hidden": "true" })
         }
       )
     ] }) }, row.key);
@@ -23461,9 +23750,9 @@ function Sidebar({
     }
     setInlinePrompt(null);
   };
-  return /* @__PURE__ */ jsxs22("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
-    (store.sidebarMode === "collections" || store.sidebarMode === "schemas") && /* @__PURE__ */ jsxs22("div", { className: "as-project-switcher", ref: switcherWrapRef, children: [
-      /* @__PURE__ */ jsxs22(
+  return /* @__PURE__ */ jsxs23("aside", { className: "as-sidebar", "aria-label": "API Collections & History", children: [
+    (store.sidebarMode === "collections" || store.sidebarMode === "schemas") && /* @__PURE__ */ jsxs23("div", { className: "as-project-switcher", ref: switcherWrapRef, children: [
+      /* @__PURE__ */ jsxs23(
         "button",
         {
           ref: switcherTriggerRef,
@@ -23479,31 +23768,31 @@ function Sidebar({
             setCreateMenuOpen(false);
           },
           children: [
-            /* @__PURE__ */ jsx22(Layers, { size: 13, "aria-hidden": "true", className: "as-project-icon" }),
-            /* @__PURE__ */ jsx22("span", { className: "as-project-name", children: activeCollection ? activeCollection.name : t("projectSwitcherEmpty") }),
-            activeCollection && /* @__PURE__ */ jsx22("span", { className: "as-project-count as-tabular", children: store.collectionEndpointCounts?.[activeCollection.id] ?? activeCollection.endpoints.length }),
-            /* @__PURE__ */ jsx22(ChevronDown, { size: 12, "aria-hidden": "true", className: "as-project-chevron" })
+            /* @__PURE__ */ jsx23(Layers, { size: 13, "aria-hidden": "true", className: "as-project-icon" }),
+            /* @__PURE__ */ jsx23("span", { className: "as-project-name", children: activeCollection ? activeCollection.name : t("projectSwitcherEmpty") }),
+            activeCollection && /* @__PURE__ */ jsx23("span", { className: "as-project-count as-tabular", children: store.collectionEndpointCounts?.[activeCollection.id] ?? activeCollection.endpoints.length }),
+            /* @__PURE__ */ jsx23(ChevronDown, { size: 12, "aria-hidden": "true", className: "as-project-chevron" })
           ]
         }
       ),
-      switcherOpen && /* @__PURE__ */ jsxs22("div", { className: "as-project-popover", role: "menu", "aria-label": t("projectSwitcherTitle"), children: [
-        /* @__PURE__ */ jsxs22("div", { className: "as-project-popover-head", children: [
-          /* @__PURE__ */ jsx22("span", { children: t("projectSwitcherTitle") }),
-          /* @__PURE__ */ jsx22("span", { className: "as-tabular", children: store.collections.length })
+      switcherOpen && /* @__PURE__ */ jsxs23("div", { className: "as-project-popover", role: "menu", "aria-label": t("projectSwitcherTitle"), children: [
+        /* @__PURE__ */ jsxs23("div", { className: "as-project-popover-head", children: [
+          /* @__PURE__ */ jsx23("span", { children: t("projectSwitcherTitle") }),
+          /* @__PURE__ */ jsx23("span", { className: "as-tabular", children: store.collections.length })
         ] }),
-        store.collections.length === 0 ? /* @__PURE__ */ jsx22("div", { className: "as-project-popover-empty", children: t("projectSwitcherEmpty") }) : /* @__PURE__ */ jsx22("div", { className: "as-project-list", children: store.collections.map((col) => {
+        store.collections.length === 0 ? /* @__PURE__ */ jsx23("div", { className: "as-project-popover-empty", children: t("projectSwitcherEmpty") }) : /* @__PURE__ */ jsx23("div", { className: "as-project-list", children: store.collections.map((col) => {
           const isActive = col.id === activeCollection?.id;
           const isConfirming = pendingDeleteColId === col.id;
           if (isConfirming) {
-            return /* @__PURE__ */ jsxs22("div", { className: "as-project-delete-confirm", children: [
-              /* @__PURE__ */ jsxs22("span", { className: "as-project-delete-label", title: col.name, children: [
+            return /* @__PURE__ */ jsxs23("div", { className: "as-project-delete-confirm", children: [
+              /* @__PURE__ */ jsxs23("span", { className: "as-project-delete-label", title: col.name, children: [
                 t("deleteCollectionConfirm"),
                 "\u300C",
                 col.name,
                 "\u300D?"
               ] }),
-              /* @__PURE__ */ jsxs22("div", { className: "as-project-delete-btns", children: [
-                /* @__PURE__ */ jsx22(
+              /* @__PURE__ */ jsxs23("div", { className: "as-project-delete-btns", children: [
+                /* @__PURE__ */ jsx23(
                   "button",
                   {
                     type: "button",
@@ -23515,7 +23804,7 @@ function Sidebar({
                     children: t("deleteCollectionConfirm")
                   }
                 ),
-                /* @__PURE__ */ jsx22(
+                /* @__PURE__ */ jsx23(
                   "button",
                   {
                     type: "button",
@@ -23527,13 +23816,13 @@ function Sidebar({
               ] })
             ] }, col.id);
           }
-          return /* @__PURE__ */ jsxs22(
+          return /* @__PURE__ */ jsxs23(
             "div",
             {
               className: "as-project-item",
               "data-active": isActive,
               children: [
-                /* @__PURE__ */ jsxs22(
+                /* @__PURE__ */ jsxs23(
                   "button",
                   {
                     type: "button",
@@ -23546,14 +23835,14 @@ function Sidebar({
                       setPendingDeleteColId(null);
                     },
                     children: [
-                      /* @__PURE__ */ jsx22("span", { className: "as-project-check", "aria-hidden": "true", children: isActive && /* @__PURE__ */ jsx22(Check, { size: 12 }) }),
-                      /* @__PURE__ */ jsx22("span", { className: "as-project-item-name", title: col.name, children: col.name }),
-                      /* @__PURE__ */ jsx22("span", { className: "as-project-item-count as-tabular", children: store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length })
+                      /* @__PURE__ */ jsx23("span", { className: "as-project-check", "aria-hidden": "true", children: isActive && /* @__PURE__ */ jsx23(Check, { size: 12 }) }),
+                      /* @__PURE__ */ jsx23("span", { className: "as-project-item-name", title: col.name, children: col.name }),
+                      /* @__PURE__ */ jsx23("span", { className: "as-project-item-count as-tabular", children: store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length })
                     ]
                   }
                 ),
-                /* @__PURE__ */ jsxs22("div", { className: "as-project-item-actions", children: [
-                  /* @__PURE__ */ jsx22(
+                /* @__PURE__ */ jsxs23("div", { className: "as-project-item-actions", children: [
+                  /* @__PURE__ */ jsx23(
                     "button",
                     {
                       type: "button",
@@ -23564,10 +23853,10 @@ function Sidebar({
                         setSwitcherOpen(false);
                         void actions.runCollectionStream(col.id, null);
                       },
-                      children: /* @__PURE__ */ jsx22(Play, { size: 11, "aria-hidden": "true" })
+                      children: /* @__PURE__ */ jsx23(Play, { size: 11, "aria-hidden": "true" })
                     }
                   ),
-                  /* @__PURE__ */ jsx22(
+                  /* @__PURE__ */ jsx23(
                     "button",
                     {
                       type: "button",
@@ -23578,10 +23867,10 @@ function Sidebar({
                         setSwitcherOpen(false);
                         actions.openScopeDefaultsModal({ kind: "collection", collectionId: col.id });
                       },
-                      children: /* @__PURE__ */ jsx22(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
+                      children: /* @__PURE__ */ jsx23(SlidersHorizontal, { size: 11, "aria-hidden": "true" })
                     }
                   ),
-                  /* @__PURE__ */ jsx22(
+                  /* @__PURE__ */ jsx23(
                     "button",
                     {
                       type: "button",
@@ -23592,10 +23881,10 @@ function Sidebar({
                         setSwitcherOpen(false);
                         actions.openExportCollectionModal(col.id);
                       },
-                      children: /* @__PURE__ */ jsx22(Download, { size: 11, "aria-hidden": "true" })
+                      children: /* @__PURE__ */ jsx23(Download, { size: 11, "aria-hidden": "true" })
                     }
                   ),
-                  /* @__PURE__ */ jsx22(
+                  /* @__PURE__ */ jsx23(
                     "button",
                     {
                       type: "button",
@@ -23603,7 +23892,7 @@ function Sidebar({
                       title: t("deleteCollection"),
                       "aria-label": `${t("deleteCollection")} ${col.name}`,
                       onClick: () => setPendingDeleteColId(col.id),
-                      children: /* @__PURE__ */ jsx22(Trash, { size: 11, "aria-hidden": "true" })
+                      children: /* @__PURE__ */ jsx23(Trash, { size: 11, "aria-hidden": "true" })
                     }
                   )
                 ] })
@@ -23612,8 +23901,8 @@ function Sidebar({
             col.id
           );
         }) }),
-        /* @__PURE__ */ jsxs22("div", { className: "as-project-footer", children: [
-          /* @__PURE__ */ jsxs22(
+        /* @__PURE__ */ jsxs23("div", { className: "as-project-footer", children: [
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23624,12 +23913,12 @@ function Sidebar({
                 setInlinePrompt({ kind: "collection", value: "" });
               },
               children: [
-                /* @__PURE__ */ jsx22(Plus, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("newProjectBtn") })
+                /* @__PURE__ */ jsx23(Plus, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("newProjectBtn") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23640,18 +23929,18 @@ function Sidebar({
                 actions.setActiveModal("import-hub");
               },
               children: [
-                /* @__PURE__ */ jsx22(Globe, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: "API Hub" })
+                /* @__PURE__ */ jsx23(Globe, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: "API Hub" })
               ]
             }
           )
         ] })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-search", children: [
-      /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-search-wrap", children: [
-        /* @__PURE__ */ jsx22(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx22(
+    /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-search", children: [
+      /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-search-wrap", children: [
+        /* @__PURE__ */ jsx23(Search, { size: 12, className: "as-sidebar-search-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx23(
           "input",
           {
             ref: searchInputRef,
@@ -23670,7 +23959,7 @@ function Sidebar({
             }
           }
         ),
-        search ? /* @__PURE__ */ jsx22(
+        search ? /* @__PURE__ */ jsx23(
           "button",
           {
             type: "button",
@@ -23681,12 +23970,12 @@ function Sidebar({
               setSearch("");
               searchInputRef.current?.focus();
             },
-            children: /* @__PURE__ */ jsx22(X, { size: 11, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(X, { size: 11, "aria-hidden": "true" })
           }
-        ) : /* @__PURE__ */ jsx22("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
+        ) : /* @__PURE__ */ jsx23("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
       ] }),
-      /* @__PURE__ */ jsxs22("div", { className: "as-dropdown-wrap", ref: filterWrapRef, children: [
-        /* @__PURE__ */ jsxs22(
+      /* @__PURE__ */ jsxs23("div", { className: "as-dropdown-wrap", ref: filterWrapRef, children: [
+        /* @__PURE__ */ jsxs23(
           "button",
           {
             ref: filterTriggerRef,
@@ -23698,16 +23987,16 @@ function Sidebar({
             title: t("sidebarFilterBtn"),
             onClick: () => setFilterOpen((v) => !v),
             children: [
-              /* @__PURE__ */ jsx22(Funnel, { size: 12, "aria-hidden": "true" }),
-              hasActiveFilter && /* @__PURE__ */ jsx22("span", { className: "as-filter-dot", "aria-hidden": "true" })
+              /* @__PURE__ */ jsx23(Funnel, { size: 12, "aria-hidden": "true" }),
+              hasActiveFilter && /* @__PURE__ */ jsx23("span", { className: "as-filter-dot", "aria-hidden": "true" })
             ]
           }
         ),
-        filterOpen && /* @__PURE__ */ jsxs22("div", { className: "as-filter-popover", role: "dialog", "aria-label": t("sidebarFilterBtn"), children: [
-          /* @__PURE__ */ jsxs22("div", { className: "as-filter-section", children: [
-            /* @__PURE__ */ jsx22("div", { className: "as-filter-title", children: t("sidebarFilterMethod") }),
-            /* @__PURE__ */ jsxs22("div", { className: "as-filter-pills", children: [
-              /* @__PURE__ */ jsx22(
+        filterOpen && /* @__PURE__ */ jsxs23("div", { className: "as-filter-popover", role: "dialog", "aria-label": t("sidebarFilterBtn"), children: [
+          /* @__PURE__ */ jsxs23("div", { className: "as-filter-section", children: [
+            /* @__PURE__ */ jsx23("div", { className: "as-filter-title", children: t("sidebarFilterMethod") }),
+            /* @__PURE__ */ jsxs23("div", { className: "as-filter-pills", children: [
+              /* @__PURE__ */ jsx23(
                 "button",
                 {
                   type: "button",
@@ -23717,7 +24006,7 @@ function Sidebar({
                   children: t("sidebarFilterAll")
                 }
               ),
-              FILTER_METHODS.map((m) => /* @__PURE__ */ jsx22(
+              FILTER_METHODS.map((m) => /* @__PURE__ */ jsx23(
                 "button",
                 {
                   type: "button",
@@ -23730,13 +24019,13 @@ function Sidebar({
               ))
             ] })
           ] }),
-          /* @__PURE__ */ jsxs22("div", { className: "as-filter-section", children: [
-            /* @__PURE__ */ jsx22("div", { className: "as-filter-title", children: t("sidebarFilterDeprecated") }),
-            /* @__PURE__ */ jsx22("div", { className: "as-filter-pills", children: [
+          /* @__PURE__ */ jsxs23("div", { className: "as-filter-section", children: [
+            /* @__PURE__ */ jsx23("div", { className: "as-filter-title", children: t("sidebarFilterDeprecated") }),
+            /* @__PURE__ */ jsx23("div", { className: "as-filter-pills", children: [
               ["all", t("sidebarFilterDepAll")],
               ["only", t("sidebarFilterDepOnly")],
               ["hide", t("sidebarFilterDepHide")]
-            ].map(([val, label]) => /* @__PURE__ */ jsx22(
+            ].map(([val, label]) => /* @__PURE__ */ jsx23(
               "button",
               {
                 type: "button",
@@ -23748,7 +24037,7 @@ function Sidebar({
               val
             )) })
           ] }),
-          hasActiveFilter && /* @__PURE__ */ jsx22(
+          hasActiveFilter && /* @__PURE__ */ jsx23(
             "button",
             {
               type: "button",
@@ -23762,8 +24051,8 @@ function Sidebar({
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs22("div", { className: "as-dropdown-wrap", ref: createWrapRef, children: [
-        /* @__PURE__ */ jsx22(
+      /* @__PURE__ */ jsxs23("div", { className: "as-dropdown-wrap", ref: createWrapRef, children: [
+        /* @__PURE__ */ jsx23(
           "button",
           {
             ref: createTriggerRef,
@@ -23774,11 +24063,11 @@ function Sidebar({
             "aria-label": t("newBtn"),
             title: t("newBtn"),
             onClick: () => setCreateMenuOpen((v) => !v),
-            children: /* @__PURE__ */ jsx22(Plus, { size: 13, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx23(Plus, { size: 13, "aria-hidden": "true" })
           }
         ),
-        createMenuOpen && /* @__PURE__ */ jsxs22("div", { className: "as-dropdown-menu as-create-menu", role: "menu", children: [
-          /* @__PURE__ */ jsxs22(
+        createMenuOpen && /* @__PURE__ */ jsxs23("div", { className: "as-dropdown-menu as-create-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23786,12 +24075,12 @@ function Sidebar({
               className: "as-dropdown-item",
               onClick: handleCreateHttp,
               children: [
-                /* @__PURE__ */ jsx22(Globe, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuHttp") })
+                /* @__PURE__ */ jsx23(Globe, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuHttp") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23799,12 +24088,12 @@ function Sidebar({
               className: "as-dropdown-item",
               onClick: handleCreateGraphql,
               children: [
-                /* @__PURE__ */ jsx22(Braces, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuGraphql") })
+                /* @__PURE__ */ jsx23(Braces, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuGraphql") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23815,12 +24104,12 @@ function Sidebar({
                 actions.setActiveModal("ws");
               },
               children: [
-                /* @__PURE__ */ jsx22(PlugZap, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuWs") })
+                /* @__PURE__ */ jsx23(PlugZap, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuWs") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23831,13 +24120,13 @@ function Sidebar({
                 actions.setActiveModal("sse");
               },
               children: [
-                /* @__PURE__ */ jsx22(Activity, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuSse") })
+                /* @__PURE__ */ jsx23(Activity, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuSse") })
               ]
             }
           ),
-          /* @__PURE__ */ jsx22("div", { className: "as-dropdown-sep", role: "separator" }),
-          targetCollectionId && /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsx23("div", { className: "as-dropdown-sep", role: "separator" }),
+          targetCollectionId && /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23849,12 +24138,12 @@ function Sidebar({
                 setInlinePrompt({ kind: "schema", value: "" });
               },
               children: [
-                /* @__PURE__ */ jsx22(Box, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createNewSchemaMenu") })
+                /* @__PURE__ */ jsx23(Box, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createNewSchemaMenu") })
               ]
             }
           ),
-          targetCollectionId && /* @__PURE__ */ jsxs22(
+          targetCollectionId && /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23865,12 +24154,12 @@ function Sidebar({
                 setInlinePrompt({ kind: "folder", value: "" });
               },
               children: [
-                /* @__PURE__ */ jsx22(FolderPlus, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuFolder") })
+                /* @__PURE__ */ jsx23(FolderPlus, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuFolder") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -23881,16 +24170,16 @@ function Sidebar({
                 setInlinePrompt({ kind: "collection", value: "" });
               },
               children: [
-                /* @__PURE__ */ jsx22(Layers, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("createMenuCollection") })
+                /* @__PURE__ */ jsx23(Layers, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("createMenuCollection") })
               ]
             }
           )
         ] })
       ] })
     ] }),
-    inlinePrompt && /* @__PURE__ */ jsxs22("form", { className: "as-sidebar-inline-prompt", onSubmit: (e) => void handleSubmitInlinePrompt(e), children: [
-      /* @__PURE__ */ jsx22(
+    inlinePrompt && /* @__PURE__ */ jsxs23("form", { className: "as-sidebar-inline-prompt", onSubmit: (e) => void handleSubmitInlinePrompt(e), children: [
+      /* @__PURE__ */ jsx23(
         "input",
         {
           type: "text",
@@ -23904,8 +24193,8 @@ function Sidebar({
           }
         }
       ),
-      /* @__PURE__ */ jsx22("button", { type: "submit", className: "as-icon-btn", style: { height: 24, padding: "0 7px" }, children: "OK" }),
-      /* @__PURE__ */ jsx22(
+      /* @__PURE__ */ jsx23("button", { type: "submit", className: "as-icon-btn", style: { height: 24, padding: "0 7px" }, children: "OK" }),
+      /* @__PURE__ */ jsx23(
         "button",
         {
           type: "button",
@@ -23913,13 +24202,13 @@ function Sidebar({
           style: { height: 24, padding: "0 5px" },
           onClick: () => setInlinePrompt(null),
           "aria-label": t("close"),
-          children: /* @__PURE__ */ jsx22(X, { size: 11 })
+          children: /* @__PURE__ */ jsx23(X, { size: 11 })
         }
       )
     ] }),
-    /* @__PURE__ */ jsx22("div", { className: "as-sidebar-list", ref: listRef, onScroll: handleListScroll, children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-empty", children: [
-      /* @__PURE__ */ jsx22("p", { className: "as-sidebar-empty-text", children: t("emptyCollections") }),
-      /* @__PURE__ */ jsxs22(
+    /* @__PURE__ */ jsx23("div", { className: "as-sidebar-list", ref: listRef, onScroll: handleListScroll, children: store.sidebarMode === "collections" ? store.collections.length === 0 ? /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx23("p", { className: "as-sidebar-empty-text", children: t("emptyCollections") }),
+      /* @__PURE__ */ jsxs23(
         Button,
         {
           type: "button",
@@ -23927,14 +24216,14 @@ function Sidebar({
           size: "xs",
           onClick: () => actions.setActiveModal("import-spec"),
           children: [
-            /* @__PURE__ */ jsx22(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx22("span", { children: t("importBtn") })
+            /* @__PURE__ */ jsx23(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx23("span", { children: t("importBtn") })
           ]
         }
       )
-    ] }) : activeCollection && activeCollection.endpoints.length === 0 && activeCollection.folders.length === 0 ? /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-empty", children: [
-      /* @__PURE__ */ jsx22("p", { className: "as-sidebar-empty-text", children: t("emptyActiveCollection") }),
-      /* @__PURE__ */ jsxs22(
+    ] }) : activeCollection && activeCollection.endpoints.length === 0 && activeCollection.folders.length === 0 ? /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx23("p", { className: "as-sidebar-empty-text", children: t("emptyActiveCollection") }),
+      /* @__PURE__ */ jsxs23(
         Button,
         {
           type: "button",
@@ -23942,14 +24231,14 @@ function Sidebar({
           size: "xs",
           onClick: handleCreateHttp,
           children: [
-            /* @__PURE__ */ jsx22(Plus, { size: 11, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx22("span", { children: t("createMenuHttp") })
+            /* @__PURE__ */ jsx23(Plus, { size: 11, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx23("span", { children: t("createMenuHttp") })
           ]
         }
       )
-    ] }) : (keyword || hasActiveFilter) && flatTree.totalMatchedEndpoints === 0 ? /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-empty", children: [
-      /* @__PURE__ */ jsx22("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
-      /* @__PURE__ */ jsx22(
+    ] }) : (keyword || hasActiveFilter) && flatTree.totalMatchedEndpoints === 0 ? /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-empty", children: [
+      /* @__PURE__ */ jsx23("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
+      /* @__PURE__ */ jsx23(
         Button,
         {
           type: "button",
@@ -23959,10 +24248,10 @@ function Sidebar({
             resetAllFilters();
             searchInputRef.current?.focus();
           },
-          children: /* @__PURE__ */ jsx22("span", { children: t("sidebarFilterReset") })
+          children: /* @__PURE__ */ jsx23("span", { children: t("sidebarFilterReset") })
         }
       )
-    ] }) : virtualWindow.virtualized ? /* @__PURE__ */ jsx22(
+    ] }) : virtualWindow.virtualized ? /* @__PURE__ */ jsx23(
       "div",
       {
         role: "tree",
@@ -23971,7 +24260,7 @@ function Sidebar({
         "data-virtualized": "true",
         "data-total-rows": flatTree.rows.length,
         style: { height: virtualWindow.totalHeight },
-        children: /* @__PURE__ */ jsx22(
+        children: /* @__PURE__ */ jsx23(
           "div",
           {
             className: "as-virtual-window",
@@ -23980,7 +24269,7 @@ function Sidebar({
           }
         )
       }
-    ) : /* @__PURE__ */ jsx22(
+    ) : /* @__PURE__ */ jsx23(
       "div",
       {
         role: "tree",
@@ -23997,11 +24286,11 @@ function Sidebar({
         (m) => m.name.toLowerCase().includes(q) || (m.folderPath ?? "").toLowerCase().includes(q) || (m.description ?? "").toLowerCase().includes(q)
       ) : allModels;
       if (!colId || filtered.length === 0) {
-        return /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-empty", children: [
-          /* @__PURE__ */ jsx22("p", { className: "as-sidebar-empty-text", children: q ? t("noMatchingEndpoints") : t("schemaEmptyTitle") }),
-          !q && /* @__PURE__ */ jsxs22(Fragment11, { children: [
-            /* @__PURE__ */ jsx22("p", { className: "as-muted-note", style: { fontSize: 11.5, margin: "0 0 8px" }, children: t("schemaEmptyHint") }),
-            colId && /* @__PURE__ */ jsxs22(
+        return /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-empty", children: [
+          /* @__PURE__ */ jsx23("p", { className: "as-sidebar-empty-text", children: q ? t("noMatchingEndpoints") : t("schemaEmptyTitle") }),
+          !q && /* @__PURE__ */ jsxs23(Fragment11, { children: [
+            /* @__PURE__ */ jsx23("p", { className: "as-muted-note", style: { fontSize: 11.5, margin: "0 0 8px" }, children: t("schemaEmptyHint") }),
+            colId && /* @__PURE__ */ jsxs23(
               Button,
               {
                 type: "button",
@@ -24009,8 +24298,8 @@ function Sidebar({
                 size: "xs",
                 onClick: () => setInlinePrompt({ kind: "schema", value: "" }),
                 children: [
-                  /* @__PURE__ */ jsx22(Plus, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx22("span", { children: t("createNewSchemaMenu") })
+                  /* @__PURE__ */ jsx23(Plus, { size: 11, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx23("span", { children: t("createNewSchemaMenu") })
                 ]
               }
             )
@@ -24072,22 +24361,22 @@ function Sidebar({
       };
       const renderSchemaRow = (row) => {
         if (row.kind === "group") {
-          return /* @__PURE__ */ jsxs22("div", { className: "as-schema-group-row", style: { height: SIDEBAR_ROW_HEIGHT }, children: [
-            /* @__PURE__ */ jsx22(Folder, { size: 12, "aria-hidden": "true", style: { opacity: 0.7 } }),
-            /* @__PURE__ */ jsx22("span", { className: "as-tree-label", children: row.label }),
-            /* @__PURE__ */ jsx22("span", { className: "as-tree-count as-tabular", children: row.count })
+          return /* @__PURE__ */ jsxs23("div", { className: "as-schema-group-row", style: { height: SIDEBAR_ROW_HEIGHT }, children: [
+            /* @__PURE__ */ jsx23(Folder, { size: 12, "aria-hidden": "true", style: { opacity: 0.7 } }),
+            /* @__PURE__ */ jsx23("span", { className: "as-tree-label", children: row.label }),
+            /* @__PURE__ */ jsx23("span", { className: "as-tree-count as-tabular", children: row.count })
           ] }, row.key);
         }
         const m = row.model;
         const isSelected = store.activeSchemaTabId === `schema-tab-${m.id}`;
-        return /* @__PURE__ */ jsxs22(
+        return /* @__PURE__ */ jsxs23(
           "div",
           {
             className: "as-tree-row as-schema-row",
             "data-active": isSelected,
             style: useVirtual ? { height: SIDEBAR_ROW_HEIGHT } : void 0,
             children: [
-              /* @__PURE__ */ jsxs22(
+              /* @__PURE__ */ jsxs23(
                 "button",
                 {
                   type: "button",
@@ -24095,13 +24384,13 @@ function Sidebar({
                   title: m.description ? `${m.name} \u2014 ${m.description}` : m.name,
                   onClick: () => void actions.openSchemaTab(colId, m.id),
                   children: [
-                    /* @__PURE__ */ jsx22("span", { className: "as-schema-type-pill font-mono", "data-type": m.rootType, children: shortTypeLabel(m.rootType) }),
-                    /* @__PURE__ */ jsx22("span", { className: "as-tree-label font-mono", children: m.name })
+                    /* @__PURE__ */ jsx23("span", { className: "as-schema-type-pill font-mono", "data-type": m.rootType, children: shortTypeLabel(m.rootType) }),
+                    /* @__PURE__ */ jsx23("span", { className: "as-tree-label font-mono", children: m.name })
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs22("div", { className: "as-schema-row-actions", children: [
-                /* @__PURE__ */ jsx22(
+              /* @__PURE__ */ jsxs23("div", { className: "as-schema-row-actions", children: [
+                /* @__PURE__ */ jsx23(
                   "button",
                   {
                     type: "button",
@@ -24112,10 +24401,10 @@ function Sidebar({
                       ev.stopPropagation();
                       void actions.duplicateSchema(colId, m.id);
                     },
-                    children: /* @__PURE__ */ jsx22(Copy, { size: 11, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx23(Copy, { size: 11, "aria-hidden": "true" })
                   }
                 ),
-                /* @__PURE__ */ jsx22(
+                /* @__PURE__ */ jsx23(
                   "button",
                   {
                     type: "button",
@@ -24126,7 +24415,7 @@ function Sidebar({
                       ev.stopPropagation();
                       void actions.deleteSchema(colId, m.id);
                     },
-                    children: /* @__PURE__ */ jsx22(Trash, { size: 11, "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx23(Trash, { size: 11, "aria-hidden": "true" })
                   }
                 )
               ] })
@@ -24136,17 +24425,17 @@ function Sidebar({
         );
       };
       if (useVirtual) {
-        return /* @__PURE__ */ jsx22("div", { style: { position: "relative", height: win.totalHeight }, role: "tree", children: /* @__PURE__ */ jsx22("div", { style: { transform: `translateY(${win.offsetY}px)` }, children: visibleRows.map(renderSchemaRow) }) });
+        return /* @__PURE__ */ jsx23("div", { style: { position: "relative", height: win.totalHeight }, role: "tree", children: /* @__PURE__ */ jsx23("div", { style: { transform: `translateY(${win.offsetY}px)` }, children: visibleRows.map(renderSchemaRow) }) });
       }
-      return /* @__PURE__ */ jsx22("div", { className: "as-schema-list", role: "tree", children: visibleRows.map(renderSchemaRow) });
-    })() : store.history.length === 0 ? /* @__PURE__ */ jsx22("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
+      return /* @__PURE__ */ jsx23("div", { className: "as-schema-list", role: "tree", children: visibleRows.map(renderSchemaRow) });
+    })() : store.history.length === 0 ? /* @__PURE__ */ jsx23("div", { style: { padding: "16px 8px", color: "var(--ui-muted-foreground)", fontSize: 11.5 }, children: t("emptyHistory") }) : (() => {
       const filteredHistory = store.history.filter(
         (h) => (methodFilter === "ALL" || h.method === methodFilter) && (!keyword || h.url.toLowerCase().includes(keyword) || (h.endpointName ?? "").toLowerCase().includes(keyword))
       );
       if ((keyword || methodFilter !== "ALL") && filteredHistory.length === 0) {
-        return /* @__PURE__ */ jsxs22("div", { className: "as-sidebar-empty", children: [
-          /* @__PURE__ */ jsx22("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
-          /* @__PURE__ */ jsx22(
+        return /* @__PURE__ */ jsxs23("div", { className: "as-sidebar-empty", children: [
+          /* @__PURE__ */ jsx23("p", { className: "as-sidebar-empty-text", children: t("noMatchingEndpoints") }),
+          /* @__PURE__ */ jsx23(
             Button,
             {
               type: "button",
@@ -24156,13 +24445,13 @@ function Sidebar({
                 resetAllFilters();
                 searchInputRef.current?.focus();
               },
-              children: /* @__PURE__ */ jsx22("span", { children: t("sidebarFilterReset") })
+              children: /* @__PURE__ */ jsx23("span", { children: t("sidebarFilterReset") })
             }
           )
         ] });
       }
-      return /* @__PURE__ */ jsxs22("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
-        /* @__PURE__ */ jsx22("div", { style: { display: "flex", justifyContent: "flex-end", paddingBottom: 2 }, children: /* @__PURE__ */ jsxs22(
+      return /* @__PURE__ */ jsxs23("div", { style: { display: "flex", flexDirection: "column", gap: 3 }, children: [
+        /* @__PURE__ */ jsx23("div", { style: { display: "flex", justifyContent: "flex-end", paddingBottom: 2 }, children: /* @__PURE__ */ jsxs23(
           "button",
           {
             type: "button",
@@ -24170,12 +24459,12 @@ function Sidebar({
             onClick: () => void actions.clearHistory(),
             title: t("clearHistory"),
             children: [
-              /* @__PURE__ */ jsx22(Trash, { size: 11, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx22("span", { children: t("clearHistory") })
+              /* @__PURE__ */ jsx23(Trash, { size: 11, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx23("span", { children: t("clearHistory") })
             ]
           }
         ) }),
-        filteredHistory.map((item) => /* @__PURE__ */ jsxs22(
+        filteredHistory.map((item) => /* @__PURE__ */ jsxs23(
           "button",
           {
             type: "button",
@@ -24190,11 +24479,11 @@ function Sidebar({
               body: item.requestSnapshot.body
             }),
             children: [
-              /* @__PURE__ */ jsxs22("span", { className: "as-tree-main", children: [
-                /* @__PURE__ */ jsx22("span", { className: "as-method-text", "data-method": item.method, children: formatShortMethod(item.method) }),
-                /* @__PURE__ */ jsx22("span", { className: "as-tree-label", title: item.url, children: item.endpointName || item.url })
+              /* @__PURE__ */ jsxs23("span", { className: "as-tree-main", children: [
+                /* @__PURE__ */ jsx23("span", { className: "as-method-text", "data-method": item.method, children: formatShortMethod(item.method) }),
+                /* @__PURE__ */ jsx23("span", { className: "as-tree-label", title: item.url, children: item.endpointName || item.url })
               ] }),
-              /* @__PURE__ */ jsx22(
+              /* @__PURE__ */ jsx23(
                 "span",
                 {
                   style: {
@@ -24213,7 +24502,7 @@ function Sidebar({
         ))
       ] });
     })() }),
-    /* @__PURE__ */ jsx22("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs22(
+    /* @__PURE__ */ jsx23("div", { className: "as-sidebar-footer", children: /* @__PURE__ */ jsxs23(
       "div",
       {
         className: "as-segmented",
@@ -24235,7 +24524,7 @@ function Sidebar({
           }
         },
         children: [
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -24246,12 +24535,12 @@ function Sidebar({
               "data-active": store.sidebarMode === "collections",
               onClick: () => actions.setSidebarMode("collections"),
               children: [
-                /* @__PURE__ */ jsx22(Layers, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("collections") })
+                /* @__PURE__ */ jsx23(Layers, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("collections") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -24262,15 +24551,15 @@ function Sidebar({
               "data-active": store.sidebarMode === "schemas",
               onClick: () => actions.setSidebarMode("schemas"),
               children: [
-                /* @__PURE__ */ jsx22(Box, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsxs22("span", { children: [
+                /* @__PURE__ */ jsx23(Box, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsxs23("span", { children: [
                   t("sidebarSchemasTab"),
                   targetCollectionId && (store.schemasByCollection?.[targetCollectionId]?.length ?? 0) > 0 ? ` (${store.schemasByCollection?.[targetCollectionId].length})` : ""
                 ] })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs22(
+          /* @__PURE__ */ jsxs23(
             "button",
             {
               type: "button",
@@ -24281,8 +24570,8 @@ function Sidebar({
               "data-active": store.sidebarMode === "history",
               onClick: () => actions.setSidebarMode("history"),
               children: [
-                /* @__PURE__ */ jsx22(Clock, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx22("span", { children: t("history") })
+                /* @__PURE__ */ jsx23(Clock, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx23("span", { children: t("history") })
               ]
             }
           )
@@ -24294,7 +24583,7 @@ function Sidebar({
 
 // examples/plugins/api-studio/src/client/components/TopBar.tsx
 import { useEffect as useEffect18, useRef as useRef18, useState as useState21 } from "react";
-import { jsx as jsx23, jsxs as jsxs23 } from "react/jsx-runtime";
+import { jsx as jsx24, jsxs as jsxs24 } from "react/jsx-runtime";
 function isMacPlatform2() {
   if (typeof navigator === "undefined") return false;
   return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
@@ -24371,13 +24660,13 @@ function TopBar({
       setBusyAction(false);
     }
   };
-  return /* @__PURE__ */ jsxs23("header", { className: "as-topbar", children: [
-    /* @__PURE__ */ jsxs23("div", { className: "as-topbar-group", children: [
-      /* @__PURE__ */ jsxs23("span", { className: "as-brand", children: [
-        /* @__PURE__ */ jsx23(Globe, { size: 14, "aria-hidden": "true" }),
-        /* @__PURE__ */ jsx23("span", { children: t("appTitle") })
+  return /* @__PURE__ */ jsxs24("header", { className: "as-topbar", children: [
+    /* @__PURE__ */ jsxs24("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsxs24("span", { className: "as-brand", children: [
+        /* @__PURE__ */ jsx24(Globe, { size: 14, "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx24("span", { children: t("appTitle") })
       ] }),
-      onFocusSearch && /* @__PURE__ */ jsxs23(
+      onFocusSearch && /* @__PURE__ */ jsxs24(
         "button",
         {
           type: "button",
@@ -24385,16 +24674,16 @@ function TopBar({
           onClick: onFocusSearch,
           title: `${t("quickSearchHint")} (${shortcutLabel})`,
           children: [
-            /* @__PURE__ */ jsx23(Search, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx23("span", { children: t("quickSearchHint") }),
-            /* @__PURE__ */ jsx23("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
+            /* @__PURE__ */ jsx24(Search, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx24("span", { children: t("quickSearchHint") }),
+            /* @__PURE__ */ jsx24("kbd", { className: "as-kbd-hint", "aria-hidden": "true", children: shortcutLabel })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs23("div", { className: "as-topbar-group", children: [
-      /* @__PURE__ */ jsxs23("div", { className: "as-dropdown-wrap", ref: menuRef, children: [
-        /* @__PURE__ */ jsxs23(
+    /* @__PURE__ */ jsxs24("div", { className: "as-topbar-group", children: [
+      /* @__PURE__ */ jsxs24("div", { className: "as-dropdown-wrap", ref: menuRef, children: [
+        /* @__PURE__ */ jsxs24(
           "button",
           {
             ref: importTriggerRef,
@@ -24405,14 +24694,14 @@ function TopBar({
             "aria-expanded": importOpen,
             "aria-haspopup": "menu",
             children: [
-              /* @__PURE__ */ jsx23(Plus, { size: 12, "aria-hidden": "true" }),
-              /* @__PURE__ */ jsx23("span", { children: t("importBtn") }),
-              /* @__PURE__ */ jsx23(ChevronDown, { size: 11, "aria-hidden": "true" })
+              /* @__PURE__ */ jsx24(Plus, { size: 12, "aria-hidden": "true" }),
+              /* @__PURE__ */ jsx24("span", { children: t("importBtn") }),
+              /* @__PURE__ */ jsx24(ChevronDown, { size: 11, "aria-hidden": "true" })
             ]
           }
         ),
-        importOpen && /* @__PURE__ */ jsxs23("div", { className: "as-dropdown-menu", role: "menu", children: [
-          /* @__PURE__ */ jsxs23(
+        importOpen && /* @__PURE__ */ jsxs24("div", { className: "as-dropdown-menu", role: "menu", children: [
+          /* @__PURE__ */ jsxs24(
             "button",
             {
               type: "button",
@@ -24424,12 +24713,12 @@ function TopBar({
                 actions.setActiveModal("import-curl");
               },
               children: [
-                /* @__PURE__ */ jsx23(Terminal, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx23("span", { children: t("importCurl") })
+                /* @__PURE__ */ jsx24(Terminal, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx24("span", { children: t("importCurl") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs23(
+          /* @__PURE__ */ jsxs24(
             "button",
             {
               type: "button",
@@ -24441,12 +24730,12 @@ function TopBar({
                 actions.setActiveModal("import-spec");
               },
               children: [
-                /* @__PURE__ */ jsx23(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx23("span", { children: t("importSpec") })
+                /* @__PURE__ */ jsx24(FileCodeCorner, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx24("span", { children: t("importSpec") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs23(
+          /* @__PURE__ */ jsxs24(
             "button",
             {
               type: "button",
@@ -24458,12 +24747,12 @@ function TopBar({
                 actions.setActiveModal("import-hub");
               },
               children: [
-                /* @__PURE__ */ jsx23(Library, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx23("span", { children: t("importHub") })
+                /* @__PURE__ */ jsx24(Library, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx24("span", { children: t("importHub") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs23(
+          /* @__PURE__ */ jsxs24(
             "button",
             {
               type: "button",
@@ -24471,12 +24760,12 @@ function TopBar({
               className: "as-dropdown-item",
               onClick: () => void handleScanWorkspace(),
               children: [
-                /* @__PURE__ */ jsx23(FolderSearch, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx23("span", { children: t("scanWorkspace") })
+                /* @__PURE__ */ jsx24(FolderSearch, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx24("span", { children: t("scanWorkspace") })
               ]
             }
           ),
-          /* @__PURE__ */ jsxs23(
+          /* @__PURE__ */ jsxs24(
             "button",
             {
               type: "button",
@@ -24484,15 +24773,15 @@ function TopBar({
               className: "as-dropdown-item",
               onClick: () => void handleSyncApifox(),
               children: [
-                /* @__PURE__ */ jsx23(CloudDownload, { size: 13, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx23("span", { children: t("syncApifox") })
+                /* @__PURE__ */ jsx24(CloudDownload, { size: 13, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx24("span", { children: t("syncApifox") })
               ]
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsxs23("div", { className: "as-env-capsule", children: [
-        /* @__PURE__ */ jsx23(
+      /* @__PURE__ */ jsxs24("div", { className: "as-env-capsule", children: [
+        /* @__PURE__ */ jsx24(
           "button",
           {
             type: "button",
@@ -24501,10 +24790,10 @@ function TopBar({
             title: t("manageEnvs"),
             "aria-label": t("manageEnvs"),
             "data-active": hasSecrets,
-            children: /* @__PURE__ */ jsx23(Lock, { size: 12, "aria-hidden": "true" })
+            children: /* @__PURE__ */ jsx24(Lock, { size: 12, "aria-hidden": "true" })
           }
         ),
-        /* @__PURE__ */ jsx23(
+        /* @__PURE__ */ jsx24(
           StudioSelect,
           {
             size: "xs",
@@ -24530,7 +24819,7 @@ function TopBar({
           }
         )
       ] }),
-      /* @__PURE__ */ jsx23(
+      /* @__PURE__ */ jsx24(
         "button",
         {
           type: "button",
@@ -24538,7 +24827,7 @@ function TopBar({
           onClick: () => actions.setActiveModal("settings"),
           title: t("settings"),
           "aria-label": t("settings"),
-          children: /* @__PURE__ */ jsx23(Settings, { size: 13, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx24(Settings, { size: 13, "aria-hidden": "true" })
         }
       )
     ] })
@@ -24547,7 +24836,7 @@ function TopBar({
 
 // examples/plugins/api-studio/src/client/components/TryItDrawer.tsx
 import { useEffect as useEffect19, useMemo as useMemo18, useRef as useRef19, useState as useState22 } from "react";
-import { Fragment as Fragment12, jsx as jsx24, jsxs as jsxs24 } from "react/jsx-runtime";
+import { Fragment as Fragment12, jsx as jsx25, jsxs as jsxs25 } from "react/jsx-runtime";
 function makeRowId3(prefix) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -24756,10 +25045,10 @@ function TryItDrawer({
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   };
   const statusTone2 = !resp || resp.status === null ? "err" : resp.status >= 200 && resp.status < 300 ? "ok" : resp.status >= 400 ? "err" : "warn";
-  return /* @__PURE__ */ jsxs24("aside", { className: "as-tryit-drawer", "aria-label": t("tryItOut"), children: [
-    /* @__PURE__ */ jsxs24("div", { className: "as-tryit-header", children: [
-      /* @__PURE__ */ jsx24("span", { className: "as-tryit-title", children: t("tryItOut") }),
-      /* @__PURE__ */ jsx24(
+  return /* @__PURE__ */ jsxs25("aside", { className: "as-tryit-drawer", "aria-label": t("tryItOut"), children: [
+    /* @__PURE__ */ jsxs25("div", { className: "as-tryit-header", children: [
+      /* @__PURE__ */ jsx25("span", { className: "as-tryit-title", children: t("tryItOut") }),
+      /* @__PURE__ */ jsx25(
         "button",
         {
           type: "button",
@@ -24768,13 +25057,13 @@ function TryItDrawer({
           onClick: () => actions.toggleTryItDrawer(false),
           title: t("close"),
           "aria-label": t("close"),
-          children: /* @__PURE__ */ jsx24(X, { size: 12, "aria-hidden": "true" })
+          children: /* @__PURE__ */ jsx25(X, { size: 12, "aria-hidden": "true" })
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sendbar", children: [
-      /* @__PURE__ */ jsx24("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
-      /* @__PURE__ */ jsx24(
+    /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sendbar", children: [
+      /* @__PURE__ */ jsx25("span", { className: "as-method", "data-method": ep.method, children: ep.method }),
+      /* @__PURE__ */ jsx25(
         Input,
         {
           value: ep.url,
@@ -24791,7 +25080,7 @@ function TryItDrawer({
           }
         }
       ),
-      /* @__PURE__ */ jsxs24(
+      /* @__PURE__ */ jsxs25(
         Button,
         {
           size: "sm",
@@ -24799,17 +25088,17 @@ function TryItDrawer({
           disabled: activeTab.sending || !ep.url.trim(),
           onClick: () => void actions.sendActiveRequest(),
           children: [
-            activeTab.sending ? /* @__PURE__ */ jsx24(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx24(Send, { size: 12, "aria-hidden": "true" }),
-            /* @__PURE__ */ jsx24("span", { style: { marginLeft: 4 }, children: activeTab.sending ? t("sending") : t("send") })
+            activeTab.sending ? /* @__PURE__ */ jsx25(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Send, { size: 12, "aria-hidden": "true" }),
+            /* @__PURE__ */ jsx25("span", { style: { marginLeft: 4 }, children: activeTab.sending ? t("sending") : t("send") })
           ]
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs24("div", { className: "as-tryit-inputs", children: [
-      /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx24("span", { children: t("docAuthorization") }),
-          /* @__PURE__ */ jsx24(
+    /* @__PURE__ */ jsxs25("div", { className: "as-tryit-inputs", children: [
+      /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx25("span", { children: t("docAuthorization") }),
+          /* @__PURE__ */ jsx25(
             StudioSelect,
             {
               size: "xs",
@@ -24825,8 +25114,8 @@ function TryItDrawer({
             }
           )
         ] }),
-        ep.auth.type === "bearer" && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-auth-row", children: [
-          /* @__PURE__ */ jsx24(
+        ep.auth.type === "bearer" && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-auth-row", children: [
+          /* @__PURE__ */ jsx25(
             Input,
             {
               type: showSecret ? "text" : "password",
@@ -24839,7 +25128,7 @@ function TryItDrawer({
               }))
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -24849,13 +25138,13 @@ function TryItDrawer({
               title: t("tryItToggleSecret"),
               "aria-label": t("tryItToggleSecret"),
               "aria-pressed": showSecret,
-              children: showSecret ? /* @__PURE__ */ jsx24(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx24(Eye, { size: 12, "aria-hidden": "true" })
+              children: showSecret ? /* @__PURE__ */ jsx25(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Eye, { size: 12, "aria-hidden": "true" })
             }
           )
         ] }),
-        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-auth-stack", children: [
-          /* @__PURE__ */ jsxs24("div", { className: "as-tryit-auth-row", children: [
-            /* @__PURE__ */ jsx24(
+        ep.auth.type === "apikey" && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-auth-stack", children: [
+          /* @__PURE__ */ jsxs25("div", { className: "as-tryit-auth-row", children: [
+            /* @__PURE__ */ jsx25(
               Input,
               {
                 value: ep.auth.key,
@@ -24866,7 +25155,7 @@ function TryItDrawer({
                 )
               }
             ),
-            /* @__PURE__ */ jsx24(
+            /* @__PURE__ */ jsx25(
               StudioSelect,
               {
                 size: "xs",
@@ -24882,8 +25171,8 @@ function TryItDrawer({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs24("div", { className: "as-tryit-auth-row", children: [
-            /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsxs25("div", { className: "as-tryit-auth-row", children: [
+            /* @__PURE__ */ jsx25(
               Input,
               {
                 type: showSecret ? "text" : "password",
@@ -24902,7 +25191,7 @@ function TryItDrawer({
                 )
               }
             ),
-            /* @__PURE__ */ jsx24(
+            /* @__PURE__ */ jsx25(
               "button",
               {
                 type: "button",
@@ -24912,13 +25201,13 @@ function TryItDrawer({
                 title: t("tryItToggleSecret"),
                 "aria-label": t("tryItToggleSecret"),
                 "aria-pressed": showSecret,
-                children: showSecret ? /* @__PURE__ */ jsx24(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx24(Eye, { size: 12, "aria-hidden": "true" })
+                children: showSecret ? /* @__PURE__ */ jsx25(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Eye, { size: 12, "aria-hidden": "true" })
               }
             )
           ] })
         ] }),
-        ep.auth.type === "basic" && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-auth-row", children: [
-          /* @__PURE__ */ jsx24(
+        ep.auth.type === "basic" && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-auth-row", children: [
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: ep.auth.username,
@@ -24929,7 +25218,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               type: showSecret ? "text" : "password",
@@ -24948,7 +25237,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -24958,26 +25247,26 @@ function TryItDrawer({
               title: t("tryItToggleSecret"),
               "aria-label": t("tryItToggleSecret"),
               "aria-pressed": showSecret,
-              children: showSecret ? /* @__PURE__ */ jsx24(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx24(Eye, { size: 12, "aria-hidden": "true" })
+              children: showSecret ? /* @__PURE__ */ jsx25(EyeOff, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Eye, { size: 12, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      effectivePathParams.length > 0 && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsx24("div", { className: "as-tryit-sec-head", children: /* @__PURE__ */ jsx24("span", { children: t("docPathParams") }) }),
-        effectivePathParams.map((row) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsxs24(
+      effectivePathParams.length > 0 && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsx25("div", { className: "as-tryit-sec-head", children: /* @__PURE__ */ jsx25("span", { children: t("docPathParams") }) }),
+        effectivePathParams.map((row) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsxs25(
             "div",
             {
               className: "as-path-param-key as-path-param-key-compact",
               title: row.description ? `${row.key}: ${row.description}` : row.key,
               children: [
-                /* @__PURE__ */ jsx24("span", { className: "font-mono", children: `{${row.key}}` }),
-                row.required !== false && /* @__PURE__ */ jsx24("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
+                /* @__PURE__ */ jsx25("span", { className: "font-mono", children: `{${row.key}}` }),
+                row.required !== false && /* @__PURE__ */ jsx25("span", { className: "as-path-param-req", "aria-hidden": "true", children: "*" })
               ]
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.value,
@@ -24989,8 +25278,8 @@ function TryItDrawer({
           )
         ] }, row.key))
       ] }),
-      (!showQuerySection || !showHeadersSection || !showCookiesSection || !showBodyEditor) && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-chip-bar", role: "group", "aria-label": "Add request sections", children: [
-        !showQuerySection && /* @__PURE__ */ jsx24(
+      (!showQuerySection || !showHeadersSection || !showCookiesSection || !showBodyEditor) && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-chip-bar", role: "group", "aria-label": "Add request sections", children: [
+        !showQuerySection && /* @__PURE__ */ jsx25(
           "button",
           {
             type: "button",
@@ -25005,7 +25294,7 @@ function TryItDrawer({
             children: t("tryItChipQuery")
           }
         ),
-        !showHeadersSection && /* @__PURE__ */ jsx24(
+        !showHeadersSection && /* @__PURE__ */ jsx25(
           "button",
           {
             type: "button",
@@ -25020,7 +25309,7 @@ function TryItDrawer({
             children: t("tryItChipHeader")
           }
         ),
-        !showCookiesSection && /* @__PURE__ */ jsx24(
+        !showCookiesSection && /* @__PURE__ */ jsx25(
           "button",
           {
             type: "button",
@@ -25035,7 +25324,7 @@ function TryItDrawer({
             children: t("tryItChipCookie")
           }
         ),
-        !showBodyEditor && /* @__PURE__ */ jsx24(
+        !showBodyEditor && /* @__PURE__ */ jsx25(
           "button",
           {
             type: "button",
@@ -25051,10 +25340,10 @@ function TryItDrawer({
           }
         )
       ] }),
-      showQuerySection && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx24("span", { children: t("docQueryParams") }),
-          /* @__PURE__ */ jsxs24(
+      showQuerySection && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx25("span", { children: t("docQueryParams") }),
+          /* @__PURE__ */ jsxs25(
             "button",
             {
               type: "button",
@@ -25064,14 +25353,14 @@ function TryItDrawer({
                 { id: makeRowId3("p"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx24(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx24("span", { children: t("tryItAddParam") })
+                /* @__PURE__ */ jsx25(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx25("span", { children: t("tryItAddParam") })
               ]
             }
           )
         ] }),
-        ep.params.map((row) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx24(
+        ep.params.map((row) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx25(
             "input",
             {
               type: "checkbox",
@@ -25083,7 +25372,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.key,
@@ -25095,7 +25384,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.value,
@@ -25107,7 +25396,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -25119,15 +25408,15 @@ function TryItDrawer({
                 }
                 updateRows("params", (list) => list.filter((r) => r.id !== row.id));
               },
-              children: /* @__PURE__ */ jsx24(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx25(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      showHeadersSection && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx24("span", { children: t("tabHeaders") }),
-          /* @__PURE__ */ jsxs24(
+      showHeadersSection && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx25("span", { children: t("tabHeaders") }),
+          /* @__PURE__ */ jsxs25(
             "button",
             {
               type: "button",
@@ -25137,14 +25426,14 @@ function TryItDrawer({
                 { id: makeRowId3("h"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx24(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx24("span", { children: t("tryItAddHeader") })
+                /* @__PURE__ */ jsx25(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx25("span", { children: t("tryItAddHeader") })
               ]
             }
           )
         ] }),
-        ep.headers.map((row) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx24(
+        ep.headers.map((row) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx25(
             "input",
             {
               type: "checkbox",
@@ -25156,7 +25445,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.key,
@@ -25168,7 +25457,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.value,
@@ -25180,7 +25469,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -25192,15 +25481,15 @@ function TryItDrawer({
                 }
                 updateRows("headers", (list) => list.filter((r) => r.id !== row.id));
               },
-              children: /* @__PURE__ */ jsx24(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx25(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      showCookiesSection && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx24("span", { children: t("tryItCookies") }),
-          /* @__PURE__ */ jsxs24(
+      showCookiesSection && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx25("span", { children: t("tryItCookies") }),
+          /* @__PURE__ */ jsxs25(
             "button",
             {
               type: "button",
@@ -25210,14 +25499,14 @@ function TryItDrawer({
                 { id: makeRowId3("ck"), key: "", value: "", enabled: true }
               ]),
               children: [
-                /* @__PURE__ */ jsx24(Plus, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx24("span", { children: t("tryItAddCookie") })
+                /* @__PURE__ */ jsx25(Plus, { size: 11, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx25("span", { children: t("tryItAddCookie") })
               ]
             }
           )
         ] }),
-        cookieRows.map((row) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-kv-row", children: [
-          /* @__PURE__ */ jsx24(
+        cookieRows.map((row) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-kv-row", children: [
+          /* @__PURE__ */ jsx25(
             "input",
             {
               type: "checkbox",
@@ -25228,7 +25517,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.key,
@@ -25239,7 +25528,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             Input,
             {
               value: row.value,
@@ -25250,7 +25539,7 @@ function TryItDrawer({
               )
             }
           ),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -25262,17 +25551,17 @@ function TryItDrawer({
                 }
                 updateCookieRows((list) => list.filter((r) => r.id !== row.id));
               },
-              children: /* @__PURE__ */ jsx24(Trash, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx25(Trash, { size: 11, "aria-hidden": "true" })
             }
           )
         ] }, row.id))
       ] }),
-      showBodyEditor && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-section", children: [
-        /* @__PURE__ */ jsxs24("div", { className: "as-tryit-sec-head", children: [
-          /* @__PURE__ */ jsx24("span", { children: t("tabBody") }),
-          /* @__PURE__ */ jsx24("span", { className: "as-doc-chip-muted", children: ep.body.mode === "none" ? "json" : ep.body.mode })
+      showBodyEditor && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-section", children: [
+        /* @__PURE__ */ jsxs25("div", { className: "as-tryit-sec-head", children: [
+          /* @__PURE__ */ jsx25("span", { children: t("tabBody") }),
+          /* @__PURE__ */ jsx25("span", { className: "as-doc-chip-muted", children: ep.body.mode === "none" ? "json" : ep.body.mode })
         ] }),
-        /* @__PURE__ */ jsx24(
+        /* @__PURE__ */ jsx25(
           "textarea",
           {
             className: "as-tryit-textarea",
@@ -25292,9 +25581,9 @@ function TryItDrawer({
         )
       ] })
     ] }),
-    /* @__PURE__ */ jsxs24("div", { className: "as-tryit-resp", children: [
-      /* @__PURE__ */ jsxs24("div", { className: "as-tryit-resp-bar", children: [
-        /* @__PURE__ */ jsxs24(
+    /* @__PURE__ */ jsxs25("div", { className: "as-tryit-resp", children: [
+      /* @__PURE__ */ jsxs25("div", { className: "as-tryit-resp-bar", children: [
+        /* @__PURE__ */ jsxs25(
           "div",
           {
             className: "as-tryit-resp-tabs",
@@ -25325,7 +25614,7 @@ function TryItDrawer({
               }
             },
             children: [
-              /* @__PURE__ */ jsx24(
+              /* @__PURE__ */ jsx25(
                 "button",
                 {
                   ref: (el) => {
@@ -25343,7 +25632,7 @@ function TryItDrawer({
                   children: t("respBody")
                 }
               ),
-              /* @__PURE__ */ jsxs24(
+              /* @__PURE__ */ jsxs25(
                 "button",
                 {
                   ref: (el) => {
@@ -25364,7 +25653,7 @@ function TryItDrawer({
                   ]
                 }
               ),
-              /* @__PURE__ */ jsxs24(
+              /* @__PURE__ */ jsxs25(
                 "button",
                 {
                   ref: (el) => {
@@ -25385,7 +25674,7 @@ function TryItDrawer({
                   ]
                 }
               ),
-              ep.responseSchema && /* @__PURE__ */ jsx24(
+              ep.responseSchema && /* @__PURE__ */ jsx25(
                 "button",
                 {
                   ref: (el) => {
@@ -25406,14 +25695,14 @@ function TryItDrawer({
             ]
           }
         ),
-        resp && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-resp-meta", children: [
-          /* @__PURE__ */ jsx24("span", { className: "as-status-badge", "data-tone": statusTone2, children: resp.status ?? "ERR" }),
-          /* @__PURE__ */ jsxs24("span", { className: "as-muted", children: [
+        resp && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-resp-meta", children: [
+          /* @__PURE__ */ jsx25("span", { className: "as-status-badge", "data-tone": statusTone2, children: resp.status ?? "ERR" }),
+          /* @__PURE__ */ jsxs25("span", { className: "as-muted", children: [
             resp.durationMs,
             "ms"
           ] }),
-          /* @__PURE__ */ jsx24("span", { className: "as-muted", children: formatBytes4(resp.sizeBytes) }),
-          /* @__PURE__ */ jsx24(
+          /* @__PURE__ */ jsx25("span", { className: "as-muted", children: formatBytes4(resp.sizeBytes) }),
+          /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -25421,10 +25710,10 @@ function TryItDrawer({
               onClick: handleDownloadBody,
               title: t("respDownload"),
               "aria-label": t("respDownload"),
-              children: /* @__PURE__ */ jsx24(Download, { size: 11, "aria-hidden": "true" })
+              children: /* @__PURE__ */ jsx25(Download, { size: 11, "aria-hidden": "true" })
             }
           ),
-          resp.redactedCurl && /* @__PURE__ */ jsx24(
+          resp.redactedCurl && /* @__PURE__ */ jsx25(
             "button",
             {
               type: "button",
@@ -25432,22 +25721,22 @@ function TryItDrawer({
               onClick: handleCopyCurl,
               title: t("copyCurl"),
               "aria-label": t("copyCurl"),
-              children: copiedCurl ? /* @__PURE__ */ jsx24(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx24(Copy, { size: 11, "aria-hidden": "true" })
+              children: copiedCurl ? /* @__PURE__ */ jsx25(Check, { size: 11, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Copy, { size: 11, "aria-hidden": "true" })
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsx24(
+      /* @__PURE__ */ jsx25(
         "div",
         {
           id: `as-tryit-panel-${ep.id}`,
           role: "tabpanel",
           "aria-labelledby": `as-tryit-tab-${respTab}-${ep.id}`,
           className: "as-tryit-resp-body",
-          children: !resp ? /* @__PURE__ */ jsx24("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs24(Fragment12, { children: [
-            (resp.error || !resp.ok) && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-err-strip", role: "alert", children: [
-              /* @__PURE__ */ jsx24("span", { className: "as-tryit-err-text", children: resp.error || `HTTP ${resp.status ?? ""} ${resp.statusText}` }),
-              /* @__PURE__ */ jsxs24(
+          children: !resp ? /* @__PURE__ */ jsx25("div", { className: "as-tryit-resp-empty", children: t("tryItResponseEmpty") }) : /* @__PURE__ */ jsxs25(Fragment12, { children: [
+            (resp.error || !resp.ok) && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-err-strip", role: "alert", children: [
+              /* @__PURE__ */ jsx25("span", { className: "as-tryit-err-text", children: resp.error || `HTTP ${resp.status ?? ""} ${resp.statusText}` }),
+              /* @__PURE__ */ jsxs25(
                 "button",
                 {
                   type: "button",
@@ -25455,15 +25744,15 @@ function TryItDrawer({
                   style: { height: 22, padding: "0 6px" },
                   onClick: handleAskAi,
                   children: [
-                    /* @__PURE__ */ jsx24(Sparkles, { size: 11, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx24("span", { children: t("askAi") })
+                    /* @__PURE__ */ jsx25(Sparkles, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx25("span", { children: t("askAi") })
                   ]
                 }
               )
             ] }),
-            respTab === "body" && /* @__PURE__ */ jsxs24("div", { className: "as-tryit-body-wrap", children: [
-              /* @__PURE__ */ jsx24("div", { className: "as-tryit-body-toolbar", children: /* @__PURE__ */ jsxs24("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
-                /* @__PURE__ */ jsx24(
+            respTab === "body" && /* @__PURE__ */ jsxs25("div", { className: "as-tryit-body-wrap", children: [
+              /* @__PURE__ */ jsx25("div", { className: "as-tryit-body-toolbar", children: /* @__PURE__ */ jsxs25("div", { className: "as-doc-mini-seg", role: "group", "aria-label": t("respViewModeLabel"), children: [
+                /* @__PURE__ */ jsx25(
                   "button",
                   {
                     type: "button",
@@ -25474,7 +25763,7 @@ function TryItDrawer({
                     children: t("respPretty")
                   }
                 ),
-                /* @__PURE__ */ jsx24(
+                /* @__PURE__ */ jsx25(
                   "button",
                   {
                     type: "button",
@@ -25486,7 +25775,7 @@ function TryItDrawer({
                   }
                 )
               ] }) }),
-              /* @__PURE__ */ jsx24(
+              /* @__PURE__ */ jsx25(
                 CodeViewer,
                 {
                   code: bodyView === "pretty" ? respFormatted || t("tryItEmptyBody") : resp.body || t("tryItEmptyBody"),
@@ -25495,9 +25784,9 @@ function TryItDrawer({
                 }
               )
             ] }),
-            respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx24("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx24("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-header-row", children: [
-              /* @__PURE__ */ jsx24("code", { className: "as-tryit-header-k", children: c.name }),
-              /* @__PURE__ */ jsxs24("span", { className: "as-tryit-header-v", children: [
+            respTab === "cookies" && (parsedCookies.length === 0 ? /* @__PURE__ */ jsx25("div", { className: "as-tryit-resp-empty", children: t("respNoCookies") }) : /* @__PURE__ */ jsx25("div", { className: "as-tryit-headers-list", children: parsedCookies.map((c, idx) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-header-row", children: [
+              /* @__PURE__ */ jsx25("code", { className: "as-tryit-header-k", children: c.name }),
+              /* @__PURE__ */ jsxs25("span", { className: "as-tryit-header-v", children: [
                 c.value,
                 c.domain || c.path ? ` \xB7 ${[c.domain, c.path].filter(Boolean).join("")}` : "",
                 c.httpOnly ? " \xB7 HttpOnly" : "",
@@ -25507,11 +25796,11 @@ function TryItDrawer({
                 c.expires ? ` \xB7 Expires=${c.expires}` : ""
               ] })
             ] }, `${c.name}-${idx}`)) })),
-            respTab === "headers" && /* @__PURE__ */ jsx24("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs24("div", { className: "as-tryit-header-row", children: [
-              /* @__PURE__ */ jsx24("code", { className: "as-tryit-header-k", children: k }),
-              /* @__PURE__ */ jsx24("span", { className: "as-tryit-header-v", children: v })
+            respTab === "headers" && /* @__PURE__ */ jsx25("div", { className: "as-tryit-headers-list", children: headerEntries.map(([k, v]) => /* @__PURE__ */ jsxs25("div", { className: "as-tryit-header-row", children: [
+              /* @__PURE__ */ jsx25("code", { className: "as-tryit-header-k", children: k }),
+              /* @__PURE__ */ jsx25("span", { className: "as-tryit-header-v", children: v })
             ] }, k)) }),
-            respTab === "schema" && ep.responseSchema && /* @__PURE__ */ jsx24(
+            respTab === "schema" && ep.responseSchema && /* @__PURE__ */ jsx25(
               SchemaViewer,
               {
                 schema: ep.responseSchema,
@@ -30593,11 +30882,13 @@ var styles_default = `/**
 }
 
 [data-plugin-id="community.api-studio"] .as-doc-inner {
-  max-width: 820px;
-  padding: 18px 22px 32px;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 28px 36px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 [data-plugin-id="community.api-studio"] .as-doc-breadcrumb {
@@ -31136,18 +31427,27 @@ var styles_default = `/**
 [data-plugin-id="community.api-studio"] .as-tryit-resp-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-tryit-resp-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 [data-plugin-id="community.api-studio"] .as-tryit-tab {
   border: none;
   background: transparent;
   color: var(--ui-muted-foreground, #595d66);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   padding: 2px 6px;
   border-radius: 4px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 [data-plugin-id="community.api-studio"] .as-tryit-tab[data-active="true"] {
@@ -31160,7 +31460,10 @@ var styles_default = `/**
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 [data-plugin-id="community.api-studio"] .as-tryit-resp-body {
@@ -36056,7 +36359,8 @@ var styles_default = `/**
   gap: 2px;
 }
 .as-scope .as-design-resp-meta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 204px;
   align-items: center;
   gap: 8px;
 }
@@ -38070,10 +38374,257 @@ var styles_default = `/**
     transition: none !important;
   }
 }
+
+/* ==========================================================================
+   MarkdownText Renderer, DesignView Description Preview, Param Head & $ref Preview
+   ========================================================================== */
+
+[data-plugin-id="community.api-studio"] .as-md-root {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 1.62;
+  color: var(--ui-foreground);
+  word-break: break-word;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-p {
+  margin: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ui-muted);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 80%, transparent);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-md-link {
+  color: var(--ui-primary, #2563eb);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-list-ol {
+  list-style-type: decimal;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-quote {
+  margin: 0;
+  padding: 6px 12px;
+  border-left: 3px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-muted) 60%, transparent);
+  border-radius: 0 6px 6px 0;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout {
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--ui-primary, #2563eb) 28%, transparent);
+  border-left: 3px solid var(--ui-primary, #2563eb);
+  background: color-mix(in srgb, var(--ui-primary, #2563eb) 7%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'],
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] {
+  border-color: color-mix(in srgb, #d97706 32%, transparent);
+  border-left-color: #d97706;
+  background: color-mix(in srgb, #d97706 8%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] {
+  border-color: color-mix(in srgb, #059669 30%, transparent);
+  border-left-color: #059669;
+  background: color-mix(in srgb, #059669 8%, transparent);
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ui-primary, #2563eb);
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'] .as-md-callout-title,
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] .as-md-callout-title {
+  color: #b45309;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] .as-md-callout-title {
+  color: #047857;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='warning'] .as-md-callout-title,
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='caution'] .as-md-callout-title {
+  color: #fbbf24;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id="community.api-studio"] .as-md-callout[data-kind='tip'] .as-md-callout-title {
+  color: #34d399;
+}
+
+[data-plugin-id="community.api-studio"] .as-md-callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ui-foreground);
+}
+
+/* DesignView Description Header & Preview Box */
+[data-plugin-id="community.api-studio"] .as-design-desc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-design-desc-input {
+  min-height: 100px;
+  line-height: 1.55;
+}
+
+[data-plugin-id="community.api-studio"] .as-design-desc-preview {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  max-height: 240px;
+  overflow-y: auto;
+  cursor: text;
+}
+
+[data-plugin-id="community.api-studio"] .as-design-desc-empty {
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px dashed var(--ui-border);
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id="community.api-studio"] .as-design-desc-empty:hover {
+  border-color: var(--ui-primary, #2563eb);
+  color: var(--ui-foreground);
+}
+
+/* DesignView Parameter Table Header */
+[data-plugin-id="community.api-studio"] .as-design-param-head {
+  display: grid;
+  grid-template-columns: 1.2fr 84px 92px 34px 1fr 1.3fr 28px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+/* DesignView Read-Only $ref Model Field Preview */
+[data-plugin-id="community.api-studio"] .as-schema-ref-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ui-background);
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-head,
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.3fr) minmax(110px, 0.9fr) 56px minmax(160px, 2fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--ui-border);
+  font-size: 12px;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-head {
+  background: var(--ui-card);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-row:last-child {
+  border-bottom: none;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-branch {
+  color: var(--ui-muted-foreground);
+  opacity: 0.6;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-type {
+  font-size: 11.5px;
+  color: var(--ui-primary, #2563eb);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-preview-desc {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+
+[data-plugin-id="community.api-studio"] .as-schema-ref-primitive {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
 `;
 
 // examples/plugins/api-studio/src/client/index.tsx
-import { jsx as jsx25, jsxs as jsxs25 } from "react/jsx-runtime";
+import { jsx as jsx26, jsxs as jsxs26 } from "react/jsx-runtime";
 var STYLE_ATTR = "data-atelier-plugin";
 var cleanupStyles = null;
 var activeStore = null;
@@ -38120,7 +38671,7 @@ function activate(sdk) {
     const t = createTranslator(store.locale);
     if (store.mock.running) {
       const runningTitle = t("mockStatusTooltip").replace("{url}", store.mock.baseUrl ?? "").replace("{count}", String(store.mock.routeCount));
-      return /* @__PURE__ */ jsxs25(
+      return /* @__PURE__ */ jsxs26(
         "button",
         {
           type: "button",
@@ -38129,8 +38680,8 @@ function activate(sdk) {
           onClick: openStudioSurface,
           title: runningTitle,
           children: [
-            /* @__PURE__ */ jsx25("span", { className: "as-mock-dot", "aria-hidden": "true" }),
-            /* @__PURE__ */ jsxs25("span", { children: [
+            /* @__PURE__ */ jsx26("span", { className: "as-mock-dot", "aria-hidden": "true" }),
+            /* @__PURE__ */ jsxs26("span", { children: [
               "API \xB7 Mock :",
               store.mock.port
             ] })
@@ -38138,7 +38689,7 @@ function activate(sdk) {
         }
       );
     }
-    return /* @__PURE__ */ jsxs25(
+    return /* @__PURE__ */ jsxs26(
       "button",
       {
         type: "button",
@@ -38147,8 +38698,8 @@ function activate(sdk) {
         onClick: openStudioSurface,
         title: t("openStudioTooltip"),
         children: [
-          /* @__PURE__ */ jsx25(Webhook, { size: 11, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx25("span", { children: t("appTitle") })
+          /* @__PURE__ */ jsx26(Webhook, { size: 11, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx26("span", { children: t("appTitle") })
         ]
       }
     );
@@ -38237,8 +38788,8 @@ function activate(sdk) {
       [store.splitDirection, store.splitRatio]
     );
     if (!activeTab && !activeSchemaTab) {
-      return /* @__PURE__ */ jsxs25("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
-        /* @__PURE__ */ jsx25(
+      return /* @__PURE__ */ jsxs26("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
+        /* @__PURE__ */ jsx26(
           TopBar,
           {
             store,
@@ -38248,23 +38799,23 @@ function activate(sdk) {
             onFocusSearch: triggerFocusSearch
           }
         ),
-        /* @__PURE__ */ jsx25("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs25(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
+        /* @__PURE__ */ jsx26("div", { className: "as-empty", style: { flex: 1 }, children: /* @__PURE__ */ jsxs26(ui.Button, { size: "sm", onClick: () => actions.openScratchTab(), children: [
           "+ ",
           t("newBtn")
         ] }) }),
-        /* @__PURE__ */ jsx25(BottomBar, { store, activeTab: void 0, actions, sdk, t })
+        /* @__PURE__ */ jsx26(BottomBar, { store, activeTab: void 0, actions, sdk, t })
       ] });
     }
     const subViewTabs = [
-      { id: "debug", label: t("subViewDebug"), icon: /* @__PURE__ */ jsx25(Play, { size: 12, "aria-hidden": "true" }) },
-      { id: "design", label: t("subViewDesign"), icon: /* @__PURE__ */ jsx25(PenTool, { size: 12, "aria-hidden": "true" }) },
-      { id: "doc", label: t("subViewDoc"), icon: /* @__PURE__ */ jsx25(BookOpen, { size: 12, "aria-hidden": "true" }) },
-      { id: "mock", label: t("subViewMock"), icon: /* @__PURE__ */ jsx25(Radio, { size: 12, "aria-hidden": "true" }) }
+      { id: "debug", label: t("subViewDebug"), icon: /* @__PURE__ */ jsx26(Play, { size: 12, "aria-hidden": "true" }) },
+      { id: "design", label: t("subViewDesign"), icon: /* @__PURE__ */ jsx26(PenTool, { size: 12, "aria-hidden": "true" }) },
+      { id: "doc", label: t("subViewDoc"), icon: /* @__PURE__ */ jsx26(BookOpen, { size: 12, "aria-hidden": "true" }) },
+      { id: "mock", label: t("subViewMock"), icon: /* @__PURE__ */ jsx26(Radio, { size: 12, "aria-hidden": "true" }) }
     ];
     const firstPanePct = `${(store.splitRatio * 100).toFixed(2)}%`;
     const secondPanePct = `${((1 - store.splitRatio) * 100).toFixed(2)}%`;
-    return /* @__PURE__ */ jsxs25("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
-      /* @__PURE__ */ jsx25(
+    return /* @__PURE__ */ jsxs26("div", { className: "as-scope as-root", tabIndex: -1, onKeyDown: handleRootKeyDown, children: [
+      /* @__PURE__ */ jsx26(
         TopBar,
         {
           store,
@@ -38274,9 +38825,9 @@ function activate(sdk) {
           onFocusSearch: triggerFocusSearch
         }
       ),
-      store.error && /* @__PURE__ */ jsx25("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx25("span", { children: store.error }) }),
-      /* @__PURE__ */ jsxs25("div", { className: "as-body", children: [
-        /* @__PURE__ */ jsx25(
+      store.error && /* @__PURE__ */ jsx26("div", { className: "as-diag-banner", role: "alert", children: /* @__PURE__ */ jsx26("span", { children: store.error }) }),
+      /* @__PURE__ */ jsxs26("div", { className: "as-body", children: [
+        /* @__PURE__ */ jsx26(
           Sidebar,
           {
             store,
@@ -38286,8 +38837,8 @@ function activate(sdk) {
             focusSearchSeq
           }
         ),
-        /* @__PURE__ */ jsxs25("main", { className: "as-main", children: [
-          /* @__PURE__ */ jsxs25(
+        /* @__PURE__ */ jsxs26("main", { className: "as-main", children: [
+          /* @__PURE__ */ jsxs26(
             "div",
             {
               className: "as-tabbar",
@@ -38314,8 +38865,8 @@ function activate(sdk) {
               children: [
                 store.tabs.map((tab) => {
                   const isActive = !activeSchemaTab && tab.tabId === store.activeTabId;
-                  return /* @__PURE__ */ jsxs25("div", { className: "as-req-tab", "data-active": isActive, children: [
-                    /* @__PURE__ */ jsxs25(
+                  return /* @__PURE__ */ jsxs26("div", { className: "as-req-tab", "data-active": isActive, children: [
+                    /* @__PURE__ */ jsxs26(
                       "button",
                       {
                         ref: (el) => {
@@ -38328,28 +38879,28 @@ function activate(sdk) {
                         className: "as-req-tab-select",
                         onClick: () => actions.selectTab(tab.tabId),
                         children: [
-                          /* @__PURE__ */ jsx25("span", { className: "as-method-text", "data-method": tab.endpoint.method, children: formatShortMethod(tab.endpoint.method) }),
-                          /* @__PURE__ */ jsx25("span", { className: "as-tree-label", children: tab.endpoint.name || t("unsavedRequest") }),
-                          tab.dirty && /* @__PURE__ */ jsx25("span", { className: "as-dirty-dot", title: "Unsaved changes" })
+                          /* @__PURE__ */ jsx26("span", { className: "as-method-text", "data-method": tab.endpoint.method, children: formatShortMethod(tab.endpoint.method) }),
+                          /* @__PURE__ */ jsx26("span", { className: "as-tree-label", children: tab.endpoint.name || t("unsavedRequest") }),
+                          tab.dirty && /* @__PURE__ */ jsx26("span", { className: "as-dirty-dot", title: "Unsaved changes" })
                         ]
                       }
                     ),
-                    /* @__PURE__ */ jsx25(
+                    /* @__PURE__ */ jsx26(
                       "button",
                       {
                         type: "button",
                         className: "as-tab-close-btn",
                         "aria-label": `Close ${tab.endpoint.name}`,
                         onClick: () => actions.closeTab(tab.tabId),
-                        children: /* @__PURE__ */ jsx25(X, { size: 11, "aria-hidden": "true" })
+                        children: /* @__PURE__ */ jsx26(X, { size: 11, "aria-hidden": "true" })
                       }
                     )
                   ] }, tab.tabId);
                 }),
                 store.schemaTabs.map((sTab) => {
                   const isActive = activeSchemaTab?.tabId === sTab.tabId;
-                  return /* @__PURE__ */ jsxs25("div", { className: "as-req-tab", "data-active": isActive, children: [
-                    /* @__PURE__ */ jsxs25(
+                  return /* @__PURE__ */ jsxs26("div", { className: "as-req-tab", "data-active": isActive, children: [
+                    /* @__PURE__ */ jsxs26(
                       "button",
                       {
                         type: "button",
@@ -38359,25 +38910,25 @@ function activate(sdk) {
                         className: "as-req-tab-select",
                         onClick: () => actions.selectSchemaTab(sTab.tabId),
                         children: [
-                          /* @__PURE__ */ jsx25(Box, { size: 11, "aria-hidden": "true", className: "as-schema-tab-icon" }),
-                          /* @__PURE__ */ jsx25("span", { className: "as-tree-label font-mono", children: sTab.model.name || "Model" }),
-                          sTab.dirty && /* @__PURE__ */ jsx25("span", { className: "as-dirty-dot", title: "Unsaved changes" })
+                          /* @__PURE__ */ jsx26(Box, { size: 11, "aria-hidden": "true", className: "as-schema-tab-icon" }),
+                          /* @__PURE__ */ jsx26("span", { className: "as-tree-label font-mono", children: sTab.model.name || "Model" }),
+                          sTab.dirty && /* @__PURE__ */ jsx26("span", { className: "as-dirty-dot", title: "Unsaved changes" })
                         ]
                       }
                     ),
-                    /* @__PURE__ */ jsx25(
+                    /* @__PURE__ */ jsx26(
                       "button",
                       {
                         type: "button",
                         className: "as-tab-close-btn",
                         "aria-label": `Close ${sTab.model.name}`,
                         onClick: () => actions.closeSchemaTab(sTab.tabId),
-                        children: /* @__PURE__ */ jsx25(X, { size: 11, "aria-hidden": "true" })
+                        children: /* @__PURE__ */ jsx26(X, { size: 11, "aria-hidden": "true" })
                       }
                     )
                   ] }, sTab.tabId);
                 }),
-                /* @__PURE__ */ jsx25(
+                /* @__PURE__ */ jsx26(
                   "button",
                   {
                     type: "button",
@@ -38386,14 +38937,14 @@ function activate(sdk) {
                     title: "New Scratch Request",
                     "aria-label": "New Scratch Request",
                     onClick: () => actions.openScratchTab({ name: t("unsavedRequest") }),
-                    children: /* @__PURE__ */ jsx25(Plus, { size: 12 })
+                    children: /* @__PURE__ */ jsx26(Plus, { size: 12 })
                   }
                 )
               ]
             }
           ),
-          !store.batchRun && !activeSchemaTab && /* @__PURE__ */ jsxs25("div", { className: "as-submode-bar", children: [
-            /* @__PURE__ */ jsx25(
+          !store.batchRun && !activeSchemaTab && /* @__PURE__ */ jsxs26("div", { className: "as-submode-bar", children: [
+            /* @__PURE__ */ jsx26(
               "div",
               {
                 className: "as-submode-tabs",
@@ -38416,7 +38967,7 @@ function activate(sdk) {
                 },
                 children: subViewTabs.map((item) => {
                   const selected = activeTab.subView === item.id;
-                  return /* @__PURE__ */ jsxs25(
+                  return /* @__PURE__ */ jsxs26(
                     "button",
                     {
                       ref: (el) => {
@@ -38431,7 +38982,7 @@ function activate(sdk) {
                       onClick: () => actions.setTabSubView(activeTab.tabId, item.id),
                       children: [
                         item.icon,
-                        /* @__PURE__ */ jsx25("span", { children: item.label })
+                        /* @__PURE__ */ jsx26("span", { children: item.label })
                       ]
                     },
                     item.id
@@ -38439,8 +38990,8 @@ function activate(sdk) {
                 })
               }
             ),
-            /* @__PURE__ */ jsxs25("div", { className: "as-submode-actions", children: [
-              activeTab.subView === "doc" && /* @__PURE__ */ jsxs25(
+            /* @__PURE__ */ jsxs26("div", { className: "as-submode-actions", children: [
+              activeTab.subView === "doc" && /* @__PURE__ */ jsxs26(
                 "button",
                 {
                   type: "button",
@@ -38452,12 +39003,12 @@ function activate(sdk) {
                   "aria-label": t("tryItOut"),
                   "aria-pressed": store.tryItDrawerOpen,
                   children: [
-                    store.tryItDrawerOpen ? /* @__PURE__ */ jsx25(PanelRightClose, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(PanelRightOpen, { size: 12, "aria-hidden": "true" }),
-                    /* @__PURE__ */ jsx25("span", { children: t("tryItOut") })
+                    store.tryItDrawerOpen ? /* @__PURE__ */ jsx26(PanelRightClose, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx26(PanelRightOpen, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx26("span", { children: t("tryItOut") })
                   ]
                 }
               ),
-              activeTab.subView === "debug" && /* @__PURE__ */ jsx25(
+              activeTab.subView === "debug" && /* @__PURE__ */ jsx26(
                 "button",
                 {
                   type: "button",
@@ -38466,12 +39017,12 @@ function activate(sdk) {
                   onClick: actions.toggleSplitDirection,
                   title: store.splitDirection === "vertical" ? t("splitHorizontal") : t("splitVertical"),
                   "aria-label": "Toggle Split Layout",
-                  children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx25(Columns2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx25(Rows2, { size: 12, "aria-hidden": "true" })
+                  children: store.splitDirection === "vertical" ? /* @__PURE__ */ jsx26(Columns2, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx26(Rows2, { size: 12, "aria-hidden": "true" })
                 }
               )
             ] })
           ] }),
-          activeSchemaTab && !store.batchRun ? /* @__PURE__ */ jsx25(
+          activeSchemaTab && !store.batchRun ? /* @__PURE__ */ jsx26(
             SchemaEditorView,
             {
               store,
@@ -38481,7 +39032,7 @@ function activate(sdk) {
               ui,
               t
             }
-          ) : activeTab.subView === "design" && !store.batchRun ? /* @__PURE__ */ jsx25(
+          ) : activeTab.subView === "design" && !store.batchRun ? /* @__PURE__ */ jsx26(
             DesignView,
             {
               store,
@@ -38491,8 +39042,8 @@ function activate(sdk) {
               ui,
               t
             }
-          ) : activeTab.subView === "doc" && !store.batchRun ? /* @__PURE__ */ jsxs25("div", { className: "as-doc-layout", children: [
-            /* @__PURE__ */ jsx25(
+          ) : activeTab.subView === "doc" && !store.batchRun ? /* @__PURE__ */ jsxs26("div", { className: "as-doc-layout", children: [
+            /* @__PURE__ */ jsx26(
               DocView,
               {
                 store,
@@ -38503,7 +39054,7 @@ function activate(sdk) {
                 t
               }
             ),
-            store.tryItDrawerOpen && /* @__PURE__ */ jsx25(
+            store.tryItDrawerOpen && /* @__PURE__ */ jsx26(
               TryItDrawer,
               {
                 activeTab,
@@ -38513,7 +39064,7 @@ function activate(sdk) {
                 t
               }
             )
-          ] }) : activeTab.subView === "mock" && !store.batchRun ? /* @__PURE__ */ jsx25(
+          ] }) : activeTab.subView === "mock" && !store.batchRun ? /* @__PURE__ */ jsx26(
             EndpointMockView,
             {
               store,
@@ -38523,19 +39074,19 @@ function activate(sdk) {
               ui,
               t
             }
-          ) : /* @__PURE__ */ jsxs25(
+          ) : /* @__PURE__ */ jsxs26(
             "div",
             {
               ref: splitContainerRef,
               className: "as-workspace-split",
               "data-dir": store.splitDirection,
               children: [
-                /* @__PURE__ */ jsx25(
+                /* @__PURE__ */ jsx26(
                   "div",
                   {
                     className: "as-split-pane",
                     style: { flexBasis: firstPanePct, flexGrow: 0, flexShrink: 0 },
-                    children: /* @__PURE__ */ jsx25(
+                    children: /* @__PURE__ */ jsx26(
                       RequestEditor,
                       {
                         store,
@@ -38548,7 +39099,7 @@ function activate(sdk) {
                     )
                   }
                 ),
-                /* @__PURE__ */ jsx25(
+                /* @__PURE__ */ jsx26(
                   "div",
                   {
                     role: "separator",
@@ -38564,15 +39115,15 @@ function activate(sdk) {
                     onPointerDown: handleSplitterPointerDown,
                     onDoubleClick: () => actions.setSplitRatio(0.5),
                     onKeyDown: handleSplitterKeyDown,
-                    children: /* @__PURE__ */ jsx25("span", { className: "as-split-grip", "aria-hidden": "true" })
+                    children: /* @__PURE__ */ jsx26("span", { className: "as-split-grip", "aria-hidden": "true" })
                   }
                 ),
-                /* @__PURE__ */ jsx25(
+                /* @__PURE__ */ jsx26(
                   "div",
                   {
                     className: "as-split-pane",
                     style: { flexBasis: secondPanePct, flexGrow: 1, flexShrink: 1 },
-                    children: /* @__PURE__ */ jsx25(
+                    children: /* @__PURE__ */ jsx26(
                       ResponseViewer,
                       {
                         store,
@@ -38590,8 +39141,8 @@ function activate(sdk) {
           )
         ] })
       ] }),
-      /* @__PURE__ */ jsx25(BottomBar, { store, activeTab, actions, sdk, t }),
-      /* @__PURE__ */ jsx25(StudioModals, { store, actions, sdk, ui, t })
+      /* @__PURE__ */ jsx26(BottomBar, { store, activeTab, actions, sdk, t }),
+      /* @__PURE__ */ jsx26(StudioModals, { store, actions, sdk, ui, t })
     ] });
   }
   sdk.ui.registerSlot({
