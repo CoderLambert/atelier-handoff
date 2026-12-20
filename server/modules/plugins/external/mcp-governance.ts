@@ -1,7 +1,7 @@
 /**
  * @file 外部插件声明式 MCP 工具（storageTools / workerTools）的共享治理辅助逻辑。
  * @implementation 统一 64 KiB 参数上限校验、受控修改模式复核、审批命令格式化与 mcp.call_started/finished 审计事件上报。
- * @updated 2026-12-20T05:30:00-08:00
+ * @updated 2026-12-20T05:39:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 
@@ -50,8 +50,26 @@ export function assertEditModeForPluginMcp(host: ExternalPluginMcpHost): void {
   }
 }
 
+const SENSITIVE_ARG_KEY_RE =
+  /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|secret|client[_-]?secret|password|passwd)$/iu;
+
+function redactApprovalPreviewValue(value: unknown, depth = 0): unknown {
+  if (depth > 8 || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => redactApprovalPreviewValue(item, depth + 1));
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(value)) {
+    out[key] = SENSITIVE_ARG_KEY_RE.test(key)
+      ? '[REDACTED]'
+      : redactApprovalPreviewValue(val, depth + 1);
+  }
+  return out;
+}
+
 export function formatPluginMcpCommand(pluginId: string, toolName: string, args: unknown): string {
-  return `${pluginId}/${toolName}\n${JSON.stringify(args ?? {}, null, 2)}`;
+  const safeArgs = redactApprovalPreviewValue(args ?? {});
+  return `${pluginId}/${toolName}\n${JSON.stringify(safeArgs, null, 2)}`;
 }
 
 export async function runWithPluginMcpAudit<T>(options: {

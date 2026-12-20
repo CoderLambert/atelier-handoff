@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
  * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪；执行期统一 64 KiB 参数上限、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-20T05:30:00-08:00
+ * @updated 2026-12-20T05:39:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -193,6 +193,7 @@ export function registerExternalPluginWorkerTools(
               const result = await pluginWorkerHost.call(plugin.id, tool.method, args, {
                 projectId,
                 signal: host.toolSignal(),
+                expectedDigest,
               });
               return result === undefined ? null : result;
             },

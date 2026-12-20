@@ -1,7 +1,7 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-20T05:30:00-08:00
+ * @updated 2026-12-20T05:39:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -103,7 +103,12 @@ export interface ExternalPluginWorkerHost {
     pluginId: string,
     method: string,
     params?: unknown,
-    options?: { projectId?: string | null; timeoutMs?: number; signal?: AbortSignal },
+    options?: {
+      projectId?: string | null;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      expectedDigest?: string;
+    },
   ): Promise<unknown>;
   openStream(
     pluginId: string,
@@ -887,7 +892,12 @@ export function createExternalPluginWorkerHost(
     pluginId: string,
     method: string,
     params?: unknown,
-    callOptions?: { projectId?: string | null; timeoutMs?: number; signal?: AbortSignal },
+    callOptions?: {
+      projectId?: string | null;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      expectedDigest?: string;
+    },
   ): Promise<unknown> {
     const signal = callOptions?.signal;
     if (signal?.aborted) {
@@ -903,6 +913,16 @@ export function createExternalPluginWorkerHost(
     }
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
+    }
+    if (callOptions?.expectedDigest) {
+      const latestRecord = lifecycle.getInstalledRecord(pluginId);
+      if (!latestRecord || latestRecord.packageDigest !== callOptions.expectedDigest) {
+        throw new AppError(
+          'PLUGIN_PACKAGE_CHANGED',
+          `插件「${pluginId}」包摘要已变更，当前调用已中止。`,
+          409,
+        );
+      }
     }
     const timeoutMs = callOptions?.timeoutMs ?? defaultTimeoutMs;
     const id = randomUUID();

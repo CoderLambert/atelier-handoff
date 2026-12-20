@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件声明式 storageTools 与 workerTools 的四档权限裁剪、审批门禁、TOCTOU 复检、Hook 联动与子代理隔离。
  * @implementation 覆盖 Phase 2A ADR 全量矩阵：manifest access 默认值与 8 个官方插件静态契约、readonly 注册/执行兜底、approval/auto_edits 人工审批、trusted 自动放行、64 KiB 参数上限、TOCTOU 二次复检、toolSignal 取消语义、beforeToolCall 不可绕过宿主审批及 buildSubagentToolLists 白名单隔离。
- * @updated 2026-12-20T05:40:00-08:00
+ * @updated 2026-12-20T05:39:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -854,7 +854,43 @@ test('TOCTOU re-checks, 64 KiB arg cap, and toolSignal cancellation protect stor
       (err: unknown) =>
         err instanceof AppError && err.code === 'MCP_ARGUMENTS_TOO_LARGE' && err.status === 413,
     );
+    // Multibyte UTF-8 characters (< 64K chars, > 64 KiB UTF-8 bytes) must also be rejected
+    const oversizedUtf8 = '中'.repeat(22 * 1024);
+    await assert.rejects(
+      () => requireTool(sizeReg.tools, 'gov_worker_exec').call({ action: oversizedUtf8 }),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'MCP_ARGUMENTS_TOO_LARGE' && err.status === 413,
+    );
     assert.equal(approveCalls, 0);
+
+    // Approval command preview redacts sensitive keys (e.g. authorization / token / apiKey)
+    let capturedCommand = '';
+    const redactReg = createMockRegistrar();
+    registerExternalPluginStorageTools(
+      {
+        ...baseHost,
+        approve: async (op) => {
+          capturedCommand = op.command;
+          throw new AppError('PERMISSION_DENIED', 'stop after preview', 403);
+        },
+      },
+      redactReg.registrar,
+    );
+    await assert.rejects(
+      () =>
+        requireTool(redactReg.tools, 'gov_upsert').call({
+          id: 'secret-check',
+          value: {
+            headers: { Authorization: 'Bearer super-secret-token' },
+            apiKey: 'sk-12345',
+            safe: 'ok',
+          },
+        }),
+      AppError,
+    );
+    assert.doesNotMatch(capturedCommand, /super-secret-token|sk-12345/);
+    assert.match(capturedCommand, /\[REDACTED\]/);
+    assert.match(capturedCommand, /"safe": "ok"/);
 
     // 2. TOCTOU during approval wait: disable plugin, revoke permission, change packageDigest, flip to readonly
     const runToctouCase = async (
@@ -876,10 +912,7 @@ test('TOCTOU re-checks, 64 KiB arg cap, and toolSignal cancellation protect stor
           events.push({ type, payload });
         },
       };
-      // Expose setter for mode-flip case
-      (host as { flipReadonly?: () => void }).flipReadonly = () => {
-        currentMode = 'readonly';
-      };
+
       if (kind === 'storage') {
         registerExternalPluginStorageTools(host, reg.registrar);
         await assert.rejects(
