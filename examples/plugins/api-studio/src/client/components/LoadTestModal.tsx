@@ -31,7 +31,7 @@ export function LoadTestModal({
   t,
   onClose,
 }: LoadTestModalProps): React.ReactElement {
-  const { Button, Badge } = ui;
+  const { Button } = ui;
   const [totalRequests, setTotalRequests] = useState(20);
   const [concurrency, setConcurrency] = useState(5);
   const [timeoutMs, setTimeoutMs] = useState(10_000);
@@ -169,43 +169,48 @@ export function LoadTestModal({
                 }
               />
             </label>
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              disabled={running || !endpoint.url.trim()}
-              onClick={() => void handleRun()}
-            >
-              {running ? (
-                <Loader2 size={12} className="as-spin" aria-hidden="true" />
-              ) : (
-                <Play size={12} aria-hidden="true" />
-              )}
-              <span>{running ? t('loadTestRunning') : t('loadTestStartBtn')}</span>
-            </Button>
-            {running && (
+            <div className="as-load-actions">
               <Button
                 type="button"
-                variant="outline"
+                variant="default"
                 size="sm"
-                onClick={() => void actions.cancelLoadTest?.()}
+                disabled={running || !endpoint.url.trim()}
+                onClick={() => void handleRun()}
               >
-                <Square size={11} aria-hidden="true" />
-                <span>{t('loadTestStopBtn')}</span>
+                {running ? (
+                  <Loader2 size={12} className="as-spin" aria-hidden="true" />
+                ) : (
+                  <Play size={12} aria-hidden="true" />
+                )}
+                <span>{running ? t('loadTestRunning') : t('loadTestStartBtn')}</span>
               </Button>
-            )}
+              {running && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void actions.cancelLoadTest?.()}
+                >
+                  <Square size={11} aria-hidden="true" />
+                  <span>{t('loadTestStopBtn')}</span>
+                </Button>
+              )}
+            </div>
           </div>
 
-          {error && <div className="as-diag-banner">{error}</div>}
+          {error && <div className="as-diag-banner" role="alert">{error}</div>}
 
           {summary && (
-            <div className="as-load-summary">
+            <div className="as-load-summary" aria-live="polite" aria-busy={running}>
               <div className="as-load-kpi-grid">
-                <div className="as-load-kpi">
+                <div className="as-load-kpi" data-tone="primary">
                   <span className="as-load-kpi-label">RPS</span>
                   <strong className="as-tabular">{summary.rps}</strong>
                 </div>
-                <div className="as-load-kpi">
+                <div
+                  className="as-load-kpi"
+                  data-tone={successRate >= 95 ? 'success' : successRate >= 80 ? 'warning' : 'danger'}
+                >
                   <span className="as-load-kpi-label">{t('loadTestSuccessRate')}</span>
                   <strong className="as-tabular">{successRate}%</strong>
                 </div>
@@ -232,15 +237,15 @@ export function LoadTestModal({
                   Min {summary.minMs}ms · Avg {summary.avgMs}ms · Max {summary.maxMs}ms · Total{' '}
                   {summary.totalDurationMs}ms ({summary.completed}/{summary.totalPlanned})
                 </span>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   {Object.entries(summary.statusCounts).map(([code, count]) => (
-                    <Badge
+                    <span
                       key={code}
-                      variant={code.startsWith('2') ? 'default' : 'destructive'}
-                      className="as-tabular"
+                      className="as-load-status-chip"
+                      data-ok={code.startsWith('2') ? 'true' : 'false'}
                     >
                       {code === 'ERR' ? 'ERR' : `HTTP ${code}`}: {count}
-                    </Badge>
+                    </span>
                   ))}
                 </div>
               </div>

@@ -12481,7 +12481,7 @@ function LoadTestModal({
   t,
   onClose
 }) {
-  const { Button, Badge } = ui;
+  const { Button } = ui;
   const [totalRequests, setTotalRequests] = useState6(20);
   const [concurrency, setConcurrency] = useState6(5);
   const [timeoutMs, setTimeoutMs] = useState6(1e4);
@@ -12606,48 +12606,57 @@ function LoadTestModal({
                 }
               )
             ] }),
-            /* @__PURE__ */ jsxs8(
-              Button,
-              {
-                type: "button",
-                variant: "default",
-                size: "sm",
-                disabled: running || !endpoint.url.trim(),
-                onClick: () => void handleRun(),
-                children: [
-                  running ? /* @__PURE__ */ jsx8(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(Play, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx8("span", { children: running ? t("loadTestRunning") : t("loadTestStartBtn") })
-                ]
-              }
-            ),
-            running && /* @__PURE__ */ jsxs8(
-              Button,
-              {
-                type: "button",
-                variant: "outline",
-                size: "sm",
-                onClick: () => void actions.cancelLoadTest?.(),
-                children: [
-                  /* @__PURE__ */ jsx8(Square, { size: 11, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx8("span", { children: t("loadTestStopBtn") })
-                ]
-              }
-            )
+            /* @__PURE__ */ jsxs8("div", { className: "as-load-actions", children: [
+              /* @__PURE__ */ jsxs8(
+                Button,
+                {
+                  type: "button",
+                  variant: "default",
+                  size: "sm",
+                  disabled: running || !endpoint.url.trim(),
+                  onClick: () => void handleRun(),
+                  children: [
+                    running ? /* @__PURE__ */ jsx8(LoaderCircle, { size: 12, className: "as-spin", "aria-hidden": "true" }) : /* @__PURE__ */ jsx8(Play, { size: 12, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx8("span", { children: running ? t("loadTestRunning") : t("loadTestStartBtn") })
+                  ]
+                }
+              ),
+              running && /* @__PURE__ */ jsxs8(
+                Button,
+                {
+                  type: "button",
+                  variant: "outline",
+                  size: "sm",
+                  onClick: () => void actions.cancelLoadTest?.(),
+                  children: [
+                    /* @__PURE__ */ jsx8(Square, { size: 11, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx8("span", { children: t("loadTestStopBtn") })
+                  ]
+                }
+              )
+            ] })
           ] }),
-          error && /* @__PURE__ */ jsx8("div", { className: "as-diag-banner", children: error }),
-          summary && /* @__PURE__ */ jsxs8("div", { className: "as-load-summary", children: [
+          error && /* @__PURE__ */ jsx8("div", { className: "as-diag-banner", role: "alert", children: error }),
+          summary && /* @__PURE__ */ jsxs8("div", { className: "as-load-summary", "aria-live": "polite", "aria-busy": running, children: [
             /* @__PURE__ */ jsxs8("div", { className: "as-load-kpi-grid", children: [
-              /* @__PURE__ */ jsxs8("div", { className: "as-load-kpi", children: [
+              /* @__PURE__ */ jsxs8("div", { className: "as-load-kpi", "data-tone": "primary", children: [
                 /* @__PURE__ */ jsx8("span", { className: "as-load-kpi-label", children: "RPS" }),
                 /* @__PURE__ */ jsx8("strong", { className: "as-tabular", children: summary.rps })
               ] }),
-              /* @__PURE__ */ jsxs8("div", { className: "as-load-kpi", children: [
-                /* @__PURE__ */ jsx8("span", { className: "as-load-kpi-label", children: t("loadTestSuccessRate") }),
-                /* @__PURE__ */ jsxs8("strong", { className: "as-tabular", children: [
-                  successRate,
-                  "%"
-                ] })
-              ] }),
+              /* @__PURE__ */ jsxs8(
+                "div",
+                {
+                  className: "as-load-kpi",
+                  "data-tone": successRate >= 95 ? "success" : successRate >= 80 ? "warning" : "danger",
+                  children: [
+                    /* @__PURE__ */ jsx8("span", { className: "as-load-kpi-label", children: t("loadTestSuccessRate") }),
+                    /* @__PURE__ */ jsxs8("strong", { className: "as-tabular", children: [
+                      successRate,
+                      "%"
+                    ] })
+                  ]
+                }
+              ),
               /* @__PURE__ */ jsxs8("div", { className: "as-load-kpi", children: [
                 /* @__PURE__ */ jsx8("span", { className: "as-load-kpi-label", children: "P50" }),
                 /* @__PURE__ */ jsxs8("strong", { className: "as-tabular", children: [
@@ -12694,11 +12703,11 @@ function LoadTestModal({
                 summary.totalPlanned,
                 ")"
               ] }),
-              /* @__PURE__ */ jsx8("div", { style: { display: "flex", gap: 5, flexWrap: "wrap" }, children: Object.entries(summary.statusCounts).map(([code, count]) => /* @__PURE__ */ jsxs8(
-                Badge,
+              /* @__PURE__ */ jsx8("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" }, children: Object.entries(summary.statusCounts).map(([code, count]) => /* @__PURE__ */ jsxs8(
+                "span",
                 {
-                  variant: code.startsWith("2") ? "default" : "destructive",
-                  className: "as-tabular",
+                  className: "as-load-status-chip",
+                  "data-ok": code.startsWith("2") ? "true" : "false",
                   children: [
                     code === "ERR" ? "ERR" : `HTTP ${code}`,
                     ": ",
@@ -21725,13 +21734,14 @@ function ResponseViewer({
         ] })
       ] })),
       subTab === "diff" && (!selectedDiffHistory || !computedDiff ? /* @__PURE__ */ jsx19("div", { className: "as-empty", children: /* @__PURE__ */ jsx19("p", { children: t("respDiffEmpty") }) }) : /* @__PURE__ */ jsxs19("div", { className: "as-diff-panel", children: [
-        /* @__PURE__ */ jsxs19("div", { className: "as-diff-toolbar", children: [
+        /* @__PURE__ */ jsxs19("div", { className: "as-resp-diff-toolbar", children: [
           /* @__PURE__ */ jsxs19("label", { className: "as-mock-inline-field", style: { flex: 1, minWidth: 200 }, children: [
             /* @__PURE__ */ jsx19("span", { children: t("respDiffSelectHistory") }),
             /* @__PURE__ */ jsx19(
               "select",
               {
                 className: "as-env-select",
+                "aria-label": t("respDiffSelectHistory"),
                 value: selectedDiffHistory.id,
                 onChange: (e) => setDiffHistoryId(e.target.value),
                 children: diffCandidates.map((h) => /* @__PURE__ */ jsxs19("option", { value: h.id, children: [
@@ -21747,19 +21757,25 @@ function ResponseViewer({
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs19("div", { style: { display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }, children: [
-            /* @__PURE__ */ jsxs19(Badge, { variant: "secondary", className: "as-tabular", children: [
+          /* @__PURE__ */ jsxs19("div", { className: "as-diff-stats", children: [
+            /* @__PURE__ */ jsxs19("span", { className: "as-diff-stat", children: [
               "HTTP ",
               selectedDiffHistory.status ?? "ERR",
               " \u2192 ",
               resp.status ?? "ERR"
             ] }),
-            /* @__PURE__ */ jsx19(Badge, { variant: "secondary", className: "as-tabular", children: resp.durationMs - selectedDiffHistory.durationMs >= 0 ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms` : `${resp.durationMs - selectedDiffHistory.durationMs}ms` }),
-            /* @__PURE__ */ jsxs19(Badge, { variant: "default", className: "as-tabular", children: [
+            /* @__PURE__ */ jsx19(
+              "span",
+              {
+                className: `as-diff-stat ${resp.durationMs - selectedDiffHistory.durationMs < 0 ? "as-diff-stat--fast" : resp.durationMs - selectedDiffHistory.durationMs > 0 ? "as-diff-stat--slow" : ""}`,
+                children: resp.durationMs - selectedDiffHistory.durationMs >= 0 ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms` : `${resp.durationMs - selectedDiffHistory.durationMs}ms`
+              }
+            ),
+            /* @__PURE__ */ jsxs19("span", { className: "as-diff-stat as-diff-stat--add", children: [
               "+",
               computedDiff.addedCount
             ] }),
-            /* @__PURE__ */ jsxs19(Badge, { variant: "destructive", className: "as-tabular", children: [
+            /* @__PURE__ */ jsxs19("span", { className: "as-diff-stat as-diff-stat--remove", children: [
               "-",
               computedDiff.removedCount
             ] })
@@ -30036,7 +30052,8 @@ var styles_default = `/**
   padding: 6px 10px;
   background: color-mix(in srgb, var(--ui-destructive, #dc2626) 11%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--ui-destructive, #dc2626) 30%, transparent);
-  color: var(--ui-destructive, #b91c1c);
+  color: color-mix(in srgb, var(--ui-destructive, #dc2626) 76%, var(--ui-foreground, #141518));
+  border-radius: 6px;
   font-size: 13px;
   flex-shrink: 0;
 }
@@ -36972,105 +36989,219 @@ var styles_default = `/**
 }
 
 /* \u2500\u2500 Sprint 8 (P2): Response Diff & Load Benchmark \u2500\u2500 */
-.as-diff-panel {
+[data-plugin-id="community.api-studio"] .as-diff-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
-.as-diff-toolbar {
+[data-plugin-id="community.api-studio"] .as-resp-diff-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.as-diff-lines {
-  border: 1px solid var(--ui-border);
-  border-radius: 6px;
-  background: var(--ui-background);
-  overflow: auto;
-  max-height: 420px;
-  font-size: 11.5px;
-  line-height: 1.5;
+[data-plugin-id="community.api-studio"] .as-diff-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.as-diff-line {
+[data-plugin-id="community.api-studio"] .as-diff-stat {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-stat--add,
+[data-plugin-id="community.api-studio"] .as-diff-stat--fast {
+  border-color: color-mix(in srgb, #10b981 36%, transparent);
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  color: color-mix(in srgb, #059669 80%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-stat--remove {
+  border-color: color-mix(in srgb, #ef4444 36%, transparent);
+  background: color-mix(in srgb, #ef4444 14%, transparent);
+  color: color-mix(in srgb, #dc2626 78%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-stat--slow {
+  border-color: color-mix(in srgb, #f59e0b 40%, transparent);
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  color: color-mix(in srgb, #b45309 80%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-lines {
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-background);
+  overflow: auto;
+  max-height: 440px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-line {
   display: grid;
-  grid-template-columns: 36px 36px 16px minmax(0, 1fr);
-  padding: 0 8px;
+  grid-template-columns: 38px 42px 20px minmax(0, 1fr);
+  padding: 0 10px 0 6px;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.as-diff-line[data-type='add'] {
-  background: color-mix(in srgb, #10b981 14%, transparent);
+[data-plugin-id="community.api-studio"] .as-diff-line[data-type='add'] {
+  background: color-mix(in srgb, #10b981 13%, transparent);
 }
 
-.as-diff-line[data-type='remove'] {
-  background: color-mix(in srgb, #ef4444 14%, transparent);
+[data-plugin-id="community.api-studio"] .as-diff-line[data-type='remove'] {
+  background: color-mix(in srgb, #ef4444 13%, transparent);
 }
 
-.as-diff-ln {
+[data-plugin-id="community.api-studio"] .as-diff-ln {
   color: var(--ui-muted-foreground);
   text-align: right;
-  padding-right: 6px;
+  padding-right: 8px;
+  font-variant-numeric: tabular-nums;
   user-select: none;
 }
 
-.as-diff-sig {
+[data-plugin-id="community.api-studio"] .as-diff-ln:nth-child(2) {
+  border-right: 1px solid color-mix(in srgb, var(--ui-border) 70%, transparent);
+  margin-right: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-sig {
   font-weight: 700;
+  text-align: center;
   user-select: none;
 }
 
-.as-diff-text {
+[data-plugin-id="community.api-studio"] .as-diff-line[data-type='add'] .as-diff-sig {
+  color: color-mix(in srgb, #059669 82%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-line[data-type='remove'] .as-diff-sig {
+  color: color-mix(in srgb, #dc2626 82%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-diff-text {
   min-width: 0;
 }
 
-.as-load-controls {
-  display: flex;
-  align-items: flex-end;
+[data-plugin-id="community.api-studio"] .as-load-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
-.as-load-field {
+[data-plugin-id="community.api-studio"] .as-load-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-plugin-id="community.api-studio"] .as-load-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   font-size: 11.5px;
+  font-weight: 500;
   color: var(--ui-muted-foreground);
 }
 
-.as-load-summary {
+[data-plugin-id="community.api-studio"] .as-load-field input {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id="community.api-studio"] .as-load-field input:focus-visible {
+  outline: 2px solid var(--ui-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+[data-plugin-id="community.api-studio"] .as-load-summary {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.as-load-kpi-grid {
+[data-plugin-id="community.api-studio"] .as-load-kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
 }
 
-.as-load-kpi {
+[data-plugin-id="community.api-studio"] .as-load-kpi {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
   border: 1px solid var(--ui-border);
   background: var(--ui-background);
 }
 
-.as-load-kpi-label {
+[data-plugin-id="community.api-studio"] .as-load-kpi strong {
+  font-size: 15px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='primary'] {
+  border-color: color-mix(in srgb, var(--ui-primary, #3b82f6) 42%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary, #3b82f6) 8%, var(--ui-background));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='primary'] strong {
+  color: color-mix(in srgb, var(--ui-primary, #3b82f6) 82%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='success'] {
+  border-color: color-mix(in srgb, #10b981 40%, var(--ui-border));
+  background: color-mix(in srgb, #10b981 8%, var(--ui-background));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='success'] strong {
+  color: color-mix(in srgb, #10b981 82%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='warning'] {
+  border-color: color-mix(in srgb, #f59e0b 42%, var(--ui-border));
+  background: color-mix(in srgb, #f59e0b 8%, var(--ui-background));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='warning'] strong {
+  color: color-mix(in srgb, #f59e0b 82%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='danger'] {
+  border-color: color-mix(in srgb, #ef4444 42%, var(--ui-border));
+  background: color-mix(in srgb, #ef4444 8%, var(--ui-background));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi[data-tone='danger'] strong {
+  color: color-mix(in srgb, #ef4444 78%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-kpi-label {
   font-size: 10.5px;
+  font-weight: 500;
   color: var(--ui-muted-foreground);
 }
 
-.as-load-meta-row {
+[data-plugin-id="community.api-studio"] .as-load-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -37078,6 +37209,31 @@ var styles_default = `/**
   flex-wrap: wrap;
   font-size: 11.5px;
   color: var(--ui-muted-foreground);
+}
+
+[data-plugin-id="community.api-studio"] .as-load-status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid color-mix(in srgb, #10b981 36%, transparent);
+  background: color-mix(in srgb, #10b981 14%, transparent);
+  color: color-mix(in srgb, #10b981 80%, var(--ui-foreground));
+}
+
+[data-plugin-id="community.api-studio"] .as-load-status-chip[data-ok='false'] {
+  border-color: color-mix(in srgb, #ef4444 38%, transparent);
+  background: color-mix(in srgb, #ef4444 15%, transparent);
+  color: color-mix(in srgb, #ef4444 78%, var(--ui-foreground));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id="community.api-studio"] .as-spin {
+    animation: none !important;
+  }
 }
 `;
 

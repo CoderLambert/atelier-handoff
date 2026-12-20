@@ -1057,11 +1057,12 @@ export function ResponseViewer({
             <div className="as-empty"><p>{t('respDiffEmpty')}</p></div>
           ) : (
             <div className="as-diff-panel">
-              <div className="as-diff-toolbar">
+              <div className="as-resp-diff-toolbar">
                 <label className="as-mock-inline-field" style={{ flex: 1, minWidth: 200 }}>
                   <span>{t('respDiffSelectHistory')}</span>
                   <select
                     className="as-env-select"
+                    aria-label={t('respDiffSelectHistory')}
                     value={selectedDiffHistory.id}
                     onChange={(e) => setDiffHistoryId(e.target.value)}
                   >
@@ -1072,17 +1073,25 @@ export function ResponseViewer({
                     ))}
                   </select>
                 </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                  <Badge variant="secondary" className="as-tabular">
+                <div className="as-diff-stats">
+                  <span className="as-diff-stat">
                     HTTP {selectedDiffHistory.status ?? 'ERR'} → {resp.status ?? 'ERR'}
-                  </Badge>
-                  <Badge variant="secondary" className="as-tabular">
+                  </span>
+                  <span
+                    className={`as-diff-stat ${
+                      resp.durationMs - selectedDiffHistory.durationMs < 0
+                        ? 'as-diff-stat--fast'
+                        : resp.durationMs - selectedDiffHistory.durationMs > 0
+                          ? 'as-diff-stat--slow'
+                          : ''
+                    }`}
+                  >
                     {resp.durationMs - selectedDiffHistory.durationMs >= 0
                       ? `+${resp.durationMs - selectedDiffHistory.durationMs}ms`
                       : `${resp.durationMs - selectedDiffHistory.durationMs}ms`}
-                  </Badge>
-                  <Badge variant="default" className="as-tabular">+{computedDiff.addedCount}</Badge>
-                  <Badge variant="destructive" className="as-tabular">-{computedDiff.removedCount}</Badge>
+                  </span>
+                  <span className="as-diff-stat as-diff-stat--add">+{computedDiff.addedCount}</span>
+                  <span className="as-diff-stat as-diff-stat--remove">-{computedDiff.removedCount}</span>
                 </div>
               </div>
               {computedDiff.truncated && <div className="as-diag-banner">{t('respDiffTruncated')}</div>}
