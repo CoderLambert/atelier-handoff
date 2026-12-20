@@ -201,9 +201,30 @@ test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSig
     endColumn: 5,
   }));
   let capturedDiagSignal: AbortSignal | undefined;
+  let capturedDefSignal: AbortSignal | undefined;
+  let capturedRefSignal: AbortSignal | undefined;
   const stubLsp = {
-    getReferences: async () => manyLocations,
-    getDefinition: async () => [],
+    getReferences: async (
+      _projectId: string,
+      _path: string,
+      _line: number,
+      _col: number,
+      _inc?: boolean,
+      signal?: AbortSignal,
+    ) => {
+      capturedRefSignal = signal;
+      return manyLocations;
+    },
+    getDefinition: async (
+      _projectId: string,
+      _path: string,
+      _line: number,
+      _col: number,
+      signal?: AbortSignal,
+    ) => {
+      capturedDefSignal = signal;
+      return [];
+    },
     getDiagnostics: async (_projectId: string, opts?: { signal?: AbortSignal }) => {
       capturedDiagSignal = opts?.signal;
       return { projectId: 'proj-cap', total: 0, truncated: false, diagnostics: [] };
@@ -218,17 +239,22 @@ test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSig
   );
 
   const diagTool = captured.get('lsp_diagnostics');
+  const defTool = captured.get('lsp_definition');
   const refTool = captured.get('lsp_references');
-  assert.ok(diagTool && refTool);
+  assert.ok(diagTool && defTool && refTool);
 
   await diagTool.invoke({ path: 'src/index.ts' });
   assert.equal(capturedDiagSignal, liveAc.signal);
+
+  await defTool.invoke({ path: 'src/index.ts', line: 1, column: 1 });
+  assert.equal(capturedDefSignal, liveAc.signal);
 
   const res = (await refTool.invoke({ path: 'src/index.ts', line: 1, column: 1 })) as {
     total: number;
     truncated: boolean;
     locations: LspLocation[];
   };
+  assert.equal(capturedRefSignal, liveAc.signal);
   assert.equal(res.total, 135);
   assert.equal(res.truncated, true);
   assert.equal(res.locations.length, 100);

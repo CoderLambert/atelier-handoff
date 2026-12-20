@@ -147,7 +147,8 @@ test('createWorkbenchDiagnosticsBridge maps errors, prevents cross-project leaks
   });
   assert.equal(liveEvents.length, 1);
 
-  // Explicit unsubscribe removes the disposable from cleanupSet (no retained closure).
+  // Explicit unsubscribe removes the disposable from cleanupSet (no retained closure) and is idempotent.
+  off();
   off();
   assert.equal(cleanupSet.size, 0);
   publishLspDiagnosticsEvent({
@@ -158,6 +159,31 @@ test('createWorkbenchDiagnosticsBridge maps errors, prevents cross-project leaks
     diagnostics: [],
   });
   assert.equal(liveEvents.length, 1);
+
+  // Explicit options.projectId filters independently of activeProjectId, and explicit null blocks events.
+  const pinnedEvents: LspDiagnosticsEvent[] = [];
+  const offPinned = bridge.diagnostics.onDidChange((ev) => pinnedEvents.push(ev), {
+    projectId: 'proj-pinned',
+  });
+  const nullEvents: LspDiagnosticsEvent[] = [];
+  const offNull = bridge.diagnostics.onDidChange((ev) => nullEvents.push(ev), { projectId: null });
+  publishLspDiagnosticsEvent({
+    projectId: 'proj-pinned',
+    path: 'src/p.ts',
+    errorCount: 0,
+    warningCount: 0,
+    diagnostics: [],
+  });
+  assert.equal(pinnedEvents.length, 1);
+  assert.equal(nullEvents.length, 0);
+  offPinned();
+  offNull();
+  assert.equal(cleanupSet.size, 0);
+
+  // Explicit { projectId: null } on RPC does not silently fall back to activeProjectId.
+  const explicitNullRes = await bridge.diagnostics.getStatus({ projectId: null });
+  assert.equal(explicitNullRes.ok, false);
+  if (!explicitNullRes.ok) assert.equal(explicitNullRes.reason, 'no-active-project');
 
   // Forwarded methods
   assert.equal((await bridge.diagnostics.list({ path: 'src/a.ts' })).ok, true);
@@ -263,12 +289,20 @@ test('createWorkbenchDiagnosticsBridge maps ApiError status codes and handles mi
         activeProjectId = 'proj-2';
         return { projectId, total: 0, truncated: false, diagnostics: [] };
       },
+      saveFile: async (_projectId, req) => {
+        activeProjectId = 'proj-3';
+        return { path: req.path, mtimeMs: 999, bytesWritten: req.content.length };
+      },
     },
   });
 
   const switched = await bridge.diagnostics.list();
   assert.equal(switched.ok, false);
   if (!switched.ok) assert.equal(switched.reason, 'aborted');
+
+  // Mutations that already landed on disk still return ok even if active project switched mid-flight.
+  const saveAcrossSwitch = await bridge.saveFileContent({ path: 'src/x.ts', content: 'saved' });
+  assert.equal(saveAcrossSwitch.ok, true);
 
   const disposedErr = await bridge.diagnostics.getStatus();
   assert.equal(disposedErr.ok, false);

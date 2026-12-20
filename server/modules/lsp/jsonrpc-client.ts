@@ -460,6 +460,7 @@ export async function createStdioLspClient(options: {
       signal,
       Math.max(500, Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)),
     );
+    if (disposed) return [];
     if (report && report.kind === DocumentDiagnosticReportKind.Full) {
       return storeDiagnostics(relativePath, report.items, true);
     }
@@ -641,7 +642,11 @@ export async function createStdioLspClient(options: {
       await new Promise<void>((resolveWait, rejectWait) => {
         const cleanup = () => {
           clearTimeout(timer);
-          diagnosticWaiters.get(relativePath)?.delete(onWake);
+          const waiters = diagnosticWaiters.get(relativePath);
+          if (waiters) {
+            waiters.delete(onWake);
+            if (waiters.size === 0) diagnosticWaiters.delete(relativePath);
+          }
           signal?.removeEventListener('abort', onAbort);
         };
         const onWake = () => {

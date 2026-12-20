@@ -88,7 +88,7 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
   };
 
   const resolveProjectId = (explicitProjectId?: string | null): string | null =>
-    explicitProjectId ?? deps.getActiveProjectId();
+    explicitProjectId === undefined ? deps.getActiveProjectId() : explicitProjectId;
 
   async function runGuarded<TData>(
     explicitProjectId: string | null | undefined,
@@ -202,11 +202,12 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
 
     onDidChange: (listener, options) => {
       if (deps.isDisposed()) return () => undefined;
-      const filterProjectId = options?.projectId;
+      const hasExplicitProjectId = options !== undefined && 'projectId' in options;
+      const filterProjectId = options?.projectId ?? null;
       let active = true;
       const unsubscribe = apiClient.subscribe((event) => {
         if (!active || deps.isDisposed()) return;
-        const targetProject = filterProjectId ?? deps.getActiveProjectId();
+        const targetProject = hasExplicitProjectId ? filterProjectId : deps.getActiveProjectId();
         if (!targetProject || event.projectId !== targetProject) return;
         listener(event);
       });

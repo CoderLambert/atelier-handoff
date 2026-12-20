@@ -83,13 +83,16 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
         waitMsRaw !== null && waitMsRaw !== ''
           ? z.coerce.number().int().min(0).max(15_000).parse(waitMsRaw)
           : undefined;
-      const result = await lsp.getDiagnostics(projectId, {
-        ...(pathParam ? { path: pathParam } : {}),
-        severity,
-        ...(limit !== undefined ? { limit } : {}),
-        ...(waitMs !== undefined ? { waitMs } : {}),
+      return withClientDisconnect(res, async (signal) => {
+        const result = await lsp.getDiagnostics(projectId, {
+          ...(pathParam ? { path: pathParam } : {}),
+          severity,
+          ...(limit !== undefined ? { limit } : {}),
+          ...(waitMs !== undefined ? { waitMs } : {}),
+          signal,
+        });
+        return json(res, result);
       });
-      return json(res, result);
     }
 
     if (action === 'definition' && method === 'POST') {
