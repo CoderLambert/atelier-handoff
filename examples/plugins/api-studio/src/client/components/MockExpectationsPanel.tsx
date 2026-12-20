@@ -15,6 +15,7 @@ import type {
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { StudioSelect } from './StudioSelect.js';
 
 interface MockExpectationsPanelProps {
   activeTab: RequestTabState;
@@ -263,38 +264,42 @@ export function MockExpectationsPanel({
                 </div>
                 {(rule.conditions ?? []).map((cond) => (
                   <div key={cond.id} className="as-mock-cond-row">
-                    <select
-                      className="as-env-select"
+                    <StudioSelect
+                      size="xs"
+                      ariaLabel="Match location"
                       value={cond.location}
-                      onChange={(e) =>
+                      options={[
+                        { value: 'query', label: 'Query' },
+                        { value: 'header', label: 'Header' },
+                        { value: 'body', label: 'JSON Body' },
+                      ]}
+                      onChange={(val) =>
                         updateCondition(rule.id, cond.id, {
-                          location: e.target.value as MockMatchLocation,
+                          location: val as MockMatchLocation,
                         })
                       }
-                    >
-                      <option value="query">Query</option>
-                      <option value="header">Header</option>
-                      <option value="body">JSON Body</option>
-                    </select>
+                    />
                     <Input
                       value={cond.key}
                       placeholder="key / a.b"
                       onChange={(e) => updateCondition(rule.id, cond.id, { key: e.target.value })}
                       className="h-7 text-xs"
                     />
-                    <select
-                      className="as-env-select"
+                    <StudioSelect
+                      size="xs"
+                      ariaLabel="Match operator"
                       value={cond.operator}
-                      onChange={(e) =>
+                      options={[
+                        { value: 'equals', label: 'equals' },
+                        { value: 'contains', label: 'contains' },
+                        { value: 'exists', label: 'exists' },
+                      ]}
+                      onChange={(val) =>
                         updateCondition(rule.id, cond.id, {
-                          operator: e.target.value as MockMatchOperator,
+                          operator: val as MockMatchOperator,
                         })
                       }
-                    >
-                      <option value="equals">equals</option>
-                      <option value="contains">contains</option>
-                      <option value="exists">exists</option>
-                    </select>
+                    />
                     {cond.operator !== 'exists' && (
                       <Input
                         value={cond.value}

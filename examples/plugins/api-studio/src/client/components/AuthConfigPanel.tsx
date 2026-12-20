@@ -12,6 +12,7 @@ import type { AuthConfig, OAuth2AuthConfig } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { StudioSelect } from './StudioSelect.js';
 
 interface AuthConfigPanelProps {
   scopeKind: 'endpoint' | 'folder' | 'collection';
@@ -220,19 +221,21 @@ export function AuthConfigPanel({
         <label className="as-field-label" htmlFor={`as-auth-type-${scopeKind}-${scopeId}`}>
           {t('authType')}
         </label>
-        <select
+        <StudioSelect
           id={`as-auth-type-${scopeKind}-${scopeId}`}
-          className="as-select"
+          size="md"
+          ariaLabel={t('authType')}
           value={auth.type}
-          onChange={(e) => handleAuthTypeChange(e.target.value as AuthConfig['type'])}
-        >
-          {allowInherit && <option value="inherit">{t('authInherit')}</option>}
-          <option value="none">{t('authNone')}</option>
-          <option value="bearer">{t('authBearer')}</option>
-          <option value="basic">{t('authBasic')}</option>
-          <option value="apikey">{t('authApiKey')}</option>
-          <option value="oauth2">{t('authOAuth2')}</option>
-        </select>
+          options={[
+            ...(allowInherit ? [{ value: 'inherit', label: t('authInherit') }] : []),
+            { value: 'none', label: t('authNone') },
+            { value: 'bearer', label: t('authBearer') },
+            { value: 'basic', label: t('authBasic') },
+            { value: 'apikey', label: t('authApiKey') },
+            { value: 'oauth2', label: t('authOAuth2') },
+          ]}
+          onChange={(val) => handleAuthTypeChange(val as AuthConfig['type'])}
+        />
       </div>
 
       {auth.type === 'inherit' && (

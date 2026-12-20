@@ -39,6 +39,7 @@ import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } f
 import { computeLineDiff, formatBodyForDiff } from '../../shared/response-diff.js';
 import { inferJsonSchemaFromValue } from '../../shared/schema-engine.js';
 import { JsonTreeViewer } from './JsonTreeViewer.js';
+import { StudioSelect } from './StudioSelect.js';
 import type { HostUiKit } from './ui-types.js';
 
 type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'diff' | 'assertions' | 'schema';
@@ -518,25 +519,26 @@ export function ResponseViewer({
           <span>{t('respValidateToggle')}</span>
         </label>
         {(statusOptions.length > 0 || ep.responseSchema) && (
-          <select
-            className="as-resp-status-select"
-            aria-label={t('respExpectedStatusLabel')}
+          <StudioSelect
+            size="xs"
+            ariaLabel={t('respExpectedStatusLabel')}
             disabled={!validationEnabled}
             value={expectedStatus}
-            onChange={(e) =>
+            options={[
+              { value: 'auto', label: t('respStatusAuto') },
+              ...statusOptions.map((item) => ({
+                value: item.statusCode,
+                label: item.description ? item.description : `HTTP ${item.statusCode}`,
+                badge: item.statusCode,
+              })),
+            ]}
+            onChange={(val) =>
               actions.updateActiveEndpoint((cur) => ({
                 ...cur,
-                expectedResponseStatus: e.target.value,
+                expectedResponseStatus: val,
               }))
             }
-          >
-            <option value="auto">{t('respStatusAuto')}</option>
-            {statusOptions.map((item) => (
-              <option key={item.statusCode} value={item.statusCode}>
-                {item.description ? `${item.description} (${item.statusCode})` : `HTTP ${item.statusCode}`}
-              </option>
-            ))}
-          </select>
+          />
         )}
       </div>
 
@@ -1058,21 +1060,21 @@ export function ResponseViewer({
           ) : (
             <div className="as-diff-panel">
               <div className="as-resp-diff-toolbar">
-                <label className="as-mock-inline-field" style={{ flex: 1, minWidth: 200 }}>
+                <div className="as-mock-inline-field" style={{ flex: 1, minWidth: 220 }}>
                   <span>{t('respDiffSelectHistory')}</span>
-                  <select
-                    className="as-env-select"
-                    aria-label={t('respDiffSelectHistory')}
+                  <StudioSelect
+                    size="sm"
+                    ariaLabel={t('respDiffSelectHistory')}
                     value={selectedDiffHistory.id}
-                    onChange={(e) => setDiffHistoryId(e.target.value)}
-                  >
-                    {diffCandidates.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {new Date(h.timestamp).toLocaleTimeString()} · {h.method} · HTTP {h.status ?? 'ERR'} ({h.durationMs}ms)
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={diffCandidates.map((h) => ({
+                      value: h.id,
+                      label: `${new Date(h.timestamp).toLocaleTimeString()} · ${h.method}`,
+                      description: `${h.durationMs}ms`,
+                      badge: `HTTP ${h.status ?? 'ERR'}`,
+                    }))}
+                    onChange={(val) => setDiffHistoryId(val)}
+                  />
+                </div>
                 <div className="as-diff-stats">
                   <span className="as-diff-stat">
                     HTTP {selectedDiffHistory.status ?? 'ERR'} → {resp.status ?? 'ERR'}

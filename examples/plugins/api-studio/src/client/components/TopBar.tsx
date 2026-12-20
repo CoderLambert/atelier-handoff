@@ -3,6 +3,7 @@
  * @implementation 保留品牌标题、快捷搜索触发器（⌘K/Ctrl+K）、统一「+ 导入 ▾」菜单、最右侧带加密锁的环境切换器与设置入口；将文档/调试切换下沉至单标签页子视图栏与底部状态栏。
  * @updated 2026-12-19T06:32:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -227,26 +228,28 @@ export function TopBar({
           >
             <Lock size={12} aria-hidden="true" />
           </button>
-          <select
-            aria-label="Active Environment"
-            className="as-env-select as-env-select-inline"
+          <StudioSelect
+            size="xs"
+            align="right"
+            ariaLabel="Active Environment"
             value={store.activeEnvId ?? ''}
-            onChange={(e) => {
-              if (e.target.value === '__manage__') {
+            options={[
+              { value: '', label: t('noEnv') },
+              ...store.environments.map((env) => ({
+                value: env.id,
+                label: env.name,
+                badge: env.variables.length > 0 ? String(env.variables.length) : undefined,
+              })),
+              { value: '__manage__', label: t('manageEnvs') },
+            ]}
+            onChange={(val) => {
+              if (val === '__manage__') {
                 actions.setActiveModal('env');
                 return;
               }
-              void actions.setActiveEnv(e.target.value || null);
+              void actions.setActiveEnv(val || null);
             }}
-          >
-            <option value="">{t('noEnv')}</option>
-            {store.environments.map((env) => (
-              <option key={env.id} value={env.id}>
-                {env.name}
-              </option>
-            ))}
-            <option value="__manage__">{t('manageEnvs')}</option>
-          </select>
+          />
         </div>
 
         {/* Settings */}
