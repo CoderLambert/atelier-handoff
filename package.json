@@ -106,6 +106,8 @@
     "react-redux": "9.3.1",
     "react-resizable-panels": "4.24.2",
     "tailwind-merge": "3.7.1",
+    "vscode-jsonrpc": "^10.0.2",
+    "vscode-languageserver-protocol": "^3.18.7",
     "ws": "8.23.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "yaml": "2.8.3",

@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-19T00:20:00+08:00
+ * @updated 2026-12-20T08:06:00-08:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -39,6 +39,7 @@ import { createTerminalUpgradeRoute } from './modules/terminal/transport.js';
 import { PermissionService } from './infra/agent/permissions.js';
 import { pickProjectDirectory } from './infra/attachments/project-picker.js';
 import { createRuntimeGateway } from './runtime/gateway-runtime.js';
+import { createLspRuntime } from './runtime/lsp-runtime.js';
 import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
 import { createAppLifecycle } from './runtime/app-shutdown.js';
 import { createTicketRuntime } from './runtime/ticket-runtime.js';
@@ -62,17 +63,12 @@ export async function createApp(options: CreateAppOptions) {
   const isShuttingDown = () => shuttingDown;
   const store = new Store(options.data);
   store.recover();
-  const {
-    pluginLifecycle,
-    pluginStorage,
-    externalPluginInstaller,
-    externalPluginWorkerHost,
-    bindSecretCleaner,
-  } = createWorkbenchPluginRuntime({
+  const plugins = createWorkbenchPluginRuntime({
     dataDir: options.data,
     store,
     publicSourceFetch: options.publicSourceFetch,
   });
+  const lsp = createLspRuntime(store);
   const messageQueue = new MessageQueue(store);
   const mcpSessions = new McpSessions();
   const commitAnalyses = new CommitAnalysisSessions();
@@ -138,9 +134,9 @@ export async function createApp(options: CreateAppOptions) {
       undefined,
       forkSessionTranscriptForRun,
     );
-  runner.pluginLifecycle = pluginLifecycle;
-  runner.pluginStorage = pluginStorage;
-  runner.pluginWorkerHost = externalPluginWorkerHost;
+  runner.pluginLifecycle = plugins.pluginLifecycle;
+  runner.pluginStorage = plugins.pluginStorage;
+  runner.pluginWorkerHost = plugins.externalPluginWorkerHost;
   const csrfToken = randomBytes(32).toString('hex');
   const gateway = createRuntimeGateway(store, runner, nativeExecution, options.magpie);
   const terminals = new TerminalManager({
@@ -155,7 +151,7 @@ export async function createApp(options: CreateAppOptions) {
     isSessionDeleting: operations.isDeleting,
   });
   const { syncDesktopPluginPolicies, pluginHostServices } = registerBuiltinPluginLifecycleHooks({
-    pluginLifecycle,
+    pluginLifecycle: plugins.pluginLifecycle,
     terminals,
     commitAnalyses,
     worktrees,
@@ -163,10 +159,10 @@ export async function createApp(options: CreateAppOptions) {
     dataDir: options.data,
     projects: { getProject: (id) => store.get('projects', id) },
     terminalSupported: nativeExecution && platformCaps.supportsTerminal,
-    workerHost: externalPluginWorkerHost,
+    workerHost: plugins.externalPluginWorkerHost,
   });
   if (pluginHostServices)
-    bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
+    plugins.bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
     worktrees,
@@ -255,6 +251,7 @@ export async function createApp(options: CreateAppOptions) {
         store,
         projects,
         projectRoute: projectRoutes.route,
+        lsp,
         gateway,
         csrfToken,
         streams,
@@ -287,10 +284,7 @@ export async function createApp(options: CreateAppOptions) {
         scheduleScheduler,
         runControls,
         permissions,
-        pluginLifecycle,
-        pluginStorage,
-        externalPluginInstaller,
-        externalPluginWorkerHost,
+        ...plugins,
       }),
     }),
     streams,
@@ -302,8 +296,8 @@ export async function createApp(options: CreateAppOptions) {
     [
       createTerminalUpgradeRoute(terminals, { validateUpgrade }),
       createPluginWsUpgradeRoute({
-        lifecycle: pluginLifecycle,
-        workerHost: externalPluginWorkerHost,
+        lifecycle: plugins.pluginLifecycle,
+        workerHost: plugins.externalPluginWorkerHost,
         validateUpgrade,
       }),
     ],
@@ -321,7 +315,7 @@ export async function createApp(options: CreateAppOptions) {
       commitAnalyses.close();
       queueScheduler.detachRunnerEvents();
       ticketsRuntime.close();
-      externalPluginWorkerHost.terminateAll();
+      plugins.externalPluginWorkerHost.terminateAll();
       pluginHostServices?.dispose();
     },
     shutdownTasks: () => [
@@ -333,6 +327,7 @@ export async function createApp(options: CreateAppOptions) {
       scheduleScheduler.stop(),
       shutdownTerminal(terminals),
       pluginHostServices?.terminal.closeAll(),
+      lsp.disposeAll(),
       upgradeTransport.dispose(),
     ],
     shutdownMcp: () => mcpSessions.shutdown(),
@@ -345,14 +340,15 @@ export async function createApp(options: CreateAppOptions) {
     permissions,
     files,
     runner,
+    lsp,
     schedules: schedulesRuntime.service,
     scheduleScheduler,
     close,
     prepareDevelopmentRestart,
     syncDesktopPluginPolicies,
-    pluginStorage,
-    externalPluginInstaller,
-    externalPluginWorkerHost,
+    pluginStorage: plugins.pluginStorage,
+    externalPluginInstaller: plugins.externalPluginInstaller,
+    externalPluginWorkerHost: plugins.externalPluginWorkerHost,
     pluginHostServices,
   };
 }

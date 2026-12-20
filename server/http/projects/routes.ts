@@ -1,18 +1,15 @@
 /**
  * @file 提供项目绑定、目录选择和项目文件查询。
- * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验。
+ * @updated 2026-12-20T08:06:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
 import { AppError } from '#shared/errors.js';
 import type { DesktopBrowserAccess } from '#server/infra/desktop/browser-access.js';
-import {
-  findProjectFiles,
-  listProjectFiles,
-  readProjectText,
-} from '#server/infra/attachments/files.js';
+import { findProjectFiles, listProjectFiles } from '#server/infra/attachments/files.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import { readProjectFileWithMeta } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { pickProjectDirectory } from '#server/infra/attachments/project-picker.js';
 import type { Store } from '#server/store.js';
@@ -105,7 +102,7 @@ export function createProjectRoutes({
           ? query === null
             ? await listProjectFiles(directory, path)
             : await findProjectFiles(directory, query)
-          : { path, text: await readProjectText(directory, path) };
+          : await readProjectFileWithMeta(directory, path);
       if (session) store.get('sessions', session.id);
       return json(res, result);
     }

@@ -1,0 +1,498 @@
+/**
+ * @file 验证宿主 LSP 管理器、TypeScript 7 原生 LSP 进程协议、乐观锁受控保存与 HTTP 路由契约。
+ * @implementation 覆盖真实 TS7 原生 LSP 诊断/定义/引用/悬停、spawning 并发去重、broken 熔断冷却、NearestRoot 与 deno.json 排除、路径越界与符号链接拦截、expectedMtimeMs 冲突检测与原子落盘。
+ * @updated 2026-12-20T08:10:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { AppError } from '#shared/errors.js';
+import type { LspDiagnosticsEvent } from '#shared/lsp/index.js';
+import { createLspRoutes } from '#server/http/lsp/routes.js';
+import { sendRequestError } from '#server/http/response.js';
+import {
+  createLspManager,
+  findNearestRoot,
+  MAX_EDITABLE_FILE_BYTES,
+  readProjectFileWithMeta,
+  saveProjectFile,
+  type LspBackendClient,
+  type LspServerAdapter,
+} from '#server/modules/lsp/index.js';
+
+async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-lsp-test-'));
+  try {
+    return await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function createSampleTsProject(root: string): Promise<void> {
+  await mkdir(join(root, 'src'), { recursive: true });
+  await writeFile(
+    join(root, 'tsconfig.json'),
+    JSON.stringify(
+      {
+        compilerOptions: {
+          target: 'ES2022',
+          module: 'NodeNext',
+          moduleResolution: 'NodeNext',
+          strict: true,
+          noEmit: true,
+        },
+        include: ['src/**/*'],
+      },
+      null,
+      2,
+    ),
+    'utf8',
+  );
+  await writeFile(
+    join(root, 'src', 'math.ts'),
+    ['export function addNumbers(a: number, b: number): number {', '  return a + b;', '}', ''].join(
+      '\n',
+    ),
+    'utf8',
+  );
+  await writeFile(
+    join(root, 'src', 'app.ts'),
+    [
+      "import { addNumbers } from './math.js';",
+      'export const sum = addNumbers(1, 2);',
+      'export const broken: number = "not-a-number";',
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+}
+
+test('Real TypeScript 7 native LSP reports diagnostics, definition, references, hover, and live sync updates', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    const events: LspDiagnosticsEvent[] = [];
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'proj-1' ? root : null),
+      emitDiagnostics: (ev) => events.push(ev),
+    });
+
+    try {
+      const diagRes = await manager.getDiagnostics('proj-1', {
+        path: 'src/app.ts',
+        waitMs: 10_000,
+      });
+      assert.equal(diagRes.projectId, 'proj-1');
+      assert.ok(
+        diagRes.diagnostics.some(
+          (d) => d.path === 'src/app.ts' && d.severity === 'error' && d.line === 3,
+        ),
+        `Expected TS error on line 3 of src/app.ts, got: ${JSON.stringify(diagRes.diagnostics)}`,
+      );
+
+      const status = manager.getStatus('proj-1');
+      assert.equal(status.servers.length, 1);
+      assert.equal(status.servers[0]?.state, 'ready');
+      assert.ok(status.totalErrors >= 1);
+
+      // Go to definition on `addNumbers` in `export const sum = addNumbers(1, 2);` (line 2, col 22)
+      const defs = await manager.getDefinition('proj-1', 'src/app.ts', 2, 22);
+      assert.ok(
+        defs.some((loc) => loc.path === 'src/math.ts' && loc.line === 1),
+        `Expected definition in src/math.ts:1, got: ${JSON.stringify(defs)}`,
+      );
+
+      // Find references on `addNumbers`
+      const refs = await manager.getReferences('proj-1', 'src/math.ts', 1, 18, true);
+      assert.ok(
+        refs.some((loc) => loc.path === 'src/app.ts'),
+        `Expected reference in src/app.ts, got: ${JSON.stringify(refs)}`,
+      );
+
+      // Hover on `addNumbers`
+      const hover = await manager.getHover('proj-1', 'src/app.ts', 2, 22);
+      assert.ok(
+        hover && hover.contents.includes('addNumbers'),
+        `Unexpected hover: ${JSON.stringify(hover)}`,
+      );
+
+      // Fix the error in memory via syncDocument -> diagnostics should clear
+      const fixedContent = [
+        "import { addNumbers } from './math.js';",
+        'export const sum = addNumbers(1, 2);',
+        'export const broken: number = 42;',
+        '',
+      ].join('\n');
+      await manager.syncDocument('proj-1', 'src/app.ts', fixedContent, 2);
+      // Wait briefly for debounced diagnostics update
+      const deadline = Date.now() + 8_000;
+      let latestErrors = 1;
+      while (Date.now() < deadline) {
+        const after = await manager.getDiagnostics('proj-1', {
+          path: 'src/app.ts',
+          severity: 'error',
+          waitMs: 500,
+        });
+        latestErrors = after.diagnostics.length;
+        if (latestErrors === 0) break;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      assert.equal(latestErrors, 0, 'Expected diagnostics to clear after fixing code in memory');
+      assert.ok(events.length > 0, 'Expected diagnostics events to be emitted');
+    } finally {
+      await manager.disposeAll();
+    }
+  });
+});
+
+test('NearestRoot resolves monorepo subpackage roots and excludes deno.json projects', async () => {
+  await withTempDir(async (root) => {
+    const pkgWeb = join(root, 'packages', 'web');
+    const pkgDeno = join(root, 'packages', 'deno-fn');
+    await mkdir(join(pkgWeb, 'src'), { recursive: true });
+    await mkdir(join(pkgDeno, 'src'), { recursive: true });
+    await writeFile(join(root, 'package.json'), '{}', 'utf8');
+    await writeFile(join(pkgWeb, 'tsconfig.json'), '{}', 'utf8');
+    await writeFile(join(pkgWeb, 'src', 'index.ts'), 'export const x = 1;\n', 'utf8');
+    await writeFile(join(pkgDeno, 'deno.json'), '{}', 'utf8');
+    await writeFile(join(pkgDeno, 'src', 'mod.ts'), 'export const y = 2;\n', 'utf8');
+
+    const webRoot = await findNearestRoot({
+      absoluteFilePath: join(pkgWeb, 'src', 'index.ts'),
+      projectRoot: root,
+      includeMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
+      excludeMarkers: ['deno.json', 'deno.jsonc'],
+    });
+    assert.equal(webRoot, pkgWeb);
+
+    const denoRoot = await findNearestRoot({
+      absoluteFilePath: join(pkgDeno, 'src', 'mod.ts'),
+      projectRoot: root,
+      includeMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
+      excludeMarkers: ['deno.json', 'deno.jsonc'],
+    });
+    assert.equal(denoRoot, null);
+  });
+});
+
+test('LspManager deduplicates concurrent spawns and applies broken cooldown circuit breaker', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    let spawnCount = 0;
+
+    const stubAdapter: LspServerAdapter = {
+      id: 'stub-ts',
+      languageIds: ['typescript'],
+      extensions: ['.ts'],
+      resolveRoot: async () => root,
+      resolveSpawn: async () => ({
+        serverId: 'stub-ts',
+        backend: 'stdio',
+        languageIds: ['typescript'],
+        root,
+        command: 'stub',
+      }),
+    };
+
+    const manager = createLspManager({
+      resolveProjectRoot: () => root,
+      adapters: [stubAdapter],
+      createStdioClient: async () => {
+        spawnCount += 1;
+        await new Promise((r) => setTimeout(r, 40));
+        const client: LspBackendClient = {
+          serverId: 'stub-ts',
+          backend: 'stdio',
+          languageIds: ['typescript'],
+          root,
+          projectRoot: root,
+          state: 'ready',
+          syncDocument: async () => undefined,
+          notifySaved: async () => undefined,
+          closeDocument: async () => undefined,
+          ensureFileOpened: async () => undefined,
+          waitForDiagnostics: async () => [],
+          getDiagnostics: () => [],
+          getDefinition: async () => [
+            { path: 'src/math.ts', line: 1, column: 1, endLine: 1, endColumn: 5 },
+          ],
+          getReferences: async () => [],
+          getHover: async () => null,
+          getStatus: () => ({
+            serverId: 'stub-ts',
+            backend: 'stdio',
+            languageIds: ['typescript'],
+            root: '.',
+            state: 'ready',
+            errorCount: 0,
+            warningCount: 0,
+          }),
+          dispose: async () => undefined,
+        };
+        return client;
+      },
+    });
+
+    try {
+      const results = await Promise.all([
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+      ]);
+      assert.equal(spawnCount, 1, 'Concurrent requests must share a single spawn');
+      assert.equal(results.length, 5);
+      assert.equal(results[0]?.[0]?.path, 'src/math.ts');
+    } finally {
+      await manager.disposeAll();
+    }
+
+    // Now test broken cooldown circuit breaker
+    let failingSpawns = 0;
+    const brokenManager = createLspManager({
+      resolveProjectRoot: () => root,
+      adapters: [stubAdapter],
+      brokenCooldownMs: 60_000,
+      createStdioClient: async () => {
+        failingSpawns += 1;
+        throw new Error('simulated spawn crash');
+      },
+    });
+
+    try {
+      const first = await brokenManager.getDefinition('proj-1', 'src/app.ts', 1, 1);
+      const second = await brokenManager.getDefinition('proj-1', 'src/app.ts', 1, 1);
+      assert.deepEqual(first, []);
+      assert.deepEqual(second, []);
+      assert.equal(failingSpawns, 1, 'Broken server must stay in cooldown without re-spawning');
+      const status = brokenManager.getStatus('proj-1');
+      assert.equal(status.servers[0]?.state, 'broken');
+      assert.match(status.servers[0]?.lastError ?? '', /simulated spawn crash/u);
+    } finally {
+      await brokenManager.disposeAll();
+    }
+  });
+});
+
+test('saveProjectFile enforces optimistic locking, atomic writes, size limits, and workspace security rails', async () => {
+  await withTempDir(async (root) => {
+    await withTempDir(async (outsideDir) => {
+      await mkdir(join(root, 'src'), { recursive: true });
+      await mkdir(join(root, '.git'), { recursive: true });
+      await writeFile(join(root, '.git', 'config'), '[core]\n', 'utf8');
+      await writeFile(join(root, '.env.local'), 'SECRET=1\n', 'utf8');
+      await writeFile(join(root, 'src', 'hello.ts'), 'export const v = 1;\n', 'utf8');
+      await writeFile(join(outsideDir, 'outside.ts'), 'export const out = 1;\n', 'utf8');
+      await symlink(join(outsideDir, 'outside.ts'), join(root, 'src', 'escape-link.ts'));
+
+      // 1. Read with mtimeMs & save with matching expectedMtimeMs
+      const initial = await readProjectFileWithMeta(root, 'src/hello.ts');
+      assert.equal(initial.path, 'src/hello.ts');
+      assert.equal(initial.text, 'export const v = 1;\n');
+      assert.ok(initial.mtimeMs > 0);
+
+      await new Promise((r) => setTimeout(r, 15));
+      const saved = await saveProjectFile({
+        projectRoot: root,
+        relativePath: 'src/hello.ts',
+        content: 'export const v = 2;\n',
+        expectedMtimeMs: initial.mtimeMs,
+      });
+      assert.equal(saved.path, 'src/hello.ts');
+      assert.ok(saved.mtimeMs >= initial.mtimeMs);
+      assert.equal(saved.bytesWritten, Buffer.byteLength('export const v = 2;\n', 'utf8'));
+      assert.equal(await readFile(join(root, 'src', 'hello.ts'), 'utf8'), 'export const v = 2;\n');
+
+      // Verify no leftover temp files
+      const entries = await readdir(join(root, 'src'));
+      assert.equal(
+        entries.some((name) => name.startsWith('.atelier-save-')),
+        false,
+        'No temporary save files should remain',
+      );
+
+      // 2. External edit triggers 409 FILE_CONFLICT when saving with stale expectedMtimeMs
+      await new Promise((r) => setTimeout(r, 20));
+      await writeFile(join(root, 'src', 'hello.ts'), 'export const v = 999;\n', 'utf8');
+      await assert.rejects(
+        () =>
+          saveProjectFile({
+            projectRoot: root,
+            relativePath: 'src/hello.ts',
+            content: 'export const v = 3;\n',
+            expectedMtimeMs: saved.mtimeMs,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof AppError);
+          assert.equal(err.code, 'FILE_CONFLICT');
+          assert.equal(err.status, 409);
+          assert.equal(typeof err.details?.currentMtimeMs, 'number');
+          return true;
+        },
+      );
+
+      // 3. Force save (omitting expectedMtimeMs) succeeds
+      const forced = await saveProjectFile({
+        projectRoot: root,
+        relativePath: 'src/hello.ts',
+        content: 'export const v = 4;\n',
+      });
+      assert.equal(forced.path, 'src/hello.ts');
+      assert.equal(await readFile(join(root, 'src', 'hello.ts'), 'utf8'), 'export const v = 4;\n');
+
+      // 4. External deletion triggers 409 FILE_CONFLICT when expectedMtimeMs is provided
+      await rm(join(root, 'src', 'hello.ts'));
+      await assert.rejects(
+        () =>
+          saveProjectFile({
+            projectRoot: root,
+            relativePath: 'src/hello.ts',
+            content: 'export const v = 5;\n',
+            expectedMtimeMs: forced.mtimeMs,
+          }),
+        (err: unknown) => {
+          assert.ok(err instanceof AppError);
+          assert.equal(err.code, 'FILE_CONFLICT');
+          assert.equal(err.status, 409);
+          assert.equal(err.details?.currentMtimeMs, null);
+          return true;
+        },
+      );
+
+      // 5. Path traversal, sensitive files, symlinks, and oversized content are rejected
+      for (const forbiddenPath of [
+        '../outside.ts',
+        '.git/config',
+        '.env.local',
+        'src/escape-link.ts',
+      ]) {
+        await assert.rejects(
+          () =>
+            saveProjectFile({
+              projectRoot: root,
+              relativePath: forbiddenPath,
+              content: 'hacked',
+            }),
+          (err: unknown) => err instanceof AppError && err.status >= 400 && err.status < 500,
+          `Expected ${forbiddenPath} to be rejected`,
+        );
+      }
+
+      await assert.rejects(
+        () =>
+          saveProjectFile({
+            projectRoot: root,
+            relativePath: 'src/huge.ts',
+            content: 'a'.repeat(MAX_EDITABLE_FILE_BYTES + 1),
+          }),
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'FILE_TOO_LARGE' && err.status === 413,
+      );
+    });
+  });
+});
+
+test('HTTP LSP routes serve status, diagnostics, definition, sync, and controlled save (200, 409, 503)', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    let shuttingDown = false;
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'proj-http' ? root : null),
+    });
+    const route = createLspRoutes({
+      lsp: manager,
+      resolveProjectRoot: (id) => (id === 'proj-http' ? root : null),
+      isShuttingDown: () => shuttingDown,
+    });
+
+    const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+      try {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        const parts = url.pathname.split('/').filter(Boolean);
+        const handled = await route({ req, res, url, parts, method: req.method ?? 'GET' });
+        if (!handled) {
+          res.writeHead(404).end();
+        }
+      } catch (error) {
+        sendRequestError(res, error);
+      }
+    });
+
+    await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      // 1. GET status
+      const statusRes = await fetch(`${baseUrl}/api/projects/proj-http/lsp/status`);
+      assert.equal(statusRes.status, 200);
+      const statusJson = (await statusRes.json()) as { projectId: string; servers: unknown[] };
+      assert.equal(statusJson.projectId, 'proj-http');
+
+      // 2. PUT save with valid expectedMtimeMs
+      const meta = await readProjectFileWithMeta(root, 'src/app.ts');
+      await new Promise((r) => setTimeout(r, 15));
+      const fixedSource = [
+        "import { addNumbers } from './math.js';",
+        'export const sum = addNumbers(10, 20);',
+        '',
+      ].join('\n');
+      const saveRes = await fetch(`${baseUrl}/api/projects/proj-http/files/content`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          path: 'src/app.ts',
+          content: fixedSource,
+          expectedMtimeMs: meta.mtimeMs,
+        }),
+      });
+      assert.equal(saveRes.status, 200);
+      const saveJson = (await saveRes.json()) as { path: string; mtimeMs: number };
+      assert.equal(saveJson.path, 'src/app.ts');
+
+      // 3. PUT save with stale expectedMtimeMs -> 409 FILE_CONFLICT
+      const conflictRes = await fetch(`${baseUrl}/api/projects/proj-http/files/content`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          path: 'src/app.ts',
+          content: '// stale overwrite',
+          expectedMtimeMs: meta.mtimeMs,
+        }),
+      });
+      assert.equal(conflictRes.status, 409);
+      const conflictJson = (await conflictRes.json()) as {
+        error: { code: string; details?: { currentMtimeMs?: number } };
+      };
+      assert.equal(conflictJson.error.code, 'FILE_CONFLICT');
+      assert.equal(typeof conflictJson.error.details?.currentMtimeMs, 'number');
+
+      // 4. POST definition via HTTP
+      const defRes = await fetch(`${baseUrl}/api/projects/proj-http/lsp/definition`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: 'src/app.ts', line: 2, column: 22 }),
+      });
+      assert.equal(defRes.status, 200);
+      const defJson = (await defRes.json()) as { locations: Array<{ path: string; line: number }> };
+      assert.ok(defJson.locations.some((loc) => loc.path === 'src/math.ts' && loc.line === 1));
+
+      // 5. 503 during shutdown
+      shuttingDown = true;
+      const shuttingDownRes = await fetch(`${baseUrl}/api/projects/proj-http/files/content`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path: 'src/app.ts', content: '// blocked' }),
+      });
+      assert.equal(shuttingDownRes.status, 503);
+    } finally {
+      await manager.disposeAll();
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
+  });
+});

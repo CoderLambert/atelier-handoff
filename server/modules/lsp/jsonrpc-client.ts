@@ -1,0 +1,721 @@
+/**
+ * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
+ * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
+ * @updated 2026-12-20T08:05:00-08:00
+ */
+import { spawn } from 'node:child_process';
+import { readFile, stat } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  CancellationTokenSource,
+  StreamMessageReader,
+  StreamMessageWriter,
+  createMessageConnection,
+  type MessageConnection,
+} from 'vscode-jsonrpc/node';
+import {
+  DefinitionRequest,
+  DidChangeTextDocumentNotification,
+  DidCloseTextDocumentNotification,
+  DidOpenTextDocumentNotification,
+  DidSaveTextDocumentNotification,
+  DocumentDiagnosticReportKind,
+  DocumentDiagnosticRequest,
+  ExitNotification,
+  HoverRequest,
+  InitializeRequest,
+  InitializedNotification,
+  PublishDiagnosticsNotification,
+  ReferencesRequest,
+  ShutdownRequest,
+  type Diagnostic as ProtocolDiagnostic,
+  type Hover as ProtocolHover,
+  type Location as ProtocolLocation,
+  type LocationLink as ProtocolLocationLink,
+  type MarkedString,
+  type MarkupContent,
+} from 'vscode-languageserver-protocol';
+import { AppError } from '#shared/errors.js';
+import type {
+  LspDiagnostic,
+  LspDiagnosticsEvent,
+  LspHoverResult,
+  LspLocation,
+  LspServerStatus,
+  LspSeverity,
+} from '#shared/lsp/index.js';
+import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
+import { languageIdForPath } from './registry.js';
+import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
+
+const MAX_DIAGNOSTICS_PER_FILE = 200;
+const MAX_DIAGNOSTICS_PER_CLIENT = 2000;
+const MAX_REFERENCES = 100;
+const DIAGNOSTICS_DEBOUNCE_MS = 150;
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+const SHUTDOWN_TIMEOUT_MS = 2_000;
+
+interface OpenDocumentState {
+  version: number;
+  mtimeMs: number;
+  dirty: boolean;
+}
+
+function mapSeverity(severity?: number): LspSeverity {
+  switch (severity) {
+    case 1:
+      return 'error';
+    case 2:
+      return 'warning';
+    case 3:
+      return 'info';
+    case 4:
+      return 'hint';
+    default:
+      return 'warning';
+  }
+}
+
+function toProjectRelativePath(uri: string, projectRoot: string): string | null {
+  if (!uri.startsWith('file://')) return null;
+  let absolutePath: string;
+  try {
+    absolutePath = resolve(fileURLToPath(uri));
+  } catch {
+    return null;
+  }
+  const normalizedRoot = resolve(projectRoot);
+  if (!pathsEqual(absolutePath, normalizedRoot) && !isPathInside(normalizedRoot, absolutePath)) {
+    return null;
+  }
+  return relative(normalizedRoot, absolutePath).replace(/\\/gu, '/');
+}
+
+function normalizeDiagnostic(raw: ProtocolDiagnostic, relPath: string): LspDiagnostic {
+  return {
+    path: relPath,
+    line: Math.max(1, raw.range.start.line + 1),
+    column: Math.max(1, raw.range.start.character + 1),
+    endLine: Math.max(1, raw.range.end.line + 1),
+    endColumn: Math.max(1, raw.range.end.character + 1),
+    severity: mapSeverity(raw.severity),
+    ...(raw.code !== undefined ? { code: raw.code } : {}),
+    ...(raw.source ? { source: raw.source } : {}),
+    message: typeof raw.message === 'string' ? raw.message : raw.message.value,
+  };
+}
+
+function isLocationLink(
+  item: ProtocolLocation | ProtocolLocationLink,
+): item is ProtocolLocationLink {
+  return 'targetUri' in item;
+}
+
+function normalizeLocations(
+  raw: ProtocolLocation | ProtocolLocation[] | ProtocolLocationLink[] | null | undefined,
+  projectRoot: string,
+  limit: number,
+): LspLocation[] {
+  if (!raw) return [];
+  const items = Array.isArray(raw) ? raw : [raw];
+  const results: LspLocation[] = [];
+  for (const item of items) {
+    if (results.length >= limit) break;
+    const uri = isLocationLink(item) ? item.targetUri : item.uri;
+    const range = isLocationLink(item) ? item.targetSelectionRange : item.range;
+    const relPath = toProjectRelativePath(uri, projectRoot);
+    if (!relPath) continue;
+    results.push({
+      path: relPath,
+      line: Math.max(1, range.start.line + 1),
+      column: Math.max(1, range.start.character + 1),
+      endLine: Math.max(1, range.end.line + 1),
+      endColumn: Math.max(1, range.end.character + 1),
+    });
+  }
+  return results;
+}
+
+function isMarkupContent(value: unknown): value is MarkupContent {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'kind' in value &&
+    'value' in value &&
+    typeof (value as { value?: unknown }).value === 'string'
+  );
+}
+
+function formatMarkedString(item: MarkedString): string {
+  if (typeof item === 'string') return item;
+  return `\`\`\`${item.language}\n${item.value}\n\`\`\``;
+}
+
+function normalizeHover(raw: ProtocolHover | null | undefined): LspHoverResult | null {
+  if (!raw) return null;
+  let contents = '';
+  if (typeof raw.contents === 'string') {
+    contents = raw.contents;
+  } else if (Array.isArray(raw.contents)) {
+    contents = raw.contents.map(formatMarkedString).filter(Boolean).join('\n\n');
+  } else if (isMarkupContent(raw.contents)) {
+    contents = raw.contents.value;
+  } else {
+    contents = formatMarkedString(raw.contents);
+  }
+  const trimmed = contents.trim();
+  if (!trimmed) return null;
+  return {
+    contents: trimmed,
+    ...(raw.range
+      ? {
+          range: {
+            line: Math.max(1, raw.range.start.line + 1),
+            column: Math.max(1, raw.range.start.character + 1),
+            endLine: Math.max(1, raw.range.end.line + 1),
+            endColumn: Math.max(1, raw.range.end.character + 1),
+          },
+        }
+      : {}),
+  };
+}
+
+function sendCancellableRequest<TResult>(
+  run: (token: CancellationTokenSource['token']) => Promise<TResult>,
+  signal?: AbortSignal,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+): Promise<TResult> {
+  if (signal?.aborted) {
+    return Promise.reject(new AppError('ABORTED', 'LSP 请求已取消。', 499));
+  }
+  const tokenSource = new CancellationTokenSource();
+  return new Promise<TResult>((resolvePromise, rejectPromise) => {
+    const timer = setTimeout(() => {
+      tokenSource.cancel();
+      rejectPromise(new AppError('LSP_TIMEOUT', 'LSP 请求超时。', 504));
+    }, timeoutMs);
+    timer.unref?.();
+
+    const onAbort = () => {
+      clearTimeout(timer);
+      tokenSource.cancel();
+      rejectPromise(new AppError('ABORTED', 'LSP 请求已取消。', 499));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    run(tokenSource.token).then(
+      (value) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        tokenSource.dispose();
+        resolvePromise(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        tokenSource.dispose();
+        rejectPromise(error);
+      },
+    );
+  });
+}
+
+export async function createStdioLspClient(options: {
+  readonly spec: LspServerSpawnSpec;
+  readonly projectId: string;
+  readonly projectRoot: string;
+  readonly onDiagnostics: (event: LspDiagnosticsEvent) => void;
+  readonly onBroken: (reason: string) => void;
+}): Promise<LspBackendClient> {
+  const { spec, projectId, projectRoot, onDiagnostics, onBroken } = options;
+  if (!spec.command) {
+    throw new AppError('LSP_UNAVAILABLE', `LSP 适配器「${spec.serverId}」缺少启动命令。`, 503);
+  }
+
+  const proc = spawn(spec.command, [...(spec.args ?? [])], {
+    cwd: spec.root,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: process.env,
+    windowsHide: true,
+  });
+
+  if (!proc.stdin || !proc.stdout) {
+    proc.kill();
+    throw new AppError('LSP_SPAWN_FAILED', `无法建立 LSP 进程 stdio 管道：${spec.serverId}`, 500);
+  }
+
+  let state: LspServerStatus['state'] = 'starting';
+  let lastError: string | undefined;
+  let disposed = false;
+  let stderrTail = '';
+
+  proc.stderr?.on('data', (chunk: Buffer) => {
+    stderrTail = (stderrTail + chunk.toString('utf8')).slice(-1024);
+  });
+
+  const connection: MessageConnection = createMessageConnection(
+    new StreamMessageReader(proc.stdout),
+    new StreamMessageWriter(proc.stdin),
+  );
+
+  const openDocuments = new Map<string, OpenDocumentState>();
+  const diagnosticsByFile = new Map<string, LspDiagnostic[]>();
+  const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const diagnosticWaiters = new Map<string, Set<() => void>>();
+
+  const notifyWaiters = (relPath: string) => {
+    const waiters = diagnosticWaiters.get(relPath);
+    if (!waiters) return;
+    diagnosticWaiters.delete(relPath);
+    for (const wake of waiters) wake();
+  };
+
+  const countTotals = (): { errorCount: number; warningCount: number } => {
+    let errorCount = 0;
+    let warningCount = 0;
+    for (const list of diagnosticsByFile.values()) {
+      for (const item of list) {
+        if (item.severity === 'error') errorCount += 1;
+        else if (item.severity === 'warning') warningCount += 1;
+      }
+    }
+    return { errorCount, warningCount };
+  };
+
+  const trimTotalDiagnostics = () => {
+    let total = 0;
+    for (const list of diagnosticsByFile.values()) total += list.length;
+    if (total <= MAX_DIAGNOSTICS_PER_CLIENT) return;
+    for (const [fileKey, list] of diagnosticsByFile.entries()) {
+      if (total <= MAX_DIAGNOSTICS_PER_CLIENT) break;
+      if (!openDocuments.has(fileKey)) {
+        total -= list.length;
+        diagnosticsByFile.delete(fileKey);
+      }
+    }
+  };
+
+  const emitFileDiagnostics = (relPath: string) => {
+    if (disposed) return;
+    const latest = diagnosticsByFile.get(relPath) ?? [];
+    let errorCount = 0;
+    let warningCount = 0;
+    for (const d of latest) {
+      if (d.severity === 'error') errorCount += 1;
+      else if (d.severity === 'warning') warningCount += 1;
+    }
+    onDiagnostics({
+      projectId,
+      path: relPath,
+      errorCount,
+      warningCount,
+      diagnostics: latest,
+    });
+    notifyWaiters(relPath);
+  };
+
+  const storeDiagnostics = (
+    relPath: string,
+    rawItems: readonly ProtocolDiagnostic[],
+    immediate: boolean,
+  ): readonly LspDiagnostic[] => {
+    const normalized = rawItems
+      .slice(0, MAX_DIAGNOSTICS_PER_FILE)
+      .map((item) => normalizeDiagnostic(item, relPath));
+
+    if (normalized.length === 0) {
+      diagnosticsByFile.delete(relPath);
+    } else {
+      diagnosticsByFile.set(relPath, normalized);
+      trimTotalDiagnostics();
+    }
+
+    const existingTimer = debounceTimers.get(relPath);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    if (immediate) {
+      debounceTimers.delete(relPath);
+      emitFileDiagnostics(relPath);
+    } else {
+      const timer = setTimeout(() => {
+        debounceTimers.delete(relPath);
+        emitFileDiagnostics(relPath);
+      }, DIAGNOSTICS_DEBOUNCE_MS);
+      timer.unref?.();
+      debounceTimers.set(relPath, timer);
+    }
+    return normalized;
+  };
+
+  connection.onNotification(PublishDiagnosticsNotification.type, (params) => {
+    if (disposed) return;
+    const relPath = toProjectRelativePath(params.uri, projectRoot);
+    if (!relPath) return;
+    storeDiagnostics(relPath, params.diagnostics, false);
+  });
+
+  const markBroken = (reason: string) => {
+    if (disposed) return;
+    state = 'broken';
+    lastError = reason;
+    for (const relPath of [...diagnosticWaiters.keys()]) {
+      notifyWaiters(relPath);
+    }
+    onBroken(reason);
+  };
+
+  proc.once('error', (error) => {
+    markBroken(error.message);
+  });
+  proc.once('exit', (code, signal) => {
+    if (!disposed) {
+      markBroken(
+        `LSP 进程异常退出（code=${String(code)}, signal=${String(signal)}）${stderrTail ? `: ${stderrTail.trim()}` : ''}`,
+      );
+    }
+  });
+
+  connection.listen();
+
+  let supportsPullDiagnostics = false;
+  try {
+    const rootUri = pathToFileURL(spec.root).href;
+    const initResult = await sendCancellableRequest(
+      (token) =>
+        connection.sendRequest(
+          InitializeRequest.type,
+          {
+            processId: process.pid,
+            rootUri,
+            workspaceFolders: [{ uri: rootUri, name: spec.serverId }],
+            capabilities: {
+              textDocument: {
+                synchronization: {
+                  didSave: true,
+                  dynamicRegistration: false,
+                },
+                publishDiagnostics: {
+                  relatedInformation: false,
+                },
+                diagnostic: {
+                  dynamicRegistration: false,
+                },
+                definition: {
+                  linkSupport: true,
+                },
+                references: {},
+                hover: {
+                  contentFormat: ['markdown', 'plaintext'],
+                },
+              },
+            },
+          },
+          token,
+        ),
+      undefined,
+      DEFAULT_REQUEST_TIMEOUT_MS,
+    );
+    supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
+    await connection.sendNotification(InitializedNotification.type, {});
+    state = 'ready';
+  } catch (error) {
+    disposed = true;
+    connection.dispose();
+    proc.kill();
+    const message = error instanceof Error ? error.message : String(error);
+    throw new AppError('LSP_INIT_FAILED', `LSP 初始化失败（${spec.serverId}）：${message}`, 502);
+  }
+
+  const uriForRelative = (relativePath: string): string =>
+    pathToFileURL(resolve(projectRoot, relativePath)).href;
+
+  const pullDiagnostics = async (
+    relativePath: string,
+    timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
+  ): Promise<readonly LspDiagnostic[]> => {
+    if (!supportsPullDiagnostics || disposed) {
+      return diagnosticsByFile.get(relativePath) ?? [];
+    }
+    const report = await sendCancellableRequest(
+      (token) =>
+        connection.sendRequest(
+          DocumentDiagnosticRequest.type,
+          { textDocument: { uri: uriForRelative(relativePath) } },
+          token,
+        ),
+      undefined,
+      Math.max(500, Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)),
+    );
+    if (report && report.kind === DocumentDiagnosticReportKind.Full) {
+      return storeDiagnostics(relativePath, report.items, true);
+    }
+    return diagnosticsByFile.get(relativePath) ?? [];
+  };
+
+  const schedulePullDiagnostics = (relativePath: string) => {
+    if (!supportsPullDiagnostics || disposed) return;
+    const existingTimer = debounceTimers.get(relativePath);
+    if (existingTimer) clearTimeout(existingTimer);
+    const timer = setTimeout(() => {
+      debounceTimers.delete(relativePath);
+      void pullDiagnostics(relativePath).catch(() => undefined);
+    }, DIAGNOSTICS_DEBOUNCE_MS);
+    timer.unref?.();
+    debounceTimers.set(relativePath, timer);
+  };
+
+  const ensureFileOpened = async (relativePath: string): Promise<void> => {
+    const absPath = resolve(projectRoot, relativePath);
+    const info = await stat(absPath);
+    const existing = openDocuments.get(relativePath);
+    if (existing && (existing.dirty || Math.abs(existing.mtimeMs - info.mtimeMs) < 1)) {
+      return;
+    }
+    const text = await readFile(absPath, 'utf8');
+    if (!existing) {
+      openDocuments.set(relativePath, { version: 1, mtimeMs: info.mtimeMs, dirty: false });
+      await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: {
+          uri: uriForRelative(relativePath),
+          languageId: languageIdForPath(relativePath),
+          version: 1,
+          text,
+        },
+      });
+      return;
+    }
+    const nextVersion = existing.version + 1;
+    existing.version = nextVersion;
+    existing.mtimeMs = info.mtimeMs;
+    await connection.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { uri: uriForRelative(relativePath), version: nextVersion },
+      contentChanges: [{ text }],
+    });
+  };
+
+  const syncDocument = async (
+    relativePath: string,
+    content: string,
+    version?: number,
+  ): Promise<void> => {
+    const existing = openDocuments.get(relativePath);
+    const uri = uriForRelative(relativePath);
+    if (!existing) {
+      const nextVersion = version ?? 1;
+      openDocuments.set(relativePath, { version: nextVersion, mtimeMs: Date.now(), dirty: true });
+      await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: {
+          uri,
+          languageId: languageIdForPath(relativePath),
+          version: nextVersion,
+          text: content,
+        },
+      });
+      schedulePullDiagnostics(relativePath);
+      return;
+    }
+    const nextVersion = Math.max(existing.version + 1, version ?? existing.version + 1);
+    existing.version = nextVersion;
+    existing.dirty = true;
+    await connection.sendNotification(DidChangeTextDocumentNotification.type, {
+      textDocument: { uri, version: nextVersion },
+      contentChanges: [{ text: content }],
+    });
+    schedulePullDiagnostics(relativePath);
+  };
+
+  return {
+    serverId: spec.serverId,
+    backend: spec.backend,
+    languageIds: spec.languageIds,
+    root: spec.root,
+    projectRoot,
+    get state() {
+      return state;
+    },
+    get lastError() {
+      return lastError;
+    },
+
+    syncDocument,
+
+    async notifySaved(relativePath, content) {
+      const uri = uriForRelative(relativePath);
+      if (content !== undefined) {
+        await syncDocument(relativePath, content);
+      } else {
+        await ensureFileOpened(relativePath);
+      }
+      const existing = openDocuments.get(relativePath);
+      if (existing) {
+        existing.dirty = false;
+        try {
+          const info = await stat(resolve(projectRoot, relativePath));
+          existing.mtimeMs = info.mtimeMs;
+        } catch {
+          // Ignore stat race after save.
+        }
+      }
+      await connection.sendNotification(DidSaveTextDocumentNotification.type, {
+        textDocument: { uri },
+        ...(content !== undefined ? { text: content } : {}),
+      });
+      schedulePullDiagnostics(relativePath);
+    },
+
+    async closeDocument(relativePath) {
+      if (!openDocuments.has(relativePath)) return;
+      openDocuments.delete(relativePath);
+      await connection.sendNotification(DidCloseTextDocumentNotification.type, {
+        textDocument: { uri: uriForRelative(relativePath) },
+      });
+    },
+
+    ensureFileOpened,
+
+    async waitForDiagnostics(relativePath, timeoutMs = 3_000) {
+      await ensureFileOpened(relativePath);
+      if (supportsPullDiagnostics) {
+        return pullDiagnostics(relativePath, timeoutMs);
+      }
+      const existing = diagnosticsByFile.get(relativePath);
+      if (existing && !debounceTimers.has(relativePath)) {
+        return existing;
+      }
+      await new Promise<void>((resolveWait) => {
+        const timer = setTimeout(
+          () => {
+            const set = diagnosticWaiters.get(relativePath);
+            set?.delete(onWake);
+            resolveWait();
+          },
+          Math.max(50, Math.min(timeoutMs, 10_000)),
+        );
+        timer.unref?.();
+        const onWake = () => {
+          clearTimeout(timer);
+          resolveWait();
+        };
+        let set = diagnosticWaiters.get(relativePath);
+        if (!set) {
+          set = new Set();
+          diagnosticWaiters.set(relativePath, set);
+        }
+        set.add(onWake);
+      });
+      return diagnosticsByFile.get(relativePath) ?? [];
+    },
+
+    getDiagnostics(relativePath) {
+      if (relativePath) {
+        return diagnosticsByFile.get(relativePath) ?? [];
+      }
+      const all: LspDiagnostic[] = [];
+      for (const list of diagnosticsByFile.values()) {
+        all.push(...list);
+      }
+      return all;
+    },
+
+    async getDefinition(relativePath, line, column, signal) {
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            DefinitionRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+      );
+      return normalizeLocations(raw, projectRoot, 32);
+    },
+
+    async getReferences(relativePath, line, column, includeDeclaration = true, signal) {
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            ReferencesRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+              context: { includeDeclaration },
+            },
+            token,
+          ),
+        signal,
+      );
+      return normalizeLocations(raw, projectRoot, MAX_REFERENCES);
+    },
+
+    async getHover(relativePath, line, column, signal) {
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            HoverRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+      );
+      return normalizeHover(raw);
+    },
+
+    getStatus() {
+      const { errorCount, warningCount } = countTotals();
+      return {
+        serverId: spec.serverId,
+        backend: spec.backend,
+        languageIds: [...spec.languageIds],
+        root: relative(projectRoot, spec.root).replace(/\\/gu, '/') || '.',
+        state,
+        errorCount,
+        warningCount,
+        ...(lastError ? { lastError } : {}),
+      };
+    },
+
+    async dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const timer of debounceTimers.values()) clearTimeout(timer);
+      debounceTimers.clear();
+      for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
+
+      try {
+        await sendCancellableRequest(
+          (token) => connection.sendRequest(ShutdownRequest.type, token),
+          undefined,
+          SHUTDOWN_TIMEOUT_MS,
+        );
+        await connection.sendNotification(ExitNotification.type);
+      } catch {
+        // Fallback to process termination below.
+      }
+      connection.dispose();
+      if (!proc.killed && proc.exitCode === null) {
+        proc.kill();
+        await new Promise<void>((resolveKill) => {
+          const forceTimer = setTimeout(() => {
+            if (proc.exitCode === null) proc.kill('SIGKILL');
+            resolveKill();
+          }, SHUTDOWN_TIMEOUT_MS);
+          forceTimer.unref?.();
+          proc.once('exit', () => {
+            clearTimeout(forceTimer);
+            resolveKill();
+          });
+        });
+      }
+    },
+  };
+}

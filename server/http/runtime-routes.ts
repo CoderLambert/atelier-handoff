@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-17T14:00:00+08:00
+ * @updated 2026-12-20T08:06:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -13,6 +13,7 @@ import type { ProjectExtensions } from '../infra/skills/extensions.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { CommitAnalysisSessions } from '#server/modules/git/index.js';
 import type { DevelopmentWorktrees } from '#server/modules/git/index.js';
+import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { RunControls } from '#server/modules/runs/index.js';
 import { createSideChats } from '#server/modules/sessions/index.js';
@@ -46,6 +47,7 @@ import { createExtensionRoutes } from './extensions/routes.js';
 import { createArtifactRoutes } from './files/artifact-routes.js';
 import { createToolOutputRoutes } from './files/tool-output-routes.js';
 import { createGitRoutes } from './git/routes.js';
+import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
@@ -74,6 +76,7 @@ export function buildRuntimeRoutes(deps: {
   store: Store;
   projects: ProjectService;
   projectRoute: RouteHandler;
+  lsp: LspManager;
   gateway: GatewayService;
   csrfToken: string;
   streams: Set<ServerResponse>;
@@ -113,6 +116,13 @@ export function buildRuntimeRoutes(deps: {
 }): RouteHandler[] {
   const { store, files } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
+  const resolveProjectRoot = (projectId: string): string | null => {
+    try {
+      return store.get('projects', projectId).path;
+    } catch {
+      return null;
+    }
+  };
   return [
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false, {
@@ -179,6 +189,11 @@ export function buildRuntimeRoutes(deps: {
       gateway: deps.gateway,
       desktopPaired: deps.desktopPaired,
       streams: deps.streams,
+      isShuttingDown: deps.isShuttingDown,
+    }),
+    createLspRoutes({
+      lsp: deps.lsp,
+      resolveProjectRoot,
       isShuttingDown: deps.isShuttingDown,
     }),
     deps.projectRoute,
