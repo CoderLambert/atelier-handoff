@@ -8,7 +8,12 @@ import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import { PLUGIN_STREAM_WINDOW_BYTES, type PluginWsTicketResponse } from '#shared/plugins/index.js';
+import {
+  ATELIER_HOST_VERSION,
+  checkAtelierEngineCompatibility,
+  PLUGIN_STREAM_WINDOW_BYTES,
+  type PluginWsTicketResponse,
+} from '#shared/plugins/index.js';
 import type { HostServiceContainer } from '../host-services/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import { createWorkerHostCallSession, type WorkerHostCallSession } from './worker-host-calls.js';
@@ -25,10 +30,7 @@ import {
   TIER2_WORKER_PRELOAD_DATA_URL,
 } from './worker-protocol.js';
 import { createPluginWsTicketManager, type ConsumedPluginWsTicket } from './ws-tickets.js';
-import {
-  DEFAULT_PLUGIN_DATA_QUOTA_BYTES,
-  ensurePluginDataScopeDir,
-} from './plugin-data-paths.js';
+import { DEFAULT_PLUGIN_DATA_QUOTA_BYTES, ensurePluginDataScopeDir } from './plugin-data-paths.js';
 
 const DIGEST_64_HEX = /^[a-f0-9]{64}$/u;
 
@@ -320,41 +322,44 @@ export function createExternalPluginWorkerHost(
     );
     const child = worker.child;
     const stopPromise = (async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      await new Promise<void>((resolveExit) => {
-        let settled = false;
-        let forceExitTimer: ReturnType<typeof setTimeout> | undefined;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          if (forceExitTimer) clearTimeout(forceExitTimer);
-          child.off('exit', finish);
-          resolveExit();
-        };
-        child.once('exit', finish);
-        const timer = setTimeout(() => {
-          try {
-            child.kill('SIGKILL');
-          } catch {
-            finish();
-            return;
+      if (child.exitCode === null && child.signalCode === null) {
+        await new Promise<void>((resolveExit) => {
+          let settled = false;
+          let forceExitTimer: ReturnType<typeof setTimeout> | undefined;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            if (forceExitTimer) clearTimeout(forceExitTimer);
+            child.off('exit', finish);
+            resolveExit();
+          };
+          child.once('exit', finish);
+          const timer = setTimeout(
+            () => {
+              try {
+                child.kill('SIGKILL');
+              } catch {
+                finish();
+                return;
+              }
+              forceExitTimer = setTimeout(finish, 500);
+              forceExitTimer.unref?.();
+            },
+            Math.max(20, timeoutMs),
+          );
+          timer.unref?.();
+          if (worker.isTier2 && child.connected) {
+            sendSafe(child, { kind: 'shutdown' });
+          } else {
+            try {
+              child.kill('SIGTERM');
+            } catch {
+              finish();
+            }
           }
-          forceExitTimer = setTimeout(finish, 500);
-          forceExitTimer.unref?.();
-        }, Math.max(20, timeoutMs));
-        timer.unref?.();
-        if (worker.isTier2 && child.connected) {
-          sendSafe(child, { kind: 'shutdown' });
-        } else {
-          try {
-            child.kill('SIGTERM');
-          } catch {
-            finish();
-          }
-        }
-      });
-    }
+        });
+      }
     })();
     stoppingWorkers.set(key, stopPromise);
     try {
@@ -464,6 +469,17 @@ export function createExternalPluginWorkerHost(
     if (!record) {
       throw new AppError('PLUGIN_NOT_FOUND', `未找到外部插件「${pluginId}」。`, 404);
     }
+    const engineCompat = checkAtelierEngineCompatibility(
+      ATELIER_HOST_VERSION,
+      record.manifest.engines?.atelier,
+    );
+    if (!engineCompat.compatible) {
+      throw new AppError(
+        'PLUGIN_ENGINE_INCOMPATIBLE',
+        engineCompat.reason ?? `插件「${pluginId}」与当前 Atelier 宿主版本不兼容。`,
+        422,
+      );
+    }
     const isTier2 = record.trustLevel === 'trusted-host';
     if (isTier2) {
       const prefs = lifecycle.readPreferences();
@@ -545,7 +561,11 @@ export function createExternalPluginWorkerHost(
       if (isTier2 && dataDir && record.grantedPermissions.includes('storage')) {
         const dirs = await ensurePluginDataScopeDir(dataDir, pluginId, normalizedProjectId);
         if ((spawnEpoch.get(key) ?? 0) !== expectedEpoch) {
-          throw new AppError('PLUGIN_WORKER_TERMINATED', `插件「${pluginId}」后台进程已终止。`, 503);
+          throw new AppError(
+            'PLUGIN_WORKER_TERMINATED',
+            `插件「${pluginId}」后台进程已终止。`,
+            503,
+          );
         }
         pluginDataEnv = {
           ATELIER_PLUGIN_DATA_DIR: dirs.dataDir,
@@ -949,7 +969,8 @@ export function createExternalPluginWorkerHost(
       return count;
     },
     terminate: (pluginId) => killPluginWorkers(pluginId),
-    terminateAndWait: (pluginId, timeoutMs) => gracefulStopPluginWorkers(pluginId, undefined, 'terminated', timeoutMs),
+    terminateAndWait: (pluginId, timeoutMs) =>
+      gracefulStopPluginWorkers(pluginId, undefined, 'terminated', timeoutMs),
     terminateAll: () => {
       ticketManager.clear();
       crashStates.clear();

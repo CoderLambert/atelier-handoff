@@ -5,6 +5,10 @@
  */
 import {
   ATELIER_HOST_SDK_VERSION,
+  ATELIER_HOST_VERSION,
+  checkAtelierEngineCompatibility,
+  matchesPluginActivationEvent,
+  shouldActivatePluginEagerly,
   type AtelierHostSDK,
   type AtelierTrustedPluginModule,
   type InstalledExternalPlugin,
@@ -74,11 +78,18 @@ export class TrustedHostPluginLoader {
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
   private readonly deactivateTimeoutMs: number;
+  private readonly hostVersion: string;
   private readonly active = new Map<string, ActiveTrustedPluginEntry>();
   private readonly inflight = new Map<string, Promise<void>>();
   private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
   private readonly failedDigests = new Map<string, string>();
+  private readonly incompatibleById = new Map<
+    string,
+    { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
+  >();
+  private readonly demandedPluginIds = new Set<string>();
+  private readonly deferredCommandDisposers = new Map<string, () => void>();
   private readonly prevEnabledById = new Map<string, boolean>();
   private readonly prevEnabledInAnyScopeById = new Map<string, boolean>();
   private prevActiveProjectId: string | null | undefined = undefined;
@@ -97,6 +108,7 @@ export class TrustedHostPluginLoader {
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
     deactivateTimeoutMs?: number;
+    hostVersion?: string;
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
@@ -105,6 +117,7 @@ export class TrustedHostPluginLoader {
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
     this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
+    this.hostVersion = options?.hostVersion ?? ATELIER_HOST_VERSION;
   }
 
   getActivePluginIds(): string[] {
@@ -119,6 +132,61 @@ export class TrustedHostPluginLoader {
     return this.failedDigests.get(pluginId);
   }
 
+  getIncompatiblePlugins(): ReadonlyMap<
+    string,
+    { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
+  > {
+    return this.incompatibleById;
+  }
+
+  isPluginDeferred(pluginId: string): boolean {
+    const desired = this.latestDesiredById.get(pluginId);
+    if (!desired) return false;
+    if (this.active.has(pluginId) || this.inflight.has(pluginId)) return false;
+    return !shouldActivatePluginEagerly(desired.manifest.activationEvents);
+  }
+
+  async ensureActivated(pluginId: string): Promise<boolean> {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    const desired = this.latestDesiredById.get(pluginId);
+    if (!desired) return false;
+    if (this.active.has(pluginId)) return true;
+    if (this.failedDigests.get(pluginId) === desired.packageDigest) return false;
+    this.demandedPluginIds.add(pluginId);
+    const existingInflight = this.inflight.get(pluginId);
+    if (existingInflight) {
+      await existingInflight;
+      return this.active.has(pluginId);
+    }
+    await this.scheduleLoad(desired);
+    return this.active.has(pluginId);
+  }
+
+  async activateByEvent(event: string, pluginId?: string): Promise<boolean> {
+    if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
+      return false;
+    }
+    if (pluginId) {
+      const desired = this.latestDesiredById.get(pluginId);
+      if (!desired) return false;
+      if (!matchesPluginActivationEvent(desired.manifest.activationEvents, event)) {
+        return this.active.has(pluginId);
+      }
+      return this.ensureActivated(pluginId);
+    }
+    const tasks: Promise<boolean>[] = [];
+    for (const desired of this.latestDesiredById.values()) {
+      if (this.active.has(desired.id)) continue;
+      if (!matchesPluginActivationEvent(desired.manifest.activationEvents, event)) continue;
+      tasks.push(this.ensureActivated(desired.id));
+    }
+    if (tasks.length === 0) return false;
+    const results = await Promise.all(tasks);
+    return results.some(Boolean);
+  }
+
   async sync(input: TrustedPluginSyncInput): Promise<void> {
     const epoch = ++this.syncEpoch;
     const projectChanged =
@@ -128,10 +196,28 @@ export class TrustedHostPluginLoader {
 
     const targetById = new Map<string, TrustedPluginSyncTarget>();
     const desiredById = new Map<string, InstalledExternalPlugin>();
+    this.incompatibleById.clear();
     for (const target of input.targets) {
       targetById.set(target.plugin.id, target);
       if (input.allowTrustedHostPlugins && target.enabled && isApprovedTrustedHost(target.plugin)) {
+        const engineCompat = checkAtelierEngineCompatibility(
+          this.hostVersion,
+          target.plugin.manifest.engines?.atelier,
+        );
+        if (!engineCompat.compatible && target.plugin.manifest.engines?.atelier) {
+          this.incompatibleById.set(target.plugin.id, {
+            requiredRange: target.plugin.manifest.engines.atelier,
+            hostVersion: this.hostVersion,
+            reason: engineCompat.reason ?? '插件与当前 Atelier 宿主版本不兼容。',
+          });
+          continue;
+        }
         desiredById.set(target.plugin.id, target.plugin);
+      }
+    }
+    for (const pluginId of [...this.demandedPluginIds]) {
+      if (!desiredById.has(pluginId)) {
+        this.demandedPluginIds.delete(pluginId);
       }
     }
 
@@ -211,10 +297,16 @@ export class TrustedHostPluginLoader {
       return;
     }
 
+    this.syncDeferredCommandStubs();
+
     const loads: Promise<void>[] = [];
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id) || this.inflight.has(plugin.id)) continue;
       if (this.failedDigests.get(plugin.id) === plugin.packageDigest) continue;
+      const shouldLoadNow =
+        shouldActivatePluginEagerly(plugin.manifest.activationEvents) ||
+        this.demandedPluginIds.has(plugin.id);
+      if (!shouldLoadNow) continue;
       loads.push(this.scheduleLoad(plugin));
     }
 
@@ -228,7 +320,66 @@ export class TrustedHostPluginLoader {
     this.latestAllowTrustedHostPlugins = false;
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
+    this.incompatibleById.clear();
+    this.demandedPluginIds.clear();
+    this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
+  }
+
+  private clearDeferredCommandStubs(pluginId: string): void {
+    const dispose = this.deferredCommandDisposers.get(pluginId);
+    if (!dispose) return;
+    this.deferredCommandDisposers.delete(pluginId);
+    dispose();
+  }
+
+  private clearAllDeferredCommandStubs(): void {
+    for (const dispose of this.deferredCommandDisposers.values()) {
+      dispose();
+    }
+    this.deferredCommandDisposers.clear();
+  }
+
+  private syncDeferredCommandStubs(): void {
+    for (const pluginId of [...this.deferredCommandDisposers.keys()]) {
+      const desired = this.latestDesiredById.get(pluginId);
+      if (!desired || this.active.has(pluginId)) {
+        this.clearDeferredCommandStubs(pluginId);
+      }
+    }
+    for (const plugin of this.latestDesiredById.values()) {
+      if (this.active.has(plugin.id)) continue;
+      if (shouldActivatePluginEagerly(plugin.manifest.activationEvents)) continue;
+      const commands = plugin.manifest.contributes.commands;
+      if (!commands?.length || this.deferredCommandDisposers.has(plugin.id)) continue;
+      const disposers: Array<() => void> = [];
+      for (const cmd of commands) {
+        const stubRun = async () => {
+          const activated = await this.activateByEvent(`onCommand:${cmd.id}`, plugin.id);
+          if (!activated) return;
+          const realCmd = this.registry
+            .getCommands()
+            .find(
+              (item) => item.pluginId === plugin.id && item.id === cmd.id && item.run !== stubRun,
+            );
+          if (realCmd) {
+            await realCmd.run();
+          }
+        };
+        disposers.push(
+          this.registry.registerCommand(plugin.id, {
+            id: cmd.id,
+            title: cmd.title,
+            shortcut: cmd.shortcut,
+            when: cmd.when,
+            run: stubRun,
+          }),
+        );
+      }
+      this.deferredCommandDisposers.set(plugin.id, () => {
+        for (const dispose of disposers) dispose();
+      });
+    }
   }
 
   private scheduleLoad(plugin: InstalledExternalPlugin): Promise<void> {
@@ -244,7 +395,9 @@ export class TrustedHostPluginLoader {
         !this.reloadTriggered &&
         !this.active.has(plugin.id) &&
         !this.inflight.has(plugin.id) &&
-        this.failedDigests.get(plugin.id) !== latestDesired.packageDigest
+        this.failedDigests.get(plugin.id) !== latestDesired.packageDigest &&
+        (shouldActivatePluginEagerly(latestDesired.manifest.activationEvents) ||
+          this.demandedPluginIds.has(plugin.id))
       ) {
         const loadedDigest = this.loadedRealmDigests.get(plugin.id);
         if (loadedDigest && loadedDigest !== latestDesired.packageDigest) {
@@ -535,6 +688,7 @@ export class TrustedHostPluginLoader {
         return;
       }
 
+      this.clearDeferredCommandStubs(plugin.id);
       this.active.set(plugin.id, {
         pluginId: plugin.id,
         digest: plugin.packageDigest,
@@ -553,6 +707,8 @@ export class TrustedHostPluginLoader {
   }
 
   private unloadPlugin(pluginId: string): Promise<void> {
+    this.clearDeferredCommandStubs(pluginId);
+    this.demandedPluginIds.delete(pluginId);
     const existingUnload = this.unloading.get(pluginId);
     if (existingUnload) return existingUnload;
 

@@ -228,6 +228,8 @@ export interface PluginManifest {
   readonly trustLevel?: PluginTrustLevel;
   readonly version: string;
   readonly apiVersion: 1;
+  readonly engines?: { readonly atelier: string };
+  readonly activationEvents?: readonly string[];
   readonly titleKey?: UiMessageKey;
   readonly descriptionKey?: UiMessageKey;
   readonly title?: string;

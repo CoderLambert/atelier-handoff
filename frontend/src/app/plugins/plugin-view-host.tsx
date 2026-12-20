@@ -3,7 +3,7 @@
  * @implementation 支持 Tier 1 外部沙箱插件（iframe）与 Tier 2 受信宿主路由型 Surface 插件（全屏独占当前工作区视图），未就绪或禁用时提供加载状态与前往插件设置入口。
  * @updated 2026-12-19T21:42:00+08:00
  */
-import { useCallback, useSyncExternalStore, type ComponentType } from 'react';
+import { useCallback, useEffect, useSyncExternalStore, type ComponentType } from 'react';
 import { Puzzle } from 'lucide-react';
 import type { InstalledExternalPlugin, PluginSurfaceRenderProps } from '@shared/plugins';
 import { Button } from '@components/ui/button';
@@ -11,6 +11,7 @@ import { useUiTranslation } from '@/i18n';
 import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
 import { ExternalPluginSandboxFrame } from './external/sandbox-frame';
 import { trustedPluginRegistry } from './host-sdk/slot-registry';
+import { trustedPluginLoader } from './host-sdk/trusted-loader';
 import { PluginErrorBoundary } from './slots/plugin-error-boundary';
 import { pluginSurfaceRegistry } from './surfaces/surface-store';
 import type { ResolvedWorkbenchPlugin } from './types';
@@ -60,12 +61,22 @@ export function PluginViewHost({
     [resolvedProjectId, updatePreference],
   );
 
-  if (installed && plugin?.enabled && installed.trustLevel === 'trusted-host') {
-    const primarySurfaceId = installed.manifest.contributes.surfaces?.[0]?.id;
-    const definition = primarySurfaceId
-      ? pluginSurfaceRegistry.getDefinition(pluginId, primarySurfaceId)
-      : undefined;
+  const isTrustedEnabled = Boolean(
+    installed && plugin?.enabled && installed.trustLevel === 'trusted-host',
+  );
+  const primarySurfaceId = isTrustedEnabled
+    ? installed?.manifest.contributes.surfaces?.[0]?.id
+    : undefined;
+  const definition = primarySurfaceId
+    ? pluginSurfaceRegistry.getDefinition(pluginId, primarySurfaceId)
+    : undefined;
 
+  useEffect(() => {
+    if (!isTrustedEnabled || !primarySurfaceId || definition) return;
+    void trustedPluginLoader.activateByEvent(`onSurface:${primarySurfaceId}`, pluginId);
+  }, [definition, isTrustedEnabled, pluginId, primarySurfaceId]);
+
+  if (isTrustedEnabled) {
     if (definition) {
       const SurfaceComponent = definition.render as ComponentType<PluginSurfaceRenderProps>;
       return (

@@ -10,6 +10,7 @@ import type { BuiltinPluginId, PluginManifest } from './types.js';
 
 export * from './types.js';
 export * from './preferences.js';
+export * from './engine-compat.js';
 export * from './external-manifest.js';
 export * from './external-api.js';
 export * from './host-sdk-contract.js';

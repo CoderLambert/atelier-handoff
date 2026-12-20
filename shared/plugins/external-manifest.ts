@@ -17,6 +17,11 @@ import {
   type PluginManifest,
 } from './types.js';
 import { pluginIdSchema } from './preferences.js';
+import {
+  atelierEngineRangeSchema,
+  parsePluginActivationEvent,
+  pluginActivationEventSchema,
+} from './engine-compat.js';
 
 export const externalPluginIdSchema = pluginIdSchema.refine(
   (id) => !id.startsWith('atelier.'),
@@ -184,6 +189,8 @@ export const externalPluginManifestSchema = z
       .trim()
       .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u, 'Version must be valid semver.'),
     apiVersion: z.literal(1),
+    engines: z.strictObject({ atelier: atelierEngineRangeSchema }).optional(),
+    activationEvents: z.array(pluginActivationEventSchema).max(32).optional(),
     trustLevel: z.enum(pluginTrustLevels).default('sandboxed'),
     icon: z.enum(pluginIconNames).default('puzzle'),
     defaultEnabled: z.boolean().default(true),
@@ -279,6 +286,51 @@ export const externalPluginManifestSchema = z
         path: ['serverEntry'],
       });
     }
+
+    if (manifest.activationEvents?.length) {
+      const surfaceIds = new Set(manifest.contributes.surfaces?.map((s) => s.id) ?? []);
+      const slotIds = new Set<string>(manifest.contributes.slots?.map((s) => s.slot) ?? []);
+      const commandIds = new Set(manifest.contributes.commands?.map((c) => c.id) ?? []);
+      const slashNames = new Set(manifest.contributes.slashCommands?.map((c) => c.name) ?? []);
+      for (let i = 0; i < manifest.activationEvents.length; i++) {
+        const rawEvent = manifest.activationEvents[i];
+        const parsed = rawEvent ? parsePluginActivationEvent(rawEvent) : null;
+        if (!parsed || parsed.kind === 'onStartup') continue;
+        if (manifest.trustLevel === 'sandboxed') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `activationEvent "${rawEvent}" requires trustLevel: "trusted-host".`,
+            path: ['activationEvents', i],
+          });
+          continue;
+        }
+        if (parsed.kind === 'onSurface' && !surfaceIds.has(parsed.surfaceId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `activationEvent "${rawEvent}" references undeclared surface "${parsed.surfaceId}".`,
+            path: ['activationEvents', i],
+          });
+        } else if (parsed.kind === 'onSlot' && !slotIds.has(parsed.slotId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `activationEvent "${rawEvent}" references undeclared slot "${parsed.slotId}".`,
+            path: ['activationEvents', i],
+          });
+        } else if (parsed.kind === 'onCommand' && !commandIds.has(parsed.commandId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `activationEvent "${rawEvent}" references undeclared command "${parsed.commandId}".`,
+            path: ['activationEvents', i],
+          });
+        } else if (parsed.kind === 'onSlashCommand' && !slashNames.has(parsed.name)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `activationEvent "${rawEvent}" references undeclared slashCommand "${parsed.name}".`,
+            path: ['activationEvents', i],
+          });
+        }
+      }
+    }
   });
 
 export type ExternalPluginManifestFile = z.infer<typeof externalPluginManifestSchema>;
@@ -330,6 +382,8 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
     trustLevel: installed.trustLevel,
     version: manifest.version,
     apiVersion: 1,
+    ...(manifest.engines ? { engines: manifest.engines } : {}),
+    ...(manifest.activationEvents ? { activationEvents: manifest.activationEvents } : {}),
     title: manifest.name,
     description: manifest.description,
     icon: manifest.icon,
