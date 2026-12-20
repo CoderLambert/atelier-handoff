@@ -538,6 +538,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     await createSampleTsProject(root);
     let disposedCount = 0;
     const spawnGate: { release?: () => void } = {};
+    const releasePendingSpawn = () => releasePendingSpawn();
 
     const slowAdapter: LspServerAdapter = {
       id: 'slow-ts',
@@ -596,7 +597,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     // Wait a tick for spawn to enter stdioFactory
     await new Promise((r) => setTimeout(r, 20));
     await manager.disposeProject('proj-1');
-    spawnGate.release?.();
+    releasePendingSpawn();
     const result = await pendingCall;
     assert.deepEqual(result, []);
     assert.equal(
@@ -611,7 +612,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     const pendingOnAll = manager.getDefinition('proj-1', 'src/app.ts', 1, 1);
     await new Promise((r) => setTimeout(r, 20));
     await manager.disposeAll();
-    spawnGate.release?.();
+    releasePendingSpawn();
     assert.deepEqual(await pendingOnAll, []);
     assert.equal(disposedCount, 2, 'In-flight spawned client must be disposed after disposeAll');
 
