@@ -631,7 +631,7 @@
 
 [data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {
   background: var(--ce-destructive);
-  color: #ffffff;
+  color: var(--ui-destructive-foreground, #ffffff);
   border-color: var(--ce-destructive);
   font-weight: 550;
 }

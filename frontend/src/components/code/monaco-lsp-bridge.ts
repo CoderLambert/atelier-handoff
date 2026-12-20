@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
- * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS 注册 Definition/References/Hover Provider、拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
- * @updated 2026-12-20T15:45:00-08:00
+ * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS 注册 Definition/References/Hover Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
+ * @updated 2026-12-20T15:56:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { LspDiagnostic, LspLocation } from '@shared/lsp';
@@ -24,10 +24,24 @@ export interface MonacoModelLspContext {
   readonly projectId: string;
   readonly filePath: string;
   readonly onOpenLocation?: (location: LspLocation) => void;
+  /**
+   * When false, the caller owns diagnostic fetching/SSE subscription and writes markers via props.
+   * Defaults to true.
+   */
+  readonly manageDiagnostics?: boolean;
+}
+
+export interface MarkerSeverityLike {
+  readonly MarkerSeverity: {
+    readonly Hint: Monaco.MarkerSeverity;
+    readonly Info: Monaco.MarkerSeverity;
+    readonly Warning: Monaco.MarkerSeverity;
+    readonly Error: Monaco.MarkerSeverity;
+  };
 }
 
 const modelContexts = new WeakMap<Monaco.editor.ITextModel, MonacoModelLspContext>();
-const openLocationHandlers = new Map<string, (location: LspLocation) => void>();
+const openLocationHandlers = new Map<string, Set<(location: LspLocation) => void>>();
 let providersRegistered = false;
 
 export function isBackendLspFile(filePath?: string, language?: string): boolean {
@@ -65,7 +79,7 @@ export function mapFilePathToMonacoLanguage(filePath?: string, explicitLanguage?
 }
 
 export function mapLspDiagnosticsToMarkers(
-  monaco: typeof Monaco,
+  monaco: MarkerSeverityLike,
   diagnostics: readonly LspDiagnostic[],
 ): Monaco.editor.IMarkerData[] {
   return diagnostics.map((item) => {
@@ -210,12 +224,22 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
   }
 
   monaco.editor.registerEditorOpener({
-    openCodeEditor(_source, resource, selectionOrPosition) {
+    openCodeEditor(source, resource, selectionOrPosition) {
       if (resource.scheme !== 'atelier') return false;
       const projectId = decodeURIComponent(resource.authority);
       const filePath = resource.path.replace(/^\/+/u, '');
-      const handler = openLocationHandlers.get(projectId);
-      if (!handler || !filePath) return false;
+      if (!filePath) return false;
+
+      // Prefer the initiating editor's own handler so split editors never clobber each other.
+      const sourceModel = source?.getModel();
+      const sourceHandler = sourceModel ? modelContexts.get(sourceModel)?.onOpenLocation : undefined;
+      const fallbackHandlers = openLocationHandlers.get(projectId);
+      const fallbackHandler = fallbackHandlers
+        ? [...fallbackHandlers][fallbackHandlers.size - 1]
+        : undefined;
+      const handler = sourceHandler ?? fallbackHandler;
+      if (!handler) return false;
+
       const line =
         selectionOrPosition && 'startLineNumber' in selectionOrPosition
           ? selectionOrPosition.startLineNumber
@@ -250,7 +274,12 @@ export function attachModelToBackendLsp(
   ensureMonacoLspProviders(monaco);
   modelContexts.set(model, ctx);
   if (ctx.onOpenLocation) {
-    openLocationHandlers.set(ctx.projectId, ctx.onOpenLocation);
+    let handlers = openLocationHandlers.get(ctx.projectId);
+    if (!handlers) {
+      handlers = new Set();
+      openLocationHandlers.set(ctx.projectId, handlers);
+    }
+    handlers.add(ctx.onOpenLocation);
   }
 
   let disposed = false;
@@ -268,16 +297,18 @@ export function attachModelToBackendLsp(
     );
   };
 
-  // Initial diagnostics fetch + live SSE diagnostics subscription.
-  void getLspDiagnostics(ctx.projectId, { path: ctx.filePath, waitMs: 3_000 }, ac.signal)
-    .then((res) => applyDiagnostics(res.diagnostics))
-    .catch(() => undefined);
+  let unsubscribeSse = () => {};
+  if (ctx.manageDiagnostics !== false) {
+    void getLspDiagnostics(ctx.projectId, { path: ctx.filePath, waitMs: 3_000 }, ac.signal)
+      .then((res) => applyDiagnostics(res.diagnostics))
+      .catch(() => undefined);
 
-  const unsubscribeSse = subscribeLspDiagnostics((event) => {
-    if (event.path === ctx.filePath) {
-      applyDiagnostics(event.diagnostics);
-    }
-  }, ctx.projectId);
+    unsubscribeSse = subscribeLspDiagnostics((event) => {
+      if (event.path === ctx.filePath) {
+        applyDiagnostics(event.diagnostics);
+      }
+    }, ctx.projectId);
+  }
 
   const scheduleSync = (content: string) => {
     if (disposed) return;
@@ -305,8 +336,14 @@ export function attachModelToBackendLsp(
     }
     unsubscribeSse();
     modelContexts.delete(model);
-    if (ctx.onOpenLocation && openLocationHandlers.get(ctx.projectId) === ctx.onOpenLocation) {
-      openLocationHandlers.delete(ctx.projectId);
+    if (ctx.onOpenLocation) {
+      const handlers = openLocationHandlers.get(ctx.projectId);
+      if (handlers) {
+        handlers.delete(ctx.onOpenLocation);
+        if (handlers.size === 0) {
+          openLocationHandlers.delete(ctx.projectId);
+        }
+      }
     }
     if (!model.isDisposed()) {
       monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);

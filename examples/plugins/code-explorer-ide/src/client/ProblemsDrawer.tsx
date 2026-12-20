@@ -1,9 +1,10 @@
 /**
  * @file 渲染 Code Explorer IDE 的可折叠 Problems（问题）面板，按文件分组展示实时 LSP 诊断并支持一键跳转定位。
- * @implementation 遵循 Operate 紧凑密度与无障碍规范，支持 All/Errors/Warnings 过滤、tabular-nums 行列号与键盘可达列表项。
- * @updated 2026-12-20T15:46:00-08:00
+ * @implementation 遵循 Operate 紧凑密度与无障碍规范，支持 All/Errors/Warnings 过滤、roving tabIndex 键盘导航、Escape 关闭与 tabular-nums 行列号。
+ * @updated 2026-12-20T15:57:00-08:00
  */
-import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 
@@ -16,6 +17,8 @@ export interface ProblemsDrawerProps {
 
 type ProblemFilter = 'all' | 'error' | 'warning';
 
+const FILTER_ORDER: readonly ProblemFilter[] = ['all', 'error', 'warning'];
+
 export function ProblemsDrawer({
   diagnostics,
   currentFilePath,
@@ -23,6 +26,11 @@ export function ProblemsDrawer({
   onClose,
 }: ProblemsDrawerProps) {
   const [filter, setFilter] = useState<ProblemFilter>('all');
+  const tabRefs = useRef<Record<ProblemFilter, HTMLButtonElement | null>>({
+    all: null,
+    error: null,
+    warning: null,
+  });
 
   const counts = useMemo(() => {
     let errors = 0;
@@ -50,56 +58,93 @@ export function ProblemsDrawer({
     });
   }, [currentFilePath, diagnostics, filter]);
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = FILTER_ORDER.indexOf(filter);
+    if (currentIndex < 0) return;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % FILTER_ORDER.length;
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (currentIndex - 1 + FILTER_ORDER.length) % FILTER_ORDER.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = FILTER_ORDER.length - 1;
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextFilter = FILTER_ORDER[nextIndex];
+      if (nextFilter) {
+        setFilter(nextFilter);
+        tabRefs.current[nextFilter]?.focus();
+      }
+    }
+  };
+
+  const tabLabels: Record<ProblemFilter, string> = {
+    all: `All (${counts.total})`,
+    error: `Errors (${counts.errors})`,
+    warning: `Warnings (${counts.warnings})`,
+  };
+
   return (
-    <section className="ce-problems-drawer" aria-label="Problems">
+    <section
+      className="ce-problems-drawer"
+      aria-label="Problems"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
       <div className="ce-problems-header">
         <div className="ce-toolbar-group">
           <span className="ce-problems-title">Problems</span>
-          <div className="ce-tabs" role="tablist" aria-label="Filter problems by severity">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'all'}
-              className="ce-btn"
-              data-active={filter === 'all'}
-              onClick={() => setFilter('all')}
-            >
-              {`All (${counts.total})`}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'error'}
-              className="ce-btn"
-              data-active={filter === 'error'}
-              onClick={() => setFilter('error')}
-            >
-              {`Errors (${counts.errors})`}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === 'warning'}
-              className="ce-btn"
-              data-active={filter === 'warning'}
-              onClick={() => setFilter('warning')}
-            >
-              {`Warnings (${counts.warnings})`}
-            </button>
+          <div
+            className="ce-tabs"
+            role="tablist"
+            aria-label="Filter problems by severity"
+            onKeyDown={handleTabKeyDown}
+          >
+            {FILTER_ORDER.map((tab) => {
+              const active = filter === tab;
+              return (
+                <button
+                  key={tab}
+                  ref={(el) => {
+                    tabRefs.current[tab] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`ce-problems-tab-${tab}`}
+                  aria-selected={active}
+                  aria-controls="ce-problems-tabpanel"
+                  tabIndex={active ? 0 : -1}
+                  className="ce-btn"
+                  data-active={active}
+                  onClick={() => setFilter(tab)}
+                >
+                  {tabLabels[tab]}
+                </button>
+              );
+            })}
           </div>
         </div>
         <button
           type="button"
           className="ce-icon-btn"
           onClick={onClose}
-          title="Close Problems panel"
+          title="Close Problems panel (Esc)"
           aria-label="Close Problems panel"
         >
           <X size={12} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="ce-problems-list">
+      <div
+        id="ce-problems-tabpanel"
+        role="tabpanel"
+        aria-labelledby={`ce-problems-tab-${filter}`}
+        className="ce-problems-list"
+      >
         {grouped.length === 0 ? (
           <div className="ce-problems-empty">No problems detected in this filter.</div>
         ) : (

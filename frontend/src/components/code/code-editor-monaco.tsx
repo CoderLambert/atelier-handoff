@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
- * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 保存与行号定位。
- * @updated 2026-12-20T15:45:00-08:00
+ * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
+ * @updated 2026-12-20T15:56:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -30,6 +30,7 @@ export default function CodeEditorMonaco({
   className,
   revealLine,
   revealColumn,
+  revealSeq,
   diagnostics,
   onChange,
   onSave,
@@ -42,11 +43,14 @@ export default function CodeEditorMonaco({
   const onSaveRef = useRef(onSave);
   const onOpenLocationRef = useRef(onOpenLocation);
   const onCursorChangeRef = useRef(onCursorChange);
+  const readOnlyRef = useRef(readOnly);
 
   onSaveRef.current = onSave;
   onOpenLocationRef.current = onOpenLocation;
   onCursorChangeRef.current = onCursorChange;
+  readOnlyRef.current = readOnly;
 
+  const hasControlledDiagnostics = diagnostics !== undefined;
   const monacoInstance = useMemo(() => ensureMonacoConfigured(), []);
   const resolvedLanguage = useMemo(
     () => mapFilePathToMonacoLanguage(filePath, language),
@@ -64,7 +68,7 @@ export default function CodeEditorMonaco({
     return observeAtelierMonacoTheme(monacoInstance);
   }, [monacoInstance]);
 
-  // Attach / re-attach backend LSP bridge whenever projectId, filePath, or language changes.
+  // Attach / re-attach backend LSP bridge whenever projectId, filePath, language, or diagnostics ownership changes.
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current ?? monacoInstance;
@@ -80,6 +84,7 @@ export default function CodeEditorMonaco({
     const handle = attachModelToBackendLsp(monaco, model, {
       projectId,
       filePath,
+      manageDiagnostics: !hasControlledDiagnostics,
       onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
     });
     lspHandleRef.current = handle;
@@ -90,7 +95,7 @@ export default function CodeEditorMonaco({
         lspHandleRef.current = null;
       }
     };
-  }, [filePath, monacoInstance, projectId, resolvedLanguage]);
+  }, [filePath, hasControlledDiagnostics, monacoInstance, projectId, resolvedLanguage]);
 
   // Apply explicit diagnostics prop if caller passes diagnostics directly.
   useEffect(() => {
@@ -115,13 +120,14 @@ export default function CodeEditorMonaco({
     editor.revealPositionInCenter({ lineNumber, column });
     editor.setPosition({ lineNumber, column });
     editor.focus();
-  }, [revealLine, revealColumn, filePath]);
+  }, [revealLine, revealColumn, revealSeq, filePath]);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      if (readOnlyRef.current) return;
       const currentValue = editor.getValue();
       void onSaveRef.current?.(currentValue);
     });
@@ -140,8 +146,20 @@ export default function CodeEditorMonaco({
         lspHandleRef.current = attachModelToBackendLsp(monaco, model, {
           projectId,
           filePath,
+          manageDiagnostics: !hasControlledDiagnostics,
           onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
         });
+      }
+    }
+
+    if (diagnostics) {
+      const model = editor.getModel();
+      if (model && !model.isDisposed()) {
+        monaco.editor.setModelMarkers(
+          model,
+          ATELIER_LSP_MARKER_OWNER,
+          mapLspDiagnosticsToMarkers(monaco, diagnostics),
+        );
       }
     }
 

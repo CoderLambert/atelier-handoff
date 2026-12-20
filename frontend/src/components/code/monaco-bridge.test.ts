@@ -1,11 +1,10 @@
 /**
  * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
- * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护。
- * @updated 2026-12-20T15:47:00-08:00
+ * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
+ * @updated 2026-12-20T15:56:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type * as Monaco from 'monaco-editor';
 import {
   buildMonacoThemeData,
   hexWithAlpha,
@@ -16,6 +15,7 @@ import {
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
+  type MarkerSeverityLike,
 } from './monaco-lsp-bridge';
 
 test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark theme data', () => {
@@ -79,9 +79,9 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(mapFilePathToMonacoLanguage('README.md'), 'markdown');
   assert.equal(mapFilePathToMonacoLanguage('unknown.xyz'), 'plaintext');
 
-  const fakeMonaco = {
+  const fakeMonaco: MarkerSeverityLike = {
     MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
-  } as unknown as typeof Monaco;
+  };
 
   const markers = mapLspDiagnosticsToMarkers(fakeMonaco, [
     {

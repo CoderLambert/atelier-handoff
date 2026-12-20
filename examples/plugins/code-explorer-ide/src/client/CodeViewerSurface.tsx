@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 源码编辑器 Surface：集成宿主可编辑 Monaco CodeEditor、乐观锁保存、409 冲突恢复与实时 Problems 抽屉。
- * @implementation 通过 sdk.ui.components.CodeEditor 启用可编辑保存与后端 TS/JS LSP 诊断/定义跳转/Hover，兼容旧宿主降级只读 CodeViewer。
- * @updated 2026-12-20T15:46:00-08:00
+ * @implementation 通过 sdk.ui.components.CodeEditor 启用可编辑保存与后端 TS/JS LSP 诊断/定义跳转/Hover，具备流式加载保护、代际竞态守卫与旧宿主降级只读 CodeViewer。
+ * @updated 2026-12-20T15:57:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -87,6 +87,9 @@ export function CodeViewerSurface({
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadGenRef = useRef(0);
+  const savingRef = useRef(false);
+  const savedInCurrentLoadRef = useRef(false);
 
   const isPinned = pinned.includes(filePath);
   const isDirty = content !== savedContent;
@@ -109,6 +112,12 @@ export function CodeViewerSurface({
 
   // Load file content and mtimeMs for optimistic locking.
   useEffect(() => {
+    loadGenRef.current += 1;
+    const currentGen = loadGenRef.current;
+    savedInCurrentLoadRef.current = false;
+    savingRef.current = false;
+    setSaving(false);
+
     if (!filePath) return;
     let alive = true;
     let subscription: AtelierHostWorkerStreamSubscription | null = null;
@@ -123,7 +132,7 @@ export function CodeViewerSurface({
     void sdk.worker
       .call<FileStatResponse>('fs.stat', { path: filePath })
       .then((st) => {
-        if (!alive) return;
+        if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
         if (st?.size !== undefined) setFileSize(Number(st.size) || 0);
         if (typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)) {
           setMtimeMs(st.mtimeMs);
@@ -189,6 +198,7 @@ export function CodeViewerSurface({
 
   // Subscribe to live LSP diagnostics for the active project.
   useEffect(() => {
+    setDiagnostics([]);
     const diagApi = sdk.workbench?.diagnostics;
     if (!diagApi || !projectId) return;
     let alive = true;
@@ -241,7 +251,9 @@ export function CodeViewerSurface({
   const handleSave = useCallback(
     async (textToSave: string, forceOverwrite = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
-      if (!saveFn || !filePath || saving) return;
+      if (!saveFn || !filePath || streaming || savingRef.current) return;
+      const saveGen = loadGenRef.current;
+      savingRef.current = true;
       setSaving(true);
       setConflict(null);
       try {
@@ -251,7 +263,9 @@ export function CodeViewerSurface({
           content: textToSave,
           ...(!forceOverwrite && mtimeMs !== undefined ? { expectedMtimeMs: mtimeMs } : {}),
         });
+        if (loadGenRef.current !== saveGen) return;
         if (res.ok) {
+          savedInCurrentLoadRef.current = true;
           setSavedContent(textToSave);
           setMtimeMs(res.data.mtimeMs);
           setFileSize(res.data.bytesWritten);
@@ -280,16 +294,20 @@ export function CodeViewerSurface({
           });
         }
       } catch (err) {
+        if (loadGenRef.current !== saveGen) return;
         sdk.ui.toast({
           message: err instanceof Error ? err.message : `Failed to save ${filePath}`,
           tone: 'error',
           durationMs: 2800,
         });
       } finally {
-        setSaving(false);
+        if (loadGenRef.current === saveGen) {
+          savingRef.current = false;
+          setSaving(false);
+        }
       }
     },
-    [filePath, mtimeMs, projectId, saving, sdk],
+    [filePath, mtimeMs, projectId, sdk, streaming],
   );
 
   const handleCopyMention = () => {
@@ -334,7 +352,7 @@ export function CodeViewerSurface({
           <button
             type="button"
             className={`ce-btn ${isDirty ? 'ce-btn-primary' : 'ce-btn-outline'}`}
-            disabled={!isDirty || saving || !sdk.workbench?.files?.saveContent}
+            disabled={!isDirty || streaming || saving || !sdk.workbench?.files?.saveContent}
             onClick={() => void handleSave(content)}
             title="Save file (Cmd/Ctrl+S)"
           >
@@ -483,6 +501,7 @@ export function CodeViewerSurface({
             height="100%"
             revealLine={revealTarget?.line}
             revealColumn={revealTarget?.column}
+            revealSeq={revealTarget?.seq}
             diagnostics={fileDiagnostics}
             onChange={(next) => setContent(next)}
             onSave={(next) => handleSave(next)}

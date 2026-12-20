@@ -139,6 +139,7 @@ export interface AtelierHostCodeEditorProps {
   readonly className?: string;
   readonly revealLine?: number;
   readonly revealColumn?: number;
+  readonly revealSeq?: number;
   readonly diagnostics?: readonly LspDiagnostic[];
   readonly onChange?: (nextValue: string) => void;
   readonly onSave?: (content: string) => void | Promise<void>;
