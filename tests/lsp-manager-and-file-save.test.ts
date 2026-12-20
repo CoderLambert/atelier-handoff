@@ -499,7 +499,7 @@ test('HTTP LSP routes serve status, diagnostics, definition, sync, and controlle
 
 test('saveProjectFile preserves POSIX file mode and rejects multi-hardlink targets', async () => {
   if (process.platform === 'win32') return;
-  const { chmod, stat: fsStat } = await import('node:fs/promises');
+  const { chmod, link, stat: fsStat } = await import('node:fs/promises');
   await withTempDir(async (root) => {
     await mkdir(join(root, 'scripts'), { recursive: true });
     const scriptPath = join(root, 'scripts', 'run.sh');
@@ -517,6 +517,19 @@ test('saveProjectFile preserves POSIX file mode and rejects multi-hardlink targe
 
     const after = await fsStat(scriptPath);
     assert.equal(after.mode & 0o777, 0o755, 'Expected executable 0o755 mode to be preserved');
+
+    const hardlinkPath = join(root, 'scripts', 'run-hardlink.sh');
+    await link(scriptPath, hardlinkPath);
+    await assert.rejects(
+      () =>
+        saveProjectFile({
+          projectRoot: root,
+          relativePath: 'scripts/run.sh',
+          content: '#!/bin/sh\necho blocked\n',
+        }),
+      (err: unknown) => err instanceof AppError && err.status === 403,
+      'Expected multi-hardlink file save to be rejected with 403',
+    );
   });
 });
 
@@ -524,7 +537,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
   await withTempDir(async (root) => {
     await createSampleTsProject(root);
     let disposedCount = 0;
-    let releaseSpawn: (() => void) | undefined;
+    const spawnGate: { release?: () => void } = {};
 
     const slowAdapter: LspServerAdapter = {
       id: 'slow-ts',
@@ -545,7 +558,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
       adapters: [slowAdapter],
       createStdioClient: async () => {
         await new Promise<void>((resolveGate) => {
-          releaseSpawn = resolveGate;
+          spawnGate.release = resolveGate;
         });
         return {
           serverId: 'slow-ts',
@@ -583,7 +596,7 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
     // Wait a tick for spawn to enter stdioFactory
     await new Promise((r) => setTimeout(r, 20));
     await manager.disposeProject('proj-1');
-    releaseSpawn?.();
+    spawnGate.release?.();
     const result = await pendingCall;
     assert.deepEqual(result, []);
     assert.equal(
@@ -592,7 +605,15 @@ test('LspManager disposes in-flight spawns on disposeProject/disposeAll and pres
       'In-flight spawned client must be disposed after disposeProject',
     );
     assert.equal(manager.getStatus('proj-1').servers.length, 0);
+
+    // Also verify disposeAll() disposes an in-flight spawn immediately
+    spawnGate.release = undefined;
+    const pendingOnAll = manager.getDefinition('proj-1', 'src/app.ts', 1, 1);
+    await new Promise((r) => setTimeout(r, 20));
     await manager.disposeAll();
+    spawnGate.release?.();
+    assert.deepEqual(await pendingOnAll, []);
+    assert.equal(disposedCount, 2, 'In-flight spawned client must be disposed after disposeAll');
 
     // Verify BrokenRecord preserves ts-native backend
     const failingManager = createLspManager({
@@ -759,16 +780,36 @@ process.stdin.on('data', (chunk) => {
   });
 });
 
-test('createLspRuntime emits ephemeral SSE lsp.diagnostics without persisting to SQLite', async () => {
+test('createLspRuntime streams ephemeral SSE lsp.diagnostics over /api/events without SSE id or SQLite persistence', async () => {
   const { EventEmitter } = await import('node:events');
+  const { createEventRoutes } = await import('#server/http/events/routes.js');
   const { createLspRuntime } = await import('#server/runtime/lsp-runtime.js');
   await withTempDir(async (root) => {
     await createSampleTsProject(root);
     const emitter = new EventEmitter();
-    const ephemeralEvents: Array<{ type: string; payload: Record<string, unknown> }> = [];
-    emitter.on('ephemeral', (ev: { type: string; payload: Record<string, unknown> }) => {
-      ephemeralEvents.push(ev);
+    const streams = new Set<ServerResponse>();
+    const eventRoute = createEventRoutes(
+      {
+        cursor: () => 0,
+        events: emitter,
+        since: () => [],
+      },
+      streams,
+    );
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const handled = eventRoute({
+        req,
+        res,
+        url,
+        parts: url.pathname.split('/').filter(Boolean),
+        method: req.method ?? 'GET',
+      });
+      if (!handled) res.writeHead(404).end();
     });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const addr = server.address();
+    assert.ok(addr && typeof addr !== 'string');
 
     const storeStub: Parameters<typeof createLspRuntime>[0] = {
       get: ((_table: string, id: string) => {
@@ -778,17 +819,43 @@ test('createLspRuntime emits ephemeral SSE lsp.diagnostics without persisting to
       events: emitter,
     };
     const lsp = createLspRuntime(storeStub);
+    const ac = new AbortController();
 
     try {
+      const sseRes = await fetch(`http://127.0.0.1:${addr.port}/api/events`, {
+        signal: ac.signal,
+      });
+      assert.equal(sseRes.status, 200);
+      const reader = sseRes.body?.getReader();
+      assert.ok(reader);
+
+      const chunks: string[] = [];
+      const readUntilLsp = (async () => {
+        const decoder = new TextDecoder();
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          chunks.push(decoder.decode(value, { stream: true }));
+          if (chunks.join('').includes('event: lsp.diagnostics')) break;
+        }
+      })();
+
       await lsp.getDiagnostics('proj-sse', { path: 'src/app.ts', waitMs: 8_000 });
-      assert.ok(
-        ephemeralEvents.some(
-          (ev) => ev.type === 'lsp.diagnostics' && ev.payload.projectId === 'proj-sse',
-        ),
-        'Expected ephemeral lsp.diagnostics event on store.events',
-      );
+      await Promise.race([
+        readUntilLsp,
+        new Promise((_, rej) => setTimeout(() => rej(new Error('SSE timeout')), 3_000)),
+      ]);
+
+      const wire = chunks.join('');
+      const frame = wire.split('\n\n').find((block) => block.includes('event: lsp.diagnostics'));
+      assert.ok(frame, `Expected lsp.diagnostics SSE frame, got: ${wire}`);
+      assert.equal(frame.includes('id: '), false, 'Ephemeral SSE frame must not emit an id: line');
+      assert.ok(frame.includes('"projectId":"proj-sse"'));
     } finally {
+      ac.abort();
+      for (const stream of streams) stream.end();
       await lsp.disposeAll();
+      await new Promise<void>((r) => server.close(() => r()));
     }
   });
 });

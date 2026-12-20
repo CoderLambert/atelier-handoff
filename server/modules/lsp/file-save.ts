@@ -114,16 +114,10 @@ export async function saveProjectFile(options: {
       await handle.close();
     }
 
-    // Re-check target immediately prior to atomic rename to narrow TOCTOU window.
+    // Re-check target immediately prior to atomic rename (also enforces symlink/hardlink checks on force save).
     const latestSnapshot = await inspectTargetFile(absolutePath);
     if (expectedMtimeMs !== undefined) {
       assertMtimeMatches(latestSnapshot.mtimeMs, expectedMtimeMs);
-    } else if (
-      initialSnapshot.mtimeMs !== null &&
-      latestSnapshot.mtimeMs !== null &&
-      Math.abs(latestSnapshot.mtimeMs - initialSnapshot.mtimeMs) > 1
-    ) {
-      // Force save (no expectedMtimeMs) still proceeds, but symlink/hardlink checks above ran.
     }
 
     await renameWithRetry(tempPath, absolutePath);

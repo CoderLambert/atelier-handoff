@@ -611,6 +611,8 @@ export async function createStdioLspClient(options: {
       const hadDiagnostics = diagnosticsByFile.delete(relativePath);
       if (hadDiagnostics) {
         emitFileDiagnostics(relativePath);
+      } else {
+        notifyWaiters(relativePath);
       }
       if (!openDocuments.has(relativePath)) return;
       openDocuments.delete(relativePath);
