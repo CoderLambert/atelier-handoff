@@ -24,10 +24,10 @@ function makePlugin(
     id,
     trustLevel: 'trusted-host',
     grantedPermissions: [],
-    installDir: `/tmp/${id}`,
     packageDigest: overrides.digest ?? 'a'.repeat(64),
     trustedApprovedDigest: overrides.digest ?? 'a'.repeat(64),
     installedAt: '2026-12-20T00:00:00.000Z',
+    updatedAt: '2026-12-20T00:00:00.000Z',
     source: { kind: 'local', path: `/tmp/${id}` },
     manifest: {
       id,

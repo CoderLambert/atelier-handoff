@@ -19,7 +19,6 @@ import type {
 
 const MAX_TERMINAL_COMMAND_LENGTH = 4096;
 const MAX_FILE_PATH_LENGTH = 500;
-const MAX_GIT_REF_LENGTH = 128;
 const MAX_BROWSER_URL_LENGTH = 2048;
 const MAX_LINE_OR_COLUMN = 1_000_000;
 const VALID_GIT_TABS: ReadonlySet<GitPanelTab> = new Set(['files', 'history', 'worktrees']);
@@ -88,13 +87,9 @@ function sanitizeOptionalPositiveInt(value: unknown): { ok: true; value?: number
 export function sanitizeWorkbenchGitRef(raw: string): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > MAX_GIT_REF_LENGTH) return null;
-  // Reject option injection (leading '-'), path/ref traversal, and control/whitespace chars.
-  if (trimmed.startsWith('-') || trimmed.startsWith('/') || trimmed.endsWith('/')) return null;
-  if (trimmed.startsWith('.') || trimmed.endsWith('.') || trimmed.endsWith('.lock')) return null;
-  if (trimmed.includes('..') || trimmed.includes('//') || trimmed.includes('@{')) return null;
-  if (!/^[0-9A-Za-z._/-]+$/u.test(trimmed)) return null;
-  return trimmed;
+  // Backend /git/commits/:oid/file-content enforces gitOid (full 40-char SHA-1 or 64-char SHA-256 hex).
+  if (!/^(?:[a-fA-F0-9]{40}|[a-fA-F0-9]{64})$/u.test(trimmed)) return null;
+  return trimmed.toLowerCase();
 }
 
 export function sanitizeWorkbenchBrowserUrl(raw: string): string | null {
@@ -231,7 +226,7 @@ class WorkbenchPluginBridgeRegistry {
         return {
           ok: false,
           reason: 'invalid-target',
-          message: 'Git ref must be a valid branch, tag, or commit identifier.',
+          message: 'Git ref must be a full 40-character SHA-1 or 64-character SHA-256 commit OID.',
         };
       }
       ref = sanitizedRef;

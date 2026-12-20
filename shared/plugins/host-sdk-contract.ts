@@ -278,6 +278,7 @@ export interface AtelierHostWorkbenchChatApi {
 export interface OpenFilePreviewRequest {
   readonly path: string;
   readonly line?: number;
+  /** Best-effort 1-based column hint (reserved for future horizontal focus). */
   readonly column?: number;
 }
 
@@ -291,6 +292,7 @@ export interface OpenGitPanelRequest {
 
 export interface OpenGitDiffRequest {
   readonly path?: string;
+  /** Optional full 40-character SHA-1 or 64-character SHA-256 commit OID for historical diff/file view. */
   readonly ref?: string;
 }
 

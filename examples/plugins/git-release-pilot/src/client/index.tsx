@@ -485,11 +485,12 @@ export function activate(sdk: AtelierHostSDK): void {
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  const req = activeFilePath
-                    ? sdk.workbench.git.openDiff?.({ path: activeFilePath })
-                    : sdk.workbench.git.openPanel?.({
-                        tab: activeTab === 'release' ? 'history' : 'files',
-                      });
+                  const req =
+                    activeTab === 'release'
+                      ? sdk.workbench.git.openPanel?.({ tab: 'history' })
+                      : activeFilePath
+                        ? sdk.workbench.git.openDiff?.({ path: activeFilePath })
+                        : sdk.workbench.git.openPanel?.({ tab: 'files' });
                   void req
                     ?.then((res) => {
                       if (!res.ok) {

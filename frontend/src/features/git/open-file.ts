@@ -11,6 +11,7 @@ export interface GitOpenFile {
   revealPath?: string;
   initialLine?: number;
   initialColumn?: number;
+  initialLineSeq?: number;
 }
 
 export function gitOpenFileKey({ target, worktreeId }: GitOpenFile) {

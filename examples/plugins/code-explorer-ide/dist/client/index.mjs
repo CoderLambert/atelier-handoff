@@ -825,6 +825,7 @@ function CodeViewerSurface({
           {
             type: "button",
             className: "ce-btn ce-btn-outline",
+            disabled: !filePath,
             onClick: () => {
               void sdk.workbench.files.openPreview({
                 path: filePath,

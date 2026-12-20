@@ -368,6 +368,7 @@ export function GitFileReader({
           activeMatchIndex={safeActiveMatch}
           searchActive={Boolean(effectiveQuery)}
           initialLine={file.initialLine}
+          initialLineSeq={file.initialLineSeq}
         />
       )}
     </div>

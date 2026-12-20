@@ -70,9 +70,13 @@ test('P1 sanitizers reject path traversal, .git variants, encoded segments, git 
   assert.equal(sanitizeWorkbenchFilePath('a'.repeat(501)), null);
 
   // Git ref sanitizer
-  assert.equal(sanitizeWorkbenchGitRef('main'), 'main');
-  assert.equal(sanitizeWorkbenchGitRef('feat/plugin-p1'), 'feat/plugin-p1');
-  assert.equal(sanitizeWorkbenchGitRef('8c180b4d'), '8c180b4d');
+  const sha1 = 'a'.repeat(40);
+  const sha256 = 'B'.repeat(64);
+  assert.equal(sanitizeWorkbenchGitRef(sha1), sha1);
+  assert.equal(sanitizeWorkbenchGitRef(sha256), sha256.toLowerCase());
+  assert.equal(sanitizeWorkbenchGitRef('main'), null);
+  assert.equal(sanitizeWorkbenchGitRef('feat/plugin-p1'), null);
+  assert.equal(sanitizeWorkbenchGitRef('8c180b4d'), null);
   assert.equal(sanitizeWorkbenchGitRef('--exec=whoami'), null);
   assert.equal(sanitizeWorkbenchGitRef('-n'), null);
   assert.equal(sanitizeWorkbenchGitRef('main..HEAD'), null);
@@ -161,7 +165,7 @@ test('P1 workbenchPluginBridge enforces input validation before invoking provide
       data: undefined,
     });
     assert.deepEqual(
-      await workbenchPluginBridge.openGitDiff({ path: './src/index.ts', ref: 'main' }),
+      await workbenchPluginBridge.openGitDiff({ path: './src/index.ts', ref: 'a'.repeat(40) }),
       { ok: true, data: undefined },
     );
     assert.deepEqual(
@@ -175,7 +179,7 @@ test('P1 workbenchPluginBridge enforces input validation before invoking provide
     assert.deepEqual(calls, [
       { method: 'openFilePreview', arg: { path: 'src/index.ts', line: 42, column: 3 } },
       { method: 'openGitPanel', arg: { tab: 'history' } },
-      { method: 'openGitDiff', arg: { path: 'src/index.ts', ref: 'main' } },
+      { method: 'openGitDiff', arg: { path: 'src/index.ts', ref: 'a'.repeat(40) } },
       {
         method: 'openBrowserUrl',
         arg: { url: 'https://example.com/', target: 'internal' },
@@ -277,8 +281,22 @@ test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates, tra
 });
 
 test('resolveNextGitBoardRequest preserves selectionId on same repo and clears stale fileRequest across repos', () => {
-  const repoA = { id: 'repo-a', name: 'Repo A', path: '/tmp/a', available: true };
-  const repoB = { id: 'repo-b', name: 'Repo B', path: '/tmp/b', available: true };
+  const repoA = {
+    id: 'repo-a',
+    name: 'Repo A',
+    path: '/tmp/a',
+    available: true,
+    branch: 'main',
+    createdAt: '2026-12-20T00:00:00.000Z',
+  };
+  const repoB = {
+    id: 'repo-b',
+    name: 'Repo B',
+    path: '/tmp/b',
+    available: true,
+    branch: 'main',
+    createdAt: '2026-12-20T00:00:00.000Z',
+  };
   let idSeq = 0;
   const nextId = () => `id-${++idSeq}`;
 

@@ -127,8 +127,16 @@ export function GitBoard({
     setFileTabs((current) => ({
       items: current.items.some((item) => item.key === key)
         ? current.items.map((item) =>
-            item.key === key && (file.initialLine !== undefined || file.initialColumn !== undefined)
-              ? { ...item, initialLine: file.initialLine, initialColumn: file.initialColumn }
+            item.key === key &&
+            (file.initialLine !== undefined ||
+              file.initialColumn !== undefined ||
+              file.initialLineSeq !== undefined)
+              ? {
+                  ...item,
+                  initialLine: file.initialLine,
+                  initialColumn: file.initialColumn,
+                  initialLineSeq: file.initialLineSeq,
+                }
               : item,
           )
         : [...current.items, { ...file, key }],
@@ -142,6 +150,7 @@ export function GitBoard({
       worktreeId: selectedTree,
       initialLine: fileRequest.line,
       initialColumn: fileRequest.column,
+      initialLineSeq: fileRequest.seq,
       target: fileRequest.ref
         ? {
             kind: 'history',
