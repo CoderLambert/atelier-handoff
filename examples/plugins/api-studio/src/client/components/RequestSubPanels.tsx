@@ -3,6 +3,7 @@
  * @implementation 复用 ParamGrid 编辑单接口 Cookies 并展示当前 URL 命中的 Cookie Jar；提供声明式无 eval 的前置操作编排（setVar / wait / runEndpoint）；提供超时、重定向、路径编码与 Cookie Jar 开关配置。
  * @updated 2026-12-19T07:35:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
@@ -354,28 +355,25 @@ export function PreRequestTabPanel({
                 )}
 
                 {step.type === 'runEndpoint' && (
-                  <select
-                    className="as-select"
+                  <StudioSelect
+                    size="sm"
+                    className="as-cselect--block"
+                    ariaLabel={t('preReqSelectEndpoint')}
                     value={step.endpointId}
-                    onChange={(e) =>
+                    options={[
+                      { value: '', label: t('preReqSelectEndpoint') },
+                      ...selectableEndpoints.map((item) => ({ value: item.id, label: item.label })),
+                    ]}
+                    onChange={(val) =>
                       updateSteps((cur) =>
                         cur.map((s) =>
                           s.id === step.id && s.type === 'runEndpoint'
-                            ? { ...s, endpointId: e.target.value }
+                            ? { ...s, endpointId: val }
                             : s,
                         ),
                       )
                     }
-                    aria-label={t('preReqSelectEndpoint')}
-                    style={{ width: '100%' }}
-                  >
-                    <option value="">{t('preReqSelectEndpoint')}</option>
-                    {selectableEndpoints.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
             </div>

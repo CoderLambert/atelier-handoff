@@ -3,6 +3,7 @@
  * @implementation 顶部采用统一 `.as-url-capsule` 胶囊地址栏（彩色 Method 下拉 + 只读灰底 BaseURL 芯片及切换浮层 + 可编辑 Path 输入框防双拼 + 拆分发送 ▾ / 保存按钮），内嵌 {{var}} 变量芯片预览、ParamGrid（Path/Query/Headers）、Auth、Body（含 GraphQL Schema 浏览器）与提取断言区。
  * @updated 2026-12-19T06:46:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -437,24 +438,20 @@ export function RequestEditor({
       {/* Unified Capsule Address Bar (Method + BaseURL Chip + Path Input) + Split Send / Save */}
       <div className="as-url-bar">
         <div className="as-url-capsule">
-          <select
-            aria-label="HTTP Method"
-            className="as-capsule-method"
-            data-method={ep.method}
+          <StudioSelect
+            size="sm"
+            ariaLabel="HTTP Method"
+            triggerClassName="as-capsule-method"
+            dataMethod={ep.method}
             value={ep.method}
-            onChange={(e) =>
+            options={HTTP_METHODS.map((m) => ({ value: m, label: m, dataMethod: m }))}
+            onChange={(val) =>
               actions.updateActiveEndpoint((cur) => ({
                 ...cur,
-                method: e.target.value as HttpMethod,
+                method: val as HttpMethod,
               }))
             }
-          >
-            {HTTP_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+          />
 
           <span className="as-capsule-sep" aria-hidden="true" />
 
@@ -1363,12 +1360,16 @@ export function RequestEditor({
                         }))
                       }
                     />
-                    <select
-                      className="as-select as-select-compact"
-                      aria-label="Field Type"
+                    <StudioSelect
+                      size="xs"
+                      ariaLabel="Field Type"
                       value={row.fieldType}
-                      onChange={(e) => {
-                        const nextType = e.target.value === 'file' ? 'file' : 'text';
+                      options={[
+                        { value: 'text', label: t('formDataTypeText') },
+                        { value: 'file', label: t('formDataTypeFile') },
+                      ]}
+                      onChange={(val) => {
+                        const nextType = val === 'file' ? 'file' : 'text';
                         actions.updateActiveEndpoint((cur) => ({
                           ...cur,
                           body: {
@@ -1379,10 +1380,7 @@ export function RequestEditor({
                           },
                         }));
                       }}
-                    >
-                      <option value="text">{t('formDataTypeText')}</option>
-                      <option value="file">{t('formDataTypeFile')}</option>
-                    </select>
+                    />
                     {row.fieldType === 'file' ? (
                       <div className="as-file-picker-cell">
                         <label className="as-file-pick-btn">
@@ -1565,24 +1563,26 @@ export function RequestEditor({
                         }))
                       }
                     />
-                    <select
-                      className="as-env-select"
+                    <StudioSelect
+                      size="xs"
+                      ariaLabel="Extraction source"
                       value={rule.source}
-                      onChange={(e) =>
+                      options={[
+                        { value: 'jsonpath', label: 'JSONPath' },
+                        { value: 'header', label: 'Header' },
+                        { value: 'status', label: 'Status' },
+                      ]}
+                      onChange={(val) =>
                         actions.updateActiveEndpoint((cur) => ({
                           ...cur,
                           extractions: cur.extractions.map((r) =>
                             r.id === rule.id
-                              ? { ...r, source: e.target.value as ExtractionRule['source'] }
+                              ? { ...r, source: val as ExtractionRule['source'] }
                               : r,
                           ),
                         }))
                       }
-                    >
-                      <option value="jsonpath">JSONPath</option>
-                      <option value="header">Header</option>
-                      <option value="status">Status</option>
-                    </select>
+                    />
                     <Input
                       value={rule.expression}
                       placeholder="$.data.token"
@@ -1686,26 +1686,28 @@ export function RequestEditor({
                         }))
                       }
                     />
-                    <select
-                      className="as-env-select"
+                    <StudioSelect
+                      size="xs"
+                      ariaLabel="Assertion type"
                       value={rule.type}
-                      onChange={(e) =>
+                      options={[
+                        { value: 'status', label: 'Status ==' },
+                        { value: 'jsonpath-exists', label: 'JSONPath Exists' },
+                        { value: 'jsonpath-equals', label: 'JSONPath ==' },
+                        { value: 'jsonpath-contains', label: 'JSONPath Contains' },
+                        { value: 'latency-lt', label: 'Latency < (ms)' },
+                      ]}
+                      onChange={(val) =>
                         actions.updateActiveEndpoint((cur) => ({
                           ...cur,
                           assertions: cur.assertions.map((r) =>
                             r.id === rule.id
-                              ? { ...r, type: e.target.value as AssertionType }
+                              ? { ...r, type: val as AssertionType }
                               : r,
                           ),
                         }))
                       }
-                    >
-                      <option value="status">Status ==</option>
-                      <option value="jsonpath-exists">JSONPath Exists</option>
-                      <option value="jsonpath-equals">JSONPath ==</option>
-                      <option value="jsonpath-contains">JSONPath Contains</option>
-                      <option value="latency-lt">Latency &lt; (ms)</option>
-                    </select>
+                    />
                     {rule.type.startsWith('jsonpath') && (
                       <Input
                         value={rule.expression ?? ''}

@@ -7962,3 +7962,43 @@
     transition: none !important;
   }
 }
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger.as-capsule-method {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 700;
+  padding: 0 8px 0 10px;
+  height: 100%;
+  min-width: 74px;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='GET'],
+[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='GET'] .as-cselect-option-label {
+  color: #059669;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='POST'],
+[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='POST'] .as-cselect-option-label {
+  color: #d97706;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='PUT'],
+[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='PUT'] .as-cselect-option-label {
+  color: #2563eb;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='PATCH'],
+[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='PATCH'] .as-cselect-option-label {
+  color: #7c3aed;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect-trigger[data-method='DELETE'],
+[data-plugin-id="community.api-studio"] .as-cselect-option[data-method='DELETE'] .as-cselect-option-label {
+  color: #dc2626;
+}
+
+[data-plugin-id="community.api-studio"] .as-cselect--block {
+  display: flex;
+  width: 100%;
+}

@@ -3,6 +3,7 @@
  * @implementation 支持编辑接口基础信息（Method/URL/名称/说明/标签/Deprecated）、请求参数定义、以及可视化嵌套字段树与原始 JSON Schema 双模式编辑；变更实时同步至 docMeta、requestSchema 与 responseSchema，驱动文档预览与响应校验器。
  * @updated 2026-12-19T07:55:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -406,25 +407,21 @@ export function SchemaFieldEditor({
               commitNodes(updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, name: e.target.value })))
             }
           />
-          <select
-            className="as-design-cell-select font-mono"
+          <StudioSelect
+            size="xs"
+            className="font-mono"
+            ariaLabel={t('designFieldType')}
             value={node.type}
-            aria-label={t('designFieldType')}
-            onChange={(e) =>
+            options={FIELD_TYPES.map((ft) => ({ value: ft, label: ft }))}
+            onChange={(val) =>
               commitNodes(
                 updateNodeByPath(nodes, node.id, (cur) => ({
                   ...cur,
-                  type: e.target.value as FieldType,
+                  type: val as FieldType,
                 })),
               )
             }
-          >
-            {FIELD_TYPES.map((ft) => (
-              <option key={ft} value={ft}>
-                {ft}
-              </option>
-            ))}
-          </select>
+          />
           <label className="as-design-chk-cell" title={t('designFieldReq')}>
             <input
               type="checkbox"
@@ -450,24 +447,22 @@ export function SchemaFieldEditor({
           <div className="as-design-rules-cell">
             {node.type === '$ref' && (
               <>
-                <select
-                  className="as-design-mini-select font-mono"
+                <StudioSelect
+                  size="xs"
+                  className="font-mono"
                   style={{ minWidth: 110 }}
+                  ariaLabel={t('schemaRefPickPlaceholder')}
                   value={node.refName ?? ''}
-                  aria-label={t('schemaRefPickPlaceholder')}
-                  onChange={(e) =>
+                  options={[
+                    { value: '', label: t('schemaRefPickPlaceholder') },
+                    ...availableModels.map((m) => ({ value: m.name, label: m.name })),
+                  ]}
+                  onChange={(val) =>
                     commitNodes(
-                      updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, refName: e.target.value })),
+                      updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, refName: val })),
                     )
                   }
-                >
-                  <option value="">{t('schemaRefPickPlaceholder')}</option>
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.name}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+                />
                 {node.refName && onJumpToSchema && (
                   <button
                     type="button"
@@ -521,22 +516,17 @@ export function SchemaFieldEditor({
             )}
             {node.type === 'string' && (
               <>
-                <select
-                  className="as-design-mini-select"
+                <StudioSelect
+                  size="xs"
+                  ariaLabel={t('designFieldFormat')}
                   value={node.format}
-                  aria-label={t('designFieldFormat')}
-                  onChange={(e) =>
+                  options={STRING_FORMATS.map((fmt) => ({ value: fmt, label: fmt || 'format' }))}
+                  onChange={(val) =>
                     commitNodes(
-                      updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, format: e.target.value })),
+                      updateNodeByPath(nodes, node.id, (cur) => ({ ...cur, format: val })),
                     )
                   }
-                >
-                  {STRING_FORMATS.map((fmt) => (
-                    <option key={fmt || 'none'} value={fmt}>
-                      {fmt || 'format'}
-                    </option>
-                  ))}
-                </select>
+                />
                 <input
                   type="text"
                   className="as-design-mini-input font-mono"
@@ -732,27 +722,24 @@ export function SchemaFieldEditor({
                 <span>{t('designStrictProps')}</span>
               </label>
               {allowRootRef && availableModels.length > 0 && (
-                <select
-                  className="as-design-mini-select font-mono"
-                  style={{ maxWidth: 165 }}
+                <StudioSelect
+                  size="xs"
+                  className="font-mono"
+                  style={{ maxWidth: 185 }}
+                  ariaLabel={t('schemaRefPickPlaceholder')}
                   value={rootRefName ?? ''}
-                  aria-label={t('schemaRefPickPlaceholder')}
-                  onChange={(e) => {
-                    const picked = e.target.value;
+                  options={[
+                    { value: '', label: `$ref: ${t('schemaRefPickPlaceholder')}` },
+                    ...availableModels.map((m) => ({ value: m.name, label: `$ref → ${m.name}` })),
+                  ]}
+                  onChange={(picked) => {
                     if (!picked) return;
                     const nextSchema: Record<string, unknown> = { $ref: makeSchemaRef(picked) };
                     lastCommittedSigRef.current = JSON.stringify(nextSchema);
                     setRawJson(JSON.stringify(nextSchema, null, 2));
                     onChangeSchema(nextSchema);
                   }}
-                >
-                  <option value="">$ref: {t('schemaRefPickPlaceholder')}</option>
-                  {availableModels.map((m) => (
-                    <option key={m.id} value={m.name}>
-                      $ref → {m.name}
-                    </option>
-                  ))}
-                </select>
+                />
               )}
               {!rootRefName && (
                 <Button type="button" variant="outline" size="xs" onClick={handleAddRootField}>
@@ -1073,24 +1060,20 @@ export function DesignView({
         {/* 1. Basic Info Section */}
         <section className="as-design-card" aria-label={t('designBasicInfo')}>
           <div className="as-design-url-row">
-            <select
-              className="as-capsule-method"
-              data-method={ep.method}
+            <StudioSelect
+              size="sm"
+              ariaLabel="HTTP Method"
+              triggerClassName="as-capsule-method"
+              dataMethod={ep.method}
               value={ep.method}
-              aria-label="HTTP Method"
-              onChange={(e) =>
+              options={HTTP_METHODS.map((m) => ({ value: m, label: m, dataMethod: m }))}
+              onChange={(val) =>
                 actions.updateActiveEndpoint((cur) => ({
                   ...cur,
-                  method: e.target.value as HttpMethod,
+                  method: val as HttpMethod,
                 }))
               }
-            >
-              {HTTP_METHODS.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            />
             <Input
               value={ep.url}
               onChange={(e) =>
@@ -1214,42 +1197,35 @@ export function DesignView({
                       })
                     }
                   />
-                  <select
-                    className="as-design-cell-select"
+                  <StudioSelect
+                    size="xs"
+                    ariaLabel="Parameter location"
                     value={param.in}
-                    onChange={(e) =>
+                    options={PARAM_LOCATIONS.map((loc) => ({ value: loc, label: loc }))}
+                    onChange={(val) =>
                       updateDocMeta({
                         parameters: parameters.map((p, i) =>
                           i === idx
-                            ? { ...p, in: e.target.value as EndpointParameterLocation }
+                            ? { ...p, in: val as EndpointParameterLocation }
                             : p,
                         ),
                       })
                     }
-                  >
-                    {PARAM_LOCATIONS.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    className="as-design-cell-select font-mono"
+                  />
+                  <StudioSelect
+                    size="xs"
+                    className="font-mono"
+                    ariaLabel="Parameter type"
                     value={param.type || 'string'}
-                    onChange={(e) =>
+                    options={FIELD_TYPES.map((ft) => ({ value: ft, label: ft }))}
+                    onChange={(val) =>
                       updateDocMeta({
                         parameters: parameters.map((p, i) =>
-                          i === idx ? { ...p, type: e.target.value } : p,
+                          i === idx ? { ...p, type: val } : p,
                         ),
                       })
                     }
-                  >
-                    {FIELD_TYPES.map((ft) => (
-                      <option key={ft} value={ft}>
-                        {ft}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <label className="as-design-chk-cell" title={t('designFieldReq')}>
                     <input
                       type="checkbox"

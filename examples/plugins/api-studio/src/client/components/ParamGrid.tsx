@@ -3,6 +3,7 @@
  * @implementation 统一复用于 Path 参数、Query 参数与 Headers 编辑器；Query/Headers 支持末尾自动追加幽灵行（无需手动点 + Add Row），Path 参数键名只读且标红星必填；所有参数值单元格内置动态值魔棒弹出面板（{{$uuid}} / {{$timestamp}} / {{$isoTimestamp}} / {{$randomInt}} 与当前环境变量，Secret 自动打码）。
  * @updated 2026-12-19T06:30:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Trash2, Wand2 } from 'lucide-react';
 import {
@@ -305,25 +306,21 @@ export function ParamGrid({
                 </td>
 
                 <td className="as-pg-cell as-pg-col-type">
-                  <select
-                    className="as-pg-select"
-                    aria-label={t('paramColType')}
+                  <StudioSelect
+                    size="xs"
+                    className="as-cselect--block"
+                    ariaLabel={t('paramColType')}
                     value={rowType}
-                    onChange={(e) => {
-                      const nextType = e.target.value as ParamValueType;
+                    options={PARAM_VALUE_TYPES.map((tp) => ({ value: tp, label: tp }))}
+                    onChange={(val) => {
+                      const nextType = val as ParamValueType;
                       if (isPath && onUpdatePathParam) {
                         onUpdatePathParam(row.key, { type: nextType });
                       } else {
                         updateRow(row.id, { type: nextType });
                       }
                     }}
-                  >
-                    {PARAM_VALUE_TYPES.map((tp) => (
-                      <option key={tp} value={tp}>
-                        {tp}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </td>
 
                 <td className="as-pg-cell as-pg-col-desc">

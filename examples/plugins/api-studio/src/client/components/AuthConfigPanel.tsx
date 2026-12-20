@@ -331,14 +331,17 @@ export function AuthConfigPanel({
           </div>
           <div className="as-field-row">
             <label className="as-field-label">{t('addTo')}</label>
-            <select
-              className="as-select"
+            <StudioSelect
+              size="md"
+              className="as-cselect--block"
+              ariaLabel="API Key location"
               value={auth.in}
-              onChange={(e) => onChange({ ...auth, in: e.target.value as 'header' | 'query' })}
-            >
-              <option value="header">Header</option>
-              <option value="query">Query Params</option>
-            </select>
+              options={[
+                { value: 'header', label: 'Header' },
+                { value: 'query', label: 'Query Params' },
+              ]}
+              onChange={(val) => onChange({ ...auth, in: val as 'header' | 'query' })}
+            />
           </div>
         </div>
       )}
@@ -393,19 +396,22 @@ export function AuthConfigPanel({
           <div className="as-auth-grid">
             <div className="as-field-row">
               <label className="as-field-label">{t('oauth2GrantType')}</label>
-              <select
-                className="as-select"
+              <StudioSelect
+                size="md"
+                className="as-cselect--block"
+                ariaLabel="OAuth 2.0 Grant Type"
                 value={auth.grantType}
-                onChange={(e) =>
+                options={[
+                  { value: 'client_credentials', label: t('oauth2GrantClientCredentials') },
+                  { value: 'authorization_code', label: t('oauth2GrantAuthCode') },
+                ]}
+                onChange={(val) =>
                   onChange({
                     ...auth,
-                    grantType: e.target.value as OAuth2AuthConfig['grantType'],
+                    grantType: val as OAuth2AuthConfig['grantType'],
                   })
                 }
-              >
-                <option value="client_credentials">{t('oauth2GrantClientCredentials')}</option>
-                <option value="authorization_code">{t('oauth2GrantAuthCode')}</option>
-              </select>
+              />
             </div>
             <div className="as-field-row">
               <label className="as-field-label">{t('oauth2TokenPrefix')}</label>

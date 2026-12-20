@@ -3,6 +3,7 @@
  * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
  * @updated 2026-12-19T07:38:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -366,17 +367,18 @@ export function TryItDrawer({
         <div className="as-tryit-section">
           <div className="as-tryit-sec-head">
             <span>{t('docAuthorization')}</span>
-            <select
-              aria-label={t('docAuthorization')}
-              className="as-tryit-mini-select"
+            <StudioSelect
+              size="xs"
+              ariaLabel={t('docAuthorization')}
               value={ep.auth.type}
-              onChange={(e) => setAuthType(e.target.value as AuthConfig['type'])}
-            >
-              <option value="none">{t('tryItAuthNone')}</option>
-              <option value="bearer">Bearer</option>
-              <option value="apikey">API Key</option>
-              <option value="basic">Basic</option>
-            </select>
+              options={[
+                { value: 'none', label: t('tryItAuthNone') },
+                { value: 'bearer', label: 'Bearer' },
+                { value: 'apikey', label: 'API Key' },
+                { value: 'basic', label: 'Basic' },
+              ]}
+              onChange={(val) => setAuthType(val as AuthConfig['type'])}
+            />
           </div>
 
           {ep.auth.type === 'bearer' && (
@@ -428,21 +430,22 @@ export function TryItDrawer({
                     )
                   }
                 />
-                <select
-                  aria-label={t('tryItApiKeyLocation')}
-                  className="as-tryit-mini-select"
+                <StudioSelect
+                  size="xs"
+                  ariaLabel={t('tryItApiKeyLocation')}
                   value={ep.auth.in}
-                  onChange={(e) =>
+                  options={[
+                    { value: 'header', label: 'Header' },
+                    { value: 'query', label: 'Query' },
+                  ]}
+                  onChange={(val) =>
                     actions.updateActiveEndpoint((cur) =>
                       cur.auth.type === 'apikey'
-                        ? { ...cur, auth: { ...cur.auth, in: e.target.value as 'header' | 'query' } }
+                        ? { ...cur, auth: { ...cur.auth, in: val as 'header' | 'query' } }
                         : cur,
                     )
                   }
-                >
-                  <option value="header">Header</option>
-                  <option value="query">Query</option>
-                </select>
+                />
               </div>
               <div className="as-tryit-auth-row">
                 <Input

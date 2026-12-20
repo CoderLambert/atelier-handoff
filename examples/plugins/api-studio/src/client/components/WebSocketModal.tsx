@@ -3,6 +3,7 @@
  * @implementation 支持 ws/wss 连接管理、自定义握手 Header 与子协议、定时心跳（Ping/Pong RTT 与自定义报文）、指数退避自动重连、调试会话脱敏保存到集合、Text/JSON 报文发送与格式化、实时双向消息时间线（方向与关键词复合筛选、tabular-nums 时间戳/RTT/字节数、单条复制与脱敏 Markdown/JSON 导出）以及完整键盘无障碍交互。
  * @updated 2026-12-19T04:50:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -490,20 +491,20 @@ export function WebSocketModalContent({
     <div className="as-ws-shell">
       {/* Saved WS Sessions Bar */}
       <div className="as-ws-saved-bar">
-        <select
-          className="as-ws-select"
-          aria-label={t('wsSavedSessionsLabel')}
+        <StudioSelect
+          size="sm"
+          ariaLabel={t('wsSavedSessionsLabel')}
           value={selectedSessionKey}
           disabled={isActiveSocket}
-          onChange={(e) => handleLoadSession(e.target.value)}
-        >
-          <option value="">{t('wsSavedSessionsNone')}</option>
-          {savedSessionOptions.map((opt) => (
-            <option key={opt.compositeKey} value={opt.compositeKey}>
-              {opt.collectionName} / {opt.session.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: t('wsSavedSessionsNone') },
+            ...savedSessionOptions.map((opt) => ({
+              value: opt.compositeKey,
+              label: `${opt.collectionName} / ${opt.session.name}`,
+            })),
+          ]}
+          onChange={(val) => handleLoadSession(val)}
+        />
 
         {selectedSavedOption && (
           <button
@@ -554,18 +555,13 @@ export function WebSocketModalContent({
             }}
           />
           {store.collections.length > 0 && (
-            <select
-              className="as-ws-select as-ws-select--compact"
-              aria-label={t('wsTargetCollectionLabel')}
+            <StudioSelect
+              size="xs"
+              ariaLabel={t('wsTargetCollectionLabel')}
               value={saveCollectionId}
-              onChange={(e) => setSaveCollectionId(e.target.value)}
-            >
-              {store.collections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              options={store.collections.map((c) => ({ value: c.id, label: c.name }))}
+              onChange={(val) => setSaveCollectionId(val)}
+            />
           )}
           <Button
             type="button"
@@ -716,21 +712,22 @@ export function WebSocketModalContent({
 
               {heartbeat.enabled && (
                 <div className="as-ws-policy-controls">
-                  <select
-                    className="as-ws-select as-ws-select--compact"
-                    aria-label={t('wsHeartbeatModeLabel')}
+                  <StudioSelect
+                    size="xs"
+                    ariaLabel={t('wsHeartbeatModeLabel')}
                     value={heartbeat.mode}
                     disabled={isActiveSocket}
-                    onChange={(e) =>
+                    options={[
+                      { value: 'ping', label: t('wsHeartbeatModePing') },
+                      { value: 'payload', label: t('wsHeartbeatModePayload') },
+                    ]}
+                    onChange={(val) =>
                       setHeartbeat((prev) => ({
                         ...prev,
-                        mode: (e.target.value === 'payload' ? 'payload' : 'ping') as WsHeartbeatMode,
+                        mode: (val === 'payload' ? 'payload' : 'ping') as WsHeartbeatMode,
                       }))
                     }
-                  >
-                    <option value="ping">{t('wsHeartbeatModePing')}</option>
-                    <option value="payload">{t('wsHeartbeatModePayload')}</option>
-                  </select>
+                  />
 
                   <label className="as-ws-num-field">
                     <span>{t('wsHeartbeatIntervalMs')}</span>

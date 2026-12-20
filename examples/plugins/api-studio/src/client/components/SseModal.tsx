@@ -3,6 +3,7 @@
  * @implementation 支持 GET/POST 流式请求配置（可一键从当前接口带入 URL/Headers/Auth/Body）、首包耗时 TTFT 与实时吞吐指标、事件流过滤与 JSON 格式化、AI/LLM 增量文本与思考过程实时聚合预览、暂停自动滚动以及一键脱敏 Ask AI 诊断。
  * @updated 2026-12-19T03:16:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -277,19 +278,19 @@ export function SseModalContent({
           <span>{statusLabel}</span>
         </span>
 
-        <select
-          className="as-sse-method-select"
-          value={method}
+        <StudioSelect
+          size="sm"
+          ariaLabel={t('sseMethodLabel')}
+          dataMethod={method}
           disabled={isActive}
-          aria-label={t('sseMethodLabel')}
-          onChange={(e) => setMethod(e.target.value as HttpMethod)}
-        >
-          <option value="GET">GET</option>
-          <option value="POST">POST</option>
-          <option value="PUT">PUT</option>
-          <option value="PATCH">PATCH</option>
-          <option value="DELETE">DELETE</option>
-        </select>
+          value={method}
+          options={(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const).map((m) => ({
+            value: m,
+            label: m,
+            dataMethod: m,
+          }))}
+          onChange={(val) => setMethod(val as HttpMethod)}
+        />
 
         <Input
           value={url}

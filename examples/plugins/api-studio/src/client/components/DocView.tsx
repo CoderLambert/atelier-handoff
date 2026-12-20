@@ -3,6 +3,7 @@
  * @implementation 展示目录面包屑、接口标题与弃用标识、Method+路径栏、鉴权说明卡片、按 Path/Query/Header/Cookie 分组的参数表、复用宿主 SchemaViewer/CodeViewer 的请求体与多状态码返回响应结构。
  * @updated 2026-12-19T07:38:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -614,24 +615,24 @@ export function DocView({
               {collectionServers.length > 1 && (
                 <label className="as-doc-server-picker">
                   <span className="as-muted">{t('docServerLabel')}</span>
-                  <select
-                    aria-label={t('docServerLabel')}
+                  <StudioSelect
+                    size="xs"
+                    align="right"
                     className="as-doc-server-select"
+                    ariaLabel={t('docServerLabel')}
                     value={activeServerUrl}
-                    onChange={(e) => {
-                      const nextServer = e.target.value;
+                    options={collectionServers.map((srv) => ({
+                      value: srv.url,
+                      label: srv.description || srv.url,
+                      description: srv.description ? srv.url : undefined,
+                    }))}
+                    onChange={(nextServer) => {
                       actions.updateActiveEndpoint((cur) => ({
                         ...cur,
                         url: replaceEndpointServerUrl(cur.url, collectionServers, nextServer),
                       }));
                     }}
-                  >
-                    {collectionServers.map((srv) => (
-                      <option key={srv.url} value={srv.url}>
-                        {srv.description ? `${srv.description} (${srv.url})` : srv.url}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
               )}
             </div>

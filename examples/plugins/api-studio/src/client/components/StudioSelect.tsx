@@ -11,6 +11,7 @@ export interface StudioSelectOption {
   label: string;
   badge?: string;
   description?: string;
+  dataMethod?: string;
   disabled?: boolean;
 }
 
@@ -25,6 +26,9 @@ export interface StudioSelectProps {
   size?: 'xs' | 'sm' | 'md';
   align?: 'left' | 'right';
   className?: string;
+  triggerClassName?: string;
+  dataMethod?: string;
+  style?: React.CSSProperties;
   title?: string;
 }
 
@@ -39,6 +43,9 @@ export function StudioSelect({
   size = 'sm',
   align = 'left',
   className = '',
+  triggerClassName = '',
+  dataMethod,
+  style,
   title,
 }: StudioSelectProps): React.ReactElement {
   const [open, setOpen] = useState(false);
@@ -139,6 +146,7 @@ export function StudioSelect({
       className={`as-cselect ${className}`.trim()}
       data-size={size}
       data-open={open ? 'true' : 'false'}
+      style={style}
     >
       <button
         ref={triggerRef}
@@ -151,7 +159,8 @@ export function StudioSelect({
         aria-label={ariaLabel}
         title={title ?? selectedOption?.label}
         disabled={disabled}
-        className="as-cselect-trigger"
+        data-method={dataMethod}
+        className={`as-cselect-trigger ${triggerClassName}`.trim()}
         onClick={() => !disabled && setOpen((prev) => !prev)}
         onKeyDown={handleTriggerKeyDown}
       >
@@ -183,6 +192,7 @@ export function StudioSelect({
                 aria-selected={selected}
                 disabled={opt.disabled}
                 className="as-cselect-option"
+                data-method={opt.dataMethod}
                 data-selected={selected ? 'true' : 'false'}
                 data-highlighted={highlighted ? 'true' : 'false'}
                 onMouseEnter={() => setActiveIndex(idx)}

@@ -3,6 +3,7 @@
  * @implementation 敏感变量与 Apifox Token 仅通过 Worker RPC 写入宿主 AES-256-GCM credentials 加密库；Mock 长驻模式与 Bruno/Apifox CLI 桥接复用 sdk.workbench.terminal.runInTab，失败支持一键 Ask AI 注入聊天框。
  * @updated 2026-12-19T07:32:00-08:00
  */
+import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -1796,14 +1797,16 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
     <>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontWeight: 500 }}>{t('languageLabel')}</span>
-        <select
-          className="as-env-select"
+        <StudioSelect
+          size="sm"
+          ariaLabel="Language"
           value={store.locale}
-          onChange={(e) => actions.setLocale(e.target.value as StudioLocale)}
-        >
-          <option value="zh">中文</option>
-          <option value="en">English</option>
-        </select>
+          options={[
+            { value: 'zh', label: '中文' },
+            { value: 'en', label: 'English' },
+          ]}
+          onChange={(val) => actions.setLocale(val as StudioLocale)}
+        />
       </div>
 
       <div
