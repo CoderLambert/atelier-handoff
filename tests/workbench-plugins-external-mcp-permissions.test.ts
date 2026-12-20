@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件声明式 storageTools 与 workerTools 的四档权限裁剪、审批门禁、TOCTOU 复检、Hook 联动与子代理隔离。
  * @implementation 覆盖 Phase 2A ADR 全量矩阵：manifest access 默认值与 8 个官方插件静态契约、readonly 注册/执行兜底、approval/auto_edits 人工审批、trusted 自动放行、64 KiB 参数上限、TOCTOU 二次复检、toolSignal 取消语义、beforeToolCall 不可绕过宿主审批及 buildSubagentToolLists 白名单隔离。
- * @updated 2026-12-20T05:39:00-08:00
+ * @updated 2026-12-20T06:29:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -881,16 +881,56 @@ test('TOCTOU re-checks, 64 KiB arg cap, and toolSignal cancellation protect stor
         requireTool(redactReg.tools, 'gov_upsert').call({
           id: 'secret-check',
           value: {
-            headers: { Authorization: 'Bearer super-secret-token' },
+            headers: {
+              Authorization: 'Bearer super-secret-token',
+              'X-Auth-Token': 'xauth-999',
+            },
             apiKey: 'sk-12345',
+            webhookSecret: 'whsec-777',
+            url: 'https://user:pass99@api.example.com/v1?api_key=qkey-888&keep=yes#access_token=frag-666',
+            deep: {
+              l1: {
+                l2: {
+                  l3: {
+                    l4: {
+                      l5: {
+                        l6: {
+                          l7: {
+                            l8: { authorization: 'Bearer deep-hidden-secret' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
             safe: 'ok',
           },
         }),
       AppError,
     );
-    assert.doesNotMatch(capturedCommand, /super-secret-token|sk-12345/);
+    assert.doesNotMatch(
+      capturedCommand,
+      /super-secret-token|xauth-999|sk-12345|whsec-777|pass99|qkey-888|frag-666|deep-hidden-secret/,
+    );
     assert.match(capturedCommand, /\[REDACTED\]/);
+    assert.match(capturedCommand, /\[TRUNCATED\]/);
+    assert.match(capturedCommand, /keep=yes/);
     assert.match(capturedCommand, /"safe": "ok"/);
+
+    // Direct workerHost.call post-spawn expectedDigest & permission checks
+    await assert.rejects(
+      () =>
+        workerHost.call(
+          'acme.gov-worker',
+          'readStatus',
+          { query: 'digest-mismatch' },
+          { projectId, expectedDigest: '0'.repeat(64) },
+        ),
+      (err: unknown) =>
+        err instanceof AppError && err.code === 'PLUGIN_PACKAGE_CHANGED' && err.status === 409,
+    );
 
     // 2. TOCTOU during approval wait: disable plugin, revoke permission, change packageDigest, flip to readonly
     const runToctouCase = async (
@@ -899,12 +939,11 @@ test('TOCTOU re-checks, 64 KiB arg cap, and toolSignal cancellation protect stor
       expectedCode: string,
       expectedStatus: number,
     ) => {
-      let currentMode: 'readonly' | 'edit' = 'edit';
       const reg = createMockRegistrar();
       const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
       const host = {
         ...baseHost,
-        getCurrentRun: () => ({ mode: currentMode }),
+        getCurrentRun: () => ({ mode: 'edit' as const }),
         approve: async () => {
           await mutateDuringApproval();
         },

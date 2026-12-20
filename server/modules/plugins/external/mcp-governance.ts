@@ -1,7 +1,7 @@
 /**
  * @file 外部插件声明式 MCP 工具（storageTools / workerTools）的共享治理辅助逻辑。
  * @implementation 统一 64 KiB 参数上限校验、受控修改模式复核、审批命令格式化与 mcp.call_started/finished 审计事件上报。
- * @updated 2026-12-20T05:39:00-08:00
+ * @updated 2026-12-20T06:29:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 
@@ -51,10 +51,48 @@ export function assertEditModeForPluginMcp(host: ExternalPluginMcpHost): void {
 }
 
 const SENSITIVE_ARG_KEY_RE =
-  /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|token|secret|client[_-]?secret|password|passwd)$/iu;
+  /^(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|x-auth-token|api[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?token|token|secret|client[_-]?secret|webhook[_-]?secret|private[_-]?key|password|passwd|sig|signature)$/iu;
+
+function redactUrlString(raw: string): string {
+  if (!/^https?:\/\//iu.test(raw)) return raw;
+  try {
+    const parsed = new URL(raw);
+    let mutated = false;
+    if (parsed.username || parsed.password) {
+      parsed.username = 'REDACTED';
+      parsed.password = 'REDACTED';
+      mutated = true;
+    }
+    for (const key of [...parsed.searchParams.keys()]) {
+      if (SENSITIVE_ARG_KEY_RE.test(key)) {
+        parsed.searchParams.set(key, 'REDACTED');
+        mutated = true;
+      }
+    }
+    if (parsed.hash && parsed.hash.includes('=')) {
+      const frag = new URLSearchParams(parsed.hash.slice(1));
+      let fragMutated = false;
+      for (const key of [...frag.keys()]) {
+        if (SENSITIVE_ARG_KEY_RE.test(key)) {
+          frag.set(key, 'REDACTED');
+          fragMutated = true;
+        }
+      }
+      if (fragMutated) {
+        parsed.hash = `#${frag.toString()}`;
+        mutated = true;
+      }
+    }
+    return mutated ? parsed.toString() : raw;
+  } catch {
+    return raw;
+  }
+}
 
 function redactApprovalPreviewValue(value: unknown, depth = 0): unknown {
-  if (depth > 8 || value === null || typeof value !== 'object') return value;
+  if (typeof value === 'string') return redactUrlString(value);
+  if (value === null || typeof value !== 'object') return value;
+  if (depth > 8) return '[TRUNCATED]';
   if (Array.isArray(value)) {
     return value.map((item) => redactApprovalPreviewValue(item, depth + 1));
   }

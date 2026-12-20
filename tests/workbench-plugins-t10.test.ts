@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Phase 3 T10：/plugin-assets 静态资源隔离与 Origin: null ESM CORS、声明式 storageTools MCP 映射及 Node.js fork Worker 超时/停用强杀测试。
  * @implementation 使用真实 HTTP Server、临时隔离数据根、真实子进程 Worker 与实时事件收集器验证全链路安全边界。
- * @updated 2026-12-20T05:30:00-08:00
+ * @updated 2026-12-20T06:29:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -256,7 +256,11 @@ test('T10: declarative storageTools map to controlled MCP tools with SSE sync an
       enabled: false,
     });
     await assert.rejects(
-      () => handlers.get('todo_list')!({}),
+      () => {
+        const fn = handlers.get('todo_list');
+        assert.ok(fn);
+        return fn({});
+      },
       (err: unknown) =>
         err instanceof AppError && err.code === 'PLUGIN_DISABLED' && err.status === 403,
     );
