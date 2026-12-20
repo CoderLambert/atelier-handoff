@@ -9,13 +9,13 @@ var styles_default = '[data-plugin-id="community.code-explorer-ide"] {\n  --ce-r
 // examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx
 import { useEffect, useState } from "react";
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -28,7 +28,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -47,16 +47,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -68,7 +68,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -81,7 +81,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -134,7 +134,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -149,7 +149,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -162,12 +162,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// node_modules/lucide-react/dist/esm/context.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -221,7 +221,7 @@ var Icon = forwardRef(
   }
 );
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -238,7 +238,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
 var __iconData = {
   name: "check",
   size: 24,
@@ -247,7 +247,7 @@ var __iconData = {
 __iconData.node;
 var Check = createLucideIcon(__iconData);
 
-// node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
 var __iconData2 = {
   name: "chevron-down",
   size: 24,
@@ -256,7 +256,7 @@ var __iconData2 = {
 __iconData2.node;
 var ChevronDown = createLucideIcon(__iconData2);
 
-// node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
 var __iconData3 = {
   name: "chevron-right",
   size: 24,
@@ -265,7 +265,7 @@ var __iconData3 = {
 __iconData3.node;
 var ChevronRight = createLucideIcon(__iconData3);
 
-// node_modules/lucide-react/dist/esm/icons/copy.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
 var __iconData4 = {
   name: "copy",
   size: 24,
@@ -277,8 +277,21 @@ var __iconData4 = {
 __iconData4.node;
 var Copy = createLucideIcon(__iconData4);
 
-// node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
 var __iconData5 = {
+  name: "external-link",
+  size: 24,
+  node: [
+    ["path", { d: "M15 3h6v6", key: "1q9fwt" }],
+    ["path", { d: "M10 14 21 3", key: "gplh6r" }],
+    ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
+  ]
+};
+__iconData5.node;
+var ExternalLink = createLucideIcon(__iconData5);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+var __iconData6 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -295,11 +308,11 @@ var __iconData5 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData5.node;
-var FileCodeCorner = createLucideIcon(__iconData5);
+__iconData6.node;
+var FileCodeCorner = createLucideIcon(__iconData6);
 
-// node_modules/lucide-react/dist/esm/icons/file-diff.mjs
-var __iconData6 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+var __iconData7 = {
   name: "file-diff",
   size: 24,
   node: [
@@ -315,11 +328,11 @@ var __iconData6 = {
     ["path", { d: "M9 17h6", key: "r8uit2" }]
   ]
 };
-__iconData6.node;
-var FileDiff = createLucideIcon(__iconData6);
+__iconData7.node;
+var FileDiff = createLucideIcon(__iconData7);
 
-// node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData7 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
+var __iconData8 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -332,11 +345,11 @@ var __iconData7 = {
     ]
   ]
 };
-__iconData7.node;
-var FolderOpen = createLucideIcon(__iconData7);
+__iconData8.node;
+var FolderOpen = createLucideIcon(__iconData8);
 
-// node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData8 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
+var __iconData9 = {
   name: "folder",
   size: 24,
   node: [
@@ -349,11 +362,11 @@ var __iconData8 = {
     ]
   ]
 };
-__iconData8.node;
-var Folder = createLucideIcon(__iconData8);
+__iconData9.node;
+var Folder = createLucideIcon(__iconData9);
 
-// node_modules/lucide-react/dist/esm/icons/git-branch.mjs
-var __iconData9 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+var __iconData10 = {
   name: "git-branch",
   size: 24,
   node: [
@@ -362,11 +375,11 @@ var __iconData9 = {
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
   ]
 };
-__iconData9.node;
-var GitBranch = createLucideIcon(__iconData9);
+__iconData10.node;
+var GitBranch = createLucideIcon(__iconData10);
 
-// node_modules/lucide-react/dist/esm/icons/pin.mjs
-var __iconData10 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
+var __iconData11 = {
   name: "pin",
   size: 24,
   node: [
@@ -380,11 +393,11 @@ var __iconData10 = {
     ]
   ]
 };
-__iconData10.node;
-var Pin = createLucideIcon(__iconData10);
+__iconData11.node;
+var Pin = createLucideIcon(__iconData11);
 
-// node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData11 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+var __iconData12 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -394,11 +407,11 @@ var __iconData11 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData11.node;
-var RefreshCw = createLucideIcon(__iconData11);
+__iconData12.node;
+var RefreshCw = createLucideIcon(__iconData12);
 
-// node_modules/lucide-react/dist/esm/icons/rotate-ccw-clock.mjs
-var __iconData12 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/rotate-ccw-clock.mjs
+var __iconData13 = {
   name: "rotate-ccw-clock",
   size: 24,
   node: [
@@ -408,11 +421,11 @@ var __iconData12 = {
   ],
   aliases: ["history"]
 };
-__iconData12.node;
-var RotateCcwClock = createLucideIcon(__iconData12);
+__iconData13.node;
+var RotateCcwClock = createLucideIcon(__iconData13);
 
-// node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData13 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
+var __iconData14 = {
   name: "search",
   size: 24,
   node: [
@@ -420,11 +433,11 @@ var __iconData13 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData13.node;
-var Search = createLucideIcon(__iconData13);
+__iconData14.node;
+var Search = createLucideIcon(__iconData14);
 
-// node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData14 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+var __iconData15 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -441,11 +454,11 @@ var __iconData14 = {
   ],
   aliases: ["stars"]
 };
-__iconData14.node;
-var Sparkles = createLucideIcon(__iconData14);
+__iconData15.node;
+var Sparkles = createLucideIcon(__iconData15);
 
-// node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
-var __iconData15 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
+var __iconData16 = {
   name: "text-wrap",
   size: 24,
   node: [
@@ -456,11 +469,11 @@ var __iconData15 = {
   ],
   aliases: ["wrap-text"]
 };
-__iconData15.node;
-var TextWrap = createLucideIcon(__iconData15);
+__iconData16.node;
+var TextWrap = createLucideIcon(__iconData16);
 
-// node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData16 = {
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
+var __iconData17 = {
   name: "x",
   size: 24,
   node: [
@@ -468,8 +481,8 @@ var __iconData16 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData16.node;
-var X = createLucideIcon(__iconData16);
+__iconData17.node;
+var X = createLucideIcon(__iconData17);
 
 // examples/plugins/code-explorer-ide/src/client/types.ts
 var PLUGIN_ID = "community.code-explorer-ide";
@@ -804,6 +817,32 @@ function CodeViewerSurface({
             children: [
               copiedPath ? /* @__PURE__ */ jsx2(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx2(Copy, { size: 12, "aria-hidden": "true" }),
               "@path"
+            ]
+          }
+        ),
+        sdk.workbench?.files?.openPreview && /* @__PURE__ */ jsxs2(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn ce-btn-outline",
+            onClick: () => {
+              void sdk.workbench.files.openPreview({
+                path: filePath,
+                line: initialHighlight > 0 ? initialHighlight : void 0
+              }).then((res) => {
+                if (!res.ok) {
+                  sdk.ui.toast({
+                    message: res.message || "Unable to open host file preview.",
+                    tone: "warning",
+                    durationMs: 2200
+                  });
+                }
+              });
+            },
+            title: "Open in Workbench File Preview",
+            children: [
+              /* @__PURE__ */ jsx2(ExternalLink, { size: 12, "aria-hidden": "true" }),
+              "Host Preview"
             ]
           }
         ),
@@ -1322,6 +1361,30 @@ function GitInspectorSurface({
         ] })
       ] }),
       /* @__PURE__ */ jsxs4("div", { className: "ce-toolbar-group", children: [
+        sdk.workbench?.git?.isAvailable?.() && /* @__PURE__ */ jsxs4(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn ce-btn-outline",
+            onClick: () => {
+              const req = mode === "history" ? sdk.workbench.git.openPanel({ tab: "history" }) : sdk.workbench.git.openDiff(selectedPath ? { path: selectedPath } : {});
+              void req.then((res) => {
+                if (!res.ok) {
+                  sdk.ui.toast({
+                    message: res.message || "Unable to open host Git panel.",
+                    tone: "warning",
+                    durationMs: 2200
+                  });
+                }
+              });
+            },
+            title: "Open in Workbench Git Panel",
+            children: [
+              /* @__PURE__ */ jsx4(ExternalLink, { size: 12, "aria-hidden": "true" }),
+              "Host Git"
+            ]
+          }
+        ),
         mode === "changes" && selectedPath && /* @__PURE__ */ jsxs4(
           "button",
           {

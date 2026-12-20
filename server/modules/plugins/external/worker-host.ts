@@ -1,7 +1,7 @@
 /**
  * @file 提供外部插件隔离后端 Worker 与 Tier 2 流式 Extension Host 进程宿主。
  * @implementation 兼容 Tier 1 短调用（256MB），并为 Tier 2（512MB）提供双向 host-call IPC、256 KiB Credit 窗口多路复用 stream.*、心跳探活、空闲 TTL / LRU 并发上限淘汰、连续崩溃指数退避熔断、WS 单次票据管理与 plugins.worker.status SSE 广播。
- * @updated 2026-12-20T02:15:00-08:00
+ * @updated 2026-12-20T02:35:00-08:00
  */
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -75,6 +75,7 @@ interface WorkerDiagnosticsAccumulator {
   latencies: number[];
   latencyCursor: number;
   crashCount: number;
+  crashReasonRecorded: boolean;
   lastError: string | null;
   lastCallAt: number | null;
 }
@@ -202,6 +203,7 @@ export function createExternalPluginWorkerHost(
         latencies: [],
         latencyCursor: 0,
         crashCount: 0,
+        crashReasonRecorded: false,
         lastError: null,
         lastCallAt: null,
       };
@@ -237,10 +239,15 @@ export function createExternalPluginWorkerHost(
       const isCrashRejection =
         error instanceof AppError &&
         (error.code === 'PLUGIN_WORKER_EXITED' || error.code === 'PLUGIN_WORKER_HEARTBEAT_TIMEOUT');
-      if (!isCrashRejection || !acc.lastError) {
+      if (isCrashRejection && acc.crashReasonRecorded && acc.lastError) {
+        acc.crashReasonRecorded = false;
+      } else {
+        acc.crashReasonRecorded = false;
         const rawMessage = error instanceof Error ? error.message : String(error);
         acc.lastError = truncateDiagnosticError(rawMessage || 'Unknown worker error');
       }
+    } else {
+      acc.crashReasonRecorded = false;
     }
   }
   const eventSubscribers = new Map<
@@ -313,6 +320,7 @@ export function createExternalPluginWorkerHost(
   ): void {
     const acc = getOrCreateDiagnostics(pluginId);
     acc.crashCount += 1;
+    acc.crashReasonRecorded = true;
     acc.lastError = truncateDiagnosticError(reason);
 
     const current = crashStates.get(key) ?? { consecutiveCrashes: 0, cooldownUntil: 0 };
@@ -1082,10 +1090,18 @@ export function createExternalPluginWorkerHost(
         string,
         { maxConsecutiveCrashes: number; maxCooldownUntil: number | null }
       >();
-      for (const [key, state] of crashStates.entries()) {
+      for (const [key, state] of [...crashStates.entries()]) {
         const sepIdx = key.indexOf('::');
         if (sepIdx <= 0) continue;
         const pluginId = key.slice(0, sepIdx);
+        if (
+          state.cooldownUntil <= currentTs &&
+          !lifecycle.getInstalledRecord(pluginId) &&
+          !activeCountByPlugin.has(pluginId)
+        ) {
+          crashStates.delete(key);
+          continue;
+        }
         const existing = crashSummaryByPlugin.get(pluginId) ?? {
           maxConsecutiveCrashes: 0,
           maxCooldownUntil: null,

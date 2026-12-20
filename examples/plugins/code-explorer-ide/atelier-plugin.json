@@ -4,6 +4,21 @@
   "description": "Full-stack Tier 2 IDE companion: expandable file tree, Git changes & history inspector, workspace code search, multi-tab CodeViewer/DiffBlock surfaces, WS streaming, and dual-engine Agent Hooks.",
   "version": "2.0.0",
   "apiVersion": 1,
+  "engines": {
+    "atelier": ">=0.2.0"
+  },
+  "activationEvents": [
+    "onSurface:code-viewer",
+    "onSurface:diff-viewer",
+    "onSurface:workspace-search",
+    "onSlot:sidebar-section",
+    "onCommand:open-diff",
+    "onCommand:open-search",
+    "onSlashCommand:explain",
+    "onSlashCommand:repo-summary",
+    "onSlashCommand:search",
+    "onSlashCommand:commits"
+  ],
   "trustLevel": "trusted-host",
   "icon": "layers",
   "defaultEnabled": true,

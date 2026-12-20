@@ -1,10 +1,10 @@
 /**
  * @file 验证 Phase 1 插件 engines.atelier 版本门禁与声明式 activationEvents 契约校验。
  * @implementation 覆盖 Semver 严格解析与预发布区间运算、package.json 版本一致性守卫、Manifest superRefine 交叉引用校验、package-validator 拒止路径及 api-studio 试点清单验证。
- * @updated 2026-12-20T01:37:00-08:00
+ * @updated 2026-12-20T02:36:00-08:00
  */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { AppError } from '../shared/errors.js';
@@ -168,6 +168,38 @@ test('parseAndValidatePluginManifest rejects incompatible engines.atelier with P
       error.code === 'PLUGIN_ENGINE_INCOMPATIBLE' &&
       error.status === 422,
   );
+});
+
+test('all official examples/plugins manifests declare compatible engines.atelier and Tier 2 lazy activationEvents', async () => {
+  const pluginsRoot = resolve(process.cwd(), 'examples/plugins');
+  const entries = await readdir(pluginsRoot, { withFileTypes: true });
+  const pluginDirs = entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
+  assert.ok(pluginDirs.length >= 8);
+  for (const dirName of pluginDirs) {
+    const manifestPath = resolve(pluginsRoot, dirName, 'atelier-plugin.json');
+    const raw = await readFile(manifestPath, 'utf8');
+    const parsed = externalPluginManifestSchema.parse(JSON.parse(raw));
+    assert.ok(parsed.engines?.atelier, `${dirName} must declare engines.atelier`);
+    assert.equal(
+      checkAtelierEngineCompatibility(ATELIER_HOST_VERSION, parsed.engines?.atelier).compatible,
+      true,
+      `${dirName} engines.atelier must be compatible with host ${ATELIER_HOST_VERSION}`,
+    );
+    if (parsed.trustLevel === 'trusted-host') {
+      assert.ok(
+        parsed.activationEvents && parsed.activationEvents.length > 0,
+        `${dirName} Tier 2 plugin must declare lazy activationEvents`,
+      );
+      assert.equal(
+        shouldActivatePluginEagerly(parsed.activationEvents),
+        false,
+        `${dirName} Tier 2 plugin should not eagerly activate onStartup`,
+      );
+    }
+  }
 });
 
 test('examples/plugins/api-studio manifest declares valid engines.atelier and lazy activationEvents', async () => {

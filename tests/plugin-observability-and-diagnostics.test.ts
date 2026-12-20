@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件 Worker 运行态观测指标（RPC 调用数/错误数/P95 延迟/环形缓冲区/崩溃与熔断/卸载裁剪）与只读诊断 HTTP 路由。
  * @implementation 使用真实子进程 Worker 与可控时钟覆盖正常调用、超长错误截断、有界样本窗口、意外崩溃原因保留、熔断倒计时、卸载清理与 GET /api/plugins/diagnostics 响应契约。
- * @updated 2026-12-20T02:16:00-08:00
+ * @updated 2026-12-20T02:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -222,10 +222,19 @@ process.on('message', (msg) => {
       assert.equal(parsed.workers[0]!.pluginId, pluginId);
       assert.equal(parsed.workers[0]!.crashCount, 2);
 
-      // Reset circuit & uninstall plugin -> getDiagnostics prunes uninstalled plugin
-      host.resetCircuit(pluginId);
+      // Uninstall plugin while circuit is expired (advance clock past cooldown) -> expired crashStates & diagnostics pruned automatically
       records.delete(pluginId);
+      fakeNow += 20_000;
       assert.deepEqual(host.getDiagnostics(), []);
+
+      // Tier 1 worker: prior RPC error must be replaced by unexpected-exit error on crash
+      const tier1Id = 'community.diag-tier1';
+      records.set(tier1Id, makeInstalledPlugin(tier1Id, dir, 'worker.mjs', 'sandboxed'));
+      await assert.rejects(() => host.call(tier1Id, 'fail'), /simulated worker failure/);
+      assert.equal(host.getDiagnostics()[0]!.lastError, 'simulated worker failure');
+      await assert.rejects(() => host.call(tier1Id, 'crash'), /意外退出/);
+      const tier1AfterCrash = host.getDiagnostics()[0]!;
+      assert.match(tier1AfterCrash.lastError ?? '', /意外退出/);
     } finally {
       host.terminateAll();
       assert.deepEqual(host.getDiagnostics(), []);

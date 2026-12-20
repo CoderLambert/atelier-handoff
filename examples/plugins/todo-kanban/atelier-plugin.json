@@ -4,9 +4,15 @@
   "description": "Project-scoped Backlog / Doing / Done Kanban board backed by PluginStorage with real-time AI tool sync.",
   "version": "1.1.0",
   "apiVersion": 1,
+  "engines": {
+    "atelier": ">=0.2.0"
+  },
   "icon": "check-square",
   "defaultEnabled": true,
-  "permissions": ["storage", "mcp-tools"],
+  "permissions": [
+    "storage",
+    "mcp-tools"
+  ],
   "uiEntry": "ui/index.html",
   "contributes": {
     "rail": {
@@ -23,25 +29,34 @@
         "name": "todo_list",
         "description": "List all Todo Kanban cards in the active project (id, title, notes, column: backlog|doing|done).",
         "collection": "todos",
-        "operations": ["list"]
+        "operations": [
+          "list"
+        ]
       },
       {
         "name": "todo_upsert",
         "description": "Create or update a Todo Kanban card by id in the active project. value should include { title, notes?, column: 'backlog'|'doing'|'done' }.",
         "collection": "todos",
-        "operations": ["upsert"]
+        "operations": [
+          "upsert"
+        ]
       },
       {
         "name": "todo_move",
         "description": "Move an existing Todo Kanban card to another column (backlog, doing, or done) by upserting its updated payload.",
         "collection": "todos",
-        "operations": ["get", "upsert"]
+        "operations": [
+          "get",
+          "upsert"
+        ]
       },
       {
         "name": "todo_delete",
         "description": "Delete a Todo Kanban card by id from the active project board.",
         "collection": "todos",
-        "operations": ["delete"]
+        "operations": [
+          "delete"
+        ]
       }
     ]
   }

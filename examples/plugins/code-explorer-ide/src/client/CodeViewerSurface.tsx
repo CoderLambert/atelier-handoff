@@ -6,7 +6,7 @@ import type {
   AtelierHostWorkerStreamSubscription,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import { Check, Copy, FileDiff, Pin, RefreshCw, WrapText } from 'lucide-react';
+import { Check, Copy, ExternalLink, FileDiff, Pin, RefreshCw, WrapText } from 'lucide-react';
 import {
   copyText,
   formatBytes,
@@ -216,6 +216,32 @@ export function CodeViewerSurface({
             )}
             @path
           </button>
+          {sdk.workbench?.files?.openPreview && (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              onClick={() => {
+                void sdk.workbench.files
+                  .openPreview({
+                    path: filePath,
+                    line: initialHighlight > 0 ? initialHighlight : undefined,
+                  })
+                  .then((res) => {
+                    if (!res.ok) {
+                      sdk.ui.toast({
+                        message: res.message || 'Unable to open host file preview.',
+                        tone: 'warning',
+                        durationMs: 2200,
+                      });
+                    }
+                  });
+              }}
+              title="Open in Workbench File Preview"
+            >
+              <ExternalLink size={12} aria-hidden="true" />
+              Host Preview
+            </button>
+          )}
           <button
             type="button"
             className="ce-btn ce-btn-outline"

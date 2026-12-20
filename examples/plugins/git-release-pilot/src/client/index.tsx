@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ExternalLink,
   FileDiff,
   FileText,
   GitBranch,
@@ -45,7 +46,11 @@ import type {
 const PLUGIN_ID = 'community.git-release-pilot';
 const STYLE_SELECTOR = `style[data-atelier-plugin="${PLUGIN_ID}"]`;
 
-const COMMIT_TYPES: ReadonlyArray<{ readonly key: CommitTypeKey; readonly label: string; readonly desc: string }> = [
+const COMMIT_TYPES: ReadonlyArray<{
+  readonly key: CommitTypeKey;
+  readonly label: string;
+  readonly desc: string;
+}> = [
   { key: 'feat', label: 'feat', desc: 'New feature' },
   { key: 'fix', label: 'fix', desc: 'Bug fix' },
   { key: 'refactor', label: 'refactor', desc: 'Code refactoring' },
@@ -473,16 +478,52 @@ export function activate(sdk: AtelierHostSDK): void {
             </span>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => setLocalRefresh((n) => n + 1)}
-            title="Refresh Git state"
-            aria-label="Refresh Git state"
+          <div
+            className="grp-header-actions"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            <RefreshCw size={13} className={isRefreshing ? 'grp-spin' : undefined} aria-hidden="true" />
-          </Button>
+            {sdk.workbench?.git?.isAvailable?.() && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => {
+                  const req = activeFilePath
+                    ? sdk.workbench.git.openDiff({ path: activeFilePath })
+                    : sdk.workbench.git.openPanel({
+                        tab: activeTab === 'release' ? 'history' : 'files',
+                      });
+                  void req.then((res) => {
+                    if (!res.ok) {
+                      sdk.ui.toast({
+                        message: res.message || 'Unable to open host Git panel.',
+                        tone: 'warning',
+                        durationMs: 2200,
+                      });
+                    }
+                  });
+                }}
+                title="Open in Workbench Git Panel"
+              >
+                <ExternalLink size={12} aria-hidden="true" />
+                <span>Host Git</span>
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => setLocalRefresh((n) => n + 1)}
+              title="Refresh Git state"
+              aria-label="Refresh Git state"
+            >
+              <RefreshCw
+                size={13}
+                className={isRefreshing ? 'grp-spin' : undefined}
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
         </div>
 
         {error && (
@@ -541,7 +582,9 @@ export function activate(sdk: AtelierHostSDK): void {
                       {!loadingOverview && (
                         <CheckCircle2 size={13} className="grp-empty-icon" aria-hidden="true" />
                       )}
-                      <span>{loadingOverview ? 'Loading Git status...' : 'Working tree clean.'}</span>
+                      <span>
+                        {loadingOverview ? 'Loading Git status...' : 'Working tree clean.'}
+                      </span>
                     </div>
                   ) : (
                     files.map((file) => {
