@@ -42,6 +42,8 @@ import {
   type WorkspaceSnapshot,
   type AuthConfig,
   type BodyConfig,
+  type OAuth2AuthConfig,
+  type SharedRequestDefaults,
   type HttpMethod,
   type SseEventPayload,
   type SseSessionState,
@@ -128,7 +130,14 @@ export type ActiveModalKind =
   | 'ws'
   | 'sse'
   | 'cookies'
+  | 'scope-defaults'
   | 'settings';
+
+export interface ScopeDefaultsTarget {
+  kind: 'collection' | 'folder';
+  collectionId: string;
+  folderId?: string;
+}
 
 export interface SseDraftConfig {
   method: HttpMethod;
@@ -160,6 +169,7 @@ export interface ApiStudioStoreState {
   splitRatio: number;
   activeModal: ActiveModalKind;
   exportCollectionId: string | null;
+  scopeDefaultsTarget: ScopeDefaultsTarget | null;
   collections: ApiCollection[];
   activeCollectionId: string | null;
   collectionEndpointCounts?: Record<string, number>;
@@ -231,10 +241,34 @@ function sanitizeCollectionsForStorage(collections: readonly ApiCollection[]): {
         extractedSecrets.push({ endpointId: ep.id, value: ep.auth.value });
         return { ...ep, auth: { ...ep.auth, value: '', hasStoredSecret: true } };
       }
+      if (ep.auth.type === 'oauth2' && ep.auth.clientSecret && !isTemplateExpression(ep.auth.clientSecret)) {
+        extractedSecrets.push({ endpointId: ep.id, value: ep.auth.clientSecret });
+        return { ...ep, auth: { ...ep.auth, clientSecret: '', hasStoredSecret: true } };
+      }
       return ep;
     }),
   }));
   return { safeCollections, extractedSecrets };
+}
+
+function extractAuthSecret(auth?: AuthConfig): { safeAuth?: AuthConfig; secretValue?: string } {
+  if (!auth) return { safeAuth: undefined };
+  if (auth.type === 'bearer' && auth.token && !isTemplateExpression(auth.token)) {
+    return { safeAuth: { type: 'bearer', token: '', hasStoredSecret: true }, secretValue: auth.token };
+  }
+  if (auth.type === 'basic' && auth.password && !isTemplateExpression(auth.password)) {
+    return {
+      safeAuth: { type: 'basic', username: auth.username, password: '', hasStoredSecret: true },
+      secretValue: auth.password,
+    };
+  }
+  if (auth.type === 'apikey' && auth.value && !isTemplateExpression(auth.value)) {
+    return { safeAuth: { ...auth, value: '', hasStoredSecret: true }, secretValue: auth.value };
+  }
+  if (auth.type === 'oauth2' && auth.clientSecret && !isTemplateExpression(auth.clientSecret)) {
+    return { safeAuth: { ...auth, clientSecret: '', hasStoredSecret: true }, secretValue: auth.clientSecret };
+  }
+  return { safeAuth: auth };
 }
 
 function createDefaultEnvironment(): ApiEnvironment {
@@ -286,6 +320,35 @@ export interface ApiStudioStoreController {
     setSplitRatio(ratio: number): void;
     setActiveModal(modal: ActiveModalKind): void;
     openExportCollectionModal(collectionId: string): void;
+    openScopeDefaultsModal(target: ScopeDefaultsTarget): void;
+    saveScopeDefaults(target: ScopeDefaultsTarget, defaults: SharedRequestDefaults): Promise<void>;
+    fetchOAuth2Token(
+      scopeKind: 'endpoint' | 'folder' | 'collection',
+      scopeId: string,
+      config: OAuth2AuthConfig,
+      grantType?: 'client_credentials' | 'refresh_token',
+    ): Promise<{ ok: boolean; hasAccessToken: boolean; hasRefreshToken: boolean; hasStoredSecret: boolean; expiresAt?: string }>;
+    startOAuth2Pkce(config: OAuth2AuthConfig): Promise<{
+      sessionId: string;
+      authorizeUrl: string;
+      redirectUri: string;
+      state: string;
+      listeningLocalhost: boolean;
+    }>;
+    pollOAuth2Pkce(sessionId: string): Promise<{
+      found: boolean;
+      completed: boolean;
+      receivedCode?: boolean;
+      error?: string;
+    }>;
+    exchangeOAuth2Code(
+      scopeKind: 'endpoint' | 'folder' | 'collection',
+      scopeId: string,
+      sessionId: string,
+      config: OAuth2AuthConfig,
+      codeOrUrl?: string,
+    ): Promise<{ ok: boolean; hasAccessToken: boolean; hasRefreshToken: boolean; hasStoredSecret: boolean; expiresAt?: string }>;
+    clearOAuth2Token(scopeKind: 'endpoint' | 'folder' | 'collection', scopeId: string): Promise<void>;
     setActiveEnv(envId: string | null): Promise<void>;
     openEndpointTab(collectionId: string, endpoint: ApiEndpoint): void;
     openEndpointCaseTab(collectionId: string, endpoint: ApiEndpoint, testCase: ApiEndpointCase): void;
@@ -406,6 +469,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     splitRatio: 0.5,
     activeModal: null,
     exportCollectionId: null,
+    scopeDefaultsTarget: null,
     collections: [],
     activeCollectionId: null,
     collectionEndpointCounts: {},
@@ -562,6 +626,7 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
       ...(summary.version ? { version: summary.version } : {}),
       ...(summary.description ? { description: summary.description } : {}),
       ...(summary.servers ? { servers: summary.servers } : {}),
+      ...(summary.defaults ? { defaults: summary.defaults } : {}),
       folders: summary.folders,
       endpoints,
       ...(summary.wsSessions ? { wsSessions: summary.wsSessions } : {}),
@@ -1447,6 +1512,200 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
     openExportCollectionModal(collectionId) {
       setState({ activeModal: 'export-collection', exportCollectionId: collectionId });
     },
+    openScopeDefaultsModal(target) {
+      setState({ activeModal: 'scope-defaults', scopeDefaultsTarget: target });
+    },
+    async saveScopeDefaults(target, defaults) {
+      const scopeId = target.kind === 'folder' ? (target.folderId || '') : target.collectionId;
+      if (!scopeId) return;
+      const extractedScope = extractAuthSecret(defaults.auth);
+      let safeAuth = extractedScope.safeAuth;
+      if (extractedScope.secretValue) {
+        try {
+          await sdk.worker.call(
+            'secrets.setScopedAuth',
+            { scopeKind: target.kind, scopeId, value: extractedScope.secretValue },
+            { projectId: state.projectId },
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          sdk.ui.toast({
+            message: `API Studio secret save failed: ${msg}`,
+            tone: 'error',
+          });
+          if (safeAuth && safeAuth.type !== 'none' && safeAuth.type !== 'inherit') {
+            safeAuth = { ...safeAuth, hasStoredSecret: false };
+          }
+        }
+      }
+      const safeDefaults: SharedRequestDefaults = {
+        ...(safeAuth ? { auth: safeAuth } : {}),
+        ...(defaults.headers ? { headers: defaults.headers } : {}),
+        ...(defaults.params ? { params: defaults.params } : {}),
+        ...(defaults.cookies ? { cookies: defaults.cookies } : {}),
+      };
+      const now = new Date().toISOString();
+      if (target.kind === 'collection') {
+        const nextCollections = state.collections.map((c) =>
+          c.id === target.collectionId ? { ...c, defaults: safeDefaults, updatedAt: now } : c,
+        );
+        if (workerStorageMode === 'sqlite') {
+          await sdk.worker.call(
+            'collections.updateMeta',
+            { collectionId: target.collectionId, defaults: safeDefaults },
+            { projectId: state.projectId },
+          );
+        } else {
+          await syncToWorker(nextCollections);
+        }
+        setState({ collections: nextCollections, activeModal: null, scopeDefaultsTarget: null });
+      } else {
+        let updatedFolders: ApiCollection['folders'] | null = null;
+        const nextCollections = state.collections.map((c) => {
+          if (c.id !== target.collectionId) return c;
+          updatedFolders = c.folders.map((f) =>
+            f.id === target.folderId ? { ...f, defaults: safeDefaults } : f,
+          );
+          return { ...c, folders: updatedFolders, updatedAt: now };
+        });
+        if (workerStorageMode === 'sqlite' && updatedFolders) {
+          await sdk.worker.call(
+            'folders.upsert',
+            { collectionId: target.collectionId, folders: updatedFolders },
+            { projectId: state.projectId },
+          );
+        } else {
+          await syncToWorker(nextCollections);
+        }
+        setState({ collections: nextCollections, activeModal: null, scopeDefaultsTarget: null });
+      }
+      sdk.ui.toast({
+        message: state.locale === 'zh' ? '已保存默认继承配置' : 'Saved inherited defaults',
+        tone: 'success',
+        durationMs: 2000,
+      });
+    },
+    async fetchOAuth2Token(scopeKind, scopeId, config, grantType = 'client_credentials') {
+      const res = await sdk.worker.call<{
+        ok: boolean;
+        hasAccessToken: boolean;
+        hasRefreshToken: boolean;
+        hasStoredSecret: boolean;
+        expiresAt?: string;
+      }>(
+        'oauth2.fetchToken',
+        { scopeKind, scopeId, config, grantType, envId: state.activeEnvId },
+        { projectId: state.projectId },
+      );
+      if (scopeKind === 'endpoint') {
+        const nextTabs = state.tabs.map((t) =>
+          t.endpoint.id === scopeId && t.endpoint.auth.type === 'oauth2'
+            ? {
+                ...t,
+                endpoint: {
+                  ...t.endpoint,
+                  auth: {
+                    ...t.endpoint.auth,
+                    clientSecret: '',
+                    hasStoredSecret: res.hasStoredSecret,
+                    hasAccessToken: res.hasAccessToken,
+                    hasRefreshToken: res.hasRefreshToken,
+                    expiresAt: res.expiresAt,
+                  },
+                },
+              }
+            : t,
+        );
+        setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async startOAuth2Pkce(config) {
+      return await sdk.worker.call<{
+        sessionId: string;
+        authorizeUrl: string;
+        redirectUri: string;
+        state: string;
+        listeningLocalhost: boolean;
+      }>(
+        'oauth2.startPkce',
+        { config, envId: state.activeEnvId },
+        { projectId: state.projectId },
+      );
+    },
+    async pollOAuth2Pkce(sessionId) {
+      return await sdk.worker.call<{
+        found: boolean;
+        completed: boolean;
+        receivedCode?: boolean;
+        error?: string;
+      }>(
+        'oauth2.pollPkce',
+        { sessionId },
+        { projectId: state.projectId },
+      );
+    },
+    async exchangeOAuth2Code(scopeKind, scopeId, sessionId, config, codeOrUrl) {
+      const res = await sdk.worker.call<{
+        ok: boolean;
+        hasAccessToken: boolean;
+        hasRefreshToken: boolean;
+        hasStoredSecret: boolean;
+        expiresAt?: string;
+      }>(
+        'oauth2.exchangeCode',
+        { scopeKind, scopeId, sessionId, config, codeOrUrl, envId: state.activeEnvId },
+        { projectId: state.projectId },
+      );
+      if (scopeKind === 'endpoint') {
+        const nextTabs = state.tabs.map((t) =>
+          t.endpoint.id === scopeId && t.endpoint.auth.type === 'oauth2'
+            ? {
+                ...t,
+                endpoint: {
+                  ...t.endpoint,
+                  auth: {
+                    ...t.endpoint.auth,
+                    clientSecret: '',
+                    hasStoredSecret: res.hasStoredSecret,
+                    hasAccessToken: res.hasAccessToken,
+                    hasRefreshToken: res.hasRefreshToken,
+                    expiresAt: res.expiresAt,
+                  },
+                },
+              }
+            : t,
+        );
+        setState({ tabs: nextTabs });
+      }
+      return res;
+    },
+    async clearOAuth2Token(scopeKind, scopeId) {
+      await sdk.worker.call(
+        'oauth2.clearToken',
+        { scopeKind, scopeId },
+        { projectId: state.projectId },
+      );
+      if (scopeKind === 'endpoint') {
+        const nextTabs = state.tabs.map((t) =>
+          t.endpoint.id === scopeId && t.endpoint.auth.type === 'oauth2'
+            ? {
+                ...t,
+                endpoint: {
+                  ...t.endpoint,
+                  auth: {
+                    ...t.endpoint.auth,
+                    hasAccessToken: false,
+                    hasRefreshToken: false,
+                    expiresAt: undefined,
+                  },
+                },
+              }
+            : t,
+        );
+        setState({ tabs: nextTabs });
+      }
+    },
     async setActiveEnv(envId) {
       setState({ activeEnvId: envId });
       if (workerStorageMode === 'sqlite') {
@@ -1637,8 +1896,29 @@ export function createApiStudioStore(sdk: AtelierHostSDK): ApiStudioStoreControl
         return;
       }
 
+      const extractedEpAuth = extractAuthSecret(tab.endpoint.auth);
+      let nextEpAuth = extractedEpAuth.safeAuth ?? tab.endpoint.auth;
+      if (extractedEpAuth.secretValue) {
+        try {
+          await sdk.worker.call(
+            'secrets.setEndpointAuth',
+            { endpointId: tab.endpoint.id, value: extractedEpAuth.secretValue },
+            { projectId: state.projectId },
+          );
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          sdk.ui.toast({
+            message: `API Studio secret save failed: ${msg}`,
+            tone: 'error',
+          });
+          if (nextEpAuth.type !== 'none' && nextEpAuth.type !== 'inherit') {
+            nextEpAuth = { ...nextEpAuth, hasStoredSecret: false };
+          }
+        }
+      }
       const updatedEp: ApiEndpoint = {
         ...tab.endpoint,
+        auth: nextEpAuth,
         updatedAt: new Date().toISOString(),
       };
 

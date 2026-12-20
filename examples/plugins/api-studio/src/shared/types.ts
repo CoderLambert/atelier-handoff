@@ -9,6 +9,8 @@ export const STORAGE_STATE_KEY = 'api-studio:state:v1' as const;
 export const STORAGE_HISTORY_KEY = 'api-studio:history:v1' as const;
 export const MAX_HISTORY_ENTRIES = 50;
 export const MAX_RESPONSE_BYTES = 512 * 1024;
+export const MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_BINARY_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const MAX_WS_MESSAGES = 200;
 export const MAX_WS_FRAME_CHARS = 65_536;
 export const MAX_SSE_EVENTS = 500;
@@ -44,13 +46,44 @@ export interface KeyValueRow {
   required?: boolean;
 }
 
+export type OAuth2GrantType = 'client_credentials' | 'authorization_code';
+
+export interface OAuth2AuthConfig {
+  type: 'oauth2';
+  grantType: OAuth2GrantType;
+  tokenUrl: string;
+  authUrl?: string;
+  clientId: string;
+  clientSecret: string;
+  scope?: string;
+  redirectUri?: string;
+  usePkce?: boolean;
+  tokenPrefix?: string;
+  /** ISO timestamp when stored access token expires (safe metadata). */
+  expiresAt?: string;
+  /** Safe UI flags; actual clientSecret / accessToken / refreshToken live in host credentials vault. */
+  hasStoredSecret?: boolean;
+  hasAccessToken?: boolean;
+  hasRefreshToken?: boolean;
+}
+
 export type AuthConfig =
   | { type: 'none' }
+  | { type: 'inherit' }
   | { type: 'bearer'; token: string; hasStoredSecret?: boolean }
   | { type: 'basic'; username: string; password: string; hasStoredSecret?: boolean }
-  | { type: 'apikey'; key: string; value: string; in: 'header' | 'query'; hasStoredSecret?: boolean };
+  | { type: 'apikey'; key: string; value: string; in: 'header' | 'query'; hasStoredSecret?: boolean }
+  | OAuth2AuthConfig;
 
-export type BodyMode = 'none' | 'json' | 'graphql' | 'text' | 'form-urlencoded' | 'raw';
+export type BodyMode =
+  | 'none'
+  | 'json'
+  | 'graphql'
+  | 'text'
+  | 'form-urlencoded'
+  | 'form-data'
+  | 'binary'
+  | 'raw';
 
 export interface GraphqlBodyConfig {
   query: string;
@@ -58,12 +91,41 @@ export interface GraphqlBodyConfig {
   operationName?: string;
 }
 
+export interface FormDataFieldRow {
+  id: string;
+  key: string;
+  fieldType: 'text' | 'file';
+  value: string;
+  fileName?: string;
+  mimeType?: string;
+  base64Data?: string;
+  sizeBytes?: number;
+  enabled: boolean;
+  description?: string;
+}
+
+export interface BinaryBodyConfig {
+  fileName?: string;
+  mimeType?: string;
+  base64Data?: string;
+  sizeBytes?: number;
+}
+
 export interface BodyConfig {
   mode: BodyMode;
   content: string;
   contentType?: string;
   formRows?: KeyValueRow[];
+  formDataRows?: FormDataFieldRow[];
+  binary?: BinaryBodyConfig;
   graphql?: GraphqlBodyConfig;
+}
+
+export interface SharedRequestDefaults {
+  auth?: AuthConfig;
+  headers?: KeyValueRow[];
+  params?: KeyValueRow[];
+  cookies?: KeyValueRow[];
 }
 
 export interface ExtractionRule {
@@ -224,6 +286,9 @@ export interface ApiEndpoint {
   params: KeyValueRow[];
   headers: KeyValueRow[];
   cookies?: KeyValueRow[];
+  disabledInheritedHeaders?: string[];
+  disabledInheritedParams?: string[];
+  disabledInheritedCookies?: string[];
   preProcessors?: PreProcessorStep[];
   settings?: EndpointRequestSettings;
   auth: AuthConfig;
@@ -244,6 +309,7 @@ export interface ApiFolder {
   id: string;
   name: string;
   parentId?: string | null;
+  defaults?: SharedRequestDefaults;
   source?: EndpointSourceMeta;
 }
 
@@ -288,6 +354,7 @@ export interface ApiCollection {
   version?: string;
   description?: string;
   servers?: ApiServerSpec[];
+  defaults?: SharedRequestDefaults;
   folders: ApiFolder[];
   endpoints: ApiEndpoint[];
   schemas?: ApiDataModel[];
@@ -373,6 +440,9 @@ export interface HttpResponseRecord {
   headers: Record<string, string>;
   body: string;
   contentType: string;
+  isBinary?: boolean;
+  bodyBase64?: string;
+  fileName?: string;
   error?: string;
   assertions: AssertionResult[];
   extractions: ExtractionResult[];
@@ -654,6 +724,7 @@ export interface CollectionSummary {
   version?: string;
   description?: string;
   servers?: ApiServerSpec[];
+  defaults?: SharedRequestDefaults;
   folders: ApiFolder[];
   wsSessions?: WsSavedSession[];
   source?: EndpointSourceMeta;

@@ -51,6 +51,7 @@ import type { StudioLocale, StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, ImportPreviewResult } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 import { CookieManagerModal } from './CookieManagerModal.js';
+import { ScopeDefaultsModal } from './ScopeDefaultsModal.js';
 import { SseModalContent } from './SseModal.js';
 import { WebSocketModalContent } from './WebSocketModal.js';
 
@@ -207,6 +208,19 @@ export function StudioModals({ store, actions, sdk, ui, t }: ModalsProps): React
   }, [exportCollectionTarget, exportFormat]);
 
   if (!store.activeModal) return null;
+
+  if (store.activeModal === 'scope-defaults' && store.scopeDefaultsTarget) {
+    return (
+      <ScopeDefaultsModal
+        store={store}
+        target={store.scopeDefaultsTarget}
+        actions={actions}
+        sdk={sdk}
+        ui={ui}
+        t={t}
+      />
+    );
+  }
 
   if (store.activeModal === 'cookies') {
     return (

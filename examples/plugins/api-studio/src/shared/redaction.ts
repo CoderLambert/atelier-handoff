@@ -264,7 +264,15 @@ export function redactEndpointForExternal(
               ...endpoint.auth,
               value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
             }
-          : { type: 'none' as const };
+          : endpoint.auth.type === 'oauth2'
+            ? {
+                ...endpoint.auth,
+                clientSecret:
+                  endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : '',
+              }
+            : endpoint.auth.type === 'inherit'
+              ? { type: 'inherit' as const }
+              : { type: 'none' as const };
 
   return {
     ...endpoint,
@@ -284,6 +292,25 @@ export function redactEndpointForExternal(
       ),
       formRows: endpoint.body.formRows
         ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
+        : undefined,
+      formDataRows: endpoint.body.formDataRows
+        ? endpoint.body.formDataRows.map((row) => ({
+            ...row,
+            value:
+              row.fieldType === 'text'
+                ? isSensitiveBodyKey(row.key)
+                  ? REDACTED_VALUE
+                  : redactSecretsInString(row.value, secretValues)
+                : '',
+            base64Data: undefined,
+          }))
+        : undefined,
+      binary: endpoint.body.binary
+        ? {
+            fileName: endpoint.body.binary.fileName,
+            mimeType: endpoint.body.binary.mimeType,
+            sizeBytes: endpoint.body.binary.sizeBytes,
+          }
         : undefined,
       graphql: endpoint.body.graphql
         ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues)
@@ -318,6 +345,8 @@ export function buildRedactedCurl(
     headerMap.set('Authorization', REDACTED_VALUE);
   } else if (endpoint.auth.type === 'apikey' && endpoint.auth.in === 'header' && endpoint.auth.key) {
     headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  } else if (endpoint.auth.type === 'oauth2' && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
+    headerMap.set('Authorization', REDACTED_VALUE);
   }
 
   for (const [key, val] of headerMap.entries()) {
@@ -365,6 +394,28 @@ export function buildRedactedCurl(
       parts.push('-H', shellQuote('Content-Type: application/x-www-form-urlencoded'));
       parts.push('--data-raw', shellQuote(encoded));
     }
+  } else if (endpoint.body.mode === 'form-data' && endpoint.body.formDataRows?.length) {
+    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
+    for (const r of enabled) {
+      if (r.fieldType === 'file') {
+        const fname = (r.fileName || 'file.bin').replace(/[\r\n"';]/gu, '_');
+        parts.push('-F', shellQuote(`${r.key.trim()}=@${fname}`));
+      } else {
+        const val = isSensitiveBodyKey(r.key)
+          ? REDACTED_VALUE
+          : redactSecretsInString(r.value, secretValues);
+        parts.push('-F', shellQuote(`${r.key.trim()}=${val}`));
+      }
+    }
+  } else if (endpoint.body.mode === 'binary' && endpoint.body.binary?.fileName) {
+    if (
+      endpoint.body.binary.mimeType &&
+      ![...headerMap.keys()].some((k) => k.toLowerCase() === 'content-type')
+    ) {
+      parts.push('-H', shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
+    }
+    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, '_');
+    parts.push('--data-binary', shellQuote(`@${fname}`));
   }
 
   return parts.join(' ');
@@ -385,13 +436,24 @@ export function buildAskAiDiagnosticPrompt(input: {
   const safeReqBody = (
     input.endpoint.body.mode === 'graphql'
       ? buildRedactedGraphqlPayload(input.endpoint.body.graphql, input.endpoint.body.content, secrets)
-      : redactBodyContent(
-          input.endpoint.body.content || '',
-          input.endpoint.body.mode === 'form-urlencoded'
-            ? 'application/x-www-form-urlencoded'
-            : input.endpoint.body.contentType,
-          secrets,
-        )
+      : input.endpoint.body.mode === 'form-data'
+        ? (input.endpoint.body.formDataRows ?? [])
+            .filter((r) => r.enabled && r.key.trim())
+            .map((r) =>
+              r.fieldType === 'file'
+                ? `${r.key}=@${r.fileName || 'file.bin'} (${r.mimeType || 'application/octet-stream'}, ${r.sizeBytes ?? 0}B)`
+                : `${r.key}=${isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secrets)}`,
+            )
+            .join('\n')
+        : input.endpoint.body.mode === 'binary'
+          ? `[binary: ${input.endpoint.body.binary?.fileName || 'file.bin'}, ${input.endpoint.body.binary?.mimeType || 'application/octet-stream'}, ${input.endpoint.body.binary?.sizeBytes ?? 0}B]`
+          : redactBodyContent(
+              input.endpoint.body.content || '',
+              input.endpoint.body.mode === 'form-urlencoded'
+                ? 'application/x-www-form-urlencoded'
+                : input.endpoint.body.contentType,
+              secrets,
+            )
   ).slice(0, 2000);
 
   const lines: string[] = [
@@ -499,7 +561,7 @@ export function parseOutboundCookieHeader(cookieHeader: string | undefined): Act
   return cookies;
 }
 
-function isSensitiveBodyKey(key: string): boolean {
+export function isSensitiveBodyKey(key: string): boolean {
   return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
 }
 
@@ -626,3 +688,5 @@ export function redactActualRequestSnapshot(
     ...(snapshot.bodyTruncated || redactedBody.bodyTruncated ? { bodyTruncated: true } : {}),
   };
 }
+
+export { REDACTED_VALUE };

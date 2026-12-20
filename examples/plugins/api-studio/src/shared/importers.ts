@@ -970,6 +970,8 @@ export function importOpenApiDocument(
             entries.find(([k]) => k.toLowerCase() === 'application/json') ??
             entries.find(([k]) => k.toLowerCase().includes('json'));
           const formEntry = entries.find(([k]) => k.toLowerCase() === 'application/x-www-form-urlencoded');
+          const multipartEntry = entries.find(([k]) => k.toLowerCase() === 'multipart/form-data');
+          const binaryEntry = entries.find(([k]) => k.toLowerCase() === 'application/octet-stream');
           if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === 'object') {
             requestBodyContentType = jsonEntry[0];
             const media = jsonEntry[1] as Record<string, unknown>;
@@ -1000,6 +1002,50 @@ export function importOpenApiDocument(
               mode: 'form-urlencoded',
               content: '',
               formRows: Object.keys(props).map((k) => kvRow(k, '')),
+            };
+          } else if (multipartEntry && multipartEntry[1] && typeof multipartEntry[1] === 'object') {
+            requestBodyContentType = multipartEntry[0];
+            const media = multipartEntry[1] as Record<string, unknown>;
+            const resolvedSchema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
+            const props =
+              resolvedSchema?.properties && typeof resolvedSchema.properties === 'object'
+                ? (resolvedSchema.properties as Record<string, unknown>)
+                : {};
+            body = {
+              mode: 'form-data',
+              content: '',
+              formDataRows: Object.entries(props).map(([k, propSchema], idx) => {
+                const ps = (propSchema && typeof propSchema === 'object' ? propSchema : {}) as Record<string, unknown>;
+                const isFile =
+                  ps.format === 'binary' ||
+                  ps.format === 'byte' ||
+                  ps.contentMediaType !== undefined;
+                return {
+                  id: `fd-${idx}-${k}`,
+                  key: k,
+                  fieldType: isFile ? 'file' : 'text',
+                  value: isFile ? '' : ps.example !== undefined ? String(ps.example) : '',
+                  enabled: true,
+                  ...(typeof ps.description === 'string' && ps.description.trim()
+                    ? { description: ps.description.trim() }
+                    : {}),
+                };
+              }),
+            };
+          } else if (binaryEntry && binaryEntry[1] && typeof binaryEntry[1] === 'object') {
+            requestBodyContentType = binaryEntry[0];
+            const media = binaryEntry[1] as Record<string, unknown>;
+            const resolvedSchema = dereferenceSchema(media.schema, doc, new Set(), 0, knownSchemaNames);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
+            body = {
+              mode: 'binary',
+              content: '',
+              binary: { mimeType: 'application/octet-stream' },
             };
           } else if (entries[0] && entries[0][1] && typeof entries[0][1] === 'object') {
             requestBodyContentType = entries[0][0];

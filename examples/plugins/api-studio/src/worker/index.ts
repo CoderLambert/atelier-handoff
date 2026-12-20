@@ -35,6 +35,9 @@ import {
   type CookieJarEntry,
   type HistoryEntry,
   type HttpMethod,
+  type OAuth2AuthConfig,
+  type AuthConfig,
+  type SharedRequestDefaults,
   type WorkspaceCliTool,
   type CollectionIndexPayload,
   type CollectionSummary,
@@ -43,12 +46,17 @@ import {
   type WsHeartbeatConfig,
   type WsReconnectConfig,
 } from '../shared/types.js';
+import { resolveTemplateString } from '../shared/template.js';
 import { syncApifoxProject } from './apifox-sync.js';
 import {
   apifoxTokenCredentialKey,
   createHostBridge,
   envSecretCredentialKey,
+  oauth2TokenCredentialKey,
+  scopedAuthSecretCredentialKey,
+  type AuthScopeKind,
 } from './host-bridge.js';
+import { createPkceSessionManager, fetchOAuth2Token } from './oauth2-service.js';
 import { findHubTemplateById } from '../shared/hub-templates.js';
 import {
   buildRedactedResponseForMcp,
@@ -70,6 +78,7 @@ const STREAM_WINDOW_BYTES = 262_144;
 const METHOD_SET = new Set<string>(HTTP_METHODS);
 
 const bridge = createHostBridge();
+const pkceSessions = createPkceSessionManager();
 
 let collections: ApiCollection[] = [];
 let environments: ApiEnvironment[] = [];
@@ -143,6 +152,7 @@ function buildCollectionSummaryFromMemory(col: ApiCollection): CollectionSummary
     ...(col.version ? { version: col.version } : {}),
     ...(col.description ? { description: col.description } : {}),
     ...(col.servers ? { servers: col.servers } : {}),
+    ...(col.defaults ? { defaults: col.defaults } : {}),
     folders: col.folders,
     ...(col.wsSessions ? { wsSessions: col.wsSessions } : {}),
     ...(col.source ? { source: col.source } : {}),
@@ -305,7 +315,152 @@ const secretResolver: SecretResolver = {
       return null;
     }
   },
+  async getScopedAuthSecret(scopeKind: AuthScopeKind, scopeId: string): Promise<string | null> {
+    try {
+      const val = await bridge.hostCall<string | null>('credentials', 'get', {
+        key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+      });
+      return typeof val === 'string' ? val : null;
+    } catch {
+      return null;
+    }
+  },
+  async getOAuth2Token(
+    scopeKind: AuthScopeKind,
+    scopeId: string,
+    tokenKind: 'access' | 'refresh',
+  ): Promise<string | null> {
+    try {
+      const val = await bridge.hostCall<string | null>('credentials', 'get', {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, tokenKind),
+      });
+      return typeof val === 'string' && val.length > 0 ? val : null;
+    } catch {
+      return null;
+    }
+  },
+  async setOAuth2Tokens(
+    scopeKind: AuthScopeKind,
+    scopeId: string,
+    tokens: { accessToken: string; refreshToken?: string; expiresAt?: string },
+  ): Promise<void> {
+    await bridge.hostCall('credentials', 'set', {
+      key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'access'),
+      value: tokens.accessToken,
+    });
+    if (tokens.refreshToken) {
+      await bridge.hostCall('credentials', 'set', {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'refresh'),
+        value: tokens.refreshToken,
+      });
+    }
+    updateScopeOAuth2Meta(scopeKind, scopeId, {
+      hasAccessToken: true,
+      ...(tokens.refreshToken ? { hasRefreshToken: true } : {}),
+      ...(tokens.expiresAt ? { expiresAt: tokens.expiresAt } : {}),
+    });
+  },
 };
+
+function updateScopeOAuth2Meta(
+  scopeKind: AuthScopeKind,
+  scopeId: string,
+  meta: { hasAccessToken: boolean; hasRefreshToken?: boolean; expiresAt?: string },
+): void {
+  const now = new Date().toISOString();
+  if (scopeKind === 'collection') {
+    const col = collections.find((c) => c.id === scopeId);
+    if (col?.defaults?.auth?.type === 'oauth2') {
+      col.defaults = {
+        ...col.defaults,
+        auth: {
+          ...col.defaults.auth,
+          hasAccessToken: meta.hasAccessToken,
+          ...(meta.hasRefreshToken !== undefined ? { hasRefreshToken: meta.hasRefreshToken } : {}),
+          expiresAt: meta.expiresAt,
+        },
+      };
+      col.updatedAt = now;
+      studioDb?.updateCollectionMeta(col.id, { defaults: col.defaults, updatedAt: now });
+    }
+  } else if (scopeKind === 'folder') {
+    for (const col of collections) {
+      const folder = col.folders.find((f) => f.id === scopeId);
+      if (folder?.defaults?.auth?.type === 'oauth2') {
+        folder.defaults = {
+          ...folder.defaults,
+          auth: {
+            ...folder.defaults.auth,
+            hasAccessToken: meta.hasAccessToken,
+            ...(meta.hasRefreshToken !== undefined ? { hasRefreshToken: meta.hasRefreshToken } : {}),
+            expiresAt: meta.expiresAt,
+          },
+        };
+        col.updatedAt = now;
+        studioDb?.replaceCollectionFolders(col.id, col.folders);
+        break;
+      }
+    }
+  } else {
+    const found = findEndpointById(scopeId);
+    if (found?.endpoint.auth.type === 'oauth2') {
+      found.endpoint.auth = {
+        ...found.endpoint.auth,
+        hasAccessToken: meta.hasAccessToken,
+        ...(meta.hasRefreshToken !== undefined ? { hasRefreshToken: meta.hasRefreshToken } : {}),
+        expiresAt: meta.expiresAt,
+      };
+      found.endpoint.updatedAt = now;
+      studioDb?.upsertEndpoint(found.collection.id, found.endpoint);
+    }
+  }
+}
+
+async function sanitizeScopeDefaultsForPersistence(
+  scopeKind: AuthScopeKind,
+  scopeId: string,
+  defaults: SharedRequestDefaults | undefined,
+): Promise<SharedRequestDefaults | undefined> {
+  if (!defaults?.auth) return defaults;
+  const auth = defaults.auth;
+  let secretValue = '';
+  let safeAuth: AuthConfig = auth;
+  if (auth.type === 'bearer' && auth.token?.trim()) {
+    secretValue = auth.token.trim();
+    safeAuth = { ...auth, token: '', hasStoredSecret: true };
+  } else if (auth.type === 'basic' && auth.password?.trim()) {
+    secretValue = auth.password.trim();
+    safeAuth = { ...auth, password: '', hasStoredSecret: true };
+  } else if (auth.type === 'apikey' && auth.value?.trim()) {
+    secretValue = auth.value.trim();
+    safeAuth = { ...auth, value: '', hasStoredSecret: true };
+  } else if (auth.type === 'oauth2' && auth.clientSecret?.trim()) {
+    secretValue = auth.clientSecret.trim();
+    safeAuth = { ...auth, clientSecret: '', hasStoredSecret: true };
+  }
+  if (secretValue) {
+    await bridge.hostCall('credentials', 'set', { key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId), value: secretValue });
+  }
+  return { ...defaults, auth: safeAuth };
+}
+
+async function buildEnvTemplateResolver(envId?: string | null): Promise<(raw: string) => string> {
+  const env = resolveActiveEnvironment(envId ?? activeEnvId);
+  const vars: Record<string, string> = {};
+  if (env) {
+    if (env.baseUrl) vars.baseUrl = env.baseUrl;
+    for (const v of env.variables) {
+      if (!v.enabled || !v.key.trim()) continue;
+      if (v.secret) {
+        const val = await secretResolver.getEnvSecret(env.id, v.key.trim());
+        if (typeof val === 'string') vars[v.key.trim()] = val;
+      } else {
+        vars[v.key.trim()] = v.value;
+      }
+    }
+  }
+  return (raw: string) => resolveTemplateString(raw, { variables: vars });
+}
 
 function upsertNonSecretEnvVar(envId: string, varKey: string, value: string): void {
   const env = environments.find((e) => e.id === envId);
@@ -515,6 +670,7 @@ async function executeCollectionRun(params: RunCollectionParams): Promise<Collec
     const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
+      collection: col,
       schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
       environment: env,
       secrets: secretResolver,
@@ -799,6 +955,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         version?: string;
         description?: string;
         servers?: ApiCollection['servers'];
+        defaults?: SharedRequestDefaults;
         wsSessions?: ApiCollection['wsSessions'];
         source?: ApiCollection['source'];
         updatedAt?: string;
@@ -818,6 +975,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       if (Array.isArray(input.servers)) {
         col.servers = input.servers as ApiCollection['servers'];
         patch.servers = col.servers;
+      }
+      if ('defaults' in input) {
+        col.defaults = await sanitizeScopeDefaultsForPersistence('collection', collectionId, input.defaults as SharedRequestDefaults | undefined);
+        patch.defaults = col.defaults;
       }
       if (Array.isArray(input.wsSessions)) {
         col.wsSessions = input.wsSessions as ApiCollection['wsSessions'];
@@ -1233,6 +1394,157 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       return { ok: true, hasStoredSecret: Boolean(value) };
     }
 
+    case 'secrets.setScopedAuth': {
+      const scopeKindRaw = String(input.scopeKind ?? 'endpoint').trim();
+      const scopeKind: AuthScopeKind =
+        scopeKindRaw === 'collection' || scopeKindRaw === 'folder' ? scopeKindRaw : 'endpoint';
+      const scopeId = String(input.scopeId ?? '').trim();
+      const value = String(input.value ?? '');
+      if (!scopeId) throw new Error('scopeId is required.');
+      const credKey = scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId);
+      if (value) {
+        await bridge.hostCall('credentials', 'set', { key: credKey, value });
+      } else {
+        await bridge.hostCall('credentials', 'delete', { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
+    }
+
+    case 'oauth2.fetchToken': {
+      const scopeKindRaw = String(input.scopeKind ?? 'endpoint').trim();
+      const scopeKind: AuthScopeKind =
+        scopeKindRaw === 'collection' || scopeKindRaw === 'folder' ? scopeKindRaw : 'endpoint';
+      const scopeId = String(input.scopeId ?? '').trim();
+      const config = input.config as OAuth2AuthConfig | undefined;
+      if (!scopeId || !config || config.type !== 'oauth2') {
+        throw new Error('scopeId and oauth2 config are required.');
+      }
+      const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || '';
+      if (clientSecret) {
+        await bridge.hostCall('credentials', 'set', {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret,
+        });
+      } else {
+        clientSecret = (await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId)) || '';
+      }
+      const grantType =
+        input.grantType === 'refresh_token' ? 'refresh_token' : 'client_credentials';
+      const refreshToken =
+        grantType === 'refresh_token'
+          ? (await secretResolver.getOAuth2Token?.(scopeKind, scopeId, 'refresh')) || undefined
+          : undefined;
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType,
+        clientSecret,
+        refreshToken,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false,
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken ?? refreshToken,
+        expiresAt: tokenRes.expiresAt,
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken || refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt,
+      };
+    }
+
+    case 'oauth2.startPkce': {
+      const config = input.config as OAuth2AuthConfig | undefined;
+      if (!config || config.type !== 'oauth2') {
+        throw new Error('oauth2 config is required.');
+      }
+      const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      return await pkceSessions.startSession(config, resolveTemplate);
+    }
+
+    case 'oauth2.pollPkce': {
+      const sessionId = String(input.sessionId ?? '').trim();
+      if (!sessionId) throw new Error('sessionId is required.');
+      return pkceSessions.getSessionStatus(sessionId);
+    }
+
+    case 'oauth2.exchangeCode': {
+      const scopeKindRaw = String(input.scopeKind ?? 'endpoint').trim();
+      const scopeKind: AuthScopeKind =
+        scopeKindRaw === 'collection' || scopeKindRaw === 'folder' ? scopeKindRaw : 'endpoint';
+      const scopeId = String(input.scopeId ?? '').trim();
+      const sessionId = String(input.sessionId ?? '').trim();
+      const manualInput = typeof input.codeOrUrl === 'string' ? input.codeOrUrl : undefined;
+      const config = input.config as OAuth2AuthConfig | undefined;
+      if (!scopeId || !config || config.type !== 'oauth2') {
+        throw new Error('scopeId and oauth2 config are required.');
+      }
+      const consumed = pkceSessions.consumeSession(sessionId, manualInput);
+      const envId = typeof input.envId === 'string' ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || '';
+      if (clientSecret) {
+        await bridge.hostCall('credentials', 'set', {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret,
+        });
+      } else {
+        clientSecret = (await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId)) || '';
+      }
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType: 'authorization_code',
+        clientSecret,
+        code: consumed.code,
+        codeVerifier: consumed.codeVerifier,
+        redirectUri: consumed.redirectUri || config.redirectUri,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false,
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken,
+        expiresAt: tokenRes.expiresAt,
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt,
+      };
+    }
+
+    case 'oauth2.clearToken': {
+      const scopeKindRaw = String(input.scopeKind ?? 'endpoint').trim();
+      const scopeKind: AuthScopeKind =
+        scopeKindRaw === 'collection' || scopeKindRaw === 'folder' ? scopeKindRaw : 'endpoint';
+      const scopeId = String(input.scopeId ?? '').trim();
+      if (!scopeId) throw new Error('scopeId is required.');
+      await bridge.hostCall('credentials', 'delete', {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'access'),
+      }).catch(() => undefined);
+      await bridge.hostCall('credentials', 'delete', {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, 'refresh'),
+      }).catch(() => undefined);
+      updateScopeOAuth2Meta(scopeKind, scopeId, {
+        hasAccessToken: false,
+        hasRefreshToken: false,
+        expiresAt: undefined,
+      });
+      return { ok: true };
+    }
+
     case 'env.setSecret': {
       const envId = String(input.envId ?? '').trim();
       const key = String(input.key ?? '').trim();
@@ -1605,8 +1917,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         studioDb?.getEndpoint(endpoint.id)?.collectionId ??
         findEndpointById(endpoint.id)?.collection.id ??
         activeCollectionId;
+      const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint,
+        collection: sendCol,
         environment: env,
         secrets: secretResolver,
         cookieJar: cookies,
@@ -1653,8 +1967,14 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         assertions: [],
         extractions: [],
       };
+      const gqlColId =
+        (typeof input.collectionId === 'string' && input.collectionId.trim() ? input.collectionId.trim() : null) ??
+        findEndpointById(endpoint.id)?.collection.id ??
+        activeCollectionId;
+      const gqlCol = gqlColId ? collections.find((c) => c.id === gqlColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint: introspectEndpoint,
+        collection: gqlCol,
         environment: env,
         secrets: secretResolver,
         timeoutMs:
@@ -2011,8 +2331,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
       const mcpColId = endpointId
         ? (studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId)
         : activeCollectionId;
+      const mcpCol = mcpColId ? collections.find((c) => c.id === mcpColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint,
+        collection: mcpCol,
         environment: env,
         secrets: secretResolver,
         schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),

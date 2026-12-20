@@ -99,3 +99,11 @@
 - **Recursive schema validator depth & ReDoS hardening (`P3-04`)**: Recursive `anyOf`/`oneOf` checks must invoke an internal `walkInto(..., depth + 1, subViolations)` helper rather than re-entering the top-level validator (which resets `depth` to `0` on cyclic `$ref` schemas), evaluate `nullable` before `anyOf`/`oneOf`, and use a paren-depth scanner for `isSafeRegexPattern` so `{m,n}` nested quantifiers, nested alternations, and `\k<...>` backreferences cannot bypass static ReDoS checks.
 - **Active-case tab restoration on deletion (`P3-02`)**: Deleting a case that is currently active in an open tab must restore `endpoint` to `structuredClone(baseEp)` and reset `dirty: false` alongside clearing `activeCaseId`/`activeCaseName`, otherwise the tab retains the deleted case's overrides while masquerading as the base endpoint.
 - **Lossless `$ref` model lifecycle (`P5-01` ~ `P5-06`)**: Re-importing specs via `mergeImportedCollection` must merge `components.schemas` by name (preserving existing model IDs and manual models), renaming a model must atomically rewrite `$ref` in SQLite AND cascade into open client endpoint/schema tabs, and switching projects or deleting a collection must clear `schemaTabs`, `schemasByCollection`, and `schemaMapByCollection` caches.
+
+## Group F — Sprint 6 (P0): File Upload/Binary Preview, Inheritance & OAuth 2.0
+
+| ID | Feature | Apifox Benchmark | Status | Verification |
+| --- | --- | --- | --- | --- |
+| P6-01 | `multipart/form-data` 文件上传 & `binary` 请求/二进制响应预览 | 表单文本/文件混传、原始二进制上传、图片/PDF/音频响应内联预览与下载 | Verified | `tests/api-studio-p0.test.ts` (live HTTP upload/download, 10MB guard, OpenAPI import, cURL `-F`/`--data-binary`) |
+| P6-02 | 集合 / 目录级「认证继承」与全局公共参数 | 集合/目录默认 Auth、全局 Headers/Query/Cookies、单接口覆写/临时停用 | Verified | `tests/api-studio-p0.test.ts` (cycle guard, scope chain resolution, SQLite v2->v3 migration, live execution) |
+| P6-03 | OAuth 2.0 完整流程（Client Credentials & Authorization Code + PKCE S256） | 自动化令牌获取、过期自动 Refresh、本地回调监听与手动粘贴回退、凭据加密存储 | Verified | `tests/api-studio-p0.test.ts` (PKCE S256, SSRF guard, CSRF state check, auto-refresh, secret redaction) |

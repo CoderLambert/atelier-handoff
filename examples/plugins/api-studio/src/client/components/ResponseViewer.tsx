@@ -384,13 +384,27 @@ export function ResponseViewer({
 
   const handleDownloadBody = () => {
     if (!resp || typeof document === 'undefined' || typeof URL === 'undefined') return;
-    const filename = buildResponseDownloadFilename(
-      ep.name || 'response',
-      resp.contentType || '',
-    );
-    const blob = new Blob([resp.body], {
-      type: resp.contentType || 'text/plain;charset=utf-8',
-    });
+    const filename =
+      resp.fileName ||
+      buildResponseDownloadFilename(
+        ep.name || 'response',
+        resp.contentType || '',
+      );
+    let blob: Blob;
+    if (resp.isBinary && resp.bodyBase64) {
+      const binStr = atob(resp.bodyBase64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i += 1) {
+        bytes[i] = binStr.charCodeAt(i);
+      }
+      blob = new Blob([bytes], {
+        type: resp.contentType || 'application/octet-stream',
+      });
+    } else {
+      blob = new Blob([resp.body], {
+        type: resp.contentType || 'text/plain;charset=utf-8',
+      });
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -753,7 +767,60 @@ export function ResponseViewer({
 
       {/* Response Sub-Tab Content */}
       <div className="as-pane-scroll">
-        {subTab === 'body' && (
+        {subTab === 'body' && resp.isBinary && resp.bodyBase64 ? (
+          (() => {
+            const mime = (resp.contentType || 'application/octet-stream').split(';')[0]?.trim().toLowerCase() || 'application/octet-stream';
+            const dataUrl = `data:${mime};base64,${resp.bodyBase64}`;
+            const isImg = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif'].includes(mime);
+            const isPdf = mime === 'application/pdf';
+            const isAudio = mime.startsWith('audio/');
+            return (
+              <div className="as-binary-preview">
+                <div className="as-binary-preview-bar">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong>{resp.fileName || t('binaryPreviewTitle')}</strong>
+                    <span className="as-doc-meta-chip">{mime}</span>
+                    <span className="as-muted-text as-tabular" style={{ fontSize: 11 }}>
+                      {formatBytes(resp.sizeBytes)}
+                    </span>
+                  </div>
+                  <Button type="button" variant="outline" size="xs" onClick={handleDownloadBody}>
+                    <Download size={11} aria-hidden="true" />
+                    <span>{t('binaryDownloadFile')}</span>
+                  </Button>
+                </div>
+                {resp.truncated && (
+                  <div className="as-muted-text" style={{ fontSize: 11.5 }}>
+                    {t('binaryTruncatedNotice')}
+                  </div>
+                )}
+                {isImg ? (
+                  <div className="as-binary-img-stage">
+                    <img src={dataUrl} alt={resp.fileName || 'Response preview'} className="as-binary-img" />
+                  </div>
+                ) : isPdf ? (
+                  <iframe
+                    src={dataUrl}
+                    sandbox=""
+                    title={resp.fileName || 'PDF Preview'}
+                    className="as-binary-pdf-frame"
+                  />
+                ) : isAudio ? (
+                  <div className="as-binary-audio-stage">
+                    <audio controls src={dataUrl} />
+                  </div>
+                ) : (
+                  <div className="as-binary-file-card">
+                    <div style={{ fontWeight: 600 }}>{resp.fileName || 'download.bin'}</div>
+                    <div className="as-muted-text as-tabular" style={{ fontSize: 12 }}>
+                      {mime} · {formatBytes(resp.sizeBytes)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()
+        ) : subTab === 'body' && (
           <JsonTreeViewer
             body={resp.body || (resp.error ? `Error: ${resp.error}` : '(empty body)')}
             contentType={resp.contentType}

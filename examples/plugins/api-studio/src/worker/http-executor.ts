@@ -13,6 +13,9 @@ import {
   splitCombinedSetCookieHeader,
 } from '../shared/cookie-jar.js';
 import { buildGraphqlRequestPayload, redactGraphqlBodyConfig } from '../shared/graphql.js';
+import { mergeEffectiveKeyValueRows, resolveEffectiveAuth } from '../shared/inheritance.js';
+import { isOAuth2TokenExpired } from '../shared/oauth2.js';
+import { fetchOAuth2Token } from './oauth2-service.js';
 import { runAssertions, runExtractions } from '../shared/jsonpath.js';
 import {
   buildRedactedActualRequest,
@@ -20,6 +23,8 @@ import {
   isSensitiveEnvKey,
   isSensitiveQueryKey,
   isSensitiveHeaderName,
+  REDACTED_VALUE,
+  isSensitiveBodyKey,
   redactBodyContent,
   redactExecutionResponse,
   redactHeadersRecord,
@@ -36,8 +41,11 @@ import {
 import { applyPathParamsToUrl, resolveTemplateString, syncPathParams } from '../shared/template.js';
 import {
   DEFAULT_HTTP_TIMEOUT_MS,
+  MAX_BINARY_RESPONSE_BYTES,
   MAX_RESPONSE_BYTES,
   MAX_RPC_HTTP_TIMEOUT_MS,
+  MAX_UPLOAD_FILE_BYTES,
+  type ApiCollection,
   type ApiEndpoint,
   type ApiEnvironment,
   type CookieJarEntry,
@@ -53,6 +61,17 @@ export interface SecretResolver {
   getEnvSecret(envId: string, varKey: string): Promise<string | null>;
   setEnvSecret(envId: string, varKey: string, value: string): Promise<void>;
   getEndpointAuthSecret?(endpointId: string): Promise<string | null>;
+  getScopedAuthSecret?(scopeKind: 'endpoint' | 'folder' | 'collection', scopeId: string): Promise<string | null>;
+  getOAuth2Token?(
+    scopeKind: 'endpoint' | 'folder' | 'collection',
+    scopeId: string,
+    tokenKind: 'access' | 'refresh',
+  ): Promise<string | null>;
+  setOAuth2Tokens?(
+    scopeKind: 'endpoint' | 'folder' | 'collection',
+    scopeId: string,
+    tokens: { accessToken: string; refreshToken?: string; expiresAt?: string },
+  ): Promise<void>;
 }
 
 export type DnsLookupFn = (
@@ -62,6 +81,7 @@ export type DnsLookupFn = (
 
 export interface ExecuteHttpRequestOptions {
   endpoint: ApiEndpoint;
+  collection?: ApiCollection | null;
   environment: ApiEnvironment | null;
   secrets: SecretResolver;
   cookieJar?: readonly CookieJarEntry[];
@@ -117,18 +137,77 @@ async function checkResolvedDnsSafety(
   return { allowed: true };
 }
 
+export function isBinaryContentType(contentType: string, contentDisposition = ''): boolean {
+  const ct = contentType.toLowerCase().split(';')[0]?.trim() ?? '';
+  if (ct === 'image/svg+xml') return false;
+  if (
+    ct.startsWith('image/') ||
+    ct.startsWith('audio/') ||
+    ct.startsWith('video/') ||
+    ct.startsWith('font/') ||
+    ct === 'application/pdf' ||
+    ct === 'application/octet-stream' ||
+    ct === 'application/zip' ||
+    ct === 'application/gzip' ||
+    ct === 'application/x-tar' ||
+    ct === 'application/wasm' ||
+    ct.startsWith('application/vnd.')
+  ) {
+    return true;
+  }
+  const cd = contentDisposition.toLowerCase();
+  if (
+    cd.includes('attachment') &&
+    !ct.startsWith('text/') &&
+    !ct.includes('json') &&
+    !ct.includes('xml')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function parseContentDispositionFileName(header: string): string | undefined {
+  if (!header) return undefined;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/iu.exec(header);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim()).replace(/[\\/\r\n]+/gu, '_');
+    } catch {
+      return utf8Match[1].trim().replace(/[\\/\r\n]+/gu, '_');
+    }
+  }
+  const quotedMatch = /filename\s*=\s*"([^"\r\n]+)"/iu.exec(header);
+  if (quotedMatch?.[1]) {
+    return quotedMatch[1].trim().replace(/[\\/\r\n]+/gu, '_');
+  }
+  const plainMatch = /filename\s*=\s*([^;\s\r\n]+)/iu.exec(header);
+  if (plainMatch?.[1]) {
+    return plainMatch[1].trim().replace(/[\\/\r\n]+/gu, '_');
+  }
+  return undefined;
+}
+
 async function readBodyCapped(
   response: Response,
   maxBytes: number,
-): Promise<{ text: string; sizeBytes: number; truncated: boolean }> {
+  asBinary = false,
+): Promise<{ text: string; bytes: Buffer; sizeBytes: number; truncated: boolean }> {
   if (!response.body) {
-    const text = await response.text();
-    const buf = Buffer.from(text, 'utf8');
+    const ab = await response.arrayBuffer();
+    const buf = Buffer.from(ab);
     if (buf.length <= maxBytes) {
-      return { text, sizeBytes: buf.length, truncated: false };
+      return {
+        text: asBinary ? '' : buf.toString('utf8'),
+        bytes: buf,
+        sizeBytes: buf.length,
+        truncated: false,
+      };
     }
+    const sliced = buf.subarray(0, maxBytes);
     return {
-      text: buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/u, ''),
+      text: asBinary ? '' : sliced.toString('utf8').replace(/\uFFFD+$/u, ''),
+      bytes: sliced,
       sizeBytes: buf.length,
       truncated: true,
     };
@@ -169,8 +248,8 @@ async function readBodyCapped(
   }
 
   const merged = Buffer.concat(chunks);
-  const text = merged.toString('utf8').replace(/\uFFFD+$/u, '');
-  return { text, sizeBytes: totalBytes, truncated };
+  const text = asBinary ? '' : merged.toString('utf8').replace(/\uFFFD+$/u, '');
+  return { text, bytes: merged, sizeBytes: totalBytes, truncated };
 }
 
 function resolveTargetResponseSchema(
@@ -234,6 +313,7 @@ export async function executeHttpRequest(
 ): Promise<ExecuteHttpRequestResult> {
   const {
     endpoint,
+    collection = null,
     environment,
     secrets,
     blockCloudMetadata = false,
@@ -440,6 +520,7 @@ export async function executeHttpRequest(
         }
         const subResult = await executeHttpRequest({
           endpoint: prereqEp,
+          collection,
           environment,
           secrets,
           cookieJar: workingJar,
@@ -554,29 +635,39 @@ export async function executeHttpRequest(
   }
 
   const targetUrl = urlCheck.parsed;
-  for (const row of endpoint.params) {
+  const effectiveParams = mergeEffectiveKeyValueRows(collection, endpoint, 'params');
+  for (const row of effectiveParams) {
     if (!row.enabled || !row.key.trim()) continue;
     targetUrl.searchParams.append(resolveStr(row.key.trim()), resolveStr(row.value));
   }
 
-  // 3. Resolve headers & auth (loading encrypted endpoint auth secret from credentials if needed)
+  // 3. Resolve inherited + endpoint headers & effective auth (walking endpoint -> folder -> collection)
   const headers: Record<string, string> = {};
-  for (const row of endpoint.headers) {
+  const effectiveHeaders = mergeEffectiveKeyValueRows(collection, endpoint, 'headers');
+  for (const row of effectiveHeaders) {
     if (!row.enabled || !row.key.trim()) continue;
     headers[row.key.trim()] = resolveStr(row.value);
   }
 
-  let storedEndpointSecret: string | null = null;
-  if (
-    endpoint.auth.type !== 'none' &&
-    endpoint.auth.hasStoredSecret &&
-    secrets.getEndpointAuthSecret
-  ) {
-    storedEndpointSecret = await secrets.getEndpointAuthSecret(endpoint.id);
+  const resolvedAuthInfo = resolveEffectiveAuth(collection, endpoint);
+  const effectiveAuth = resolvedAuthInfo.auth;
+  const authScopeKind =
+    resolvedAuthInfo.source.kind === 'folder' || resolvedAuthInfo.source.kind === 'collection'
+      ? resolvedAuthInfo.source.kind
+      : 'endpoint';
+  const authScopeId = resolvedAuthInfo.source.id || endpoint.id;
+
+  let storedScopeSecret: string | null = null;
+  if (effectiveAuth.type !== 'none' && effectiveAuth.type !== 'inherit' && effectiveAuth.hasStoredSecret) {
+    if (secrets.getScopedAuthSecret) {
+      storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
+    } else if (authScopeKind === 'endpoint' && secrets.getEndpointAuthSecret) {
+      storedScopeSecret = await secrets.getEndpointAuthSecret(endpoint.id);
+    }
   }
 
-  if (endpoint.auth.type === 'bearer') {
-    const rawToken = endpoint.auth.token.trim() || storedEndpointSecret || '';
+  if (effectiveAuth.type === 'bearer') {
+    const rawToken = effectiveAuth.token.trim() || storedScopeSecret || '';
     const resolvedToken = rawToken ? resolveStr(rawToken) : '';
     if (resolvedToken) {
       secretValues.push(resolvedToken);
@@ -584,33 +675,91 @@ export async function executeHttpRequest(
         ? resolvedToken
         : `Bearer ${resolvedToken}`;
     }
-  } else if (endpoint.auth.type === 'basic') {
-    const u = resolveStr(endpoint.auth.username);
-    const rawPass = endpoint.auth.password || storedEndpointSecret || '';
+  } else if (effectiveAuth.type === 'basic') {
+    const u = resolveStr(effectiveAuth.username);
+    const rawPass = effectiveAuth.password || storedScopeSecret || '';
     const p = resolveStr(rawPass);
     if (p) secretValues.push(p);
     const encoded = Buffer.from(`${u}:${p}`, 'utf8').toString('base64');
     secretValues.push(encoded);
     headers.Authorization = `Basic ${encoded}`;
-  } else if (endpoint.auth.type === 'apikey' && endpoint.auth.key.trim()) {
-    const k = resolveStr(endpoint.auth.key.trim());
-    const rawVal = endpoint.auth.value || storedEndpointSecret || '';
+  } else if (effectiveAuth.type === 'apikey' && effectiveAuth.key.trim()) {
+    const k = resolveStr(effectiveAuth.key.trim());
+    const rawVal = effectiveAuth.value || storedScopeSecret || '';
     const v = resolveStr(rawVal);
     if (v) secretValues.push(v);
-    if (endpoint.auth.in === 'query') {
+    if (effectiveAuth.in === 'query') {
       targetUrl.searchParams.set(k, v);
     } else {
       headers[k] = v;
     }
+  } else if (effectiveAuth.type === 'oauth2') {
+    let accessToken = secrets.getOAuth2Token
+      ? await secrets.getOAuth2Token(authScopeKind, authScopeId, 'access')
+      : null;
+    const expired = isOAuth2TokenExpired(effectiveAuth.expiresAt, 30);
+    if ((!accessToken || expired) && effectiveAuth.tokenUrl.trim()) {
+      const refreshToken = secrets.getOAuth2Token
+        ? await secrets.getOAuth2Token(authScopeKind, authScopeId, 'refresh')
+        : null;
+      const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || '';
+      if (clientSecret) secretValues.push(clientSecret);
+      try {
+        let fetched = null;
+        if (refreshToken) {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: 'refresh_token',
+            clientSecret,
+            refreshToken,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup,
+          });
+        } else if (effectiveAuth.grantType === 'client_credentials') {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: 'client_credentials',
+            clientSecret,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup,
+          });
+        }
+        if (fetched?.accessToken) {
+          accessToken = fetched.accessToken;
+          if (secrets.setOAuth2Tokens) {
+            await secrets.setOAuth2Tokens(authScopeKind, authScopeId, {
+              accessToken: fetched.accessToken,
+              refreshToken: fetched.refreshToken ?? refreshToken ?? undefined,
+              expiresAt: fetched.expiresAt,
+            });
+          }
+        }
+      } catch (oauthErr) {
+        return makeBlockedResult(
+          oauthErr instanceof Error ? oauthErr.message : 'OAuth 2.0 token acquisition failed.',
+          targetUrl.toString(),
+        );
+      }
+    }
+    if (accessToken) {
+      secretValues.push(accessToken);
+      const prefix = (effectiveAuth.tokenPrefix || 'Bearer').trim();
+      headers.Authorization = prefix ? `${prefix} ${accessToken}` : accessToken;
+    }
   }
 
-  // 3.5 Attach Cookie Jar + per-endpoint cookies (all values registered as secrets)
+  // 3.5 Attach Cookie Jar + inherited & per-endpoint cookies (all values registered as secrets)
+  const effectiveCookies = mergeEffectiveKeyValueRows(collection, endpoint, 'cookies');
   const manualCookieKey = getManualCookieHeaderKey(headers);
   const manualCookieHeader = manualCookieKey ? headers[manualCookieKey] : '';
   const jarMatches = useCookieJar ? matchCookiesForUrl(workingJar, targetUrl.toString()) : [];
   const mergedCookies = buildMergedCookieHeader({
     jarCookies: jarMatches,
-    endpointCookies: endpoint.cookies,
+    endpointCookies: effectiveCookies,
     manualCookieHeader,
     resolveValue: resolveStr,
   });
@@ -624,8 +773,9 @@ export async function executeHttpRequest(
     headers.Cookie = mergedCookies.cookieHeader;
   }
 
-  // 4. Resolve body
-  let bodyPayload: string | undefined;
+  // 4. Resolve body (supports JSON, GraphQL, text/raw, x-www-form-urlencoded, multipart/form-data, binary)
+  let bodyPayload: BodyInit | undefined;
+  let outboundBodySummary: string | undefined;
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === 'content-type');
   if (endpoint.method !== 'GET' && endpoint.method !== 'HEAD') {
     if (endpoint.body.mode === 'graphql') {
@@ -639,14 +789,17 @@ export async function executeHttpRequest(
         return makeBlockedResult(built.error, targetUrl.toString());
       }
       bodyPayload = built.json;
+      outboundBodySummary = built.json;
     } else if (endpoint.body.mode === 'json') {
       if (!hasContentType) headers['Content-Type'] = 'application/json';
       bodyPayload = resolveStr(endpoint.body.content);
+      outboundBodySummary = bodyPayload;
     } else if (endpoint.body.mode === 'text' || endpoint.body.mode === 'raw') {
       if (!hasContentType && endpoint.body.contentType) {
         headers['Content-Type'] = endpoint.body.contentType;
       }
       bodyPayload = resolveStr(endpoint.body.content);
+      outboundBodySummary = bodyPayload;
     } else if (endpoint.body.mode === 'form-urlencoded') {
       if (!hasContentType) headers['Content-Type'] = 'application/x-www-form-urlencoded';
       const usp = new URLSearchParams();
@@ -655,16 +808,67 @@ export async function executeHttpRequest(
         usp.append(resolveStr(row.key.trim()), resolveStr(row.value));
       }
       bodyPayload = usp.toString();
+      outboundBodySummary = bodyPayload;
+    } else if (endpoint.body.mode === 'form-data') {
+      // Let fetch auto-generate the multipart boundary header
+      for (const k of Object.keys(headers)) {
+        if (k.toLowerCase() === 'content-type') delete headers[k];
+      }
+      const fd = new FormData();
+      const summaryLines: string[] = [];
+      let totalUploadBytes = 0;
+      for (const row of endpoint.body.formDataRows ?? []) {
+        if (!row.enabled || !row.key.trim()) continue;
+        const fieldKey = resolveStr(row.key.trim());
+        if (row.fieldType === 'file') {
+          if (!row.base64Data) continue;
+          const bytes = Buffer.from(row.base64Data, 'base64');
+          totalUploadBytes += bytes.byteLength;
+          if (totalUploadBytes > MAX_UPLOAD_FILE_BYTES) {
+            return makeBlockedResult(
+              `Multipart upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
+              targetUrl.toString(),
+            );
+          }
+          const mime = row.mimeType || 'application/octet-stream';
+          const fname = row.fileName || 'file.bin';
+          fd.append(fieldKey, new Blob([bytes], { type: mime }), fname);
+          summaryLines.push(`${fieldKey}: @${fname} (${mime}, ${bytes.byteLength} B)`);
+        } else {
+          const val = resolveStr(row.value);
+          fd.append(fieldKey, val);
+          const safeVal = isSensitiveBodyKey(fieldKey) ? REDACTED_VALUE : redactSecretsInString(val, secretValues);
+          summaryLines.push(`${fieldKey}: ${safeVal}`);
+        }
+      }
+      bodyPayload = fd;
+      outboundBodySummary = summaryLines.length > 0 ? `[multipart/form-data]\n${summaryLines.join('\n')}` : '[multipart/form-data (empty)]';
+    } else if (endpoint.body.mode === 'binary' && endpoint.body.binary?.base64Data) {
+      const bytes = Buffer.from(endpoint.body.binary.base64Data, 'base64');
+      if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
+        return makeBlockedResult(
+          `Binary upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
+          targetUrl.toString(),
+        );
+      }
+      const mime = endpoint.body.binary.mimeType || 'application/octet-stream';
+      if (!hasContentType) headers['Content-Type'] = mime;
+      bodyPayload = new Uint8Array(bytes);
+      outboundBodySummary = `[binary: ${endpoint.body.binary.fileName || 'file.bin'}, ${mime}, ${bytes.byteLength} B]`;
     }
   }
 
   resolvedUrl = targetUrl.toString();
   const safeResolvedUrl = redactUrl(resolvedUrl, secretValues);
-  const redactedCurl = buildRedactedCurl(endpoint, resolvedUrl, secretValues);
+  const redactedCurl = buildRedactedCurl(
+    { ...endpoint, headers: effectiveHeaders, params: effectiveParams, auth: effectiveAuth },
+    resolvedUrl,
+    secretValues,
+  );
   let lastOutboundMethod = endpoint.method;
   let lastOutboundUrl = resolvedUrl;
   let lastOutboundHeaders: Record<string, string> = { ...headers };
-  let lastOutboundBody = bodyPayload;
+  let lastOutboundBody: string | undefined = outboundBodySummary;
   const timestamp = new Date().toISOString();
   const start = Date.now();
   const deadlineSignal = AbortSignal.timeout(timeoutMs);
@@ -684,7 +888,7 @@ export async function executeHttpRequest(
         lastOutboundMethod = currentMethod;
         lastOutboundUrl = currentUrl;
         lastOutboundHeaders = { ...currentHeaders };
-        lastOutboundBody = currentBody;
+        lastOutboundBody = typeof currentBody === 'string' ? currentBody : currentBody ? outboundBodySummary : undefined;
         res = await fetchImpl(currentUrl, {
           method: currentMethod,
           headers: currentHeaders,
@@ -781,13 +985,24 @@ export async function executeHttpRequest(
     }
 
     const durationMs = Math.max(0, Date.now() - start);
-    const { text: rawBody, sizeBytes, truncated } = await readBodyCapped(res, MAX_RESPONSE_BYTES);
-
     const responseHeaders: Record<string, string> = {};
     res.headers.forEach((value, key) => {
       responseHeaders[key] = value;
     });
     const contentType = responseHeaders['content-type'] ?? '';
+    const contentDisposition = responseHeaders['content-disposition'] ?? '';
+    const isBinary = isBinaryContentType(contentType, contentDisposition);
+    const fileName = parseContentDispositionFileName(contentDisposition);
+    const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
+    const { text: rawText, bytes: rawBytes, sizeBytes, truncated } = await readBodyCapped(
+      res,
+      bodyCap,
+      isBinary,
+    );
+    const rawBody = isBinary
+      ? `[Binary response: ${contentType || 'application/octet-stream'}, ${sizeBytes} B${truncated ? ', truncated' : ''}]`
+      : rawText;
+    const bodyBase64 = isBinary ? rawBytes.toString('base64') : undefined;
 
     let parsedJson: unknown = undefined;
     let hasJson = false;
@@ -884,6 +1099,8 @@ export async function executeHttpRequest(
       headers: responseHeaders,
       body: rawBody,
       contentType,
+      ...(isBinary ? { isBinary: true, bodyBase64 } : {}),
+      ...(fileName ? { fileName } : {}),
       assertions,
       extractions: evaluatedExtractions.map((e) => e.result),
       schemaValidation,
@@ -990,6 +1207,20 @@ export function buildHistoryEntry(
         ).slice(0, 2048),
         formRows: endpoint.body.formRows
           ? redactKeyValueRows(endpoint.body.formRows, 'query', secretValues)
+          : undefined,
+        formDataRows: endpoint.body.formDataRows
+          ? endpoint.body.formDataRows.map((r) => ({
+              ...r,
+              value: r.fieldType === 'text' ? (isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)) : '',
+              base64Data: undefined,
+            }))
+          : undefined,
+        binary: endpoint.body.binary
+          ? {
+              fileName: endpoint.body.binary.fileName,
+              mimeType: endpoint.body.binary.mimeType,
+              sizeBytes: endpoint.body.binary.sizeBytes,
+            }
           : undefined,
         graphql: endpoint.body.graphql
           ? (() => {

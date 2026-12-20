@@ -29,7 +29,7 @@ import type {
 } from '../../shared/types.js';
 import { MAX_HISTORY_ENTRIES } from '../../shared/types.js';
 
-export const API_STUDIO_DB_SCHEMA_VERSION = 2;
+export const API_STUDIO_DB_SCHEMA_VERSION = 3;
 
 export interface FtsEndpointSearchHit {
   collectionId: string;
@@ -70,6 +70,7 @@ export interface ApiStudioDb {
       version?: string;
       description?: string;
       servers?: ApiCollection['servers'];
+      defaults?: ApiCollection['defaults'];
       wsSessions?: ApiCollection['wsSessions'];
       source?: ApiCollection['source'];
       updatedAt?: string;
@@ -210,6 +211,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         parent_id TEXT,
         name TEXT NOT NULL,
         source_json TEXT,
+        defaults_json TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
@@ -298,7 +300,11 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
           );
         `);
       }
-      db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
+      const folderCols = db.prepare('PRAGMA table_info(folders)').all() as Array<{ name?: string }>;
+    if (!folderCols.some((c) => c.name === 'defaults_json')) {
+      db.exec('ALTER TABLE folders ADD COLUMN defaults_json TEXT;');
+    }
+    db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
       db.exec('COMMIT');
     } catch (err) {
       try { db.exec('ROLLBACK'); } catch { /* ignore */ }
@@ -325,20 +331,23 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
   function loadFoldersForCollection(collectionId: string): ApiFolder[] {
     const rows = db
       .prepare(
-        'SELECT id, name, parent_id, source_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC',
+        'SELECT id, name, parent_id, source_json, defaults_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC',
       )
       .all(collectionId) as Array<{
       id: string;
       name: string;
       parent_id: string | null;
       source_json: string | null;
+      defaults_json: string | null;
     }>;
     return rows.map((r) => {
       const source = r.source_json ? safeJsonParse(r.source_json, undefined) : undefined;
+      const defaults = r.defaults_json ? safeJsonParse(r.defaults_json, undefined) : undefined;
       return {
         id: r.id,
         name: r.name,
         ...(r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null }),
+        ...(defaults ? { defaults } : {}),
         ...(source ? { source } : {}),
       };
     });
@@ -355,6 +364,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
   }): CollectionSummary {
     const meta = safeJsonParse<{
       servers?: ApiCollection['servers'];
+      defaults?: ApiCollection['defaults'];
       wsSessions?: ApiCollection['wsSessions'];
       source?: ApiCollection['source'];
     }>(row.meta_json, {});
@@ -375,6 +385,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       ...(row.version ? { version: row.version } : {}),
       ...(row.description ? { description: row.description } : {}),
       ...(meta.servers ? { servers: meta.servers } : {}),
+      ...(meta.defaults ? { defaults: meta.defaults } : {}),
       folders,
       ...(meta.wsSessions ? { wsSessions: meta.wsSessions } : {}),
       ...(meta.source ? { source: meta.source } : {}),
@@ -409,6 +420,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
 
     const metaJson = JSON.stringify({
       ...(collection.servers ? { servers: collection.servers } : {}),
+      ...(collection.defaults ? { defaults: collection.defaults } : {}),
       ...(collection.wsSessions ? { wsSessions: collection.wsSessions } : {}),
       ...(collection.source ? { source: collection.source } : {}),
     });
@@ -438,7 +450,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
     db.prepare('DELETE FROM endpoints_fts WHERE collection_id = ?').run(collection.id);
 
     const insertFolder = db.prepare(
-      'INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO folders (id, collection_id, parent_id, name, source_json, defaults_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
     collection.folders.forEach((folder, idx) => {
       insertFolder.run(
@@ -447,6 +459,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         folder.parentId ?? null,
         folder.name,
         folder.source ? JSON.stringify(folder.source) : null,
+        folder.defaults ? JSON.stringify(folder.defaults) : null,
         idx,
       );
     });
@@ -695,6 +708,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         ...(summary.version ? { version: summary.version } : {}),
         ...(summary.description ? { description: summary.description } : {}),
         ...(summary.servers ? { servers: summary.servers } : {}),
+        ...(summary.defaults ? { defaults: summary.defaults } : {}),
         folders: summary.folders,
         endpoints,
         ...(() => {
@@ -755,7 +769,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
       runInTransaction(() => {
         db.prepare('DELETE FROM folders WHERE collection_id = ?').run(collectionId);
         const insertFolder = db.prepare(
-          'INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO folders (id, collection_id, parent_id, name, source_json, defaults_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)',
         );
         folders.forEach((folder, idx) => {
           insertFolder.run(
@@ -764,6 +778,7 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
             folder.parentId ?? null,
             folder.name,
             folder.source ? JSON.stringify(folder.source) : null,
+            folder.defaults ? JSON.stringify(folder.defaults) : null,
             idx,
           );
         });
@@ -795,6 +810,10 @@ export function openApiStudioDb(dbPath: string): ApiStudioDb {
         if ('servers' in patch) {
           if (patch.servers) nextMeta.servers = patch.servers;
           else delete nextMeta.servers;
+        }
+        if ('defaults' in patch) {
+          if (patch.defaults) nextMeta.defaults = patch.defaults;
+          else delete nextMeta.defaults;
         }
         if ('wsSessions' in patch) {
           if (patch.wsSessions) nextMeta.wsSessions = patch.wsSessions;

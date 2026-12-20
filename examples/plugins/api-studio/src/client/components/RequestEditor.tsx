@@ -17,12 +17,19 @@ import {
   FlaskConical,
   Save,
   Send,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Unlink2,
+  Upload,
   Wand2,
 } from 'lucide-react';
 import { GRAPHQL_INTROSPECTION_QUERY, insertGraphqlFieldSnippet } from '../../shared/graphql.js';
+import {
+  resolveEffectiveAuth,
+  resolveInheritedRows,
+  type InheritedKeyValueRow,
+} from '../../shared/inheritance.js';
 import { buildRedactedCurl } from '../../shared/redaction.js';
 import { buildSchemaRootDoc } from '../../shared/data-models.js';
 import { generateExampleFromSchema } from '../../shared/schema-engine.js';
@@ -34,7 +41,9 @@ import {
 } from '../../shared/template.js';
 import {
   HTTP_METHODS,
+  MAX_UPLOAD_FILE_BYTES,
   type AssertionRule,
+  type FormDataFieldRow,
   type AssertionType,
   type BodyMode,
   type ExtractionRule,
@@ -44,6 +53,7 @@ import {
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState, RequestTabState } from '../store.js';
 import { GraphqlSchemaExplorer } from './GraphqlSchemaExplorer.js';
+import { AuthConfigPanel } from './AuthConfigPanel.js';
 import { ParamGrid } from './ParamGrid.js';
 import { CookiesTabPanel, PreRequestTabPanel, RequestSettingsTabPanel } from './RequestSubPanels.js';
 import type { HostUiKit } from './ui-types.js';
@@ -221,6 +231,130 @@ export function RequestEditor({
 
   const activeExtractionCount = ep.extractions.filter((r) => r.enabled && r.targetVar.trim()).length;
   const activeAssertionCount = ep.assertions.filter((r) => r.enabled).length;
+  const inheritedHeaders = useMemo(
+    () => resolveInheritedRows(activeCollection, ep, 'headers'),
+    [activeCollection, ep],
+  );
+  const inheritedParams = useMemo(
+    () => resolveInheritedRows(activeCollection, ep, 'params'),
+    [activeCollection, ep],
+  );
+  const inheritedCookies = useMemo(
+    () => resolveInheritedRows(activeCollection, ep, 'cookies'),
+    [activeCollection, ep],
+  );
+  const resolvedAuthInfo = useMemo(
+    () => resolveEffectiveAuth(activeCollection, ep),
+    [activeCollection, ep],
+  );
+
+  const toggleInheritedDisabled = (kind: 'headers' | 'params' | 'cookies', key: string, disable: boolean) => {
+    const norm = kind === 'headers' ? key.trim().toLowerCase() : key.trim();
+    actions.updateActiveEndpoint((cur) => {
+      const field =
+        kind === 'headers'
+          ? 'disabledInheritedHeaders'
+          : kind === 'params'
+            ? 'disabledInheritedParams'
+            : 'disabledInheritedCookies';
+      const existing = cur[field] ?? [];
+      const next = disable
+        ? Array.from(new Set([...existing, norm]))
+        : existing.filter((k) => (kind === 'headers' ? k.toLowerCase() : k) !== norm);
+      return { ...cur, [field]: next };
+    });
+  };
+
+  const overrideInheritedRow = (kind: 'headers' | 'params' | 'cookies', item: InheritedKeyValueRow) => {
+    actions.updateActiveEndpoint((cur) => {
+      const newRow: KeyValueRow = {
+        id: makeRowId(kind),
+        key: item.row.key,
+        value: item.row.value,
+        enabled: true,
+        description: item.row.description,
+      };
+      if (kind === 'headers') return { ...cur, headers: [...cur.headers, newRow] };
+      if (kind === 'params') return { ...cur, params: [...cur.params, newRow] };
+      return { ...cur, cookies: [...(cur.cookies ?? []), newRow] };
+    });
+  };
+
+  const renderInheritedStrip = (
+    kind: 'headers' | 'params' | 'cookies',
+    items: readonly InheritedKeyValueRow[],
+  ) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="as-inherited-strip">
+        <div className="as-inherited-head">
+          <ShieldCheck size={12} aria-hidden="true" />
+          <span>
+            {t('inheritedRowsHeading')} ({items.length})
+          </span>
+        </div>
+        <div className="as-inherited-list">
+          {items.map((item) => (
+            <div
+              key={`${item.sourceId}-${item.row.key}`}
+              className="as-inherited-row"
+              data-disabled={item.disabledByEndpoint || item.overriddenByEndpoint}
+            >
+              <input
+                type="checkbox"
+                checked={!item.disabledByEndpoint}
+                disabled={item.overriddenByEndpoint}
+                aria-label={`Toggle inherited ${item.row.key}`}
+                onChange={(e) => toggleInheritedDisabled(kind, item.row.key, !e.target.checked)}
+              />
+              <span className="as-inherited-badge">
+                {item.sourceKind === 'collection'
+                  ? t('inheritedFromCollection')
+                  : t('inheritedFromFolder')}
+                : {item.sourceName}
+              </span>
+              <code className="as-inherited-key">{item.row.key}</code>
+              <code className="as-inherited-val">{item.row.value}</code>
+              {item.overriddenByEndpoint ? (
+                <span className="as-inherited-tag">{t('inheritedOverridden')}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  onClick={() => overrideInheritedRow(kind, item)}
+                >
+                  {t('inheritedOverrideBtn')}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const readFileAsBase64 = (
+    file: File,
+    onLoaded: (meta: { fileName: string; mimeType: string; base64Data: string; sizeBytes: number }) => void,
+  ) => {
+    if (file.size > MAX_UPLOAD_FILE_BYTES) {
+      sdk.ui.toast({ message: t('formDataSizeLimitError'), tone: 'error', durationMs: 3000 });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = res.indexOf(',');
+      const base64Data = commaIdx >= 0 ? res.slice(commaIdx + 1) : res;
+      onLoaded({
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64Data,
+        sizeBytes: file.size,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleFormatJson = () => {
     try {
@@ -720,6 +854,7 @@ export function RequestEditor({
                   </span>
                 </div>
               )}
+              {renderInheritedStrip('params', inheritedParams)}
               <ParamGrid
                 mode="query"
                 rows={ep.params}
@@ -735,20 +870,25 @@ export function RequestEditor({
         )}
 
         {subTab === 'headers' && (
-          <ParamGrid
-            mode="header"
-            rows={ep.headers}
-            activeEnv={activeEnv}
-            t={t}
-            onChangeRows={(nextRows) =>
-              actions.updateActiveEndpoint((cur) => ({ ...cur, headers: nextRows }))
-            }
-            ariaLabel={t('tabHeaders')}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {renderInheritedStrip('headers', inheritedHeaders)}
+            <ParamGrid
+              mode="header"
+              rows={ep.headers}
+              activeEnv={activeEnv}
+              t={t}
+              onChangeRows={(nextRows) =>
+                actions.updateActiveEndpoint((cur) => ({ ...cur, headers: nextRows }))
+              }
+              ariaLabel={t('tabHeaders')}
+            />
+          </div>
         )}
 
         {subTab === 'cookies' && (
-          <CookiesTabPanel
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {renderInheritedStrip('cookies', inheritedCookies)}
+            <CookiesTabPanel
             ep={ep}
             activeEnv={activeEnv}
             cookieJar={store.cookies}
@@ -756,6 +896,7 @@ export function RequestEditor({
             ui={ui}
             t={t}
           />
+          </div>
         )}
 
         {subTab === 'prereq' && (
@@ -778,136 +919,26 @@ export function RequestEditor({
         )}
 
         {subTab === 'auth' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 460 }}>
-            <select
-              aria-label="Auth Type"
-              className="as-env-select"
-              style={{ maxWidth: 200 }}
-              value={ep.auth.type}
-              onChange={(e) => {
-                const nextType = e.target.value;
-                actions.updateActiveEndpoint((cur) => ({
-                  ...cur,
-                  auth:
-                    nextType === 'bearer'
-                      ? { type: 'bearer', token: '{{token}}' }
-                      : nextType === 'basic'
-                        ? { type: 'basic', username: '', password: '' }
-                        : nextType === 'apikey'
-                          ? { type: 'apikey', key: 'X-API-Key', value: '', in: 'header' }
-                          : { type: 'none' },
-                }));
-              }}
-            >
-              <option value="none">No Auth</option>
-              <option value="bearer">Bearer Token</option>
-              <option value="basic">Basic Auth</option>
-              <option value="apikey">API Key</option>
-            </select>
-
-            {ep.auth.type === 'bearer' && (
-              <Input
-                value={ep.auth.token}
-                placeholder="Bearer token or {{accessToken}}"
-                className="h-8 font-mono text-xs"
-                onChange={(e) =>
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    auth: { type: 'bearer', token: e.target.value },
-                  }))
-                }
-              />
-            )}
-
-            {ep.auth.type === 'basic' && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <Input
-                  value={ep.auth.username}
-                  placeholder="Username"
-                  className="h-8 flex-1 text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      auth:
-                        cur.auth.type === 'basic'
-                          ? { ...cur.auth, username: e.target.value }
-                          : { type: 'basic', username: e.target.value, password: '' },
-                    }))
-                  }
-                />
-                <Input
-                  type="password"
-                  value={ep.auth.password}
-                  placeholder="Password or {{secretPassword}}"
-                  className="h-8 flex-1 text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      auth:
-                        cur.auth.type === 'basic'
-                          ? { ...cur.auth, password: e.target.value }
-                          : { type: 'basic', username: '', password: e.target.value },
-                    }))
-                  }
-                />
-              </div>
-            )}
-
-            {ep.auth.type === 'apikey' && (
-              <div style={{ display: 'flex', gap: 6 }}>
-                <Input
-                  value={ep.auth.key}
-                  placeholder="Key (e.g. X-API-Key)"
-                  className="h-8 flex-1 text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      auth:
-                        cur.auth.type === 'apikey'
-                          ? { ...cur.auth, key: e.target.value }
-                          : { type: 'apikey', key: e.target.value, value: '', in: 'header' },
-                    }))
-                  }
-                />
-                <Input
-                  value={ep.auth.value}
-                  placeholder="Value or {{apiKey}}"
-                  className="h-8 flex-1 text-xs"
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      auth:
-                        cur.auth.type === 'apikey'
-                          ? { ...cur.auth, value: e.target.value }
-                          : { type: 'apikey', key: 'X-API-Key', value: e.target.value, in: 'header' },
-                    }))
-                  }
-                />
-                <select
-                  className="as-env-select"
-                  value={ep.auth.in}
-                  onChange={(e) =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      auth:
-                        cur.auth.type === 'apikey'
-                          ? { ...cur.auth, in: e.target.value === 'query' ? 'query' : 'header' }
-                          : { type: 'apikey', key: 'X-API-Key', value: '', in: 'header' },
-                    }))
-                  }
-                >
-                  <option value="header">Header</option>
-                  <option value="query">Query</option>
-                </select>
-              </div>
-            )}
-          </div>
+          <AuthConfigPanel
+            scopeKind="endpoint"
+            scopeId={ep.id}
+            auth={ep.auth}
+            allowInherit={true}
+            inheritedResolution={resolvedAuthInfo}
+            onChange={(nextAuth) =>
+              actions.updateActiveEndpoint((cur) => ({ ...cur, auth: nextAuth }))
+            }
+            actions={actions}
+            sdk={sdk}
+            ui={ui}
+            t={t}
+          />
         )}
 
         {subTab === 'body' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {(['none', 'json', 'graphql', 'text', 'form-urlencoded'] as BodyMode[]).map((mode) => (
+              {(['none', 'json', 'graphql', 'form-data', 'form-urlencoded', 'binary', 'text'] as BodyMode[]).map((mode) => (
                 <label key={mode} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5 }}>
                   <input
                     type="radio"
@@ -1227,6 +1258,215 @@ export function RequestEditor({
                     <Plus size={11} />
                     <span>Add Field</span>
                   </button>
+                </div>
+              </div>
+            ) : ep.body.mode === 'form-data' ? (
+              <div className="as-formdata-wrap">
+                {(ep.body.formDataRows ?? []).map((row) => (
+                  <div key={row.id} className="as-formdata-row">
+                    <input
+                      type="checkbox"
+                      checked={row.enabled}
+                      aria-label={`Enable ${row.key || 'field'}`}
+                      onChange={(e) =>
+                        actions.updateActiveEndpoint((cur) => ({
+                          ...cur,
+                          body: {
+                            ...cur.body,
+                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
+                              r.id === row.id ? { ...r, enabled: e.target.checked } : r,
+                            ),
+                          },
+                        }))
+                      }
+                    />
+                    <Input
+                      value={row.key}
+                      placeholder="Field"
+                      spellCheck={false}
+                      className="h-7 text-xs as-mono"
+                      onChange={(e) =>
+                        actions.updateActiveEndpoint((cur) => ({
+                          ...cur,
+                          body: {
+                            ...cur.body,
+                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
+                              r.id === row.id ? { ...r, key: e.target.value } : r,
+                            ),
+                          },
+                        }))
+                      }
+                    />
+                    <select
+                      className="as-select as-select-compact"
+                      aria-label="Field Type"
+                      value={row.fieldType}
+                      onChange={(e) => {
+                        const nextType = e.target.value === 'file' ? 'file' : 'text';
+                        actions.updateActiveEndpoint((cur) => ({
+                          ...cur,
+                          body: {
+                            ...cur.body,
+                            formDataRows: (cur.body.formDataRows ?? []).map((r) =>
+                              r.id === row.id ? { ...r, fieldType: nextType } : r,
+                            ),
+                          },
+                        }));
+                      }}
+                    >
+                      <option value="text">{t('formDataTypeText')}</option>
+                      <option value="file">{t('formDataTypeFile')}</option>
+                    </select>
+                    {row.fieldType === 'file' ? (
+                      <div className="as-file-picker-cell">
+                        <label className="as-file-pick-btn">
+                          <Upload size={11} aria-hidden="true" />
+                          <span>{row.fileName ? t('formDataReplaceFile') : t('formDataPickFile')}</span>
+                          <input
+                            type="file"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              readFileAsBase64(file, (meta) => {
+                                actions.updateActiveEndpoint((cur) => ({
+                                  ...cur,
+                                  body: {
+                                    ...cur.body,
+                                    formDataRows: (cur.body.formDataRows ?? []).map((r) =>
+                                      r.id === row.id ? { ...r, ...meta } : r,
+                                    ),
+                                  },
+                                }));
+                              });
+                            }}
+                          />
+                        </label>
+                        {row.fileName ? (
+                          <span className="as-file-chip as-tabular" title={row.fileName}>
+                            {row.fileName} ({Math.max(1, Math.round((row.sizeBytes ?? 0) / 1024))} KB)
+                          </span>
+                        ) : (
+                          <span className="as-muted-text" style={{ fontSize: 11 }}>
+                            {t('formDataNoFile')}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <Input
+                        value={row.value}
+                        placeholder="Value or {{var}}"
+                        spellCheck={false}
+                        className="h-7 text-xs"
+                        onChange={(e) =>
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            body: {
+                              ...cur.body,
+                              formDataRows: (cur.body.formDataRows ?? []).map((r) =>
+                                r.id === row.id ? { ...r, value: e.target.value } : r,
+                              ),
+                            },
+                          }))
+                        }
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      aria-label="Remove field"
+                      onClick={() =>
+                        actions.updateActiveEndpoint((cur) => ({
+                          ...cur,
+                          body: {
+                            ...cur.body,
+                            formDataRows: (cur.body.formDataRows ?? []).filter((r) => r.id !== row.id),
+                          },
+                        }))
+                      }
+                    >
+                      <Trash2 size={11} aria-hidden="true" />
+                    </button>
+                  </div>
+                ))}
+                <div>
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    onClick={() =>
+                      actions.updateActiveEndpoint((cur) => {
+                        const newRow: FormDataFieldRow = {
+                          id: makeRowId('fd'),
+                          key: '',
+                          fieldType: 'text',
+                          value: '',
+                          enabled: true,
+                        };
+                        return {
+                          ...cur,
+                          body: {
+                            ...cur.body,
+                            formDataRows: [...(cur.body.formDataRows ?? []), newRow],
+                          },
+                        };
+                      })
+                    }
+                  >
+                    <Plus size={11} aria-hidden="true" />
+                    <span>{t('formDataAddField')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : ep.body.mode === 'binary' ? (
+              <div className="as-binary-upload-box">
+                <div className="as-muted-text" style={{ fontSize: 12 }}>
+                  {t('binaryPickPrompt')}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <label className="as-file-pick-btn">
+                    <Upload size={12} aria-hidden="true" />
+                    <span>{ep.body.binary?.fileName ? t('formDataReplaceFile') : t('formDataPickFile')}</span>
+                    <input
+                      type="file"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        readFileAsBase64(file, (meta) => {
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            body: { ...cur.body, mode: 'binary', binary: meta },
+                          }));
+                        });
+                      }}
+                    />
+                  </label>
+                  {ep.body.binary?.fileName ? (
+                    <>
+                      <span className="as-file-chip as-tabular">
+                        {ep.body.binary.fileName} · {ep.body.binary.mimeType || 'application/octet-stream'} ·{' '}
+                        {Math.max(1, Math.round((ep.body.binary.sizeBytes ?? 0) / 1024))} KB
+                      </span>
+                      <button
+                        type="button"
+                        className="as-icon-btn"
+                        onClick={() =>
+                          actions.updateActiveEndpoint((cur) => ({
+                            ...cur,
+                            body: { ...cur.body, binary: undefined },
+                          }))
+                        }
+                      >
+                        {t('formDataClearFile')}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="as-muted-text" style={{ fontSize: 11.5 }}>
+                      {t('formDataNoFile')}
+                    </span>
+                  )}
                 </div>
               </div>
             ) : (

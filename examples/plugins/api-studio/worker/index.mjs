@@ -9589,11 +9589,11 @@ var require_websocket = __commonJS({
     "use strict";
     var EventEmitter = __require("events");
     var https2 = __require("https");
-    var http3 = __require("http");
+    var http4 = __require("http");
     var net = __require("net");
     var querystring = __require("querystring");
     var tls = __require("tls");
-    var { randomBytes, createHash } = __require("crypto");
+    var { randomBytes: randomBytes2, createHash: createHash2 } = __require("crypto");
     var { Duplex, Readable } = __require("stream");
     var { URL: URL2 } = __require("url");
     var PerMessageDeflate2 = require_permessage_deflate();
@@ -10147,8 +10147,8 @@ var require_websocket = __commonJS({
         }
       }
       const defaultPort = isSecure ? 443 : 80;
-      const key = randomBytes(16).toString("base64");
-      const request = isSecure ? https2.request : http3.request;
+      const key = randomBytes2(16).toString("base64");
+      const request = isSecure ? https2.request : http4.request;
       const protocolSet = /* @__PURE__ */ new Set();
       let perMessageDeflate;
       opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
@@ -10284,7 +10284,7 @@ var require_websocket = __commonJS({
           abortHandshake(websocket, socket, "Invalid Upgrade header");
           return;
         }
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash2("sha1").update(key + GUID).digest("base64");
         if (res.headers["sec-websocket-accept"] !== digest) {
           abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
           return;
@@ -10667,9 +10667,9 @@ var require_websocket_server = __commonJS({
   "../../../tmp/atelier-deps/node_modules/ws/lib/websocket-server.js"(exports, module) {
     "use strict";
     var EventEmitter = __require("events");
-    var http3 = __require("http");
+    var http4 = __require("http");
     var { Duplex } = __require("stream");
-    var { createHash } = __require("crypto");
+    var { createHash: createHash2 } = __require("crypto");
     var extension2 = require_extension();
     var PerMessageDeflate2 = require_permessage_deflate();
     var subprotocol2 = require_subprotocol();
@@ -10751,8 +10751,8 @@ var require_websocket_server = __commonJS({
           );
         }
         if (options.port != null) {
-          this._server = http3.createServer((req, res) => {
-            const body = http3.STATUS_CODES[426];
+          this._server = http4.createServer((req, res) => {
+            const body = http4.STATUS_CODES[426];
             res.writeHead(426, {
               "Content-Length": body.length,
               "Content-Type": "text/plain"
@@ -10979,7 +10979,7 @@ var require_websocket_server = __commonJS({
           );
         }
         if (this._state > RUNNING) return abortHandshake(socket, 503);
-        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const digest = createHash2("sha1").update(key + GUID).digest("base64");
         const headers = [
           "HTTP/1.1 101 Switching Protocols",
           "Upgrade: websocket",
@@ -11041,7 +11041,7 @@ var require_websocket_server = __commonJS({
       this.destroy();
     }
     function abortHandshake(socket, code, message, headers) {
-      message = message || http3.STATUS_CODES[code];
+      message = message || http4.STATUS_CODES[code];
       headers = {
         Connection: "close",
         "Content-Type": "text/html",
@@ -11050,7 +11050,7 @@ var require_websocket_server = __commonJS({
       };
       socket.once("finish", socket.destroy);
       socket.end(
-        `HTTP/1.1 ${code} ${http3.STATUS_CODES[code]}\r
+        `HTTP/1.1 ${code} ${http4.STATUS_CODES[code]}\r
 ` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
       );
     }
@@ -11067,7 +11067,7 @@ var require_websocket_server = __commonJS({
 });
 
 // examples/plugins/api-studio/src/worker/index.ts
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID5 } from "node:crypto";
 import { join } from "node:path";
 
 // examples/plugins/api-studio/src/shared/cases.ts
@@ -12485,6 +12485,8 @@ function sanitizeCookieJarEntries(rawEntries, nowMs = Date.now()) {
 var PLUGIN_ID = "community.api-studio";
 var MAX_HISTORY_ENTRIES = 50;
 var MAX_RESPONSE_BYTES = 512 * 1024;
+var MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024;
+var MAX_BINARY_RESPONSE_BYTES = 2 * 1024 * 1024;
 var MAX_WS_MESSAGES = 200;
 var MAX_WS_FRAME_CHARS = 65536;
 var MAX_SSE_EVENTS = 500;
@@ -12722,7 +12724,10 @@ function redactEndpointForExternal(endpoint, secretValues = []) {
   } : endpoint.auth.type === "apikey" ? {
     ...endpoint.auth,
     value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : { type: "none" };
+  } : endpoint.auth.type === "oauth2" ? {
+    ...endpoint.auth,
+    clientSecret: endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "inherit" ? { type: "inherit" } : { type: "none" };
   return {
     ...endpoint,
     url: redactUrl(endpoint.url, secretValues),
@@ -12738,6 +12743,16 @@ function redactEndpointForExternal(endpoint, secretValues = []) {
         secretValues
       ),
       formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
+      formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((row) => ({
+        ...row,
+        value: row.fieldType === "text" ? isSensitiveBodyKey(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues) : "",
+        base64Data: void 0
+      })) : void 0,
+      binary: endpoint.body.binary ? {
+        fileName: endpoint.body.binary.fileName,
+        mimeType: endpoint.body.binary.mimeType,
+        sizeBytes: endpoint.body.binary.sizeBytes
+      } : void 0,
       graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
     }
   };
@@ -12759,6 +12774,8 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
     headerMap.set("Authorization", REDACTED_VALUE);
   } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
     headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  } else if (endpoint.auth.type === "oauth2" && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
   }
   for (const [key, val] of headerMap.entries()) {
     parts.push("-H", shellQuote(`${key}: ${val}`));
@@ -12796,6 +12813,23 @@ function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
       parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
       parts.push("--data-raw", shellQuote(encoded));
     }
+  } else if (endpoint.body.mode === "form-data" && endpoint.body.formDataRows?.length) {
+    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
+    for (const r of enabled) {
+      if (r.fieldType === "file") {
+        const fname = (r.fileName || "file.bin").replace(/[\r\n"';]/gu, "_");
+        parts.push("-F", shellQuote(`${r.key.trim()}=@${fname}`));
+      } else {
+        const val = isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues);
+        parts.push("-F", shellQuote(`${r.key.trim()}=${val}`));
+      }
+    }
+  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.fileName) {
+    if (endpoint.body.binary.mimeType && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+      parts.push("-H", shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
+    }
+    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, "_");
+    parts.push("--data-binary", shellQuote(`@${fname}`));
   }
   return parts.join(" ");
 }
@@ -14083,6 +14117,8 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
           const entries = Object.entries(contentMap);
           const jsonEntry = entries.find(([k]) => k.toLowerCase() === "application/json") ?? entries.find(([k]) => k.toLowerCase().includes("json"));
           const formEntry = entries.find(([k]) => k.toLowerCase() === "application/x-www-form-urlencoded");
+          const multipartEntry = entries.find(([k]) => k.toLowerCase() === "multipart/form-data");
+          const binaryEntry = entries.find(([k]) => k.toLowerCase() === "application/octet-stream");
           if (jsonEntry && jsonEntry[1] && typeof jsonEntry[1] === "object") {
             requestBodyContentType = jsonEntry[0];
             const media = jsonEntry[1];
@@ -14105,6 +14141,42 @@ function importOpenApiDocument(rawOrDoc, origin = "openapi", sourceKind = "opena
               mode: "form-urlencoded",
               content: "",
               formRows: Object.keys(props).map((k) => kvRow(k, ""))
+            };
+          } else if (multipartEntry && multipartEntry[1] && typeof multipartEntry[1] === "object") {
+            requestBodyContentType = multipartEntry[0];
+            const media = multipartEntry[1];
+            const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
+            const props = resolvedSchema?.properties && typeof resolvedSchema.properties === "object" ? resolvedSchema.properties : {};
+            body = {
+              mode: "form-data",
+              content: "",
+              formDataRows: Object.entries(props).map(([k, propSchema], idx) => {
+                const ps = propSchema && typeof propSchema === "object" ? propSchema : {};
+                const isFile = ps.format === "binary" || ps.format === "byte" || ps.contentMediaType !== void 0;
+                return {
+                  id: `fd-${idx}-${k}`,
+                  key: k,
+                  fieldType: isFile ? "file" : "text",
+                  value: isFile ? "" : ps.example !== void 0 ? String(ps.example) : "",
+                  enabled: true,
+                  ...typeof ps.description === "string" && ps.description.trim() ? { description: ps.description.trim() } : {}
+                };
+              })
+            };
+          } else if (binaryEntry && binaryEntry[1] && typeof binaryEntry[1] === "object") {
+            requestBodyContentType = binaryEntry[0];
+            const media = binaryEntry[1];
+            const resolvedSchema = dereferenceSchema(media.schema, doc, /* @__PURE__ */ new Set(), 0, knownSchemaNames);
+            if (resolvedSchema) {
+              requestSchema = resolvedSchema;
+            }
+            body = {
+              mode: "binary",
+              content: "",
+              binary: { mimeType: "application/octet-stream" }
             };
           } else if (entries[0] && entries[0][1] && typeof entries[0][1] === "object") {
             requestBodyContentType = entries[0][0];
@@ -14639,6 +14711,200 @@ function filterIncomingCollectionByKeys(incoming, selectedKeys) {
   };
 }
 
+// examples/plugins/api-studio/src/shared/template.ts
+var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
+var MAX_TEMPLATE_DEPTH = 5;
+function defaultUuid() {
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    const v = c === "x" ? r : r & 3 | 8;
+    return v.toString(16);
+  });
+}
+function resolveBuiltin(name, ctx) {
+  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
+  switch (name) {
+    case "$timestamp":
+      return String(Math.floor(now / 1e3));
+    case "$timestampMs":
+      return String(now);
+    case "$isoTimestamp":
+      return new Date(now).toISOString();
+    case "$uuid":
+    case "$guid":
+      return ctx.uuid ? ctx.uuid() : defaultUuid();
+    case "$randomInt":
+      return String(Math.floor(Math.random() * 1e4));
+    default:
+      return null;
+  }
+}
+function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
+  if (!input || !input.includes("{{")) return input;
+  function expand(text, depth, stack) {
+    if (depth >= maxDepth || !text.includes("{{")) return text;
+    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
+      const name = rawName.trim();
+      const builtin = resolveBuiltin(name, ctx);
+      if (builtin !== null) return builtin;
+      if (stack.has(name)) {
+        return fullMatch;
+      }
+      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
+        return fullMatch;
+      }
+      const nextVal = ctx.variables[name] ?? "";
+      if (!nextVal.includes("{{")) return nextVal;
+      const nextStack = new Set(stack);
+      nextStack.add(name);
+      return expand(nextVal, depth + 1, nextStack);
+    });
+  }
+  return expand(input, 0, /* @__PURE__ */ new Set());
+}
+var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
+var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
+function splitUrlParts(url) {
+  if (!url) return { origin: "", path: "", suffix: "" };
+  let suffixIdx = url.length;
+  const qIdx = url.indexOf("?");
+  const hIdx = url.indexOf("#");
+  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
+  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
+  const beforeSuffix = url.slice(0, suffixIdx);
+  const suffix = url.slice(suffixIdx);
+  const schemeIdx = beforeSuffix.indexOf("://");
+  if (schemeIdx >= 0) {
+    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
+    if (slashIdx < 0) {
+      return { origin: beforeSuffix, path: "", suffix };
+    }
+    return {
+      origin: beforeSuffix.slice(0, slashIdx),
+      path: beforeSuffix.slice(slashIdx),
+      suffix
+    };
+  }
+  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
+  if (leadingVarMatch) {
+    const prefixLen = leadingVarMatch[0].length;
+    return {
+      origin: beforeSuffix.slice(0, prefixLen),
+      path: beforeSuffix.slice(prefixLen),
+      suffix
+    };
+  }
+  return { origin: "", path: beforeSuffix, suffix };
+}
+function extractPathParamNames(url) {
+  const { path } = splitUrlParts(url);
+  if (!path) return [];
+  const matches = [];
+  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
+    if (m[1] && typeof m.index === "number") {
+      matches.push({ index: m.index, name: m[1] });
+    }
+  }
+  matches.sort((a, b) => a.index - b.index);
+  const seen = /* @__PURE__ */ new Set();
+  const names = [];
+  for (const item of matches) {
+    if (!seen.has(item.name)) {
+      seen.add(item.name);
+      names.push(item.name);
+    }
+  }
+  return names;
+}
+function syncPathParams(url, existing, docParams) {
+  const names = extractPathParamNames(url);
+  if (names.length === 0) return [];
+  const existingByKey = /* @__PURE__ */ new Map();
+  if (existing) {
+    for (const row of existing) {
+      if (row.key && !existingByKey.has(row.key)) {
+        existingByKey.set(row.key, row);
+      }
+    }
+  }
+  const docByKey = /* @__PURE__ */ new Map();
+  if (docParams) {
+    for (const p of docParams) {
+      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
+        docByKey.set(p.name, p);
+      }
+    }
+  }
+  const normalizeParamType = (raw) => {
+    if (!raw) return void 0;
+    const lower = raw.trim().toLowerCase();
+    return PARAM_VALUE_TYPES.includes(lower) ? lower : void 0;
+  };
+  return names.map((name) => {
+    const prev = existingByKey.get(name);
+    const doc = docByKey.get(name);
+    const docType = normalizeParamType(doc?.type);
+    if (prev) {
+      return {
+        ...prev,
+        key: name,
+        required: prev.required ?? doc?.required ?? true,
+        ...prev.type ? {} : docType ? { type: docType } : {},
+        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
+      };
+    }
+    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
+    return {
+      id: `path-${name}`,
+      key: name,
+      value: initialValue,
+      enabled: true,
+      required: doc?.required ?? true,
+      ...docType ? { type: docType } : {},
+      ...doc?.description ? { description: doc.description } : {}
+    };
+  });
+}
+function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePath = true) {
+  if (!url || !pathParams || pathParams.length === 0) return url;
+  const { origin, path, suffix } = splitUrlParts(url);
+  if (!path) return url;
+  const valueMap = /* @__PURE__ */ new Map();
+  for (const row of pathParams) {
+    if (!row.enabled || !row.key.trim()) continue;
+    const resolved = resolveValue(row.value);
+    if (resolved !== "") {
+      valueMap.set(row.key.trim(), resolved);
+    }
+  }
+  if (valueMap.size === 0) return url;
+  const sanitizeRawPathSegment = (val) => {
+    const escaped = val.replace(/\?/gu, "%3F").replace(/#/gu, "%23").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A").replace(/\\/gu, "%5C");
+    return escaped.split("/").filter((seg) => {
+      const norm = seg.replace(/%2e/giu, ".");
+      return norm !== "..";
+    }).join("/");
+  };
+  const formatVal = (val) => encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
+  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? formatVal(val) : full;
+  });
+  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
+    const val = valueMap.get(name);
+    return val !== void 0 ? formatVal(val) : full;
+  });
+  return `${origin}${nextPath}${suffix}`;
+}
+
 // examples/plugins/api-studio/src/worker/apifox-sync.ts
 async function syncApifoxProject(options) {
   const { config, token, existingCollections, fetchImpl = fetch } = options;
@@ -14738,6 +15004,526 @@ function envSecretCredentialKey(projectId, envId, varKey) {
 }
 function apifoxTokenCredentialKey(projectId) {
   return `apifox:${sanitizeSegment(projectId)}:token`;
+}
+function scopedAuthSecretCredentialKey(projectId, scopeKind, scopeId) {
+  if (scopeKind === "endpoint") {
+    return `endpoint-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+  }
+  return `${scopeKind}-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+}
+function oauth2TokenCredentialKey(projectId, scopeKind, scopeId, tokenKind) {
+  return `oauth2-${tokenKind}:${sanitizeSegment(projectId)}:${scopeKind}:${sanitizeSegment(scopeId)}`;
+}
+
+// examples/plugins/api-studio/src/worker/oauth2-service.ts
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { lookup as dnsLookupDefault } from "node:dns/promises";
+import http from "node:http";
+
+// examples/plugins/api-studio/src/shared/oauth2.ts
+function base64UrlEncode(bytes) {
+  let base64;
+  if (typeof Buffer !== "undefined") {
+    base64 = Buffer.from(bytes).toString("base64");
+  } else {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    base64 = btoa(bin);
+  }
+  return base64.replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
+}
+function isOAuth2TokenExpired(expiresAt, skewSeconds = 30) {
+  if (!expiresAt) return false;
+  const ts = Date.parse(expiresAt);
+  if (!Number.isFinite(ts)) return false;
+  return Date.now() >= ts - skewSeconds * 1e3;
+}
+function computeExpiresAtIso(expiresInSeconds) {
+  const num = typeof expiresInSeconds === "string" ? Number(expiresInSeconds) : expiresInSeconds;
+  if (typeof num !== "number" || !Number.isFinite(num) || num <= 0) return void 0;
+  return new Date(Date.now() + Math.trunc(num) * 1e3).toISOString();
+}
+function buildOAuth2AuthorizeUrl(config, params) {
+  const rawAuthUrl = (config.authUrl || "").trim();
+  if (!rawAuthUrl) {
+    throw new Error("OAuth 2.0 Authorization URL is required.");
+  }
+  const url = new URL(rawAuthUrl);
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error("OAuth 2.0 Authorization URL must use http:// or https:// protocol.");
+  }
+  url.searchParams.set("response_type", "code");
+  if (config.clientId.trim()) {
+    url.searchParams.set("client_id", config.clientId.trim());
+  }
+  if (params.redirectUri.trim()) {
+    url.searchParams.set("redirect_uri", params.redirectUri.trim());
+  }
+  if (config.scope?.trim()) {
+    url.searchParams.set("scope", config.scope.trim());
+  }
+  url.searchParams.set("state", params.state);
+  if (config.usePkce !== false && params.codeChallenge) {
+    url.searchParams.set("code_challenge", params.codeChallenge);
+    url.searchParams.set("code_challenge_method", "S256");
+  }
+  return url.toString();
+}
+function parseOAuth2CallbackInput(rawInput) {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return { code: "" };
+  if (/^https?:\/\//iu.test(trimmed) || trimmed.includes("?")) {
+    try {
+      const parsed = new URL(trimmed.startsWith("http") ? trimmed : `http://localhost/${trimmed.replace(/^\/+/u, "")}`);
+      const error = parsed.searchParams.get("error") || void 0;
+      const errorDesc = parsed.searchParams.get("error_description") || void 0;
+      if (error) {
+        return { code: "", error: errorDesc ? `${error}: ${errorDesc}` : error };
+      }
+      return {
+        code: (parsed.searchParams.get("code") || "").trim(),
+        state: (parsed.searchParams.get("state") || "").trim() || void 0
+      };
+    } catch {
+    }
+  }
+  return { code: trimmed };
+}
+
+// examples/plugins/api-studio/src/shared/ssrf.ts
+var BLOCKED_HOSTNAMES = /* @__PURE__ */ new Set([
+  "metadata.google.internal",
+  "metadata.goog",
+  "metadata",
+  "instance-data",
+  "instance-data.ec2.internal",
+  "169.254.169.254",
+  "169.254.170.2",
+  "100.100.100.200",
+  "fd00:ec2::254",
+  "[fd00:ec2::254]"
+]);
+function normalizeHost(rawHost) {
+  const lower = rawHost.trim().toLowerCase();
+  if (lower.startsWith("[") && lower.endsWith("]")) {
+    return lower.slice(1, -1);
+  }
+  return lower.replace(/\.+$/u, "");
+}
+function parseIpv4(host) {
+  const parts = host.split(".");
+  if (parts.length === 4 && parts.every((p) => /^\d{1,3}$/u.test(p))) {
+    const nums = parts.map((p) => Number(p));
+    if (nums.every((n) => n >= 0 && n <= 255)) {
+      return [nums[0], nums[1], nums[2], nums[3]];
+    }
+  }
+  if (/^(?:0x[0-9a-f]+|\d+)$/iu.test(host)) {
+    const n = Number(host);
+    if (Number.isInteger(n) && n >= 0 && n <= 4294967295) {
+      return [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255];
+    }
+  }
+  return null;
+}
+function parseIpv4MappedHex(mapped) {
+  const match = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(mapped);
+  if (!match) return null;
+  const hi = Number.parseInt(match[1], 16);
+  const lo = Number.parseInt(match[2], 16);
+  if (Number.isNaN(hi) || Number.isNaN(lo)) return null;
+  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
+}
+function isBlockedIpv4(octets) {
+  const [a, b, c, d] = octets;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+  return false;
+}
+function isCloudMetadataOrLinkLocalIpv6(host) {
+  const clean = host.toLowerCase().split("%")[0] ?? "";
+  if (clean === "fd00:ec2::254") return true;
+  if (/^fe[89ab][0-9a-f]:/u.test(clean)) {
+    return true;
+  }
+  const ffffIdx = clean.lastIndexOf(":ffff:");
+  if (clean.startsWith("::ffff:") || ffffIdx !== -1) {
+    const mapped = clean.startsWith("::ffff:") ? clean.slice("::ffff:".length) : clean.slice(ffffIdx + ":ffff:".length);
+    const v4 = parseIpv4(mapped) ?? parseIpv4MappedHex(mapped);
+    if (v4 && isBlockedIpv4(v4)) return true;
+  }
+  return false;
+}
+function isBlockedIpAddress(ip) {
+  const host = normalizeHost(ip);
+  const ipv4 = parseIpv4(host);
+  if (ipv4) return isBlockedIpv4(ipv4);
+  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
+  return false;
+}
+function isIpLiteralHost(hostname) {
+  const host = normalizeHost(hostname);
+  return parseIpv4(host) !== null || host.includes(":");
+}
+function validateRequestUrlSafety(rawUrl, options) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { allowed: false, reason: "Request URL is required." };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
+  }
+  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
+    return {
+      allowed: false,
+      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
+    };
+  }
+  if (options?.blockCloudMetadata !== false) {
+    const host = normalizeHost(parsed.hostname);
+    if (BLOCKED_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal")) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
+      };
+    }
+    const ipv4 = parseIpv4(host);
+    if (ipv4 && isBlockedIpv4(ipv4)) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
+      };
+    }
+    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
+      return {
+        allowed: false,
+        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
+      };
+    }
+  }
+  return { allowed: true, parsed };
+}
+function validateWebSocketUrlSafety(rawUrl, options) {
+  return validateRequestUrlSafety(rawUrl, {
+    blockCloudMetadata: options?.blockCloudMetadata,
+    allowedProtocols: ["ws:", "wss:"]
+  });
+}
+
+// examples/plugins/api-studio/src/worker/oauth2-service.ts
+function generatePkcePair() {
+  const codeVerifier = base64UrlEncode(randomBytes(32));
+  const digest = createHash("sha256").update(codeVerifier).digest();
+  const codeChallenge = base64UrlEncode(digest);
+  return { codeVerifier, codeChallenge };
+}
+function generateOAuthState() {
+  return base64UrlEncode(randomBytes(18));
+}
+function safeStateEqual(a, b) {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+async function validateTokenEndpointSafety(rawUrl, blockCloudMetadata, dnsLookup) {
+  const check = validateRequestUrlSafety(rawUrl, { blockCloudMetadata });
+  if (!check.allowed || !check.parsed) {
+    return { ok: false, error: check.reason || "Invalid or blocked OAuth 2.0 token URL." };
+  }
+  if (blockCloudMetadata && dnsLookup) {
+    const hostname = check.parsed.hostname.trim().toLowerCase();
+    if (hostname && hostname !== "localhost" && !isIpLiteralHost(hostname)) {
+      try {
+        const records = await dnsLookup(hostname, { all: true });
+        for (const rec of records) {
+          if (isBlockedIpAddress(rec.address)) {
+            return {
+              ok: false,
+              error: `Blocked SSRF OAuth token host "${check.parsed.hostname}" (resolved to ${rec.address}).`
+            };
+          }
+        }
+      } catch {
+        return {
+          ok: false,
+          error: `Blocked SSRF check: DNS resolution failed for OAuth host "${check.parsed.hostname}".`
+        };
+      }
+    }
+  }
+  return { ok: true, url: check.parsed.toString() };
+}
+async function fetchOAuth2Token(options) {
+  const {
+    config,
+    grantType,
+    resolveTemplate = (s) => s,
+    blockCloudMetadata = true,
+    fetchImpl = fetch,
+    timeoutMs = 9e3
+  } = options;
+  const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault : void 0);
+  const tokenUrlRaw = resolveTemplate(config.tokenUrl.trim());
+  const safety = await validateTokenEndpointSafety(tokenUrlRaw, blockCloudMetadata, dnsLookup);
+  if (!safety.ok) {
+    throw new Error(safety.error);
+  }
+  const clientId = resolveTemplate(config.clientId.trim());
+  const clientSecret = resolveTemplate((options.clientSecret ?? config.clientSecret ?? "").trim());
+  const scope = config.scope ? resolveTemplate(config.scope.trim()) : "";
+  const form = new URLSearchParams();
+  form.set("grant_type", grantType);
+  if (clientId) form.set("client_id", clientId);
+  if (clientSecret) form.set("client_secret", clientSecret);
+  if (scope) form.set("scope", scope);
+  if (grantType === "authorization_code") {
+    const code = (options.code ?? "").trim();
+    if (!code) throw new Error("Authorization code is required.");
+    form.set("code", code);
+    const redirectUri = resolveTemplate((options.redirectUri ?? config.redirectUri ?? "").trim());
+    if (redirectUri) form.set("redirect_uri", redirectUri);
+    if (options.codeVerifier) form.set("code_verifier", options.codeVerifier);
+  } else if (grantType === "refresh_token") {
+    const rt = (options.refreshToken ?? "").trim();
+    if (!rt) throw new Error("Refresh token is unavailable.");
+    form.set("refresh_token", rt);
+  }
+  const res = await fetchImpl(safety.url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json"
+    },
+    body: form.toString(),
+    redirect: "manual",
+    signal: AbortSignal.timeout(Math.max(1e3, Math.min(15e3, timeoutMs)))
+  });
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`OAuth 2.0 token endpoint returned HTTP ${res.status} redirect, which is blocked for security.`);
+  }
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  if (!res.ok) {
+    const errCode = typeof json?.error === "string" ? json.error : `HTTP ${res.status}`;
+    const rawDesc = typeof json?.error_description === "string" ? json.error_description : text.slice(0, 200);
+    const secretsToScrub = [
+      options.clientSecret,
+      options.refreshToken,
+      options.code,
+      options.codeVerifier
+    ].filter((v) => Boolean(v && v.trim()));
+    const safeDesc = redactSecretsInString(rawDesc || res.statusText, secretsToScrub);
+    throw new Error(`OAuth 2.0 token request failed (${errCode}): ${safeDesc}`);
+  }
+  const accessToken = typeof json?.access_token === "string" ? json.access_token.trim() : "";
+  if (!accessToken) {
+    throw new Error("OAuth 2.0 token response did not include an access_token.");
+  }
+  return {
+    accessToken,
+    refreshToken: typeof json?.refresh_token === "string" && json.refresh_token.trim() ? json.refresh_token.trim() : void 0,
+    tokenType: typeof json?.token_type === "string" && json.token_type.trim() ? json.token_type.trim() : config.tokenPrefix || "Bearer",
+    scope: typeof json?.scope === "string" ? json.scope.trim() : void 0,
+    expiresAt: computeExpiresAtIso(
+      json?.expires_in
+    )
+  };
+}
+var PKCE_SESSION_TTL_MS = 18e4;
+function closeSession(session) {
+  if (session.timer) {
+    clearTimeout(session.timer);
+    session.timer = void 0;
+  }
+  if (session.server) {
+    try {
+      session.server.close();
+    } catch {
+    }
+    session.server = void 0;
+  }
+}
+function createPkceSessionManager() {
+  const sessions = /* @__PURE__ */ new Map();
+  function pruneExpired() {
+    const now = Date.now();
+    for (const [id, s] of Array.from(sessions.entries())) {
+      if (now - s.createdAt > PKCE_SESSION_TTL_MS) {
+        closeSession(s);
+        sessions.delete(id);
+      }
+    }
+  }
+  return {
+    async startSession(config, resolveTemplate = (s) => s) {
+      pruneExpired();
+      const id = `pkce-${randomUUID().slice(0, 12)}`;
+      const state = generateOAuthState();
+      const usePkce = config.usePkce !== false;
+      const pkce = usePkce ? generatePkcePair() : void 0;
+      const resolvedAuthUrl = resolveTemplate((config.authUrl || "").trim());
+      const resolvedClientId = resolveTemplate(config.clientId.trim());
+      const resolvedScope = config.scope ? resolveTemplate(config.scope.trim()) : void 0;
+      let redirectUri = resolveTemplate((config.redirectUri || "").trim());
+      let server;
+      let listeningLocalhost = false;
+      if (!redirectUri || redirectUri.toLowerCase() === "auto") {
+        server = http.createServer((req, res) => {
+          const parsed = new URL(req.url || "/", "http://127.0.0.1");
+          if (parsed.pathname !== "/oauth2/callback") {
+            res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+            res.end("Not Found");
+            return;
+          }
+          const code = parsed.searchParams.get("code") || "";
+          const retState = parsed.searchParams.get("state") || "";
+          const err = parsed.searchParams.get("error") || "";
+          const errDesc = parsed.searchParams.get("error_description") || "";
+          const sess = sessions.get(id);
+          if (!sess || !safeStateEqual(retState, sess.state)) {
+            res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" });
+            res.end(
+              '<!doctype html><html><body style="font-family:system-ui;padding:32px;text-align:center"><h3>Invalid OAuth state</h3><p>State mismatch detected; callback rejected.</p></body></html>'
+            );
+            return;
+          }
+          if (err) {
+            sess.receivedError = errDesc ? `${err}: ${errDesc}` : err;
+          } else if (code) {
+            sess.receivedCode = code;
+            sess.receivedState = retState;
+          }
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(
+            '<!doctype html><html><body style="font-family:system-ui;padding:32px;text-align:center"><h3>Authorization received</h3><p>You can close this tab and return to Atelier API Studio.</p></body></html>'
+          );
+          closeSession(sess);
+        });
+        await new Promise((resolve, reject) => {
+          server.once("error", reject);
+          server.listen(0, "127.0.0.1", () => {
+            server.off("error", reject);
+            resolve();
+          });
+        });
+        const addr = server.address();
+        redirectUri = `http://127.0.0.1:${addr.port}/oauth2/callback`;
+        listeningLocalhost = true;
+      }
+      const authorizeUrl = buildOAuth2AuthorizeUrl(
+        {
+          authUrl: resolvedAuthUrl,
+          clientId: resolvedClientId,
+          scope: resolvedScope,
+          redirectUri,
+          usePkce
+        },
+        {
+          state,
+          redirectUri,
+          codeChallenge: pkce?.codeChallenge
+        }
+      );
+      const session = {
+        id,
+        state,
+        codeVerifier: pkce?.codeVerifier,
+        redirectUri,
+        authorizeUrl,
+        listeningLocalhost,
+        server,
+        createdAt: Date.now()
+      };
+      session.timer = setTimeout(() => {
+        closeSession(session);
+        sessions.delete(id);
+      }, PKCE_SESSION_TTL_MS);
+      session.timer.unref?.();
+      sessions.set(id, session);
+      return {
+        sessionId: id,
+        authorizeUrl,
+        redirectUri,
+        state,
+        listeningLocalhost
+      };
+    },
+    getSessionStatus(sessionId) {
+      pruneExpired();
+      const s = sessions.get(sessionId);
+      if (!s) return { found: false, completed: false };
+      return {
+        found: true,
+        completed: Boolean(s.receivedCode || s.receivedError),
+        receivedCode: Boolean(s.receivedCode),
+        ...s.receivedError ? { error: s.receivedError } : {}
+      };
+    },
+    consumeSession(sessionId, manualInput) {
+      pruneExpired();
+      const s = sessions.get(sessionId);
+      if (!s) {
+        throw new Error("OAuth 2.0 authorization session expired or not found. Please restart authorization.");
+      }
+      let code = s.receivedCode || "";
+      let retState = s.receivedState;
+      let pastedUrlWithQuery = false;
+      if (!code && manualInput?.trim()) {
+        const trimmedManual = manualInput.trim();
+        pastedUrlWithQuery = /^https?:\/\//iu.test(trimmedManual) || trimmedManual.includes("?");
+        const parsed = parseOAuth2CallbackInput(trimmedManual);
+        if (parsed.error) {
+          closeSession(s);
+          sessions.delete(sessionId);
+          throw new Error(parsed.error);
+        }
+        code = parsed.code;
+        retState = parsed.state;
+      }
+      if (!code) {
+        if (s.receivedError) {
+          const msg = s.receivedError;
+          closeSession(s);
+          sessions.delete(sessionId);
+          throw new Error(msg);
+        }
+        throw new Error("Authorization code not received yet. Paste the code or callback URL.");
+      }
+      if ((pastedUrlWithQuery || retState !== void 0) && !safeStateEqual(retState || "", s.state)) {
+        closeSession(s);
+        sessions.delete(sessionId);
+        throw new Error("OAuth 2.0 state mismatch or missing state (possible CSRF). Please restart authorization.");
+      }
+      const result = {
+        code,
+        codeVerifier: s.codeVerifier,
+        redirectUri: s.redirectUri
+      };
+      closeSession(s);
+      sessions.delete(sessionId);
+      return result;
+    },
+    disposeAll() {
+      for (const s of sessions.values()) {
+        closeSession(s);
+      }
+      sessions.clear();
+    }
+  };
 }
 
 // examples/plugins/api-studio/src/shared/hub-templates.ts
@@ -15674,8 +16460,122 @@ function findHubTemplateById(templateId, templates = API_HUB_TEMPLATES) {
 }
 
 // examples/plugins/api-studio/src/worker/http-executor.ts
-import { randomUUID } from "node:crypto";
-import { lookup as dnsLookupDefault } from "node:dns/promises";
+import { randomUUID as randomUUID2 } from "node:crypto";
+import { lookup as dnsLookupDefault2 } from "node:dns/promises";
+
+// examples/plugins/api-studio/src/shared/inheritance.ts
+function normalizeKey(kind, key) {
+  const trimmed = key.trim();
+  return kind === "headers" ? trimmed.toLowerCase() : trimmed;
+}
+function resolveScopeChain(collection, folderId) {
+  if (!collection) return [];
+  const chain = [
+    {
+      kind: "collection",
+      id: collection.id,
+      name: collection.name,
+      defaults: collection.defaults
+    }
+  ];
+  if (!folderId) return chain;
+  const folderMap = /* @__PURE__ */ new Map();
+  for (const f of collection.folders ?? []) {
+    folderMap.set(f.id, f);
+  }
+  const foldersLeafToRoot = [];
+  const visited = /* @__PURE__ */ new Set();
+  let curId = folderId;
+  while (curId && !visited.has(curId)) {
+    visited.add(curId);
+    const folder = folderMap.get(curId);
+    if (!folder) break;
+    foldersLeafToRoot.push({
+      kind: "folder",
+      id: folder.id,
+      name: folder.name,
+      defaults: folder.defaults
+    });
+    curId = folder.parentId ?? null;
+  }
+  foldersLeafToRoot.reverse();
+  return [...chain, ...foldersLeafToRoot];
+}
+function resolveEffectiveAuth(collection, endpoint) {
+  if (endpoint.auth.type !== "inherit") {
+    return {
+      auth: endpoint.auth,
+      source: {
+        kind: endpoint.auth.type === "none" ? "none" : "endpoint",
+        id: endpoint.id,
+        name: endpoint.name
+      }
+    };
+  }
+  const chain = resolveScopeChain(collection, endpoint.folderId);
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const node = chain[i];
+    const auth = node?.defaults?.auth;
+    if (!auth || auth.type === "inherit") continue;
+    return {
+      auth,
+      source: {
+        kind: auth.type === "none" ? "none" : node.kind,
+        id: node.id,
+        name: node.name
+      }
+    };
+  }
+  return {
+    auth: { type: "none" },
+    source: { kind: "none" }
+  };
+}
+function resolveInheritedRows(collection, endpoint, kind) {
+  const chain = resolveScopeChain(collection, endpoint.folderId);
+  if (chain.length === 0) return [];
+  const ownRows = kind === "headers" ? endpoint.headers : kind === "params" ? endpoint.params : endpoint.cookies ?? [];
+  const ownEnabledKeys = /* @__PURE__ */ new Set();
+  for (const r of ownRows) {
+    if (r.enabled && r.key.trim()) {
+      ownEnabledKeys.add(normalizeKey(kind, r.key));
+    }
+  }
+  const disabledRaw = kind === "headers" ? endpoint.disabledInheritedHeaders ?? [] : kind === "params" ? endpoint.disabledInheritedParams ?? [] : endpoint.disabledInheritedCookies ?? [];
+  const disabledSet = new Set(disabledRaw.map((k) => normalizeKey(kind, k)));
+  const mergedOrder = [];
+  const mergedMap = /* @__PURE__ */ new Map();
+  for (const node of chain) {
+    const rows = node.defaults?.[kind] ?? [];
+    for (const row of rows) {
+      if (!row.enabled || !row.key.trim()) continue;
+      const norm = normalizeKey(kind, row.key);
+      if (!mergedMap.has(norm)) {
+        mergedOrder.push(norm);
+      }
+      mergedMap.set(norm, {
+        row,
+        sourceKind: node.kind,
+        sourceId: node.id,
+        sourceName: node.name
+      });
+    }
+  }
+  return mergedOrder.map((norm) => {
+    const entry = mergedMap.get(norm);
+    return {
+      ...entry,
+      overriddenByEndpoint: ownEnabledKeys.has(norm),
+      disabledByEndpoint: disabledSet.has(norm)
+    };
+  });
+}
+function mergeEffectiveKeyValueRows(collection, endpoint, kind) {
+  const inherited = resolveInheritedRows(collection, endpoint, kind);
+  const activeInherited = inherited.filter((item) => !item.disabledByEndpoint && !item.overriddenByEndpoint).map((item) => item.row);
+  const ownRows = kind === "headers" ? endpoint.headers : kind === "params" ? endpoint.params : endpoint.cookies ?? [];
+  return [...activeInherited, ...ownRows];
+}
 
 // examples/plugins/api-studio/src/shared/jsonpath.ts
 function parseJsonPath(expression) {
@@ -15989,325 +16889,6 @@ function runAssertions(rules, response) {
   return results;
 }
 
-// examples/plugins/api-studio/src/shared/ssrf.ts
-var BLOCKED_HOSTNAMES = /* @__PURE__ */ new Set([
-  "metadata.google.internal",
-  "metadata.goog",
-  "metadata",
-  "instance-data",
-  "instance-data.ec2.internal",
-  "169.254.169.254",
-  "169.254.170.2",
-  "100.100.100.200",
-  "fd00:ec2::254",
-  "[fd00:ec2::254]"
-]);
-function normalizeHost(rawHost) {
-  const lower = rawHost.trim().toLowerCase();
-  if (lower.startsWith("[") && lower.endsWith("]")) {
-    return lower.slice(1, -1);
-  }
-  return lower.replace(/\.+$/u, "");
-}
-function parseIpv4(host) {
-  const parts = host.split(".");
-  if (parts.length === 4 && parts.every((p) => /^\d{1,3}$/u.test(p))) {
-    const nums = parts.map((p) => Number(p));
-    if (nums.every((n) => n >= 0 && n <= 255)) {
-      return [nums[0], nums[1], nums[2], nums[3]];
-    }
-  }
-  if (/^(?:0x[0-9a-f]+|\d+)$/iu.test(host)) {
-    const n = Number(host);
-    if (Number.isInteger(n) && n >= 0 && n <= 4294967295) {
-      return [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255];
-    }
-  }
-  return null;
-}
-function parseIpv4MappedHex(mapped) {
-  const match = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu.exec(mapped);
-  if (!match) return null;
-  const hi = Number.parseInt(match[1], 16);
-  const lo = Number.parseInt(match[2], 16);
-  if (Number.isNaN(hi) || Number.isNaN(lo)) return null;
-  return [hi >>> 8 & 255, hi & 255, lo >>> 8 & 255, lo & 255];
-}
-function isBlockedIpv4(octets) {
-  const [a, b, c, d] = octets;
-  if (a === 169 && b === 254) return true;
-  if (a === 100 && b === 100 && c === 100 && d === 200) return true;
-  return false;
-}
-function isCloudMetadataOrLinkLocalIpv6(host) {
-  const clean = host.toLowerCase().split("%")[0] ?? "";
-  if (clean === "fd00:ec2::254") return true;
-  if (/^fe[89ab][0-9a-f]:/u.test(clean)) {
-    return true;
-  }
-  const ffffIdx = clean.lastIndexOf(":ffff:");
-  if (clean.startsWith("::ffff:") || ffffIdx !== -1) {
-    const mapped = clean.startsWith("::ffff:") ? clean.slice("::ffff:".length) : clean.slice(ffffIdx + ":ffff:".length);
-    const v4 = parseIpv4(mapped) ?? parseIpv4MappedHex(mapped);
-    if (v4 && isBlockedIpv4(v4)) return true;
-  }
-  return false;
-}
-function isBlockedIpAddress(ip) {
-  const host = normalizeHost(ip);
-  const ipv4 = parseIpv4(host);
-  if (ipv4) return isBlockedIpv4(ipv4);
-  if (host.includes(":")) return isCloudMetadataOrLinkLocalIpv6(host);
-  return false;
-}
-function isIpLiteralHost(hostname) {
-  const host = normalizeHost(hostname);
-  return parseIpv4(host) !== null || host.includes(":");
-}
-function validateRequestUrlSafety(rawUrl, options) {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return { allowed: false, reason: "Request URL is required." };
-  }
-  let parsed;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    return { allowed: false, reason: `Invalid URL format: ${trimmed}` };
-  }
-  const allowedProtocols = options?.allowedProtocols ?? ["http:", "https:"];
-  if (!allowedProtocols.includes(parsed.protocol)) {
-    const label = allowedProtocols.map((p) => `${p}//`).join(" and ");
-    return {
-      allowed: false,
-      reason: `Unsupported URL protocol "${parsed.protocol}". Only ${label} are allowed.`
-    };
-  }
-  if (options?.blockCloudMetadata !== false) {
-    const host = normalizeHost(parsed.hostname);
-    if (BLOCKED_HOSTNAMES.has(host) || host.endsWith(".metadata.google.internal")) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (cloud metadata endpoint is restricted).`
-      };
-    }
-    const ipv4 = parseIpv4(host);
-    if (ipv4 && isBlockedIpv4(ipv4)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IP is restricted).`
-      };
-    }
-    if (host.includes(":") && isCloudMetadataOrLinkLocalIpv6(host)) {
-      return {
-        allowed: false,
-        reason: `Blocked SSRF target "${parsed.hostname}" (link-local / cloud metadata IPv6 is restricted).`
-      };
-    }
-  }
-  return { allowed: true, parsed };
-}
-function validateWebSocketUrlSafety(rawUrl, options) {
-  return validateRequestUrlSafety(rawUrl, {
-    blockCloudMetadata: options?.blockCloudMetadata,
-    allowedProtocols: ["ws:", "wss:"]
-  });
-}
-
-// examples/plugins/api-studio/src/shared/template.ts
-var VAR_PATTERN = /\{\{\s*([a-zA-Z0-9_$.-]+)\s*\}\}/gu;
-var MAX_TEMPLATE_DEPTH = 5;
-function defaultUuid() {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    const v = c === "x" ? r : r & 3 | 8;
-    return v.toString(16);
-  });
-}
-function resolveBuiltin(name, ctx) {
-  const now = ctx.nowMs ? ctx.nowMs() : Date.now();
-  switch (name) {
-    case "$timestamp":
-      return String(Math.floor(now / 1e3));
-    case "$timestampMs":
-      return String(now);
-    case "$isoTimestamp":
-      return new Date(now).toISOString();
-    case "$uuid":
-    case "$guid":
-      return ctx.uuid ? ctx.uuid() : defaultUuid();
-    case "$randomInt":
-      return String(Math.floor(Math.random() * 1e4));
-    default:
-      return null;
-  }
-}
-function resolveTemplateString(input, ctx, maxDepth = MAX_TEMPLATE_DEPTH) {
-  if (!input || !input.includes("{{")) return input;
-  function expand(text, depth, stack) {
-    if (depth >= maxDepth || !text.includes("{{")) return text;
-    return text.replace(VAR_PATTERN, (fullMatch, rawName) => {
-      const name = rawName.trim();
-      const builtin = resolveBuiltin(name, ctx);
-      if (builtin !== null) return builtin;
-      if (stack.has(name)) {
-        return fullMatch;
-      }
-      if (!Object.prototype.hasOwnProperty.call(ctx.variables, name)) {
-        return fullMatch;
-      }
-      const nextVal = ctx.variables[name] ?? "";
-      if (!nextVal.includes("{{")) return nextVal;
-      const nextStack = new Set(stack);
-      nextStack.add(name);
-      return expand(nextVal, depth + 1, nextStack);
-    });
-  }
-  return expand(input, 0, /* @__PURE__ */ new Set());
-}
-var BRACE_PATH_PARAM_RE = /(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_.-]*)\}(?!\})/gu;
-var COLON_PATH_PARAM_RE = /(?<=\/):([a-zA-Z_][a-zA-Z0-9_.-]*)(?=\/|$)/gu;
-function splitUrlParts(url) {
-  if (!url) return { origin: "", path: "", suffix: "" };
-  let suffixIdx = url.length;
-  const qIdx = url.indexOf("?");
-  const hIdx = url.indexOf("#");
-  if (qIdx >= 0 && qIdx < suffixIdx) suffixIdx = qIdx;
-  if (hIdx >= 0 && hIdx < suffixIdx) suffixIdx = hIdx;
-  const beforeSuffix = url.slice(0, suffixIdx);
-  const suffix = url.slice(suffixIdx);
-  const schemeIdx = beforeSuffix.indexOf("://");
-  if (schemeIdx >= 0) {
-    const slashIdx = beforeSuffix.indexOf("/", schemeIdx + 3);
-    if (slashIdx < 0) {
-      return { origin: beforeSuffix, path: "", suffix };
-    }
-    return {
-      origin: beforeSuffix.slice(0, slashIdx),
-      path: beforeSuffix.slice(slashIdx),
-      suffix
-    };
-  }
-  const leadingVarMatch = beforeSuffix.match(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u);
-  if (leadingVarMatch) {
-    const prefixLen = leadingVarMatch[0].length;
-    return {
-      origin: beforeSuffix.slice(0, prefixLen),
-      path: beforeSuffix.slice(prefixLen),
-      suffix
-    };
-  }
-  return { origin: "", path: beforeSuffix, suffix };
-}
-function extractPathParamNames(url) {
-  const { path } = splitUrlParts(url);
-  if (!path) return [];
-  const matches = [];
-  for (const m of path.matchAll(BRACE_PATH_PARAM_RE)) {
-    if (m[1] && typeof m.index === "number") {
-      matches.push({ index: m.index, name: m[1] });
-    }
-  }
-  for (const m of path.matchAll(COLON_PATH_PARAM_RE)) {
-    if (m[1] && typeof m.index === "number") {
-      matches.push({ index: m.index, name: m[1] });
-    }
-  }
-  matches.sort((a, b) => a.index - b.index);
-  const seen = /* @__PURE__ */ new Set();
-  const names = [];
-  for (const item of matches) {
-    if (!seen.has(item.name)) {
-      seen.add(item.name);
-      names.push(item.name);
-    }
-  }
-  return names;
-}
-function syncPathParams(url, existing, docParams) {
-  const names = extractPathParamNames(url);
-  if (names.length === 0) return [];
-  const existingByKey = /* @__PURE__ */ new Map();
-  if (existing) {
-    for (const row of existing) {
-      if (row.key && !existingByKey.has(row.key)) {
-        existingByKey.set(row.key, row);
-      }
-    }
-  }
-  const docByKey = /* @__PURE__ */ new Map();
-  if (docParams) {
-    for (const p of docParams) {
-      if (p.in === "path" && p.name && !docByKey.has(p.name)) {
-        docByKey.set(p.name, p);
-      }
-    }
-  }
-  const normalizeParamType = (raw) => {
-    if (!raw) return void 0;
-    const lower = raw.trim().toLowerCase();
-    return PARAM_VALUE_TYPES.includes(lower) ? lower : void 0;
-  };
-  return names.map((name) => {
-    const prev = existingByKey.get(name);
-    const doc = docByKey.get(name);
-    const docType = normalizeParamType(doc?.type);
-    if (prev) {
-      return {
-        ...prev,
-        key: name,
-        required: prev.required ?? doc?.required ?? true,
-        ...prev.type ? {} : docType ? { type: docType } : {},
-        ...prev.description ? {} : doc?.description ? { description: doc.description } : {}
-      };
-    }
-    const initialValue = doc?.example !== void 0 && doc.example !== "" ? String(doc.example) : doc?.defaultValue !== void 0 && doc.defaultValue !== "" ? String(doc.defaultValue) : "";
-    return {
-      id: `path-${name}`,
-      key: name,
-      value: initialValue,
-      enabled: true,
-      required: doc?.required ?? true,
-      ...docType ? { type: docType } : {},
-      ...doc?.description ? { description: doc.description } : {}
-    };
-  });
-}
-function applyPathParamsToUrl(url, pathParams, resolveValue = (v) => v, encodePath = true) {
-  if (!url || !pathParams || pathParams.length === 0) return url;
-  const { origin, path, suffix } = splitUrlParts(url);
-  if (!path) return url;
-  const valueMap = /* @__PURE__ */ new Map();
-  for (const row of pathParams) {
-    if (!row.enabled || !row.key.trim()) continue;
-    const resolved = resolveValue(row.value);
-    if (resolved !== "") {
-      valueMap.set(row.key.trim(), resolved);
-    }
-  }
-  if (valueMap.size === 0) return url;
-  const sanitizeRawPathSegment = (val) => {
-    const escaped = val.replace(/\?/gu, "%3F").replace(/#/gu, "%23").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A").replace(/\\/gu, "%5C");
-    return escaped.split("/").filter((seg) => {
-      const norm = seg.replace(/%2e/giu, ".");
-      return norm !== "..";
-    }).join("/");
-  };
-  const formatVal = (val) => encodePath ? encodeURIComponent(val) : sanitizeRawPathSegment(val);
-  let nextPath = path.replace(BRACE_PATH_PARAM_RE, (full, name) => {
-    const val = valueMap.get(name);
-    return val !== void 0 ? formatVal(val) : full;
-  });
-  nextPath = nextPath.replace(COLON_PATH_PARAM_RE, (full, name) => {
-    const val = valueMap.get(name);
-    return val !== void 0 ? formatVal(val) : full;
-  });
-  return `${origin}${nextPath}${suffix}`;
-}
-
 // examples/plugins/api-studio/src/worker/http-executor.ts
 var MAX_SSRF_REDIRECTS = 5;
 var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
@@ -16337,15 +16918,54 @@ async function checkResolvedDnsSafety(parsed, dnsLookup, failClosedOnDnsError = 
   }
   return { allowed: true };
 }
-async function readBodyCapped(response, maxBytes) {
-  if (!response.body) {
-    const text2 = await response.text();
-    const buf = Buffer.from(text2, "utf8");
-    if (buf.length <= maxBytes) {
-      return { text: text2, sizeBytes: buf.length, truncated: false };
+function isBinaryContentType(contentType, contentDisposition = "") {
+  const ct = contentType.toLowerCase().split(";")[0]?.trim() ?? "";
+  if (ct === "image/svg+xml") return false;
+  if (ct.startsWith("image/") || ct.startsWith("audio/") || ct.startsWith("video/") || ct.startsWith("font/") || ct === "application/pdf" || ct === "application/octet-stream" || ct === "application/zip" || ct === "application/gzip" || ct === "application/x-tar" || ct === "application/wasm" || ct.startsWith("application/vnd.")) {
+    return true;
+  }
+  const cd = contentDisposition.toLowerCase();
+  if (cd.includes("attachment") && !ct.startsWith("text/") && !ct.includes("json") && !ct.includes("xml")) {
+    return true;
+  }
+  return false;
+}
+function parseContentDispositionFileName(header) {
+  if (!header) return void 0;
+  const utf8Match = /filename\*\s*=\s*UTF-8''([^;\r\n]+)/iu.exec(header);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim()).replace(/[\\/\r\n]+/gu, "_");
+    } catch {
+      return utf8Match[1].trim().replace(/[\\/\r\n]+/gu, "_");
     }
+  }
+  const quotedMatch = /filename\s*=\s*"([^"\r\n]+)"/iu.exec(header);
+  if (quotedMatch?.[1]) {
+    return quotedMatch[1].trim().replace(/[\\/\r\n]+/gu, "_");
+  }
+  const plainMatch = /filename\s*=\s*([^;\s\r\n]+)/iu.exec(header);
+  if (plainMatch?.[1]) {
+    return plainMatch[1].trim().replace(/[\\/\r\n]+/gu, "_");
+  }
+  return void 0;
+}
+async function readBodyCapped(response, maxBytes, asBinary = false) {
+  if (!response.body) {
+    const ab = await response.arrayBuffer();
+    const buf = Buffer.from(ab);
+    if (buf.length <= maxBytes) {
+      return {
+        text: asBinary ? "" : buf.toString("utf8"),
+        bytes: buf,
+        sizeBytes: buf.length,
+        truncated: false
+      };
+    }
+    const sliced = buf.subarray(0, maxBytes);
     return {
-      text: buf.subarray(0, maxBytes).toString("utf8").replace(/\uFFFD+$/u, ""),
+      text: asBinary ? "" : sliced.toString("utf8").replace(/\uFFFD+$/u, ""),
+      bytes: sliced,
       sizeBytes: buf.length,
       truncated: true
     };
@@ -16383,8 +17003,8 @@ async function readBodyCapped(response, maxBytes) {
     reader.releaseLock();
   }
   const merged = Buffer.concat(chunks);
-  const text = merged.toString("utf8").replace(/\uFFFD+$/u, "");
-  return { text, sizeBytes: totalBytes, truncated };
+  const text = asBinary ? "" : merged.toString("utf8").replace(/\uFFFD+$/u, "");
+  return { text, bytes: merged, sizeBytes: totalBytes, truncated };
 }
 function resolveTargetResponseSchema(endpoint, actualStatus) {
   const responses = endpoint.docMeta?.responses ?? [];
@@ -16435,6 +17055,7 @@ function stripSensitiveHeadersForCrossOrigin(headers) {
 async function executeHttpRequest(options) {
   const {
     endpoint,
+    collection = null,
     environment,
     secrets,
     blockCloudMetadata = false,
@@ -16442,7 +17063,7 @@ async function executeHttpRequest(options) {
     fetchImpl = fetch,
     onNonSecretExtracted
   } = options;
-  const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault : void 0);
+  const dnsLookup = options.dnsLookup ?? (fetchImpl === fetch ? dnsLookupDefault2 : void 0);
   const settings = endpoint.settings ?? {};
   const maxAllowedTimeout = allowLongTimeout ? 3e4 : MAX_RPC_HTTP_TIMEOUT_MS;
   const requestedTimeout = typeof settings.timeoutMs === "number" && Number.isFinite(settings.timeoutMs) && settings.timeoutMs > 0 ? settings.timeoutMs : Number(options.timeoutMs) || DEFAULT_HTTP_TIMEOUT_MS;
@@ -16620,6 +17241,7 @@ async function executeHttpRequest(options) {
         }
         const subResult = await executeHttpRequest({
           endpoint: prereqEp,
+          collection,
           environment,
           secrets,
           cookieJar: workingJar,
@@ -16728,51 +17350,115 @@ async function executeHttpRequest(options) {
     }
   }
   const targetUrl = urlCheck.parsed;
-  for (const row of endpoint.params) {
+  const effectiveParams = mergeEffectiveKeyValueRows(collection, endpoint, "params");
+  for (const row of effectiveParams) {
     if (!row.enabled || !row.key.trim()) continue;
     targetUrl.searchParams.append(resolveStr(row.key.trim()), resolveStr(row.value));
   }
   const headers = {};
-  for (const row of endpoint.headers) {
+  const effectiveHeaders = mergeEffectiveKeyValueRows(collection, endpoint, "headers");
+  for (const row of effectiveHeaders) {
     if (!row.enabled || !row.key.trim()) continue;
     headers[row.key.trim()] = resolveStr(row.value);
   }
-  let storedEndpointSecret = null;
-  if (endpoint.auth.type !== "none" && endpoint.auth.hasStoredSecret && secrets.getEndpointAuthSecret) {
-    storedEndpointSecret = await secrets.getEndpointAuthSecret(endpoint.id);
+  const resolvedAuthInfo = resolveEffectiveAuth(collection, endpoint);
+  const effectiveAuth = resolvedAuthInfo.auth;
+  const authScopeKind = resolvedAuthInfo.source.kind === "folder" || resolvedAuthInfo.source.kind === "collection" ? resolvedAuthInfo.source.kind : "endpoint";
+  const authScopeId = resolvedAuthInfo.source.id || endpoint.id;
+  let storedScopeSecret = null;
+  if (effectiveAuth.type !== "none" && effectiveAuth.type !== "inherit" && effectiveAuth.hasStoredSecret) {
+    if (secrets.getScopedAuthSecret) {
+      storedScopeSecret = await secrets.getScopedAuthSecret(authScopeKind, authScopeId);
+    } else if (authScopeKind === "endpoint" && secrets.getEndpointAuthSecret) {
+      storedScopeSecret = await secrets.getEndpointAuthSecret(endpoint.id);
+    }
   }
-  if (endpoint.auth.type === "bearer") {
-    const rawToken = endpoint.auth.token.trim() || storedEndpointSecret || "";
+  if (effectiveAuth.type === "bearer") {
+    const rawToken = effectiveAuth.token.trim() || storedScopeSecret || "";
     const resolvedToken = rawToken ? resolveStr(rawToken) : "";
     if (resolvedToken) {
       secretValues.push(resolvedToken);
       headers.Authorization = resolvedToken.startsWith("Bearer ") ? resolvedToken : `Bearer ${resolvedToken}`;
     }
-  } else if (endpoint.auth.type === "basic") {
-    const u = resolveStr(endpoint.auth.username);
-    const rawPass = endpoint.auth.password || storedEndpointSecret || "";
+  } else if (effectiveAuth.type === "basic") {
+    const u = resolveStr(effectiveAuth.username);
+    const rawPass = effectiveAuth.password || storedScopeSecret || "";
     const p = resolveStr(rawPass);
     if (p) secretValues.push(p);
     const encoded = Buffer.from(`${u}:${p}`, "utf8").toString("base64");
     secretValues.push(encoded);
     headers.Authorization = `Basic ${encoded}`;
-  } else if (endpoint.auth.type === "apikey" && endpoint.auth.key.trim()) {
-    const k = resolveStr(endpoint.auth.key.trim());
-    const rawVal = endpoint.auth.value || storedEndpointSecret || "";
+  } else if (effectiveAuth.type === "apikey" && effectiveAuth.key.trim()) {
+    const k = resolveStr(effectiveAuth.key.trim());
+    const rawVal = effectiveAuth.value || storedScopeSecret || "";
     const v = resolveStr(rawVal);
     if (v) secretValues.push(v);
-    if (endpoint.auth.in === "query") {
+    if (effectiveAuth.in === "query") {
       targetUrl.searchParams.set(k, v);
     } else {
       headers[k] = v;
     }
+  } else if (effectiveAuth.type === "oauth2") {
+    let accessToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "access") : null;
+    const expired = isOAuth2TokenExpired(effectiveAuth.expiresAt, 30);
+    if ((!accessToken || expired) && effectiveAuth.tokenUrl.trim()) {
+      const refreshToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "refresh") : null;
+      const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || "";
+      if (clientSecret) secretValues.push(clientSecret);
+      try {
+        let fetched = null;
+        if (refreshToken) {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: "refresh_token",
+            clientSecret,
+            refreshToken,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup
+          });
+        } else if (effectiveAuth.grantType === "client_credentials") {
+          fetched = await fetchOAuth2Token({
+            config: effectiveAuth,
+            grantType: "client_credentials",
+            clientSecret,
+            resolveTemplate: resolveStr,
+            blockCloudMetadata,
+            fetchImpl,
+            dnsLookup
+          });
+        }
+        if (fetched?.accessToken) {
+          accessToken = fetched.accessToken;
+          if (secrets.setOAuth2Tokens) {
+            await secrets.setOAuth2Tokens(authScopeKind, authScopeId, {
+              accessToken: fetched.accessToken,
+              refreshToken: fetched.refreshToken ?? refreshToken ?? void 0,
+              expiresAt: fetched.expiresAt
+            });
+          }
+        }
+      } catch (oauthErr) {
+        return makeBlockedResult(
+          oauthErr instanceof Error ? oauthErr.message : "OAuth 2.0 token acquisition failed.",
+          targetUrl.toString()
+        );
+      }
+    }
+    if (accessToken) {
+      secretValues.push(accessToken);
+      const prefix = (effectiveAuth.tokenPrefix || "Bearer").trim();
+      headers.Authorization = prefix ? `${prefix} ${accessToken}` : accessToken;
+    }
   }
+  const effectiveCookies = mergeEffectiveKeyValueRows(collection, endpoint, "cookies");
   const manualCookieKey = getManualCookieHeaderKey(headers);
   const manualCookieHeader = manualCookieKey ? headers[manualCookieKey] : "";
   const jarMatches = useCookieJar ? matchCookiesForUrl(workingJar, targetUrl.toString()) : [];
   const mergedCookies = buildMergedCookieHeader({
     jarCookies: jarMatches,
-    endpointCookies: endpoint.cookies,
+    endpointCookies: effectiveCookies,
     manualCookieHeader,
     resolveValue: resolveStr
   });
@@ -16786,6 +17472,7 @@ async function executeHttpRequest(options) {
     headers.Cookie = mergedCookies.cookieHeader;
   }
   let bodyPayload;
+  let outboundBodySummary;
   const hasContentType = Object.keys(headers).some((k) => k.toLowerCase() === "content-type");
   if (endpoint.method !== "GET" && endpoint.method !== "HEAD") {
     if (endpoint.body.mode === "graphql") {
@@ -16799,14 +17486,17 @@ async function executeHttpRequest(options) {
         return makeBlockedResult(built.error, targetUrl.toString());
       }
       bodyPayload = built.json;
+      outboundBodySummary = built.json;
     } else if (endpoint.body.mode === "json") {
       if (!hasContentType) headers["Content-Type"] = "application/json";
       bodyPayload = resolveStr(endpoint.body.content);
+      outboundBodySummary = bodyPayload;
     } else if (endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
       if (!hasContentType && endpoint.body.contentType) {
         headers["Content-Type"] = endpoint.body.contentType;
       }
       bodyPayload = resolveStr(endpoint.body.content);
+      outboundBodySummary = bodyPayload;
     } else if (endpoint.body.mode === "form-urlencoded") {
       if (!hasContentType) headers["Content-Type"] = "application/x-www-form-urlencoded";
       const usp = new URLSearchParams();
@@ -16815,15 +17505,66 @@ async function executeHttpRequest(options) {
         usp.append(resolveStr(row.key.trim()), resolveStr(row.value));
       }
       bodyPayload = usp.toString();
+      outboundBodySummary = bodyPayload;
+    } else if (endpoint.body.mode === "form-data") {
+      for (const k of Object.keys(headers)) {
+        if (k.toLowerCase() === "content-type") delete headers[k];
+      }
+      const fd = new FormData();
+      const summaryLines = [];
+      let totalUploadBytes = 0;
+      for (const row of endpoint.body.formDataRows ?? []) {
+        if (!row.enabled || !row.key.trim()) continue;
+        const fieldKey = resolveStr(row.key.trim());
+        if (row.fieldType === "file") {
+          if (!row.base64Data) continue;
+          const bytes = Buffer.from(row.base64Data, "base64");
+          totalUploadBytes += bytes.byteLength;
+          if (totalUploadBytes > MAX_UPLOAD_FILE_BYTES) {
+            return makeBlockedResult(
+              `Multipart upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
+              targetUrl.toString()
+            );
+          }
+          const mime = row.mimeType || "application/octet-stream";
+          const fname = row.fileName || "file.bin";
+          fd.append(fieldKey, new Blob([bytes], { type: mime }), fname);
+          summaryLines.push(`${fieldKey}: @${fname} (${mime}, ${bytes.byteLength} B)`);
+        } else {
+          const val = resolveStr(row.value);
+          fd.append(fieldKey, val);
+          const safeVal = isSensitiveBodyKey(fieldKey) ? REDACTED_VALUE : redactSecretsInString(val, secretValues);
+          summaryLines.push(`${fieldKey}: ${safeVal}`);
+        }
+      }
+      bodyPayload = fd;
+      outboundBodySummary = summaryLines.length > 0 ? `[multipart/form-data]
+${summaryLines.join("\n")}` : "[multipart/form-data (empty)]";
+    } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.base64Data) {
+      const bytes = Buffer.from(endpoint.body.binary.base64Data, "base64");
+      if (bytes.byteLength > MAX_UPLOAD_FILE_BYTES) {
+        return makeBlockedResult(
+          `Binary upload exceeded the ${Math.round(MAX_UPLOAD_FILE_BYTES / (1024 * 1024))} MB limit.`,
+          targetUrl.toString()
+        );
+      }
+      const mime = endpoint.body.binary.mimeType || "application/octet-stream";
+      if (!hasContentType) headers["Content-Type"] = mime;
+      bodyPayload = new Uint8Array(bytes);
+      outboundBodySummary = `[binary: ${endpoint.body.binary.fileName || "file.bin"}, ${mime}, ${bytes.byteLength} B]`;
     }
   }
   resolvedUrl = targetUrl.toString();
   const safeResolvedUrl = redactUrl(resolvedUrl, secretValues);
-  const redactedCurl = buildRedactedCurl(endpoint, resolvedUrl, secretValues);
+  const redactedCurl = buildRedactedCurl(
+    { ...endpoint, headers: effectiveHeaders, params: effectiveParams, auth: effectiveAuth },
+    resolvedUrl,
+    secretValues
+  );
   let lastOutboundMethod = endpoint.method;
   let lastOutboundUrl = resolvedUrl;
   let lastOutboundHeaders = { ...headers };
-  let lastOutboundBody = bodyPayload;
+  let lastOutboundBody = outboundBodySummary;
   const timestamp = (/* @__PURE__ */ new Date()).toISOString();
   const start = Date.now();
   const deadlineSignal = AbortSignal.timeout(timeoutMs);
@@ -16841,7 +17582,7 @@ async function executeHttpRequest(options) {
         lastOutboundMethod = currentMethod;
         lastOutboundUrl = currentUrl;
         lastOutboundHeaders = { ...currentHeaders };
-        lastOutboundBody = currentBody;
+        lastOutboundBody = typeof currentBody === "string" ? currentBody : currentBody ? outboundBodySummary : void 0;
         res = await fetchImpl(currentUrl, {
           method: currentMethod,
           headers: currentHeaders,
@@ -16935,12 +17676,22 @@ async function executeHttpRequest(options) {
       });
     }
     const durationMs = Math.max(0, Date.now() - start);
-    const { text: rawBody, sizeBytes, truncated } = await readBodyCapped(res, MAX_RESPONSE_BYTES);
     const responseHeaders = {};
     res.headers.forEach((value, key) => {
       responseHeaders[key] = value;
     });
     const contentType = responseHeaders["content-type"] ?? "";
+    const contentDisposition = responseHeaders["content-disposition"] ?? "";
+    const isBinary = isBinaryContentType(contentType, contentDisposition);
+    const fileName = parseContentDispositionFileName(contentDisposition);
+    const bodyCap = isBinary ? MAX_BINARY_RESPONSE_BYTES : MAX_RESPONSE_BYTES;
+    const { text: rawText, bytes: rawBytes, sizeBytes, truncated } = await readBodyCapped(
+      res,
+      bodyCap,
+      isBinary
+    );
+    const rawBody = isBinary ? `[Binary response: ${contentType || "application/octet-stream"}, ${sizeBytes} B${truncated ? ", truncated" : ""}]` : rawText;
+    const bodyBase64 = isBinary ? rawBytes.toString("base64") : void 0;
     let parsedJson = void 0;
     let hasJson = false;
     if (rawBody.trim().startsWith("{") || rawBody.trim().startsWith("[") || contentType.includes("json")) {
@@ -17016,6 +17767,8 @@ async function executeHttpRequest(options) {
       headers: responseHeaders,
       body: rawBody,
       contentType,
+      ...isBinary ? { isBinary: true, bodyBase64 } : {},
+      ...fileName ? { fileName } : {},
       assertions,
       extractions: evaluatedExtractions.map((e) => e.result),
       schemaValidation,
@@ -17084,7 +17837,7 @@ async function executeHttpRequest(options) {
 function buildHistoryEntry(endpoint, response, secretValues) {
   const assertionsPassed = response.assertions.filter((a) => a.passed).length;
   return {
-    id: `hist-${randomUUID().slice(0, 12)}`,
+    id: `hist-${randomUUID2().slice(0, 12)}`,
     timestamp: response.timestamp,
     method: endpoint.method,
     url: redactUrl(response.resolvedUrl || endpoint.url, secretValues),
@@ -17109,6 +17862,16 @@ function buildHistoryEntry(endpoint, response, secretValues) {
           secretValues
         ).slice(0, 2048),
         formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
+        formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((r) => ({
+          ...r,
+          value: r.fieldType === "text" ? isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues) : "",
+          base64Data: void 0
+        })) : void 0,
+        binary: endpoint.body.binary ? {
+          fileName: endpoint.body.binary.fileName,
+          mimeType: endpoint.body.binary.mimeType,
+          sizeBytes: endpoint.body.binary.sizeBytes
+        } : void 0,
         graphql: endpoint.body.graphql ? (() => {
           const safe = redactGraphqlBodyConfig(endpoint.body.graphql, secretValues);
           return {
@@ -17139,7 +17902,7 @@ var MAX_OFFICIAL_HUB_SPEC_TIMEOUT_MS = 3e4;
 var DEFAULT_SPEC_FETCH_TIMEOUT_MS = MAX_RPC_HTTP_TIMEOUT_MS;
 async function fetchRemoteSpecSafely(options) {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const dnsLookup = options.dnsLookup ?? dnsLookupDefault;
+  const dnsLookup = options.dnsLookup ?? dnsLookupDefault2;
   const blockCloudMetadata = options.blockCloudMetadata !== false;
   const maxBytes = Math.max(
     1024,
@@ -17299,7 +18062,7 @@ function createOfficialHubSpecCache(options) {
 }
 
 // examples/plugins/api-studio/src/worker/mock-server.ts
-import http from "node:http";
+import http2 from "node:http";
 function extractRoutePath(rawUrl) {
   const cleaned = rawUrl.replace(/\{\{[^}]+\}\}/gu, "").trim();
   if (!cleaned) return "/";
@@ -17476,7 +18239,7 @@ function createLocalMockServer(onStatusChange) {
         return { ...state };
       }
       routes = compileMockRoutes(collections2);
-      const nextServer = http.createServer((req, res) => {
+      const nextServer = http2.createServer((req, res) => {
         void handleRequest(req, res).catch((err) => {
           sendJson(res, 500, {
             error: "MOCK_INTERNAL_ERROR",
@@ -17540,9 +18303,9 @@ function createLocalMockServer(onStatusChange) {
 }
 
 // examples/plugins/api-studio/src/worker/sse-client.ts
-import { randomUUID as randomUUID2 } from "node:crypto";
-import { lookup as dnsLookupDefault2 } from "node:dns/promises";
-import http2 from "node:http";
+import { randomUUID as randomUUID3 } from "node:crypto";
+import { lookup as dnsLookupDefault3 } from "node:dns/promises";
+import http3 from "node:http";
 import https from "node:https";
 
 // examples/plugins/api-studio/src/shared/sse.ts
@@ -17820,7 +18583,7 @@ function buildSafeLookup(blockCloudMetadata, customDnsLookup) {
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault2(host, o);
+      const raw = await dnsLookupDefault3(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -18142,7 +18905,7 @@ function createSseClientManager(onEvent) {
         return snapshot();
       }
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault2(host, o);
+        const raw = await dnsLookupDefault3(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       const verifyTargetHost = async (targetUrl) => {
@@ -18198,7 +18961,7 @@ function createSseClientManager(onEvent) {
               resolve(snapshot());
             }
           };
-          const transport = targetUrl.protocol === "https:" ? https : http2;
+          const transport = targetUrl.protocol === "https:" ? https : http3;
           const req = transport.request(
             targetUrl,
             {
@@ -18424,7 +19187,7 @@ function createSseClientManager(onEvent) {
                     if (nextReason.truncated) aggregatedTruncated = true;
                   }
                   const record = {
-                    id: randomUUID2(),
+                    id: randomUUID3(),
                     seq,
                     event: safeEventName,
                     ...safeEventId !== void 0 ? { eventId: safeEventId } : {},
@@ -18622,8 +19385,8 @@ function createSseClientManager(onEvent) {
 }
 
 // examples/plugins/api-studio/src/worker/ws-client.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { lookup as dnsLookupDefault3 } from "node:dns/promises";
+import { randomUUID as randomUUID4 } from "node:crypto";
+import { lookup as dnsLookupDefault4 } from "node:dns/promises";
 
 // ../../../tmp/atelier-deps/node_modules/ws/wrapper.mjs
 var import_stream = __toESM(require_stream(), 1);
@@ -18779,7 +19542,7 @@ function buildSafeLookup2(blockCloudMetadata, customDnsLookup) {
     const opts = typeof options === "object" && options !== null ? options : typeof options === "number" ? { family: options } : {};
     if (!cb) return;
     const lookupImpl = customDnsLookup ?? (async (host, o) => {
-      const raw = await dnsLookupDefault3(host, o);
+      const raw = await dnsLookupDefault4(host, o);
       return Array.isArray(raw) ? raw : [raw];
     });
     void lookupImpl(hostname, { all: true }).then((records) => {
@@ -18865,7 +19628,7 @@ function createWsClientManager(onEvent) {
   function pushFrame(direction, rawText, sizeBytes, truncated) {
     const safePayload = redactSecretsInString(rawText, activeSecrets);
     const frame = {
-      id: `wsf-${randomUUID3().slice(0, 8)}`,
+      id: `wsf-${randomUUID4().slice(0, 8)}`,
       direction,
       payload: safePayload,
       sizeBytes: sizeBytes ?? Buffer.byteLength(rawText, "utf8"),
@@ -19045,7 +19808,7 @@ function createWsClientManager(onEvent) {
     const parsedHost = urlCheck.parsed.hostname.trim().toLowerCase();
     if (blockCloudMetadata && parsedHost && parsedHost !== "localhost" && !isIpLiteralHost(parsedHost)) {
       const lookupImpl = options.dnsLookup ?? (async (host, o) => {
-        const raw = await dnsLookupDefault3(host, o);
+        const raw = await dnsLookupDefault4(host, o);
         return Array.isArray(raw) ? raw : [raw];
       });
       try {
@@ -19435,7 +20198,7 @@ async function scanWorkspaceSpecs(fs) {
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-var API_STUDIO_DB_SCHEMA_VERSION = 2;
+var API_STUDIO_DB_SCHEMA_VERSION = 3;
 function safeJsonParse(raw, fallback) {
   if (typeof raw !== "string" || !raw) return fallback;
   try {
@@ -19498,6 +20261,7 @@ function openApiStudioDb(dbPath) {
         parent_id TEXT,
         name TEXT NOT NULL,
         source_json TEXT,
+        defaults_json TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_folders_collection ON folders(collection_id, sort_order);
@@ -19586,6 +20350,10 @@ function openApiStudioDb(dbPath) {
           );
         `);
       }
+      const folderCols = db.prepare("PRAGMA table_info(folders)").all();
+      if (!folderCols.some((c) => c.name === "defaults_json")) {
+        db.exec("ALTER TABLE folders ADD COLUMN defaults_json TEXT;");
+      }
       db.exec(`PRAGMA user_version = ${API_STUDIO_DB_SCHEMA_VERSION};`);
       db.exec("COMMIT");
     } catch (err) {
@@ -19612,14 +20380,16 @@ function openApiStudioDb(dbPath) {
   }
   function loadFoldersForCollection(collectionId) {
     const rows = db.prepare(
-      "SELECT id, name, parent_id, source_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
+      "SELECT id, name, parent_id, source_json, defaults_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
     ).all(collectionId);
     return rows.map((r) => {
       const source = r.source_json ? safeJsonParse(r.source_json, void 0) : void 0;
+      const defaults = r.defaults_json ? safeJsonParse(r.defaults_json, void 0) : void 0;
       return {
         id: r.id,
         name: r.name,
         ...r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null },
+        ...defaults ? { defaults } : {},
         ...source ? { source } : {}
       };
     });
@@ -19636,6 +20406,7 @@ function openApiStudioDb(dbPath) {
       ...row.version ? { version: row.version } : {},
       ...row.description ? { description: row.description } : {},
       ...meta.servers ? { servers: meta.servers } : {},
+      ...meta.defaults ? { defaults: meta.defaults } : {},
       folders,
       ...meta.wsSessions ? { wsSessions: meta.wsSessions } : {},
       ...meta.source ? { source: meta.source } : {},
@@ -19653,6 +20424,7 @@ function openApiStudioDb(dbPath) {
     );
     const metaJson = JSON.stringify({
       ...collection.servers ? { servers: collection.servers } : {},
+      ...collection.defaults ? { defaults: collection.defaults } : {},
       ...collection.wsSessions ? { wsSessions: collection.wsSessions } : {},
       ...collection.source ? { source: collection.source } : {}
     });
@@ -19679,7 +20451,7 @@ function openApiStudioDb(dbPath) {
     db.prepare("DELETE FROM endpoints WHERE collection_id = ?").run(collection.id);
     db.prepare("DELETE FROM endpoints_fts WHERE collection_id = ?").run(collection.id);
     const insertFolder = db.prepare(
-      "INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
+      "INSERT INTO folders (id, collection_id, parent_id, name, source_json, defaults_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)"
     );
     collection.folders.forEach((folder, idx) => {
       insertFolder.run(
@@ -19688,6 +20460,7 @@ function openApiStudioDb(dbPath) {
         folder.parentId ?? null,
         folder.name,
         folder.source ? JSON.stringify(folder.source) : null,
+        folder.defaults ? JSON.stringify(folder.defaults) : null,
         idx
       );
     });
@@ -19857,6 +20630,7 @@ function openApiStudioDb(dbPath) {
         ...summary.version ? { version: summary.version } : {},
         ...summary.description ? { description: summary.description } : {},
         ...summary.servers ? { servers: summary.servers } : {},
+        ...summary.defaults ? { defaults: summary.defaults } : {},
         folders: summary.folders,
         endpoints,
         ...(() => {
@@ -19901,7 +20675,7 @@ function openApiStudioDb(dbPath) {
       runInTransaction(() => {
         db.prepare("DELETE FROM folders WHERE collection_id = ?").run(collectionId);
         const insertFolder = db.prepare(
-          "INSERT INTO folders (id, collection_id, parent_id, name, source_json, sort_order) VALUES (?, ?, ?, ?, ?, ?)"
+          "INSERT INTO folders (id, collection_id, parent_id, name, source_json, defaults_json, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)"
         );
         folders.forEach((folder, idx) => {
           insertFolder.run(
@@ -19910,6 +20684,7 @@ function openApiStudioDb(dbPath) {
             folder.parentId ?? null,
             folder.name,
             folder.source ? JSON.stringify(folder.source) : null,
+            folder.defaults ? JSON.stringify(folder.defaults) : null,
             idx
           );
         });
@@ -19930,6 +20705,10 @@ function openApiStudioDb(dbPath) {
         if ("servers" in patch) {
           if (patch.servers) nextMeta.servers = patch.servers;
           else delete nextMeta.servers;
+        }
+        if ("defaults" in patch) {
+          if (patch.defaults) nextMeta.defaults = patch.defaults;
+          else delete nextMeta.defaults;
         }
         if ("wsSessions" in patch) {
           if (patch.wsSessions) nextMeta.wsSessions = patch.wsSessions;
@@ -20537,6 +21316,7 @@ var PROJECT_ID = process.env.ATELIER_PROJECT_ID || "global";
 var STREAM_WINDOW_BYTES = 262144;
 var METHOD_SET2 = new Set(HTTP_METHODS);
 var bridge = createHostBridge();
+var pkceSessions = createPkceSessionManager();
 var collections = [];
 var environments = [];
 var activeEnvId = null;
@@ -20596,6 +21376,7 @@ function buildCollectionSummaryFromMemory(col) {
     ...col.version ? { version: col.version } : {},
     ...col.description ? { description: col.description } : {},
     ...col.servers ? { servers: col.servers } : {},
+    ...col.defaults ? { defaults: col.defaults } : {},
     folders: col.folders,
     ...col.wsSessions ? { wsSessions: col.wsSessions } : {},
     ...col.source ? { source: col.source } : {},
@@ -20717,7 +21498,7 @@ var secretResolver = {
         existing.hasSecret = true;
       } else {
         env.variables.push({
-          id: `var-${randomUUID4().slice(0, 8)}`,
+          id: `var-${randomUUID5().slice(0, 8)}`,
           key: varKey,
           value: "",
           secret: true,
@@ -20738,8 +21519,134 @@ var secretResolver = {
     } catch {
       return null;
     }
+  },
+  async getScopedAuthSecret(scopeKind, scopeId) {
+    try {
+      const val = await bridge.hostCall("credentials", "get", {
+        key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId)
+      });
+      return typeof val === "string" ? val : null;
+    } catch {
+      return null;
+    }
+  },
+  async getOAuth2Token(scopeKind, scopeId, tokenKind) {
+    try {
+      const val = await bridge.hostCall("credentials", "get", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, tokenKind)
+      });
+      return typeof val === "string" && val.length > 0 ? val : null;
+    } catch {
+      return null;
+    }
+  },
+  async setOAuth2Tokens(scopeKind, scopeId, tokens) {
+    await bridge.hostCall("credentials", "set", {
+      key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "access"),
+      value: tokens.accessToken
+    });
+    if (tokens.refreshToken) {
+      await bridge.hostCall("credentials", "set", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "refresh"),
+        value: tokens.refreshToken
+      });
+    }
+    updateScopeOAuth2Meta(scopeKind, scopeId, {
+      hasAccessToken: true,
+      ...tokens.refreshToken ? { hasRefreshToken: true } : {},
+      ...tokens.expiresAt ? { expiresAt: tokens.expiresAt } : {}
+    });
   }
 };
+function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  if (scopeKind === "collection") {
+    const col = collections.find((c) => c.id === scopeId);
+    if (col?.defaults?.auth?.type === "oauth2") {
+      col.defaults = {
+        ...col.defaults,
+        auth: {
+          ...col.defaults.auth,
+          hasAccessToken: meta.hasAccessToken,
+          ...meta.hasRefreshToken !== void 0 ? { hasRefreshToken: meta.hasRefreshToken } : {},
+          expiresAt: meta.expiresAt
+        }
+      };
+      col.updatedAt = now;
+      studioDb?.updateCollectionMeta(col.id, { defaults: col.defaults, updatedAt: now });
+    }
+  } else if (scopeKind === "folder") {
+    for (const col of collections) {
+      const folder = col.folders.find((f) => f.id === scopeId);
+      if (folder?.defaults?.auth?.type === "oauth2") {
+        folder.defaults = {
+          ...folder.defaults,
+          auth: {
+            ...folder.defaults.auth,
+            hasAccessToken: meta.hasAccessToken,
+            ...meta.hasRefreshToken !== void 0 ? { hasRefreshToken: meta.hasRefreshToken } : {},
+            expiresAt: meta.expiresAt
+          }
+        };
+        col.updatedAt = now;
+        studioDb?.replaceCollectionFolders(col.id, col.folders);
+        break;
+      }
+    }
+  } else {
+    const found = findEndpointById(scopeId);
+    if (found?.endpoint.auth.type === "oauth2") {
+      found.endpoint.auth = {
+        ...found.endpoint.auth,
+        hasAccessToken: meta.hasAccessToken,
+        ...meta.hasRefreshToken !== void 0 ? { hasRefreshToken: meta.hasRefreshToken } : {},
+        expiresAt: meta.expiresAt
+      };
+      found.endpoint.updatedAt = now;
+      studioDb?.upsertEndpoint(found.collection.id, found.endpoint);
+    }
+  }
+}
+async function sanitizeScopeDefaultsForPersistence(scopeKind, scopeId, defaults) {
+  if (!defaults?.auth) return defaults;
+  const auth = defaults.auth;
+  let secretValue = "";
+  let safeAuth = auth;
+  if (auth.type === "bearer" && auth.token?.trim()) {
+    secretValue = auth.token.trim();
+    safeAuth = { ...auth, token: "", hasStoredSecret: true };
+  } else if (auth.type === "basic" && auth.password?.trim()) {
+    secretValue = auth.password.trim();
+    safeAuth = { ...auth, password: "", hasStoredSecret: true };
+  } else if (auth.type === "apikey" && auth.value?.trim()) {
+    secretValue = auth.value.trim();
+    safeAuth = { ...auth, value: "", hasStoredSecret: true };
+  } else if (auth.type === "oauth2" && auth.clientSecret?.trim()) {
+    secretValue = auth.clientSecret.trim();
+    safeAuth = { ...auth, clientSecret: "", hasStoredSecret: true };
+  }
+  if (secretValue) {
+    await bridge.hostCall("credentials", "set", { key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId), value: secretValue });
+  }
+  return { ...defaults, auth: safeAuth };
+}
+async function buildEnvTemplateResolver(envId) {
+  const env = resolveActiveEnvironment(envId ?? activeEnvId);
+  const vars = {};
+  if (env) {
+    if (env.baseUrl) vars.baseUrl = env.baseUrl;
+    for (const v of env.variables) {
+      if (!v.enabled || !v.key.trim()) continue;
+      if (v.secret) {
+        const val = await secretResolver.getEnvSecret(env.id, v.key.trim());
+        if (typeof val === "string") vars[v.key.trim()] = val;
+      } else {
+        vars[v.key.trim()] = v.value;
+      }
+    }
+  }
+  return (raw) => resolveTemplateString(raw, { variables: vars });
+}
 function upsertNonSecretEnvVar(envId, varKey, value) {
   const env = environments.find((e) => e.id === envId);
   if (!env) return;
@@ -20749,7 +21656,7 @@ function upsertNonSecretEnvVar(envId, varKey, value) {
     existing.secret = false;
   } else {
     env.variables.push({
-      id: `var-${randomUUID4().slice(0, 8)}`,
+      id: `var-${randomUUID5().slice(0, 8)}`,
       key: varKey,
       value,
       secret: false,
@@ -20866,7 +21773,7 @@ async function executeCollectionRun(params) {
   const endpointFilter = params.endpointIds && params.endpointIds.length > 0 ? new Set(params.endpointIds) : null;
   const targetEndpoints = endpointFilter ? baseEndpoints.filter((ep) => endpointFilter.has(ep.id)) : baseEndpoints;
   const runTargets = expandRunTargetsWithCases(targetEndpoints, true);
-  const runId = `run-${randomUUID4().slice(0, 10)}`;
+  const runId = `run-${randomUUID5().slice(0, 10)}`;
   const startedAt = (/* @__PURE__ */ new Date()).toISOString();
   const startMs = Date.now();
   const env = resolveActiveEnvironment(params.envId);
@@ -20895,6 +21802,7 @@ async function executeCollectionRun(params) {
     const ep = target.endpoint;
     const execRes = await executeHttpRequest({
       endpoint: ep,
+      collection: col,
       schemaRootDoc: resolveSchemaRootDocForCollection(col.id),
       environment: env,
       secrets: secretResolver,
@@ -21136,6 +22044,10 @@ async function handleRpc(method, rawParams) {
       if (Array.isArray(input.servers)) {
         col.servers = input.servers;
         patch.servers = col.servers;
+      }
+      if ("defaults" in input) {
+        col.defaults = await sanitizeScopeDefaultsForPersistence("collection", collectionId, input.defaults);
+        patch.defaults = col.defaults;
       }
       if (Array.isArray(input.wsSessions)) {
         col.wsSessions = input.wsSessions;
@@ -21512,6 +22424,143 @@ async function handleRpc(method, rawParams) {
       }
       return { ok: true, hasStoredSecret: Boolean(value) };
     }
+    case "secrets.setScopedAuth": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const value = String(input.value ?? "");
+      if (!scopeId) throw new Error("scopeId is required.");
+      const credKey = scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId);
+      if (value) {
+        await bridge.hostCall("credentials", "set", { key: credKey, value });
+      } else {
+        await bridge.hostCall("credentials", "delete", { key: credKey });
+      }
+      return { ok: true, hasStoredSecret: Boolean(value) };
+    }
+    case "oauth2.fetchToken": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const config = input.config;
+      if (!scopeId || !config || config.type !== "oauth2") {
+        throw new Error("scopeId and oauth2 config are required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || "";
+      if (clientSecret) {
+        await bridge.hostCall("credentials", "set", {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret
+        });
+      } else {
+        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
+      }
+      const grantType = input.grantType === "refresh_token" ? "refresh_token" : "client_credentials";
+      const refreshToken = grantType === "refresh_token" ? await secretResolver.getOAuth2Token?.(scopeKind, scopeId, "refresh") || void 0 : void 0;
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType,
+        clientSecret,
+        refreshToken,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken ?? refreshToken,
+        expiresAt: tokenRes.expiresAt
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken || refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt
+      };
+    }
+    case "oauth2.startPkce": {
+      const config = input.config;
+      if (!config || config.type !== "oauth2") {
+        throw new Error("oauth2 config is required.");
+      }
+      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      return await pkceSessions.startSession(config, resolveTemplate);
+    }
+    case "oauth2.pollPkce": {
+      const sessionId = String(input.sessionId ?? "").trim();
+      if (!sessionId) throw new Error("sessionId is required.");
+      return pkceSessions.getSessionStatus(sessionId);
+    }
+    case "oauth2.exchangeCode": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      const sessionId = String(input.sessionId ?? "").trim();
+      const manualInput = typeof input.codeOrUrl === "string" ? input.codeOrUrl : void 0;
+      const config = input.config;
+      if (!scopeId || !config || config.type !== "oauth2") {
+        throw new Error("scopeId and oauth2 config are required.");
+      }
+      const consumed = pkceSessions.consumeSession(sessionId, manualInput);
+      const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
+      const resolveTemplate = await buildEnvTemplateResolver(envId);
+      let clientSecret = config.clientSecret?.trim() || "";
+      if (clientSecret) {
+        await bridge.hostCall("credentials", "set", {
+          key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
+          value: clientSecret
+        });
+      } else {
+        clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
+      }
+      const tokenRes = await fetchOAuth2Token({
+        config,
+        grantType: "authorization_code",
+        clientSecret,
+        code: consumed.code,
+        codeVerifier: consumed.codeVerifier,
+        redirectUri: consumed.redirectUri || config.redirectUri,
+        resolveTemplate,
+        blockCloudMetadata: input.blockCloudMetadata !== false
+      });
+      await secretResolver.setOAuth2Tokens?.(scopeKind, scopeId, {
+        accessToken: tokenRes.accessToken,
+        refreshToken: tokenRes.refreshToken,
+        expiresAt: tokenRes.expiresAt
+      });
+      return {
+        ok: true,
+        hasAccessToken: true,
+        hasRefreshToken: Boolean(tokenRes.refreshToken),
+        hasStoredSecret: Boolean(clientSecret),
+        tokenType: tokenRes.tokenType,
+        scope: tokenRes.scope,
+        expiresAt: tokenRes.expiresAt
+      };
+    }
+    case "oauth2.clearToken": {
+      const scopeKindRaw = String(input.scopeKind ?? "endpoint").trim();
+      const scopeKind = scopeKindRaw === "collection" || scopeKindRaw === "folder" ? scopeKindRaw : "endpoint";
+      const scopeId = String(input.scopeId ?? "").trim();
+      if (!scopeId) throw new Error("scopeId is required.");
+      await bridge.hostCall("credentials", "delete", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "access")
+      }).catch(() => void 0);
+      await bridge.hostCall("credentials", "delete", {
+        key: oauth2TokenCredentialKey(PROJECT_ID, scopeKind, scopeId, "refresh")
+      }).catch(() => void 0);
+      updateScopeOAuth2Meta(scopeKind, scopeId, {
+        hasAccessToken: false,
+        hasRefreshToken: false,
+        expiresAt: void 0
+      });
+      return { ok: true };
+    }
     case "env.setSecret": {
       const envId = String(input.envId ?? "").trim();
       const key = String(input.key ?? "").trim();
@@ -21849,8 +22898,10 @@ async function handleRpc(method, rawParams) {
       const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
       const env = resolveActiveEnvironment(envId);
       const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
+      const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint,
+        collection: sendCol,
         environment: env,
         secrets: secretResolver,
         cookieJar: cookies,
@@ -21896,8 +22947,11 @@ async function handleRpc(method, rawParams) {
         assertions: [],
         extractions: []
       };
+      const gqlColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
+      const gqlCol = gqlColId ? collections.find((c) => c.id === gqlColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint: introspectEndpoint,
+        collection: gqlCol,
         environment: env,
         secrets: secretResolver,
         timeoutMs: typeof input.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.min(Math.max(Math.round(input.timeoutMs), 1e3), 6e4) : 15e3,
@@ -22184,8 +23238,10 @@ async function handleRpc(method, rawParams) {
       }
       const env = resolveActiveEnvironment(typeof input.envId === "string" ? input.envId : void 0);
       const mcpColId = endpointId ? studioDb?.getEndpoint(endpointId)?.collectionId ?? findEndpointById(endpointId)?.collection.id ?? activeCollectionId : activeCollectionId;
+      const mcpCol = mcpColId ? collections.find((c) => c.id === mcpColId) ?? null : null;
       const result = await executeHttpRequest({
         endpoint,
+        collection: mcpCol,
         environment: env,
         secrets: secretResolver,
         schemaRootDoc: resolveSchemaRootDocForCollection(mcpColId),

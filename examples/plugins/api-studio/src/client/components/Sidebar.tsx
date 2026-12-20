@@ -25,6 +25,7 @@ import {
   PlugZap,
   Plus,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -332,6 +333,17 @@ export function Sidebar({
             <button
               type="button"
               className="as-hover-run"
+              title={t('scopeDefaultsBtn')}
+              aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
+              onClick={() => {
+                actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
+              }}
+            >
+              <SlidersHorizontal size={11} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
               title={t('exportCollection')}
               aria-label={`${t('exportCollection')} ${col.name}`}
               onClick={() => {
@@ -379,6 +391,21 @@ export function Sidebar({
               )}
               <span className="as-tree-label">{folder.name}</span>
               <span className="as-tree-count as-tabular">({displayCount})</span>
+            </button>
+            <button
+              type="button"
+              className="as-hover-run"
+              title={t('scopeDefaultsBtn')}
+              aria-label={`${t('scopeDefaultsBtn')} ${folder.name}`}
+              onClick={() => {
+                actions.openScopeDefaultsModal({
+                  kind: 'folder',
+                  collectionId,
+                  folderId: folder.id,
+                });
+              }}
+            >
+              <SlidersHorizontal size={11} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -642,6 +669,18 @@ export function Sidebar({
                           <button
                             type="button"
                             className="as-project-act-btn"
+                            title={t('scopeDefaultsBtn')}
+                            aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
+                            onClick={() => {
+                              setSwitcherOpen(false);
+                              actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
+                            }}
+                          >
+                            <SlidersHorizontal size={11} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="as-project-act-btn"
                             title={t('exportCollection')}
                             aria-label={`${t('exportCollection')} ${col.name}`}
                             onClick={() => {
@@ -706,8 +745,8 @@ export function Sidebar({
             type="text"
             spellCheck={false}
             value={search}
-            placeholder={t('searchPlaceholder')}
-            aria-label={t('searchPlaceholder')}
+            placeholder={store.sidebarMode === 'schemas' ? t('searchSchemasPlaceholder') : t('searchPlaceholder')}
+            aria-label={store.sidebarMode === 'schemas' ? t('searchSchemasPlaceholder') : t('searchPlaceholder')}
             className="as-sidebar-search-input"
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {

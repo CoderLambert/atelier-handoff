@@ -59,3 +59,25 @@ export function envSecretCredentialKey(projectId: string, envId: string, varKey:
 export function apifoxTokenCredentialKey(projectId: string): string {
   return `apifox:${sanitizeSegment(projectId)}:token`;
 }
+
+export type AuthScopeKind = 'endpoint' | 'folder' | 'collection';
+
+export function scopedAuthSecretCredentialKey(
+  projectId: string,
+  scopeKind: AuthScopeKind,
+  scopeId: string,
+): string {
+  if (scopeKind === 'endpoint') {
+    return `endpoint-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+  }
+  return `${scopeKind}-auth:${sanitizeSegment(projectId)}:${sanitizeSegment(scopeId)}`;
+}
+
+export function oauth2TokenCredentialKey(
+  projectId: string,
+  scopeKind: AuthScopeKind,
+  scopeId: string,
+  tokenKind: 'access' | 'refresh',
+): string {
+  return `oauth2-${tokenKind}:${sanitizeSegment(projectId)}:${scopeKind}:${sanitizeSegment(scopeId)}`;
+}
