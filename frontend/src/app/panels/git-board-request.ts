@@ -7,9 +7,14 @@ import type { GitPanelTab } from '@shared/actions';
 import type { Project } from '@shared/types';
 import type { PanelInstance, WorkspacePanelTarget } from '@/panel-sdk';
 
-export interface GitPanelFileRequest {
+export interface GitPanelFileTarget {
   readonly path: string;
-  readonly source: 'worktree' | 'index' | 'head';
+  readonly ref?: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+export interface GitPanelFileRequest extends GitPanelFileTarget {
   readonly seq: number;
 }
 
@@ -29,12 +34,11 @@ export function resolveNextGitBoardRequest(
   tab: GitPanelTab | undefined,
   linkedWorkspaceId: string | undefined,
   createId: () => string = () => crypto.randomUUID(),
-  filePath?: string,
+  fileTarget?: GitPanelFileTarget,
 ): { next: GitPanelRequest; reusedSelection: boolean } {
-  const nextFileRequest: GitPanelFileRequest | undefined = filePath
+  const nextFileRequest: GitPanelFileRequest | undefined = fileTarget
     ? {
-        path: filePath,
-        source: 'worktree',
+        ...fileTarget,
         seq: (current?.fileRequest?.seq ?? 0) + 1,
       }
     : current?.fileRequest;
@@ -52,7 +56,7 @@ export function resolveNextGitBoardRequest(
         ...current,
         project: target ?? current.project,
         ...(tab ? { tab, tabRequestSeq: current.tabRequestSeq + 1 } : {}),
-        ...(filePath ? { fileRequest: nextFileRequest } : {}),
+        ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
       },
     };
   }
@@ -70,7 +74,7 @@ export function resolveNextGitBoardRequest(
       tab,
       tabRequestSeq: 1,
       tree: linkedWorkspaceId,
-      ...(filePath ? { fileRequest: nextFileRequest } : {}),
+      ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
     },
   };
 }

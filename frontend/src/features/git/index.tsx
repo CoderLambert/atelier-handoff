@@ -76,7 +76,9 @@ export default function GitWorkspace({
   tabRequestSeq?: number;
   fileRequest?: {
     readonly path: string;
-    readonly source: 'worktree' | 'index' | 'head';
+    readonly ref?: string;
+    readonly line?: number;
+    readonly column?: number;
     readonly seq: number;
   };
   layout: PanelLayoutActions;

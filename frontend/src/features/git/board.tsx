@@ -78,7 +78,9 @@ export function GitBoard({
   tabRequestSeq?: number;
   fileRequest?: {
     readonly path: string;
-    readonly source: 'worktree' | 'index' | 'head';
+    readonly ref?: string;
+    readonly line?: number;
+    readonly column?: number;
     readonly seq: number;
   };
   busy: boolean;
@@ -93,9 +95,12 @@ export function GitBoard({
   useEffect(() => {
     if (initialTab) {
       setTab(initialTab);
-      setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+      // Preserve file tab activation when a new fileRequest accompanies this tab switch.
+      if (!fileRequest || fileRequest.seq <= lastHandledFileSeq.current) {
+        setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+      }
     }
-  }, [initialTab, tabRequestSeq]);
+  }, [fileRequest, initialTab, tabRequestSeq]);
   const [selectedTree, selectTree] = useState(initialTree ?? projectId);
   const [creating, setCreating] = useState(false);
   const [fileTabs, setFileTabs] = useState<{ items: OpenFileTab[]; active?: string }>({
@@ -121,7 +126,11 @@ export function GitBoard({
     focusSelectedTab.current = true;
     setFileTabs((current) => ({
       items: current.items.some((item) => item.key === key)
-        ? current.items
+        ? current.items.map((item) =>
+            item.key === key && (file.initialLine !== undefined || file.initialColumn !== undefined)
+              ? { ...item, initialLine: file.initialLine, initialColumn: file.initialColumn }
+              : item,
+          )
         : [...current.items, { ...file, key }],
       active: key,
     }));
@@ -131,12 +140,21 @@ export function GitBoard({
     lastHandledFileSeq.current = fileRequest.seq;
     openFile({
       worktreeId: selectedTree,
-      target: {
-        kind: 'worktree',
-        worktreeId: selectedTree,
-        source: fileRequest.source,
-        path: fileRequest.path,
-      },
+      initialLine: fileRequest.line,
+      initialColumn: fileRequest.column,
+      target: fileRequest.ref
+        ? {
+            kind: 'history',
+            commitOid: fileRequest.ref,
+            source: 'commit',
+            path: fileRequest.path,
+          }
+        : {
+            kind: 'worktree',
+            worktreeId: selectedTree,
+            source: 'worktree',
+            path: fileRequest.path,
+          },
     });
   }, [fileRequest, openFile, selectedTree]);
   const closeFile = (key: string) => {

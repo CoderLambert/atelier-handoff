@@ -1,7 +1,7 @@
 /**
- * @file 验证 Batch 2 P1 工作台能力桥接（File Preview / Git / Browser）输入安全消毒、冻结 SDK 暴露与卸载中止语义。
- * @implementation 覆盖路径遍历/.git 拒止、Git ref 参数注入拒止、非 http(s) 协议 URL 拒止、行号边界、冻结 SDK 生命周期保护及 GitBoardRequest 同仓文件请求序号递增。
- * @updated 2026-12-20T01:48:00-08:00
+ * @file 验证 Batch 2 P1 工作台能力桥接（File Preview / Git / Browser）输入安全消毒、冻结 SDK 暴露、冷启动 sync 标记与卸载中止语义。
+ * @implementation 覆盖路径遍历/.git（含 NTFS 尾随空格点与编码形式）拒止、Git ref 参数注入拒止、非 http(s) 及带凭证 URL 拒止、行号边界、冻结 SDK 生命周期保护、hasSynced 状态流转及 GitBoardRequest 同仓/跨仓文件请求语义。
+ * @updated 2026-12-20T01:52:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -48,7 +48,7 @@ function makePlugin(): InstalledExternalPlugin {
   };
 }
 
-test('P1 sanitizers reject path traversal, .git access, git flag injection, and unsafe URL protocols', () => {
+test('P1 sanitizers reject path traversal, .git variants, encoded segments, git flag injection, and unsafe/credentialed URLs', () => {
   // File path sanitizer
   assert.equal(sanitizeWorkbenchFilePath('src/app/index.ts'), 'src/app/index.ts');
   assert.equal(sanitizeWorkbenchFilePath('./src/app/index.ts'), 'src/app/index.ts');
@@ -59,6 +59,10 @@ test('P1 sanitizers reject path traversal, .git access, git flag injection, and 
   assert.equal(sanitizeWorkbenchFilePath('C:\\Windows\\win.ini'), null);
   assert.equal(sanitizeWorkbenchFilePath('.git/config'), null);
   assert.equal(sanitizeWorkbenchFilePath('nested/.GIT/HEAD'), null);
+  assert.equal(sanitizeWorkbenchFilePath('.git /config'), null);
+  assert.equal(sanitizeWorkbenchFilePath('.git./config'), null);
+  assert.equal(sanitizeWorkbenchFilePath('%2e%2e/etc/passwd'), null);
+  assert.equal(sanitizeWorkbenchFilePath('src/a%2fb.ts'), null);
   assert.equal(sanitizeWorkbenchFilePath('src/a\0b.ts'), null);
   assert.equal(sanitizeWorkbenchFilePath('src/a\nb.ts'), null);
   assert.equal(sanitizeWorkbenchFilePath('.'), null);
@@ -91,6 +95,8 @@ test('P1 sanitizers reject path traversal, .git access, git flag injection, and 
   assert.equal(sanitizeWorkbenchBrowserUrl('file:///etc/passwd'), null);
   assert.equal(sanitizeWorkbenchBrowserUrl('data:text/html,<script>alert(1)</script>'), null);
   assert.equal(sanitizeWorkbenchBrowserUrl('about:blank'), null);
+  assert.equal(sanitizeWorkbenchBrowserUrl('https://user:pass@example.com/phish'), null);
+  assert.equal(sanitizeWorkbenchBrowserUrl('https://user@example.com/phish'), null);
   assert.equal(sanitizeWorkbenchBrowserUrl('https://example.com/\nfoo'), null);
   assert.equal(sanitizeWorkbenchBrowserUrl(`https://example.com/${'a'.repeat(2048)}`), null);
 });
@@ -183,7 +189,7 @@ test('P1 workbenchPluginBridge enforces input validation before invoking provide
   assert.equal((await workbenchPluginBridge.openFilePreview({ path: 'src/index.ts' })).ok, false);
 });
 
-test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates and aborts after unload', async () => {
+test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates, tracks hasSynced, and aborts after unload', async () => {
   const registry = new TrustedPluginContributionRegistry();
   const surfaceRegistry = new PluginSurfaceRegistry();
   const toastStore = new HostToastStore();
@@ -219,12 +225,14 @@ test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates and 
   });
 
   try {
+    assert.equal(loader.hasSynced(), false);
     await loader.sync({
       allowTrustedHostPlugins: true,
       activeProjectId: 'proj-1',
       isStreamingRun: false,
       targets: [{ plugin: makePlugin(), enabled: true }],
     });
+    assert.equal(loader.hasSynced(), true);
 
     assert.ok(capturedSdk);
     assert.equal(Object.isFrozen(capturedSdk.workbench.files), true);
@@ -242,6 +250,7 @@ test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates and 
     );
 
     await loader.disposeAll();
+    assert.equal(loader.hasSynced(), false);
 
     // Post-dispose calls abort cleanly
     assert.equal(capturedSdk.workbench.git.isAvailable(), false);
@@ -267,31 +276,30 @@ test('P1 frozen sdk.workbench.{files,git,browser} honors availability gates and 
   }
 });
 
-test('resolveNextGitBoardRequest preserves selectionId and increments fileRequest.seq on same repository', () => {
+test('resolveNextGitBoardRequest preserves selectionId on same repo and clears stale fileRequest across repos', () => {
   const repoA = { id: 'repo-a', name: 'Repo A', path: '/tmp/a', available: true };
+  const repoB = { id: 'repo-b', name: 'Repo B', path: '/tmp/b', available: true };
   let idSeq = 0;
   const nextId = () => `id-${++idSeq}`;
 
-  const first = resolveNextGitBoardRequest(
-    undefined,
-    repoA,
-    'files',
-    undefined,
-    nextId,
-    'src/a.ts',
-  );
+  const first = resolveNextGitBoardRequest(undefined, repoA, 'files', undefined, nextId, {
+    path: 'src/a.ts',
+    line: 12,
+    column: 4,
+  });
   assert.equal(first.reusedSelection, false);
-  assert.deepEqual(first.next.fileRequest, { path: 'src/a.ts', source: 'worktree', seq: 1 });
+  assert.deepEqual(first.next.fileRequest, { path: 'src/a.ts', line: 12, column: 4, seq: 1 });
 
-  const second = resolveNextGitBoardRequest(
-    first.next,
-    repoA,
-    undefined,
-    undefined,
-    nextId,
-    'src/b.ts',
-  );
+  const second = resolveNextGitBoardRequest(first.next, repoA, 'history', undefined, nextId, {
+    path: 'src/b.ts',
+    ref: 'main',
+  });
   assert.equal(second.reusedSelection, true);
   assert.equal(second.next.selectionId, first.next.selectionId);
-  assert.deepEqual(second.next.fileRequest, { path: 'src/b.ts', source: 'worktree', seq: 2 });
+  assert.deepEqual(second.next.fileRequest, { path: 'src/b.ts', ref: 'main', seq: 2 });
+
+  const switched = resolveNextGitBoardRequest(second.next, repoB, 'files', undefined, nextId);
+  assert.equal(switched.reusedSelection, false);
+  assert.notEqual(switched.next.selectionId, second.next.selectionId);
+  assert.equal(switched.next.fileRequest, undefined);
 });

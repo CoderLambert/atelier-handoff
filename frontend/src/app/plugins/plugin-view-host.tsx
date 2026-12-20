@@ -84,6 +84,7 @@ export function PluginViewHost({
     installed?.packageDigest &&
     trustedPluginLoader.getFailedPluginDigest(pluginId) === installed.packageDigest,
   );
+  const hasSynced = trustedPluginLoader.hasSynced();
   const attemptKey = primarySurfaceId
     ? `${pluginId}:${primarySurfaceId}:${installed?.packageDigest ?? ''}:${loaderStateVersion}`
     : null;
@@ -91,6 +92,7 @@ export function PluginViewHost({
   useEffect(() => {
     if (
       !isTrustedEnabled ||
+      !hasSynced ||
       !primarySurfaceId ||
       !attemptKey ||
       definition ||
@@ -114,6 +116,7 @@ export function PluginViewHost({
     activationFailed,
     attemptKey,
     definition,
+    hasSynced,
     incompatibleInfo,
     isTrustedEnabled,
     pluginId,
@@ -145,7 +148,7 @@ export function PluginViewHost({
       );
     }
 
-    const activationUnresolved = Boolean(attemptKey && settledKey === attemptKey);
+    const activationUnresolved = Boolean(hasSynced && attemptKey && settledKey === attemptKey);
     if (incompatibleInfo || activationFailed || activationUnresolved) {
       return (
         <section

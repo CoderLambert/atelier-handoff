@@ -64,7 +64,8 @@ export function sanitizeWorkbenchFilePath(raw: string): string | null {
   for (const segment of rawSegments) {
     if (!segment || segment === '.') continue;
     if (segment === '..') return null;
-    if (segment.toLowerCase() === '.git') return null;
+    if (/%2e|%2f|%5c/iu.test(segment)) return null;
+    if (segment.replace(/[. ]+$/u, '').toLowerCase() === '.git') return null;
     normalized.push(segment);
   }
   if (normalized.length === 0) return null;
@@ -104,6 +105,9 @@ export function sanitizeWorkbenchBrowserUrl(raw: string): string | null {
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    if (parsed.username || parsed.password) {
       return null;
     }
     return parsed.toString();

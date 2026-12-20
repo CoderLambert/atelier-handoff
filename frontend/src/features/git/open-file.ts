@@ -9,6 +9,8 @@ export interface GitOpenFile {
   target: GitFileContentTarget;
   worktreeId: string;
   revealPath?: string;
+  initialLine?: number;
+  initialColumn?: number;
 }
 
 export function gitOpenFileKey({ target, worktreeId }: GitOpenFile) {

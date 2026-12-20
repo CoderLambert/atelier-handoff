@@ -95,6 +95,7 @@ export class TrustedHostPluginLoader {
   >();
   private readonly stateListeners = new Set<() => void>();
   private stateVersion = 0;
+  private syncedOnce = false;
   private readonly prevEnabledById = new Map<string, boolean>();
   private readonly prevEnabledInAnyScopeById = new Map<string, boolean>();
   private prevActiveProjectId: string | null | undefined = undefined;
@@ -145,6 +146,10 @@ export class TrustedHostPluginLoader {
   };
 
   getStateVersion = (): number => this.stateVersion;
+
+  hasSynced(): boolean {
+    return this.syncedOnce;
+  }
 
   private notifyStateChange(): void {
     this.stateVersion += 1;
@@ -271,6 +276,7 @@ export class TrustedHostPluginLoader {
     this.latestAllowTrustedHostPlugins = input.allowTrustedHostPlugins;
     this.latestIsStreamingRun = input.isStreamingRun;
     this.latestDesiredById = desiredById;
+    this.syncedOnce = true;
 
     let needsRealmEvictionReload = false;
     if (this.loadedRealmDigests.size > 0) {
@@ -361,6 +367,7 @@ export class TrustedHostPluginLoader {
   async disposeAll(): Promise<void> {
     this.syncEpoch += 1;
     this.latestAllowTrustedHostPlugins = false;
+    this.syncedOnce = false;
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
     this.incompatibleById.clear();

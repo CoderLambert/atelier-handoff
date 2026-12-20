@@ -10,6 +10,7 @@ import { composerTextLimit } from '@shared/sessions/message-quotes';
 import type { Session } from '@shared/types';
 import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } from '../drafts';
 import { actions, store } from '../store';
+import type { GitPanelFileTarget } from '../panels/git-board-request';
 import type { ResolvedWorkbenchPlugin } from '../plugins';
 import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
 import {
@@ -36,7 +37,7 @@ export interface UseWorkbenchPluginBridgeOptions {
       readonly focus?: boolean;
       readonly skipAutoLaunch?: boolean;
       readonly tab?: GitPanelTab;
-      readonly filePath?: string;
+      readonly fileTarget?: GitPanelFileTarget;
     },
   ) => { readonly projectId?: string } | void;
   readonly openBrowserUrl?: (url: string, target: 'internal' | 'external') => Promise<void>;
@@ -219,7 +220,11 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         }
         const opened = optionsRef.current.openPanel('atelier.git', {
           focus: true,
-          filePath: request.path,
+          fileTarget: {
+            path: request.path,
+            ...(request.line !== undefined ? { line: request.line } : {}),
+            ...(request.column !== undefined ? { column: request.column } : {}),
+          },
         });
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
@@ -264,7 +269,14 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         const opened = optionsRef.current.openPanel('atelier.git', {
           focus: true,
           tab: request.ref ? 'history' : 'files',
-          ...(request.path && !request.ref ? { filePath: request.path } : {}),
+          ...(request.path
+            ? {
+                fileTarget: {
+                  path: request.path,
+                  ...(request.ref ? { ref: request.ref } : {}),
+                },
+              }
+            : {}),
         });
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
