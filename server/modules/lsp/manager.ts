@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器。
- * @implementation 对标 OpenCode 架构：按 (projectId, serverId, nearestRoot) 单例复用、spawning 并发去重、60s broken 熔断冷却、10 分钟空闲回收与工作区路径安全护栏。
- * @updated 2026-12-20T08:05:00-08:00
+ * @implementation 对标 OpenCode 架构：按 (projectId, serverId, nearestRoot) 单例复用、spawning 并发去重与关停/销毁代际保护、60s broken 熔断冷却、10 分钟空闲回收与工作区路径安全护栏。
+ * @updated 2026-12-20T08:21:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -33,6 +33,7 @@ interface ActiveClientRecord {
 interface BrokenRecord {
   readonly projectId: string;
   readonly serverId: string;
+  readonly backend: 'stdio' | 'ts-native';
   readonly root: string;
   readonly languageIds: readonly string[];
   readonly failedAt: number;
@@ -49,6 +50,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const clients = new Map<string, ActiveClientRecord>();
   const spawning = new Map<string, Promise<LspBackendClient | null>>();
   const broken = new Map<string, BrokenRecord>();
+  const projectEpochs = new Map<string, number>();
+  let managerDisposed = false;
+
+  const getProjectEpoch = (projectId: string): number => projectEpochs.get(projectId) ?? 0;
+  const bumpProjectEpoch = (projectId: string): void => {
+    projectEpochs.set(projectId, getProjectEpoch(projectId) + 1);
+  };
 
   const sweepTimer = setInterval(
     () => {
@@ -88,8 +96,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const resolveSafeFile = async (
     projectRoot: string,
     relativePath: string,
+    allowMissing = false,
   ): Promise<{ absolutePath: string; normalizedRelative: string }> => {
-    const absolutePath = await resolveProjectPath(projectRoot, relativePath);
+    const absolutePath = await resolveProjectPath(
+      projectRoot,
+      relativePath,
+      allowMissing ? { create: true } : undefined,
+    );
     const normalizedRelative = relative(projectRoot, absolutePath).replace(/\\/gu, '/');
     return { absolutePath, normalizedRelative };
   };
@@ -99,11 +112,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     projectRoot: string,
     absoluteFilePath: string,
   ): Promise<LspBackendClient | null> => {
+    if (managerDisposed) return null;
     const adapter = findAdapterForPath(absoluteFilePath);
     if (!adapter) return null;
 
     const nearestRoot = await adapter.resolveRoot(absoluteFilePath, projectRoot);
-    if (!nearestRoot) return null;
+    if (!nearestRoot || managerDisposed) return null;
 
     const key = `${projectId}:${adapter.id}:${nearestRoot}`;
     const existing = clients.get(key);
@@ -125,10 +139,14 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       return inflight;
     }
 
-    const spawnPromise = (async (): Promise<LspBackendClient | null> => {
+    const spawnEpoch = getProjectEpoch(projectId);
+    let resolvedBackend: 'stdio' | 'ts-native' = 'stdio';
+    let spawnPromise: Promise<LspBackendClient | null> | undefined;
+    spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
         const spec = await adapter.resolveSpawn(nearestRoot, projectRoot);
-        if (!spec) return null;
+        if (!spec || managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) return null;
+        resolvedBackend = spec.backend;
 
         const client = await stdioFactory({
           spec,
@@ -137,9 +155,11 @@ export function createLspManager(options: LspManagerOptions): LspManager {
           onDiagnostics: emitDiagnostics,
           onBroken: (reason) => {
             clients.delete(key);
+            if (managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) return;
             broken.set(key, {
               projectId,
               serverId: spec.serverId,
+              backend: spec.backend,
               root: relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.',
               languageIds: spec.languageIds,
               failedAt: Date.now(),
@@ -148,6 +168,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
           },
         });
 
+        // If manager or project was disposed while spawning, immediately dispose to prevent leaks.
+        if (managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) {
+          await client.dispose();
+          return null;
+        }
+
         clients.set(key, {
           projectId,
           client,
@@ -155,18 +181,23 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         });
         return client;
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        broken.set(key, {
-          projectId,
-          serverId: adapter.id,
-          root: relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.',
-          languageIds: adapter.languageIds,
-          failedAt: Date.now(),
-          reason,
-        });
+        if (!managerDisposed && getProjectEpoch(projectId) === spawnEpoch) {
+          const reason = error instanceof Error ? error.message : String(error);
+          broken.set(key, {
+            projectId,
+            serverId: adapter.id,
+            backend: resolvedBackend,
+            root: relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.',
+            languageIds: adapter.languageIds,
+            failedAt: Date.now(),
+            reason,
+          });
+        }
         return null;
       } finally {
-        spawning.delete(key);
+        if (spawning.get(key) === spawnPromise) {
+          spawning.delete(key);
+        }
       }
     })();
 
@@ -194,7 +225,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         if (Date.now() - b.failedAt >= brokenCooldownMs) continue;
         servers.push({
           serverId: b.serverId,
-          backend: 'stdio',
+          backend: b.backend,
           languageIds: [...b.languageIds],
           root: b.root,
           state: 'broken',
@@ -216,9 +247,11 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       );
 
       let collected: LspDiagnostic[] = [];
+      let normalizedPath: string | undefined;
 
       if (query.path) {
         const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, query.path);
+        normalizedPath = normalizedRelative;
         const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
         if (client) {
           const list = await client.waitForDiagnostics(normalizedRelative, query.waitMs ?? 3_000);
@@ -237,7 +270,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       const truncated = filtered.length > limit;
       return {
         projectId,
-        ...(query.path ? { path: query.path } : {}),
+        ...(normalizedPath ? { path: normalizedPath } : {}),
         total: filtered.length,
         truncated,
         diagnostics: filtered.slice(0, limit),
@@ -299,7 +332,8 @@ export function createLspManager(options: LspManagerOptions): LspManager {
 
     async closeDocument(projectId, relativePath) {
       const projectRoot = requireProjectRoot(projectId);
-      const { normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      // Allow closing already-opened documents even if the file was deleted externally.
+      const { normalizedRelative } = await resolveSafeFile(projectRoot, relativePath, true);
       for (const rec of clients.values()) {
         if (rec.projectId !== projectId) continue;
         await rec.client.closeDocument(normalizedRelative);
@@ -307,6 +341,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     },
 
     async disposeProject(projectId) {
+      bumpProjectEpoch(projectId);
       const disposals: Promise<void>[] = [];
       for (const [key, rec] of clients.entries()) {
         if (rec.projectId === projectId) {
@@ -321,6 +356,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     },
 
     async disposeAll() {
+      managerDisposed = true;
       clearInterval(sweepTimer);
       const disposals: Promise<void>[] = [];
       for (const rec of clients.values()) {

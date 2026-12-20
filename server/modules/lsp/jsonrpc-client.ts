@@ -192,6 +192,7 @@ function sendCancellableRequest<TResult>(
   const tokenSource = new CancellationTokenSource();
   return new Promise<TResult>((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
       tokenSource.cancel();
       rejectPromise(new AppError('LSP_TIMEOUT', 'LSP 请求超时。', 504));
     }, timeoutMs);
@@ -260,6 +261,8 @@ export async function createStdioLspClient(options: {
   );
 
   const openDocuments = new Map<string, OpenDocumentState>();
+  const openingDocuments = new Map<string, Promise<void>>();
+  const pendingPushFiles = new Set<string>();
   const diagnosticsByFile = new Map<string, LspDiagnostic[]>();
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const diagnosticWaiters = new Map<string, Set<() => void>>();
@@ -287,9 +290,16 @@ export async function createStdioLspClient(options: {
     let total = 0;
     for (const list of diagnosticsByFile.values()) total += list.length;
     if (total <= MAX_DIAGNOSTICS_PER_CLIENT) return;
-    for (const [fileKey, list] of diagnosticsByFile.entries()) {
+    for (const [fileKey, list] of [...diagnosticsByFile.entries()]) {
       if (total <= MAX_DIAGNOSTICS_PER_CLIENT) break;
       if (!openDocuments.has(fileKey)) {
+        total -= list.length;
+        diagnosticsByFile.delete(fileKey);
+      }
+    }
+    if (total > MAX_DIAGNOSTICS_PER_CLIENT) {
+      for (const [fileKey, list] of [...diagnosticsByFile.entries()]) {
+        if (total <= MAX_DIAGNOSTICS_PER_CLIENT) break;
         total -= list.length;
         diagnosticsByFile.delete(fileKey);
       }
@@ -320,6 +330,7 @@ export async function createStdioLspClient(options: {
     rawItems: readonly ProtocolDiagnostic[],
     immediate: boolean,
   ): readonly LspDiagnostic[] => {
+    pendingPushFiles.delete(relPath);
     const normalized = rawItems
       .slice(0, MAX_DIAGNOSTICS_PER_FILE)
       .map((item) => normalizeDiagnostic(item, relPath));
@@ -454,7 +465,11 @@ export async function createStdioLspClient(options: {
   };
 
   const schedulePullDiagnostics = (relativePath: string) => {
-    if (!supportsPullDiagnostics || disposed) return;
+    if (disposed) return;
+    if (!supportsPullDiagnostics) {
+      pendingPushFiles.add(relativePath);
+      return;
+    }
     const existingTimer = debounceTimers.get(relativePath);
     if (existingTimer) clearTimeout(existingTimer);
     const timer = setTimeout(() => {
@@ -466,32 +481,54 @@ export async function createStdioLspClient(options: {
   };
 
   const ensureFileOpened = async (relativePath: string): Promise<void> => {
-    const absPath = resolve(projectRoot, relativePath);
-    const info = await stat(absPath);
-    const existing = openDocuments.get(relativePath);
-    if (existing && (existing.dirty || Math.abs(existing.mtimeMs - info.mtimeMs) < 1)) {
-      return;
+    if (disposed) return;
+    const inflight = openingDocuments.get(relativePath);
+    if (inflight) return inflight;
+
+    const task = (async () => {
+      if (disposed) return;
+      const absPath = resolve(projectRoot, relativePath);
+      const info = await stat(absPath);
+      const existing = openDocuments.get(relativePath);
+      if (existing && (existing.dirty || Math.abs(existing.mtimeMs - info.mtimeMs) < 1)) {
+        return;
+      }
+      const text = await readFile(absPath, 'utf8');
+      if (disposed) return;
+      const latest = openDocuments.get(relativePath);
+      if (!latest) {
+        openDocuments.set(relativePath, { version: 1, mtimeMs: info.mtimeMs, dirty: false });
+        if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
+        await connection.sendNotification(DidOpenTextDocumentNotification.type, {
+          textDocument: {
+            uri: uriForRelative(relativePath),
+            languageId: languageIdForPath(relativePath),
+            version: 1,
+            text,
+          },
+        });
+        return;
+      }
+      if (!latest.dirty && Math.abs(latest.mtimeMs - info.mtimeMs) >= 1) {
+        const nextVersion = latest.version + 1;
+        latest.version = nextVersion;
+        latest.mtimeMs = info.mtimeMs;
+        if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
+        await connection.sendNotification(DidChangeTextDocumentNotification.type, {
+          textDocument: { uri: uriForRelative(relativePath), version: nextVersion },
+          contentChanges: [{ text }],
+        });
+      }
+    })();
+
+    openingDocuments.set(relativePath, task);
+    try {
+      await task;
+    } finally {
+      if (openingDocuments.get(relativePath) === task) {
+        openingDocuments.delete(relativePath);
+      }
     }
-    const text = await readFile(absPath, 'utf8');
-    if (!existing) {
-      openDocuments.set(relativePath, { version: 1, mtimeMs: info.mtimeMs, dirty: false });
-      await connection.sendNotification(DidOpenTextDocumentNotification.type, {
-        textDocument: {
-          uri: uriForRelative(relativePath),
-          languageId: languageIdForPath(relativePath),
-          version: 1,
-          text,
-        },
-      });
-      return;
-    }
-    const nextVersion = existing.version + 1;
-    existing.version = nextVersion;
-    existing.mtimeMs = info.mtimeMs;
-    await connection.sendNotification(DidChangeTextDocumentNotification.type, {
-      textDocument: { uri: uriForRelative(relativePath), version: nextVersion },
-      contentChanges: [{ text }],
-    });
   };
 
   const syncDocument = async (
@@ -565,11 +602,23 @@ export async function createStdioLspClient(options: {
     },
 
     async closeDocument(relativePath) {
+      const existingTimer = debounceTimers.get(relativePath);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        debounceTimers.delete(relativePath);
+      }
+      pendingPushFiles.delete(relativePath);
+      const hadDiagnostics = diagnosticsByFile.delete(relativePath);
+      if (hadDiagnostics) {
+        emitFileDiagnostics(relativePath);
+      }
       if (!openDocuments.has(relativePath)) return;
       openDocuments.delete(relativePath);
-      await connection.sendNotification(DidCloseTextDocumentNotification.type, {
-        textDocument: { uri: uriForRelative(relativePath) },
-      });
+      if (!disposed) {
+        await connection.sendNotification(DidCloseTextDocumentNotification.type, {
+          textDocument: { uri: uriForRelative(relativePath) },
+        });
+      }
     },
 
     ensureFileOpened,
@@ -580,7 +629,7 @@ export async function createStdioLspClient(options: {
         return pullDiagnostics(relativePath, timeoutMs);
       }
       const existing = diagnosticsByFile.get(relativePath);
-      if (existing && !debounceTimers.has(relativePath)) {
+      if (existing && !debounceTimers.has(relativePath) && !pendingPushFiles.has(relativePath)) {
         return existing;
       }
       await new Promise<void>((resolveWait) => {

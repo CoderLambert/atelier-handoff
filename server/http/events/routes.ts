@@ -1,12 +1,17 @@
 /**
  * @file 为工作台提供可重连的运行事件流。
- * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，维护在线 SSE 客户端计数，断连后释放监听与心跳。
- * @updated 2026-12-03T21:27:00+08:00
+ * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，同时透传不落库的瞬态实时事件（如 lsp.diagnostics），断连后释放监听与心跳。
+ * @updated 2026-12-20T08:21:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import type { RunEvent } from '#shared/types.js';
 import type { Store } from '#server/store.js';
 import type { RouteHandler } from '../types.js';
+
+export interface EphemeralSseEvent {
+  readonly type: string;
+  readonly payload: Record<string, unknown>;
+}
 
 export function createEventRoutes(
   store: Pick<Store, 'cursor' | 'events' | 'since'>,
@@ -33,9 +38,15 @@ export function createEventRoutes(
       cursor = event.id;
       res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
     };
+    const sendEphemeral = (event: EphemeralSseEvent) => {
+      res.write(
+        `event: ${event.type}\ndata: ${JSON.stringify({ type: event.type, payload: event.payload })}\n\n`,
+      );
+    };
     const markClientOnline = () => {};
     store.events.on('sse.client', markClientOnline);
     store.events.on('event', send);
+    store.events.on('ephemeral', sendEphemeral);
     while (true) {
       const events = store.since(cursor);
       events.forEach(send);
@@ -46,6 +57,7 @@ export function createEventRoutes(
       clearInterval(heartbeat);
       store.events.off('sse.client', markClientOnline);
       store.events.off('event', send);
+      store.events.off('ephemeral', sendEphemeral);
       streams.delete(res);
     });
     return true;

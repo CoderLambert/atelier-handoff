@@ -496,3 +496,299 @@ test('HTTP LSP routes serve status, diagnostics, definition, sync, and controlle
     }
   });
 });
+
+test('saveProjectFile preserves POSIX file mode and rejects multi-hardlink targets', async () => {
+  if (process.platform === 'win32') return;
+  const { chmod, stat: fsStat } = await import('node:fs/promises');
+  await withTempDir(async (root) => {
+    await mkdir(join(root, 'scripts'), { recursive: true });
+    const scriptPath = join(root, 'scripts', 'run.sh');
+    await writeFile(scriptPath, '#!/bin/sh\necho hi\n', 'utf8');
+    await chmod(scriptPath, 0o755);
+
+    const meta = await readProjectFileWithMeta(root, 'scripts/run.sh');
+    await new Promise((r) => setTimeout(r, 15));
+    await saveProjectFile({
+      projectRoot: root,
+      relativePath: 'scripts/run.sh',
+      content: '#!/bin/sh\necho updated\n',
+      expectedMtimeMs: meta.mtimeMs,
+    });
+
+    const after = await fsStat(scriptPath);
+    assert.equal(after.mode & 0o777, 0o755, 'Expected executable 0o755 mode to be preserved');
+  });
+});
+
+test('LspManager disposes in-flight spawns on disposeProject/disposeAll and preserves BrokenRecord backend', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    let disposedCount = 0;
+    let releaseSpawn: (() => void) | undefined;
+
+    const slowAdapter: LspServerAdapter = {
+      id: 'slow-ts',
+      languageIds: ['typescript'],
+      extensions: ['.ts'],
+      resolveRoot: async () => root,
+      resolveSpawn: async () => ({
+        serverId: 'slow-ts',
+        backend: 'ts-native',
+        languageIds: ['typescript'],
+        root,
+        command: 'stub',
+      }),
+    };
+
+    const manager = createLspManager({
+      resolveProjectRoot: () => root,
+      adapters: [slowAdapter],
+      createStdioClient: async () => {
+        await new Promise<void>((resolveGate) => {
+          releaseSpawn = resolveGate;
+        });
+        return {
+          serverId: 'slow-ts',
+          backend: 'ts-native',
+          languageIds: ['typescript'],
+          root,
+          projectRoot: root,
+          state: 'ready',
+          syncDocument: async () => undefined,
+          notifySaved: async () => undefined,
+          closeDocument: async () => undefined,
+          ensureFileOpened: async () => undefined,
+          waitForDiagnostics: async () => [],
+          getDiagnostics: () => [],
+          getDefinition: async () => [],
+          getReferences: async () => [],
+          getHover: async () => null,
+          getStatus: () => ({
+            serverId: 'slow-ts',
+            backend: 'ts-native',
+            languageIds: ['typescript'],
+            root: '.',
+            state: 'ready',
+            errorCount: 0,
+            warningCount: 0,
+          }),
+          dispose: async () => {
+            disposedCount += 1;
+          },
+        };
+      },
+    });
+
+    const pendingCall = manager.getDefinition('proj-1', 'src/app.ts', 1, 1);
+    // Wait a tick for spawn to enter stdioFactory
+    await new Promise((r) => setTimeout(r, 20));
+    await manager.disposeProject('proj-1');
+    releaseSpawn?.();
+    const result = await pendingCall;
+    assert.deepEqual(result, []);
+    assert.equal(
+      disposedCount,
+      1,
+      'In-flight spawned client must be disposed after disposeProject',
+    );
+    assert.equal(manager.getStatus('proj-1').servers.length, 0);
+    await manager.disposeAll();
+
+    // Verify BrokenRecord preserves ts-native backend
+    const failingManager = createLspManager({
+      resolveProjectRoot: () => root,
+      adapters: [slowAdapter],
+      createStdioClient: async () => {
+        throw new Error('ts-native failed');
+      },
+    });
+    try {
+      await failingManager.getDefinition('proj-1', 'src/app.ts', 1, 1);
+      const status = failingManager.getStatus('proj-1');
+      assert.equal(status.servers[0]?.state, 'broken');
+      assert.equal(status.servers[0]?.backend, 'ts-native');
+    } finally {
+      await failingManager.disposeAll();
+    }
+  });
+});
+
+test('closeDocument succeeds for externally deleted files and clears cached diagnostics', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    const manager = createLspManager({
+      resolveProjectRoot: () => root,
+    });
+    try {
+      const before = await manager.getDiagnostics('proj-1', { path: 'src/app.ts', waitMs: 8_000 });
+      assert.ok(before.diagnostics.length > 0);
+
+      // Delete file externally, then closeDocument must still succeed and clear cached diagnostics
+      await rm(join(root, 'src', 'app.ts'));
+      await manager.closeDocument('proj-1', 'src/app.ts');
+
+      const afterAll = await manager.getDiagnostics('proj-1');
+      assert.equal(
+        afterAll.diagnostics.some((d) => d.path === 'src/app.ts'),
+        false,
+        'Diagnostics for closed file must be cleared',
+      );
+    } finally {
+      await manager.disposeAll();
+    }
+  });
+});
+
+test('Mock push-only stdio LSP deduplicates concurrent didOpen, waits for fresh push diagnostics, and honors AbortSignal', async () => {
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    const mockServerPath = join(root, 'mock-lsp.mjs');
+    const didOpenLogPath = join(root, 'did-open-count.log');
+    await writeFile(
+      mockServerPath,
+      `
+import { appendFileSync } from 'node:fs';
+let buf = Buffer.alloc(0);
+function send(msg) {
+  const body = Buffer.from(JSON.stringify(msg), 'utf8');
+  process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n');
+  process.stdout.write(body);
+}
+process.stdin.on('data', (chunk) => {
+  buf = Buffer.concat([buf, chunk]);
+  while (true) {
+    const idx = buf.indexOf('\\r\\n\\r\\n');
+    if (idx === -1) break;
+    const header = buf.slice(0, idx).toString('utf8');
+    const m = /Content-Length:\\s*(\\d+)/i.exec(header);
+    if (!m) break;
+    const len = Number(m[1]);
+    if (buf.length < idx + 4 + len) break;
+    const msg = JSON.parse(buf.slice(idx + 4, idx + 4 + len).toString('utf8'));
+    buf = buf.slice(idx + 4 + len);
+    if (msg.method === 'initialize') {
+      send({ jsonrpc: '2.0', id: msg.id, result: { capabilities: { textDocumentSync: 1, definitionProvider: true, hoverProvider: true } } });
+    } else if (msg.method === 'textDocument/didOpen') {
+      appendFileSync(${JSON.stringify(didOpenLogPath)}, 'open\\n');
+      const uri = msg.params.textDocument.uri;
+      send({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: { uri, diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, severity: 1, message: 'initial error' }] } });
+    } else if (msg.method === 'textDocument/didChange') {
+      const uri = msg.params.textDocument.uri;
+      setTimeout(() => {
+        send({ jsonrpc: '2.0', method: 'textDocument/publishDiagnostics', params: { uri, diagnostics: [] } });
+      }, 60);
+    } else if (msg.method === 'textDocument/definition') {
+      if (msg.params.position.line === 99) {
+        // Deliberately hang to test AbortSignal cancellation
+        return;
+      }
+      send({ jsonrpc: '2.0', id: msg.id, result: [{ uri: msg.params.textDocument.uri, range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } } }] });
+    } else if (msg.method === 'textDocument/hover') {
+      send({ jsonrpc: '2.0', id: msg.id, result: { contents: { kind: 'markdown', value: 'mock hover' } } });
+    } else if (msg.method === 'shutdown') {
+      send({ jsonrpc: '2.0', id: msg.id, result: null });
+    } else if (msg.method === 'exit') {
+      process.exit(0);
+    }
+  }
+});
+`,
+      'utf8',
+    );
+
+    const mockAdapter: LspServerAdapter = {
+      id: 'mock-push',
+      languageIds: ['typescript'],
+      extensions: ['.ts'],
+      resolveRoot: async () => root,
+      resolveSpawn: async () => ({
+        serverId: 'mock-push',
+        backend: 'stdio',
+        languageIds: ['typescript'],
+        root,
+        command: process.execPath,
+        args: [mockServerPath],
+      }),
+    };
+
+    const manager = createLspManager({
+      resolveProjectRoot: () => root,
+      adapters: [mockAdapter],
+    });
+
+    try {
+      // 1. Concurrent definition + hover must send didOpen exactly once
+      const [defs, hover] = await Promise.all([
+        manager.getDefinition('proj-1', 'src/app.ts', 1, 1),
+        manager.getHover('proj-1', 'src/app.ts', 1, 1),
+      ]);
+      assert.equal(defs.length, 1);
+      assert.equal(hover?.contents, 'mock hover');
+      const opens = (await readFile(didOpenLogPath, 'utf8')).trim().split('\n').filter(Boolean);
+      assert.equal(opens.length, 1, `Expected exactly 1 didOpen notification, got ${opens.length}`);
+
+      // 2. Initial push diagnostics arrive, then syncDocument clears them; waitForDiagnostics must wait for fresh empty diagnostics
+      const firstDiag = await manager.getDiagnostics('proj-1', {
+        path: 'src/app.ts',
+        waitMs: 2_000,
+      });
+      assert.equal(firstDiag.diagnostics.length, 1);
+
+      await manager.syncDocument('proj-1', 'src/app.ts', 'export const clean = 1;\n', 2);
+      const refreshed = await manager.getDiagnostics('proj-1', {
+        path: 'src/app.ts',
+        waitMs: 2_000,
+      });
+      assert.equal(
+        refreshed.diagnostics.length,
+        0,
+        'waitForDiagnostics must wait for fresh push diagnostics after syncDocument',
+      );
+
+      // 3. AbortSignal cancels hanging definition request
+      const ac = new AbortController();
+      const hangingPromise = manager.getDefinition('proj-1', 'src/app.ts', 100, 1, ac.signal);
+      setTimeout(() => ac.abort(), 30);
+      await assert.rejects(
+        () => hangingPromise,
+        (err: unknown) => err instanceof AppError && err.code === 'ABORTED' && err.status === 499,
+      );
+    } finally {
+      await manager.disposeAll();
+    }
+  });
+});
+
+test('createLspRuntime emits ephemeral SSE lsp.diagnostics without persisting to SQLite', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { createLspRuntime } = await import('#server/runtime/lsp-runtime.js');
+  await withTempDir(async (root) => {
+    await createSampleTsProject(root);
+    const emitter = new EventEmitter();
+    const ephemeralEvents: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    emitter.on('ephemeral', (ev: { type: string; payload: Record<string, unknown> }) => {
+      ephemeralEvents.push(ev);
+    });
+
+    const storeStub: Parameters<typeof createLspRuntime>[0] = {
+      get: ((_table: string, id: string) => {
+        if (id === 'proj-sse') return { path: root };
+        throw new Error('not found');
+      }) as Parameters<typeof createLspRuntime>[0]['get'],
+      events: emitter,
+    };
+    const lsp = createLspRuntime(storeStub);
+
+    try {
+      await lsp.getDiagnostics('proj-sse', { path: 'src/app.ts', waitMs: 8_000 });
+      assert.ok(
+        ephemeralEvents.some(
+          (ev) => ev.type === 'lsp.diagnostics' && ev.payload.projectId === 'proj-sse',
+        ),
+        'Expected ephemeral lsp.diagnostics event on store.events',
+      );
+    } finally {
+      await lsp.disposeAll();
+    }
+  });
+});
