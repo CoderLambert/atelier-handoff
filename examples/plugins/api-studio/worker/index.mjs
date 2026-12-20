@@ -23838,9 +23838,10 @@ async function handleRpc(method, rawParams) {
       if (!schemaId && !name) {
         throw new Error("Either schemaId or name is required.");
       }
-      let targetCollectionId = collectionId;
+      let targetCollectionId = "";
       let targetCollectionName = "";
-      let targetSchemaName = name;
+      let targetSchemaName = "";
+      let resolved = false;
       let resolvedFromDb = false;
       if (studioDb && !studioDb.isEmpty()) {
         if (schemaId) {
@@ -23849,6 +23850,7 @@ async function handleRpc(method, rawParams) {
             targetCollectionId = found.collectionId;
             targetCollectionName = found.collectionName;
             targetSchemaName = found.schema.name;
+            resolved = true;
             resolvedFromDb = true;
           }
         } else {
@@ -23860,13 +23862,14 @@ async function handleRpc(method, rawParams) {
               targetCollectionId = c.id;
               targetCollectionName = c.name;
               targetSchemaName = byName.name;
+              resolved = true;
               resolvedFromDb = true;
               break;
             }
           }
         }
       }
-      if (!resolvedFromDb) {
+      if (!resolved) {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
@@ -23877,11 +23880,12 @@ async function handleRpc(method, rawParams) {
             targetCollectionId = col.id;
             targetCollectionName = col.name;
             targetSchemaName = match.name;
+            resolved = true;
             break;
           }
         }
       }
-      if (!targetCollectionId || !targetSchemaName) {
+      if (!resolved || !targetCollectionId || !targetSchemaName) {
         throw new Error(`Data model "${schemaId || name}" not found.`);
       }
       const usages = resolvedFromDb && studioDb ? studioDb.getSchemaUsages(targetCollectionId, targetSchemaName) : (() => {

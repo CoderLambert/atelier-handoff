@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件声明式 storageTools 与 workerTools 的四档权限裁剪、审批门禁、TOCTOU 复检、Hook 联动与子代理隔离。
  * @implementation 覆盖 Phase 2A ADR 全量矩阵：manifest access 默认值与 8 个官方插件静态契约、readonly 注册/执行兜底、approval/auto_edits 人工审批、trusted 自动放行、64 KiB 参数上限、TOCTOU 二次复检、toolSignal 取消语义、beforeToolCall 不可绕过宿主审批及 buildSubagentToolLists 白名单隔离。
- * @updated 2026-12-20T07:28:00-08:00
+ * @updated 2026-12-20T07:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -1328,6 +1328,11 @@ test('Phase 2B-1: readOnlyHint propagates only to pure-read storageTools and acc
   const nullProtoCircular = Object.create(null) as Record<string, unknown>;
   nullProtoCircular.self = nullProtoCircular;
   assert.doesNotThrow(() => boundPluginMcpOutput(nullProtoCircular));
+  assert.deepEqual(boundPluginMcpOutput(Symbol('s')), {
+    value: null,
+    truncated: false,
+    originalBytes: 4,
+  });
   assert.equal(small.truncated, false);
   assert.deepEqual(small.value, { ok: true, items: [1, 2, 3] });
 

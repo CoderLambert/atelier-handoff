@@ -1,7 +1,7 @@
 /**
  * @file 外部插件声明式 MCP 工具（storageTools / workerTools）的共享治理辅助逻辑。
  * @implementation 统一 64 KiB 参数上限校验、64 KiB 返回值有界截断、只读注解透传、受控修改模式复核、审批命令脱敏格式化与 mcp.call_started/finished 审计事件上报。
- * @updated 2026-12-20T07:28:00-08:00
+ * @updated 2026-12-20T07:36:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 
@@ -86,10 +86,16 @@ export function boundPluginMcpOutput(
   value: unknown,
   maxBytes: number = MAX_EXTERNAL_PLUGIN_MCP_OUTPUT_BYTES,
 ): BoundedPluginMcpOutputResult {
-  const normalized = value === undefined ? null : value;
+  let normalized: unknown = value === undefined ? null : value;
   let serialized: string;
   try {
-    serialized = JSON.stringify(normalized);
+    const rawSerialized = JSON.stringify(normalized);
+    if (typeof rawSerialized !== 'string') {
+      normalized = null;
+      serialized = 'null';
+    } else {
+      serialized = rawSerialized;
+    }
   } catch {
     let fallbackPreview = '[Unserializable]';
     try {

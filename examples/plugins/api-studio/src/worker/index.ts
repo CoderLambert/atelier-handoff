@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 ExtensionHost Worker 入口。
  * @implementation 承担无 CORS HTTP 代理执行、AES-256-GCM 凭据存取、cURL/OpenAPI/Swagger/Postman 解析、工作区扫描、Apifox 开放 API 同步、流式 Collection Runner（stream.runCollection）、本地 127.0.0.1 Mock Server，以及 MCP 工具与斜杠命令调度。
- * @updated 2026-12-20T07:28:00-08:00
+ * @updated 2026-12-20T07:36:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -2693,9 +2693,10 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         throw new Error('Either schemaId or name is required.');
       }
 
-      let targetCollectionId = collectionId;
+      let targetCollectionId = '';
       let targetCollectionName = '';
-      let targetSchemaName = name;
+      let targetSchemaName = '';
+      let resolved = false;
       let resolvedFromDb = false;
 
       if (studioDb && !studioDb.isEmpty()) {
@@ -2705,6 +2706,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
             targetCollectionId = found.collectionId;
             targetCollectionName = found.collectionName;
             targetSchemaName = found.schema.name;
+            resolved = true;
             resolvedFromDb = true;
           }
         } else {
@@ -2718,6 +2720,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
               targetCollectionId = c.id;
               targetCollectionName = c.name;
               targetSchemaName = byName.name;
+              resolved = true;
               resolvedFromDb = true;
               break;
             }
@@ -2725,7 +2728,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         }
       }
 
-      if (!resolvedFromDb) {
+      if (!resolved) {
         if (collections.length === 0) await runWorkspaceScan();
         for (const col of collections) {
           if (collectionId && col.id !== collectionId) continue;
@@ -2736,12 +2739,13 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
             targetCollectionId = col.id;
             targetCollectionName = col.name;
             targetSchemaName = match.name;
+            resolved = true;
             break;
           }
         }
       }
 
-      if (!targetCollectionId || !targetSchemaName) {
+      if (!resolved || !targetCollectionId || !targetSchemaName) {
         throw new Error(`Data model "${schemaId || name}" not found.`);
       }
 
