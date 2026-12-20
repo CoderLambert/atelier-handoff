@@ -23314,6 +23314,7 @@ async function handleRpc(method, rawParams) {
         const sendColId = (typeof input.collectionId === "string" && input.collectionId.trim() ? input.collectionId.trim() : null) ?? studioDb?.getEndpoint(endpoint.id)?.collectionId ?? findEndpointById(endpoint.id)?.collection.id ?? activeCollectionId;
         const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
         const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {
+        }, setOAuth2Tokens: async () => {
         } };
         const latenciesMs = [];
         const statusCounts = {};
@@ -23339,8 +23340,9 @@ async function handleRpc(method, rawParams) {
               return;
             }
             const reqTimeout = Math.min(cfg.timeoutMs, remaining);
+            const budgetedEndpoint = endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } } : endpoint;
             const execRes = await executeHttpRequest({
-              endpoint,
+              endpoint: budgetedEndpoint,
               collection: sendCol,
               environment: env,
               secrets: readonlySecrets,

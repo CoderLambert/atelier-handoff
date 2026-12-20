@@ -2060,7 +2060,7 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
         findEndpointById(endpoint.id)?.collection.id ??
         activeCollectionId;
       const sendCol = sendColId ? collections.find((c) => c.id === sendColId) ?? null : null;
-      const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {} };
+      const readonlySecrets = { ...secretResolver, setEnvSecret: async () => {}, setOAuth2Tokens: async () => {} };
 
       const latenciesMs: number[] = [];
       const statusCounts: Record<string, number> = {};
@@ -2088,8 +2088,12 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
             return;
           }
           const reqTimeout = Math.min(cfg.timeoutMs, remaining);
+          const budgetedEndpoint: ApiEndpoint =
+            endpoint.settings?.timeoutMs && endpoint.settings.timeoutMs > reqTimeout
+              ? { ...endpoint, settings: { ...endpoint.settings, timeoutMs: reqTimeout } }
+              : endpoint;
           const execRes = await executeHttpRequest({
-            endpoint,
+            endpoint: budgetedEndpoint,
             collection: sendCol,
             environment: env,
             secrets: readonlySecrets,

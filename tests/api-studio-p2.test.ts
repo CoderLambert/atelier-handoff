@@ -86,13 +86,18 @@ test('P8-01: exportCollectionAsTsSdk emits typed client with deduplicated method
     name: 'Acme Store',
     folders: [],
     endpoints: [ep1, ep2],
-    schemas: {
-      User: {
-        type: 'object',
-        properties: { id: { type: 'string' } },
-        required: ['id'],
+    schemas: [
+      {
+        id: 'schema-user',
+        name: 'User',
+        schema: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        updatedAt: new Date().toISOString(),
       },
-    },
+    ],
     updatedAt: new Date().toISOString(),
   };
 
@@ -253,4 +258,61 @@ test('P8 Review Regressions: Rust OPTIONS & method injection guard, TS SDK bound
     }),
   );
   assert.equal(html.includes('leaked_load_secret'), false);
+});
+
+test('P8 Round 2 Regressions: TS SDK ApiDataModel[] & {id} unescaping, Rust control chars & large-matrix diff fallback', () => {
+  // 1. TS SDK with real ApiDataModel[] array & absolute URL containing {id}
+  const ep = createEmptyEndpoint({
+    id: 'ep-r2-1',
+    name: 'Get Order',
+    method: 'GET',
+    url: 'https://api.example.com/v1/orders/{orderId}/items/{itemId}',
+  });
+  const col: ApiCollection = {
+    id: 'col-r2',
+    name: 'Orders API',
+    folders: [],
+    endpoints: [ep],
+    schemas: [
+      {
+        id: 'm-order',
+        name: 'OrderRecord',
+        schema: {
+          type: 'object',
+          properties: { orderId: { type: 'string' }, total: { type: 'number' } },
+          required: ['orderId'],
+        },
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+  const sdk = exportCollectionAsTsSdk(col);
+  assert.ok(sdk.includes('export type OrderRecord ='), 'Should emit real model name from ApiDataModel[]');
+  assert.equal(sdk.includes('export type Model0'), false, 'Must not treat ApiDataModel[] array index as type name');
+  assert.ok(sdk.includes('"/v1/orders/{orderId}/items/{itemId}"'), 'Must restore %7B/%7D to {param} in absolute URLs');
+  assert.equal(sdk.includes('%7BorderId%7D'), false);
+
+  // 2. Rust control character escaping (\b, \f, \u000b -> \u{0008}, \u{000c}, \u{000b})
+  const ctrlEp = createEmptyEndpoint({
+    id: 'ep-r2-rust',
+    name: 'Ctrl Test',
+    method: 'POST',
+    url: 'https://api.example.com/echo',
+    body: { mode: 'raw', content: 'a\bb\fc\u000bd' },
+  });
+  const rust = buildEndpointCodeSample(ctrlEp, 'rust');
+  assert.ok(rust.includes('\\u{0008}'), 'Rust must escape \\b as \\u{0008}');
+  assert.ok(rust.includes('\\u{000c}'), 'Rust must escape \\f as \\u{000c}');
+  assert.ok(rust.includes('\\u{000b}'), 'Rust must escape \\u000b as \\u{000b}');
+  assert.equal(rust.includes('\\b'), false, 'Rust string literals do not support \\b');
+  assert.equal(rust.includes('\\f'), false, 'Rust string literals do not support \\f');
+
+  // 3. computeLineDiff large-matrix fallback branch (n * m > 400_000)
+  const left700 = Array.from({ length: 700 }, (_, i) => `left-line-${i}`).join('\n');
+  const right700 = Array.from({ length: 700 }, (_, i) => `right-line-${i}`).join('\n');
+  const largeDiff = computeLineDiff(left700, right700);
+  assert.equal(largeDiff.removedCount, 700);
+  assert.equal(largeDiff.addedCount, 700);
+  assert.equal(largeDiff.unchangedCount, 0);
 });

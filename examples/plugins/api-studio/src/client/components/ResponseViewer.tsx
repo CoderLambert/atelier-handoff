@@ -103,7 +103,18 @@ export function ResponseViewer({
     if (subTab !== 'diff' || !selectedDiffHistory || !activeTab?.response) return null;
     const rawBefore = selectedDiffHistory.responseSummary.bodyPreview || '';
     const rawAfter = activeTab.response.body || '';
-    const isPreviewTruncated = rawBefore.length >= 1536 && rawAfter.length > 1536;
+    let beforeInvalidJson = false;
+    if (rawBefore.length >= 1536) {
+      const trimmedBefore = rawBefore.trim();
+      if (trimmedBefore.startsWith('{') || trimmedBefore.startsWith('[')) {
+        try {
+          JSON.parse(trimmedBefore);
+        } catch {
+          beforeInvalidJson = true;
+        }
+      }
+    }
+    const isPreviewTruncated = rawBefore.length >= 1536 && (rawAfter.length > 1536 || beforeInvalidJson);
     const leftText = isPreviewTruncated ? rawBefore.slice(0, 1536) : formatBodyForDiff(rawBefore);
     const rightText = isPreviewTruncated ? rawAfter.slice(0, 1536) : formatBodyForDiff(rawAfter);
     const result = computeLineDiff(leftText, rightText);

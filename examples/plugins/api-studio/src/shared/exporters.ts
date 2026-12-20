@@ -1051,16 +1051,24 @@ export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguag
   }
 
   if (lang === 'rust') {
+    const rustQuote = (s: string): string =>
+      `"${s
+        .replace(/\\/gu, '\\\\')
+        .replace(/"/gu, '\\"')
+        .replace(/\r/gu, '\\r')
+        .replace(/\n/gu, '\\n')
+        .replace(/\t/gu, '\\t')
+        .replace(/[\u0000-\u001f\u007f]/gu, (ch) => `\\u{${ch.codePointAt(0)!.toString(16).padStart(4, '0')}}`)}"`;
     const methodUpper = String(ep.method || 'GET').trim().toUpperCase();
     const safeShorthand = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']);
     let reqExpr: string;
     if (safeShorthand.has(methodUpper)) {
-      reqExpr = `client.${methodUpper.toLowerCase()}(${JSON.stringify(url)})`;
+      reqExpr = `client.${methodUpper.toLowerCase()}(${rustQuote(url)})`;
     } else if (methodUpper === 'OPTIONS') {
-      reqExpr = `client.request(reqwest::Method::OPTIONS, ${JSON.stringify(url)})`;
+      reqExpr = `client.request(reqwest::Method::OPTIONS, ${rustQuote(url)})`;
     } else {
       const safeToken = /^[A-Z0-9!#$%&'*+\-.^_`|~]+$/u.test(methodUpper) ? methodUpper : 'GET';
-      reqExpr = `client.request(reqwest::Method::from_bytes(${JSON.stringify(safeToken)}.as_bytes())?, ${JSON.stringify(url)})`;
+      reqExpr = `client.request(reqwest::Method::from_bytes(${rustQuote(safeToken)}.as_bytes())?, ${rustQuote(url)})`;
     }
     const lines: string[] = [
       'use reqwest::Client;',
@@ -1071,10 +1079,10 @@ export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguag
       `    let res = ${reqExpr}`,
     ];
     for (const [k, v] of headers) {
-      lines.push(`        .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+      lines.push(`        .header(${rustQuote(k)}, ${rustQuote(v)})`);
     }
     if (hasBody) {
-      lines.push(`        .body(${JSON.stringify(rawBody)})`);
+      lines.push(`        .body(${rustQuote(rawBody)})`);
     }
     lines.push('        .send()');
     lines.push('        .await?;');
@@ -2330,10 +2338,22 @@ export function exportCollectionAsTsSdk(
     '',
   ];
 
-  // Emit reusable Data Models if present
+  // Emit reusable Data Models if present (ApiDataModel[] array; fallback for legacy record shapes)
   const usedTypes = new Set<string>(['ApiClientConfig', 'ApiCallOptions']);
-  if (collection.schemas && typeof collection.schemas === 'object') {
-    for (const [schemaName, schemaObj] of Object.entries(collection.schemas)) {
+  if (Array.isArray(collection.schemas)) {
+    for (const model of collection.schemas) {
+      if (!model || typeof model.name !== 'string' || !model.name.trim()) continue;
+      let typeName = toPascalIdentifier(model.name, 'Model');
+      let suffix = 2;
+      while (usedTypes.has(typeName)) {
+        typeName = `${toPascalIdentifier(model.name, 'Model')}${suffix}`;
+        suffix += 1;
+      }
+      usedTypes.add(typeName);
+      lines.push(`export type ${typeName} = ${schemaToTsType(model.schema)};`, '');
+    }
+  } else if (collection.schemas && typeof collection.schemas === 'object') {
+    for (const [schemaName, schemaObj] of Object.entries(collection.schemas as Record<string, unknown>)) {
       let typeName = toPascalIdentifier(schemaName, 'Model');
       let suffix = 2;
       while (usedTypes.has(typeName)) {
@@ -2354,7 +2374,9 @@ export function exportCollectionAsTsSdk(
     let pathTemplate = safeUrl;
     try {
       if (/^https?:\/\//iu.test(safeUrl)) {
-        pathTemplate = new URL(safeUrl).pathname || '/';
+        pathTemplate = (new URL(safeUrl).pathname || '/')
+          .replace(/%7B/giu, '{')
+          .replace(/%7D/giu, '}');
       }
     } catch {
       pathTemplate = safeUrl.replace(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u, '').split(/[?#]/u)[0] || '/';

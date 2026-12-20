@@ -3833,16 +3833,17 @@ function buildEndpointCodeSample(ep, lang) {
     return lines2.join("\n");
   }
   if (lang === "rust") {
+    const rustQuote = (s) => `"${s.replace(/\\/gu, "\\\\").replace(/"/gu, '\\"').replace(/\r/gu, "\\r").replace(/\n/gu, "\\n").replace(/\t/gu, "\\t").replace(/[\u0000-\u001f\u007f]/gu, (ch) => `\\u{${ch.codePointAt(0).toString(16).padStart(4, "0")}}`)}"`;
     const methodUpper = String(ep.method || "GET").trim().toUpperCase();
     const safeShorthand = /* @__PURE__ */ new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]);
     let reqExpr;
     if (safeShorthand.has(methodUpper)) {
-      reqExpr = `client.${methodUpper.toLowerCase()}(${JSON.stringify(url)})`;
+      reqExpr = `client.${methodUpper.toLowerCase()}(${rustQuote(url)})`;
     } else if (methodUpper === "OPTIONS") {
-      reqExpr = `client.request(reqwest::Method::OPTIONS, ${JSON.stringify(url)})`;
+      reqExpr = `client.request(reqwest::Method::OPTIONS, ${rustQuote(url)})`;
     } else {
       const safeToken = /^[A-Z0-9!#$%&'*+\-.^_`|~]+$/u.test(methodUpper) ? methodUpper : "GET";
-      reqExpr = `client.request(reqwest::Method::from_bytes(${JSON.stringify(safeToken)}.as_bytes())?, ${JSON.stringify(url)})`;
+      reqExpr = `client.request(reqwest::Method::from_bytes(${rustQuote(safeToken)}.as_bytes())?, ${rustQuote(url)})`;
     }
     const lines2 = [
       "use reqwest::Client;",
@@ -3853,10 +3854,10 @@ function buildEndpointCodeSample(ep, lang) {
       `    let res = ${reqExpr}`
     ];
     for (const [k, v] of headers) {
-      lines2.push(`        .header(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+      lines2.push(`        .header(${rustQuote(k)}, ${rustQuote(v)})`);
     }
     if (hasBody) {
-      lines2.push(`        .body(${JSON.stringify(rawBody)})`);
+      lines2.push(`        .body(${rustQuote(rawBody)})`);
     }
     lines2.push("        .send()");
     lines2.push("        .await?;");
@@ -4860,7 +4861,19 @@ function exportCollectionAsTsSdk(collection, extraSecretValues = []) {
     ""
   ];
   const usedTypes = /* @__PURE__ */ new Set(["ApiClientConfig", "ApiCallOptions"]);
-  if (collection.schemas && typeof collection.schemas === "object") {
+  if (Array.isArray(collection.schemas)) {
+    for (const model of collection.schemas) {
+      if (!model || typeof model.name !== "string" || !model.name.trim()) continue;
+      let typeName = toPascalIdentifier(model.name, "Model");
+      let suffix = 2;
+      while (usedTypes.has(typeName)) {
+        typeName = `${toPascalIdentifier(model.name, "Model")}${suffix}`;
+        suffix += 1;
+      }
+      usedTypes.add(typeName);
+      lines.push(`export type ${typeName} = ${schemaToTsType(model.schema)};`, "");
+    }
+  } else if (collection.schemas && typeof collection.schemas === "object") {
     for (const [schemaName, schemaObj] of Object.entries(collection.schemas)) {
       let typeName = toPascalIdentifier(schemaName, "Model");
       let suffix = 2;
@@ -4880,7 +4893,7 @@ function exportCollectionAsTsSdk(collection, extraSecretValues = []) {
     let pathTemplate = safeUrl;
     try {
       if (/^https?:\/\//iu.test(safeUrl)) {
-        pathTemplate = new URL(safeUrl).pathname || "/";
+        pathTemplate = (new URL(safeUrl).pathname || "/").replace(/%7B/giu, "{").replace(/%7D/giu, "}");
       }
     } catch {
       pathTemplate = safeUrl.replace(/^\{\{\s*[a-zA-Z0-9_$.-]+\s*\}\}/u, "").split(/[?#]/u)[0] || "/";
@@ -12482,6 +12495,13 @@ function LoadTestModal({
       mountedRef.current = false;
     };
   }, []);
+  useEffect4(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   const handleRun = async () => {
     setRunning(true);
     setError(null);
@@ -20867,7 +20887,18 @@ function ResponseViewer({
     if (subTab !== "diff" || !selectedDiffHistory || !activeTab?.response) return null;
     const rawBefore = selectedDiffHistory.responseSummary.bodyPreview || "";
     const rawAfter = activeTab.response.body || "";
-    const isPreviewTruncated = rawBefore.length >= 1536 && rawAfter.length > 1536;
+    let beforeInvalidJson = false;
+    if (rawBefore.length >= 1536) {
+      const trimmedBefore = rawBefore.trim();
+      if (trimmedBefore.startsWith("{") || trimmedBefore.startsWith("[")) {
+        try {
+          JSON.parse(trimmedBefore);
+        } catch {
+          beforeInvalidJson = true;
+        }
+      }
+    }
+    const isPreviewTruncated = rawBefore.length >= 1536 && (rawAfter.length > 1536 || beforeInvalidJson);
     const leftText = isPreviewTruncated ? rawBefore.slice(0, 1536) : formatBodyForDiff(rawBefore);
     const rightText = isPreviewTruncated ? rawAfter.slice(0, 1536) : formatBodyForDiff(rawAfter);
     const result = computeLineDiff(leftText, rightText);
