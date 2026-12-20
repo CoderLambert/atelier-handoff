@@ -15424,20 +15424,31 @@ function createPkceSessionManager() {
         redirectUri = `http://127.0.0.1:${addr.port}/oauth2/callback`;
         listeningLocalhost = true;
       }
-      const authorizeUrl = buildOAuth2AuthorizeUrl(
-        {
-          authUrl: resolvedAuthUrl,
-          clientId: resolvedClientId,
-          scope: resolvedScope,
-          redirectUri,
-          usePkce
-        },
-        {
-          state,
-          redirectUri,
-          codeChallenge: pkce?.codeChallenge
+      let authorizeUrl;
+      try {
+        authorizeUrl = buildOAuth2AuthorizeUrl(
+          {
+            authUrl: resolvedAuthUrl,
+            clientId: resolvedClientId,
+            scope: resolvedScope,
+            redirectUri,
+            usePkce
+          },
+          {
+            state,
+            redirectUri,
+            codeChallenge: pkce?.codeChallenge
+          }
+        );
+      } catch (err) {
+        if (server) {
+          try {
+            server.close();
+          } catch {
+          }
         }
-      );
+        throw err;
+      }
       const session = {
         id,
         state,
@@ -17403,6 +17414,7 @@ async function executeHttpRequest(options) {
     const expired = isOAuth2TokenExpired(effectiveAuth.expiresAt, 30);
     if ((!accessToken || expired) && effectiveAuth.tokenUrl.trim()) {
       const refreshToken = secrets.getOAuth2Token ? await secrets.getOAuth2Token(authScopeKind, authScopeId, "refresh") : null;
+      if (refreshToken) secretValues.push(refreshToken);
       const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || "";
       if (clientSecret) secretValues.push(clientSecret);
       try {
@@ -21607,21 +21619,24 @@ function updateScopeOAuth2Meta(scopeKind, scopeId, meta) {
     }
   }
 }
+function isTemplateExpr(value) {
+  return /\{\{[^}]+\}\}/u.test(value);
+}
 async function sanitizeScopeDefaultsForPersistence(scopeKind, scopeId, defaults) {
   if (!defaults?.auth) return defaults;
   const auth = defaults.auth;
   let secretValue = "";
   let safeAuth = auth;
-  if (auth.type === "bearer" && auth.token?.trim()) {
+  if (auth.type === "bearer" && auth.token?.trim() && !isTemplateExpr(auth.token.trim())) {
     secretValue = auth.token.trim();
     safeAuth = { ...auth, token: "", hasStoredSecret: true };
-  } else if (auth.type === "basic" && auth.password?.trim()) {
+  } else if (auth.type === "basic" && auth.password?.trim() && !isTemplateExpr(auth.password.trim())) {
     secretValue = auth.password.trim();
     safeAuth = { ...auth, password: "", hasStoredSecret: true };
-  } else if (auth.type === "apikey" && auth.value?.trim()) {
+  } else if (auth.type === "apikey" && auth.value?.trim() && !isTemplateExpr(auth.value.trim())) {
     secretValue = auth.value.trim();
     safeAuth = { ...auth, value: "", hasStoredSecret: true };
-  } else if (auth.type === "oauth2" && auth.clientSecret?.trim()) {
+  } else if (auth.type === "oauth2" && auth.clientSecret?.trim() && !isTemplateExpr(auth.clientSecret.trim())) {
     secretValue = auth.clientSecret.trim();
     safeAuth = { ...auth, clientSecret: "", hasStoredSecret: true };
   }
@@ -22018,8 +22033,19 @@ async function handleRpc(method, rawParams) {
       }
       const col = collections.find((c) => c.id === collectionId);
       if (!col) throw new Error(`Collection "${collectionId}" not found.`);
-      studioDb?.replaceCollectionFolders(collectionId, folders);
-      col.folders = folders;
+      const safeFolders = [];
+      for (const f of folders) {
+        if (f.defaults) {
+          safeFolders.push({
+            ...f,
+            defaults: await sanitizeScopeDefaultsForPersistence("folder", f.id, f.defaults)
+          });
+        } else {
+          safeFolders.push(f);
+        }
+      }
+      studioDb?.replaceCollectionFolders(collectionId, safeFolders);
+      col.folders = safeFolders;
       col.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
       return { ok: true, folders: col.folders };
     }
@@ -22449,12 +22475,12 @@ async function handleRpc(method, rawParams) {
       const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
       const resolveTemplate = await buildEnvTemplateResolver(envId);
       let clientSecret = config.clientSecret?.trim() || "";
-      if (clientSecret) {
+      if (clientSecret && !isTemplateExpr(clientSecret)) {
         await bridge.hostCall("credentials", "set", {
           key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
           value: clientSecret
         });
-      } else {
+      } else if (!clientSecret) {
         clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
       }
       const grantType = input.grantType === "refresh_token" ? "refresh_token" : "client_credentials";
@@ -22510,12 +22536,12 @@ async function handleRpc(method, rawParams) {
       const envId = typeof input.envId === "string" ? input.envId : activeEnvId;
       const resolveTemplate = await buildEnvTemplateResolver(envId);
       let clientSecret = config.clientSecret?.trim() || "";
-      if (clientSecret) {
+      if (clientSecret && !isTemplateExpr(clientSecret)) {
         await bridge.hostCall("credentials", "set", {
           key: scopedAuthSecretCredentialKey(PROJECT_ID, scopeKind, scopeId),
           value: clientSecret
         });
-      } else {
+      } else if (!clientSecret) {
         clientSecret = await secretResolver.getScopedAuthSecret?.(scopeKind, scopeId) || "";
       }
       const tokenRes = await fetchOAuth2Token({

@@ -333,20 +333,28 @@ export function createPkceSessionManager(): PkceSessionManager {
         listeningLocalhost = true;
       }
 
-      const authorizeUrl = buildOAuth2AuthorizeUrl(
-        {
-          authUrl: resolvedAuthUrl,
-          clientId: resolvedClientId,
-          scope: resolvedScope,
-          redirectUri,
-          usePkce,
-        },
-        {
-          state,
-          redirectUri,
-          codeChallenge: pkce?.codeChallenge,
-        },
-      );
+      let authorizeUrl: string;
+      try {
+        authorizeUrl = buildOAuth2AuthorizeUrl(
+          {
+            authUrl: resolvedAuthUrl,
+            clientId: resolvedClientId,
+            scope: resolvedScope,
+            redirectUri,
+            usePkce,
+          },
+          {
+            state,
+            redirectUri,
+            codeChallenge: pkce?.codeChallenge,
+          },
+        );
+      } catch (err) {
+        if (server) {
+          try { server.close(); } catch { /* ignore */ }
+        }
+        throw err;
+      }
 
       const session: PkceSession = {
         id,

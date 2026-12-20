@@ -11573,9 +11573,13 @@ function AuthConfigPanel({
       setPkceSession(session);
       if (session.listeningLocalhost) {
         if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+        let pollInFlight = false;
         pollTimerRef.current = setInterval(async () => {
+          if (pollInFlight || !isMountedRef.current) return;
+          pollInFlight = true;
           try {
             const st = await actions.pollOAuth2Pkce(session.sessionId);
+            if (!isMountedRef.current) return;
             if (!st.found) {
               if (pollTimerRef.current) clearInterval(pollTimerRef.current);
               pollTimerRef.current = null;
@@ -11591,6 +11595,8 @@ function AuthConfigPanel({
               await handleExchangeCode(session.sessionId, "");
             }
           } catch {
+          } finally {
+            pollInFlight = false;
           }
         }, 1200);
       }

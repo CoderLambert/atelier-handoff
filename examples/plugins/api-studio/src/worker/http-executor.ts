@@ -702,6 +702,7 @@ export async function executeHttpRequest(
       const refreshToken = secrets.getOAuth2Token
         ? await secrets.getOAuth2Token(authScopeKind, authScopeId, 'refresh')
         : null;
+      if (refreshToken) secretValues.push(refreshToken);
       const clientSecret = effectiveAuth.clientSecret.trim() || storedScopeSecret || '';
       if (clientSecret) secretValues.push(clientSecret);
       try {

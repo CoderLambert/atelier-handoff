@@ -62,6 +62,7 @@ function createEmptySecretResolver(
 ): SecretResolver {
   return {
     async getEnvSecret() { return undefined; },
+    async setEnvSecret() {},
     async getEndpointAuthSecret() { return undefined; },
     async getScopedAuthSecret() { return undefined; },
     async getOAuth2Token() { return undefined; },
@@ -800,8 +801,7 @@ test('P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollba
       fileName: 'logo.png',
       truncated: false,
       assertions: [],
-      extracted: [],
-      schemaViolations: [],
+      extractions: [],
       resolvedUrl: 'https://api.example.com/logo.png',
       timestamp: new Date().toISOString(),
     },
@@ -928,6 +928,19 @@ test('P6 Review Security Regressions: OAuth2 redirect SSRF block, error secret r
       assert.throws(
         () => mgr.consumeSession(started.sessionId, 'http://127.0.0.1:9999/oauth2/callback?code=evil-no-state'),
         /state mismatch|missing state/i,
+      );
+      // Invalid authUrl must throw and NOT leave a leaked localhost listener
+      await assert.rejects(
+        () =>
+          mgr.startSession({
+            type: 'oauth2',
+            grantType: 'authorization_code',
+            authUrl: 'javascript:alert(1)',
+            tokenUrl: `${baseUrl}/oauth/token`,
+            clientId: 'pkce-c',
+            clientSecret: '',
+          }),
+        /http:\/\/ or https:\/\//i,
       );
     } finally {
       mgr.disposeAll();
