@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { lspSeveritySchema } from '#shared/lsp/index.js';
+import type { LspManager } from '#server/modules/lsp/index.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 const READ_ONLY_LSP_ANNOTATIONS = {
@@ -16,7 +17,11 @@ const READ_ONLY_LSP_ANNOTATIONS = {
 
 const MAX_AGENT_REFERENCES = 100;
 
-export function registerLspTools(host: RunMcpToolHost, registration: ToolRegistration): void {
+export type LspToolHost = Pick<RunMcpToolHost, 'projectId' | 'verifyCurrent' | 'toolSignal'> & {
+  readonly lsp?: Pick<LspManager, 'getDiagnostics' | 'getDefinition' | 'getReferences'>;
+};
+
+export function registerLspTools(host: LspToolHost, registration: ToolRegistration): void {
   const { lsp, projectId, verifyCurrent, toolSignal } = host;
   if (!lsp || !projectId) return;
   const { custom, mcpTools } = registration;

@@ -945,6 +945,7 @@ function CodeViewerSurface({
   const [content, setContent] = useState3("");
   const [mtimeMs, setMtimeMs] = useState3(void 0);
   const [streaming, setStreaming] = useState3(false);
+  const [statPending, setStatPending] = useState3(false);
   const [saving, setSaving] = useState3(false);
   const [conflict, setConflict] = useState3(null);
   const [fileSize, setFileSize] = useState3(0);
@@ -998,13 +999,16 @@ function CodeViewerSurface({
     setConflict(null);
     setError("");
     setStreaming(true);
+    setStatPending(true);
     void sdk.worker.call("fs.stat", { path: filePath }).then((st) => {
       if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
       if (st?.size !== void 0) setFileSize(Number(st.size) || 0);
       if (typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs)) {
         setMtimeMs(st.mtimeMs);
       }
-    }).catch(() => void 0);
+    }).catch(() => void 0).finally(() => {
+      if (alive && loadGenRef.current === currentGen) setStatPending(false);
+    });
     const load = async () => {
       try {
         const sub = await sdk.worker.openStream(
@@ -1107,7 +1111,7 @@ function CodeViewerSurface({
   const handleSave = useCallback(
     async (textToSave, forceOverwrite = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
-      if (!saveFn || !filePath || streaming || savingRef.current) return;
+      if (!saveFn || !filePath || streaming || statPending || savingRef.current) return;
       const saveGen = loadGenRef.current;
       savingRef.current = true;
       setSaving(true);
@@ -1158,7 +1162,7 @@ function CodeViewerSurface({
         }
       }
     },
-    [filePath, mtimeMs, projectId, sdk, streaming]
+    [filePath, mtimeMs, projectId, sdk, statPending, streaming]
   );
   const handleCopyMention = () => {
     void copyText(`@${filePath}`).then(() => {
@@ -1190,7 +1194,7 @@ function CodeViewerSurface({
           {
             type: "button",
             className: `ce-btn ${isDirty ? "ce-btn-primary" : "ce-btn-outline"}`,
-            disabled: !isDirty || streaming || saving || !sdk.workbench?.files?.saveContent,
+            disabled: !isDirty || streaming || statPending || saving || !sdk.workbench?.files?.saveContent,
             onClick: () => void handleSave(content),
             title: "Save file (Cmd/Ctrl+S)",
             children: [
@@ -1354,7 +1358,7 @@ function CodeViewerSurface({
         filePath,
         language: inferLanguage(filePath),
         projectId,
-        readOnly: streaming,
+        readOnly: streaming || statPending,
         wrapLines,
         minimap: false,
         height: "100%",

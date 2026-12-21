@@ -65,6 +65,7 @@ export function CodeViewerSurface({
   const [content, setContent] = useState('');
   const [mtimeMs, setMtimeMs] = useState<number | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
+  const [statPending, setStatPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [fileSize, setFileSize] = useState(0);
@@ -128,6 +129,7 @@ export function CodeViewerSurface({
     setConflict(null);
     setError('');
     setStreaming(true);
+    setStatPending(true);
 
     void sdk.worker
       .call<FileStatResponse>('fs.stat', { path: filePath })
@@ -138,7 +140,10 @@ export function CodeViewerSurface({
           setMtimeMs(st.mtimeMs);
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive && loadGenRef.current === currentGen) setStatPending(false);
+      });
 
     const load = async () => {
       try {
@@ -251,7 +256,7 @@ export function CodeViewerSurface({
   const handleSave = useCallback(
     async (textToSave: string, forceOverwrite = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
-      if (!saveFn || !filePath || streaming || savingRef.current) return;
+      if (!saveFn || !filePath || streaming || statPending || savingRef.current) return;
       const saveGen = loadGenRef.current;
       savingRef.current = true;
       setSaving(true);
@@ -307,7 +312,7 @@ export function CodeViewerSurface({
         }
       }
     },
-    [filePath, mtimeMs, projectId, sdk, streaming],
+    [filePath, mtimeMs, projectId, sdk, statPending, streaming],
   );
 
   const handleCopyMention = () => {
@@ -352,7 +357,7 @@ export function CodeViewerSurface({
           <button
             type="button"
             className={`ce-btn ${isDirty ? 'ce-btn-primary' : 'ce-btn-outline'}`}
-            disabled={!isDirty || streaming || saving || !sdk.workbench?.files?.saveContent}
+            disabled={!isDirty || streaming || statPending || saving || !sdk.workbench?.files?.saveContent}
             onClick={() => void handleSave(content)}
             title="Save file (Cmd/Ctrl+S)"
           >
@@ -495,7 +500,7 @@ export function CodeViewerSurface({
             filePath={filePath}
             language={inferLanguage(filePath)}
             projectId={projectId}
-            readOnly={streaming}
+            readOnly={streaming || statPending}
             wrapLines={wrapLines}
             minimap={false}
             height="100%"

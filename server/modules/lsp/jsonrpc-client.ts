@@ -187,7 +187,7 @@ function sendCancellableRequest<TResult>(
   timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
 ): Promise<TResult> {
   if (signal?.aborted) {
-    return Promise.reject(new AppError('ABORTED', 'LSP 请求已取消。', 499));
+    return Promise.reject(new AppError('LSP_ABORTED', 'LSP 请求已取消。', 499));
   }
   const tokenSource = new CancellationTokenSource();
   return new Promise<TResult>((resolvePromise, rejectPromise) => {
@@ -201,7 +201,7 @@ function sendCancellableRequest<TResult>(
     const onAbort = () => {
       clearTimeout(timer);
       tokenSource.cancel();
-      rejectPromise(new AppError('ABORTED', 'LSP 请求已取消。', 499));
+      rejectPromise(new AppError('LSP_ABORTED', 'LSP 请求已取消。', 499));
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 

@@ -10,13 +10,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
+import { tool } from '@anthropic-ai/claude-agent-sdk';
 import type { LspLocation } from '#shared/lsp/index.js';
-import { createLspManager, type LspManager } from '#server/modules/lsp/index.js';
-import { registerLspTools } from '#server/modules/runs/mcp-tools/lsp-tools.js';
+import { createLspManager } from '#server/modules/lsp/index.js';
+import { registerLspTools, type LspToolHost } from '#server/modules/runs/mcp-tools/lsp-tools.js';
 import type {
   CustomToolRegistrar,
   McpTools,
-  RunMcpToolHost,
   ToolRegistration,
 } from '#server/modules/runs/mcp-tools/types.js';
 
@@ -42,7 +42,7 @@ function createCapturingRegistrar(): {
       annotations: extras?.annotations as Record<string, unknown> | undefined,
       invoke: async (rawArgs) => handler(parser.parse(rawArgs), `tool-${name}`),
     });
-    return { name } as unknown as McpTools[number];
+    return tool(name, description, schema, async () => ({ content: [] }), extras);
   };
 
   return {
@@ -57,11 +57,11 @@ function createCapturingRegistrar(): {
 }
 
 function makeMinimalHost(overrides: {
-  lsp?: LspManager;
+  lsp?: LspToolHost['lsp'];
   projectId: string | null;
   signal?: AbortSignal;
   verifyCurrent?: () => void;
-}): RunMcpToolHost {
+}): LspToolHost {
   const ac = new AbortController();
   const signal = overrides.signal ?? ac.signal;
   return {
@@ -69,8 +69,7 @@ function makeMinimalHost(overrides: {
     lsp: overrides.lsp,
     verifyCurrent: overrides.verifyCurrent ?? (() => undefined),
     toolSignal: () => signal,
-    signal,
-  } as unknown as RunMcpToolHost;
+  };
 }
 
 async function withSampleTsProject<T>(fn: (root: string) => Promise<T>): Promise<T> {
@@ -203,7 +202,7 @@ test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSig
   let capturedDiagSignal: AbortSignal | undefined;
   let capturedDefSignal: AbortSignal | undefined;
   let capturedRefSignal: AbortSignal | undefined;
-  const stubLsp = {
+  const stubLsp: NonNullable<LspToolHost['lsp']> = {
     getReferences: async (
       _projectId: string,
       _path: string,
@@ -229,7 +228,7 @@ test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSig
       capturedDiagSignal = opts?.signal;
       return { projectId: 'proj-cap', total: 0, truncated: false, diagnostics: [] };
     },
-  } as unknown as LspManager;
+  };
 
   const liveAc = new AbortController();
   const { captured, registration } = createCapturingRegistrar();

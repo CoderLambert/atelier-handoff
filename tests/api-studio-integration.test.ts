@@ -466,6 +466,7 @@ paths:
             React.createElement('input', { placeholder: p.placeholder })) as never,
           Switch: stubComponent as never,
           CodeViewer: ((p: { code: string }) => React.createElement('pre', null, p.code)) as never,
+          CodeEditor: (p: { readonly value: string }) => React.createElement('pre', null, p.value),
           DiffBlock: stubComponent as never,
           SchemaViewer: stubComponent as never,
         },
@@ -480,6 +481,10 @@ paths:
         },
         files: {
           openPreview: async () => ({ ok: true, data: undefined }),
+          saveContent: async () => ({
+            ok: true,
+            data: { path: '', mtimeMs: 0, bytesWritten: 0 },
+          }),
         },
         git: {
           isAvailable: () => true,
@@ -492,6 +497,16 @@ paths:
         },
         chat: {
           insertToComposer: async () => ({ ok: true, data: undefined }),
+        },
+        diagnostics: {
+          getStatus: async () => ({ ok: true, data: { projectId, servers: [], totalErrors: 0, totalWarnings: 0 } }),
+          list: async () => ({ ok: true, data: { projectId, total: 0, diagnostics: [], truncated: false } }),
+          getDefinition: async () => ({ ok: true, data: [] }),
+          getReferences: async () => ({ ok: true, data: [] }),
+          getHover: async () => ({ ok: true, data: null }),
+          syncDocument: async () => ({ ok: true, data: undefined }),
+          closeDocument: async () => ({ ok: true, data: undefined }),
+          onDidChange: () => () => {},
         },
       },
     };

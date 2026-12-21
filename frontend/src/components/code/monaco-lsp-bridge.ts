@@ -262,6 +262,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
 
 export interface AttachedModelLspHandle {
   scheduleSync(content: string): void;
+  cancelSync(): void;
   applyDiagnostics(diagnostics: readonly LspDiagnostic[]): void;
   dispose(): void;
 }
@@ -310,6 +311,13 @@ export function attachModelToBackendLsp(
     }, ctx.projectId);
   }
 
+  const cancelSync = () => {
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+  };
+
   const scheduleSync = (content: string) => {
     if (disposed) return;
     if (syncTimer) clearTimeout(syncTimer);
@@ -353,5 +361,5 @@ export function attachModelToBackendLsp(
     }
   };
 
-  return { scheduleSync, applyDiagnostics, dispose };
+  return { scheduleSync, cancelSync, applyDiagnostics, dispose };
 }

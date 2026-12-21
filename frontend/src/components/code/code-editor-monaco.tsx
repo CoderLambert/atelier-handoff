@@ -128,6 +128,7 @@ export default function CodeEditorMonaco({
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       if (readOnlyRef.current) return;
+      lspHandleRef.current?.cancelSync();
       const currentValue = editor.getValue();
       void onSaveRef.current?.(currentValue);
     });
