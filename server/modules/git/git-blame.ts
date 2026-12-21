@@ -1,7 +1,7 @@
 /**
  * @file 提供单行 Git Blame（--porcelain）只读查询与解析器。
  * @implementation 复用 LocalGit 受限执行环境与 resolveProjectPath 路径护栏，支持识别未提交行与未跟踪文件，面向编辑器 Inline Git Blame 行尾弱提示。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { LocalGit } from './git-cli.js';
@@ -67,7 +67,7 @@ export async function readGitLineBlame(
   // Enforce project root boundary (rejects .., symlinks, and sensitive paths).
   await resolveProjectPath(git.root, relativePath);
 
-  const output = await git.text(
+  const raw = await git.run(
     ['blame', '--porcelain', '-L', `${line},${line}`, '--', relativePath],
     {
       signal,
@@ -75,5 +75,7 @@ export async function readGitLineBlame(
       maxBuffer: 256 * 1024,
     },
   );
+  // Use non-fatal UTF-8 decoding so a single non-UTF-8 source line never breaks blame with 409.
+  const output = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(raw);
   return parseGitBlamePorcelain(output);
 }

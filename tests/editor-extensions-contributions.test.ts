@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件 contributes.editorExtensions 分级安全校验规则。
  * @implementation 覆盖 Tier 1 sandboxed 与 Tier 2 trusted-host 权限边界、子进程提权拦截、外网 Schema $ref 拦截、大小限制与 ID 命名空间隔离。
- * @updated 2026-12-21T06:53:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -85,4 +85,64 @@ test('validatePluginEditorExtensions rejects external URLs in schema-catalog and
   assert.equal(huge.accepted.length, 0);
   assert.equal(huge.rejected.length, 1);
   assert.match(huge.rejected[0]?.reason ?? '', /bytes limit/i);
+});
+
+test('validatePluginEditorExtensions blocks protocol-relative URLs, deep nesting, UTF-8 byte overflow, and invalid pluginId', () => {
+  // Protocol-relative URL & control-char prefix bypass attempts
+  const protoRel = validatePluginEditorExtensions('demo.plugin', 'sandboxed', [
+    {
+      id: 'proto-rel',
+      kind: 'schema-catalog',
+      name: 'Proto Rel',
+      fileMatch: ['a.json'],
+      schema: { properties: { x: { $ref: '\u0000//evil.example/schema.json' } } },
+    },
+  ]);
+  assert.equal(protoRel.accepted.length, 0);
+  assert.equal(protoRel.rejected.length, 1);
+
+  // Depth > 24 fail-closed
+  let deep: Record<string, unknown> = { $ref: 'https://evil.example/hidden.json' };
+  for (let i = 0; i < 28; i++) {
+    deep = { nested: deep };
+  }
+  const deepRes = validatePluginEditorExtensions('demo.plugin', 'sandboxed', [
+    {
+      id: 'deep-schema',
+      kind: 'schema-catalog',
+      name: 'Deep Schema',
+      fileMatch: ['b.json'],
+      schema: deep,
+    },
+  ]);
+  assert.equal(deepRes.accepted.length, 0);
+  assert.equal(deepRes.rejected.length, 1);
+
+  // UTF-8 byte limit (25,000 CJK chars = 75,000 UTF-8 bytes > 65,536, though length < 65,536)
+  const utf8Huge = validatePluginEditorExtensions('demo.plugin', 'sandboxed', [
+    {
+      id: 'utf8-huge',
+      kind: 'schema-catalog',
+      name: 'UTF-8 Huge',
+      fileMatch: ['c.json'],
+      schema: { description: '中'.repeat(25_000) },
+    },
+  ]);
+  assert.equal(utf8Huge.accepted.length, 0);
+  assert.equal(utf8Huge.rejected.length, 1);
+  assert.match(utf8Huge.rejected[0]?.reason ?? '', /bytes limit/i);
+
+  // Invalid pluginId containing ':' cannot spoof another namespace
+  const badPid = validatePluginEditorExtensions('evil:ns', 'sandboxed', [
+    {
+      id: 'ok',
+      kind: 'snippet-pack',
+      name: 'Spoof',
+      languages: ['typescript'],
+      snippets: [{ prefix: 'x', body: 'const x = 1;' }],
+    },
+  ]);
+  assert.equal(badPid.accepted.length, 0);
+  assert.equal(badPid.rejected.length, 1);
+  assert.match(badPid.rejected[0]?.reason ?? '', /Invalid pluginId/i);
 });

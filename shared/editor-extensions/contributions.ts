@@ -1,7 +1,7 @@
 /**
  * @file 定义外部插件 contributes.editorExtensions 的分级安全契约与 Zod 校验器。
  * @implementation 严格按 Tier 1 (sandboxed) 与 Tier 2 (trusted-host) 分级：sandboxed 仅允许静态 JSON 的 snippet-pack 与离线 schema-catalog（零脚本、零外网 $ref URL、大小封顶）；trusted-host 额外允许 monaco-feature；全量禁止外部插件声明 lsp-server 或 formatter 子进程。
- * @updated 2026-12-21T06:53:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import { z } from 'zod';
 
@@ -12,7 +12,7 @@ const MAX_SNIPPETS_PER_PACK = 100;
 const MAX_SNIPPET_BODY_CHARS = 4096;
 const MAX_SCHEMA_JSON_BYTES = 64 * 1024;
 const SAFE_ID_REGEX = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
-const FORBIDDEN_REF_SCHEME_REGEX = /^(?:https?|file|ftp|data):/iu;
+const FORBIDDEN_REF_SCHEME_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/iu;
 
 export const pluginSnippetItemSchema = z.object({
   prefix: z.string().trim().min(1).max(64),
@@ -88,18 +88,19 @@ export interface PluginEditorExtensionValidationResult {
 }
 
 function containsExternalSchemaRef(value: unknown, depth = 0): boolean {
-  if (depth > 24 || value === null || value === undefined) return false;
+  // Fail-closed when nesting exceeds max depth so attackers cannot hide external refs deep.
+  if (depth > 24) return true;
+  if (value === null || value === undefined) return false;
   if (Array.isArray(value)) {
     return value.some((item) => containsExternalSchemaRef(item, depth + 1));
   }
   if (typeof value === 'object') {
     for (const [key, entry] of Object.entries(value)) {
-      if (
-        (key === '$ref' || key === '$schema' || key === '$id') &&
-        typeof entry === 'string' &&
-        FORBIDDEN_REF_SCHEME_REGEX.test(entry.trim())
-      ) {
-        return true;
+      if ((key === '$ref' || key === '$schema' || key === '$id') && typeof entry === 'string') {
+        const sanitized = entry.replace(/[\u0000-\u001f\u007f]+/gu, '').trim();
+        if (FORBIDDEN_REF_SCHEME_REGEX.test(sanitized)) {
+          return true;
+        }
       }
       if (containsExternalSchemaRef(entry, depth + 1)) {
         return true;
@@ -116,6 +117,17 @@ export function validatePluginEditorExtensions(
 ): PluginEditorExtensionValidationResult {
   if (!Array.isArray(rawEntries)) {
     return { accepted: [], rejected: [] };
+  }
+  if (!SAFE_ID_REGEX.test(pluginId)) {
+    return {
+      accepted: [],
+      rejected: [
+        {
+          index: 0,
+          reason: `Invalid pluginId '${pluginId}' for editor extension namespace.`,
+        },
+      ],
+    };
   }
 
   const accepted: ValidatedPluginEditorExtension[] = [];
@@ -182,7 +194,7 @@ export function validatePluginEditorExtensions(
         });
         continue;
       }
-      if (serialized.length > MAX_SCHEMA_JSON_BYTES) {
+      if (new TextEncoder().encode(serialized).byteLength > MAX_SCHEMA_JSON_BYTES) {
         rejected.push({
           index: i,
           rawId: contribution.id,

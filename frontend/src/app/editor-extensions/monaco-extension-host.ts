@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排全部内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T06:54:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -59,6 +59,7 @@ export class MonacoExtensionHost {
   private readonly registry = new Map<string, MonacoClientExtension>();
   private readonly active = new Map<string, ActiveExtensionRecord>();
   private readonly mountedEditors = new Set<Monaco.editor.IStandaloneCodeEditor>();
+  private readonly contributedIds = new Set<string>();
   private readonly getModelContextFn: MonacoExtensionActivationContext['getActiveModelContext'];
   private latestSnapshot: EditorExtensionsSnapshot | null = null;
 
@@ -119,8 +120,9 @@ export class MonacoExtensionHost {
       }
     }
 
-    // Deactivate extensions that are no longer enabled.
+    // Deactivate catalog extensions that are no longer enabled (preserve dynamic plugin:* contributions).
     for (const id of [...this.active.keys()]) {
+      if (this.contributedIds.has(id)) continue;
       const desired = desiredMap.get(id);
       if (!desired || !desired.enabled) {
         this.deactivate(id);
@@ -177,6 +179,7 @@ export class MonacoExtensionHost {
         this.deactivate(ext.id);
       }
       this.registry.set(ext.id, ext);
+      this.contributedIds.add(ext.id);
       this.activate(monaco, ext, {});
       mountedIds.push(ext.id);
     }
@@ -190,6 +193,7 @@ export class MonacoExtensionHost {
   }
 
   unregisterContributedExtension(qualifiedId: string): void {
+    this.contributedIds.delete(qualifiedId);
     this.deactivate(qualifiedId);
     this.registry.delete(qualifiedId);
   }
@@ -198,6 +202,7 @@ export class MonacoExtensionHost {
     for (const id of [...this.active.keys()]) {
       this.deactivate(id);
     }
+    this.contributedIds.clear();
     this.mountedEditors.clear();
   }
 

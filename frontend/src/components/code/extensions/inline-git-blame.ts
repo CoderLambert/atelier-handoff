@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Inline Git Blame 行尾弱提示扩展（builtin.inline-git-blame）。
  * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，使用克制的 --ui-muted-foreground 弱色调在行尾渲染作者、相对时间与提交摘要，自动缓存、防竞态并在停用时完整清理。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getGitLineBlame, type GitLineBlame } from '@/api/editor-extensions';
@@ -14,27 +14,41 @@ const STYLE_ELEMENT_ID = 'atelier-inline-git-blame-styles';
 
 let activeStyleRefCount = 0;
 
-export function formatRelativeBlameTime(authorTimeMs: number, nowMs: number = Date.now()): string {
-  if (!Number.isFinite(authorTimeMs) || authorTimeMs <= 0) return '';
-  const diffSec = Math.max(0, Math.floor((nowMs - authorTimeMs) / 1000));
-  if (diffSec < 60) return 'just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}d ago`;
-  const diffMonth = Math.floor(diffDay / 30);
-  if (diffMonth < 12) return `${diffMonth}mo ago`;
-  const diffYear = Math.floor(diffDay / 365);
-  return `${diffYear}y ago`;
+function isChineseLocale(locale?: string): boolean {
+  const raw = locale ?? (typeof document !== 'undefined' ? document.documentElement?.lang : '');
+  return raw.toLowerCase().startsWith('zh');
 }
 
-export function formatInlineGitBlame(blame: GitLineBlame, nowMs: number = Date.now()): string {
+export function formatRelativeBlameTime(
+  authorTimeMs: number,
+  nowMs: number = Date.now(),
+  locale?: string,
+): string {
+  if (!Number.isFinite(authorTimeMs) || authorTimeMs <= 0) return '';
+  const zh = isChineseLocale(locale);
+  const diffSec = Math.max(0, Math.floor((nowMs - authorTimeMs) / 1000));
+  if (diffSec < 60) return zh ? '刚刚' : 'just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return zh ? `${diffMin} 分钟前` : `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return zh ? `${diffHr} 小时前` : `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 30) return zh ? `${diffDay} 天前` : `${diffDay}d ago`;
+  const diffMonth = Math.floor(diffDay / 30);
+  if (diffMonth < 12) return zh ? `${diffMonth} 个月前` : `${diffMonth}mo ago`;
+  const diffYear = Math.floor(diffDay / 365);
+  return zh ? `${diffYear} 年前` : `${diffYear}y ago`;
+}
+
+export function formatInlineGitBlame(
+  blame: GitLineBlame,
+  nowMs: number = Date.now(),
+  locale?: string,
+): string {
   if (blame.uncommitted) {
-    return 'You, Uncommitted changes';
+    return isChineseLocale(locale) ? '你，未提交更改' : 'You, Uncommitted changes';
   }
-  const relTime = formatRelativeBlameTime(blame.authorTimeMs, nowMs);
+  const relTime = formatRelativeBlameTime(blame.authorTimeMs, nowMs, locale);
   const head = relTime ? `${blame.author}, ${relTime}` : blame.author;
   const cleanSummary = blame.summary.replace(/\s+/gu, ' ').trim();
   if (!cleanSummary) return head;
@@ -230,7 +244,12 @@ export function createInlineGitBlameExtension(
               typeof error === 'object' && error !== null && 'status' in error
                 ? (error as { status?: unknown }).status
                 : undefined;
-            if (status === 404) {
+            const code =
+              typeof error === 'object' && error !== null && 'code' in error
+                ? (error as { code?: unknown }).code
+                : undefined;
+            // Only cache non-Git repositories; do not poison the project on FILE_UNAVAILABLE 404s.
+            if (status === 404 && code === 'GIT_NOT_REPOSITORY') {
               nonGitProjects.add(modelCtx.projectId);
             }
             clearDecorations();

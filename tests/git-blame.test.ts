@@ -1,11 +1,11 @@
 /**
  * @file 覆盖单行 Git Blame porcelain 解析与真实临时 Git 仓库查询回归测试。
  * @implementation 验证已提交行、未提交修改行、未跟踪文件与越界路径拦截。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -76,6 +76,18 @@ test('readGitLineBlame reads committed line, detects uncommitted edit, returns n
 
     const untracked = await readGitLineBlame(git, 'untracked.ts', 1);
     assert.equal(untracked, null);
+
+    const outOfRange = await readGitLineBlame(git, 'hello.ts', 999);
+    assert.equal(outOfRange, null);
+
+    const outsideFile = join(tmpdir(), `atelier-blame-outside-${Date.now()}.ts`);
+    await writeFile(outsideFile, 'export const secret = 1;\n', 'utf8');
+    try {
+      await symlink(outsideFile, join(root, 'link.ts'));
+      await assert.rejects(() => readGitLineBlame(git, 'link.ts', 1));
+    } finally {
+      await rm(outsideFile, { force: true });
+    }
 
     await assert.rejects(() => readGitLineBlame(git, '../escape.ts', 1));
   } finally {

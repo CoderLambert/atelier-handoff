@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T06:54:00-08:00
+ * @updated 2026-12-21T06:58:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1674,4 +1674,119 @@ test('M4: contributed snippet-pack and offline schema-catalog hot-mount and disp
   assert.equal(snippetDisposed, 1);
   assert.equal(schemaOptions.schemas?.length, 0);
   assert.equal(host.getActiveExtensionIds().length, 0);
+});
+
+test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGitBlame only blacklists GIT_NOT_REPOSITORY 404', async () => {
+  const { validatePluginEditorExtensions } = await import('../../../../shared/editor-extensions/contributions');
+  const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
+  const { createInlineGitBlameExtension, formatInlineGitBlame } = await import('./extensions/inline-git-blame');
+
+  // 1. syncSnapshot must NOT deactivate dynamically mounted plugin:* contributions
+  const validated = validatePluginEditorExtensions('demo.keep', 'sandboxed', [
+    {
+      id: 'snips',
+      kind: 'snippet-pack',
+      name: 'Keep Snippets',
+      languages: ['typescript'],
+      snippets: [{ prefix: 'klog', body: 'console.log($1);' }],
+    },
+  ]);
+  const mockMonaco = {
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider: () => ({ dispose() {} }),
+    },
+  } as typeof import('monaco-editor');
+
+  const host = new MonacoExtensionHost([]);
+  const sub = host.registerContributedExtensions(mockMonaco, validated.accepted);
+  assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), true);
+  host.syncSnapshot(mockMonaco, { scopeProjectId: 'p1', items: [], updatedAt: Date.now() });
+  assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), true);
+  sub.dispose();
+  assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), false);
+
+  // 2. Chinese locale formatting
+  assert.equal(
+    formatInlineGitBlame(
+      {
+        oid: '0'.repeat(40),
+        shortOid: '0000000',
+        author: 'Not Committed Yet',
+        authorTimeMs: Date.now(),
+        summary: '',
+        uncommitted: true,
+      },
+      Date.now(),
+      'zh-CN',
+    ),
+    '你，未提交更改',
+  );
+
+  // 3. FILE_UNAVAILABLE 404 must NOT poison projectId; GIT_NOT_REPOSITORY 404 MUST stop further calls
+  const calls: string[] = [];
+  let mountCb:
+    | ((
+        editor: import('monaco-editor').editor.IStandaloneCodeEditor,
+      ) => import('monaco-editor').IDisposable)
+    | undefined;
+  let currentFile = 'deleted.ts';
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 5,
+    fetchBlame: async (_pid, path) => {
+      calls.push(path);
+      if (path === 'deleted.ts') {
+        throw Object.assign(new Error('missing'), { status: 404, code: 'FILE_UNAVAILABLE' });
+      }
+      if (path === 'nongit.ts') {
+        throw Object.assign(new Error('not repo'), { status: 404, code: 'GIT_NOT_REPOSITORY' });
+      }
+      return null;
+    },
+  });
+  const extSub = ext.activate({
+    monaco: {} as typeof import('monaco-editor'),
+    getActiveModelContext: () => ({ projectId: 'p-blame', filePath: currentFile }),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountCb = cb;
+      return { dispose() {} };
+    },
+  });
+  let cursorHandler: (() => void) | undefined;
+  const fakeEditor = {
+    getModel: () => ({
+      isDisposed: () => false,
+      getVersionId: () => 1,
+      getLineCount: () => 5,
+      getLineMaxColumn: () => 10,
+      onDidChangeContent: () => ({ dispose() {} }),
+    }),
+    getPosition: () => ({ lineNumber: 1, column: 1 }),
+    onDidChangeCursorPosition: (fn: () => void) => {
+      cursorHandler = fn;
+      return { dispose() {} };
+    },
+    deltaDecorations: () => [],
+  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const edSub = mountCb?.(fakeEditor);
+  await new Promise((r) => setTimeout(r, 25));
+  currentFile = 'existing.ts';
+  cursorHandler?.();
+  await new Promise((r) => setTimeout(r, 25));
+  assert.deepEqual(calls, ['deleted.ts', 'existing.ts']);
+
+  currentFile = 'nongit.ts';
+  cursorHandler?.();
+  await new Promise((r) => setTimeout(r, 25));
+  currentFile = 'after-nongit.ts';
+  cursorHandler?.();
+  await new Promise((r) => setTimeout(r, 25));
+  assert.deepEqual(calls, ['deleted.ts', 'existing.ts', 'nongit.ts']);
+
+  edSub?.dispose();
+  extSub.dispose();
 });
