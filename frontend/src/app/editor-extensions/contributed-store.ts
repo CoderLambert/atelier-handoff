@@ -1,7 +1,7 @@
 /**
  * @file 维护外部插件 contributes.editorExtensions 的宿主级响应式注册表。
  * @implementation 解耦插件加载时机（可能在 Monaco 打开前）与 MonacoExtensionHost 激活时机：plugin:* 贡献先通过 Zod 分级校验入库，编辑器绑定时自动热挂载，插件停用/卸载时精准摘除。
- * @updated 2026-12-21T07:22:00-08:00
+ * @updated 2026-12-21T07:26:00-08:00
  */
 import {
   validatePluginEditorExtensions,
@@ -76,7 +76,11 @@ export function subscribeContributedEditorExtensions(
   listener: ContributedExtensionsListener,
 ): () => void {
   listeners.add(listener);
-  listener(snapshotAll());
+  try {
+    listener(snapshotAll());
+  } catch {
+    // Isolate listener errors on initial replay.
+  }
   return () => {
     listeners.delete(listener);
   };

@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排全部内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T07:22:00-08:00
+ * @updated 2026-12-21T07:26:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -61,6 +61,9 @@ export class MonacoExtensionHost {
   private readonly active = new Map<string, ActiveExtensionRecord>();
   private readonly mountedEditors = new Set<Monaco.editor.IStandaloneCodeEditor>();
   private readonly contributedIds = new Set<string>();
+  private contributedBindCount = 0;
+  private unsubscribeContributed: (() => void) | null = null;
+  private contributedDisposable: Monaco.IDisposable | null = null;
   private readonly getModelContextFn: MonacoExtensionActivationContext['getActiveModelContext'];
   private latestSnapshot: EditorExtensionsSnapshot | null = null;
 
@@ -161,18 +164,27 @@ export class MonacoExtensionHost {
     const unsubscribe = subscribeEditorExtensionsSnapshot(projectId, (snapshot) => {
       this.syncSnapshot(monaco, snapshot);
     });
-    let contributedDisposable: Monaco.IDisposable | null = null;
-    const unsubscribeContributed = subscribeContributedEditorExtensions((all) => {
-      contributedDisposable?.dispose();
-      contributedDisposable =
-        all.length > 0 ? this.registerContributedExtensions(monaco, all) : null;
-    });
+    this.contributedBindCount += 1;
+    if (this.contributedBindCount === 1 && !this.unsubscribeContributed) {
+      this.unsubscribeContributed = subscribeContributedEditorExtensions((all) => {
+        this.contributedDisposable?.dispose();
+        this.contributedDisposable =
+          all.length > 0 ? this.registerContributedExtensions(monaco, all) : null;
+      });
+    }
+    let disposed = false;
     return {
-      dispose() {
+      dispose: () => {
+        if (disposed) return;
+        disposed = true;
         unsubscribe();
-        unsubscribeContributed();
-        contributedDisposable?.dispose();
-        contributedDisposable = null;
+        this.contributedBindCount = Math.max(0, this.contributedBindCount - 1);
+        if (this.contributedBindCount === 0) {
+          this.unsubscribeContributed?.();
+          this.unsubscribeContributed = null;
+          this.contributedDisposable?.dispose();
+          this.contributedDisposable = null;
+        }
       },
     };
   }
@@ -212,6 +224,11 @@ export class MonacoExtensionHost {
     for (const id of [...this.active.keys()]) {
       this.deactivate(id);
     }
+    this.unsubscribeContributed?.();
+    this.unsubscribeContributed = null;
+    this.contributedDisposable?.dispose();
+    this.contributedDisposable = null;
+    this.contributedBindCount = 0;
     this.contributedIds.clear();
     this.mountedEditors.clear();
   }
