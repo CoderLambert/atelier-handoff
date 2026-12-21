@@ -92,6 +92,12 @@ async function listRelativePathEntries(
 
 export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
   const { lsp, resolveProjectRoot, isShuttingDown, editorExtensions } = deps;
+  const requireProjectRoot = (projectId: string, shutdownMsg = '服务正在关闭。'): string => {
+    if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', shutdownMsg, 503);
+    const projectRoot = resolveProjectRoot(projectId);
+    if (!projectRoot) throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+    return projectRoot;
+  };
 
   return async ({ req, res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'projects') return false;
@@ -99,13 +105,7 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
     if (!projectId) return false;
 
     if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'content' && method === 'PUT') {
-      if (isShuttingDown()) {
-        throw new AppError('SHUTTING_DOWN', '服务正在关闭，暂不允许保存文件。', 503);
-      }
-      const projectRoot = resolveProjectRoot(projectId);
-      if (!projectRoot) {
-        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
-      }
+      const projectRoot = requireProjectRoot(projectId, '服务正在关闭，暂不允许保存文件。');
       const input = saveProjectFileRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
       const saved = await saveProjectFile({
         projectRoot,
@@ -294,13 +294,7 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
     }
 
     if (action === 'apply-workspace-edit' && method === 'POST') {
-      if (isShuttingDown()) {
-        throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
-      }
-      const projectRoot = resolveProjectRoot(projectId);
-      if (!projectRoot) {
-        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
-      }
+      const projectRoot = requireProjectRoot(projectId);
       const input = lspApplyWorkspaceEditRequestSchema.parse(
         await body(req, MAX_CONTENT_BODY_BYTES),
       );
@@ -314,29 +308,21 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
     }
 
     if (action === 'format' && method === 'POST') {
-      if (isShuttingDown()) {
-        throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
-      }
-      const projectRoot = resolveProjectRoot(projectId);
-      if (!projectRoot) {
-        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+      const projectRoot = requireProjectRoot(projectId);
+      if (!editorExtensions) {
+        return json(res, { formatted: false, edits: [] });
       }
       const input = lspFormatRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
       return withClientDisconnect(res, async (signal) => {
         const result = await formatProjectDocument({
           projectId,
           projectRoot,
-          dataDir: editorExtensions?.dataDir ?? projectRoot,
+          dataDir: editorExtensions.dataDir,
           relativePath: input.path,
           ...(input.content !== undefined ? { content: input.content } : {}),
           ...(input.tabSize !== undefined ? { tabSize: input.tabSize } : {}),
           ...(input.insertSpaces !== undefined ? { insertSpaces: input.insertSpaces } : {}),
-          ...(editorExtensions
-            ? {
-                isExtensionEnabled: (pid, extId) =>
-                  editorExtensions.isExtensionEnabled(pid, extId),
-              }
-            : {}),
+          isExtensionEnabled: (pid, extId) => editorExtensions.isExtensionEnabled(pid, extId),
           signal,
         });
         return json(res, result);

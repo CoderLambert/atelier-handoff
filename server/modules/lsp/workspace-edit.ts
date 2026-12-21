@@ -3,7 +3,9 @@
  * @implementation 严格将 file:// URI 校验并转为工作区相对路径，拒绝越界路径；按逆序安全应用多区间 TextEdit，并通过 saveProjectFile 原子写盘以避免破坏已打开 Tab。
  * @updated 2026-12-21T06:16:00-08:00
  */
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
+import { AppError } from '#shared/errors.js';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -242,6 +244,14 @@ export function applyTextEditsToContent(content: string, edits: readonly LspText
   return next;
 }
 
+function assertSafeRelativeWorkspacePath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.startsWith('/') || /^[A-Za-z]:/u.test(trimmed) || isAbsolute(trimmed)) {
+    throw new AppError('INVALID_INPUT', `不允许对绝对路径执行工作区编辑：${rawPath}`, 400);
+  }
+  return trimmed.replace(/\\/gu, '/');
+}
+
 export async function applyWorkspaceEditToDisk(options: {
   readonly projectRoot: string;
   readonly changes: readonly LspWorkspaceFileEdit[];
@@ -254,28 +264,45 @@ export async function applyWorkspaceEditToDisk(options: {
   const appliedPaths: string[] = [];
   const skippedPaths: string[] = [];
 
+  // Phase 1: Pre-flight validate and read all target files before writing anything to disk.
+  const prepared: Array<{
+    readonly normalizedPath: string;
+    readonly updated: string;
+    readonly expectedMtimeMs: number;
+  }> = [];
+
   for (const change of options.changes) {
-    const normalizedPath = change.path.replace(/\\/gu, '/').replace(/^\/+/u, '');
+    const normalizedPath = assertSafeRelativeWorkspacePath(change.path);
     if (excluded.has(normalizedPath) || change.edits.length === 0) {
       skippedPaths.push(normalizedPath);
       continue;
     }
 
     const absPath = await resolveProjectPath(options.projectRoot, normalizedPath);
+    const info = await lstat(absPath);
     const original = await readFile(absPath, 'utf8');
     const updated = applyTextEditsToContent(original, change.edits);
     if (updated === original) {
       skippedPaths.push(normalizedPath);
       continue;
     }
+    prepared.push({
+      normalizedPath,
+      updated,
+      expectedMtimeMs: info.mtimeMs,
+    });
+  }
 
+  // Phase 2: Atomic write with expectedMtimeMs optimistic lock to prevent TOCTOU clobbering.
+  for (const item of prepared) {
     const saved = await saveProjectFile({
       projectRoot: options.projectRoot,
-      relativePath: normalizedPath,
-      content: updated,
+      relativePath: item.normalizedPath,
+      content: item.updated,
+      expectedMtimeMs: item.expectedMtimeMs,
     });
     appliedPaths.push(saved.path);
-    await options.notifySaved?.(saved.path, updated).catch(() => undefined);
+    await options.notifySaved?.(saved.path, item.updated).catch(() => undefined);
   }
 
   return { appliedPaths, skippedPaths };

@@ -219,6 +219,7 @@ export default function CodeEditorMonaco({
         try {
           const activeProjectId = projectIdRef.current;
           const activeFilePath = filePathRef.current;
+          const targetModel = editor.getModel();
           let finalValue: string;
           if (activeProjectId && activeFilePath) {
             finalValue = await runFormatOnSave({
@@ -231,6 +232,13 @@ export default function CodeEditorMonaco({
             });
           } else {
             finalValue = editor.getValue();
+          }
+          if (
+            projectIdRef.current !== activeProjectId ||
+            filePathRef.current !== activeFilePath ||
+            editor.getModel() !== targetModel
+          ) {
+            return;
           }
           lspHandleRef.current?.cancelSync();
           await onSaveRef.current?.(finalValue);

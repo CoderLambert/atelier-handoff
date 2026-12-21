@@ -557,12 +557,13 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
             const mapped: Monaco.languages.CodeAction[] = [];
             for (const act of rawActions) {
               if (!act.edit) continue;
-              const { openEdits } = partitionWorkspaceEditByOpenModels(
+              const { openEdits, closedChanges } = partitionWorkspaceEditByOpenModels(
                 monaco,
                 ctx.projectId,
                 act.edit,
               );
-              if (openEdits.length === 0) continue;
+              // Skip multi-file actions that require closed-file writes to avoid partial edits.
+              if (openEdits.length === 0 || closedChanges.length > 0) continue;
               mapped.push({
                 title: act.title,
                 ...(act.kind ? { kind: act.kind } : {}),
@@ -639,15 +640,18 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
               edit,
             );
             if (closedChanges.length > 0) {
+              if (token.isCancellationRequested) return { edits: [] };
               await applyLspWorkspaceEdit(
                 ctx.projectId,
                 { changes: closedChanges },
                 ac.signal,
               );
+              if (token.isCancellationRequested) return { edits: [] };
             }
             return { edits: openEdits };
-          } catch {
-            return { edits: [] };
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Rename failed';
+            return { edits: [], rejectReason: message };
           } finally {
             cancelSub.dispose();
           }

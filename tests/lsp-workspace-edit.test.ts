@@ -136,3 +136,43 @@ test('applyTextEditsToContent and applyWorkspaceEditToDisk apply multi-edit safe
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('applyWorkspaceEditToDisk rejects absolute paths and aborts before any write if a later file fails pre-flight', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-wsedit-preflight-'));
+  try {
+    await writeFile(join(root, 'first.ts'), 'export const a = 1;\n', 'utf8');
+
+    // Absolute path must be rejected explicitly.
+    await assert.rejects(() =>
+      applyWorkspaceEditToDisk({
+        projectRoot: root,
+        changes: [
+          {
+            path: '/etc/passwd',
+            edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 2 }, newText: 'x' }],
+          },
+        ],
+      }),
+    );
+
+    // Pre-flight failure on second missing file must leave first.ts untouched.
+    await assert.rejects(() =>
+      applyWorkspaceEditToDisk({
+        projectRoot: root,
+        changes: [
+          {
+            path: 'first.ts',
+            edits: [{ range: { line: 1, column: 14, endLine: 1, endColumn: 15 }, newText: 'b' }],
+          },
+          {
+            path: 'does-not-exist.ts',
+            edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 2 }, newText: 'y' }],
+          },
+        ],
+      }),
+    );
+    assert.equal(await readFile(join(root, 'first.ts'), 'utf8'), 'export const a = 1;\n');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

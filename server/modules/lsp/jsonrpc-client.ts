@@ -928,6 +928,34 @@ export async function createStdioLspClient(options: {
     async getCodeActions(relativePath, range, reqOptions = {}) {
       if (!supportsCodeAction || disposed) return [];
       await ensureFileOpened(relativePath);
+      const cached = diagnosticsByFile.get(relativePath) ?? [];
+      const matchingDiagnostics: ProtocolDiagnostic[] = cached
+        .filter(
+          (diag) =>
+            !(
+              diag.endLine < range.line ||
+              diag.line > range.endLine ||
+              (diag.endLine === range.line && diag.endColumn < range.column) ||
+              (diag.line === range.endLine && diag.column > range.endColumn)
+            ),
+        )
+        .map((diag) => ({
+          range: {
+            start: { line: Math.max(0, diag.line - 1), character: Math.max(0, diag.column - 1) },
+            end: { line: Math.max(0, diag.endLine - 1), character: Math.max(0, diag.endColumn - 1) },
+          },
+          severity:
+            diag.severity === 'error'
+              ? 1
+              : diag.severity === 'warning'
+                ? 2
+                : diag.severity === 'info'
+                  ? 3
+                  : 4,
+          message: diag.message,
+          ...(diag.code !== undefined ? { code: diag.code } : {}),
+          ...(diag.source ? { source: diag.source } : {}),
+        }));
       const raw = await sendCancellableRequest(
         (token) =>
           connection.sendRequest(
@@ -939,7 +967,7 @@ export async function createStdioLspClient(options: {
                 end: { line: Math.max(0, range.endLine - 1), character: Math.max(0, range.endColumn - 1) },
               },
               context: {
-                diagnostics: [],
+                diagnostics: matchingDiagnostics,
                 ...(reqOptions.only && reqOptions.only.length > 0 ? { only: [...reqOptions.only] } : {}),
               },
             },
