@@ -151,5 +151,12 @@
   ],
   "allowScripts": {
     "node-pty@1.1.0": true
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "dompurify": "^3.5.2",
+    "mermaid": {
+      "katex": "0.19.1"
+    }
   }
 }

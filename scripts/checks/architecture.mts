@@ -301,10 +301,13 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
       /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(
         content,
       );
-    const hasNamespaceFsWatch =
-      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(
+    const nsMatch =
+      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.exec(
         content,
-      ) && /\bfs\.watch\s*\(/.test(content);
+      );
+    const hasNamespaceFsWatch = Boolean(
+      nsMatch?.[1] && new RegExp(`\\b${nsMatch[1]}\\.watch\\s*\\(`).test(content),
+    );
     if (hasNamedFsWatch || hasNamespaceFsWatch) {
       errors.push(
         `${fileRel}: raw node:fs watch() is forbidden in server/runtime; use chokidar for atomic-save safe file watching.`,

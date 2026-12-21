@@ -20,7 +20,9 @@ const MAX_PREVIEW_CHARS = 180;
 
 const DEFAULT_EXCLUDED_GLOBS = [
   '!.git/**',
+  '!**/.git/**',
   '!node_modules/**',
+  '!**/node_modules/**',
   '!.env',
   '!.env.*',
   '!**/.env',
@@ -96,8 +98,12 @@ export function buildRipgrepArgs(options: {
   // Emit user include -> user exclude -> default exclusions LAST so later ripgrep
   // `--glob=` flags always take precedence and cannot be bypassed by `include: '**/*'`.
   for (const glob of splitGlobList(options.include)) {
-    const clean = glob.replace(/^!/u, '');
-    if (clean) args.push(`--glob=${clean}`);
+    if (glob.startsWith('!')) {
+      const clean = glob.slice(1).trim();
+      if (clean) args.push(`--glob=!${clean}`);
+    } else if (glob) {
+      args.push(`--glob=${glob}`);
+    }
   }
   for (const glob of splitGlobList(options.exclude)) {
     const clean = glob.replace(/^!/u, '');

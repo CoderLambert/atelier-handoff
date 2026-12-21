@@ -21,7 +21,7 @@ test('buildRipgrepArgs isolates flag-like queries after -- and formats globs saf
     caseSensitive: true,
     regex: false,
     wholeWord: true,
-    include: 'src/**/*.ts, {a,b}/*.tsx',
+    include: 'src/**/*.ts, {a,b}/*.tsx, !src/generated/**',
     exclude: 'dist/**, *.min.js',
   });
 
@@ -36,7 +36,9 @@ test('buildRipgrepArgs isolates flag-like queries after -- and formats globs saf
   assert.ok(args.includes('--glob={a,b}/*.tsx'));
   assert.ok(args.includes('--glob=!dist/**'));
   assert.ok(args.includes('--glob=!*.min.js'));
+  assert.ok(args.includes('--glob=!src/generated/**'));
   assert.ok(args.includes('--glob=!.git/**'));
+  assert.ok(args.includes('--glob=!**/node_modules/**'));
   // Default exclusions must come AFTER user includes so include:'**/*' cannot override them.
   assert.ok(args.indexOf('--glob=!.git/**') > args.indexOf('--glob=src/**/*.ts'));
   assert.ok(args.indexOf('--glob=!node_modules/**') > args.indexOf('--glob=src/**/*.ts'));

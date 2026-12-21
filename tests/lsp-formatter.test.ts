@@ -21,7 +21,7 @@ async function setupMockPackage(projectRoot: string, pkgName: string, binName: s
   await writeFile(join(pkgDir, 'bin', `${binName}.mjs`), script, 'utf8');
 }
 
-test('formatProjectDocument runs workspace prettier safely and emits full-document TextEdit', async () => {
+test('formatProjectDocument runs workspace prettier safely and emits minimal line-level TextEdit', async () => {
   const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-'));
   const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-data-'));
   try {
