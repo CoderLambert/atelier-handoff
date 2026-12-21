@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T22:50:00-08:00
+ * @updated 2026-12-20T23:21:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -16,6 +16,7 @@ import {
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
+  mapMonacoMarkersToLspDiagnostics,
   type AttachedModelLspHandle,
 } from './monaco-lsp-bridge';
 
@@ -38,6 +39,7 @@ export default function CodeEditorMonaco({
   onOpenLocation,
   onCursorChange,
   onFindReferences,
+  onMarkersChange,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -46,6 +48,7 @@ export default function CodeEditorMonaco({
   const onOpenLocationRef = useRef(onOpenLocation);
   const onCursorChangeRef = useRef(onCursorChange);
   const onFindReferencesRef = useRef(onFindReferences);
+  const onMarkersChangeRef = useRef(onMarkersChange);
   const filePathRef = useRef(filePath);
   const readOnlyRef = useRef(readOnly);
 
@@ -53,6 +56,7 @@ export default function CodeEditorMonaco({
   onOpenLocationRef.current = onOpenLocation;
   onCursorChangeRef.current = onCursorChange;
   onFindReferencesRef.current = onFindReferences;
+  onMarkersChangeRef.current = onMarkersChange;
   filePathRef.current = filePath;
   readOnlyRef.current = readOnly;
 
@@ -102,6 +106,30 @@ export default function CodeEditorMonaco({
       }
     };
   }, [filePath, hasControlledDiagnostics, monacoInstance, projectId, resolvedLanguage]);
+
+  // Bridge client-side Monaco markers (JSON/CSS/HTML workers) up to host Problems/status bar.
+  useEffect(() => {
+    const monaco = monacoRef.current ?? monacoInstance;
+    if (!filePath || !modelPath) return;
+    const expectedUri = monaco.Uri.parse(modelPath).toString();
+    const emitCurrentMarkers = () => {
+      const cb = onMarkersChangeRef.current;
+      if (!cb) return;
+      const model = monaco.editor.getModel(monaco.Uri.parse(modelPath));
+      if (!model || model.isDisposed()) return;
+      const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+      cb(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
+    };
+    emitCurrentMarkers();
+    const sub = monaco.editor.onDidChangeMarkers((uris) => {
+      if (uris.some((uri) => uri.toString() === expectedUri)) {
+        emitCurrentMarkers();
+      }
+    });
+    return () => {
+      sub.dispose();
+    };
+  }, [filePath, modelPath, monacoInstance]);
 
   // Apply explicit diagnostics prop if caller passes diagnostics directly.
   useEffect(() => {
@@ -185,6 +213,18 @@ export default function CodeEditorMonaco({
           ATELIER_LSP_MARKER_OWNER,
           mapLspDiagnosticsToMarkers(monaco, diagnostics),
         );
+      }
+    }
+
+    if (filePath && modelPath && onMarkersChangeRef.current) {
+      const model = editor.getModel();
+      if (
+        model &&
+        !model.isDisposed() &&
+        model.uri.toString() === monaco.Uri.parse(modelPath).toString()
+      ) {
+        const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+        onMarkersChangeRef.current(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
       }
     }
 

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-20T22:50:00-08:00
+ * @updated 2026-12-20T23:21:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostSDK,
   AtelierHostWorkerStreamSubscription,
+  LspDiagnostic,
   LspLocation,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -73,7 +74,7 @@ export function CodeViewerSurface({
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
 
   const editorTabs = actions.useEditorTabs(projectId);
-  const { diagnostics } = actions.useProjectDiagnostics(projectId);
+  const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
 
   const [streaming, setStreaming] = useState(false);
@@ -268,6 +269,19 @@ export function CodeViewerSurface({
   const fileDiagnostics = useMemo(
     () => (filePath ? diagnostics.filter((item) => item.path === filePath) : []),
     [diagnostics, filePath],
+  );
+
+  const fileLspDiagnostics = useMemo(
+    () => (filePath ? lspDiagnostics.filter((item) => item.path === filePath) : []),
+    [lspDiagnostics, filePath],
+  );
+
+  const handleEditorMarkersChange = useCallback(
+    (markers: readonly LspDiagnostic[]) => {
+      if (!filePath) return;
+      actions.reportEditorDiagnostics(projectId, filePath, markers);
+    },
+    [actions, filePath, projectId],
   );
 
   const lineCount = useMemo(
@@ -734,7 +748,7 @@ export function CodeViewerSurface({
                   revealLine={activeTab?.revealLine}
                   revealColumn={activeTab?.revealColumn}
                   revealSeq={activeTab?.revealSeq}
-                  diagnostics={fileDiagnostics}
+                  diagnostics={fileLspDiagnostics}
                   onChange={(nextValue) => {
                     editorTabs.updateDraft(filePath, nextValue);
                     if (activeConflict) setConflict(null);
@@ -743,6 +757,7 @@ export function CodeViewerSurface({
                   onOpenLocation={handleOpenLocation}
                   onCursorChange={setCursor}
                   onFindReferences={(req) => void handleFindReferences(req)}
+                  onMarkersChange={handleEditorMarkersChange}
                 />
               ) : (
                 <CodeViewer

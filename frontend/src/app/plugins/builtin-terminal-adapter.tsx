@@ -1,7 +1,7 @@
 /**
  * @file 将内置 PTY 终端模块（atelier.terminal）桥接到工作台 ide-bottom-panel 槽位。
  * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，并在无活跃会话时展示清晰引导态。
- * @updated 2026-12-20T22:50:00-08:00
+ * @updated 2026-12-20T23:20:00-08:00
  */
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import type { PluginSlotRenderProps } from '@shared/plugins';
@@ -109,7 +109,7 @@ function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
       <Suspense fallback={null}>
         <LazyTerminalPanel
           instance={instance}
-          visible={true}
+          visible={navState.mode === 'workbench'}
           expectedWorkspaceId={ctx.workspaceId}
           canCreate={!ctx.archived}
           archived={ctx.archived}

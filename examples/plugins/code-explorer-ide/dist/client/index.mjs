@@ -1368,7 +1368,7 @@ function CodeViewerSurface({
   const paramHighlightLine = Number(params?.highlightLine) || 0;
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
   const editorTabs = actions.useEditorTabs(projectId);
-  const { diagnostics } = actions.useProjectDiagnostics(projectId);
+  const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const [streaming, setStreaming] = useState3(false);
   const [statPending, setStatPending] = useState3(false);
@@ -1535,6 +1535,17 @@ function CodeViewerSurface({
   const fileDiagnostics = useMemo4(
     () => filePath ? diagnostics.filter((item) => item.path === filePath) : [],
     [diagnostics, filePath]
+  );
+  const fileLspDiagnostics = useMemo4(
+    () => filePath ? lspDiagnostics.filter((item) => item.path === filePath) : [],
+    [lspDiagnostics, filePath]
+  );
+  const handleEditorMarkersChange = useCallback(
+    (markers) => {
+      if (!filePath) return;
+      actions.reportEditorDiagnostics(projectId, filePath, markers);
+    },
+    [actions, filePath, projectId]
   );
   const lineCount = useMemo4(
     () => content ? content.replace(/\r\n/gu, "\n").split("\n").length : 0,
@@ -1969,7 +1980,7 @@ function CodeViewerSurface({
           revealLine: activeTab?.revealLine,
           revealColumn: activeTab?.revealColumn,
           revealSeq: activeTab?.revealSeq,
-          diagnostics: fileDiagnostics,
+          diagnostics: fileLspDiagnostics,
           onChange: (nextValue) => {
             editorTabs.updateDraft(filePath, nextValue);
             if (activeConflict) setConflict(null);
@@ -1977,7 +1988,8 @@ function CodeViewerSurface({
           onSave: (nextValue) => handleSave(nextValue, false),
           onOpenLocation: handleOpenLocation,
           onCursorChange: setCursor,
-          onFindReferences: (req) => void handleFindReferences(req)
+          onFindReferences: (req) => void handleFindReferences(req),
+          onMarkersChange: handleEditorMarkersChange
         }
       ) : /* @__PURE__ */ jsx3(
         CodeViewer,
@@ -4763,8 +4775,37 @@ var cleanupStyles = null;
 var cleanupDisposables = [];
 var EMPTY_DIAGNOSTICS = {
   diagnostics: [],
+  lspDiagnostics: [],
   truncated: false
 };
+function buildMergedProjectDiagnostics(lspDiagnostics, editorDiagnosticsByPath) {
+  if (editorDiagnosticsByPath.size === 0) return lspDiagnostics;
+  const merged = [...lspDiagnostics];
+  const seen = new Set(
+    lspDiagnostics.map((d) => `${d.path}:${d.line}:${d.column}:${d.severity}:${d.message}`)
+  );
+  for (const items of editorDiagnosticsByPath.values()) {
+    for (const item of items) {
+      const key = `${item.path}:${item.line}:${item.column}:${item.severity}:${item.message}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+function diagnosticsListEqual(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (!x || !y || x.path !== y.path || x.line !== y.line || x.column !== y.column || x.endLine !== y.endLine || x.endColumn !== y.endColumn || x.severity !== y.severity || x.message !== y.message || x.source !== y.source || x.code !== y.code) {
+      return false;
+    }
+  }
+  return true;
+}
 var EMPTY_REFERENCES_PANEL = {
   activeTab: "problems",
   referencesState: null
@@ -4854,10 +4895,24 @@ function activate(sdk) {
     return [pinned, toggle];
   }
   const diagChannels = /* @__PURE__ */ new Map();
+  function publishDiagChannel(channel) {
+    channel.snapshot = {
+      diagnostics: buildMergedProjectDiagnostics(
+        channel.lspDiagnostics,
+        channel.editorDiagnosticsByPath
+      ),
+      lspDiagnostics: channel.lspDiagnostics,
+      truncated: channel.truncated
+    };
+    for (const listener of channel.listeners) listener(channel.snapshot);
+  }
   function getOrCreateDiagChannel(projectId) {
     const existing = diagChannels.get(projectId);
     if (existing) return existing;
     const channel = {
+      lspDiagnostics: [],
+      editorDiagnosticsByPath: /* @__PURE__ */ new Map(),
+      truncated: false,
       snapshot: EMPTY_DIAGNOSTICS,
       listeners: /* @__PURE__ */ new Set(),
       unsubscribe: null,
@@ -4869,32 +4924,39 @@ function activate(sdk) {
       const pushedPaths = /* @__PURE__ */ new Set();
       void diagApi.list({ projectId, limit: 200 }).then((res) => {
         if (channel.disposed || !res.ok) return;
-        const preserved = pushedPaths.size > 0 ? channel.snapshot.diagnostics.filter((item) => pushedPaths.has(item.path)) : [];
+        const preserved = pushedPaths.size > 0 ? channel.lspDiagnostics.filter((item) => pushedPaths.has(item.path)) : [];
         const freshFromList = pushedPaths.size > 0 ? res.data.diagnostics.filter((item) => !pushedPaths.has(item.path)) : res.data.diagnostics;
-        channel.snapshot = {
-          diagnostics: [...freshFromList, ...preserved],
-          truncated: Boolean(res.data.truncated)
-        };
-        for (const listener of channel.listeners) listener(channel.snapshot);
+        channel.lspDiagnostics = [...freshFromList, ...preserved];
+        channel.truncated = Boolean(res.data.truncated);
+        publishDiagChannel(channel);
       }).catch(() => void 0);
       channel.unsubscribe = diagApi.onDidChange(
         (event) => {
           if (channel.disposed) return;
           pushedPaths.add(event.path);
-          channel.snapshot = {
-            diagnostics: mergeFileDiagnostics(
-              channel.snapshot.diagnostics,
-              event.path,
-              event.diagnostics
-            ),
-            truncated: channel.snapshot.truncated
-          };
-          for (const listener of channel.listeners) listener(channel.snapshot);
+          channel.lspDiagnostics = mergeFileDiagnostics(
+            channel.lspDiagnostics,
+            event.path,
+            event.diagnostics
+          );
+          publishDiagChannel(channel);
         },
         { projectId }
       );
     }
     return channel;
+  }
+  function reportEditorDiagnostics(projectId, filePath, diagnostics) {
+    if (!projectId || !filePath) return;
+    const channel = getOrCreateDiagChannel(projectId);
+    const prev = channel.editorDiagnosticsByPath.get(filePath) ?? [];
+    if (diagnosticsListEqual(prev, diagnostics)) return;
+    if (diagnostics.length === 0) {
+      channel.editorDiagnosticsByPath.delete(filePath);
+    } else {
+      channel.editorDiagnosticsByPath.set(filePath, diagnostics);
+    }
+    publishDiagChannel(channel);
   }
   function releaseDiagChannelIfIdle(projectId) {
     const channel = diagChannels.get(projectId);
@@ -5201,6 +5263,7 @@ function activate(sdk) {
       void updatePinnedList(projectId, (prev) => removePinnedByPrefix(prev, targetPath));
     },
     useProjectDiagnostics,
+    reportEditorDiagnostics,
     useEditorTabs,
     useReferencesPanel,
     useWorkspaceSearch

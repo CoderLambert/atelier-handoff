@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
  * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
- * @updated 2026-12-20T16:43:00-08:00
+ * @updated 2026-12-20T23:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -12,9 +12,11 @@ import {
   normalizeCssColorToHex,
 } from './monaco-theme-sync';
 import {
+  ATELIER_LSP_MARKER_OWNER,
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
+  mapMonacoMarkersToLspDiagnostics,
   type MarkerSeverityLike,
 } from './monaco-lsp-bridge';
 
@@ -122,4 +124,39 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(markers[0]?.code, '2322');
   assert.equal(markers[0]?.source, 'ts');
   assert.equal(markers[1]?.severity, 4);
+});
+
+test('mapMonacoMarkersToLspDiagnostics maps client worker markers and excludes backend LSP owner', () => {
+  const fakeMonaco: MarkerSeverityLike = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+  };
+  const mapped = mapMonacoMarkersToLspDiagnostics(fakeMonaco, 'frontend/components.json', [
+    {
+      owner: 'json',
+      severity: 4,
+      code: '768',
+      message: "Unable to load schema from 'https://ui.shadcn.com/schema.json'.",
+      startLineNumber: 2,
+      startColumn: 15,
+      endLineNumber: 2,
+      endColumn: 48,
+    },
+    {
+      owner: ATELIER_LSP_MARKER_OWNER,
+      severity: 8,
+      message: 'Backend LSP error should be excluded to prevent feedback loop',
+      startLineNumber: 1,
+      startColumn: 1,
+      endLineNumber: 1,
+      endColumn: 2,
+    },
+  ]);
+
+  assert.equal(mapped.length, 1);
+  assert.equal(mapped[0]?.path, 'frontend/components.json');
+  assert.equal(mapped[0]?.severity, 'warning');
+  assert.equal(mapped[0]?.line, 2);
+  assert.equal(mapped[0]?.column, 15);
+  assert.equal(mapped[0]?.code, '768');
+  assert.equal(mapped[0]?.source, 'json');
 });

@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-20T23:12:00-08:00
+ * @updated 2026-12-20T23:21:00-08:00
  */
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
@@ -130,6 +130,8 @@ export interface GitBadgeInfo {
 
 export interface ProjectDiagnosticsSnapshot {
   readonly diagnostics: readonly LspDiagnostic[];
+  /** Backend LSP diagnostics only (used when pushing markers into Monaco to avoid duplicating client markers). */
+  readonly lspDiagnostics: readonly LspDiagnostic[];
   readonly truncated: boolean;
 }
 
@@ -230,6 +232,11 @@ export interface CodeExplorerActions {
   readonly renamePinnedPath: (projectId: string | null, fromPath: string, toPath: string) => void;
   readonly removePinnedByPrefix: (projectId: string | null, targetPath: string) => void;
   readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
+  readonly reportEditorDiagnostics: (
+    projectId: string | null,
+    filePath: string,
+    diagnostics: readonly LspDiagnostic[],
+  ) => void;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
   readonly useWorkspaceSearch: (projectId: string | null) => WorkspaceSearchActions;

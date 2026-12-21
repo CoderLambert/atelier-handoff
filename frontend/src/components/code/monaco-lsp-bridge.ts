@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS/Python/Go/Rust 注册 Definition/References/Hover Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-20T23:21:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -107,6 +107,55 @@ export function mapLspDiagnosticsToMarkers(
       ...(item.code !== undefined ? { code: String(item.code) } : {}),
     };
   });
+}
+
+export type MonacoMarkerInput = Pick<
+  Monaco.editor.IMarker,
+  | 'owner'
+  | 'severity'
+  | 'message'
+  | 'source'
+  | 'code'
+  | 'startLineNumber'
+  | 'startColumn'
+  | 'endLineNumber'
+  | 'endColumn'
+>;
+
+export function mapMonacoMarkersToLspDiagnostics(
+  monaco: MarkerSeverityLike,
+  filePath: string,
+  markers: readonly MonacoMarkerInput[],
+): LspDiagnostic[] {
+  const results: LspDiagnostic[] = [];
+  for (const marker of markers) {
+    if (marker.owner === ATELIER_LSP_MARKER_OWNER) continue;
+    let severity: LspDiagnostic['severity'] = 'info';
+    if (marker.severity === monaco.MarkerSeverity.Error) severity = 'error';
+    else if (marker.severity === monaco.MarkerSeverity.Warning) severity = 'warning';
+    else if (marker.severity === monaco.MarkerSeverity.Hint) severity = 'hint';
+
+    const rawCode =
+      typeof marker.code === 'string'
+        ? marker.code
+        : marker.code && typeof marker.code === 'object' && 'value' in marker.code
+          ? String(marker.code.value)
+          : undefined;
+    const source = marker.source || marker.owner || undefined;
+
+    results.push({
+      path: filePath,
+      line: Math.max(1, marker.startLineNumber),
+      column: Math.max(1, marker.startColumn),
+      endLine: Math.max(marker.startLineNumber, marker.endLineNumber),
+      endColumn: Math.max(1, marker.endColumn),
+      severity,
+      message: marker.message,
+      ...(source ? { source } : {}),
+      ...(rawCode !== undefined ? { code: rawCode } : {}),
+    });
+  }
+  return results;
 }
 
 function buildLocationUri(monaco: typeof Monaco, projectId: string, filePath: string): Monaco.Uri {

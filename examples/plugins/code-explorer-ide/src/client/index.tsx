@@ -1,11 +1,12 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T23:12:00-08:00
+ * @updated 2026-12-20T23:21:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AtelierHostSDK,
+  LspDiagnostic,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -71,8 +72,54 @@ let cleanupDisposables: Array<() => void> = [];
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
+  lspDiagnostics: [],
   truncated: false,
 };
+
+function buildMergedProjectDiagnostics(
+  lspDiagnostics: readonly LspDiagnostic[],
+  editorDiagnosticsByPath: ReadonlyMap<string, readonly LspDiagnostic[]>,
+): readonly LspDiagnostic[] {
+  if (editorDiagnosticsByPath.size === 0) return lspDiagnostics;
+  const merged: LspDiagnostic[] = [...lspDiagnostics];
+  const seen = new Set<string>(
+    lspDiagnostics.map((d) => `${d.path}:${d.line}:${d.column}:${d.severity}:${d.message}`),
+  );
+  for (const items of editorDiagnosticsByPath.values()) {
+    for (const item of items) {
+      const key = `${item.path}:${item.line}:${item.column}:${item.severity}:${item.message}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+
+function diagnosticsListEqual(a: readonly LspDiagnostic[], b: readonly LspDiagnostic[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      !x ||
+      !y ||
+      x.path !== y.path ||
+      x.line !== y.line ||
+      x.column !== y.column ||
+      x.endLine !== y.endLine ||
+      x.endColumn !== y.endColumn ||
+      x.severity !== y.severity ||
+      x.message !== y.message ||
+      x.source !== y.source ||
+      x.code !== y.code
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 interface ProjectReferencesPanelState {
   readonly activeTab: BottomDrawerTab;
@@ -192,6 +239,9 @@ export function activate(sdk: AtelierHostSDK): void {
 
   /* ── Shared Project-Scoped Diagnostics Store (single subscription per project) ── */
   interface ProjectDiagChannel {
+    lspDiagnostics: readonly LspDiagnostic[];
+    editorDiagnosticsByPath: Map<string, readonly LspDiagnostic[]>;
+    truncated: boolean;
     snapshot: ProjectDiagnosticsSnapshot;
     listeners: Set<(snap: ProjectDiagnosticsSnapshot) => void>;
     unsubscribe: (() => void) | null;
@@ -200,11 +250,26 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const diagChannels = new Map<string, ProjectDiagChannel>();
 
+  function publishDiagChannel(channel: ProjectDiagChannel): void {
+    channel.snapshot = {
+      diagnostics: buildMergedProjectDiagnostics(
+        channel.lspDiagnostics,
+        channel.editorDiagnosticsByPath,
+      ),
+      lspDiagnostics: channel.lspDiagnostics,
+      truncated: channel.truncated,
+    };
+    for (const listener of channel.listeners) listener(channel.snapshot);
+  }
+
   function getOrCreateDiagChannel(projectId: string): ProjectDiagChannel {
     const existing = diagChannels.get(projectId);
     if (existing) return existing;
 
     const channel: ProjectDiagChannel = {
+      lspDiagnostics: [],
+      editorDiagnosticsByPath: new Map(),
+      truncated: false,
       snapshot: EMPTY_DIAGNOSTICS,
       listeners: new Set(),
       unsubscribe: null,
@@ -221,17 +286,15 @@ export function activate(sdk: AtelierHostSDK): void {
           if (channel.disposed || !res.ok) return;
           const preserved =
             pushedPaths.size > 0
-              ? channel.snapshot.diagnostics.filter((item) => pushedPaths.has(item.path))
+              ? channel.lspDiagnostics.filter((item) => pushedPaths.has(item.path))
               : [];
           const freshFromList =
             pushedPaths.size > 0
               ? res.data.diagnostics.filter((item) => !pushedPaths.has(item.path))
               : res.data.diagnostics;
-          channel.snapshot = {
-            diagnostics: [...freshFromList, ...preserved],
-            truncated: Boolean(res.data.truncated),
-          };
-          for (const listener of channel.listeners) listener(channel.snapshot);
+          channel.lspDiagnostics = [...freshFromList, ...preserved];
+          channel.truncated = Boolean(res.data.truncated);
+          publishDiagChannel(channel);
         })
         .catch(() => undefined);
 
@@ -239,21 +302,35 @@ export function activate(sdk: AtelierHostSDK): void {
         (event) => {
           if (channel.disposed) return;
           pushedPaths.add(event.path);
-          channel.snapshot = {
-            diagnostics: mergeFileDiagnostics(
-              channel.snapshot.diagnostics,
-              event.path,
-              event.diagnostics,
-            ),
-            truncated: channel.snapshot.truncated,
-          };
-          for (const listener of channel.listeners) listener(channel.snapshot);
+          channel.lspDiagnostics = mergeFileDiagnostics(
+            channel.lspDiagnostics,
+            event.path,
+            event.diagnostics,
+          );
+          publishDiagChannel(channel);
         },
         { projectId },
       );
     }
 
     return channel;
+  }
+
+  function reportEditorDiagnostics(
+    projectId: string | null,
+    filePath: string,
+    diagnostics: readonly LspDiagnostic[],
+  ): void {
+    if (!projectId || !filePath) return;
+    const channel = getOrCreateDiagChannel(projectId);
+    const prev = channel.editorDiagnosticsByPath.get(filePath) ?? [];
+    if (diagnosticsListEqual(prev, diagnostics)) return;
+    if (diagnostics.length === 0) {
+      channel.editorDiagnosticsByPath.delete(filePath);
+    } else {
+      channel.editorDiagnosticsByPath.set(filePath, diagnostics);
+    }
+    publishDiagChannel(channel);
   }
 
   function releaseDiagChannelIfIdle(projectId: string): void {
@@ -606,6 +683,7 @@ export function activate(sdk: AtelierHostSDK): void {
       void updatePinnedList(projectId, (prev) => removePinnedByPrefix(prev, targetPath));
     },
     useProjectDiagnostics,
+    reportEditorDiagnostics,
     useEditorTabs,
     useReferencesPanel,
     useWorkspaceSearch,
