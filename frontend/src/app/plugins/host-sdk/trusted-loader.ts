@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-21T03:34:00-08:00
+ * @updated 2026-12-21T04:51:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -125,6 +125,7 @@ export class TrustedHostPluginLoader {
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
   >();
   private readonly demandedPluginIds = new Set<string>();
+  private readonly triggeredEvents = new Set<string>();
   private readonly deferredCommandDisposers = new Map<
     string,
     { readonly digest: string; readonly dispose: () => void }
@@ -287,6 +288,9 @@ export class TrustedHostPluginLoader {
   }
 
   async activateByEvent(event: string, pluginId?: string): Promise<boolean> {
+    if (!pluginId) {
+      this.triggeredEvents.add(event);
+    }
     if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
       return false;
     }
@@ -435,9 +439,13 @@ export class TrustedHostPluginLoader {
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id) || this.inflight.has(plugin.id)) continue;
       if (this.failedDigests.get(plugin.id) === plugin.packageDigest) continue;
+      const matchesTriggeredEvent = [...this.triggeredEvents].some((ev) =>
+        matchesPluginActivationEvent(plugin.manifest.activationEvents, ev),
+      );
       const shouldLoadNow =
         shouldActivatePluginEagerly(plugin.manifest.activationEvents) ||
-        this.demandedPluginIds.has(plugin.id);
+        this.demandedPluginIds.has(plugin.id) ||
+        matchesTriggeredEvent;
       if (!shouldLoadNow) continue;
       loads.push(this.scheduleLoad(plugin));
     }
@@ -455,6 +463,7 @@ export class TrustedHostPluginLoader {
     this.failedDigests.clear();
     this.incompatibleById.clear();
     this.demandedPluginIds.clear();
+    this.triggeredEvents.clear();
     this.clientMetrics.clear();
     this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
@@ -546,7 +555,10 @@ export class TrustedHostPluginLoader {
         !this.inflight.has(plugin.id) &&
         this.failedDigests.get(plugin.id) !== latestDesired.packageDigest &&
         (shouldActivatePluginEagerly(latestDesired.manifest.activationEvents) ||
-          this.demandedPluginIds.has(plugin.id))
+          this.demandedPluginIds.has(plugin.id) ||
+          [...this.triggeredEvents].some((ev) =>
+            matchesPluginActivationEvent(latestDesired.manifest.activationEvents, ev),
+          ))
       ) {
         const loadedDigest = this.loadedRealmDigests.get(plugin.id);
         if (loadedDigest && loadedDigest !== latestDesired.packageDigest) {

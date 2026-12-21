@@ -1,7 +1,7 @@
 /**
  * @file 验证 TrustedHostPluginLoader 的声明式 activationEvents 懒激活、命令占位过滤与刷新、槽位/斜杠命令触发、状态订阅及 engines.atelier 宿主版本门禁。
  * @implementation 覆盖冷启动零 import、单飞并发懒激活、deferred command stub 精准过滤与摘要刷新、onSlot/onSlashCommand 触发、状态变更订阅及不兼容/激活失败状态追踪。
- * @updated 2026-12-20T01:37:00-08:00
+ * @updated 2026-12-21T04:51:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -340,5 +340,56 @@ test('Phase 1: engines.atelier incompatibility and activation failure emit state
   assert.ok(notifications >= 2);
 
   unsubscribe();
+  await loader.disposeAll();
+});
+
+test('replays pre-sync broadcast activateByEvent (e.g. onSlot:ide-sidebar on refresh) once sync completes', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaceRegistry = new PluginSurfaceRegistry();
+  const toastStore = new HostToastStore();
+  let importCount = 0;
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry,
+    toastStore,
+    hostVersion: '0.2.0',
+    importModule: async () => {
+      importCount += 1;
+      return {
+        activate(sdk) {
+          sdk.ui.registerSlot({
+            id: 'file-tree',
+            slot: 'ide-sidebar',
+            title: 'Explorer',
+            render: () => null,
+          });
+        },
+      };
+    },
+    onRequestReload: () => undefined,
+  });
+
+  // WorkbenchShell mounts and fires onSlot:ide-sidebar BEFORE plugin settings finish syncing.
+  const preSyncResult = await loader.activateByEvent('onSlot:ide-sidebar');
+  assert.equal(preSyncResult, false);
+  assert.equal(importCount, 0);
+
+  const idePlugin = makeTrustedPlugin({
+    id: 'community.code-explorer-ide',
+    activationEvents: ['onSlot:ide-sidebar', 'onSurface:code-viewer'],
+  });
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+    targets: [{ plugin: idePlugin, enabled: true }],
+  });
+
+  assert.equal(importCount, 1);
+  assert.deepEqual(loader.getActivePluginIds(), ['community.code-explorer-ide']);
+  assert.equal(registry.getSlotItems('ide-sidebar').length, 1);
+
   await loader.disposeAll();
 });
