@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T20:29:00-08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -18,14 +18,18 @@ import {
   closeCleanTabs,
   closeEditorTab,
   closeOtherTabs,
+  closeTabsByPrefix,
   EMPTY_EDITOR_TABS_STATE,
+  findDirtyTabsByPrefix,
   markTabLoaded,
   markTabSaved,
   openOrActivateTab,
+  renameTabPath,
   updateTabDraft,
   updateTabStat,
   type EditorTabsState,
 } from './editor-tabs-store';
+import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
@@ -127,6 +131,23 @@ export function activate(sdk: AtelierHostSDK): void {
         tone: 'info',
         durationMs: 1800,
       });
+    } catch {
+      /* Ignore transient storage failures. */
+    }
+  }
+
+  async function updatePinnedList(
+    projectId: string | null,
+    updater: (prev: readonly string[]) => readonly string[],
+  ): Promise<void> {
+    const scope = scopeKey(projectId);
+    const current = pinnedByProject.get(scope) ?? [];
+    const next = updater(current);
+    if (next === current) return;
+    pinnedByProject.set(scope, next);
+    for (const fn of pinnedListeners) fn(scope, next);
+    try {
+      await sdk.storage.put(PINNED_STORAGE_KEY, next, scope);
     } catch {
       /* Ignore transient storage failures. */
     }
@@ -327,6 +348,12 @@ export function activate(sdk: AtelierHostSDK): void {
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
+        renamePath: (fromPath, toPath) =>
+          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
+        closeByPrefix: (targetPath) =>
+          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
+        findDirtyByPrefix: (targetPath) =>
+          findDirtyTabsByPrefix(getTabsState(projectId), targetPath),
       }),
       [projectId, state],
     );
@@ -485,6 +512,12 @@ export function activate(sdk: AtelierHostSDK): void {
       });
     },
     usePinnedFiles,
+    renamePinnedPath(projectId, fromPath, toPath) {
+      void updatePinnedList(projectId, (prev) => remapPinnedPaths(prev, fromPath, toPath));
+    },
+    removePinnedByPrefix(projectId, targetPath) {
+      void updatePinnedList(projectId, (prev) => removePinnedByPrefix(prev, targetPath));
+    },
     useProjectDiagnostics,
     useEditorTabs,
     useReferencesPanel,

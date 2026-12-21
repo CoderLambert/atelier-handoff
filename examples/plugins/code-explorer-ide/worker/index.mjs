@@ -79,6 +79,43 @@ function hasBinaryExt(name) {
   return dot >= 0 && BINARY_EXTS.has(lower.slice(dot));
 }
 
+function normalizeRelativePath(raw, fieldName = 'path') {
+  if (typeof raw !== 'string') {
+    throw new Error(`Parameter "${fieldName}" must be a non-empty string.`);
+  }
+  const normalized = raw.trim().replace(/\\/gu, '/').replace(/^\.\//u, '');
+  if (!normalized) {
+    throw new Error(`Parameter "${fieldName}" cannot be empty.`);
+  }
+  if (
+    normalized.startsWith('/') ||
+    normalized.startsWith('~') ||
+    /^[a-zA-Z]:/u.test(normalized) ||
+    /[\u0000-\u001f\u007f]/u.test(normalized)
+  ) {
+    throw new Error(`Invalid relative path for "${fieldName}": ${raw}`);
+  }
+  const segments = normalized.split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..') {
+      throw new Error(`Invalid relative path for "${fieldName}": ${raw}`);
+    }
+  }
+  return segments.join('/');
+}
+
+async function statIfExists(targetPath) {
+  try {
+    return await hostCall('fs', 'stat', { path: targetPath });
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : undefined;
+    if (code === 'FILE_UNAVAILABLE' || code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+}
+
 function sortDirEntries(entries) {
   if (!Array.isArray(entries)) return [];
   return [...entries].sort((a, b) => {
@@ -215,6 +252,62 @@ async function handleRpc(method, params) {
       return { path: filePath, ...(stat && typeof stat === 'object' ? stat : {}) };
     }
 
+    case 'fs.createFile': {
+      const filePath = normalizeRelativePath(input.path, 'path');
+      const existing = await statIfExists(filePath);
+      if (existing) {
+        throw new Error(`File or directory already exists: ${filePath}`);
+      }
+      const content = typeof input.content === 'string' ? input.content : '';
+      const written = await hostCall('fs', 'writeFile', { path: filePath, content });
+      return {
+        path: filePath,
+        created: true,
+        bytesWritten: Number(written?.bytesWritten ?? Buffer.byteLength(content, 'utf8')),
+      };
+    }
+
+    case 'fs.createDir': {
+      const dirPath = normalizeRelativePath(input.path, 'path');
+      const existing = await statIfExists(dirPath);
+      if (existing) {
+        throw new Error(`File or directory already exists: ${dirPath}`);
+      }
+      await hostCall('fs', 'mkdir', { path: dirPath });
+      return { path: dirPath, created: true };
+    }
+
+    case 'fs.rename': {
+      const fromPath = normalizeRelativePath(input.fromPath, 'fromPath');
+      const toPath = normalizeRelativePath(input.toPath, 'toPath');
+      if (fromPath === toPath) {
+        return { fromPath, toPath, unchanged: true };
+      }
+      const isCaseOnlyRename = fromPath.toLowerCase() === toPath.toLowerCase();
+      if (!isCaseOnlyRename) {
+        const existing = await statIfExists(toPath);
+        if (existing) {
+          throw new Error(`Destination already exists: ${toPath}`);
+        }
+      }
+      await hostCall('fs', 'rename', { fromPath, toPath });
+      return { fromPath, toPath, unchanged: false };
+    }
+
+    case 'fs.delete': {
+      const targetPath = normalizeRelativePath(input.path, 'path');
+      const info = await hostCall('fs', 'stat', { path: targetPath });
+      if (info?.isDirectory) {
+        await hostCall('fs', 'rm', {
+          path: targetPath,
+          recursive: Boolean(input.recursive),
+        });
+        return { path: targetPath, deleted: true, kind: 'directory' };
+      }
+      await hostCall('fs', 'unlink', { path: targetPath });
+      return { path: targetPath, deleted: true, kind: 'file' };
+    }
+
     case 'git.status': {
       const status = await hostCall('git', 'status', {});
       return status;
@@ -240,9 +333,13 @@ async function handleRpc(method, params) {
     }
 
     case 'commands.searchCode': {
-      const query = typeof input.args === 'string' ? input.args.trim() : String(input.query || '').trim();
+      const query =
+        typeof input.args === 'string' ? input.args.trim() : String(input.query || '').trim();
       if (!query) {
-        return { message: 'Usage: /search <keyword>', detail: 'Provide a search term to scan workspace files.' };
+        return {
+          message: 'Usage: /search <keyword>',
+          detail: 'Provide a search term to scan workspace files.',
+        };
       }
       const res = await searchWorkspace({ query, maxMatches: 30 });
       const detail = res.matches.length
@@ -261,7 +358,10 @@ async function handleRpc(method, params) {
         message: `Recent ${list.length} commit(s)`,
         detail: list.length
           ? list
-              .map((c) => `${String(c.oid || '').slice(0, 7)}  ${c.summary || ''}  (${c.author || 'unknown'})`)
+              .map(
+                (c) =>
+                  `${String(c.oid || '').slice(0, 7)}  ${c.summary || ''}  (${c.author || 'unknown'})`,
+              )
               .join('\n')
           : 'No commits found.',
       };
@@ -399,7 +499,11 @@ process.on('message', async (msg) => {
     if (!entry) return;
     pendingHostCalls.delete(msg.id);
     if (msg.ok) entry.resolve(msg.result);
-    else entry.reject(new Error(msg.error?.message || 'Host service error'));
+    else {
+      const err = new Error(msg.error?.message || 'Host service error');
+      if (msg.error?.code) err.code = msg.error.code;
+      entry.reject(err);
+    }
     return;
   }
   if (msg.kind === 'stream.open') {

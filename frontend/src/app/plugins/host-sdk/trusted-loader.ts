@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T19:24:00-08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -31,6 +31,10 @@ import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
+import {
+  buildSlotItemKey,
+  workbenchNavigationStore,
+} from '../workbench/workbench-navigation-store';
 import {
   bindDisposable,
   buildTrustedAssetUrl,
@@ -701,6 +705,26 @@ export class TrustedHostPluginLoader {
       closeSurface: (surfaceId: string, resourceKey?: string) => {
         if (disposables.isDisposed) return;
         this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey);
+      },
+      focusSlot: (slot: 'ide-sidebar' | 'ide-bottom-panel', contributionId?: string) => {
+        if (disposables.isDisposed) return false;
+        const trimmedId = typeof contributionId === 'string' ? contributionId.trim() : '';
+        const targetKey = trimmedId ? buildSlotItemKey(plugin.id, trimmedId) : null;
+        if (slot === 'ide-bottom-panel') {
+          if (targetKey) {
+            workbenchNavigationStore.setActiveBottomPanelKey(targetKey);
+          }
+          workbenchNavigationStore.setBottomPanelOpen(true);
+          return true;
+        }
+        if (slot === 'ide-sidebar') {
+          if (targetKey) {
+            workbenchNavigationStore.setActiveSidebarKey(targetKey);
+          }
+          workbenchNavigationStore.setSidebarOpen(true);
+          return true;
+        }
+        return false;
       },
       toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) => {
         if (disposables.isDisposed) return NOOP_DISPOSE;

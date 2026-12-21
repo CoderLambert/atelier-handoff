@@ -1,10 +1,10 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-20T18:38:00-08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
-import type { EditorTabsState } from './editor-tabs-store';
+import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
 export const STYLE_ATTR = 'data-atelier-plugin';
@@ -33,6 +33,29 @@ export interface FileStatResponse {
 export interface ReadFileResponse {
   readonly path?: string;
   readonly content?: string;
+}
+
+export interface CreateFileResponse {
+  readonly path: string;
+  readonly created: boolean;
+  readonly bytesWritten?: number;
+}
+
+export interface CreateDirResponse {
+  readonly path: string;
+  readonly created: boolean;
+}
+
+export interface RenamePathResponse {
+  readonly fromPath: string;
+  readonly toPath: string;
+  readonly unchanged?: boolean;
+}
+
+export interface DeletePathResponse {
+  readonly path: string;
+  readonly deleted: boolean;
+  readonly kind: 'file' | 'directory';
 }
 
 export interface GitStatusFile {
@@ -103,6 +126,9 @@ export interface EditorTabsActions {
   readonly closeTab: (filePath: string) => void;
   readonly closeOtherTabs: (keepPath: string) => void;
   readonly closeCleanTabs: () => void;
+  readonly renamePath: (fromPath: string, toPath: string) => void;
+  readonly closeByPrefix: (targetPath: string) => void;
+  readonly findDirtyByPrefix: (targetPath: string) => readonly EditorTabEntry[];
 }
 
 export type BottomDrawerTab = 'problems' | 'references';
@@ -152,6 +178,8 @@ export interface CodeExplorerActions {
   readonly usePinnedFiles: (
     projectId: string | null,
   ) => readonly [readonly string[], (filePath: string) => void];
+  readonly renamePinnedPath: (projectId: string | null, fromPath: string, toPath: string) => void;
+  readonly removePinnedByPrefix: (projectId: string | null, targetPath: string) => void;
   readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;

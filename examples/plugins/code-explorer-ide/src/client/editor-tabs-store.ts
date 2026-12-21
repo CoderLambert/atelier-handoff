@@ -1,7 +1,7 @@
 /**
  * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
  * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-20T18:38:00-08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -204,9 +204,7 @@ export function closeOtherTabs(state: EditorTabsState, keepPath: string): Editor
   const nextTabs = state.tabs.filter((t) => t.path === keepPath || t.isDirty);
   if (nextTabs.length === state.tabs.length) return state;
   const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
-  const nextActive = keepStillOpen
-    ? keepPath
-    : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  const nextActive = keepStillOpen ? keepPath : (nextTabs[nextTabs.length - 1]?.path ?? null);
   return { tabs: nextTabs, activePath: nextActive };
 }
 
@@ -222,6 +220,73 @@ export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
   const nextActive = activeStillOpen
     ? state.activePath
     : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  return { tabs: nextTabs, activePath: nextActive };
+}
+
+function normalizeTabPath(raw: string): string {
+  return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+}
+
+export function matchesPathOrPrefix(candidatePath: string, targetPath: string): boolean {
+  const candidate = normalizeTabPath(candidatePath);
+  const target = normalizeTabPath(targetPath);
+  if (!candidate || !target) return false;
+  return candidate === target || candidate.startsWith(`${target}/`);
+}
+
+export function findDirtyTabsByPrefix(
+  state: EditorTabsState,
+  targetPath: string,
+): readonly EditorTabEntry[] {
+  return state.tabs.filter((tab) => tab.isDirty && matchesPathOrPrefix(tab.path, targetPath));
+}
+
+export function renameTabPath(
+  state: EditorTabsState,
+  fromPath: string,
+  toPath: string,
+): EditorTabsState {
+  const normFrom = normalizeTabPath(fromPath);
+  const normTo = normalizeTabPath(toPath);
+  if (!normFrom || !normTo || normFrom === normTo) return state;
+
+  const prefix = `${normFrom}/`;
+  const remap = (p: string): string => {
+    const norm = normalizeTabPath(p);
+    if (norm === normFrom) return normTo;
+    if (norm.startsWith(prefix)) return `${normTo}/${norm.slice(prefix.length)}`;
+    return p;
+  };
+
+  let changed = false;
+  const remapped: EditorTabEntry[] = [];
+  const seen = new Set<string>();
+  for (const tab of state.tabs) {
+    const nextPath = remap(tab.path);
+    if (nextPath !== tab.path) changed = true;
+    if (seen.has(nextPath)) continue;
+    seen.add(nextPath);
+    remapped.push(nextPath === tab.path ? tab : { ...tab, path: nextPath });
+  }
+
+  const nextActive = state.activePath ? remap(state.activePath) : null;
+  if (nextActive !== state.activePath) changed = true;
+  return changed ? { tabs: remapped, activePath: nextActive } : state;
+}
+
+export function closeTabsByPrefix(state: EditorTabsState, targetPath: string): EditorTabsState {
+  const normTarget = normalizeTabPath(targetPath);
+  if (!normTarget) return state;
+
+  const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix(t.path, normTarget));
+  if (firstClosedIdx < 0) return state;
+
+  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix(t.path, normTarget));
+  let nextActive = state.activePath;
+  if (nextActive && matchesPathOrPrefix(nextActive, normTarget)) {
+    const replacement = nextTabs[firstClosedIdx] ?? nextTabs[firstClosedIdx - 1] ?? null;
+    nextActive = replacement ? replacement.path : null;
+  }
   return { tabs: nextTabs, activePath: nextActive };
 }
 

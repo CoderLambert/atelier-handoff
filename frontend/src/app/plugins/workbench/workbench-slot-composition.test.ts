@@ -731,3 +731,43 @@ describe('Review regression guards (deferred stub, multi-segment disambiguation,
     );
   });
 });
+
+describe('Batch P0-1 generic host sdk.ui.focusSlot contract & business-agnostic redline', () => {
+  it('wires generic focusSlot in trusted-loader without introducing domain-specific concepts in frontend/src/app/plugins/', () => {
+    const loaderSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/host-sdk/trusted-loader.ts'),
+      'utf8',
+    );
+    assert.ok(
+      loaderSrc.includes('focusSlot: (slot:'),
+      'trusted-loader.ts must implement sdk.ui.focusSlot',
+    );
+    assert.ok(
+      loaderSrc.includes('setBottomPanelOpen(true)'),
+      'focusSlot must open ide-bottom-panel when focused',
+    );
+    assert.ok(
+      loaderSrc.includes('setSidebarOpen(true)'),
+      'focusSlot must expand ide-sidebar when focused',
+    );
+    // §5.1 host business-agnostic redline: no code-explorer or problems business names hardcoded in loader
+    assert.equal(loaderSrc.includes('code-explorer-ide'), false);
+    assert.equal(loaderSrc.includes("'problems'"), false);
+  });
+
+  it('activates ide-bottom-panel and ide-sidebar slots cleanly via WorkbenchNavigationStore', () => {
+    const store = new WorkbenchNavigationStore({ persist: false });
+    store.setBottomPanelOpen(false);
+    store.setSidebarOpen(false);
+
+    store.setActiveBottomPanelKey(buildSlotItemKey('community.sample', 'panel-a'));
+    store.setBottomPanelOpen(true);
+    assert.equal(store.getSnapshot().bottomPanelOpen, true);
+    assert.equal(store.getSnapshot().activeBottomPanelKey, 'community.sample:panel-a');
+
+    store.setActiveSidebarKey(buildSlotItemKey('community.sample', 'sidebar-a'));
+    store.setSidebarOpen(true);
+    assert.equal(store.getSnapshot().sidebarOpen, true);
+    assert.equal(store.getSnapshot().activeSidebarKey, 'community.sample:sidebar-a');
+  });
+});

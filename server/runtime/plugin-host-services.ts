@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-17T23:16:00+08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants, watch as fsWatch, type FSWatcher } from 'node:fs';
@@ -14,6 +14,7 @@ import {
   readFile,
   realpath,
   rm,
+  rmdir,
   unlink,
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -50,6 +51,8 @@ import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
 import { createPluginHostPluginDataAdapter } from './plugin-data-adapter.js';
 
 export const MAX_PLUGIN_FS_READ_BYTES = 2 * 1024 * 1024;
+export const MAX_PLUGIN_FS_RM_ENTRIES = 10_000;
+export const MAX_PLUGIN_FS_RM_DEPTH = 64;
 export const MAX_PLUGIN_WATCHERS_PER_PLUGIN = 16;
 export const PLUGIN_MASTER_KEY_ENV = 'ATELIER_PLUGIN_MASTER_KEY';
 const SECRET_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/u;
@@ -62,7 +65,7 @@ export interface PluginHostProjectLookup {
 export interface PluginHostFsAuditEntry {
   pluginId: string;
   projectId: string;
-  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink';
+  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm';
   path: string;
   bytesWritten?: number;
 }
@@ -99,7 +102,7 @@ function assertNonRootPath(root: string, targetPath: string): string {
 function assertNotTopLevelClaudeDir(relPath: string): void {
   const parts = relPath.split(sep).filter(Boolean);
   if (parts.length === 1 && parts[0]?.toLowerCase() === '.claude') {
-    throw new AppError('PATH_DENIED', '禁止重命名或替换 .claude 敏感配置目录。', 403);
+    throw new AppError('PATH_DENIED', '禁止重命名、替换或删除 .claude 敏感配置目录。', 403);
   }
 }
 
@@ -145,6 +148,70 @@ export function createPluginHostFsAdapter(options: {
       isPathInside(canonicalDataDir, canonicalTarget)
     ) {
       throw new AppError('PATH_DENIED', '禁止插件写入应用内部数据目录。', 403);
+    }
+  }
+
+  async function assertTargetDoesNotContainDataDir(targetPath: string): Promise<void> {
+    const [canonicalDataDir, canonicalTarget] = await Promise.all([
+      canonicalPathAsync(dataDir),
+      canonicalPathAsync(targetPath),
+    ]);
+    if (
+      isPathInside(targetPath, resolvedDataDir) ||
+      isPathInside(targetPath, canonicalDataDir) ||
+      isPathInside(canonicalTarget, resolvedDataDir) ||
+      isPathInside(canonicalTarget, canonicalDataDir)
+    ) {
+      throw new AppError('PATH_DENIED', '目标目录包含应用内部数据目录，已拒绝删除。', 403);
+    }
+  }
+
+  async function assertSafeRecursiveDeleteTree(root: string, targetDir: string): Promise<void> {
+    const stack: Array<{ dir: string; depth: number }> = [{ dir: targetDir, depth: 0 }];
+    let visited = 0;
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (!current) continue;
+      if (current.depth > MAX_PLUGIN_FS_RM_DEPTH) {
+        throw new AppError('INVALID_INPUT', '待删除目录层级过深，超过安全递归上限。', 400);
+      }
+      const entries = await readdir(current.dir, { withFileTypes: true });
+      for (const entry of entries) {
+        visited += 1;
+        if (visited > MAX_PLUGIN_FS_RM_ENTRIES) {
+          throw new AppError(
+            'INVALID_INPUT',
+            '待删除目录包含过多条目，超过单次递归删除上限。',
+            400,
+          );
+        }
+        const childPath = join(current.dir, entry.name);
+        if (!isPathInside(root, childPath)) {
+          throw new AppError('PATH_DENIED', '待删除子树路径超出授权项目范围。', 403);
+        }
+        const info = await lstat(childPath);
+        if (info.isSymbolicLink()) {
+          throw new AppError('PATH_DENIED', '禁止递归删除包含符号链接的目录。', 403);
+        }
+        if (info.isFile() && info.nlink !== 1) {
+          throw new AppError('PATH_DENIED', '禁止删除包含多硬链接文件的目录。', 403);
+        }
+        if (!info.isFile() && !info.isDirectory()) {
+          throw new AppError('PATH_DENIED', '禁止删除包含特殊文件的目录。', 403);
+        }
+        const childRel = relative(root, childPath);
+        const childParts = childRel.split(sep).filter(Boolean);
+        if (isSensitiveProjectParts(childParts, { directory: info.isDirectory() })) {
+          throw new AppError(
+            'PATH_DENIED',
+            '目录内包含凭据、内部数据或受保护子目录，已拒绝删除。',
+            403,
+          );
+        }
+        if (info.isDirectory()) {
+          stack.push({ dir: childPath, depth: current.depth + 1 });
+        }
+      }
     }
   }
 
@@ -353,6 +420,52 @@ export function createPluginHostFsAdapter(options: {
         projectId,
         operation: 'unlink',
         path: relative(root, target),
+      });
+    },
+
+    async rm(
+      pluginId: string,
+      projectId: string,
+      relativePath: string,
+      rmOptions?: { readonly recursive?: boolean },
+    ): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { anyType: true });
+      const rel = assertNonRootPath(root, target);
+      assertNotTopLevelClaudeDir(rel);
+      await assertNotInDataDir(target);
+      await assertTargetDoesNotContainDataDir(target);
+      const info = await lstat(target);
+      if (info.isSymbolicLink()) {
+        throw new AppError('PATH_DENIED', '禁止删除符号链接。', 403);
+      }
+      if (info.isFile()) {
+        await unlink(target);
+      } else if (info.isDirectory()) {
+        if (rmOptions?.recursive) {
+          await assertSafeRecursiveDeleteTree(root, target);
+          await rm(target, { recursive: true, force: false });
+        } else {
+          try {
+            await rmdir(target);
+          } catch (error) {
+            if (
+              isErrnoException(error) &&
+              (error.code === 'ENOTEMPTY' || error.code === 'EEXIST')
+            ) {
+              throw new AppError('DIR_NOT_EMPTY', '目录非空，需启用递归删除后再执行。', 409);
+            }
+            throw error;
+          }
+        }
+      } else {
+        throw new AppError('PATH_DENIED', '不支持删除特殊文件。', 403);
+      }
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'rm',
+        path: rel,
       });
     },
 

@@ -1,10 +1,10 @@
 /**
- * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与 Problems/References 双视图抽屉。
- * @implementation 通过 singleton surface + EditorTabBar 避免嵌套双标签栏，切换标签与 refreshSeq 均不丢失未保存改动，支持 Shift+F12 / 右键查找引用与非阻塞脏标签关闭确认。
- * @updated 2026-12-20T18:40:00-08:00
+ * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
+ * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
+ * @updated 2026-12-20T22:12:00-08:00
  */
 import type { ComponentType } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
@@ -17,6 +17,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  ChevronRight,
   Copy,
   Crosshair,
   ExternalLink,
@@ -29,7 +30,6 @@ import {
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
-import { ProblemsDrawer } from './ProblemsDrawer';
 import {
   basename,
   CODE_EDITOR_RESOURCE_KEY,
@@ -37,6 +37,7 @@ import {
   formatBytes,
   inferLanguage,
   PLUGIN_ID,
+  type BottomDrawerTab,
   type CodeExplorerActions,
   type FileStatResponse,
   type ReadFileResponse,
@@ -72,7 +73,7 @@ export function CodeViewerSurface({
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
 
   const editorTabs = actions.useEditorTabs(projectId);
-  const { diagnostics, truncated: diagnosticsTruncated } = actions.useProjectDiagnostics(projectId);
+  const { diagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
 
   const [streaming, setStreaming] = useState(false);
@@ -88,9 +89,8 @@ export function CodeViewerSurface({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
   });
-  const [drawerOpen, setDrawerOpen] = useState(false);
+
   const referencesPanel = actions.useReferencesPanel(projectId);
-  const drawerTab = referencesPanel.activeTab;
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
   const setReferencesState = referencesPanel.setReferencesState;
@@ -104,6 +104,14 @@ export function CodeViewerSurface({
   const lastReloadNonceRef = useRef(0);
   const prevProjectIdRef = useRef<string | null>(projectId);
   const lastSyncedParamRef = useRef<string>('');
+
+  const focusBottomPanel = useCallback(
+    (targetTab: BottomDrawerTab) => {
+      setDrawerTab(targetTab);
+      sdk.ui.focusSlot?.('ide-bottom-panel', 'problems');
+    },
+    [sdk, setDrawerTab],
+  );
 
   // Sync incoming openSurface params into the multi-tab store without wiping dirty drafts
   // or re-opening a previous project's path when projectId switches.
@@ -408,8 +416,7 @@ export function CodeViewerSurface({
       refQueryGenRef.current += 1;
       const queryGen = refQueryGenRef.current;
 
-      setDrawerTab('references');
-      setDrawerOpen(true);
+      focusBottomPanel('references');
       setReferencesState({
         path: request.path,
         line: request.line,
@@ -457,7 +464,7 @@ export function CodeViewerSurface({
         });
       }
     },
-    [projectId, sdk, setDrawerTab, setReferencesState],
+    [focusBottomPanel, projectId, sdk, setReferencesState],
   );
 
   const canSave = Boolean(
@@ -469,20 +476,10 @@ export function CodeViewerSurface({
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
 
-  const tabContentByPath = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const tab of editorTabs.state.tabs) {
-      if (tab.loaded) {
-        map.set(tab.path, tab.draftContent);
-      }
-    }
-    return map;
-  }, [editorTabs.state.tabs]);
-
-  const normalizedPath = filePath.replace(/\\/g, '/');
-  const lastSlash = normalizedPath.lastIndexOf('/');
-  const pathDir = lastSlash >= 0 ? normalizedPath.slice(0, lastSlash + 1) : '';
-  const pathFile = lastSlash >= 0 ? normalizedPath.slice(lastSlash + 1) : normalizedPath;
+  const pathSegments = useMemo(
+    () => filePath.replace(/\\/gu, '/').split('/').filter(Boolean),
+    [filePath],
+  );
 
   return (
     <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>
@@ -513,15 +510,21 @@ export function CodeViewerSurface({
         <>
           <div className="ce-toolbar ce-toolbar--editor">
             <div className="ce-toolbar-path-group">
-              <span className="ce-path" title={filePath}>
-                {pathDir && <span className="ce-path-dir">{pathDir}</span>}
-                <span className="ce-path-file">{pathFile}</span>
-              </span>
-              {isDirty && (
-                <span className="ce-pill ce-pill--warning" title="Unsaved changes">
-                  Modified
-                </span>
-              )}
+              <nav className="ce-breadcrumbs" aria-label="File path" title={filePath}>
+                {pathSegments.map((seg, idx) => {
+                  const isLast = idx === pathSegments.length - 1;
+                  return (
+                    <Fragment key={`${idx}:${seg}`}>
+                      {idx > 0 && (
+                        <ChevronRight size={11} className="ce-breadcrumb-sep" aria-hidden="true" />
+                      )}
+                      <span className={isLast ? 'ce-breadcrumb-current' : 'ce-breadcrumb-seg'}>
+                        {seg}
+                      </span>
+                    </Fragment>
+                  );
+                })}
+              </nav>
               <span className="ce-toolbar-meta">{`${language} · ${formatBytes(fileSize)}`}</span>
               {streaming && <span className="ce-pill ce-pill--info">Streaming...</span>}
             </div>
@@ -530,7 +533,7 @@ export function CodeViewerSurface({
               {canSave && (
                 <button
                   type="button"
-                  className={isDirty ? 'ce-btn ce-btn-primary' : 'ce-btn ce-btn-save-clean'}
+                  className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
                   disabled={!isDirty || saving || streaming || statPending}
                   onClick={() => void handleSave(content, false)}
                   title={isDirty ? 'Save changes (Cmd/Ctrl+S)' : 'All changes saved'}
@@ -543,7 +546,6 @@ export function CodeViewerSurface({
                 <button
                   type="button"
                   className="ce-btn"
-                  data-active={drawerOpen && drawerTab === 'references'}
                   onClick={() =>
                     void handleFindReferences({
                       path: filePath,
@@ -755,44 +757,13 @@ export function CodeViewerSurface({
             </div>
           )}
 
-          {drawerOpen && (
-            <ProblemsDrawer
-              activeTab={drawerTab}
-              onChangeTab={setDrawerTab}
-              diagnostics={diagnostics}
-              diagnosticsTruncated={diagnosticsTruncated}
-              currentFilePath={filePath}
-              referencesState={referencesState}
-              tabContentByPath={tabContentByPath}
-              onSelectDiagnostic={(diag) =>
-                handleOpenLocation({
-                  path: diag.path,
-                  line: diag.line,
-                  column: diag.column,
-                  endLine: diag.endLine,
-                  endColumn: diag.endColumn,
-                })
-              }
-              onSelectReference={handleOpenLocation}
-              onClose={() => setDrawerOpen(false)}
-            />
-          )}
-
           <div className="ce-meta-row">
             <div className="ce-meta-group">
               <button
                 type="button"
                 className="ce-meta-trigger"
-                data-active={drawerOpen && drawerTab === 'problems'}
-                onClick={() => {
-                  if (drawerOpen && drawerTab === 'problems') {
-                    setDrawerOpen(false);
-                  } else {
-                    setDrawerTab('problems');
-                    setDrawerOpen(true);
-                  }
-                }}
-                title={`Toggle Problems panel (${fileDiagnostics.length} in current file)`}
+                onClick={() => focusBottomPanel('problems')}
+                title={`Open Problems panel (${fileDiagnostics.length} in current file)`}
               >
                 <AlertCircle
                   size={11}
@@ -819,16 +790,8 @@ export function CodeViewerSurface({
                 <button
                   type="button"
                   className="ce-meta-trigger"
-                  data-active={drawerOpen && drawerTab === 'references'}
-                  onClick={() => {
-                    if (drawerOpen && drawerTab === 'references') {
-                      setDrawerOpen(false);
-                    } else {
-                      setDrawerTab('references');
-                      setDrawerOpen(true);
-                    }
-                  }}
-                  title="Toggle References panel"
+                  onClick={() => focusBottomPanel('references')}
+                  title="Open References panel"
                 >
                   <Crosshair size={11} aria-hidden="true" />
                   <span>{`${referencesState.locations.length} refs`}</span>

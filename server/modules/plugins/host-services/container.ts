@@ -1,7 +1,7 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-17T23:16:00+08:00
+ * @updated 2026-12-20T22:25:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
@@ -160,6 +160,10 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');
           return bindings.fs.unlink(pluginId, projectId, relativePath);
         },
+        rm: (relativePath: string, options?: { readonly recursive?: boolean }) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.rm(pluginId, projectId, relativePath, options);
+        },
       }),
       git: Object.freeze({
         status: () => {
@@ -248,7 +252,12 @@ export function createHostServiceContainer(
         },
         writeFileAtomic: (relativePath: string, content: string) => {
           assertAuthorized(pluginId, projectId, 'storage');
-          return requirePluginDataBinding().writeFileAtomic(pluginId, projectId, relativePath, content);
+          return requirePluginDataBinding().writeFileAtomic(
+            pluginId,
+            projectId,
+            relativePath,
+            content,
+          );
         },
         deleteFile: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'storage');
