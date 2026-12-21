@@ -468,6 +468,10 @@
   align-items: stretch;
 }
 
+[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {
+  flex: none;
+}
+
 [data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {
   justify-content: flex-end;
 }
@@ -553,12 +557,8 @@
 }
 
 /* ── Monaco Editable Surface, Conflict Banner & Problems Drawer ── */
-[data-plugin-id='community.code-explorer-ide'] .ce-surface--editor {
-  display: flex;
-  flex-direction: column;
+[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {
   gap: 4px;
-  height: 100%;
-  min-height: 360px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {

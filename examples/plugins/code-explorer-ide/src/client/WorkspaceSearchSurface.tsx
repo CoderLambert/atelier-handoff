@@ -27,10 +27,13 @@ export function WorkspaceSearchSurface({
   const [loading, setLoading] = useState(false);
   const searchGenRef = useRef(0);
 
-  // Invalidate any in-flight search request when switching projects; cached per-project state is restored automatically.
+  // Invalidate any in-flight search request on project switch or unmount; cached per-project state is restored automatically.
   useEffect(() => {
     searchGenRef.current += 1;
     setLoading(false);
+    return () => {
+      searchGenRef.current += 1;
+    };
   }, [projectId]);
 
   const runSearch = async (e?: FormEvent) => {
