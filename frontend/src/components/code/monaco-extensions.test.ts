@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T05:46:00-08:00
+ * @updated 2026-12-21T05:57:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import assert from 'node:assert/strict';
@@ -25,6 +25,7 @@ import {
   expandEmmetAbbreviation,
   isInSuppressedContext,
   isInsideCssDeclarationBlock,
+  isLikelyJsxTextContext,
   resolveModelIndent,
   wrapSelectionWithEmmet,
 } from './extensions/emmet';
@@ -885,9 +886,11 @@ test('emmet P2: structural tag actions, safe math & numeric increment, defaultLa
     '<div class="card">Hello</div>',
   );
 
-  const joined = computeSplitJoinTagResult(markup, helloOffset);
-  assert.ok(joined);
-  assert.equal(joined.replacement, '<span />');
+  // Non-empty tag must NOT be silently emptied by Split/Join; empty paired tag joins cleanly.
+  assert.equal(computeSplitJoinTagResult(markup, helloOffset), null);
+  const emptyJoined = computeSplitJoinTagResult('<div class="card"><span></span></div>', 22);
+  assert.ok(emptyJoined);
+  assert.equal(emptyJoined.replacement, '<span />');
   const split = computeSplitJoinTagResult('<Box className="a" />', 3);
   assert.ok(split);
   assert.equal(split.replacement, '<Box className="a"></Box>');
@@ -954,4 +957,307 @@ test('emmet P2: structural tag actions, safe math & numeric increment, defaultLa
     detectEmbeddedBlockContext(vueModel, { lineNumber: 8, column: 13 } as Monaco.Position),
     { mode: 'style', styleLanguage: 'scss' },
   );
+});
+
+test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wrap sentinel, multi-cursor overlap, deep SFC, regex/template/generic guards, and math boundaries', () => {
+  // 1. Critical #1: Split/Join rejects non-empty tags and JSX fragments.
+  assert.equal(computeSplitJoinTagResult('<span>Keep me</span>', 8), null);
+  assert.equal(computeSplitJoinTagResult('<></>', 2), null);
+  const joinedEmpty = computeSplitJoinTagResult('<section className="x">   </section>', 10);
+  assert.ok(joinedEmpty);
+  assert.equal(joinedEmpty.replacement, '<section className="x" />');
+
+  // 2. Critical #2: TSX bare-tag Tab guard (reject JS positions, allow JSX text positions).
+  const tsxLines = [
+    'const a = 1;',
+    'return div',
+    'function p() {}',
+    'const fn = () => div;',
+    'const ok = x > div;',
+    'export function Demo() {',
+    '  return (',
+    '    <div>',
+    '      p',
+    '      <span>{ p }</span>',
+    '    </div>',
+    '  );',
+    '}',
+  ];
+  const tsxModel = {
+    getLanguageId: () => 'typescript',
+    getLineContent: (ln: number) => tsxLines[ln - 1] ?? '',
+    getLineCount: () => tsxLines.length,
+    getValueInRange: (r: Monaco.IRange) => {
+      const slice = tsxLines.slice(r.startLineNumber - 1, r.endLineNumber);
+      if (slice.length === 0) return '';
+      const lastIdx = slice.length - 1;
+      const last = slice[lastIdx] ?? '';
+      slice[lastIdx] = last.slice(0, Math.max(0, r.endColumn - 1));
+      if (r.startColumn > 1 && slice[0] !== undefined) {
+        slice[0] = slice[0].slice(r.startColumn - 1);
+      }
+      return slice.join('\n');
+    },
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/src/Demo.tsx', path: '/src/Demo.tsx' },
+  } as unknown as Monaco.editor.ITextModel;
+
+  // JS positions must be false (including arrow `=>` and comparison `>`)
+  assert.equal(isLikelyJsxTextContext(tsxModel, 1, 7), false); // const |a
+  assert.equal(isLikelyJsxTextContext(tsxModel, 2, 8), false); // return |div
+  assert.equal(isLikelyJsxTextContext(tsxModel, 3, 10), false); // function |p
+  assert.equal(isLikelyJsxTextContext(tsxModel, 4, 18), false); // const fn = () => |div
+  assert.equal(isLikelyJsxTextContext(tsxModel, 5, 16), false); // const ok = x > |div
+  assert.equal(isLikelyJsxTextContext(tsxModel, 10, 15), false); // <span>{ |p }</span>
+  // JSX text position inside <div> must be true
+  assert.equal(isLikelyJsxTextContext(tsxModel, 9, 7), true); // inside <div>: |p
+
+  // 3. Important #3: normalizeJsxAttributes only rewrites exact attribute names, never data-* or quoted values.
+  const dataReadonly = expandEmmetAbbreviation('div[data-readonly=true]', {
+    isJsx: true,
+    isStyle: false,
+  });
+  assert.ok(dataReadonly?.includes('data-readonly="true"'));
+  assert.ok(!dataReadonly?.includes('data-readOnly'));
+
+  const classReadonly = expandEmmetAbbreviation('div.readonly[title="tabindex=1"][readonly]', {
+    isJsx: true,
+    isStyle: false,
+  });
+  assert.ok(classReadonly?.includes('className="readonly"'));
+  assert.ok(classReadonly?.includes('title="tabindex=1"'));
+  assert.ok(classReadonly?.includes('readOnly'));
+
+  // 4. Important #4: wrapSelectionWithEmmet preserves user `${1:hi}` verbatim & refuses CSS/script.
+  const wrapTsxLines = ['  const s = `${1:hi}`;'];
+  const wrapTsxModel = {
+    getLanguageId: () => 'typescript',
+    getLineContent: (ln: number) => wrapTsxLines[ln - 1] ?? '',
+    getLineCount: () => 1,
+    getValueInRange: () => wrapTsxLines[0] ?? '',
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/src/App.tsx', path: '/src/App.tsx' },
+  } as unknown as Monaco.editor.ITextModel;
+  const wrappedCode = wrapSelectionWithEmmet(
+    wrapTsxModel,
+    { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 23 },
+    'div.box',
+  );
+  assert.ok(wrappedCode?.includes('const s = `${1:hi}`;'));
+
+  const cssWrapModel = {
+    getLanguageId: () => 'css',
+    getLineContent: () => 'color: red;',
+    getLineCount: () => 1,
+    getValueInRange: () => 'color: red;',
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/app.css', path: '/app.css' },
+  } as unknown as Monaco.editor.ITextModel;
+  assert.equal(
+    wrapSelectionWithEmmet(
+      cssWrapModel,
+      { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 12 },
+      'div',
+    ),
+    null,
+  );
+
+  // 5. Important #5: Multi-cursor Tab deduplicates identical ranges & falls back on overlapping ranges.
+  const actions: Array<{ id: string; run: (ed: Monaco.editor.ICodeEditor) => void }> = [];
+  let mountCb:
+    | ((editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void)
+    | undefined;
+  const mockMonaco = {
+    KeyCode: { Tab: 2 },
+    Range: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
+    Selection: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider: () => ({ dispose() {} }),
+    },
+  } as unknown as typeof Monaco;
+
+  const extDisp = emmetExtension.activate({
+    monaco: mockMonaco,
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({ triggerExpansionOnTab: true, showAbbreviationSuggestions: true }),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountCb = cb;
+      return { dispose() {} };
+    },
+  });
+
+  const overlapLines = ['div>span'];
+  const overlapModel = {
+    getLanguageId: () => 'html',
+    getLineContent: (ln: number) => overlapLines[ln - 1] ?? '',
+    getLineCount: () => 1,
+    getValueInRange: () => '',
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/index.html', path: '/index.html' },
+  } as unknown as Monaco.editor.ITextModel;
+
+  let nativeTabCalls = 0;
+  const multiEditBatches: Monaco.editor.IIdentifiedSingleEditOperation[][] = [];
+  let activeSelections = [
+    { isEmpty: () => true, getPosition: () => ({ lineNumber: 1, column: 4 }) }, // `div` (1..4)
+    { isEmpty: () => true, getPosition: () => ({ lineNumber: 1, column: 9 }) }, // `div>span` (1..9) -> overlaps!
+  ];
+  const fakeOverlapEditor = {
+    addAction: (desc: { id: string; run: (ed: Monaco.editor.ICodeEditor) => void }) => {
+      actions.push(desc);
+      return { dispose() {} };
+    },
+    getModel: () => overlapModel,
+    getSelections: () => activeSelections,
+    getSelection: () => null,
+    getContribution: () => null,
+    executeEdits: (_source: string, edits: Monaco.editor.IIdentifiedSingleEditOperation[]) => {
+      multiEditBatches.push(edits);
+      return true;
+    },
+    trigger: (_src: string, handlerId: string) => {
+      if (handlerId === 'tab') nativeTabCalls += 1;
+    },
+  } as unknown as Monaco.editor.IStandaloneCodeEditor;
+
+  const mounted = mountCb?.(fakeOverlapEditor);
+  const tabAction = actions.find((a) => a.id === 'atelier.emmet.expandAbbreviation');
+  assert.ok(tabAction);
+  tabAction.run(fakeOverlapEditor);
+  assert.equal(multiEditBatches.length, 0);
+  assert.equal(nativeTabCalls, 1);
+
+  // Duplicate identical cursors should deduplicate into 1 edit
+  activeSelections = [
+    { isEmpty: () => true, getPosition: () => ({ lineNumber: 1, column: 9 }) },
+    { isEmpty: () => true, getPosition: () => ({ lineNumber: 1, column: 9 }) },
+  ];
+  tabAction.run(fakeOverlapEditor);
+  assert.equal(multiEditBatches.length, 1);
+  assert.equal(multiEditBatches[0]?.length, 1);
+  mounted?.dispose();
+  extDisp.dispose();
+
+  // 6. Important #6: detectEmbeddedBlockContext handles >60 lines, HTML comments, and string literals in <script>.
+  const deepLines = [
+    '<!-- <script> -->',
+    '<div>ok</div>',
+    '<script>',
+    "  const fakeClose = '</script>';",
+    ...Array.from({ length: 80 }, (_, idx) => `  const line${idx} = ${idx};`),
+    '  const x = ul>li;',
+    '</script>',
+  ];
+  const deepModel = {
+    getLanguageId: () => 'html',
+    getLineContent: (ln: number) => deepLines[ln - 1] ?? '',
+    getLineCount: () => deepLines.length,
+    getValueInRange: (r: Monaco.IRange) =>
+      deepLines.slice(r.startLineNumber - 1, r.endLineNumber).join('\n'),
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/deep.html', path: '/deep.html' },
+  } as unknown as Monaco.editor.ITextModel;
+
+  assert.equal(
+    detectEmbeddedBlockContext(deepModel, { lineNumber: 2, column: 6 } as Monaco.Position).mode,
+    'markup',
+  );
+  assert.equal(
+    detectEmbeddedBlockContext(deepModel, { lineNumber: 85, column: 18 } as Monaco.Position).mode,
+    'script',
+  );
+
+  // 7. Important #7: isInSuppressedContext handles nested template literals, regex with backtick, and TS generics.
+  const complexTsx = [
+    "const s = `a ${b ? `c` : 'd'}`;",
+    'const re = /`/;',
+    'const list: Array<string> = [];',
+    'if (a < b && c > d) {}',
+    'return (',
+    '  div.ok',
+    ');',
+  ];
+  const complexModel = {
+    getLanguageId: () => 'typescript',
+    getLineContent: (ln: number) => complexTsx[ln - 1] ?? '',
+    getLineCount: () => complexTsx.length,
+    getValueInRange: (r: Monaco.IRange) => {
+      const slice = complexTsx.slice(r.startLineNumber - 1, r.endLineNumber);
+      const lastIdx = slice.length - 1;
+      if (lastIdx >= 0) {
+        slice[lastIdx] = (slice[lastIdx] ?? '').slice(0, Math.max(0, r.endColumn - 1));
+      }
+      return slice.join('\n');
+    },
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/src/Complex.tsx', path: '/src/Complex.tsx' },
+  } as unknown as Monaco.editor.ITextModel;
+  assert.equal(
+    isInSuppressedContext(complexModel, 6, 3, { isJsx: true, isStyle: false }),
+    false,
+  );
+
+  // 8. Important #8: SCSS/LESS // { line comments do not fool isInsideCssDeclarationBlock.
+  const scssLines = ['// .fake {', '.real', '  df'];
+  const scssModel = {
+    getLanguageId: () => 'scss',
+    getLineContent: (ln: number) => scssLines[ln - 1] ?? '',
+    getLineCount: () => scssLines.length,
+    getValueInRange: (r: Monaco.IRange) =>
+      scssLines.slice(r.startLineNumber - 1, r.endLineNumber).join('\n'),
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/styles.scss', path: '/styles.scss' },
+  } as unknown as Monaco.editor.ITextModel;
+  assert.equal(
+    isInsideCssDeclarationBlock(scssModel, { lineNumber: 3, column: 5 } as Monaco.Position, {
+      allowLineComments: true,
+    }),
+    false,
+  );
+
+  // 9. Important #9: tokenizeMarkupTags handles JSX fragments and ignores TS generics/comparisons.
+  const fragSource = 'const m: Record<string, number> = {}; if (a < b && c > d) {} <><span>Hi</span></>';
+  const hiOffset = fragSource.indexOf('Hi') + 1;
+  const b1 = computeBalanceOutward(fragSource, hiOffset, hiOffset);
+  assert.ok(b1);
+  assert.equal(fragSource.slice(b1.start, b1.end), 'Hi');
+  const b2 = computeBalanceOutward(fragSource, b1.start, b1.end);
+  assert.ok(b2);
+  assert.equal(fragSource.slice(b2.start, b2.end), '<span>Hi</span>');
+  const b3 = computeBalanceOutward(fragSource, b2.start, b2.end);
+  assert.ok(b3);
+  assert.equal(fragSource.slice(b3.start, b3.end), '<><span>Hi</span></>');
+
+  // 10. Important #10: Math extraction rejects ISO dates & identifiers, supports leading unary minus; increment ignores date hyphen.
+  assert.equal(extractMathExpressionBeforeCursor('const d = 2026-12-21', 21), null);
+  assert.equal(extractMathExpressionBeforeCursor('const v1-2', 11), null);
+  const unaryMath = extractMathExpressionBeforeCursor('offset: -5+3', 13);
+  assert.ok(unaryMath);
+  assert.equal(unaryMath.expr, '-5+3');
+  assert.equal(evaluateSafeMathExpression(unaryMath.expr), -2);
+  assert.equal(evaluateSafeMathExpression('-5'), null);
+
+  const dateInc = computeIncrementNumberAtCursor('2026-12-21', 7, 1);
+  assert.ok(dateInc);
+  assert.equal(dateInc.replacement, '13');
+  const negInc = computeIncrementNumberAtCursor('margin: -10px;', 11, 1);
+  assert.ok(negInc);
+  assert.equal(negInc.replacement, '-9');
 });

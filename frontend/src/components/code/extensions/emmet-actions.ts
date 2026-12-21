@@ -1,7 +1,7 @@
 /**
  * @file 提供 Emmet 结构化标签编辑、Wrap with Abbreviation、数学求值与数值微调纯逻辑及 Monaco 编辑器命令注册。
  * @implementation 零外部原生弹窗（Wrap 命令使用编辑器内轻量浮层输入）、零 eval 的递归下降四则运算求值器，以及支持自闭合/空标签/注释/属性引号的 HTML/JSX 配对标签解析器。
- * @updated 2026-12-21T05:45:00-08:00
+ * @updated 2026-12-21T05:56:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -38,6 +38,14 @@ interface TagToken {
   readonly end: number;
 }
 
+function prevNonWhitespaceInSource(source: string, index: number): string {
+  for (let k = index - 1; k >= 0; k -= 1) {
+    const ch = source[k] ?? '';
+    if (!/\s/u.test(ch)) return ch;
+  }
+  return '';
+}
+
 function tokenizeMarkupTags(source: string): TagToken[] {
   const tokens: TagToken[] = [];
   const len = source.length;
@@ -50,12 +58,46 @@ function tokenizeMarkupTags(source: string): TagToken[] {
       continue;
     }
 
+    if (source[i] === '/' && source[i + 1] === '*') {
+      const end = source.indexOf('*/', i + 2);
+      i = end === -1 ? len : end + 2;
+      continue;
+    }
+
+    if (source[i] === '/' && source[i + 1] === '/') {
+      const prev = i === 0 ? '' : (source[i - 1] ?? '');
+      if (prev === '' || /[\s;{}(),]/u.test(prev)) {
+        const nl = source.indexOf('\n', i + 2);
+        i = nl === -1 ? len : nl + 1;
+        continue;
+      }
+    }
+
     if (source[i] !== '<') {
       i += 1;
       continue;
     }
 
     const start = i;
+    // JSX Fragment open `<>` and close `</>`
+    if (source[i + 1] === '>') {
+      tokens.push({ kind: 'open', name: '', start, end: i + 2 });
+      i += 2;
+      continue;
+    }
+    if (source[i + 1] === '/' && source[i + 2] === '>') {
+      tokens.push({ kind: 'close', name: '', start, end: i + 3 });
+      i += 3;
+      continue;
+    }
+
+    // Ignore TS generics and JS comparisons like `Record<string, number>` or `a<b`.
+    const prevNonWs = prevNonWhitespaceInSource(source, i);
+    if (source[i + 1] !== '/' && /[A-Za-z0-9_)\]]/u.test(prevNonWs)) {
+      i += 1;
+      continue;
+    }
+
     const isClose = source[i + 1] === '/';
     const nameStart = isClose ? i + 2 : i + 1;
     const nextChar = source[nameStart] ?? '';
@@ -69,6 +111,13 @@ function tokenizeMarkupTags(source: string): TagToken[] {
       j += 1;
     }
     const name = source.slice(nameStart, j);
+
+    // After tag name, require whitespace, `/`, or `>` so `<a+b>` or `<fn(x)>` isn't misparsed.
+    const afterName = source[j] ?? '';
+    if (afterName !== '>' && afterName !== '/' && !/\s/u.test(afterName)) {
+      i += 1;
+      continue;
+    }
 
     // Scan to closing `>`, skipping quoted attributes and JSX `{...}` expressions.
     let quote: "'" | '"' | '`' | null = null;
@@ -99,6 +148,9 @@ function tokenizeMarkupTags(source: string): TagToken[] {
         braceDepth -= 1;
         j += 1;
         continue;
+      }
+      if (braceDepth === 0 && (ch === '<' || ch === ';')) {
+        break;
       }
       if (ch === '>' && braceDepth === 0 && source[j - 1] !== '=') {
         closed = true;
@@ -277,7 +329,7 @@ export function computeSplitJoinTagResult(
   offset: number,
 ): { readonly start: number; readonly end: number; readonly replacement: string } | null {
   const node = findEnclosingTag(source, offset, offset);
-  if (!node) return null;
+  if (!node || !node.name) return null;
   const openTag = source.slice(node.openStart, node.openEnd);
   if (node.selfClosing) {
     if (VOID_TAGS.has(node.name.toLowerCase())) return null;
@@ -287,6 +339,10 @@ export function computeSplitJoinTagResult(
       end: node.closeEnd,
       replacement: `${expandedOpen}</${node.name}>`,
     };
+  }
+  // Never silently delete inner content when joining a non-empty tag.
+  if (source.slice(node.openEnd, node.closeStart).trim().length > 0) {
+    return null;
   }
   const joined = openTag.replace(/>\s*$/u, ' />');
   return {
@@ -304,7 +360,7 @@ export function evaluateSafeMathExpression(expr: string): number | null {
   const trimmed = expr.trim();
   if (!trimmed || trimmed.length > 120) return null;
   if (!/^[\d\s.+\-*/%()]+$/u.test(trimmed)) return null;
-  if (!/[+\-*/%]/u.test(trimmed)) return null;
+  if (!/[+\-*/%]/u.test(trimmed.replace(/^[+-]\s*/u, ''))) return null;
 
   let pos = 0;
   const skipWs = () => {
@@ -396,9 +452,11 @@ export function extractMathExpressionBeforeCursor(
   column: number,
 ): { readonly expr: string; readonly startColumn: number; readonly endColumn: number } | null {
   const prefix = lineText.slice(0, Math.max(0, column - 1));
-  const match = /([(\d][\d\s.+\-*/%()]*[\d)])\s*$/u.exec(prefix);
+  const match = /(?:^|(?<=[\s=:(\[,{]))(-?[(\d][\d\s.+\-*/%()]*[\d)])\s*$/u.exec(prefix);
   if (!match || !match[1]) return null;
   const expr = match[1].trim();
+  if (/^\d{4}-\d{2}-\d{2}$/u.test(expr)) return null;
+  if (!/[+\-*/%]/u.test(expr.replace(/^[+-]\s*/u, ''))) return null;
   const startIdx = prefix.lastIndexOf(expr);
   if (startIdx < 0) return null;
   return {
@@ -414,7 +472,7 @@ export function computeIncrementNumberAtCursor(
   delta: number,
 ): { readonly startColumn: number; readonly endColumn: number; readonly replacement: string } | null {
   const idx = Math.max(0, column - 1);
-  const numRegex = /-?\d+(?:\.\d+)?/gu;
+  const numRegex = /(?<![A-Za-z0-9_])-\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu;
   let match: RegExpExecArray | null = numRegex.exec(lineText);
   while (match !== null) {
     const start = match.index;
@@ -446,9 +504,9 @@ export function computeIncrementNumberAtCursor(
 function openInlineWrapInput(
   editor: Monaco.editor.ICodeEditor,
   onSubmit: (abbreviation: string) => void,
-): void {
+): () => void {
   const hostNode = editor.getDomNode();
-  if (!hostNode || typeof document === 'undefined') return;
+  if (!hostNode || typeof document === 'undefined') return () => {};
   const existing = hostNode.querySelector<HTMLElement>('[data-emmet-wrap-input="true"]');
   existing?.remove();
 
@@ -486,32 +544,37 @@ function openInlineWrapInput(
   input.style.fontFamily = 'monospace';
   input.style.fontSize = '12px';
 
-  const cleanup = () => {
+  let closed = false;
+  const cleanup = (refocus = true) => {
+    if (closed) return;
+    closed = true;
     bar.remove();
-    editor.focus();
+    if (refocus) editor.focus();
   };
 
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      cleanup();
+      cleanup(true);
       return;
     }
     if (event.key === 'Enter') {
       event.preventDefault();
       const abbr = input.value.trim();
-      cleanup();
+      cleanup(true);
       if (abbr) onSubmit(abbr);
     }
   });
   input.addEventListener('blur', () => {
-    cleanup();
+    cleanup(false);
   });
 
   bar.appendChild(label);
   bar.appendChild(input);
   hostNode.appendChild(bar);
   input.focus();
+
+  return () => cleanup(false);
 }
 
 export interface RegisterEmmetActionsDeps {
@@ -527,6 +590,19 @@ export interface RegisterEmmetActionsDeps {
 export function registerEmmetEditingActions(deps: RegisterEmmetActionsDeps): Monaco.IDisposable {
   const { monaco, editor, wrapSelection } = deps;
   const disposables: Monaco.IDisposable[] = [];
+  let activeWrapCleanup: (() => void) | null = null;
+
+  const disposeActiveWrap = () => {
+    if (activeWrapCleanup) {
+      const fn = activeWrapCleanup;
+      activeWrapCleanup = null;
+      fn();
+    }
+  };
+
+  if (typeof editor.onDidDispose === 'function') {
+    disposables.push(editor.onDidDispose(disposeActiveWrap));
+  }
 
   disposables.push(
     editor.addAction({
@@ -544,7 +620,10 @@ export function registerEmmetEditingActions(deps: RegisterEmmetActionsDeps): Mon
               model.getLineMaxColumn(selection.startLineNumber),
             )
           : selection;
-        openInlineWrapInput(ed, (abbr) => {
+        disposeActiveWrap();
+        activeWrapCleanup = openInlineWrapInput(ed, (abbr) => {
+          activeWrapCleanup = null;
+          if (typeof model.isDisposed === 'function' && model.isDisposed()) return;
           const wrapped = wrapSelection(model, targetSelection, abbr);
           if (!wrapped) return;
           ed.executeEdits('atelier.emmet.wrap', [
@@ -753,6 +832,7 @@ export function registerEmmetEditingActions(deps: RegisterEmmetActionsDeps): Mon
 
   return {
     dispose() {
+      disposeActiveWrap();
       for (const d of disposables) d.dispose();
       disposables.length = 0;
     },

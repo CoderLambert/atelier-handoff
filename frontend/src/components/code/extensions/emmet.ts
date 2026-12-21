@@ -1,7 +1,7 @@
 /**
  * @file 基于官方 emmet（emmetio/emmet，与 VS Code 内置 Emmet 同源）的 Monaco 扩展适配器（builtin.emmet）。
  * @implementation 复用官方 extract/expand/resolveConfig 处理 HTML、JSX/TSX（className/htmlFor/tabIndex/Fragment/自定义组件）、Vue/Svelte/Astro 内嵌区块与完整 CSS/SCSS/LESS 缩写展开；支持词法上下文守卫、文档缩进自适应、多光标 Tab 展开、Wrap with Abbreviation、结构化标签编辑与安全数学求值，停用时完整 dispose。
- * @updated 2026-12-21T05:46:00-08:00
+ * @updated 2026-12-21T05:56:00-08:00
  */
 import expandAbbreviation, { extract, resolveConfig } from 'emmet';
 import type * as Monaco from 'monaco-editor';
@@ -37,6 +37,7 @@ const MARKUP_TRIGGERS = [
 const STYLE_TRIGGERS = [':', '-', '!', '%', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 const CONTEXT_SCAN_LINES = 60;
+const EMBEDDED_SCAN_LINES = 2000;
 const MAX_INLINE_DETAIL_PREVIEW_LENGTH = 64;
 
 const KNOWN_MARKUP_TAGS = new Set([
@@ -116,26 +117,137 @@ const KNOWN_MARKUP_TAGS = new Set([
   'video',
 ]);
 
-const JSX_ATTR_NORMALIZATIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\btabindex=/gu, 'tabIndex='],
-  [/\breadonly(?==|\s|\/|>)/gu, 'readOnly'],
-  [/\bmaxlength=/gu, 'maxLength='],
-  [/\bminlength=/gu, 'minLength='],
-  [/\bcolspan=/gu, 'colSpan='],
-  [/\browspan=/gu, 'rowSpan='],
-  [/\bautocomplete=/gu, 'autoComplete='],
-  [/\bautofocus(?==|\s|\/|>)/gu, 'autoFocus'],
-  [/\bspellcheck=/gu, 'spellCheck='],
-];
+const JSX_ATTR_NAME_MAP: Readonly<Record<string, string>> = {
+  tabindex: 'tabIndex',
+  readonly: 'readOnly',
+  maxlength: 'maxLength',
+  minlength: 'minLength',
+  colspan: 'colSpan',
+  rowspan: 'rowSpan',
+  autocomplete: 'autoComplete',
+  autofocus: 'autoFocus',
+  spellcheck: 'spellCheck',
+};
 
 function normalizeJsxAttributes(expanded: string): string {
-  return expanded.replace(/<[^>]+>/gu, (tag) => {
-    let next = tag;
-    for (const [pattern, replacement] of JSX_ATTR_NORMALIZATIONS) {
-      next = next.replace(pattern, replacement);
+  const len = expanded.length;
+  let out = '';
+  let i = 0;
+
+  while (i < len) {
+    if (expanded[i] !== '<') {
+      out += expanded[i];
+      i += 1;
+      continue;
     }
-    return next;
-  });
+
+    // Skip HTML comments or closing tags verbatim.
+    if (expanded.startsWith('<!--', i)) {
+      const end = expanded.indexOf('-->', i + 4);
+      const stop = end === -1 ? len : end + 3;
+      out += expanded.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (expanded[i + 1] === '/' || !/[A-Za-z_]/u.test(expanded[i + 1] ?? '')) {
+      out += expanded[i];
+      i += 1;
+      continue;
+    }
+
+    // Opening tag: copy `<` and tag name.
+    let j = i + 1;
+    while (j < len && /[A-Za-z0-9_.:-]/u.test(expanded[j] ?? '')) j += 1;
+    out += expanded.slice(i, j);
+    i = j;
+
+    // Walk attributes inside opening tag until closing `>`.
+    while (i < len) {
+      const ch = expanded[i] ?? '';
+      if (/\s/u.test(ch)) {
+        out += ch;
+        i += 1;
+        continue;
+      }
+      if (ch === '>') {
+        out += ch;
+        i += 1;
+        break;
+      }
+      if (ch === '/' && expanded[i + 1] === '>') {
+        out += '/>';
+        i += 2;
+        break;
+      }
+      // Read exact attribute name token.
+      if (/[A-Za-z_:]/u.test(ch)) {
+        const nameStart = i;
+        while (i < len && /[A-Za-z0-9_.:-]/u.test(expanded[i] ?? '')) i += 1;
+        const attrName = expanded.slice(nameStart, i);
+        out += JSX_ATTR_NAME_MAP[attrName] ?? attrName;
+
+        // Copy optional whitespace + `=` + attribute value verbatim.
+        let k = i;
+        while (k < len && /\s/u.test(expanded[k] ?? '')) k += 1;
+        if (expanded[k] === '=') {
+          k += 1;
+          while (k < len && /\s/u.test(expanded[k] ?? '')) k += 1;
+          const valStart = k;
+          const quote = expanded[valStart];
+          if (quote === '"' || quote === "'") {
+            k += 1;
+            while (k < len) {
+              if (expanded[k] === '\\') {
+                k += 2;
+                continue;
+              }
+              if (expanded[k] === quote) {
+                k += 1;
+                break;
+              }
+              k += 1;
+            }
+          } else if (quote === '{') {
+            let depth = 0;
+            let innerQuote: "'" | '"' | '`' | null = null;
+            while (k < len) {
+              const vc = expanded[k] ?? '';
+              if (innerQuote) {
+                if (vc === '\\') {
+                  k += 2;
+                  continue;
+                }
+                if (vc === innerQuote) innerQuote = null;
+                k += 1;
+                continue;
+              }
+              if (vc === "'" || vc === '"' || vc === '`') {
+                innerQuote = vc;
+              } else if (vc === '{') {
+                depth += 1;
+              } else if (vc === '}') {
+                depth -= 1;
+                if (depth === 0) {
+                  k += 1;
+                  break;
+                }
+              }
+              k += 1;
+            }
+          } else {
+            while (k < len && !/[\s/>]/u.test(expanded[k] ?? '')) k += 1;
+          }
+          out += expanded.slice(i, k);
+          i = k;
+        }
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+  }
+
+  return out;
 }
 
 function snippetField(index: number, placeholder: string): string {
@@ -165,12 +277,13 @@ function buildMarkupConfig(
   });
 }
 
-function buildStyleConfig(lang: string) {
+function buildStyleConfig(lang: string, indent = '  ') {
   const syntax = lang === 'scss' ? 'scss' : lang === 'less' ? 'less' : 'css';
   return resolveConfig({
     type: 'stylesheet',
     syntax,
     options: {
+      'output.indent': indent,
       'output.field': snippetField,
     },
   });
@@ -235,14 +348,54 @@ function readScanPrefix(
   model: Monaco.editor.ITextModel,
   lineNumber: number,
   endColumn: number,
+  maxLines = CONTEXT_SCAN_LINES,
 ): string {
-  const startLine = Math.max(1, lineNumber - CONTEXT_SCAN_LINES);
+  const startLine = Math.max(1, lineNumber - maxLines);
   return model.getValueInRange({
     startLineNumber: startLine,
     startColumn: 1,
     endLineNumber: lineNumber,
     endColumn: Math.max(1, endColumn),
   });
+}
+
+function prevNonWhitespaceChar(source: string, index: number): string {
+  for (let k = index - 1; k >= 0; k -= 1) {
+    const ch = source[k] ?? '';
+    if (!/\s/u.test(ch)) return ch;
+  }
+  return '';
+}
+
+function canStartJsRegex(prevChar: string): boolean {
+  return prevChar === '' || '([=,;:!?&|+-*%^~{'.includes(prevChar);
+}
+
+function skipJsRegexLiteral(source: string, startIndex: number): number | null {
+  const len = source.length;
+  let inCharClass = false;
+  for (let k = startIndex + 1; k < len; k += 1) {
+    const ch = source[k] ?? '';
+    if (ch === '\n' || ch === '\r') return null;
+    if (ch === '\\') {
+      k += 1;
+      continue;
+    }
+    if (ch === '[') {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === ']') {
+      inCharClass = false;
+      continue;
+    }
+    if (ch === '/' && !inCharClass) {
+      let end = k + 1;
+      while (end < len && /[a-z]/iu.test(source[end] ?? '')) end += 1;
+      return end;
+    }
+  }
+  return null;
 }
 
 export type HtmlEmbeddedMode = 'markup' | 'style' | 'script';
@@ -256,34 +409,101 @@ export function detectEmbeddedBlockContext(
   model: Monaco.editor.ITextModel,
   position: Monaco.Position,
 ): EmbeddedBlockContext {
-  const before = readScanPrefix(model, position.lineNumber, position.column);
+  const before = readScanPrefix(model, position.lineNumber, position.column, EMBEDDED_SCAN_LINES);
+  const len = before.length;
   let mode: HtmlEmbeddedMode = 'markup';
   let styleLanguage: 'css' | 'scss' | 'less' = 'css';
-  const tagRegex = /<(\/?)(style|script|template)\b([^>]*)>/giu;
-  let match: RegExpExecArray | null = tagRegex.exec(before);
-  while (match !== null) {
-    const isClosing = match[1] === '/';
-    const tagName = (match[2] ?? '').toLowerCase();
-    const attrs = match[3] ?? '';
-    if (isClosing) {
-      if ((tagName === 'style' && mode === 'style') || (tagName === 'script' && mode === 'script')) {
+  let i = 0;
+
+  while (i < len) {
+    if (mode === 'markup') {
+      if (before.startsWith('<!--', i)) {
+        const end = before.indexOf('-->', i + 4);
+        i = end === -1 ? len : end + 3;
+        continue;
+      }
+      if (before[i] === '<') {
+        const rest = before.slice(i);
+        const openMatch = /^<(style|script|template)(?=[\s/>])([^>]*)>/iu.exec(rest);
+        if (openMatch) {
+          const tagName = (openMatch[1] ?? '').toLowerCase();
+          const attrs = openMatch[2] ?? '';
+          const selfClosing = /\/\s*$/u.test(attrs);
+          i += openMatch[0].length;
+          if (!selfClosing) {
+            if (tagName === 'style') {
+              mode = 'style';
+              const langMatch = /\blang\s*=\s*["']?(scss|less|css)["']?/iu.exec(attrs);
+              const parsedLang = langMatch?.[1]?.toLowerCase();
+              styleLanguage =
+                parsedLang === 'scss' ? 'scss' : parsedLang === 'less' ? 'less' : 'css';
+            } else if (tagName === 'script') {
+              mode = 'script';
+            } else {
+              mode = 'markup';
+            }
+          }
+          continue;
+        }
+      }
+      i += 1;
+      continue;
+    }
+
+    // Inside <style> or <script>: skip comments and string literals before matching closing tag.
+    const ch = before[i] ?? '';
+    const next = before[i + 1] ?? '';
+
+    if (ch === '/' && next === '*') {
+      const end = before.indexOf('*/', i + 2);
+      i = end === -1 ? len : end + 2;
+      continue;
+    }
+    if (
+      ch === '/' &&
+      next === '/' &&
+      (mode === 'script' || styleLanguage === 'scss' || styleLanguage === 'less')
+    ) {
+      const nl = before.indexOf('\n', i + 2);
+      i = nl === -1 ? len : nl + 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || (mode === 'script' && ch === '`')) {
+      const q = ch;
+      i += 1;
+      while (i < len) {
+        const sc = before[i] ?? '';
+        if (sc === '\\') {
+          i += 2;
+          continue;
+        }
+        if (sc === q) {
+          i += 1;
+          break;
+        }
+        if (sc === '\n' && q !== '`') {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '<' && next === '/') {
+      const rest = before.slice(i);
+      const closeMatch =
+        mode === 'style' ? /^<\/style\s*>/iu.exec(rest) : /^<\/script\s*>/iu.exec(rest);
+      if (closeMatch) {
         mode = 'markup';
         styleLanguage = 'css';
-      }
-    } else if (tagName === 'template') {
-      mode = 'markup';
-    } else if (mode === 'markup') {
-      if (tagName === 'style') {
-        mode = 'style';
-        const langMatch = /\blang\s*=\s*["']?(scss|less|css)["']?/iu.exec(attrs);
-        const parsedLang = langMatch?.[1]?.toLowerCase();
-        styleLanguage = parsedLang === 'scss' ? 'scss' : parsedLang === 'less' ? 'less' : 'css';
-      } else {
-        mode = 'script';
+        i += closeMatch[0].length;
+        continue;
       }
     }
-    match = tagRegex.exec(before);
+    i += 1;
   }
+
   return { mode, styleLanguage };
 }
 
@@ -297,15 +517,22 @@ export function detectHtmlEmbeddedMode(
 export function isInsideCssDeclarationBlock(
   model: Monaco.editor.ITextModel,
   position: Monaco.Position,
+  options?: { readonly allowLineComments?: boolean },
 ): boolean {
   const before = readScanPrefix(model, position.lineNumber, position.column);
   let depth = 0;
   let inBlockComment = false;
+  let inLineComment = false;
   let quote: "'" | '"' | null = null;
 
   for (let i = 0; i < before.length; i += 1) {
     const ch = before[i];
     const next = before[i + 1];
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
 
     if (inBlockComment) {
       if (ch === '*' && next === '/') {
@@ -326,6 +553,11 @@ export function isInsideCssDeclarationBlock(
       continue;
     }
 
+    if (options?.allowLineComments && ch === '/' && next === '/') {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
     if (ch === '/' && next === '*') {
       inBlockComment = true;
       i += 1;
@@ -345,13 +577,18 @@ export function isInSuppressedContext(
   model: Monaco.editor.ITextModel,
   lineNumber: number,
   columnBeforeAbbreviation: number,
-  options: { readonly isJsx: boolean; readonly isStyle: boolean },
+  options: {
+    readonly isJsx: boolean;
+    readonly isStyle: boolean;
+    readonly allowLineComments?: boolean;
+  },
 ): boolean {
   const before = readScanPrefix(model, lineNumber, columnBeforeAbbreviation);
   let inLineComment = false;
   let inBlockComment = false;
   let inHtmlComment = false;
   let quote: "'" | '"' | '`' | null = null;
+  const templateBraceStack: number[] = [];
   let inOpenTag = false;
   let tagBraceDepth = 0;
 
@@ -385,6 +622,12 @@ export function isInSuppressedContext(
         i += 1;
         continue;
       }
+      if (quote === '`' && ch === '$' && next === '{') {
+        templateBraceStack.push(0);
+        quote = null;
+        i += 1;
+        continue;
+      }
       if (ch === quote) {
         quote = null;
       } else if (ch === '\n' && quote !== '`') {
@@ -411,7 +654,7 @@ export function isInSuppressedContext(
       continue;
     }
 
-    if (options.isJsx && ch === '/' && next === '/') {
+    if ((options.isJsx || options.allowLineComments) && ch === '/' && next === '/') {
       inLineComment = true;
       i += 1;
       continue;
@@ -422,6 +665,43 @@ export function isInSuppressedContext(
         quote = ch;
       }
       continue;
+    }
+
+    // Track template-literal `${ ... }` nesting so nested backticks don't desync quote state.
+    if (options.isJsx && templateBraceStack.length > 0) {
+      if (ch === '{') {
+        const top = templateBraceStack[templateBraceStack.length - 1] ?? 0;
+        templateBraceStack[templateBraceStack.length - 1] = top + 1;
+        if (inOpenTag) tagBraceDepth += 1;
+        continue;
+      }
+      if (ch === '}') {
+        const top = templateBraceStack[templateBraceStack.length - 1] ?? 0;
+        if (top === 0) {
+          templateBraceStack.pop();
+          quote = '`';
+        } else {
+          templateBraceStack[templateBraceStack.length - 1] = top - 1;
+          if (inOpenTag && tagBraceDepth > 0) tagBraceDepth -= 1;
+        }
+        continue;
+      }
+    }
+
+    // Skip JS regex literals (e.g. /`/) so backticks or quotes inside regexes don't leak.
+    if (
+      options.isJsx &&
+      !inOpenTag &&
+      ch === '/' &&
+      next !== '/' &&
+      next !== '*' &&
+      canStartJsRegex(prevNonWhitespaceChar(before, i))
+    ) {
+      const regexEnd = skipJsRegexLiteral(before, i);
+      if (regexEnd !== null) {
+        i = regexEnd - 1;
+        continue;
+      }
     }
 
     if (inOpenTag) {
@@ -437,6 +717,10 @@ export function isInSuppressedContext(
         tagBraceDepth -= 1;
         continue;
       }
+      if (options.isJsx && ch === ';' && tagBraceDepth === 0) {
+        inOpenTag = false;
+        continue;
+      }
       if (ch === '>' && tagBraceDepth === 0 && before[i - 1] !== '=') {
         inOpenTag = false;
       }
@@ -444,9 +728,12 @@ export function isInSuppressedContext(
     }
 
     if (ch === '<' && /[A-Za-z_]/u.test(next)) {
-      inOpenTag = true;
-      tagBraceDepth = 0;
-      continue;
+      const prev = prevNonWhitespaceChar(before, i);
+      if (!options.isJsx || !/[A-Za-z0-9_)\]]/u.test(prev)) {
+        inOpenTag = true;
+        tagBraceDepth = 0;
+        continue;
+      }
     }
 
     if (options.isJsx && (ch === "'" || ch === '"' || ch === '`')) {
@@ -455,6 +742,201 @@ export function isInSuppressedContext(
   }
 
   return inLineComment || inBlockComment || inHtmlComment || quote !== null || inOpenTag;
+}
+
+const JS_PREFIX_KEYWORD_RE =
+  /(?:^|[^\w$])(const|let|var|return|function|class|import|export|from|type|interface|new|typeof|void|delete|throw|await|yield|case|default|extends|implements|in|of|as|else|do)\s+$/u;
+const JS_PREFIX_PUNCT_RE = /[=:,(\[{.&|!?;+\-*/%^~]\s*$/u;
+
+export function isLikelyJsxTextContext(
+  model: Monaco.editor.ITextModel,
+  lineNumber: number,
+  startColumn: number,
+): boolean {
+  const linePrefix = model
+    .getLineContent(lineNumber)
+    .slice(0, Math.max(0, startColumn - 1));
+  if (
+    JS_PREFIX_KEYWORD_RE.test(linePrefix) ||
+    JS_PREFIX_PUNCT_RE.test(linePrefix) ||
+    /=>\s*$/u.test(linePrefix)
+  ) {
+    return false;
+  }
+
+  const before = readScanPrefix(model, lineNumber, startColumn, 200);
+  const len = before.length;
+  let tagDepth = 0;
+  let jsxExprBraceDepth = 0;
+  const templateBraceStack: number[] = [];
+  let inLineComment = false;
+  let inBlockComment = false;
+  let quote: "'" | '"' | '`' | null = null;
+  let i = 0;
+
+  while (i < len) {
+    const ch = before[i] ?? '';
+    const next = before[i + 1] ?? '';
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      i += 1;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i += 2;
+      } else {
+        i += 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (quote === '`' && ch === '$' && next === '{') {
+        templateBraceStack.push(0);
+        quote = null;
+        i += 2;
+        continue;
+      }
+      if (ch === quote || (ch === '\n' && quote !== '`')) {
+        quote = null;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i += 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (templateBraceStack.length > 0) {
+      if (ch === '{') {
+        const top = templateBraceStack[templateBraceStack.length - 1] ?? 0;
+        templateBraceStack[templateBraceStack.length - 1] = top + 1;
+        i += 1;
+        continue;
+      }
+      if (ch === '}') {
+        const top = templateBraceStack[templateBraceStack.length - 1] ?? 0;
+        if (top === 0) {
+          templateBraceStack.pop();
+          quote = '`';
+        } else {
+          templateBraceStack[templateBraceStack.length - 1] = top - 1;
+        }
+        i += 1;
+        continue;
+      }
+    }
+
+    if (
+      ch === '/' &&
+      next !== '/' &&
+      next !== '*' &&
+      canStartJsRegex(prevNonWhitespaceChar(before, i))
+    ) {
+      const regexEnd = skipJsRegexLiteral(before, i);
+      if (regexEnd !== null) {
+        i = regexEnd;
+        continue;
+      }
+    }
+
+    if (tagDepth > 0 && ch === '{') {
+      jsxExprBraceDepth += 1;
+      i += 1;
+      continue;
+    }
+    if (jsxExprBraceDepth > 0 && ch === '}') {
+      jsxExprBraceDepth -= 1;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '<' && jsxExprBraceDepth === 0) {
+      if (next === '>') {
+        tagDepth += 1;
+        i += 2;
+        continue;
+      }
+      if (next === '/' && before[i + 2] === '>') {
+        tagDepth = Math.max(0, tagDepth - 1);
+        i += 3;
+        continue;
+      }
+      const prev = prevNonWhitespaceChar(before, i);
+      if (/[A-Za-z0-9_)\]]/u.test(prev)) {
+        i += 1;
+        continue;
+      }
+      const isClose = next === '/';
+      const nameStart = isClose ? i + 2 : i + 1;
+      if (/[A-Za-z_]/u.test(before[nameStart] ?? '')) {
+        let j = nameStart;
+        while (j < len && /[A-Za-z0-9_.:-]/u.test(before[j] ?? '')) j += 1;
+        let tQuote: "'" | '"' | '`' | null = null;
+        let tBrace = 0;
+        let closed = false;
+        while (j < len) {
+          const tc = before[j] ?? '';
+          if (tQuote) {
+            if (tc === '\\') {
+              j += 2;
+              continue;
+            }
+            if (tc === tQuote) tQuote = null;
+            j += 1;
+            continue;
+          }
+          if (tc === "'" || tc === '"' || tc === '`') {
+            tQuote = tc;
+          } else if (tc === '{') {
+            tBrace += 1;
+          } else if (tc === '}' && tBrace > 0) {
+            tBrace -= 1;
+          } else if (tBrace === 0 && (tc === '<' || tc === ';')) {
+            break;
+          } else if (tc === '>' && tBrace === 0 && before[j - 1] !== '=') {
+            closed = true;
+            j += 1;
+            break;
+          }
+          j += 1;
+        }
+        if (closed) {
+          const raw = before.slice(i, j);
+          const selfClosing = !isClose && /\/\s*>$/u.test(raw);
+          if (isClose) {
+            tagDepth = Math.max(0, tagDepth - 1);
+          } else if (!selfClosing) {
+            tagDepth += 1;
+          }
+          i = j;
+          continue;
+        }
+      }
+    }
+
+    i += 1;
+  }
+
+  return tagDepth > 0 && jsxExprBraceDepth === 0;
 }
 
 export function expandEmmetAbbreviation(
@@ -474,7 +956,10 @@ export function expandEmmetAbbreviation(
 
   if (options.isStyle) {
     try {
-      const expanded = expandAbbreviation(trimmed, buildStyleConfig(options.language ?? 'css'));
+      const expanded = expandAbbreviation(
+        trimmed,
+        buildStyleConfig(options.language ?? 'css', options.indent),
+      );
       if (!expanded || expanded === trimmed) return null;
       return expanded;
     } catch {
@@ -517,28 +1002,62 @@ export function wrapSelectionWithEmmet(
   abbreviation: string,
   defaultLang = 'en',
 ): string | null {
-  const selected = model.getValueInRange(selection);
   const lang = model.getLanguageId();
-  const isJsx = lang !== 'html' && isJsxCapableModel(model);
+  if (lang === 'css' || lang === 'scss' || lang === 'less') return null;
+
+  const isHtmlLike = isHtmlOrSfcModel(model);
+  if (isHtmlLike) {
+    const embedded = detectEmbeddedBlockContext(model, {
+      lineNumber: selection.startLineNumber,
+      column: selection.startColumn,
+    } as Monaco.Position);
+    if (embedded.mode !== 'markup') return null;
+  }
+
+  const isJsx = !isHtmlLike && isJsxCapableModel(model);
+  if (!isHtmlLike && !isJsx) return null;
+
+  const selected = model.getValueInRange(selection);
   const indent = resolveModelIndent(model);
   const firstLine = model.getLineContent(selection.startLineNumber);
   const leadingIndent = /^\s*/u.exec(firstLine)?.[0] ?? '';
 
   const dedented = selected
     .split('\n')
-    .map((line) => (leadingIndent && line.startsWith(leadingIndent) ? line.slice(leadingIndent.length) : line))
+    .map((line) =>
+      leadingIndent && line.startsWith(leadingIndent) ? line.slice(leadingIndent.length) : line,
+    )
     .join('\n');
 
-  const wrapped = expandEmmetAbbreviation(abbreviation, {
+  let sentinel = '__ATELIER_EMMET_WRAP_CONTENT__';
+  while (dedented.includes(sentinel)) {
+    sentinel = `${sentinel}_X`;
+  }
+
+  const wrappedTemplate = expandEmmetAbbreviation(abbreviation, {
     isJsx,
     isStyle: false,
     indent,
     defaultLang,
     allowBareKnownTag: true,
-    wrapText: dedented,
+    wrapText: sentinel,
   });
-  if (!wrapped) return null;
-  return indentMultilineText(stripSnippetPlaceholders(wrapped), leadingIndent);
+  if (!wrappedTemplate) return null;
+
+  const cleanedTemplate = stripSnippetPlaceholders(wrappedTemplate);
+  const sentinelIdx = cleanedTemplate.indexOf(sentinel);
+  if (sentinelIdx === -1) {
+    return indentMultilineText(cleanedTemplate, leadingIndent);
+  }
+  const lineStart = cleanedTemplate.lastIndexOf('\n', sentinelIdx) + 1;
+  const innerIndentMatch = /^\s*/u.exec(cleanedTemplate.slice(lineStart, sentinelIdx));
+  const innerIndent = innerIndentMatch?.[0] ?? '';
+  const indentedInner = indentMultilineText(dedented, innerIndent);
+  const assembled =
+    cleanedTemplate.slice(0, sentinelIdx) +
+    indentedInner +
+    cleanedTemplate.slice(sentinelIdx + sentinel.length);
+  return indentMultilineText(assembled, leadingIndent);
 }
 
 function isJsxCapableModel(model: Monaco.editor.ITextModel): boolean {
@@ -651,7 +1170,13 @@ function resolveTabExpansionAtPosition(
     }
   }
 
-  if (isStyle && !isInsideCssDeclarationBlock(model, position)) return null;
+  const allowStyleLineComments = styleLanguage === 'scss' || styleLanguage === 'less';
+  if (
+    isStyle &&
+    !isInsideCssDeclarationBlock(model, position, { allowLineComments: allowStyleLineComments })
+  ) {
+    return null;
+  }
 
   const lineText = model.getLineContent(position.lineNumber);
   const extracted = extractEmmet(lineText, position.column, isStyle);
@@ -661,10 +1186,15 @@ function resolveTabExpansionAtPosition(
     isInSuppressedContext(model, position.lineNumber, extracted.startColumn, {
       isJsx,
       isStyle,
+      allowLineComments: isStyle && allowStyleLineComments,
     })
   ) {
     return null;
   }
+
+  const allowBareKnownTag = isJsx
+    ? isLikelyJsxTextContext(model, position.lineNumber, extracted.startColumn)
+    : true;
 
   const expanded = expandEmmetAbbreviation(extracted.token, {
     isJsx,
@@ -672,7 +1202,7 @@ function resolveTabExpansionAtPosition(
     language: isStyle ? styleLanguage : lang,
     indent: resolveModelIndent(model),
     defaultLang: settings.defaultLang,
-    allowBareKnownTag: true,
+    allowBareKnownTag,
   });
   if (!expanded) return null;
 
@@ -712,7 +1242,15 @@ export const emmetExtension: MonacoClientExtension = {
               const embedded = detectEmbeddedBlockContext(model, position);
               if (embedded.mode === 'script') return null;
               if (embedded.mode === 'style') {
-                if (!isInsideCssDeclarationBlock(model, position)) return null;
+                const allowStyleLineComments =
+                  embedded.styleLanguage === 'scss' || embedded.styleLanguage === 'less';
+                if (
+                  !isInsideCssDeclarationBlock(model, position, {
+                    allowLineComments: allowStyleLineComments,
+                  })
+                ) {
+                  return null;
+                }
                 effectiveStyle = true;
                 styleLanguage = embedded.styleLanguage;
               }
@@ -725,6 +1263,8 @@ export const emmetExtension: MonacoClientExtension = {
               isInSuppressedContext(model, position.lineNumber, extracted.startColumn, {
                 isJsx,
                 isStyle: effectiveStyle,
+                allowLineComments:
+                  effectiveStyle && (styleLanguage === 'scss' || styleLanguage === 'less'),
               })
             ) {
               return null;
@@ -777,7 +1317,14 @@ export const emmetExtension: MonacoClientExtension = {
           triggerCharacters: [...STYLE_TRIGGERS],
           provideCompletionItems(model, position) {
             if (!settings.showAbbreviationSuggestions) return null;
-            if (!isInsideCssDeclarationBlock(model, position)) return null;
+            const allowStyleLineComments = lang === 'scss' || lang === 'less';
+            if (
+              !isInsideCssDeclarationBlock(model, position, {
+                allowLineComments: allowStyleLineComments,
+              })
+            ) {
+              return null;
+            }
             const lineText = model.getLineContent(position.lineNumber);
             const extracted = extractEmmet(lineText, position.column, true);
             if (!extracted) return null;
@@ -785,6 +1332,7 @@ export const emmetExtension: MonacoClientExtension = {
               isInSuppressedContext(model, position.lineNumber, extracted.startColumn, {
                 isJsx: false,
                 isStyle: true,
+                allowLineComments: allowStyleLineComments,
               })
             ) {
               return null;
@@ -793,6 +1341,7 @@ export const emmetExtension: MonacoClientExtension = {
               isJsx: false,
               isStyle: true,
               language: lang,
+              indent: resolveModelIndent(model),
             });
             if (!expanded) return null;
             return {
@@ -844,13 +1393,35 @@ export const emmetExtension: MonacoClientExtension = {
           // Multi-cursor atomic expansion (single undo step).
           if (validSelections.length > 1) {
             const resolved: ResolvedTabExpansion[] = [];
+            const seenRanges = new Set<string>();
             for (const sel of validSelections) {
               const item = resolveTabExpansionAtPosition(model, sel.getPosition(), settings);
               if (!item) {
                 ed.trigger('emmet', 'tab', null);
                 return;
               }
-              resolved.push(item);
+              const key = `${item.position.lineNumber}:${item.startColumn}:${item.endColumn}`;
+              if (!seenRanges.has(key)) {
+                seenRanges.add(key);
+                resolved.push(item);
+              }
+            }
+            resolved.sort(
+              (a, b) =>
+                a.position.lineNumber - b.position.lineNumber || a.startColumn - b.startColumn,
+            );
+            for (let idx = 1; idx < resolved.length; idx += 1) {
+              const prev = resolved[idx - 1];
+              const curr = resolved[idx];
+              if (
+                prev &&
+                curr &&
+                prev.position.lineNumber === curr.position.lineNumber &&
+                prev.endColumn > curr.startColumn
+              ) {
+                ed.trigger('emmet', 'tab', null);
+                return;
+              }
             }
             const edits: Monaco.editor.IIdentifiedSingleEditOperation[] = resolved.map((item) => {
               const leadingIndent = /^\s*/u.exec(item.lineText)?.[0] ?? '';
