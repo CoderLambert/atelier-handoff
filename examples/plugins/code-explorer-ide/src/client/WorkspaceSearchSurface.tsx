@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-20T23:02:00-08:00
+ * @updated 2026-12-20T23:12:00-08:00
  */
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -91,6 +91,7 @@ export function WorkspaceSearchSurface({
     excludePattern,
     showReplace,
     showFilters,
+    executedParams,
     result,
     error,
   } = searchPanel.state;
@@ -99,14 +100,7 @@ export function WorkspaceSearchSurface({
   const [replacing, setReplacing] = useState(false);
   const [pendingReplaceAll, setPendingReplaceAll] = useState<PendingReplaceAll | null>(null);
   const [replaceSummary, setReplaceSummary] = useState('');
-  const [executedParams, setExecutedParams] = useState<{
-    readonly query: string;
-    readonly caseSensitive: boolean;
-    readonly wholeWord: boolean;
-    readonly useRegex: boolean;
-    readonly includePattern: string;
-    readonly excludePattern: string;
-  } | null>(null);
+
   const searchGenRef = useRef(0);
   const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const editorTabsRef = useRef(editorTabs);
@@ -119,7 +113,6 @@ export function WorkspaceSearchSurface({
     setReplacing(false);
     setPendingReplaceAll(null);
     setReplaceSummary('');
-    setExecutedParams(null);
     return () => {
       searchGenRef.current += 1;
     };
@@ -176,7 +169,7 @@ export function WorkspaceSearchSurface({
           maxMatches: 120,
         });
         if (searchGenRef.current !== gen) return;
-        setExecutedParams({
+        searchPanel.setResult(res, {
           query: q,
           caseSensitive,
           wholeWord,
@@ -184,7 +177,6 @@ export function WorkspaceSearchSurface({
           includePattern: includePattern.trim(),
           excludePattern: excludePattern.trim(),
         });
-        searchPanel.setResult(res);
       } catch (err) {
         if (searchGenRef.current !== gen) return;
         searchPanel.setError(err instanceof Error ? err.message : String(err));
@@ -278,16 +270,29 @@ export function WorkspaceSearchSurface({
           }
         }
 
-        const dirtySkipped = (res.skippedFiles ?? []).filter((f) => f.reason === 'dirty-tab');
-        const msg =
-          dirtySkipped.length > 0
-            ? `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s); skipped ${dirtySkipped.length} unsaved file(s).`
-            : `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s).`;
+        const dirtySkippedSet = new Set<string>([
+          ...liveSkip,
+          ...(res.skippedFiles ?? []).filter((f) => f.reason === 'dirty-tab').map((f) => f.path),
+        ]);
+        const otherSkippedCount = (res.skippedFiles ?? []).filter(
+          (f) => f.reason !== 'dirty-tab',
+        ).length;
+        const skipNotes: string[] = [];
+        if (dirtySkippedSet.size > 0) {
+          skipNotes.push(`skipped ${dirtySkippedSet.size} unsaved file(s)`);
+        }
+        if (otherSkippedCount > 0) {
+          skipNotes.push(`skipped ${otherSkippedCount} non-text/unreadable file(s)`);
+        }
+        const hasSkips = skipNotes.length > 0;
+        const msg = hasSkips
+          ? `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s); ${skipNotes.join(', ')}.`
+          : `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s).`;
         setReplaceSummary(msg);
         sdk.ui.toast({
           message: msg,
-          tone: dirtySkipped.length > 0 ? 'warning' : 'info',
-          durationMs: dirtySkipped.length > 0 ? 3400 : 2200,
+          tone: hasSkips ? 'warning' : 'info',
+          durationMs: hasSkips ? 3400 : 2200,
         });
 
         // Refresh search results after replacement.
@@ -301,7 +306,14 @@ export function WorkspaceSearchSurface({
           maxMatches: 120,
         });
         if (searchGenRef.current !== gen) return;
-        searchPanel.setResult(refreshed);
+        searchPanel.setResult(refreshed, {
+          query: q,
+          caseSensitive,
+          wholeWord,
+          useRegex,
+          includePattern: includePattern.trim(),
+          excludePattern: excludePattern.trim(),
+        });
       } catch (err) {
         if (searchGenRef.current !== gen) return;
         const message = err instanceof Error ? err.message : String(err);

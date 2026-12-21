@@ -1,7 +1,7 @@
 /**
  * @file 封装全屏工作台宿主边界、插件同步、Alt+\ 无损切换与顶栏入口上下文。
  * @implementation 统一承载 useTrustedHostPluginSync、useWorkbenchShellController 与懒加载 WorkbenchShell，将对话主界面以 hidden 方式无损保留在 DOM 中，避免 workspace.tsx 膨胀。
- * @updated 2026-12-20T22:50:00-08:00
+ * @updated 2026-12-20T23:12:00-08:00
  */
 import { createContext, lazy, Suspense, useContext, type ReactNode } from 'react';
 import type { Bootstrap, Snapshot } from '@/api/types';
@@ -52,11 +52,21 @@ export function WorkbenchHostFrame({
     isStreamingRun,
   });
 
+  const lastSessionMatchesProject =
+    bootstrap?.workspaceLastSession &&
+    bootstrap.sessions.some(
+      (item) =>
+        item.id === bootstrap.workspaceLastSession &&
+        item.status !== 'archived' &&
+        (!projectId || item.projectId === projectId),
+    )
+      ? bootstrap.workspaceLastSession
+      : null;
   const fallbackSessionId =
-    bootstrap?.sessions.find((item) => item.projectId === projectId && item.status !== 'archived')
-      ?.id ??
-    bootstrap?.workspaceLastSession ??
-    bootstrap?.sessions[0]?.id ??
+    lastSessionMatchesProject ??
+    bootstrap?.sessions.find(
+      (item) => (!projectId || item.projectId === projectId) && item.status !== 'archived',
+    )?.id ??
     null;
 
   const wbShell = useWorkbenchShellController({

@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-2 的全局搜索增强（wholeWord/glob 过滤）与安全替换（单条/单文件/多文件、CRLF 保留、二进制/脏标签跳过与静态护栏）。
  * @implementation 覆盖 search-utils.mjs 纯函数单测、真实 worker IPC search.grep/search.replace 集成单测，以及 WorkspaceSearchSurface CSS/RPC/零原生弹窗静态契约。
- * @updated 2026-12-20T23:02:00-08:00
+ * @updated 2026-12-20T23:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -266,6 +266,32 @@ test('code-explorer-ide worker handles search.grep (wholeWord/glob/truncation) a
     })) as { replacedFiles: { content: string }[]; totalReplacements: number };
     assert.equal(singleRes.totalReplacements, 1);
     assert.equal(singleRes.replacedFiles[0]?.content, 'const qux = 1;\r\nconst foobar = bar;\r\n');
+
+    // 5. Failure paths: path traversal, invalid regex, and singleMatch without single path
+    await assert.rejects(
+      () =>
+        callWorker('search.replace', { query: 'bar', replacement: 'x', paths: ['../escape.ts'] }),
+      /Invalid relative path/i,
+    );
+    await assert.rejects(
+      () =>
+        callWorker('search.replace', {
+          query: '[bad',
+          replacement: 'x',
+          regex: true,
+          paths: ['src/app.ts'],
+        }),
+      /Invalid regex pattern/i,
+    );
+    await assert.rejects(
+      () =>
+        callWorker('search.replace', {
+          query: 'bar',
+          replacement: 'x',
+          singleMatch: { line: 1, column: 1 },
+        }),
+      /singleMatch replacement requires exactly one target path/i,
+    );
   } finally {
     child.kill('SIGTERM');
   }
@@ -313,4 +339,17 @@ test('Batch P0-2 static contracts: WorkspaceSearchSurface RPC, CSS classes, and 
     /\.ce-search-group\s*\{[^}]*flex-shrink:\s*0;/u,
     '.ce-search-group must declare flex-shrink: 0 to prevent vertical squashing in .ce-search-results',
   );
+
+  // 5. Every var(--ce-*) referenced in styles.css must be defined in styles.css
+  const definedTokens = new Set<string>();
+  for (const m of cssSrc.matchAll(/(--ce-[a-z0-9-]+)\s*:/gu)) {
+    if (m[1]) definedTokens.add(m[1]);
+  }
+  for (const m of cssSrc.matchAll(/var\((--ce-[a-z0-9-]+)/gu)) {
+    const token = m[1];
+    assert.ok(
+      token && definedTokens.has(token),
+      `Undefined CSS custom property ${token} in styles.css`,
+    );
+  }
 });

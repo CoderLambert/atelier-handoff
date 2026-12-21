@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T22:55:00-08:00
+ * @updated 2026-12-20T23:12:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -94,6 +94,7 @@ const EMPTY_WORKSPACE_SEARCH: WorkspaceSearchState = {
   excludePattern: '',
   showReplace: false,
   showFilters: false,
+  executedParams: null,
   result: null,
   error: '',
 };
@@ -503,8 +504,15 @@ export function activate(sdk: AtelierHostSDK): void {
     );
 
     const setResult = useCallback(
-      (result: WorkspaceSearchState['result']) => {
-        searchStore.update(projectId, (prev) => ({ ...prev, result }));
+      (
+        result: WorkspaceSearchState['result'],
+        executedParams?: WorkspaceSearchState['executedParams'],
+      ) => {
+        searchStore.update(projectId, (prev) => ({
+          ...prev,
+          result,
+          ...(executedParams !== undefined ? { executedParams } : {}),
+        }));
       },
       [projectId],
     );

@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-20T22:55:00-08:00
+ * @updated 2026-12-20T23:12:00-08:00
  */
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
@@ -103,6 +103,17 @@ export interface SearchReplaceResult {
   readonly replacedFiles: readonly ReplacedFileEntry[];
   readonly totalReplacements: number;
   readonly skippedFiles: readonly SkippedFileEntry[];
+  readonly truncated?: boolean;
+  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+}
+
+export interface ExecutedSearchParams {
+  readonly query: string;
+  readonly caseSensitive: boolean;
+  readonly wholeWord: boolean;
+  readonly useRegex: boolean;
+  readonly includePattern: string;
+  readonly excludePattern: string;
 }
 
 export interface WorkerActivityPayload {
@@ -181,6 +192,7 @@ export interface WorkspaceSearchState {
   readonly excludePattern: string;
   readonly showReplace: boolean;
   readonly showFilters: boolean;
+  readonly executedParams: ExecutedSearchParams | null;
   readonly result: SearchResult | null;
   readonly error: string;
 }
@@ -196,7 +208,10 @@ export interface WorkspaceSearchActions {
   readonly setExcludePattern: (value: string) => void;
   readonly setShowReplace: (value: boolean) => void;
   readonly setShowFilters: (value: boolean) => void;
-  readonly setResult: (result: SearchResult | null) => void;
+  readonly setResult: (
+    result: SearchResult | null,
+    executedParams?: ExecutedSearchParams | null,
+  ) => void;
   readonly setError: (error: string) => void;
 }
 

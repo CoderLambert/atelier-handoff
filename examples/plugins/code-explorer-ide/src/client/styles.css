@@ -2020,9 +2020,9 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--ce-warn) 45%, var(--ce-border));
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));
   border-radius: var(--ce-radius);
-  background: color-mix(in srgb, var(--ce-warn) 9%, var(--ce-card));
+  background: color-mix(in srgb, var(--ce-warning) 9%, var(--ce-card));
   font-size: 11.5px;
   color: var(--ce-fg);
 }
@@ -2072,8 +2072,8 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-pill--dirty {
-  background: color-mix(in srgb, var(--ce-warn) 16%, transparent);
-  color: var(--ce-warn);
+  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
+  color: var(--ce-warning);
   font-size: 10px;
 }
 
@@ -2104,14 +2104,14 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-hit {
-  background: color-mix(in srgb, var(--ce-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-hit--del {
-  background: color-mix(in srgb, var(--ce-danger) 18%, transparent);
+  background: color-mix(in srgb, var(--ce-destructive) 18%, transparent);
   text-decoration: line-through;
 }
 

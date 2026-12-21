@@ -233,6 +233,11 @@ async function searchWorkspace(options) {
     }
   }
 
+  if (!truncated && queue.length > 0 && scannedFiles >= maxFiles) {
+    truncated = true;
+    truncatedReason = 'maxFiles';
+  }
+
   return { query: rawQuery, matches, scannedFiles, truncated, truncatedReason };
 }
 
@@ -248,6 +253,9 @@ async function replaceWorkspace(options) {
   const maxFileBytes = 256 * 1024;
   const singleMatch =
     options?.singleMatch && typeof options.singleMatch === 'object' ? options.singleMatch : null;
+  if (singleMatch && (!Array.isArray(options?.paths) || options.paths.length !== 1)) {
+    throw new Error('singleMatch replacement requires exactly one target path in "paths".');
+  }
 
   // Validate regex early before touching any file.
   buildSearchRegex({ query: rawQuery, caseSensitive, regex: useRegex, wholeWord });
