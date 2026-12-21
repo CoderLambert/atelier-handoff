@@ -147,17 +147,16 @@ export default function CodeEditorMonaco({
     );
   }, [diagnostics, monacoInstance]);
 
-  // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !editorActionRequest || editorActionRequest.seq <= 0) return;
-    if (lastActionSeqRef.current === editorActionRequest.seq) return;
-    lastActionSeqRef.current = editorActionRequest.seq;
-    if (editorActionRequest.action === 'replace' && readOnlyRef.current) return;
+  const runEditorActionIfPending = (
+    editor: Parameters<OnMount>[0],
+    req: AtelierHostCodeEditorProps['editorActionRequest'],
+  ) => {
+    if (!req || req.seq <= 0) return;
+    if (lastActionSeqRef.current === req.seq) return;
+    lastActionSeqRef.current = req.seq;
+    if (req.action === 'replace' && readOnlyRef.current) return;
     const actionId =
-      editorActionRequest.action === 'replace'
-        ? 'editor.action.startFindReplaceAction'
-        : 'actions.find';
+      req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
     editor.focus();
     const action = editor.getAction(actionId);
     if (action) {
@@ -165,6 +164,13 @@ export default function CodeEditorMonaco({
     } else {
       editor.trigger('atelier', actionId, null);
     }
+  };
+
+  // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    runEditorActionIfPending(editor, editorActionRequest);
   }, [editorActionRequest]);
 
   // Reveal target line/column when requested (Problems click, search match, Go-to-Definition).
@@ -249,6 +255,8 @@ export default function CodeEditorMonaco({
         onMarkersChangeRef.current(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
       }
     }
+
+    runEditorActionIfPending(editor, editorActionRequest);
 
     if (revealLine && revealLine >= 1) {
       const lineNumber = Math.max(1, Math.trunc(revealLine));

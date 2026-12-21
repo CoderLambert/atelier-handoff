@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
  * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-20T23:42:00-08:00
+ * @updated 2026-12-21T00:00:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -68,11 +68,13 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
   const editorTabs = actions.useEditorTabs(projectId);
   const [pinnedPaths] = actions.usePinnedFiles(projectId);
 
-  // Reset cached list whenever project changes.
+  // Reset cached list and close cleanly whenever project changes (prevent stuck loading state).
   useEffect(() => {
     if (prevProjectRef.current === projectId) return;
     prevProjectRef.current = projectId;
     fetchGenRef.current += 1;
+    setOpen(false);
+    setLoading(false);
     setFiles([]);
     setTruncated(false);
     setGitMap(new Map());
@@ -242,6 +244,27 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
   ]);
 
   const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      const focusable = Array.from(
+        event.currentTarget.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (event.shiftKey) {
+        if (!active || active === first || !event.currentTarget.contains(active)) {
+          event.preventDefault();
+          last?.focus();
+        }
+      } else if (!active || active === last || !event.currentTarget.contains(active)) {
+        event.preventDefault();
+        first?.focus();
+      }
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

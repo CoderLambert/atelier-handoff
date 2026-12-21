@@ -4439,6 +4439,8 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
     if (prevProjectRef.current === projectId) return;
     prevProjectRef.current = projectId;
     fetchGenRef.current += 1;
+    setOpen(false);
+    setLoading(false);
     setFiles([]);
     setTruncated(false);
     setGitMap(/* @__PURE__ */ new Map());
@@ -4583,6 +4585,27 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
     projectId
   ]);
   const handleDialogKeyDown = (event) => {
+    if (event.key === "Tab") {
+      const focusable = Array.from(
+        event.currentTarget.querySelectorAll(
+          'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (!active || active === first || !event.currentTarget.contains(active)) {
+          event.preventDefault();
+          last?.focus();
+        }
+      } else if (!active || active === last || !event.currentTarget.contains(active)) {
+        event.preventDefault();
+        first?.focus();
+      }
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();

@@ -186,6 +186,44 @@ test('worker fs.listAllFiles skips IGNORED_DIRS and respects maxFiles truncation
   }
 });
 
+test('worker fs.listAllFiles propagates root readdir failure instead of returning empty list', async () => {
+  const workerPath = join(PLUGIN_ROOT, 'worker/index.mjs');
+  const child = fork(workerPath, [], { stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+  const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+
+  child.on('message', (raw: unknown) => {
+    const msg = raw as Record<string, unknown>;
+    if (msg.kind === 'host-call') {
+      child.send({
+        kind: 'host-result',
+        id: String(msg.id),
+        ok: false,
+        error: { code: 'EACCES', message: 'Workspace root unreadable' },
+      });
+      return;
+    }
+    if (typeof msg.id === 'string' && typeof msg.ok === 'boolean') {
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      pending.delete(msg.id);
+      if (msg.ok) entry.resolve(msg.result);
+      else entry.reject(new Error(String((msg.error as { message?: string })?.message || 'error')));
+    }
+  });
+
+  try {
+    await assert.rejects(
+      new Promise((res, rej) => {
+        pending.set('req-root-err', { resolve: res, reject: rej });
+        child.send({ id: 'req-root-err', method: 'fs.listAllFiles', params: {} });
+      }),
+      /Workspace root unreadable/,
+    );
+  } finally {
+    child.kill();
+  }
+});
+
 test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monaco editorActionRequest wiring', () => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'atelier-plugin.json'), 'utf-8')) as {
     activationEvents: string[];

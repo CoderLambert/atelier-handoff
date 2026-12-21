@@ -144,7 +144,8 @@ async function listAllFiles(options) {
     let entries;
     try {
       entries = await hostCall('fs', 'readdir', { path: currentDir });
-    } catch {
+    } catch (err) {
+      if (currentDir === '') throw err;
       continue;
     }
     const sorted = sortDirEntries(entries);
