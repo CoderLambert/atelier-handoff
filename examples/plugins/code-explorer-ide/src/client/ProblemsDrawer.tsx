@@ -7,18 +7,9 @@ import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle, Crosshair, Info, X } from 'lucide-react';
-import { basename } from './types';
+import { basename, type BottomDrawerTab, type ReferencesQueryState } from './types';
 
-export type BottomDrawerTab = 'problems' | 'references';
-
-export interface ReferencesQueryState {
-  readonly path: string;
-  readonly line: number;
-  readonly column: number;
-  readonly loading: boolean;
-  readonly error?: string;
-  readonly locations: readonly LspLocation[];
-}
+export type { BottomDrawerTab, ReferencesQueryState };
 
 export interface ProblemsDrawerProps {
   readonly activeTab: BottomDrawerTab;
@@ -30,7 +21,8 @@ export interface ProblemsDrawerProps {
   readonly tabContentByPath?: ReadonlyMap<string, string>;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
   readonly onSelectReference: (location: LspLocation) => void;
-  readonly onClose: () => void;
+  readonly onClose?: () => void;
+  readonly embedded?: boolean;
 }
 
 type ProblemFilter = 'all' | 'error' | 'warning';
@@ -71,6 +63,7 @@ export function ProblemsDrawer({
   onSelectDiagnostic,
   onSelectReference,
   onClose,
+  embedded = false,
 }: ProblemsDrawerProps) {
   const [filter, setFilter] = useState<ProblemFilter>('all');
   const drawerTabRefs = useRef<Record<BottomDrawerTab, HTMLButtonElement | null>>({
@@ -175,10 +168,12 @@ export function ProblemsDrawer({
 
   return (
     <section
-      className="ce-problems-drawer"
+      className={
+        embedded ? 'ce-problems-drawer ce-problems-drawer--embedded' : 'ce-problems-drawer'
+      }
       aria-label="Diagnostics and References"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (!embedded && onClose && event.key === 'Escape') {
           event.stopPropagation();
           onClose();
         }
@@ -268,15 +263,17 @@ export function ProblemsDrawer({
           )}
         </div>
 
-        <button
-          type="button"
-          className="ce-icon-btn"
-          onClick={onClose}
-          title="Close panel (Esc)"
-          aria-label="Close panel"
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
+        {!embedded && onClose ? (
+          <button
+            type="button"
+            className="ce-icon-btn"
+            onClick={onClose}
+            title="Close panel (Esc)"
+            aria-label="Close panel"
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       <div

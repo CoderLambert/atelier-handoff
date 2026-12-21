@@ -29,11 +29,7 @@ import {
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
-import {
-  ProblemsDrawer,
-  type BottomDrawerTab,
-  type ReferencesQueryState,
-} from './ProblemsDrawer';
+import { ProblemsDrawer } from './ProblemsDrawer';
 import {
   basename,
   CODE_EDITOR_RESOURCE_KEY,
@@ -93,8 +89,11 @@ export function CodeViewerSurface({
     column: paramHighlightColumn,
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<BottomDrawerTab>('problems');
-  const [referencesState, setReferencesState] = useState<ReferencesQueryState | null>(null);
+  const referencesPanel = actions.useReferencesPanel(projectId);
+  const drawerTab = referencesPanel.activeTab;
+  const setDrawerTab = referencesPanel.setActiveTab;
+  const referencesState = referencesPanel.referencesState;
+  const setReferencesState = referencesPanel.setReferencesState;
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeConfirmRef = useRef<HTMLDivElement | null>(null);
@@ -256,10 +255,7 @@ export function CodeViewerSurface({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filePath, isLoaded, reloadNonce, projectId, sdk]);
 
-  const diagSummary = useMemo(
-    () => aggregateDiagnosticsByTreePath(diagnostics),
-    [diagnostics],
-  );
+  const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
   const fileDiagnostics = useMemo(
     () => (filePath ? diagnostics.filter((item) => item.path === filePath) : []),
@@ -464,7 +460,9 @@ export function CodeViewerSurface({
     [projectId, sdk],
   );
 
-  const canSave = Boolean(typeof sdk.workbench?.files?.saveContent === 'function' && CodeEditor && filePath);
+  const canSave = Boolean(
+    typeof sdk.workbench?.files?.saveContent === 'function' && CodeEditor && filePath,
+  );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath
@@ -652,9 +650,7 @@ export function CodeViewerSurface({
             >
               <div className="ce-conflict-copy">
                 <AlertTriangle size={14} aria-hidden="true" />
-                <span>
-                  {`Save changes to ${basename(pendingCloseTab.path)} before closing?`}
-                </span>
+                <span>{`Save changes to ${basename(pendingCloseTab.path)} before closing?`}</span>
               </div>
               <div className="ce-toolbar-group">
                 {canSave && (

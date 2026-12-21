@@ -1,17 +1,18 @@
 {
   "id": "community.code-explorer-ide",
   "name": "Code Explorer IDE",
-  "description": "Full-stack Tier 2 IDE companion: expandable file tree, Git changes & history inspector, workspace code search, multi-tab CodeViewer/DiffBlock surfaces, WS streaming, and dual-engine Agent Hooks.",
-  "version": "2.0.0",
+  "description": "Full-stack Tier 2 IDE companion: expandable file tree, workspace code search, multi-tab CodeViewer surface in host ide-main, Problems & References in ide-bottom-panel, WS streaming, and dual-engine Agent Hooks.",
+  "version": "2.1.0",
   "apiVersion": 1,
   "engines": {
     "atelier": ">=0.2.0"
   },
   "activationEvents": [
     "onSurface:code-viewer",
-    "onSurface:diff-viewer",
     "onSurface:workspace-search",
-    "onSlot:sidebar-section",
+    "onSlot:ide-sidebar",
+    "onSlot:ide-bottom-panel",
+    "onSlot:status-bar",
     "onCommand:open-diff",
     "onCommand:open-search",
     "onSlashCommand:explain",
@@ -39,32 +40,51 @@
     "surfaces": [
       {
         "id": "code-viewer",
-        "title": "Code Preview",
+        "title": "Code Editor",
         "icon": "file-text",
-        "singleton": false,
-        "supportsSplit": true
-      },
-      {
-        "id": "diff-viewer",
-        "title": "Git Inspector",
-        "icon": "folder-git-2",
-        "singleton": false,
-        "supportsSplit": true
+        "singleton": true,
+        "supportsSplit": true,
+        "hostGroup": "ide-main"
       },
       {
         "id": "workspace-search",
         "title": "Code Search",
-        "icon": "sparkles",
+        "icon": "search",
         "singleton": true,
-        "supportsSplit": false
+        "supportsSplit": false,
+        "hostGroup": "ide-main"
       }
     ],
     "slots": [
       {
-        "slot": "sidebar-section",
+        "slot": "ide-sidebar",
         "id": "file-tree",
-        "title": "Code Explorer",
-        "order": 20
+        "title": "Explorer",
+        "label": "Explorer",
+        "icon": "file-text",
+        "order": 10,
+        "keepAlive": true,
+        "projectScoped": true
+      },
+      {
+        "slot": "ide-sidebar",
+        "id": "workspace-search",
+        "title": "Search",
+        "label": "Search",
+        "icon": "search",
+        "order": 20,
+        "keepAlive": true,
+        "projectScoped": true
+      },
+      {
+        "slot": "ide-bottom-panel",
+        "id": "problems",
+        "title": "Problems & References",
+        "label": "Problems",
+        "icon": "panel-bottom",
+        "order": 10,
+        "keepAlive": true,
+        "projectScoped": true
       },
       {
         "slot": "status-bar",
@@ -76,7 +96,7 @@
     "commands": [
       {
         "id": "open-diff",
-        "title": "Code Explorer: Open Git Inspector"
+        "title": "Code Explorer: Open Git Diff"
       },
       {
         "id": "open-search",

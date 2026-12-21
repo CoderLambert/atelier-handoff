@@ -4,7 +4,14 @@
  * @updated 2026-12-20T18:41:00-08:00
  */
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { externalPluginManifestSchema } from '../shared/plugins/external-manifest.js';
+import {
+  executeOpenDiffDelegation,
+  GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
+} from '../examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.js';
 import {
   aggregateDiagnosticsByTreePath,
   mergeFileDiagnostics,
@@ -164,4 +171,115 @@ test('computeTabDisambiguation computes shortest unique parent directory only fo
   assert.equal(hints.get('frontend/src/sidebar/index.tsx'), 'sidebar');
   assert.equal(hints.get('packages/sdk/src/types/index.d.ts'), 'sdk/src/types');
   assert.equal(hints.get('packages/host/src/types/index.d.ts'), 'host/src/types');
+});
+
+test('Phase 2A manifest migrates code-explorer-ide to ide-sidebar/ide-main/ide-bottom-panel and removes GitInspectorSurface', () => {
+  const pluginDir = resolve(process.cwd(), 'examples/plugins/code-explorer-ide');
+  const raw = JSON.parse(readFileSync(join(pluginDir, 'atelier-plugin.json'), 'utf8')) as unknown;
+  const manifest = externalPluginManifestSchema.parse(raw);
+
+  // Parasitic sidebar-section and duplicate diff-viewer surface must be removed
+  assert.equal(
+    manifest.contributes.slots.some((slot) => slot.slot === 'sidebar-section'),
+    false,
+  );
+  assert.equal(
+    manifest.contributes.surfaces.some((surface) => surface.id === 'diff-viewer'),
+    false,
+  );
+  assert.equal(existsSync(join(pluginDir, 'src/client/GitInspectorSurface.tsx')), false);
+
+  // Surfaces declare ide-main hostGroup
+  const codeViewer = manifest.contributes.surfaces.find((surface) => surface.id === 'code-viewer');
+  assert.equal(codeViewer?.hostGroup, 'ide-main');
+  assert.equal(codeViewer?.singleton, true);
+
+  // Workbench slots declared with keepAlive and projectScoped
+  const fileTree = manifest.contributes.slots.find(
+    (slot) => slot.slot === 'ide-sidebar' && slot.id === 'file-tree',
+  );
+  const searchSlot = manifest.contributes.slots.find(
+    (slot) => slot.slot === 'ide-sidebar' && slot.id === 'workspace-search',
+  );
+  const problemsSlot = manifest.contributes.slots.find(
+    (slot) => slot.slot === 'ide-bottom-panel' && slot.id === 'problems',
+  );
+  assert.equal(fileTree?.keepAlive, true);
+  assert.equal(fileTree?.projectScoped, true);
+  assert.equal(searchSlot?.keepAlive, true);
+  assert.equal(searchSlot?.projectScoped, true);
+  assert.equal(problemsSlot?.keepAlive, true);
+  assert.equal(problemsSlot?.projectScoped, true);
+
+  // Zero direct plugin-to-plugin imports
+  const clientDir = join(pluginDir, 'src/client');
+  for (const file of readdirSync(clientDir)) {
+    if (!file.endsWith('.ts') && !file.endsWith('.tsx')) continue;
+    const content = readFileSync(join(clientDir, file), 'utf8');
+    assert.equal(
+      content.includes('git-release-pilot/') || content.includes('task-runner/'),
+      false,
+      `${file} must not directly import another plugin`,
+    );
+  }
+
+  // Scoped CSS classes for Phase 2A slots exist
+  const css = readFileSync(join(clientDir, 'styles.css'), 'utf8');
+  for (const cls of [
+    '.ce-bottom-slot',
+    '.ce-problems-drawer--embedded',
+    '.ce-surface--sidebar-search',
+    '.ce-search-controls',
+    '.ce-search-group-path',
+  ]) {
+    assert.ok(css.includes(cls), `styles.css missing ${cls}`);
+  }
+});
+
+test('executeOpenDiffDelegation delegates to git-release-pilot and degrades cleanly when unavailable or failing', async () => {
+  const calls: Array<{ id: string; args: unknown }> = [];
+  const toasts: Array<{ message: string; tone?: string }> = [];
+
+  // Success path
+  const okRes = await executeOpenDiffDelegation(
+    async (id, args) => {
+      calls.push({ id, args });
+      return { ok: true, value: undefined };
+    },
+    (toast) => toasts.push(toast),
+    'src/app.ts',
+  );
+  assert.deepEqual(okRes, { ok: true });
+  assert.deepEqual(calls[0], {
+    id: GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
+    args: { path: 'src/app.ts' },
+  });
+  assert.equal(toasts.length, 0);
+
+  // Unavailable fallback
+  const unavailRes = await executeOpenDiffDelegation(
+    async () => ({ ok: false, reason: 'unavailable', message: 'Plugin disabled' }),
+    (toast) => toasts.push(toast),
+    '',
+  );
+  assert.deepEqual(unavailRes, { ok: false, reason: 'unavailable' });
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0]?.tone, 'info');
+
+  // Missing executeCommand fallback
+  const missingRes = await executeOpenDiffDelegation(undefined, (toast) => toasts.push(toast));
+  assert.deepEqual(missingRes, { ok: false, reason: 'unavailable' });
+  assert.equal(toasts.length, 2);
+
+  // Error path
+  const errRes = await executeOpenDiffDelegation(
+    async () => {
+      throw new Error('boom');
+    },
+    (toast) => toasts.push(toast),
+    'src/app.ts',
+  );
+  assert.deepEqual(errRes, { ok: false, reason: 'error' });
+  assert.equal(toasts.length, 3);
+  assert.equal(toasts[2]?.tone, 'error');
 });

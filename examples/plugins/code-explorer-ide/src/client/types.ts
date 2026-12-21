@@ -3,7 +3,7 @@
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
  * @updated 2026-12-20T18:38:00-08:00
  */
-import type { LspDiagnostic } from '@atelier/plugin-sdk';
+import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabsState } from './editor-tabs-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
@@ -99,7 +99,11 @@ export interface EditorTabsActions {
   readonly markLoaded: (
     filePath: string,
     content: string,
-    options?: { readonly mtimeMs?: number; readonly fileSize?: number; readonly forceReload?: boolean },
+    options?: {
+      readonly mtimeMs?: number;
+      readonly fileSize?: number;
+      readonly forceReload?: boolean;
+    },
   ) => void;
   readonly updateStat: (
     filePath: string,
@@ -116,6 +120,24 @@ export interface EditorTabsActions {
   readonly closeCleanTabs: () => void;
 }
 
+export type BottomDrawerTab = 'problems' | 'references';
+
+export interface ReferencesQueryState {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly loading: boolean;
+  readonly error?: string;
+  readonly locations: readonly LspLocation[];
+}
+
+export interface ReferencesPanelActions {
+  readonly activeTab: BottomDrawerTab;
+  readonly referencesState: ReferencesQueryState | null;
+  readonly setActiveTab: (tab: BottomDrawerTab) => void;
+  readonly setReferencesState: (state: ReferencesQueryState | null) => void;
+}
+
 export interface CodeExplorerActions {
   readonly openFileSurface: (
     filePath: string,
@@ -130,6 +152,7 @@ export interface CodeExplorerActions {
   ) => readonly [readonly string[], (filePath: string) => void];
   readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
+  readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
 }
 
 export function scopeKey(projectId: string | null): string {
@@ -138,7 +161,12 @@ export function scopeKey(projectId: string | null): string {
 
 export function inferLanguage(filePath: string): string {
   const lower = String(filePath || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts') || lower.endsWith('.cts'))
+  if (
+    lower.endsWith('.ts') ||
+    lower.endsWith('.tsx') ||
+    lower.endsWith('.mts') ||
+    lower.endsWith('.cts')
+  )
     return 'typescript';
   if (
     lower.endsWith('.js') ||
@@ -162,7 +190,12 @@ export function inferLanguage(filePath: string): string {
 
 export function fileAccentClass(name: string): string {
   const lower = String(name || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts') || lower.endsWith('.cts'))
+  if (
+    lower.endsWith('.ts') ||
+    lower.endsWith('.tsx') ||
+    lower.endsWith('.mts') ||
+    lower.endsWith('.cts')
+  )
     return 'ce-file-icon--ts';
   if (
     lower.endsWith('.js') ||

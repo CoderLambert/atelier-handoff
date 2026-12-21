@@ -1,7 +1,7 @@
 /**
- * @file Code Explorer IDE 插件入口：注册单实例多标签编辑器、文件树、状态栏与共享诊断/标签 Store。
- * @implementation 通过 singleton code-viewer 避免与宿主标签栏嵌套，并为文件树、编辑器与状态栏提供单订阅项目级诊断 Store。
- * @updated 2026-12-20T18:38:00-08:00
+ * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
+ * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
+ * @updated 2026-12-20T20:29:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -12,6 +12,7 @@ import type {
 import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
+import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
   closeCleanTabs,
@@ -26,7 +27,7 @@ import {
   type EditorTabsState,
 } from './editor-tabs-store';
 import { FileTreeSidebar } from './FileTreeSidebar';
-import { GitInspectorSurface } from './GitInspectorSurface';
+import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
   CODE_EDITOR_RESOURCE_KEY,
@@ -34,9 +35,12 @@ import {
   PLUGIN_ID,
   scopeKey,
   STYLE_ATTR,
+  type BottomDrawerTab,
   type CodeExplorerActions,
   type EditorTabsActions,
   type ProjectDiagnosticsSnapshot,
+  type ReferencesPanelActions,
+  type ReferencesQueryState,
 } from './types';
 
 function injectStyles(): () => void {
@@ -61,6 +65,16 @@ let cleanupDisposables: Array<() => void> = [];
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
   truncated: false,
+};
+
+interface ProjectReferencesPanelState {
+  readonly activeTab: BottomDrawerTab;
+  readonly referencesState: ReferencesQueryState | null;
+}
+
+const EMPTY_REFERENCES_PANEL: ProjectReferencesPanelState = {
+  activeTab: 'problems',
+  referencesState: null,
 };
 
 export function activate(sdk: AtelierHostSDK): void {
@@ -301,12 +315,79 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
-        closeCleanTabs: () =>
-          updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
+        closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
       }),
       [projectId, state],
     );
   }
+
+  /* ── Shared Project-Scoped Problems/References Panel Store ── */
+  const refsByProject = new Map<string, ProjectReferencesPanelState>();
+  const refsListeners = new Set<
+    (changedScope: string, next: ProjectReferencesPanelState) => void
+  >();
+
+  function getRefsPanelState(projectId: string | null): ProjectReferencesPanelState {
+    return refsByProject.get(scopeKey(projectId)) ?? EMPTY_REFERENCES_PANEL;
+  }
+
+  function updateRefsPanelState(
+    projectId: string | null,
+    updater: (prev: ProjectReferencesPanelState) => ProjectReferencesPanelState,
+  ): void {
+    const scope = scopeKey(projectId);
+    const prev = refsByProject.get(scope) ?? EMPTY_REFERENCES_PANEL;
+    const next = updater(prev);
+    if (next === prev) return;
+    refsByProject.set(scope, next);
+    for (const listener of refsListeners) listener(scope, next);
+  }
+
+  function useReferencesPanel(projectId: string | null): ReferencesPanelActions {
+    const scope = scopeKey(projectId);
+    const [state, setState] = useState<ProjectReferencesPanelState>(() =>
+      getRefsPanelState(projectId),
+    );
+
+    useEffect(() => {
+      let alive = true;
+      setState(getRefsPanelState(projectId));
+      const listener = (changedScope: string, next: ProjectReferencesPanelState) => {
+        if (alive && changedScope === scope) setState(next);
+      };
+      refsListeners.add(listener);
+      return () => {
+        alive = false;
+        refsListeners.delete(listener);
+      };
+    }, [projectId, scope]);
+
+    return useMemo<ReferencesPanelActions>(
+      () => ({
+        activeTab: state.activeTab,
+        referencesState: state.referencesState,
+        setActiveTab: (tab) =>
+          updateRefsPanelState(projectId, (prev) =>
+            prev.activeTab === tab ? prev : { ...prev, activeTab: tab },
+          ),
+        setReferencesState: (nextRefs) =>
+          updateRefsPanelState(projectId, (prev) => ({
+            ...prev,
+            referencesState: nextRefs,
+          })),
+      }),
+      [projectId, state],
+    );
+  }
+
+  cleanupDisposables.push(() => {
+    pinnedByProject.clear();
+    pinnedListeners.clear();
+    tabsByProject.clear();
+    tabsListeners.clear();
+    refsByProject.clear();
+    refsListeners.clear();
+  });
 
   const actions: CodeExplorerActions = {
     openFileSurface(
@@ -332,12 +413,7 @@ export function activate(sdk: AtelierHostSDK): void {
       });
     },
     openDiffSurface(filePath?: string) {
-      sdk.ui.openSurface({
-        surfaceId: 'diff-viewer',
-        resourceKey: 'git-inspector',
-        title: 'Git Inspector',
-        params: filePath ? { path: filePath } : {},
-      });
+      void executeOpenDiffDelegation(sdk.commands?.execute, sdk.ui.toast, filePath);
     },
     openSearchSurface() {
       sdk.ui.openSurface({
@@ -349,10 +425,24 @@ export function activate(sdk: AtelierHostSDK): void {
     usePinnedFiles,
     useProjectDiagnostics,
     useEditorTabs,
+    useReferencesPanel,
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
     <FileTreeSidebar {...props} sdk={sdk} actions={actions} />
+  );
+
+  const renderSidebarSearch = (props: PluginSlotRenderProps) => (
+    <WorkspaceSearchSurface
+      projectId={props.projectId}
+      sdk={sdk}
+      actions={actions}
+      variant="sidebar"
+    />
+  );
+
+  const renderProblemsPanel = (props: PluginSlotRenderProps) => (
+    <ProblemsPanelSlot {...props} actions={actions} />
   );
 
   const renderBranchStatus = (props: PluginSlotRenderProps) => (
@@ -363,21 +453,48 @@ export function activate(sdk: AtelierHostSDK): void {
     <CodeViewerSurface {...props} sdk={sdk} actions={actions} />
   );
 
-  const renderDiffViewer = (props: PluginSurfaceRenderProps) => (
-    <GitInspectorSurface {...props} sdk={sdk} actions={actions} />
-  );
-
   const renderWorkspaceSearch = (props: PluginSurfaceRenderProps) => (
-    <WorkspaceSearchSurface {...props} sdk={sdk} actions={actions} />
+    <WorkspaceSearchSurface
+      projectId={props.projectId}
+      sdk={sdk}
+      actions={actions}
+      variant="surface"
+    />
   );
 
   cleanupDisposables.push(
     sdk.ui.registerSlot({
       id: 'file-tree',
-      slot: 'sidebar-section',
-      title: 'Code Explorer',
-      order: 20,
+      slot: 'ide-sidebar',
+      title: 'Explorer',
+      label: 'Explorer',
+      icon: 'file-text',
+      order: 10,
+      keepAlive: true,
+      projectScoped: true,
       render: renderFileTree,
+    }),
+    sdk.ui.registerSlot({
+      id: 'workspace-search',
+      slot: 'ide-sidebar',
+      title: 'Search',
+      label: 'Search',
+      icon: 'search',
+      order: 20,
+      keepAlive: true,
+      projectScoped: true,
+      render: renderSidebarSearch,
+    }),
+    sdk.ui.registerSlot({
+      id: 'problems',
+      slot: 'ide-bottom-panel',
+      title: 'Problems & References',
+      label: 'Problems',
+      icon: 'panel-bottom',
+      order: 10,
+      keepAlive: true,
+      projectScoped: true,
+      render: renderProblemsPanel,
     }),
     sdk.ui.registerSlot({
       id: 'branch-status',
@@ -388,23 +505,22 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSurface({
       id: 'code-viewer',
       title: 'Code Editor',
+      icon: 'file-text',
       singleton: true,
+      hostGroup: 'ide-main',
       render: renderCodeViewer,
-    }),
-    sdk.ui.registerSurface({
-      id: 'diff-viewer',
-      title: 'Git Inspector',
-      render: renderDiffViewer,
     }),
     sdk.ui.registerSurface({
       id: 'workspace-search',
       title: 'Code Search',
+      icon: 'search',
       singleton: true,
+      hostGroup: 'ide-main',
       render: renderWorkspaceSearch,
     }),
     sdk.ui.registerCommand({
       id: 'open-diff',
-      title: 'Code Explorer: Open Git Inspector',
+      title: 'Code Explorer: Open Git Diff',
       run: () => actions.openDiffSurface(''),
     }),
     sdk.ui.registerCommand({
