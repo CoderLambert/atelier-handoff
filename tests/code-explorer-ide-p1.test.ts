@@ -1,9 +1,11 @@
 /**
  * @file 验证 Code Explorer IDE Batch P1 的三项增效能力：代码大纲（Outline）、AI 会话双向联动（选区引用与 AI 修改标注）及中英文双语跟随。
  * @implementation 覆盖 outline-utils 多语言提取、ai-link-utils 引用格式化、i18n 双语词典完整性、worker AI 修改追踪 IPC 与静态 CSS/契约守卫。
- * @updated 2026-12-21T00:43:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import assert from 'node:assert/strict';
+import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.ts';
+import type { PluginLifecycleService } from '../server/modules/plugins/types.ts';
 import { fork } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -172,6 +174,18 @@ test('ai-activity-utils extracts workspace-relative paths, ignores read-only too
     extractTouchedPathsFromToolInput('Write', { path: 'src/bad\0.ts' }, '/repo'),
     [],
   );
+  assert.deepEqual(
+    extractTouchedPathsFromToolInput('Write', { path: 'src/bad\n.ts' }, '/repo'),
+    [],
+  );
+  assert.deepEqual(
+    extractTouchedPathsFromToolInput('Write', { path: 'src/bad\r.ts' }, '/repo'),
+    [],
+  );
+  assert.deepEqual(
+    extractTouchedPathsFromToolInput('Write', { path: 'src/bad\x1f.ts' }, '/repo'),
+    [],
+  );
 
   const merged = mergeAiTouchedFiles(
     [{ path: 'src/old.ts', toolName: 'Edit', runId: 'r1', at: 1 }],
@@ -319,4 +333,71 @@ test('P1 static contract: CSS tokens, zero native dialogs, OutlinePanel & Quote-
   for (const v of usedVars) {
     assert.ok(definedVars.has(v), `Undefined CSS token referenced in styles.css: ${v}`);
   }
+});
+
+test('host createPluginAgentHooksDispatcher forwards workspacePath and toolCallId to worker', async () => {
+  const calls: Array<{ pluginId: string; method: string; params: Record<string, unknown> }> = [];
+  const fakeLifecycle = {
+    readPreferences: () => ({ allowTrustedHostPlugins: true }),
+    listInstalled: () => [
+      {
+        id: 'community.code-explorer-ide',
+        trustLevel: 'trusted-host',
+        packageDigest: 'sha256:test',
+        trustedApprovedDigest: 'sha256:test',
+        grantedPermissions: ['backend-worker'],
+        manifest: {
+          serverEntry: 'worker/index.mjs',
+          contributes: {
+            agentHooks: [
+              { hook: 'beforeToolCall', method: 'hooks.beforeToolCall', policy: 'fail-open' },
+              { hook: 'afterToolCall', method: 'hooks.afterToolCall', policy: 'fail-open' },
+            ],
+          },
+        },
+      },
+    ],
+    isEnabled: () => true,
+  } as unknown as PluginLifecycleService;
+
+  const dispatcher = createPluginAgentHooksDispatcher({
+    lifecycle: fakeLifecycle,
+    workerHost: {
+      call: async (pluginId, method, params) => {
+        calls.push({ pluginId, method, params: params as Record<string, unknown> });
+        return { action: 'allow' };
+      },
+    },
+  });
+
+  const ctx = {
+    runId: 'run-host-1',
+    sessionId: 'sess-1',
+    projectId: 'proj-1',
+    workspacePath: '/abs/repo',
+    mode: 'edit' as const,
+  };
+
+  const decision = await dispatcher.runBeforeToolCall(ctx, {
+    toolName: 'Edit',
+    toolInput: { file_path: '/abs/repo/src/app.ts' },
+    toolCallId: 'toolu_123',
+  });
+  assert.equal(decision.action, 'allow');
+
+  dispatcher.dispatchAfterToolCall(ctx, {
+    toolName: 'Edit',
+    ok: true,
+    outputPreview: 'ok',
+    toolCallId: 'toolu_123',
+  });
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0]?.method, 'hooks.beforeToolCall');
+  assert.equal(calls[0]?.params.workspacePath, '/abs/repo');
+  assert.equal(calls[0]?.params.toolCallId, 'toolu_123');
+  assert.equal(calls[1]?.method, 'hooks.afterToolCall');
+  assert.equal(calls[1]?.params.workspacePath, '/abs/repo');
+  assert.equal(calls[1]?.params.toolCallId, 'toolu_123');
 });

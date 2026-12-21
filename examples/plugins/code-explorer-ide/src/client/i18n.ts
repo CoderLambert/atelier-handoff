@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T00:37:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -38,6 +38,8 @@ const EN_MESSAGES = {
   'explorer.emptyWorkspace': 'Workspace directory is empty.',
   'explorer.noPinned':
     'No pinned files yet. Click the pin icon in the editor toolbar to pin files here.',
+  'explorer.noPinnedFilter': 'No pinned files match filter.',
+  'explorer.clearFilter': 'Clear filter',
   'explorer.aiModifiedHeader': 'AI MODIFIED',
   'explorer.aiBadge': 'AI',
   'explorer.aiBadgeTitle': 'Modified by AI in recent run',
@@ -133,7 +135,13 @@ const EN_MESSAGES = {
     'Place the cursor on a symbol and click Refs (Shift+F12) to inspect references.',
 
   // Status bar
+  'status.openGitDiff': 'Open Git Diff',
+  'status.offline': 'IDE offline',
+  'status.changed': '{count} changed',
   'status.search': 'Search',
+  'status.searchTitle': 'Search across workspace files',
+  'status.tools': '{count} tools',
+  'status.toolsTitle': 'AI tool calls observed in this workspace session',
   'status.noGit': 'No Git',
 } as const;
 
@@ -157,6 +165,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'explorer.emptyFilter': '没有匹配筛选条件的已加载文件。',
   'explorer.emptyWorkspace': '工作区目录为空。',
   'explorer.noPinned': '暂无置顶文件。点击编辑器工具栏中的图钉按钮即可将常用文件固定到这里。',
+  'explorer.noPinnedFilter': '没有匹配筛选条件的置顶文件。',
+  'explorer.clearFilter': '清空筛选',
   'explorer.aiModifiedHeader': '本轮 AI 修改',
   'explorer.aiBadge': 'AI',
   'explorer.aiBadgeTitle': '近期由 AI 修改过的文件',
@@ -251,7 +261,13 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'problems.referencesHint': '将光标放在符号上并点击「引用」(Shift+F12) 查看所有引用位置。',
 
   // Status bar
+  'status.openGitDiff': '打开 Git Diff',
+  'status.offline': 'IDE 离线',
+  'status.changed': '{count} 个变更',
   'status.search': '搜索',
+  'status.searchTitle': '在工作区文件中全局搜索',
+  'status.tools': '{count} 次工具调用',
+  'status.toolsTitle': '当前工作区会话中观测到的 AI 工具调用次数',
   'status.noGit': '非 Git 仓库',
 };
 

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-21T00:42:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -401,8 +401,8 @@ export function WorkspaceSearchSurface({
             type="button"
             className="ce-icon-btn ce-search-toggle-replace"
             aria-expanded={showReplace}
-            aria-label={showReplace ? 'Hide replace controls' : 'Show replace controls'}
-            title={showReplace ? 'Hide Replace' : 'Toggle Replace'}
+            aria-label={t('search.toggleReplace')}
+            title={t('search.toggleReplace')}
             onClick={() => {
               searchPanel.setShowReplace(!showReplace);
               setPendingReplaceAll(null);
@@ -419,8 +419,8 @@ export function WorkspaceSearchSurface({
             className="ce-input ce-input--search"
             value={query}
             onChange={(e) => searchPanel.setQuery(e.target.value)}
-            placeholder="Search workspace files..."
-            aria-label="Search workspace files"
+            placeholder={t('search.placeholder')}
+            aria-label={t('search.placeholder')}
             spellCheck={false}
           />
         </div>
@@ -433,7 +433,7 @@ export function WorkspaceSearchSurface({
               value={replaceQuery}
               onChange={(e) => searchPanel.setReplaceQuery(e.target.value)}
               placeholder={t('search.replacePlaceholder')}
-              aria-label="Replace with"
+              aria-label={t('search.replacePlaceholder')}
               spellCheck={false}
             />
             <button
@@ -450,7 +450,7 @@ export function WorkspaceSearchSurface({
               }
             >
               <ReplaceAll size={12} aria-hidden="true" />
-              <span>Replace All</span>
+              <span>{t('search.replaceAll')}</span>
             </button>
           </div>
         )}
@@ -463,7 +463,7 @@ export function WorkspaceSearchSurface({
               data-active={caseSensitive}
               aria-pressed={caseSensitive}
               onClick={() => searchPanel.setCaseSensitive(!caseSensitive)}
-              title="Match Case"
+              title={t('search.caseSensitive')}
             >
               Aa
             </button>
@@ -473,7 +473,7 @@ export function WorkspaceSearchSurface({
               data-active={wholeWord}
               aria-pressed={wholeWord}
               onClick={() => searchPanel.setWholeWord(!wholeWord)}
-              title="Match Whole Word"
+              title={t('search.wholeWord')}
             >
               <span className="ce-search-word-glyph">ab</span>
             </button>
@@ -483,7 +483,7 @@ export function WorkspaceSearchSurface({
               data-active={useRegex}
               aria-pressed={useRegex}
               onClick={() => searchPanel.setUseRegex(!useRegex)}
-              title="Use Regular Expression"
+              title={t('search.regex')}
             >
               .*
             </button>
@@ -492,9 +492,9 @@ export function WorkspaceSearchSurface({
               className="ce-btn ce-btn-outline ce-search-flag-btn"
               data-active={showFilters || hasActiveFilters}
               aria-expanded={showFilters}
-              aria-label="Toggle files to include and exclude filters"
+              aria-label={t('search.toggleFilters')}
               onClick={() => searchPanel.setShowFilters(!showFilters)}
-              title="Files to include / exclude"
+              title={t('search.toggleFilters')}
             >
               <Filter size={11} aria-hidden="true" />
             </button>
@@ -505,7 +505,7 @@ export function WorkspaceSearchSurface({
             disabled={loading || replacing || !query.trim()}
           >
             <Search size={12} aria-hidden="true" />
-            {loading ? 'Searching...' : 'Search'}
+            {loading ? t('search.searching') : t('search.searchBtn')}
           </button>
         </div>
 
@@ -518,7 +518,7 @@ export function WorkspaceSearchSurface({
                 className="ce-input ce-input--filter"
                 value={includePattern}
                 onChange={(e) => searchPanel.setIncludePattern(e.target.value)}
-                placeholder="e.g. src/**, *.{ts,tsx}"
+                placeholder={t('search.includePlaceholder')}
                 spellCheck={false}
               />
             </label>
@@ -529,7 +529,7 @@ export function WorkspaceSearchSurface({
                 className="ce-input ce-input--filter"
                 value={excludePattern}
                 onChange={(e) => searchPanel.setExcludePattern(e.target.value)}
-                placeholder="e.g. **/*.test.ts, dist/**"
+                placeholder={t('search.excludePlaceholder')}
                 spellCheck={false}
               />
             </label>
@@ -585,7 +585,7 @@ export function WorkspaceSearchSurface({
               disabled={replacing}
               onClick={() => setPendingReplaceAll(null)}
             >
-              Cancel
+              {t('explorer.cancel')}
             </button>
             <button
               type="button"

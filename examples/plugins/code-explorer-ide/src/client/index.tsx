@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T00:46:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -451,7 +451,8 @@ export function activate(sdk: AtelierHostSDK): void {
   const refsStore = new ProjectScopedStore<ProjectReferencesPanelState>(EMPTY_REFERENCES_PANEL);
   const searchStore = new ProjectScopedStore<WorkspaceSearchState>(EMPTY_WORKSPACE_SEARCH);
   const aiTouchedStore = new ProjectScopedStore<readonly AiTouchedFileEntry[]>([]);
-  const aiTouchedLoadedScopes = new Set<string>();
+  const aiTouchedFetchedScopes = new Set<string>();
+  const aiTouchedSubscribedScopes = new Set<string>();
   const aiTouchedRevisions = new Map<string, number>();
   const aiTouchedUnsubscribers = new Map<string, () => void>();
 
@@ -463,53 +464,64 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const ensureAiTouchedChannel = (projectId: string | null): void => {
     const key = scopeKey(projectId);
-    if (aiTouchedLoadedScopes.has(key)) return;
-    aiTouchedLoadedScopes.add(key);
-    const fetchRev = aiTouchedRevisions.get(key) ?? 0;
 
-    void sdk.worker
-      .call<AiTouchedFilesResponse>('activity.getAiTouchedFiles', {}, { projectId })
-      .then((res) => {
-        if (!aiTouchedLoadedScopes.has(key)) return;
-        if ((aiTouchedRevisions.get(key) ?? 0) !== fetchRev) return;
-        const files = res?.files;
-        if (Array.isArray(files)) {
-          aiTouchedStore.update(projectId, () => files);
-        }
-      })
-      .catch(() => {
-        // fail-open when worker is unavailable
-      });
+    if (!aiTouchedFetchedScopes.has(key)) {
+      aiTouchedFetchedScopes.add(key);
+      const fetchRev = aiTouchedRevisions.get(key) ?? 0;
 
-    void sdk.worker
-      .onEvent(
-        (evt) => {
-          if (evt.event !== 'workspace.aiTouched') return;
-          const payload = evt.payload as { readonly files?: readonly AiTouchedFileEntry[] } | null;
-          const files = payload?.files;
+      void sdk.worker
+        .call<AiTouchedFilesResponse>('activity.getAiTouchedFiles', {}, { projectId })
+        .then((res) => {
+          if (!aiTouchedFetchedScopes.has(key)) return;
+          if ((aiTouchedRevisions.get(key) ?? 0) !== fetchRev) return;
+          const files = res?.files;
           if (Array.isArray(files)) {
-            bumpAiTouchedRev(key);
             aiTouchedStore.update(projectId, () => files);
           }
-        },
-        { projectId },
-      )
-      .then((unsub) => {
-        if (!aiTouchedLoadedScopes.has(key)) {
-          unsub();
-          return;
-        }
-        const prev = aiTouchedUnsubscribers.get(key);
-        prev?.();
-        aiTouchedUnsubscribers.set(key, unsub);
-      })
-      .catch(() => {
-        // ignore stream subscription errors
-      });
+        })
+        .catch(() => {
+          // Allow future mounts to retry after transient worker startup errors.
+          aiTouchedFetchedScopes.delete(key);
+        });
+    }
+
+    if (!aiTouchedSubscribedScopes.has(key)) {
+      aiTouchedSubscribedScopes.add(key);
+      void sdk.worker
+        .onEvent(
+          (evt) => {
+            if (evt.event !== 'workspace.aiTouched') return;
+            const payload = evt.payload as {
+              readonly files?: readonly AiTouchedFileEntry[];
+            } | null;
+            const files = payload?.files;
+            if (Array.isArray(files)) {
+              bumpAiTouchedRev(key);
+              aiTouchedStore.update(projectId, () => files);
+            }
+          },
+          { projectId },
+        )
+        .then((unsub) => {
+          if (!aiTouchedSubscribedScopes.has(key)) {
+            unsub();
+            return;
+          }
+          const prev = aiTouchedUnsubscribers.get(key);
+          prev?.();
+          aiTouchedUnsubscribers.set(key, unsub);
+        })
+        .catch(() => {
+          aiTouchedSubscribedScopes.delete(key);
+        });
+    }
   };
 
   cleanupDisposables.push(() => {
-    aiTouchedLoadedScopes.clear();
+    aiTouchedFetchedScopes.clear();
+    aiTouchedSubscribedScopes.clear();
+    aiTouchedRevisions.clear();
+    aiTouchedStore.clear();
     for (const unsub of aiTouchedUnsubscribers.values()) {
       try {
         unsub();

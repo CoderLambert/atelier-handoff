@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 状态栏插槽：展示当前 Git 分支、脏文件数、实时 LSP 诊断 E/W 计数与搜索入口。
  * @implementation 订阅 sdk.workbench.diagnostics.onDidChange 实时聚合工作区级 Error/Warning 计数，数字统一使用 tabular-nums。
- * @updated 2026-12-21T00:46:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -81,15 +81,15 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
         type="button"
         className="ce-btn"
         onClick={() => actions.openDiffSurface('')}
-        title="Open Git Diff"
+        title={t('status.openGitDiff')}
       >
         <GitBranch size={12} aria-hidden="true" />
-        <span className="ce-status-branch">{offline ? 'IDE offline' : branch}</span>
+        <span className="ce-status-branch">{offline ? t('status.offline') : branch}</span>
         {!offline && (
           <span className={dirtyCount > 0 ? 'ce-dot ce-dot--warning' : 'ce-dot ce-dot--success'} />
         )}
         {!offline && dirtyCount > 0 && (
-          <span className="ce-status-dirty">{`${dirtyCount} changed`}</span>
+          <span className="ce-status-dirty">{t('status.changed', { count: dirtyCount })}</span>
         )}
       </button>
 
@@ -111,16 +111,16 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
         type="button"
         className="ce-btn"
         onClick={actions.openSearchSurface}
-        title="Search across workspace files"
+        title={t('status.searchTitle')}
       >
         <Search size={12} aria-hidden="true" />
-        Search
+        {t('status.search')}
       </button>
 
       {toolCalls > 0 && (
-        <span className="ce-status-tools" title="AI tool calls observed in this workspace session">
+        <span className="ce-status-tools" title={t('status.toolsTitle')}>
           <Sparkles size={11} aria-hidden="true" />
-          {`${toolCalls} tools`}
+          {t('status.tools', { count: toolCalls })}
         </span>
       )}
     </div>

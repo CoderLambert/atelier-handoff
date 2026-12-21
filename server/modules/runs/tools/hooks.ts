@@ -1,7 +1,7 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-12-18T00:46:00+08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
@@ -147,6 +147,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     cleanError,
   } = deps;
 
+  const effectivePluginHookContext: PluginAgentHookRunContext | undefined = pluginHookContext
+    ? pluginHookContext.workspacePath
+      ? pluginHookContext
+      : { ...pluginHookContext, workspacePath: workingDirectory }
+    : undefined;
+
   const projectRules =
     explicitProjectRules ??
     (projectId && !proposal && !run.sideChat
@@ -189,10 +195,20 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)
       )
         throw new Error('子任务未获此工具权限。');
-      if (pluginAgentHooks && pluginHookContext && !event.agent_id && event.tool_name !== 'Agent') {
+      if (
+        pluginAgentHooks &&
+        effectivePluginHookContext &&
+        !event.agent_id &&
+        event.tool_name !== 'Agent'
+      ) {
         const pluginDecision = await pluginAgentHooks.runBeforeToolCall(
-          pluginHookContext,
-          { toolName: event.tool_name, toolInput: args, agentId: event.agent_id },
+          effectivePluginHookContext,
+          {
+            toolName: event.tool_name,
+            toolInput: args,
+            toolCallId: event.tool_use_id,
+            agentId: event.agent_id,
+          },
           signal,
         );
         signal.throwIfAborted();
@@ -393,8 +409,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       }
       if (replacement || logNote) pagedOutputIds.add(id);
     }
-    if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
-      pluginAgentHooks.dispatchAfterToolCall(pluginHookContext, {
+    if (pluginAgentHooks && effectivePluginHookContext && !event.agent_id) {
+      pluginAgentHooks.dispatchAfterToolCall(effectivePluginHookContext, {
         toolName: event.tool_name,
         ok: postOutcome,
         outputPreview:
@@ -402,6 +418,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           (typeof event.tool_response === 'string'
             ? event.tool_response
             : (JSON.stringify(event.tool_response) ?? '')),
+        toolCallId: event.tool_use_id,
         agentId: event.agent_id,
       });
     }
@@ -446,11 +463,12 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         error,
         event.tool_name === 'Bash' ? { status: 'receipt-only' } : undefined,
       );
-      if (pluginAgentHooks && pluginHookContext && !event.agent_id) {
-        pluginAgentHooks.dispatchAfterToolCall(pluginHookContext, {
+      if (pluginAgentHooks && effectivePluginHookContext && !event.agent_id) {
+        pluginAgentHooks.dispatchAfterToolCall(effectivePluginHookContext, {
           toolName: event.tool_name,
           ok: failOutcome,
           outputPreview: error,
+          toolCallId: event.tool_use_id,
           agentId: event.agent_id,
         });
       }

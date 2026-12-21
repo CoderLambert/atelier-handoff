@@ -74,6 +74,8 @@ var EN_MESSAGES = {
   "explorer.emptyFilter": "No loaded files match your filter.",
   "explorer.emptyWorkspace": "Workspace directory is empty.",
   "explorer.noPinned": "No pinned files yet. Click the pin icon in the editor toolbar to pin files here.",
+  "explorer.noPinnedFilter": "No pinned files match filter.",
+  "explorer.clearFilter": "Clear filter",
   "explorer.aiModifiedHeader": "AI MODIFIED",
   "explorer.aiBadge": "AI",
   "explorer.aiBadgeTitle": "Modified by AI in recent run",
@@ -162,7 +164,13 @@ var EN_MESSAGES = {
   "problems.noReferences": "No references found for this symbol.",
   "problems.referencesHint": "Place the cursor on a symbol and click Refs (Shift+F12) to inspect references.",
   // Status bar
+  "status.openGitDiff": "Open Git Diff",
+  "status.offline": "IDE offline",
+  "status.changed": "{count} changed",
   "status.search": "Search",
+  "status.searchTitle": "Search across workspace files",
+  "status.tools": "{count} tools",
+  "status.toolsTitle": "AI tool calls observed in this workspace session",
   "status.noGit": "No Git"
 };
 var ZH_MESSAGES = {
@@ -183,6 +191,8 @@ var ZH_MESSAGES = {
   "explorer.emptyFilter": "\u6CA1\u6709\u5339\u914D\u7B5B\u9009\u6761\u4EF6\u7684\u5DF2\u52A0\u8F7D\u6587\u4EF6\u3002",
   "explorer.emptyWorkspace": "\u5DE5\u4F5C\u533A\u76EE\u5F55\u4E3A\u7A7A\u3002",
   "explorer.noPinned": "\u6682\u65E0\u7F6E\u9876\u6587\u4EF6\u3002\u70B9\u51FB\u7F16\u8F91\u5668\u5DE5\u5177\u680F\u4E2D\u7684\u56FE\u9489\u6309\u94AE\u5373\u53EF\u5C06\u5E38\u7528\u6587\u4EF6\u56FA\u5B9A\u5230\u8FD9\u91CC\u3002",
+  "explorer.noPinnedFilter": "\u6CA1\u6709\u5339\u914D\u7B5B\u9009\u6761\u4EF6\u7684\u7F6E\u9876\u6587\u4EF6\u3002",
+  "explorer.clearFilter": "\u6E05\u7A7A\u7B5B\u9009",
   "explorer.aiModifiedHeader": "\u672C\u8F6E AI \u4FEE\u6539",
   "explorer.aiBadge": "AI",
   "explorer.aiBadgeTitle": "\u8FD1\u671F\u7531 AI \u4FEE\u6539\u8FC7\u7684\u6587\u4EF6",
@@ -271,7 +281,13 @@ var ZH_MESSAGES = {
   "problems.noReferences": "\u672A\u627E\u5230\u8BE5\u7B26\u53F7\u7684\u5F15\u7528\u3002",
   "problems.referencesHint": "\u5C06\u5149\u6807\u653E\u5728\u7B26\u53F7\u4E0A\u5E76\u70B9\u51FB\u300C\u5F15\u7528\u300D(Shift+F12) \u67E5\u770B\u6240\u6709\u5F15\u7528\u4F4D\u7F6E\u3002",
   // Status bar
+  "status.openGitDiff": "\u6253\u5F00 Git Diff",
+  "status.offline": "IDE \u79BB\u7EBF",
+  "status.changed": "{count} \u4E2A\u53D8\u66F4",
   "status.search": "\u641C\u7D22",
+  "status.searchTitle": "\u5728\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E2D\u5168\u5C40\u641C\u7D22",
+  "status.tools": "{count} \u6B21\u5DE5\u5177\u8C03\u7528",
+  "status.toolsTitle": "\u5F53\u524D\u5DE5\u4F5C\u533A\u4F1A\u8BDD\u4E2D\u89C2\u6D4B\u5230\u7684 AI \u5DE5\u5177\u8C03\u7528\u6B21\u6570",
   "status.noGit": "\u975E Git \u4ED3\u5E93"
 };
 var PLUGIN_I18N_DICTIONARIES = {
@@ -1208,12 +1224,12 @@ function BranchStatusBar({ projectId, sdk, actions }) {
         type: "button",
         className: "ce-btn",
         onClick: () => actions.openDiffSurface(""),
-        title: "Open Git Diff",
+        title: t("status.openGitDiff"),
         children: [
           /* @__PURE__ */ jsx(GitBranch, { size: 12, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx("span", { className: "ce-status-branch", children: offline ? "IDE offline" : branch }),
+          /* @__PURE__ */ jsx("span", { className: "ce-status-branch", children: offline ? t("status.offline") : branch }),
           !offline && /* @__PURE__ */ jsx("span", { className: dirtyCount > 0 ? "ce-dot ce-dot--warning" : "ce-dot ce-dot--success" }),
-          !offline && dirtyCount > 0 && /* @__PURE__ */ jsx("span", { className: "ce-status-dirty", children: `${dirtyCount} changed` })
+          !offline && dirtyCount > 0 && /* @__PURE__ */ jsx("span", { className: "ce-status-dirty", children: t("status.changed", { count: dirtyCount }) })
         ]
       }
     ),
@@ -1240,16 +1256,16 @@ function BranchStatusBar({ projectId, sdk, actions }) {
         type: "button",
         className: "ce-btn",
         onClick: actions.openSearchSurface,
-        title: "Search across workspace files",
+        title: t("status.searchTitle"),
         children: [
           /* @__PURE__ */ jsx(Search, { size: 12, "aria-hidden": "true" }),
-          "Search"
+          t("status.search")
         ]
       }
     ),
-    toolCalls > 0 && /* @__PURE__ */ jsxs("span", { className: "ce-status-tools", title: "AI tool calls observed in this workspace session", children: [
+    toolCalls > 0 && /* @__PURE__ */ jsxs("span", { className: "ce-status-tools", title: t("status.toolsTitle"), children: [
       /* @__PURE__ */ jsx(Sparkles, { size: 11, "aria-hidden": "true" }),
-      `${toolCalls} tools`
+      t("status.tools", { count: toolCalls })
     ] })
   ] });
 }
@@ -1761,16 +1777,24 @@ function CodeViewerSurface({
       snippet: selection?.text,
       language: inferLanguage(active)
     });
-    const res = await sdk.workbench.chat.insertToComposer({
-      text,
-      mode: "append",
-      focus: true
-    });
-    if (res.ok) {
-      sdk.ui.toast({ message: t("editor.quoteInserted"), tone: "success", durationMs: 2e3 });
-    } else {
+    try {
+      const res = await sdk.workbench.chat.insertToComposer({
+        text,
+        mode: "append",
+        focus: true
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: t("editor.quoteInserted"), tone: "success", durationMs: 2e3 });
+      } else {
+        sdk.ui.toast({
+          message: res.message || t("editor.quoteFailed"),
+          tone: "warning",
+          durationMs: 2600
+        });
+      }
+    } catch {
       sdk.ui.toast({
-        message: res.message || t("editor.quoteFailed"),
+        message: t("editor.quoteFailed"),
         tone: "warning",
         durationMs: 2600
       });
@@ -2161,7 +2185,7 @@ function CodeViewerSurface({
             ] }, `${idx}:${seg}`);
           }) }),
           /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-meta", children: `${language} \xB7 ${formatBytes(fileSize)}` }),
-          streaming && /* @__PURE__ */ jsx3("span", { className: "ce-pill ce-pill--info", children: "Streaming..." })
+          streaming && /* @__PURE__ */ jsx3("span", { className: "ce-pill ce-pill--info", children: t("editor.streaming") })
         ] }),
         /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar-actions", children: [
           canSave && /* @__PURE__ */ jsxs3(
@@ -2274,8 +2298,8 @@ function CodeViewerSurface({
               className: "ce-icon-btn",
               "data-pinned": isPinned || void 0,
               onClick: () => togglePin(filePath),
-              title: isPinned ? "Unpin file" : "Pin file",
-              "aria-label": isPinned ? "Unpin file" : "Pin file",
+              title: isPinned ? t("editor.unpin") : t("editor.pin"),
+              "aria-label": isPinned ? t("editor.unpin") : t("editor.pin"),
               "aria-pressed": isPinned,
               children: /* @__PURE__ */ jsx3(Pin, { size: 12, "aria-hidden": "true" })
             }
@@ -2287,8 +2311,8 @@ function CodeViewerSurface({
               className: "ce-icon-btn",
               "data-copied": copiedPath || void 0,
               onClick: handleCopyPath,
-              title: copiedPath ? "Path copied" : "Copy relative file path",
-              "aria-label": copiedPath ? "Path copied" : "Copy relative file path",
+              title: copiedPath ? t("editor.copiedPath") : t("editor.copyPath"),
+              "aria-label": copiedPath ? t("editor.copiedPath") : t("editor.copyPath"),
               children: copiedPath ? /* @__PURE__ */ jsx3(Check, { size: 12, "aria-hidden": "true" }) : /* @__PURE__ */ jsx3(Copy, { size: 12, "aria-hidden": "true" })
             }
           ),
@@ -2301,8 +2325,8 @@ function CodeViewerSurface({
                 path: filePath,
                 line: cursor.line
               }),
-              title: "Open in host file preview drawer",
-              "aria-label": "Open in host file preview drawer",
+              title: t("editor.openPreview"),
+              "aria-label": t("editor.openPreview"),
               children: /* @__PURE__ */ jsx3(ExternalLink, { size: 12, "aria-hidden": "true" })
             }
           ),
@@ -2312,8 +2336,8 @@ function CodeViewerSurface({
               type: "button",
               className: "ce-icon-btn",
               onClick: () => setReloadNonce((n) => n + 1),
-              title: "Reload file from disk",
-              "aria-label": "Reload file from disk",
+              title: t("editor.reload"),
+              "aria-label": t("editor.reload"),
               children: /* @__PURE__ */ jsx3(RefreshCw, { size: 12, "aria-hidden": "true" })
             }
           )
@@ -2356,7 +2380,7 @@ function CodeViewerSurface({
                   className: "ce-btn ce-btn-danger",
                   disabled: saving,
                   onClick: handleDiscardAndClose,
-                  children: "Discard & Close"
+                  children: t("editor.discardAndClose")
                 }
               ),
               /* @__PURE__ */ jsx3(
@@ -2366,7 +2390,7 @@ function CodeViewerSurface({
                   className: "ce-btn",
                   disabled: saving,
                   onClick: () => setPendingClosePath(null),
-                  children: "Cancel"
+                  children: t("explorer.cancel")
                 }
               )
             ] })
@@ -4205,7 +4229,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                         type: "button",
                         className: "ce-icon-btn ce-icon-btn--sm",
                         "data-pinned": isPinned || void 0,
-                        title: isPinned ? "Unpin file" : "Pin file",
+                        title: isPinned ? t("editor.unpin") : t("editor.pin"),
                         "aria-label": isPinned ? `Unpin ${node.name}` : `Pin ${node.name}`,
                         onClick: (e) => {
                           e.stopPropagation();
@@ -4302,14 +4326,14 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         })
       ] }),
       filteredPinned.length === 0 ? /* @__PURE__ */ jsxs5("div", { className: "ce-empty", children: [
-        /* @__PURE__ */ jsx5("span", { children: needle ? "No pinned files match filter." : t("explorer.noPinned") }),
+        /* @__PURE__ */ jsx5("span", { children: needle ? t("explorer.noPinnedFilter") : t("explorer.noPinned") }),
         needle && /* @__PURE__ */ jsx5(
           "button",
           {
             type: "button",
             className: "ce-btn ce-empty-reset",
             onClick: () => setFilter(""),
-            children: "Clear filter"
+            children: t("explorer.clearFilter")
           }
         )
       ] }) : filteredPinned.map((filePath) => {
@@ -5899,8 +5923,8 @@ function WorkspaceSearchSurface({
                 type: "button",
                 className: "ce-icon-btn ce-search-toggle-replace",
                 "aria-expanded": showReplace,
-                "aria-label": showReplace ? "Hide replace controls" : "Show replace controls",
-                title: showReplace ? "Hide Replace" : "Toggle Replace",
+                "aria-label": t("search.toggleReplace"),
+                title: t("search.toggleReplace"),
                 onClick: () => {
                   searchPanel.setShowReplace(!showReplace);
                   setPendingReplaceAll(null);
@@ -5915,8 +5939,8 @@ function WorkspaceSearchSurface({
                 className: "ce-input ce-input--search",
                 value: query,
                 onChange: (e) => searchPanel.setQuery(e.target.value),
-                placeholder: "Search workspace files...",
-                "aria-label": "Search workspace files",
+                placeholder: t("search.placeholder"),
+                "aria-label": t("search.placeholder"),
                 spellCheck: false
               }
             )
@@ -5930,7 +5954,7 @@ function WorkspaceSearchSurface({
                 value: replaceQuery,
                 onChange: (e) => searchPanel.setReplaceQuery(e.target.value),
                 placeholder: t("search.replacePlaceholder"),
-                "aria-label": "Replace with",
+                "aria-label": t("search.replacePlaceholder"),
                 spellCheck: false
               }
             ),
@@ -5944,7 +5968,7 @@ function WorkspaceSearchSurface({
                 title: isResultStale ? "Search options changed \u2014 run Search again before replacing" : "Replace all matches in shown files",
                 children: [
                   /* @__PURE__ */ jsx9(ReplaceAll, { size: 12, "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx9("span", { children: "Replace All" })
+                  /* @__PURE__ */ jsx9("span", { children: t("search.replaceAll") })
                 ]
               }
             )
@@ -5959,7 +5983,7 @@ function WorkspaceSearchSurface({
                   "data-active": caseSensitive,
                   "aria-pressed": caseSensitive,
                   onClick: () => searchPanel.setCaseSensitive(!caseSensitive),
-                  title: "Match Case",
+                  title: t("search.caseSensitive"),
                   children: "Aa"
                 }
               ),
@@ -5971,7 +5995,7 @@ function WorkspaceSearchSurface({
                   "data-active": wholeWord,
                   "aria-pressed": wholeWord,
                   onClick: () => searchPanel.setWholeWord(!wholeWord),
-                  title: "Match Whole Word",
+                  title: t("search.wholeWord"),
                   children: /* @__PURE__ */ jsx9("span", { className: "ce-search-word-glyph", children: "ab" })
                 }
               ),
@@ -5983,7 +6007,7 @@ function WorkspaceSearchSurface({
                   "data-active": useRegex,
                   "aria-pressed": useRegex,
                   onClick: () => searchPanel.setUseRegex(!useRegex),
-                  title: "Use Regular Expression",
+                  title: t("search.regex"),
                   children: ".*"
                 }
               ),
@@ -5994,9 +6018,9 @@ function WorkspaceSearchSurface({
                   className: "ce-btn ce-btn-outline ce-search-flag-btn",
                   "data-active": showFilters || hasActiveFilters,
                   "aria-expanded": showFilters,
-                  "aria-label": "Toggle files to include and exclude filters",
+                  "aria-label": t("search.toggleFilters"),
                   onClick: () => searchPanel.setShowFilters(!showFilters),
-                  title: "Files to include / exclude",
+                  title: t("search.toggleFilters"),
                   children: /* @__PURE__ */ jsx9(Funnel, { size: 11, "aria-hidden": "true" })
                 }
               )
@@ -6009,7 +6033,7 @@ function WorkspaceSearchSurface({
                 disabled: loading || replacing || !query.trim(),
                 children: [
                   /* @__PURE__ */ jsx9(Search, { size: 12, "aria-hidden": "true" }),
-                  loading ? "Searching..." : "Search"
+                  loading ? t("search.searching") : t("search.searchBtn")
                 ]
               }
             )
@@ -6024,7 +6048,7 @@ function WorkspaceSearchSurface({
                   className: "ce-input ce-input--filter",
                   value: includePattern,
                   onChange: (e) => searchPanel.setIncludePattern(e.target.value),
-                  placeholder: "e.g. src/**, *.{ts,tsx}",
+                  placeholder: t("search.includePlaceholder"),
                   spellCheck: false
                 }
               )
@@ -6038,7 +6062,7 @@ function WorkspaceSearchSurface({
                   className: "ce-input ce-input--filter",
                   value: excludePattern,
                   onChange: (e) => searchPanel.setExcludePattern(e.target.value),
-                  placeholder: "e.g. **/*.test.ts, dist/**",
+                  placeholder: t("search.excludePlaceholder"),
                   spellCheck: false
                 }
               )
@@ -6079,7 +6103,7 @@ function WorkspaceSearchSurface({
                     className: "ce-btn ce-btn-outline",
                     disabled: replacing,
                     onClick: () => setPendingReplaceAll(null),
-                    children: "Cancel"
+                    children: t("explorer.cancel")
                   }
                 ),
                 /* @__PURE__ */ jsx9(
@@ -6464,7 +6488,8 @@ function activate(sdk) {
   const refsStore = new ProjectScopedStore(EMPTY_REFERENCES_PANEL);
   const searchStore = new ProjectScopedStore(EMPTY_WORKSPACE_SEARCH);
   const aiTouchedStore = new ProjectScopedStore([]);
-  const aiTouchedLoadedScopes = /* @__PURE__ */ new Set();
+  const aiTouchedFetchedScopes = /* @__PURE__ */ new Set();
+  const aiTouchedSubscribedScopes = /* @__PURE__ */ new Set();
   const aiTouchedRevisions = /* @__PURE__ */ new Map();
   const aiTouchedUnsubscribers = /* @__PURE__ */ new Map();
   const bumpAiTouchedRev = (key) => {
@@ -6474,42 +6499,51 @@ function activate(sdk) {
   };
   const ensureAiTouchedChannel = (projectId) => {
     const key = scopeKey(projectId);
-    if (aiTouchedLoadedScopes.has(key)) return;
-    aiTouchedLoadedScopes.add(key);
-    const fetchRev = aiTouchedRevisions.get(key) ?? 0;
-    void sdk.worker.call("activity.getAiTouchedFiles", {}, { projectId }).then((res) => {
-      if (!aiTouchedLoadedScopes.has(key)) return;
-      if ((aiTouchedRevisions.get(key) ?? 0) !== fetchRev) return;
-      const files = res?.files;
-      if (Array.isArray(files)) {
-        aiTouchedStore.update(projectId, () => files);
-      }
-    }).catch(() => {
-    });
-    void sdk.worker.onEvent(
-      (evt) => {
-        if (evt.event !== "workspace.aiTouched") return;
-        const payload = evt.payload;
-        const files = payload?.files;
+    if (!aiTouchedFetchedScopes.has(key)) {
+      aiTouchedFetchedScopes.add(key);
+      const fetchRev = aiTouchedRevisions.get(key) ?? 0;
+      void sdk.worker.call("activity.getAiTouchedFiles", {}, { projectId }).then((res) => {
+        if (!aiTouchedFetchedScopes.has(key)) return;
+        if ((aiTouchedRevisions.get(key) ?? 0) !== fetchRev) return;
+        const files = res?.files;
         if (Array.isArray(files)) {
-          bumpAiTouchedRev(key);
           aiTouchedStore.update(projectId, () => files);
         }
-      },
-      { projectId }
-    ).then((unsub) => {
-      if (!aiTouchedLoadedScopes.has(key)) {
-        unsub();
-        return;
-      }
-      const prev = aiTouchedUnsubscribers.get(key);
-      prev?.();
-      aiTouchedUnsubscribers.set(key, unsub);
-    }).catch(() => {
-    });
+      }).catch(() => {
+        aiTouchedFetchedScopes.delete(key);
+      });
+    }
+    if (!aiTouchedSubscribedScopes.has(key)) {
+      aiTouchedSubscribedScopes.add(key);
+      void sdk.worker.onEvent(
+        (evt) => {
+          if (evt.event !== "workspace.aiTouched") return;
+          const payload = evt.payload;
+          const files = payload?.files;
+          if (Array.isArray(files)) {
+            bumpAiTouchedRev(key);
+            aiTouchedStore.update(projectId, () => files);
+          }
+        },
+        { projectId }
+      ).then((unsub) => {
+        if (!aiTouchedSubscribedScopes.has(key)) {
+          unsub();
+          return;
+        }
+        const prev = aiTouchedUnsubscribers.get(key);
+        prev?.();
+        aiTouchedUnsubscribers.set(key, unsub);
+      }).catch(() => {
+        aiTouchedSubscribedScopes.delete(key);
+      });
+    }
   };
   cleanupDisposables.push(() => {
-    aiTouchedLoadedScopes.clear();
+    aiTouchedFetchedScopes.clear();
+    aiTouchedSubscribedScopes.clear();
+    aiTouchedRevisions.clear();
+    aiTouchedStore.clear();
     for (const unsub of aiTouchedUnsubscribers.values()) {
       try {
         unsub();

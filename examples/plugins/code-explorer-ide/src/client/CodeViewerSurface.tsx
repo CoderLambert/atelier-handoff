@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-21T00:46:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -118,16 +118,24 @@ export function CodeViewerSurface({
       snippet: selection?.text,
       language: inferLanguage(active),
     });
-    const res = await sdk.workbench.chat.insertToComposer({
-      text,
-      mode: 'append',
-      focus: true,
-    });
-    if (res.ok) {
-      sdk.ui.toast({ message: t('editor.quoteInserted'), tone: 'success', durationMs: 2000 });
-    } else {
+    try {
+      const res = await sdk.workbench.chat.insertToComposer({
+        text,
+        mode: 'append',
+        focus: true,
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: t('editor.quoteInserted'), tone: 'success', durationMs: 2000 });
+      } else {
+        sdk.ui.toast({
+          message: res.message || t('editor.quoteFailed'),
+          tone: 'warning',
+          durationMs: 2600,
+        });
+      }
+    } catch {
       sdk.ui.toast({
-        message: res.message || t('editor.quoteFailed'),
+        message: t('editor.quoteFailed'),
         tone: 'warning',
         durationMs: 2600,
       });
@@ -584,7 +592,7 @@ export function CodeViewerSurface({
                 })}
               </nav>
               <span className="ce-toolbar-meta">{`${language} · ${formatBytes(fileSize)}`}</span>
-              {streaming && <span className="ce-pill ce-pill--info">Streaming...</span>}
+              {streaming && <span className="ce-pill ce-pill--info">{t('editor.streaming')}</span>}
             </div>
 
             <div className="ce-toolbar-actions">
@@ -691,8 +699,8 @@ export function CodeViewerSurface({
                 className="ce-icon-btn"
                 data-pinned={isPinned || undefined}
                 onClick={() => togglePin(filePath)}
-                title={isPinned ? 'Unpin file' : 'Pin file'}
-                aria-label={isPinned ? 'Unpin file' : 'Pin file'}
+                title={isPinned ? t('editor.unpin') : t('editor.pin')}
+                aria-label={isPinned ? t('editor.unpin') : t('editor.pin')}
                 aria-pressed={isPinned}
               >
                 <Pin size={12} aria-hidden="true" />
@@ -702,8 +710,8 @@ export function CodeViewerSurface({
                 className="ce-icon-btn"
                 data-copied={copiedPath || undefined}
                 onClick={handleCopyPath}
-                title={copiedPath ? 'Path copied' : 'Copy relative file path'}
-                aria-label={copiedPath ? 'Path copied' : 'Copy relative file path'}
+                title={copiedPath ? t('editor.copiedPath') : t('editor.copyPath')}
+                aria-label={copiedPath ? t('editor.copiedPath') : t('editor.copyPath')}
               >
                 {copiedPath ? (
                   <Check size={12} aria-hidden="true" />
@@ -720,8 +728,8 @@ export function CodeViewerSurface({
                     line: cursor.line,
                   })
                 }
-                title="Open in host file preview drawer"
-                aria-label="Open in host file preview drawer"
+                title={t('editor.openPreview')}
+                aria-label={t('editor.openPreview')}
               >
                 <ExternalLink size={12} aria-hidden="true" />
               </button>
@@ -729,8 +737,8 @@ export function CodeViewerSurface({
                 type="button"
                 className="ce-icon-btn"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                title="Reload file from disk"
-                aria-label="Reload file from disk"
+                title={t('editor.reload')}
+                aria-label={t('editor.reload')}
               >
                 <RefreshCw size={12} aria-hidden="true" />
               </button>
@@ -772,7 +780,7 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={handleDiscardAndClose}
                 >
-                  Discard & Close
+                  {t('editor.discardAndClose')}
                 </button>
                 <button
                   type="button"
@@ -780,7 +788,7 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={() => setPendingClosePath(null)}
                 >
-                  Cancel
+                  {t('explorer.cancel')}
                 </button>
               </div>
             </div>
