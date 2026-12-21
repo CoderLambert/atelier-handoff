@@ -138,9 +138,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
     });
   };
 
-  const openDiffSurface = (filePath?: string) => {
+  const openDiffSurface = (filePath?: string, targetProjectId?: string | null) => {
     const cleanPath = typeof filePath === 'string' ? filePath.trim() : '';
-    pendingDiffStore.publish(cleanPath);
+    pendingDiffStore.publish(cleanPath, targetProjectId ?? null);
     sdk.ui.openSurface({
       surfaceId: 'release-pilot',
       resourceKey: 'release-pilot',
@@ -224,8 +224,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const initialDiffPath = useMemo(() => {
       const fromParams = parseOpenDiffArgs(params).path;
       if (fromParams) return fromParams;
-      return pendingDiffStore.getLatest()?.path ?? '';
-    }, [params]);
+      return pendingDiffStore.consume(projectId)?.path ?? '';
+    }, [params, projectId]);
 
     const [activeTab, setActiveTab] = useState<ActiveTab>('composer');
     const [branch, setBranch] = useState('HEAD');
@@ -241,6 +241,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const overviewGenRef = useRef(0);
     const changelogGenRef = useRef(0);
     const explicitDiffPathRef = useRef(initialDiffPath);
+    const prevProjectIdRef = useRef<string | null>(projectId);
+    const initializedSelectionRef = useRef(false);
+    const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Commit Composer state
     const [commitType, setCommitType] = useState<CommitTypeKey>('feat');
@@ -259,16 +262,24 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
     useEffect(() => {
-      const applyReq = (path: string) => {
-        explicitDiffPathRef.current = path;
-        setActiveTab('composer');
-        setActiveFilePath(path);
-        setLocalRefresh((n) => n + 1);
+      return () => {
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = null;
+        }
       };
-      return pendingDiffStore.subscribe((req) => {
-        applyReq(req.path);
-      });
     }, []);
+
+    useEffect(() => {
+      return pendingDiffStore.subscribe((req) => {
+        if (req.projectId !== null && req.projectId !== projectId) return;
+        pendingDiffStore.consume(projectId);
+        explicitDiffPathRef.current = req.path;
+        setActiveTab('composer');
+        setActiveFilePath(req.path);
+        setLocalRefresh((n) => n + 1);
+      });
+    }, [projectId]);
 
     useEffect(() => {
       const paramPath = parseOpenDiffArgs(params).path;
@@ -290,10 +301,13 @@ export function activate(sdk: AtelierHostSDK): () => void {
         setBranch(res?.branch || 'HEAD');
         setFiles(nextFiles);
 
-        // Preserve valid checked files; on initial load default-select all changed files
+        // Preserve valid checked files; on initial load for a project default-select all changed files
         setSelectedPaths((prev) => {
           const validPaths = new Set(nextFiles.map((f) => f.path));
-          if (prev.size === 0) return validPaths;
+          if (!initializedSelectionRef.current) {
+            initializedSelectionRef.current = true;
+            return validPaths;
+          }
           const next = new Set<string>();
           for (const p of prev) {
             if (validPaths.has(p)) next.add(p);
@@ -323,9 +337,22 @@ export function activate(sdk: AtelierHostSDK): () => void {
     useEffect(() => {
       overviewGenRef.current += 1;
       changelogGenRef.current += 1;
-      setSelectedPaths(new Set());
-      setDiffText('');
-      setError('');
+      if (prevProjectIdRef.current !== projectId) {
+        prevProjectIdRef.current = projectId;
+        explicitDiffPathRef.current = '';
+        initializedSelectionRef.current = false;
+        setBranch('HEAD');
+        setFiles([]);
+        setSelectedPaths(new Set());
+        setActiveFilePath('');
+        setDiffText('');
+        setError('');
+        setCommitSubject('');
+        setCommitScope('');
+        setChangelogMarkdown('');
+        setChangelogCounts({});
+        setChangelogTotal(0);
+      }
       void loadOverview();
       return () => {
         overviewGenRef.current += 1;
@@ -435,6 +462,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         });
         setCommitSubject('');
         setCommitScope('');
+        initializedSelectionRef.current = false;
         setLocalRefresh((n) => n + 1);
       } catch (err) {
         const msg = getErrorMessage(err);
@@ -460,7 +488,11 @@ export function activate(sdk: AtelierHostSDK): () => void {
             tone: 'success',
             durationMs: 1800,
           });
-          setTimeout(() => setCopiedMarkdown(false), 1600);
+          if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = setTimeout(() => {
+            setCopiedMarkdown(false);
+            copyTimerRef.current = null;
+          }, 1600);
         })
         .catch(() => {
           sdk.ui.toast({
@@ -872,8 +904,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
         commitTypes={COMMIT_TYPES}
         getStatusBadge={gitStatusBadge}
         getErrorMessage={getErrorMessage}
-        onOpenDiff={(path) => {
-          openDiffSurface(path);
+        onOpenDiff={(path, targetProjectId) => {
+          openDiffSurface(path, targetProjectId);
         }}
         onOpenStudio={openPilotSurface}
       />
@@ -895,6 +927,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   sdk.ui.registerSlot({
     id: 'release-status',
     slot: 'status-bar',
+    title: 'Git Release Pilot',
     order: 35,
     render: ReleaseStatusSlot,
   });
@@ -917,8 +950,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
     id: 'open-diff',
     title: 'Git Release Pilot: Open File Diff',
     run: (args?: unknown) => {
-      const { path } = parseOpenDiffArgs(args);
-      return openDiffSurface(path);
+      const { path, projectId: targetProjectId } = parseOpenDiffArgs(args);
+      return openDiffSurface(path, targetProjectId);
     },
   });
 

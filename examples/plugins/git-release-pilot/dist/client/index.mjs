@@ -445,37 +445,63 @@ __iconData13.node;
 var TriangleExclamationPoint = createLucideIcon(__iconData13);
 
 // examples/plugins/git-release-pilot/src/client/styles.css
-var styles_default = "[data-plugin-id='community.git-release-pilot'] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='dirty'] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='clean'] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id='community.git-release-pilot'].grp-surface,\n[data-plugin-id='community.git-release-pilot'] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  padding: 10px 12px;\n  box-sizing: border-box;\n  overflow: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab[data-active='true'] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id='community.git-release-pilot'] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id='community.git-release-pilot'] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row[data-active='true'] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id='community.git-release-pilot'] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn[data-active='true'] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id='community.git-release-pilot'] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n/* \u2500\u2500 Workbench ide-sidebar Slot (Compact Source Control) \u2500\u2500 */\n[data-plugin-id='community.git-release-pilot'].grp-sidebar-root,\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-root {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  background: transparent;\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  font-size: 11.5px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch-name {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 55%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count,\n[data-plugin-id='community.git-release-pilot'] .grp-files-count,\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-error {\n  margin: 6px 8px 0;\n  padding: 5px 8px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {\n  padding: 4px 5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row:focus-visible {\n  outline: 2px solid var(--grp-primary);\n  outline-offset: -1px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {\n  flex: 0 1 auto;\n  min-width: 0;\n  max-width: 68%;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {\n  flex: 1 1 0;\n  min-width: 0;\n  font-size: 10.5px;\n  color: var(--grp-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-composer {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px;\n  border-top: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 45%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn--compact {\n  padding: 1px 6px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subject {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-submit {\n  width: 100%;\n  justify-content: center;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.git-release-pilot'] .grp-spin {\n    animation: none;\n  }\n\n  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,\n  [data-plugin-id='community.git-release-pilot'] .grp-tab,\n  [data-plugin-id='community.git-release-pilot'] .grp-row,\n  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n    transition: none;\n  }\n}\n";
+var styles_default = "[data-plugin-id='community.git-release-pilot'] {\n  --grp-radius: var(--radius-sm, 6px);\n  --grp-bg: var(--ui-background, #f4f5f8);\n  --grp-fg: var(--ui-foreground, #141518);\n  --grp-card: var(--ui-card, #ffffff);\n  --grp-sidebar: var(--ui-sidebar, #f8f9fb);\n  --grp-muted-bg: var(--ui-muted, #eceef3);\n  --grp-muted-fg: var(--ui-muted-foreground, #595d66);\n  --grp-accent: var(--ui-accent, #e9ebef);\n  --grp-selected: var(--ui-selected, #e2e4ea);\n  --grp-primary: var(--ui-primary, #18181b);\n  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);\n  --grp-border: var(--ui-border, #e4e5e9);\n  --grp-success: var(--ui-success, #16a34a);\n  --grp-warning: var(--ui-warning, #d97706);\n  --grp-destructive: var(--ui-destructive, #dc2626);\n  --grp-info: var(--ui-info, #2563eb);\n  --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --grp-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--grp-fg);\n  font-family: var(--grp-font-body);\n}\n\n/* Status Bar Trigger */\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 2px 6px;\n  border: 1px solid transparent;\n  border-radius: var(--grp-radius);\n  background: transparent;\n  color: inherit;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-btn:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-label {\n  font-family: var(--grp-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='dirty'] {\n  background: var(--grp-warning);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-status-dot[data-state='clean'] {\n  background: var(--grp-success);\n}\n\n/* Main Surface Layout */\n[data-plugin-id='community.git-release-pilot'].grp-surface,\n[data-plugin-id='community.git-release-pilot'] .grp-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  padding: 10px 12px;\n  box-sizing: border-box;\n  overflow: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-left {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-header-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--grp-radius) + 1px);\n  background: var(--grp-muted-bg);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 5px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: var(--grp-muted-fg);\n  border-radius: var(--grp-radius);\n  padding: 3px 9px;\n  font-size: 11.5px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab:hover {\n  color: var(--grp-fg);\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-tab[data-active='true'] {\n  background: var(--grp-card);\n  border-color: var(--grp-border);\n  color: var(--grp-fg);\n  font-weight: 500;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-branch-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  font-size: 11px;\n  color: var(--grp-muted-fg);\n  font-family: var(--grp-font-mono);\n}\n\n/* Error Banner */\n[data-plugin-id='community.git-release-pilot'] .grp-error {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12px;\n  color: var(--grp-destructive);\n  padding: 6px 10px;\n  border-radius: var(--grp-radius);\n  border: 1px solid color-mix(in srgb, var(--grp-destructive) 35%, transparent);\n  background: color-mix(in srgb, var(--grp-destructive) 9%, transparent);\n}\n\n/* Panels & Cards */\n[data-plugin-id='community.git-release-pilot'] .grp-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-height: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-split {\n  display: flex;\n  gap: 10px;\n  min-height: 0;\n  align-items: stretch;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-card-muted {\n  border: 1px solid var(--grp-border);\n  border-radius: calc(var(--grp-radius) + 2px);\n  background: var(--grp-card);\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.04));\n}\n\n/* Left Changed Files Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-files-pane {\n  width: 248px;\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 65%, var(--grp-card));\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-count {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-files-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px;\n  max-height: 28vh;\n  overflow-y: auto;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  min-width: 0;\n  padding: 4px 6px;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 1px);\n  background: transparent;\n  color: inherit;\n  font-size: 11.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row:hover {\n  background: var(--grp-accent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row[data-active='true'] {\n  background: var(--grp-selected);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-row-path {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-tree {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n  padding: 10px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-empty-icon {\n  color: var(--grp-success);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-checkbox {\n  width: 13px;\n  height: 13px;\n  margin: 0;\n  accent-color: var(--grp-primary);\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n/* Status & Count Pills */\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 6px;\n  min-width: 18px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--grp-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-neutral {\n  background: var(--grp-accent);\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-warning {\n  color: var(--grp-warning);\n  background: color-mix(in srgb, var(--grp-warning) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-success {\n  color: var(--grp-success);\n  background: color-mix(in srgb, var(--grp-success) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-destructive {\n  color: var(--grp-destructive);\n  background: color-mix(in srgb, var(--grp-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pill-info {\n  color: var(--grp-info);\n  background: color-mix(in srgb, var(--grp-info) 15%, transparent);\n}\n\n/* Right Diff Pane */\n[data-plugin-id='community.git-release-pilot'] .grp-diff-pane {\n  flex: 1;\n  min-width: 0;\n}\n\n/* Commit Composer Form */\n[data-plugin-id='community.git-release-pilot'] .grp-composer-form {\n  padding: 10px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-top {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-type-group {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  padding: 2px 8px;\n  border-radius: var(--grp-radius);\n  border: 1px solid var(--grp-border);\n  background: var(--grp-bg);\n  color: var(--grp-muted-fg);\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn:hover {\n  background: var(--grp-accent);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn[data-active='true'] {\n  background: var(--grp-selected);\n  border-color: color-mix(in srgb, var(--grp-primary) 35%, transparent);\n  color: var(--ui-selected-foreground, var(--grp-fg));\n  font-weight: 600;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-preview-msg {\n  font-size: 11px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-muted-fg);\n  max-width: 360px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-composer-inputs {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-scope-input {\n  width: 140px;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-subject-input {\n  flex: 1;\n  min-width: 180px;\n  height: 28px;\n  font-size: 12px;\n}\n\n/* Release Notes Controls */\n[data-plugin-id='community.git-release-pilot'] .grp-release-controls {\n  padding: 10px 12px;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-left {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-release-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-label {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-version-input {\n  width: 148px;\n  height: 28px;\n  font-size: 12px;\n  font-family: var(--grp-font-mono);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-limit-label {\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-breakdown {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  font-size: 11.5px;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-pre {\n  margin: 0;\n  padding: 12px 14px;\n  font-family: var(--grp-font-mono);\n  font-size: 12px;\n  line-height: 1.55;\n  white-space: pre-wrap;\n  word-break: break-word;\n  overflow-y: auto;\n  max-height: 36vh;\n  background: var(--grp-muted-bg);\n  color: var(--grp-fg);\n  border-radius: calc(var(--grp-radius) + 1px);\n  border: 1px solid var(--grp-border);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-spin {\n  animation: grp-spin 0.8s linear infinite;\n}\n\n@keyframes grp-spin {\n  from {\n    transform: rotate(0deg);\n  }\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n/* \u2500\u2500 Workbench ide-sidebar Slot (Compact Source Control) \u2500\u2500 */\n[data-plugin-id='community.git-release-pilot'].grp-sidebar-root,\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-root {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n  background: transparent;\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 6px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1;\n  font-size: 11.5px;\n  font-family: var(--grp-font-mono);\n  color: var(--grp-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch-name {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subbar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 55%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count,\n[data-plugin-id='community.git-release-pilot'] .grp-files-count,\n[data-plugin-id='community.git-release-pilot'] .grp-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--grp-muted-fg);\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-error {\n  margin: 6px 8px 0;\n  padding: 5px 8px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding: 4px 6px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {\n  padding: 2px 5px;\n  cursor: default;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  padding: 2px 0;\n  border: none;\n  border-radius: calc(var(--grp-radius) - 2px);\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn:focus-visible {\n  outline: 2px solid var(--grp-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-weight: 500;\n}\n\n[data-plugin-id='community.git-release-pilot']\n  .grp-sidebar-file-meta:has(.grp-sidebar-file-dir)\n  .grp-row-path {\n  flex: 0 1 auto;\n  max-width: 68%;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {\n  flex: 1 1 0;\n  min-width: 0;\n  font-size: 10.5px;\n  color: var(--grp-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-composer {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px;\n  border-top: 1px solid var(--grp-border);\n  background: color-mix(in srgb, var(--grp-muted-bg) 45%, transparent);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-chip-btn--compact {\n  padding: 1px 6px;\n  font-size: 10.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subject {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.git-release-pilot'] .grp-sidebar-submit {\n  width: 100%;\n  justify-content: center;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.git-release-pilot'] .grp-spin {\n    animation: none;\n  }\n\n  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,\n  [data-plugin-id='community.git-release-pilot'] .grp-tab,\n  [data-plugin-id='community.git-release-pilot'] .grp-row,\n  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {\n    transition: none;\n  }\n}\n";
 
 // examples/plugins/git-release-pilot/src/client/diff-request-store.ts
+var GLOBAL_PROJECT_KEY = "__global__";
+function toProjectKey(projectId) {
+  return typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : GLOBAL_PROJECT_KEY;
+}
 function parseOpenDiffArgs(args) {
   if (typeof args === "string") {
-    return { path: args.trim() };
+    return { path: args.trim(), projectId: null };
   }
-  if (args && typeof args === "object" && "path" in args) {
-    const raw = args.path;
-    if (typeof raw === "string") {
-      return { path: raw.trim() };
-    }
+  if (args && typeof args === "object") {
+    const obj = args;
+    const path = typeof obj.path === "string" ? obj.path.trim() : "";
+    const projectId = typeof obj.projectId === "string" && obj.projectId.trim().length > 0 ? obj.projectId.trim() : null;
+    return { path, projectId };
   }
-  return { path: "" };
+  return { path: "", projectId: null };
 }
 function createPendingDiffStore() {
   let seq = 0;
-  let latest = null;
+  const latestByProject = /* @__PURE__ */ new Map();
   const listeners = /* @__PURE__ */ new Set();
   return {
-    publish(path) {
+    publish(path, projectId) {
       seq += 1;
-      const req = { path: path.trim(), seq };
-      latest = req;
+      const normalizedProject = typeof projectId === "string" && projectId.trim().length > 0 ? projectId.trim() : null;
+      const req = { path: path.trim(), projectId: normalizedProject, seq };
+      latestByProject.set(toProjectKey(normalizedProject), req);
       for (const listener of listeners) {
         listener(req);
       }
       return req;
     },
-    getLatest() {
-      return latest;
+    getLatest(projectId) {
+      const scoped = latestByProject.get(toProjectKey(projectId));
+      if (scoped) return scoped;
+      if (projectId) {
+        return latestByProject.get(GLOBAL_PROJECT_KEY) ?? null;
+      }
+      return null;
+    },
+    consume(projectId) {
+      const key = toProjectKey(projectId);
+      const scoped = latestByProject.get(key);
+      if (scoped) {
+        latestByProject.delete(key);
+        return scoped;
+      }
+      if (projectId) {
+        const globalReq = latestByProject.get(GLOBAL_PROJECT_KEY);
+        if (globalReq) {
+          latestByProject.delete(GLOBAL_PROJECT_KEY);
+          return globalReq;
+        }
+      }
+      return null;
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -484,7 +510,7 @@ function createPendingDiffStore() {
       };
     },
     clear() {
-      latest = null;
+      latestByProject.clear();
       listeners.clear();
     }
   };
@@ -518,20 +544,25 @@ function GitSidebarSlot({
   const [commitType, setCommitType] = useState("feat");
   const [commitSubject, setCommitSubject] = useState("");
   const [committing, setCommitting] = useState(false);
-  const reqGenRef = useRef(0);
+  const overviewGenRef = useRef(0);
+  const projectGenRef = useRef(0);
+  const initializedSelectionRef = useRef(false);
   const loadOverview = useCallback(async () => {
-    const gen = ++reqGenRef.current;
+    const gen = ++overviewGenRef.current;
     setLoading(true);
     setError("");
     try {
       const res = await sdk.worker.call("git.overview", { limit: 15 });
-      if (reqGenRef.current !== gen) return;
+      if (overviewGenRef.current !== gen) return;
       const nextFiles = Array.isArray(res?.files) ? res.files : [];
       setBranch(res?.branch || "HEAD");
       setFiles(nextFiles);
       setSelectedPaths((prev) => {
         const valid = new Set(nextFiles.map((f) => f.path));
-        if (prev.size === 0) return valid;
+        if (!initializedSelectionRef.current) {
+          initializedSelectionRef.current = true;
+          return valid;
+        }
         const next = /* @__PURE__ */ new Set();
         for (const p of prev) {
           if (valid.has(p)) next.add(p);
@@ -539,21 +570,24 @@ function GitSidebarSlot({
         return next;
       });
     } catch (err) {
-      if (reqGenRef.current !== gen) return;
+      if (overviewGenRef.current !== gen) return;
       setError(getErrorMessage2(err));
     } finally {
-      if (reqGenRef.current === gen) {
+      if (overviewGenRef.current === gen) {
         setLoading(false);
       }
     }
   }, [sdk, getErrorMessage2]);
   useEffect(() => {
-    reqGenRef.current += 1;
+    projectGenRef.current += 1;
+    overviewGenRef.current += 1;
+    initializedSelectionRef.current = false;
     setBranch("HEAD");
     setFiles([]);
     setSelectedPaths(/* @__PURE__ */ new Set());
     setError("");
     setCommitSubject("");
+    setCommitting(false);
     void loadOverview();
     let alive = true;
     let unsubEvent = null;
@@ -568,11 +602,13 @@ function GitSidebarSlot({
     }).catch(() => void 0);
     return () => {
       alive = false;
-      reqGenRef.current += 1;
+      projectGenRef.current += 1;
+      overviewGenRef.current += 1;
       unsubEvent?.();
     };
   }, [projectId, sdk, loadOverview]);
   const togglePath = (filePath) => {
+    initializedSelectionRef.current = true;
     setSelectedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(filePath)) next.delete(filePath);
@@ -594,7 +630,7 @@ function GitSidebarSlot({
       });
       return;
     }
-    const gen = reqGenRef.current;
+    const projectGen = projectGenRef.current;
     setCommitting(true);
     setError("");
     try {
@@ -603,7 +639,7 @@ function GitSidebarSlot({
         paths,
         message: formattedMessage
       });
-      if (reqGenRef.current !== gen) return;
+      if (projectGenRef.current !== projectGen) return;
       const shortOid = String(res?.oid || "").slice(0, 7);
       sdk.ui.toast({
         message: shortOid ? `Committed ${shortOid}: ${formattedMessage}` : `Committed: ${formattedMessage}`,
@@ -611,9 +647,10 @@ function GitSidebarSlot({
         durationMs: 2600
       });
       setCommitSubject("");
+      initializedSelectionRef.current = false;
       void loadOverview();
     } catch (err) {
-      if (reqGenRef.current !== gen) return;
+      if (projectGenRef.current !== projectGen) return;
       const msg = getErrorMessage2(err);
       setError(msg);
       sdk.ui.toast({
@@ -623,19 +660,10 @@ function GitSidebarSlot({
         durationMs: 3200
       });
     } finally {
-      if (reqGenRef.current === gen) {
+      if (projectGenRef.current === projectGen) {
         setCommitting(false);
       }
     }
-  };
-  const handleRowKeyDown = (e, filePath) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onOpenDiff(filePath);
-    }
-  };
-  const handleCheckboxClick = (e) => {
-    e.stopPropagation();
   };
   return /* @__PURE__ */ jsxs("div", { "data-plugin-id": pluginId, className: "grp-sidebar-root", children: [
     /* @__PURE__ */ jsxs("div", { className: "grp-sidebar-header", children: [
@@ -685,7 +713,10 @@ function GitSidebarSlot({
             type: "button",
             variant: "ghost",
             size: "xs",
-            onClick: () => setSelectedPaths(new Set(files.map((f) => f.path))),
+            onClick: () => {
+              initializedSelectionRef.current = true;
+              setSelectedPaths(new Set(files.map((f) => f.path)));
+            },
             disabled: files.length === 0,
             children: "All"
           }
@@ -696,7 +727,10 @@ function GitSidebarSlot({
             type: "button",
             variant: "ghost",
             size: "xs",
-            onClick: () => setSelectedPaths(/* @__PURE__ */ new Set()),
+            onClick: () => {
+              initializedSelectionRef.current = true;
+              setSelectedPaths(/* @__PURE__ */ new Set());
+            },
             disabled: selectedPaths.size === 0,
             children: "None"
           }
@@ -714,36 +748,34 @@ function GitSidebarSlot({
       const badge = getStatusBadge(file);
       const checked = selectedPaths.has(file.path);
       const { name, dir } = splitDisplayPath(file.path);
-      return /* @__PURE__ */ jsxs(
-        "div",
-        {
-          className: "grp-row grp-sidebar-row",
-          role: "button",
-          tabIndex: 0,
-          onClick: () => onOpenDiff(file.path),
-          onKeyDown: (e) => handleRowKeyDown(e, file.path),
-          title: `${file.path} (${badge.label}) \u2014 click to view diff`,
-          children: [
-            /* @__PURE__ */ jsx(
-              "input",
-              {
-                type: "checkbox",
-                className: "grp-checkbox",
-                checked,
-                onClick: handleCheckboxClick,
-                onChange: () => togglePath(file.path),
-                "aria-label": `Select ${file.path} for commit`
-              }
-            ),
-            /* @__PURE__ */ jsx("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
-            /* @__PURE__ */ jsxs("span", { className: "grp-sidebar-file-meta", children: [
-              /* @__PURE__ */ jsx("span", { className: "grp-row-path", children: name }),
-              dir && /* @__PURE__ */ jsx("span", { className: "grp-sidebar-file-dir", children: dir })
-            ] })
-          ]
-        },
-        file.path
-      );
+      return /* @__PURE__ */ jsxs("div", { className: "grp-row grp-sidebar-row", children: [
+        /* @__PURE__ */ jsx(
+          "input",
+          {
+            type: "checkbox",
+            className: "grp-checkbox",
+            checked,
+            onChange: () => togglePath(file.path),
+            "aria-label": `Select ${file.path} for commit`
+          }
+        ),
+        /* @__PURE__ */ jsxs(
+          "button",
+          {
+            type: "button",
+            className: "grp-sidebar-file-btn",
+            onClick: () => onOpenDiff(file.path, projectId),
+            title: `${file.path} (${badge.label}) \u2014 click to view diff`,
+            children: [
+              /* @__PURE__ */ jsx("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
+              /* @__PURE__ */ jsxs("span", { className: "grp-sidebar-file-meta", children: [
+                /* @__PURE__ */ jsx("span", { className: "grp-row-path", children: name }),
+                dir && /* @__PURE__ */ jsx("span", { className: "grp-sidebar-file-dir", children: dir })
+              ] })
+            ]
+          }
+        )
+      ] }, file.path);
     }) }),
     /* @__PURE__ */ jsxs("form", { onSubmit: (e) => void handleQuickCommit(e), className: "grp-sidebar-composer", children: [
       /* @__PURE__ */ jsx("div", { className: "grp-type-group", children: commitTypes.map((t) => /* @__PURE__ */ jsx(
@@ -868,9 +900,9 @@ function activate(sdk) {
       title: "Git Release Pilot"
     });
   };
-  const openDiffSurface = (filePath) => {
+  const openDiffSurface = (filePath, targetProjectId) => {
     const cleanPath = typeof filePath === "string" ? filePath.trim() : "";
-    pendingDiffStore.publish(cleanPath);
+    pendingDiffStore.publish(cleanPath, targetProjectId ?? null);
     sdk.ui.openSurface({
       surfaceId: "release-pilot",
       resourceKey: "release-pilot",
@@ -940,8 +972,8 @@ function activate(sdk) {
     const initialDiffPath = useMemo3(() => {
       const fromParams = parseOpenDiffArgs(params).path;
       if (fromParams) return fromParams;
-      return pendingDiffStore.getLatest()?.path ?? "";
-    }, [params]);
+      return pendingDiffStore.consume(projectId)?.path ?? "";
+    }, [params, projectId]);
     const [activeTab, setActiveTab] = useState2("composer");
     const [branch, setBranch] = useState2("HEAD");
     const [files, setFiles] = useState2([]);
@@ -955,6 +987,9 @@ function activate(sdk) {
     const overviewGenRef = useRef2(0);
     const changelogGenRef = useRef2(0);
     const explicitDiffPathRef = useRef2(initialDiffPath);
+    const prevProjectIdRef = useRef2(projectId);
+    const initializedSelectionRef = useRef2(false);
+    const copyTimerRef = useRef2(null);
     const [commitType, setCommitType] = useState2("feat");
     const [commitScope, setCommitScope] = useState2("");
     const [commitSubject, setCommitSubject] = useState2("");
@@ -968,16 +1003,23 @@ function activate(sdk) {
     const [writingChangelog, setWritingChangelog] = useState2(false);
     const [copiedMarkdown, setCopiedMarkdown] = useState2(false);
     useEffect2(() => {
-      const applyReq = (path) => {
-        explicitDiffPathRef.current = path;
-        setActiveTab("composer");
-        setActiveFilePath(path);
-        setLocalRefresh((n) => n + 1);
+      return () => {
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = null;
+        }
       };
-      return pendingDiffStore.subscribe((req) => {
-        applyReq(req.path);
-      });
     }, []);
+    useEffect2(() => {
+      return pendingDiffStore.subscribe((req) => {
+        if (req.projectId !== null && req.projectId !== projectId) return;
+        pendingDiffStore.consume(projectId);
+        explicitDiffPathRef.current = req.path;
+        setActiveTab("composer");
+        setActiveFilePath(req.path);
+        setLocalRefresh((n) => n + 1);
+      });
+    }, [projectId]);
     useEffect2(() => {
       const paramPath = parseOpenDiffArgs(params).path;
       if (paramPath) {
@@ -998,7 +1040,10 @@ function activate(sdk) {
         setFiles(nextFiles);
         setSelectedPaths((prev) => {
           const validPaths = new Set(nextFiles.map((f) => f.path));
-          if (prev.size === 0) return validPaths;
+          if (!initializedSelectionRef.current) {
+            initializedSelectionRef.current = true;
+            return validPaths;
+          }
           const next = /* @__PURE__ */ new Set();
           for (const p of prev) {
             if (validPaths.has(p)) next.add(p);
@@ -1023,9 +1068,22 @@ function activate(sdk) {
     useEffect2(() => {
       overviewGenRef.current += 1;
       changelogGenRef.current += 1;
-      setSelectedPaths(/* @__PURE__ */ new Set());
-      setDiffText("");
-      setError("");
+      if (prevProjectIdRef.current !== projectId) {
+        prevProjectIdRef.current = projectId;
+        explicitDiffPathRef.current = "";
+        initializedSelectionRef.current = false;
+        setBranch("HEAD");
+        setFiles([]);
+        setSelectedPaths(/* @__PURE__ */ new Set());
+        setActiveFilePath("");
+        setDiffText("");
+        setError("");
+        setCommitSubject("");
+        setCommitScope("");
+        setChangelogMarkdown("");
+        setChangelogCounts({});
+        setChangelogTotal(0);
+      }
       void loadOverview();
       return () => {
         overviewGenRef.current += 1;
@@ -1121,6 +1179,7 @@ function activate(sdk) {
         });
         setCommitSubject("");
         setCommitScope("");
+        initializedSelectionRef.current = false;
         setLocalRefresh((n) => n + 1);
       } catch (err) {
         const msg = getErrorMessage(err);
@@ -1144,7 +1203,11 @@ function activate(sdk) {
           tone: "success",
           durationMs: 1800
         });
-        setTimeout(() => setCopiedMarkdown(false), 1600);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setCopiedMarkdown(false);
+          copyTimerRef.current = null;
+        }, 1600);
       }).catch(() => {
         sdk.ui.toast({
           message: "Clipboard unavailable in this environment.",
@@ -1539,8 +1602,8 @@ function activate(sdk) {
         commitTypes: COMMIT_TYPES,
         getStatusBadge: gitStatusBadge,
         getErrorMessage,
-        onOpenDiff: (path) => {
-          openDiffSurface(path);
+        onOpenDiff: (path, targetProjectId) => {
+          openDiffSurface(path, targetProjectId);
         },
         onOpenStudio: openPilotSurface
       }
@@ -1560,6 +1623,7 @@ function activate(sdk) {
   sdk.ui.registerSlot({
     id: "release-status",
     slot: "status-bar",
+    title: "Git Release Pilot",
     order: 35,
     render: ReleaseStatusSlot
   });
@@ -1579,8 +1643,8 @@ function activate(sdk) {
     id: "open-diff",
     title: "Git Release Pilot: Open File Diff",
     run: (args) => {
-      const { path } = parseOpenDiffArgs(args);
-      return openDiffSurface(path);
+      const { path, projectId: targetProjectId } = parseOpenDiffArgs(args);
+      return openDiffSurface(path, targetProjectId);
     }
   });
   return disposeAll;

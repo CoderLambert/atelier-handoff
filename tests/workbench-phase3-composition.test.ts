@@ -1,7 +1,7 @@
 /**
  * @file Phase 3 多插件工作台混排闭环与跨插件命令协作测试。
- * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、零插件间直接 import、以及 code-explorer-ide 与 git-release-pilot:open-diff 的命令委托与降级契约。
- * @updated 2026-12-20T21:24:00-08:00
+ * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、零插件间直接 import、跨项目 PendingDiffStore 隔离、以及 CSS 作用域与无 fixed 遮挡契约。
+ * @updated 2026-12-20T21:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -86,29 +86,40 @@ test('Phase 3 manifests declare ide-sidebar, ide-bottom-panel, ide-main hostGrou
   assert.ok(problemsOrder < 30 && 30 < (tasksPanelSlot.order ?? 0));
 });
 
-test('parseOpenDiffArgs and PendingDiffStore parse args, notify subscribers, and clear deterministically', () => {
-  assert.deepEqual(parseOpenDiffArgs({ path: '  src/app.ts  ' }), { path: 'src/app.ts' });
-  assert.deepEqual(parseOpenDiffArgs('src/main.ts'), { path: 'src/main.ts' });
-  assert.deepEqual(parseOpenDiffArgs({ path: 123 }), { path: '' });
-  assert.deepEqual(parseOpenDiffArgs(null), { path: '' });
+test('parseOpenDiffArgs and PendingDiffStore isolate requests by projectId, consume once, and clear deterministically', () => {
+  assert.deepEqual(parseOpenDiffArgs({ path: '  src/app.ts  ', projectId: ' proj-a ' }), {
+    path: 'src/app.ts',
+    projectId: 'proj-a',
+  });
+  assert.deepEqual(parseOpenDiffArgs('src/main.ts'), { path: 'src/main.ts', projectId: null });
+  assert.deepEqual(parseOpenDiffArgs({ path: 123 }), { path: '', projectId: null });
+  assert.deepEqual(parseOpenDiffArgs(null), { path: '', projectId: null });
 
   const store = createPendingDiffStore();
-  assert.equal(store.getLatest(), null);
+  assert.equal(store.getLatest('proj-a'), null);
 
-  const received: Array<{ path: string; seq: number }> = [];
-  const unsub = store.subscribe((req) => received.push({ path: req.path, seq: req.seq }));
+  const received: Array<{ path: string; projectId: string | null; seq: number }> = [];
+  const unsub = store.subscribe((req) =>
+    received.push({ path: req.path, projectId: req.projectId, seq: req.seq }),
+  );
 
-  const r1 = store.publish(' src/a.ts ');
-  assert.deepEqual(r1, { path: 'src/a.ts', seq: 1 });
-  assert.deepEqual(store.getLatest(), r1);
-  assert.deepEqual(received, [{ path: 'src/a.ts', seq: 1 }]);
+  // Publish scoped to proj-a -> must NOT leak to proj-b
+  const r1 = store.publish(' src/a.ts ', 'proj-a');
+  assert.deepEqual(r1, { path: 'src/a.ts', projectId: 'proj-a', seq: 1 });
+  assert.deepEqual(store.getLatest('proj-a'), r1);
+  assert.equal(store.getLatest('proj-b'), null);
+  assert.deepEqual(received, [{ path: 'src/a.ts', projectId: 'proj-a', seq: 1 }]);
+
+  // consume() returns the request once and removes it so subsequent reads return null
+  assert.deepEqual(store.consume('proj-a'), r1);
+  assert.equal(store.getLatest('proj-a'), null);
 
   unsub();
-  store.publish('src/b.ts');
+  store.publish('src/b.ts', 'proj-b');
   assert.equal(received.length, 1);
 
   store.clear();
-  assert.equal(store.getLatest(), null);
+  assert.equal(store.getLatest('proj-b'), null);
 });
 
 test('code-explorer-ide open-diff delegation routes target path to git-release-pilot and degrades cleanly when disabled', async () => {
@@ -121,8 +132,8 @@ test('code-explorer-ide open-diff delegation routes target path to git-release-p
     if (!registered || qualifiedId !== GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND) {
       return { ok: false as const, reason: 'unavailable' as const };
     }
-    const { path: targetPath } = parseOpenDiffArgs(args);
-    diffStore.publish(targetPath);
+    const { path: targetPath, projectId } = parseOpenDiffArgs(args);
+    diffStore.publish(targetPath, projectId);
     openedSurfaces.push({
       surfaceId: 'release-pilot',
       params: targetPath ? { path: targetPath, tab: 'composer' } : { tab: 'composer' },
@@ -138,7 +149,11 @@ test('code-explorer-ide open-diff delegation routes target path to git-release-p
   );
   assert.deepEqual(okOutcome, { ok: true });
   assert.equal(toasts.length, 0);
-  assert.deepEqual(diffStore.getLatest(), { path: 'frontend/src/App.tsx', seq: 1 });
+  assert.deepEqual(diffStore.getLatest(null), {
+    path: 'frontend/src/App.tsx',
+    projectId: null,
+    seq: 1,
+  });
   assert.deepEqual(openedSurfaces, [
     {
       surfaceId: 'release-pilot',
@@ -158,7 +173,7 @@ test('code-explorer-ide open-diff delegation routes target path to git-release-p
   assert.equal(toasts[0]?.tone, 'info');
 });
 
-test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped theme-safe CSS contracts', () => {
+test('Phase 3 plugins enforce zero direct cross-plugin imports, zero position:fixed overlays, and scoped theme-safe CSS', () => {
   const plugins = ['code-explorer-ide', 'git-release-pilot', 'task-runner'] as const;
   for (const plugin of plugins) {
     const srcDir = path.join(REPO_ROOT, 'examples', 'plugins', plugin, 'src', 'client');
@@ -175,7 +190,7 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped theme-
     }
   }
 
-  // Verify CSS scoping and reduced-motion/tabular-nums guardrails in Phase 3 stylesheets
+  // Verify CSS scoping, no position:fixed overlays, reduced-motion, and tabular-nums in Phase 3 stylesheets
   const grpCss = fs.readFileSync(
     path.join(REPO_ROOT, 'examples/plugins/git-release-pilot/src/client/styles.css'),
     'utf-8',
@@ -183,6 +198,11 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped theme-
   assert.ok(grpCss.includes("[data-plugin-id='community.git-release-pilot'].grp-sidebar-root"));
   assert.ok(grpCss.includes('font-variant-numeric: tabular-nums'));
   assert.ok(grpCss.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.equal(
+    /position\s*:\s*fixed/i.test(grpCss),
+    false,
+    'git-release-pilot must not use position:fixed',
+  );
 
   const trCss = fs.readFileSync(
     path.join(REPO_ROOT, 'examples/plugins/task-runner/src/client/styles.css'),
@@ -191,4 +211,9 @@ test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped theme-
   assert.ok(trCss.includes("[data-plugin-id='community.task-runner'].tr-workbench-panel-root"));
   assert.ok(trCss.includes('font-variant-numeric: tabular-nums'));
   assert.ok(trCss.includes('@media (prefers-reduced-motion: reduce)'));
+  assert.equal(
+    /position\s*:\s*fixed/i.test(trCss),
+    false,
+    'task-runner must not use position:fixed',
+  );
 });

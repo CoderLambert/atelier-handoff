@@ -1,3 +1,4 @@
+[data-plugin-id='community.task-runner'].tr-scope,
 [data-plugin-id='community.task-runner'] .tr-scope {
   color: var(--ui-foreground, #141518);
   font-family: var(--font-body, system-ui, -apple-system, sans-serif);
@@ -563,14 +564,6 @@
 }
 
 /* ── Workbench ide-bottom-panel Slot ── */
-
-[data-plugin-id='community.task-runner'].tr-scope,
-[data-plugin-id='community.task-runner'] .tr-scope {
-  color: var(--ui-foreground, #141518);
-  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
-  font-size: 12px;
-  line-height: 1.4;
-}
 
 [data-plugin-id='community.task-runner'].tr-workbench-panel-root,
 [data-plugin-id='community.task-runner'] .tr-workbench-panel-root {

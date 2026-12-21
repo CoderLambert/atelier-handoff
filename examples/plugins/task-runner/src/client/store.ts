@@ -252,6 +252,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
     const cleanCmd = String(spec.command || '').trim();
     if (!cleanCmd) return;
     const cleanName = String(spec.name || cleanCmd).trim();
+    const gen = projectGen;
     state.error = '';
     emitStore();
 
@@ -293,6 +294,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
         name: cleanName,
         command: cleanCmd,
       });
+      if (!aliveGlobal || gen !== projectGen) return;
       if (started?.runId) {
         upsertRun(started, { selectIfNew: true });
         state.selectedRunId = started.runId;
@@ -309,6 +311,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
                   // Output is synchronized via worker.event task.output to avoid duplication.
                 },
                 onEnd: (finalRun) => {
+                  if (!aliveGlobal || gen !== projectGen) return;
                   if (finalRun?.runId) upsertRun(finalRun);
                 },
                 onError: () => undefined,
@@ -318,6 +321,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
         }
       }
     } catch (err) {
+      if (!aliveGlobal || gen !== projectGen) return;
       state.error = toErrorMessage(err);
       emitStore();
       sdk.ui.toast({ message: state.error, tone: 'error', durationMs: 2600 });
@@ -325,10 +329,13 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
   }
 
   async function stopTask(runId?: string): Promise<void> {
+    const gen = projectGen;
     try {
       const res = await sdk.worker.call<StopResponse>('tasks.stop', runId ? { runId } : {});
+      if (!aliveGlobal || gen !== projectGen) return;
       if (res?.run) upsertRun(res.run);
     } catch (err) {
+      if (!aliveGlobal || gen !== projectGen) return;
       sdk.ui.toast({ message: toErrorMessage(err), tone: 'error', durationMs: 2200 });
     }
   }
@@ -400,6 +407,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
     aliveGlobal = false;
     cleanupWorkerEvents?.();
     cleanupWorkerEvents = null;
+    storeListeners.clear();
   }
 
   return {

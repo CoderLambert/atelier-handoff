@@ -610,12 +610,29 @@
 }
 
 [data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {
-  padding: 4px 5px;
+  padding: 2px 5px;
+  cursor: default;
 }
 
-[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row:focus-visible {
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  border-radius: calc(var(--grp-radius) - 2px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-btn:focus-visible {
   outline: 2px solid var(--grp-primary);
-  outline-offset: -1px;
+  outline-offset: 1px;
 }
 
 [data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {
@@ -628,10 +645,16 @@
 }
 
 [data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  max-width: 68%;
   font-weight: 500;
+}
+
+[data-plugin-id='community.git-release-pilot']
+  .grp-sidebar-file-meta:has(.grp-sidebar-file-dir)
+  .grp-row-path {
+  flex: 0 1 auto;
+  max-width: 68%;
 }
 
 [data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {

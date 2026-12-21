@@ -1,9 +1,9 @@
 /**
  * @file Git Release Pilot 工作台左侧栏（ide-sidebar）紧凑变更与快捷提交视图。
- * @implementation 面向 200-380px 窄侧栏的 Operate 模式布局：展示分支与脏文件计数、可勾选变更列表（点击直达 ide-main Diff 视图）以及底部快捷 Conventional Commit 表单；按 projectId 隔离并防并发请求串台。
- * @updated 2026-12-20T21:18:00-08:00
+ * @implementation 面向 200-380px 窄侧栏的 Operate 模式布局：展示分支与脏文件计数、可勾选变更列表（点击直达 ide-main Diff 视图）以及底部快捷 Conventional Commit 表单；按 projectId 隔离并分离 overview/project 代次，杜绝并发刷新锁死提交态。
+ * @updated 2026-12-20T21:26:00-08:00
  */
-import type { ComponentType, FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { ComponentType, FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, GitBranch, RefreshCw, Rocket } from 'lucide-react';
 import type {
@@ -32,7 +32,7 @@ export interface GitSidebarSlotProps {
   }>;
   readonly getStatusBadge: (file: GitFileStatus) => GitStatusBadgeInfo;
   readonly getErrorMessage: (err: unknown) => string;
-  readonly onOpenDiff: (path?: string) => void;
+  readonly onOpenDiff: (path?: string, projectId?: string | null) => void;
   readonly onOpenStudio: () => void;
 }
 
@@ -62,21 +62,27 @@ export function GitSidebarSlot({
   const [commitType, setCommitType] = useState<CommitTypeKey>('feat');
   const [commitSubject, setCommitSubject] = useState('');
   const [committing, setCommitting] = useState(false);
-  const reqGenRef = useRef(0);
+
+  const overviewGenRef = useRef(0);
+  const projectGenRef = useRef(0);
+  const initializedSelectionRef = useRef(false);
 
   const loadOverview = useCallback(async () => {
-    const gen = ++reqGenRef.current;
+    const gen = ++overviewGenRef.current;
     setLoading(true);
     setError('');
     try {
       const res = await sdk.worker.call<GitOverviewResult>('git.overview', { limit: 15 });
-      if (reqGenRef.current !== gen) return;
+      if (overviewGenRef.current !== gen) return;
       const nextFiles = Array.isArray(res?.files) ? res.files : [];
       setBranch(res?.branch || 'HEAD');
       setFiles(nextFiles);
       setSelectedPaths((prev) => {
         const valid = new Set(nextFiles.map((f) => f.path));
-        if (prev.size === 0) return valid;
+        if (!initializedSelectionRef.current) {
+          initializedSelectionRef.current = true;
+          return valid;
+        }
         const next = new Set<string>();
         for (const p of prev) {
           if (valid.has(p)) next.add(p);
@@ -84,22 +90,25 @@ export function GitSidebarSlot({
         return next;
       });
     } catch (err) {
-      if (reqGenRef.current !== gen) return;
+      if (overviewGenRef.current !== gen) return;
       setError(getErrorMessage(err));
     } finally {
-      if (reqGenRef.current === gen) {
+      if (overviewGenRef.current === gen) {
         setLoading(false);
       }
     }
   }, [sdk, getErrorMessage]);
 
   useEffect(() => {
-    reqGenRef.current += 1;
+    projectGenRef.current += 1;
+    overviewGenRef.current += 1;
+    initializedSelectionRef.current = false;
     setBranch('HEAD');
     setFiles([]);
     setSelectedPaths(new Set());
     setError('');
     setCommitSubject('');
+    setCommitting(false);
     void loadOverview();
 
     let alive = true;
@@ -119,12 +128,14 @@ export function GitSidebarSlot({
 
     return () => {
       alive = false;
-      reqGenRef.current += 1;
+      projectGenRef.current += 1;
+      overviewGenRef.current += 1;
       unsubEvent?.();
     };
   }, [projectId, sdk, loadOverview]);
 
   const togglePath = (filePath: string) => {
+    initializedSelectionRef.current = true;
     setSelectedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(filePath)) next.delete(filePath);
@@ -148,7 +159,7 @@ export function GitSidebarSlot({
       });
       return;
     }
-    const gen = reqGenRef.current;
+    const projectGen = projectGenRef.current;
     setCommitting(true);
     setError('');
     try {
@@ -157,7 +168,7 @@ export function GitSidebarSlot({
         paths,
         message: formattedMessage,
       });
-      if (reqGenRef.current !== gen) return;
+      if (projectGenRef.current !== projectGen) return;
       const shortOid = String(res?.oid || '').slice(0, 7);
       sdk.ui.toast({
         message: shortOid
@@ -167,9 +178,10 @@ export function GitSidebarSlot({
         durationMs: 2600,
       });
       setCommitSubject('');
+      initializedSelectionRef.current = false;
       void loadOverview();
     } catch (err) {
-      if (reqGenRef.current !== gen) return;
+      if (projectGenRef.current !== projectGen) return;
       const msg = getErrorMessage(err);
       setError(msg);
       sdk.ui.toast({
@@ -179,21 +191,10 @@ export function GitSidebarSlot({
         durationMs: 3200,
       });
     } finally {
-      if (reqGenRef.current === gen) {
+      if (projectGenRef.current === projectGen) {
         setCommitting(false);
       }
     }
-  };
-
-  const handleRowKeyDown = (e: KeyboardEvent<HTMLDivElement>, filePath: string) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onOpenDiff(filePath);
-    }
-  };
-
-  const handleCheckboxClick = (e: MouseEvent<HTMLInputElement>) => {
-    e.stopPropagation();
   };
 
   return (
@@ -237,7 +238,10 @@ export function GitSidebarSlot({
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => setSelectedPaths(new Set(files.map((f) => f.path)))}
+            onClick={() => {
+              initializedSelectionRef.current = true;
+              setSelectedPaths(new Set(files.map((f) => f.path)));
+            }}
             disabled={files.length === 0}
           >
             All
@@ -246,7 +250,10 @@ export function GitSidebarSlot({
             type="button"
             variant="ghost"
             size="xs"
-            onClick={() => setSelectedPaths(new Set())}
+            onClick={() => {
+              initializedSelectionRef.current = true;
+              setSelectedPaths(new Set());
+            }}
             disabled={selectedPaths.size === 0}
           >
             None
@@ -273,28 +280,26 @@ export function GitSidebarSlot({
             const checked = selectedPaths.has(file.path);
             const { name, dir } = splitDisplayPath(file.path);
             return (
-              <div
-                key={file.path}
-                className="grp-row grp-sidebar-row"
-                role="button"
-                tabIndex={0}
-                onClick={() => onOpenDiff(file.path)}
-                onKeyDown={(e) => handleRowKeyDown(e, file.path)}
-                title={`${file.path} (${badge.label}) — click to view diff`}
-              >
+              <div key={file.path} className="grp-row grp-sidebar-row">
                 <input
                   type="checkbox"
                   className="grp-checkbox"
                   checked={checked}
-                  onClick={handleCheckboxClick}
                   onChange={() => togglePath(file.path)}
                   aria-label={`Select ${file.path} for commit`}
                 />
-                <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
-                <span className="grp-sidebar-file-meta">
-                  <span className="grp-row-path">{name}</span>
-                  {dir && <span className="grp-sidebar-file-dir">{dir}</span>}
-                </span>
+                <button
+                  type="button"
+                  className="grp-sidebar-file-btn"
+                  onClick={() => onOpenDiff(file.path, projectId)}
+                  title={`${file.path} (${badge.label}) — click to view diff`}
+                >
+                  <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
+                  <span className="grp-sidebar-file-meta">
+                    <span className="grp-row-path">{name}</span>
+                    {dir && <span className="grp-sidebar-file-dir">{dir}</span>}
+                  </span>
+                </button>
               </div>
             );
           })
