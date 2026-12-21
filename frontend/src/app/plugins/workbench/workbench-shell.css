@@ -1,7 +1,7 @@
 /**
  * @file 全屏四区工作台（WorkbenchShell）与会话顶栏快切入口样式。
  * @implementation 严格遵循 DESIGN.md Operate 模式，100% 消费宿主 --ui-* 语义变量、tabular-nums 与 prefers-reduced-motion；提供无原生滚动条标签栏、边缘渐隐、清晰 :focus-visible 聚焦环与亮/暗双主题 4.5:1 对比度。
- * @updated 2026-12-20T19:26:00-08:00
+ * @updated 2026-12-20T23:29:00-08:00
  */
 
 .wb-topbar-entry {
@@ -282,7 +282,9 @@
 
 .wb-sidebar-content {
   position: relative;
-  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -423,7 +425,9 @@
 
 .wb-main-content {
   position: relative;
-  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

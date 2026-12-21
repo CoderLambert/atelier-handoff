@@ -418,6 +418,8 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-toolbar {
@@ -479,6 +481,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-search-summary {
   font-size: 11px;
   color: var(--ce-muted-fg);
+  flex-shrink: 0;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-results {
@@ -486,9 +489,33 @@
   flex-direction: column;
   gap: 8px;
   flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding-bottom: 8px;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
+  padding-right: 2px;
+  padding-bottom: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {
+  width: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);
+  border-radius: 999px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {
@@ -1938,6 +1965,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-row {
@@ -2018,6 +2046,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 6px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));
@@ -2056,6 +2085,7 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-replace-status {
+  flex-shrink: 0;
   padding: 5px 8px;
   border: 1px solid var(--ce-border);
   border-radius: var(--ce-radius);
