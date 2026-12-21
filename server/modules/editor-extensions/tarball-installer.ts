@@ -5,7 +5,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
-import { mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -407,11 +407,28 @@ export async function installManagedExtensionPackage(
   const finalDir = managedPackageDir(options.dataDir, options.extensionId);
 
   try {
+    const platformKey = `${process.platform}-${process.arch}`;
+    const platformPkg =
+      options.spec.platformPackages && Object.hasOwn(options.spec.platformPackages, platformKey)
+        ? options.spec.platformPackages[platformKey]
+        : undefined;
+    if (options.spec.platformPackages && !platformPkg) {
+      throw new AppError(
+        'INVALID_INPUT',
+        `当前系统架构 (${platformKey}) 暂不支持托管一键安装，请使用系统命令安装。`,
+        400,
+      );
+    }
+    const targetPackageName = platformPkg ? platformPkg.packageName : options.spec.packageName;
+    const entryKind: 'node-script' | 'native-binary' = platformPkg
+      ? 'native-binary'
+      : 'node-script';
+
     let meta: RegistryPackageVersionMeta | null = null;
     let lastError: unknown = null;
     for (const registryUrl of registries) {
       try {
-        meta = await fetchLatestVersionMeta(registryUrl, options.spec.packageName, fetchImpl);
+        meta = await fetchLatestVersionMeta(registryUrl, targetPackageName, fetchImpl);
         break;
       } catch (error) {
         if (error instanceof AppError) throw error;
@@ -450,25 +467,32 @@ export async function installManagedExtensionPackage(
     await assertNoUnbundledRuntimeDependencies(stagingDir);
 
     const pkgInfo = await readPackageJsonInfo(stagingDir, options.spec.binName);
-    const entryRelativePath = pkgInfo?.binRelativePath ?? options.spec.defaultEntryRelativePath;
+    const entryRelativePath =
+      platformPkg?.binaryRelativePath ??
+      pkgInfo?.binRelativePath ??
+      options.spec.defaultEntryRelativePath;
     if (!entryRelativePath) {
-      throw new AppError('INVALID_INPUT', '扩展包缺少可执行的 JS 入口定义。', 400);
+      throw new AppError('INVALID_INPUT', '扩展包缺少可执行的入口定义。', 400);
     }
     const entryAbsPath = resolve(stagingDir, entryRelativePath);
     if (!isPathInside(stagingDir, entryAbsPath)) {
       throw new AppError('INVALID_INPUT', '扩展包入口路径越界。', 400);
     }
     await stat(entryAbsPath);
+    if (entryKind === 'native-binary' && process.platform !== 'win32') {
+      await chmod(entryAbsPath, 0o700);
+    }
 
     const receipt: InstallReceipt = {
       version: 1,
       extensionId: options.extensionId,
-      packageName: options.spec.packageName,
+      packageName: targetPackageName,
       packageVersion: meta.version,
       integrity: meta.integrity,
       platform: process.platform,
       arch: process.arch,
       entryRelativePath,
+      entryKind,
       installedAt: new Date().toISOString(),
     };
     await writeFile(join(stagingDir, 'install-receipt.json'), JSON.stringify(receipt, null, 2), {

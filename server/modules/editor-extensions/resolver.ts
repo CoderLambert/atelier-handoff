@@ -21,6 +21,7 @@ export interface InstallReceipt {
   readonly platform: string;
   readonly arch: string;
   readonly entryRelativePath: string;
+  readonly entryKind?: 'node-script' | 'native-binary';
   readonly installedAt: string;
 }
 
@@ -147,7 +148,12 @@ export async function readInstallReceipt(
       parsed.extensionId !== extensionId ||
       typeof parsed.packageName !== 'string' ||
       typeof parsed.packageVersion !== 'string' ||
-      typeof parsed.entryRelativePath !== 'string'
+      typeof parsed.entryRelativePath !== 'string' ||
+      (parsed.entryKind !== undefined &&
+        parsed.entryKind !== 'node-script' &&
+        parsed.entryKind !== 'native-binary') ||
+      (parsed.entryKind === 'native-binary' &&
+        (parsed.platform !== process.platform || parsed.arch !== process.arch))
     ) {
       return null;
     }
@@ -167,7 +173,13 @@ export async function resolveManagedPackage(
   const pkgRoot = managedPackageDir(dataDir, extensionId);
   const realPkgRoot = await realpath(pkgRoot).catch(() => pkgRoot);
   const candidate = resolve(pkgRoot, receipt.entryRelativePath);
-  if (!(await isReadableFile(candidate))) return null;
+  if (!isPathInside(pkgRoot, candidate)) return null;
+  const isNativeBinary = receipt.entryKind === 'native-binary';
+  if (isNativeBinary) {
+    if (!(await isExecutableFile(candidate))) return null;
+  } else if (!(await isReadableFile(candidate))) {
+    return null;
+  }
 
   const realCandidate = await realpath(candidate).catch(() => null);
   if (!realCandidate || !isPathInside(realPkgRoot, realCandidate)) {
@@ -177,8 +189,8 @@ export async function resolveManagedPackage(
   return {
     source: 'managed',
     version: receipt.packageVersion,
-    command: process.execPath,
-    args: [realCandidate],
+    command: isNativeBinary ? realCandidate : process.execPath,
+    args: isNativeBinary ? [] : [realCandidate],
     entryPath: realCandidate,
   };
 }

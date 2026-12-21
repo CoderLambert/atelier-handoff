@@ -3051,6 +3051,44 @@
   font-weight: 600;
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px 4px 8px;
+  border-radius: calc(var(--ce-radius) - 1px);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-muted);
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-cmd {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--ce-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  user-select: all;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn[data-copied='true'] {
+  color: var(--ce-success);
+  border-color: color-mix(in srgb, var(--ce-success) 45%, transparent);
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-ext-error-note {
   font-size: 10px;
   line-height: 1.35;

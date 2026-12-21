@@ -65,12 +65,26 @@ export const editorExtensionRegistryModes = ['auto', 'npmjs', 'npmmirror', 'cust
 export type EditorExtensionRegistryMode = (typeof editorExtensionRegistryModes)[number];
 export const editorExtensionRegistryModeSchema = z.enum(editorExtensionRegistryModes);
 
+export const editorExtensionPlatformPackageSchema = z.looseObject({
+  packageName: z.string().min(1),
+  binaryRelativePath: z.string().min(1),
+});
+export type EditorExtensionPlatformPackage = z.infer<typeof editorExtensionPlatformPackageSchema>;
+
 export const editorExtensionPackageSpecSchema = z.looseObject({
   packageName: z.string().min(1),
   binName: z.string().min(1),
   defaultEntryRelativePath: z.string().min(1).optional(),
+  platformPackages: z.record(z.string(), editorExtensionPlatformPackageSchema).optional(),
 });
 export type EditorExtensionPackageSpec = z.infer<typeof editorExtensionPackageSpecSchema>;
+
+export const editorExtensionInstallHintsSchema = z.looseObject({
+  macos: z.string().min(1).optional(),
+  linux: z.string().min(1).optional(),
+  windows: z.string().min(1).optional(),
+});
+export type EditorExtensionInstallHints = z.infer<typeof editorExtensionInstallHintsSchema>;
 
 export const editorExtensionRecommendWhenSchema = z.looseObject({
   anyFiles: z.array(z.string()).optional(),
@@ -90,6 +104,7 @@ export const editorExtensionManifestSchema = z.looseObject({
   sourcePluginId: z.string().min(1).optional(),
   packageSpec: editorExtensionPackageSpecSchema.optional(),
   recommendWhen: editorExtensionRecommendWhenSchema.optional(),
+  installHints: editorExtensionInstallHintsSchema.optional(),
   settingsSchema: z.array(editorExtensionSettingFieldSchema).optional(),
 });
 export type EditorExtensionManifest = z.infer<typeof editorExtensionManifestSchema>;

@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
-import { usePluginI18n } from './i18n';
+import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
 import {
@@ -44,6 +44,7 @@ import {
   formatBytes,
   inferLanguage,
   PLUGIN_ID,
+  resolvePlatformInstallHint,
   type BottomDrawerTab,
   type CodeExplorerActions,
   type FileStatResponse,
@@ -88,7 +89,7 @@ export function CodeViewerSurface({
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
-  const { t } = usePluginI18n();
+  const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
   const [selection, setSelection] = useState<{
     readonly startLine: number;
@@ -101,6 +102,95 @@ export function CodeViewerSurface({
   const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save') => {
     setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
+
+  const handleFormatDocument = useCallback(() => {
+    triggerEditorAction('format');
+    const activePath = editorTabs.state.activePath;
+    const extApi = sdk.workbench?.editorExtensions;
+    if (!activePath || !extApi) return;
+    const lower = activePath.toLowerCase();
+    const extLang = lower.endsWith('.tsx')
+      ? 'typescriptreact'
+      : lower.endsWith('.jsx')
+        ? 'javascriptreact'
+        : /\.(?:ts|mts|cts)$/u.test(lower)
+          ? 'typescript'
+          : /\.(?:js|mjs|cjs)$/u.test(lower)
+            ? 'javascript'
+            : lower.endsWith('.jsonc')
+              ? 'jsonc'
+              : lower.endsWith('.json')
+                ? 'json'
+                : lower.endsWith('.css')
+                  ? 'css'
+                  : lower.endsWith('.scss')
+                    ? 'scss'
+                    : lower.endsWith('.less')
+                      ? 'less'
+                      : lower.endsWith('.html') || lower.endsWith('.htm')
+                        ? 'html'
+                        : lower.endsWith('.md') || lower.endsWith('.mdx')
+                          ? 'markdown'
+                          : lower.endsWith('.yml') || lower.endsWith('.yaml')
+                            ? 'yaml'
+                            : lower.endsWith('.graphql') || lower.endsWith('.gql')
+                              ? 'graphql'
+                              : lower.endsWith('.py') || lower.endsWith('.pyi')
+                                ? 'python'
+                                : lower.endsWith('.go')
+                                  ? 'go'
+                                  : lower.endsWith('.rs')
+                                    ? 'rust'
+                                    : lower.endsWith('.toml')
+                                      ? 'toml'
+                                      : lower.endsWith('.sh') ||
+                                          lower.endsWith('.bash') ||
+                                          lower.endsWith('.zsh')
+                                        ? 'shell'
+                                        : null;
+    if (!extLang) return;
+    const requestedPath = activePath;
+    void extApi
+      .list({ projectId: projectId ?? null })
+      .then((res) => {
+        if (!res.ok || editorTabs.state.activePath !== requestedPath) return;
+        const matching = res.data.items.filter(
+          (item) =>
+            item.manifest.kind === 'formatter' &&
+            item.effectiveEnabled &&
+            item.manifest.languages.includes(extLang),
+        );
+        if (matching.length === 0) return;
+        const hasInstalled = matching.some(
+          (item) => item.installState === 'installed' || item.installState === 'workspace-local',
+        );
+        if (hasInstalled) return;
+        const missing = matching.find((item) => item.installState === 'not-installed');
+        if (!missing) return;
+        const dict = PLUGIN_I18N_DICTIONARIES[locale];
+        const nameKey = missing.manifest.nameKey;
+        const displayName = Object.prototype.hasOwnProperty.call(dict, nameKey)
+          ? t(nameKey as PluginMessageKey)
+          : nameKey;
+        if (missing.manifest.installable) {
+          sdk.ui.toast({
+            message: t('editor.formatMissingInstallable', { name: displayName }),
+            tone: 'warning',
+            durationMs: 4200,
+          });
+          return;
+        }
+        const cmd = resolvePlatformInstallHint(missing.manifest.installHints);
+        if (cmd) {
+          sdk.ui.toast({
+            message: t('editor.formatMissingCli', { name: displayName, cmd }),
+            tone: 'warning',
+            durationMs: 4800,
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [editorTabs.state.activePath, locale, projectId, sdk, t, triggerEditorAction]);
   const [copiedPath, setCopiedPath] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
@@ -621,7 +711,7 @@ export function CodeViewerSurface({
                   type="button"
                   className="ce-btn"
                   disabled={streaming || statPending}
-                  onClick={() => triggerEditorAction('format')}
+                  onClick={handleFormatDocument}
                   title={t('editor.formatTitle')}
                 >
                   <Sparkles size={12} aria-hidden="true" />

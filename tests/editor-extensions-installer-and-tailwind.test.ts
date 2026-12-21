@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, symlink, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -15,6 +15,7 @@ import {
   createEditorExtensionService,
   extractTarGzSafely,
   installManagedExtensionPackage,
+  resolveManagedPackage,
   resolveWorkspaceNodePackage,
   uninstallManagedExtensionPackage,
   verifySha512Integrity,
@@ -328,6 +329,97 @@ test('tarball installer blocks SSRF URLs and unbundled runtime dependencies', as
           fetchImpl: mockFetch,
         }),
       /未内置的运行时依赖/,
+    );
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+
+test('installManagedExtensionPackage supports native platformPackages binary with chmod 0700 and direct execution', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-native-bin-'));
+  try {
+    const platformKey = `${process.platform}-${process.arch}`;
+    const binName = process.platform === 'win32' ? 'biome.exe' : 'biome';
+    const pkgName = `@biomejs/cli-${platformKey}`;
+    const tarGz = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({ name: pkgName, version: '2.0.0' }),
+      },
+      {
+        name: `package/${binName}`,
+        content: '#!/bin/sh\necho biome-ok\n',
+      },
+    ]);
+    const integrity = `sha512-${createHash('sha512').update(tarGz).digest('base64')}`;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes(encodeURIComponent(pkgName.slice(1))) && url.endsWith('/latest')) {
+        return new Response(
+          JSON.stringify({
+            version: '2.0.0',
+            dist: {
+              tarball: 'https://registry.npmjs.org/@biomejs/cli/-/cli-2.0.0.tgz',
+              integrity,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('.tgz')) {
+        return new Response(new Uint8Array(tarGz), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const receipt = await installManagedExtensionPackage({
+      dataDir,
+      extensionId: 'formatter.biome',
+      spec: {
+        packageName: '@biomejs/biome',
+        binName: 'biome',
+        platformPackages: {
+          [platformKey]: { packageName: pkgName, binaryRelativePath: binName },
+        },
+      },
+      registryMode: 'npmjs',
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(receipt.packageName, pkgName);
+    assert.equal(receipt.entryKind, 'native-binary');
+    assert.equal(receipt.entryRelativePath, binName);
+
+    const resolved = await resolveManagedPackage(dataDir, 'formatter.biome');
+    assert.ok(resolved);
+    assert.equal(resolved.source, 'managed');
+    assert.equal(resolved.version, '2.0.0');
+    assert.equal(resolved.command, resolved.entryPath);
+    assert.deepEqual(resolved.args, []);
+    if (process.platform !== 'win32') {
+      const info = await stat(resolved.entryPath);
+      assert.equal(info.mode & 0o777, 0o700);
+    }
+
+    // Unsupported platform architecture fails fast with clear error.
+    await assert.rejects(
+      () =>
+        installManagedExtensionPackage({
+          dataDir,
+          extensionId: 'formatter.biome',
+          spec: {
+            packageName: '@biomejs/biome',
+            binName: 'biome',
+            platformPackages: {
+              'unsupported-os-arch': { packageName: '@biomejs/cli-other', binaryRelativePath: 'biome' },
+            },
+          },
+          registryMode: 'npmjs',
+          fetchImpl: mockFetch,
+        }),
+      /暂不支持托管一键安装/,
     );
   } finally {
     await rm(dataDir, { recursive: true, force: true });

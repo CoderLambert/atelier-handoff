@@ -71,6 +71,8 @@ const EN_MESSAGES = {
   'editor.saveCleanTitle': 'All changes saved',
   'editor.format': 'Format',
   'editor.formatTitle': 'Format document (Shift+Alt+F)',
+  'editor.formatMissingInstallable': '{name} is not installed. Click Install in the Extensions sidebar.',
+  'editor.formatMissingCli': '{name} not found on PATH. Run: {cmd}',
   'editor.refs': 'Refs',
   'editor.refsTitle': 'Find semantic references at cursor (Shift+F12)',
   'editor.findTitle': 'Find in file (Cmd/Ctrl+F)',
@@ -200,6 +202,9 @@ const EN_MESSAGES = {
   'extensions.uninstall': 'Uninstall',
   'extensions.confirmUninstall': 'Confirm',
   'extensions.cancel': 'Cancel',
+  'extensions.copy': 'Copy',
+  'extensions.copied': 'Copied',
+  'extensions.copyInstallCmd': 'Copy install command',
   'extensions.sourceWorkspace': 'Workspace',
   'extensions.sourceManaged': 'Managed',
   'extensions.sourceSystemPath': 'System',
@@ -252,7 +257,7 @@ const EN_MESSAGES = {
     'Format Markdown/MDX, JSON/JSONC, YAML, TS/JS, CSS/SCSS/LESS, HTML, and GraphQL via workspace or managed Prettier.',
   'editorExtensions.items.biome.name': 'Biome Formatter',
   'editorExtensions.items.biome.description':
-    'Fast formatting for TS/JS, JSON/JSONC, and CSS using workspace or system Biome.',
+    'Fast formatting for TS/JS, JSON/JSONC, and CSS using workspace, managed, or system Biome.',
   'editorExtensions.items.ruff.name': 'Ruff Python Formatter',
   'editorExtensions.items.ruff.description':
     'Ultra-fast Python formatting using system Ruff CLI (ruff format), compatible with Black.',
@@ -264,7 +269,7 @@ const EN_MESSAGES = {
     'Official Rust source code formatting via system rustfmt (respects rustfmt.toml).',
   'editorExtensions.items.taplo.name': 'Taplo TOML Formatter',
   'editorExtensions.items.taplo.description':
-    'Format Cargo.toml, pyproject.toml, and TOML files via system Taplo CLI.',
+    'Format Cargo.toml, pyproject.toml, and TOML files via managed or system Taplo CLI.',
   'editorExtensions.items.shfmt.name': 'Shell Formatter (shfmt)',
   'editorExtensions.items.shfmt.description':
     'Format Bash, Zsh, and POSIX shell scripts via system shfmt.',
@@ -335,6 +340,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saveCleanTitle': '所有更改已保存',
   'editor.format': '格式化',
   'editor.formatTitle': '格式化当前文件 (Shift+Alt+F)',
+  'editor.formatMissingInstallable': '{name} 尚未安装，请在左侧「扩展」面板一键安装。',
+  'editor.formatMissingCli': '本机未检测到 {name}，可在终端运行：{cmd}',
   'editor.refs': '引用',
   'editor.refsTitle': '查找光标处符号的语义引用 (Shift+F12)',
   'editor.findTitle': '在文件内查找 (Cmd/Ctrl+F)',
@@ -463,6 +470,9 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.uninstall': '卸载',
   'extensions.confirmUninstall': '确认卸载',
   'extensions.cancel': '取消',
+  'extensions.copy': '复制',
+  'extensions.copied': '已复制',
+  'extensions.copyInstallCmd': '复制安装命令',
   'extensions.sourceWorkspace': '工作区',
   'extensions.sourceManaged': '托管',
   'extensions.sourceSystemPath': '系统',
@@ -511,7 +521,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
     '使用工作区或托管 Prettier 格式化 Markdown/MDX、JSON/JSONC、YAML、TS/JS、CSS/SCSS/LESS、HTML 与 GraphQL。',
   'editorExtensions.items.biome.name': 'Biome 代码格式化',
   'editorExtensions.items.biome.description':
-    '使用工作区或本机 Biome 高速格式化 TS/JS、JSON/JSONC 与 CSS。',
+    '使用工作区、托管或本机 Biome 高速格式化 TS/JS、JSON/JSONC 与 CSS。',
   'editorExtensions.items.ruff.name': 'Ruff Python 格式化',
   'editorExtensions.items.ruff.description':
     '使用本机 Ruff（ruff format）高速格式化 Python 代码，兼容 Black 规范。',
@@ -523,7 +533,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
     '使用 Rust 官方 rustfmt 格式化 Rust 源码（自动遵循 rustfmt.toml）。',
   'editorExtensions.items.taplo.name': 'Taplo TOML 格式化',
   'editorExtensions.items.taplo.description':
-    '使用本机 Taplo 格式化 Cargo.toml、pyproject.toml 等 TOML 配置文件。',
+    '使用托管或本机 Taplo 格式化 Cargo.toml、pyproject.toml 等 TOML 配置文件。',
   'editorExtensions.items.shfmt.name': 'Shell 脚本格式化 (shfmt)',
   'editorExtensions.items.shfmt.description':
     '使用本机 shfmt 格式化 Bash / Zsh / POSIX Shell 脚本。',

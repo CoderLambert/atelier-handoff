@@ -354,3 +354,18 @@ export function basename(filePath: string): string {
   const idx = filePath.lastIndexOf('/');
   return idx >= 0 ? filePath.slice(idx + 1) : filePath;
 }
+
+export function resolvePlatformInstallHint(
+  hints?: {
+    readonly macos?: string;
+    readonly linux?: string;
+    readonly windows?: string;
+  },
+): string | null {
+  if (!hints) return null;
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '').toLowerCase() : '';
+  if (ua.includes('win')) return hints.windows ?? hints.macos ?? hints.linux ?? null;
+  if (ua.includes('mac')) return hints.macos ?? hints.linux ?? hints.windows ?? null;
+  if (ua.includes('linux')) return hints.linux ?? hints.macos ?? hints.windows ?? null;
+  return hints.macos ?? hints.linux ?? hints.windows ?? null;
+}

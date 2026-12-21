@@ -3,7 +3,7 @@
  * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
  * @updated 2026-12-21T08:06:00-08:00
  */
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   AtelierHostSDK,
   EditorExtensionRuntimeItem,
@@ -12,7 +12,7 @@ import type {
   PluginSlotRenderProps,
 } from '@atelier/plugin-sdk';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
-import { PLUGIN_ID } from './types';
+import { copyText, PLUGIN_ID, resolvePlatformInstallHint } from './types';
 
 export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor';
 
@@ -149,11 +149,32 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
   const [expandedSettingsId, setExpandedSettingsId] = useState<string | null>(null);
   const [draftInputs, setDraftInputs] = useState<Readonly<Record<string, string>>>({});
+  const [copiedHintId, setCopiedHintId] = useState<string | null>(null);
+  const copyHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyHintTimerRef.current) clearTimeout(copyHintTimerRef.current);
+    };
+  }, []);
 
   const resolveManifestText = useCallback(
     (key: string): string => (isPluginMessageKey(key, dict) ? t(key) : key),
     [dict, t],
   );
+
+  const handleCopyInstallHint = useCallback((id: string, cmd: string) => {
+    void copyText(cmd)
+      .then(() => {
+        setCopiedHintId(id);
+        if (copyHintTimerRef.current) clearTimeout(copyHintTimerRef.current);
+        copyHintTimerRef.current = setTimeout(() => {
+          copyHintTimerRef.current = null;
+          setCopiedHintId((prev) => (prev === id ? null : prev));
+        }, 1600);
+      })
+      .catch(() => undefined);
+  }, []);
 
   // If projectId becomes unavailable, fall back to global scope cleanly.
   useEffect(() => {
@@ -644,6 +665,31 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                   )}
                   </div>
                 </div>
+
+                {!item.manifest.installable &&
+                  item.effectiveEnabled &&
+                  item.installState === 'not-installed' &&
+                  (() => {
+                    const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
+                    if (!installCmd) return null;
+                    const isCopied = copiedHintId === id;
+                    return (
+                      <div className="ce-ext-install-hint">
+                        <code className="ce-ext-install-cmd" title={installCmd}>
+                          {installCmd}
+                        </code>
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-copy-btn"
+                          data-copied={isCopied || undefined}
+                          title={t('extensions.copyInstallCmd')}
+                          onClick={() => handleCopyInstallHint(id, installCmd)}
+                        >
+                          {isCopied ? t('extensions.copied') : t('extensions.copy')}
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                 {scope === 'project' && projectId && (
                   <div
