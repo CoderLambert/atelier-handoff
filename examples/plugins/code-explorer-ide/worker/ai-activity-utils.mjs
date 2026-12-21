@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE Worker 端 AI 工具修改文件提取与最近修改列表维护纯函数。
  * @implementation 从 Agent Hook beforeToolCall/afterToolCall 载荷中安全提取被写入/编辑的相对路径，自动归一绝对路径并拒绝越界路径，维护按时间倒序去重的有界列表。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-21T01:28:00-08:00
  */
 
 const FILE_MUTATING_TOOL_NAMES = new Set([
@@ -39,7 +39,7 @@ export function normalizeWorkspaceRelativePath(rawPath, workspacePath) {
   const ws = normalizeSlashes(String(workspacePath || '').trim()).replace(/\/+$/u, '');
   if (ws && (rel === ws || rel.startsWith(`${ws}/`))) {
     rel = rel.slice(ws.length);
-  } else if (rel.startsWith('/') || /^[A-Za-z]:\//u.test(rel)) {
+  } else if (rel.startsWith('/') || rel.startsWith('~') || /^[A-Za-z]:\//u.test(rel)) {
     // Absolute path outside workspace root.
     return null;
   }

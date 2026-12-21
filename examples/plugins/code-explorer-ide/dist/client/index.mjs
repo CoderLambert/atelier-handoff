@@ -93,6 +93,7 @@ var EN_MESSAGES = {
   "outline.noActiveFile": "Open a file to inspect its symbols.",
   "outline.empty": "No symbols found in current file.",
   "outline.count": "{count}",
+  "outline.symbolTitle": "{name} (Ln {line})",
   // Code Viewer & Toolbar
   "editor.empty": "Select a file from the Code Explorer sidebar to start viewing or editing.",
   "editor.streaming": "Streaming...",
@@ -210,6 +211,7 @@ var ZH_MESSAGES = {
   "outline.noActiveFile": "\u6253\u5F00\u6587\u4EF6\u540E\u5373\u53EF\u67E5\u770B\u4EE3\u7801\u5927\u7EB2\u3002",
   "outline.empty": "\u5F53\u524D\u6587\u4EF6\u672A\u63D0\u53D6\u5230\u7B26\u53F7\u3002",
   "outline.count": "{count}",
+  "outline.symbolTitle": "{name}\uFF08\u7B2C {line} \u884C\uFF09",
   // Code Viewer & Toolbar
   "editor.empty": "\u4ECE\u5DE6\u4FA7\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u9009\u62E9\u6587\u4EF6\u5373\u53EF\u5F00\u59CB\u6D4F\u89C8\u6216\u7F16\u8F91\u3002",
   "editor.streaming": "\u52A0\u8F7D\u4E2D...",
@@ -3064,7 +3066,7 @@ function OutlinePanel({
             className: "ce-outline-item",
             style: { paddingLeft: `${8 + sym.depth * 12}px` },
             onClick: () => onSelectSymbol(sym),
-            title: `${sym.name} (Ln ${sym.line})`,
+            title: t("outline.symbolTitle", { name: sym.name, line: sym.line }),
             children: [
               /* @__PURE__ */ jsx4("span", { className: `ce-outline-kind ${badge.cls}`, "aria-hidden": "true", children: badge.label }),
               /* @__PURE__ */ jsx4("span", { className: "ce-outline-name", children: sym.name }),
@@ -6567,11 +6569,13 @@ function activate(sdk) {
     return files;
   };
   const clearAiTouchedFiles = async (projectId) => {
-    bumpAiTouchedRev(scopeKey(projectId));
+    const key = scopeKey(projectId);
+    bumpAiTouchedRev(key);
     aiTouchedStore.update(projectId, () => []);
     try {
       await sdk.worker.call("activity.clearAiTouchedFiles", {}, { projectId });
     } catch {
+      aiTouchedFetchedScopes.delete(key);
     }
   };
   function useReferencesPanel(projectId) {

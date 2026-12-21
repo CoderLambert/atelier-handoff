@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P1 的三项增效能力：代码大纲（Outline）、AI 会话双向联动（选区引用与 AI 修改标注）及中英文双语跟随。
  * @implementation 覆盖 outline-utils 多语言提取、ai-link-utils 引用格式化、i18n 双语词典完整性、worker AI 修改追踪 IPC 与静态 CSS/契约守卫。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-21T01:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.ts';
@@ -186,6 +186,10 @@ test('ai-activity-utils extracts workspace-relative paths, ignores read-only too
     extractTouchedPathsFromToolInput('Write', { path: 'src/bad\x1f.ts' }, '/repo'),
     [],
   );
+  assert.deepEqual(
+    extractTouchedPathsFromToolInput('Write', { path: '~/.bashrc' }, '/repo'),
+    [],
+  );
 
   const merged = mergeAiTouchedFiles(
     [{ path: 'src/old.ts', toolName: 'Edit', runId: 'r1', at: 1 }],
@@ -296,6 +300,61 @@ test('worker tracks AI-modified files across beforeToolCall/afterToolCall and su
     };
     assert.deepEqual(
       afterOoo.files.map((f) => f.path),
+      ['src/succeeded.ts', 'src/index.ts'],
+    );
+
+    // 2c. Non-true outcomes ('stopped' / 'unknown') do NOT record files as AI-modified
+    await callWorker('hooks.beforeToolCall', {
+      runId: 'run-3',
+      toolCallId: 'call-stopped',
+      toolName: 'Edit',
+      toolInput: { file_path: 'src/stopped.ts' },
+    });
+    await callWorker('hooks.afterToolCall', {
+      runId: 'run-3',
+      toolCallId: 'call-stopped',
+      toolName: 'Edit',
+      ok: 'stopped',
+    });
+    await callWorker('hooks.beforeToolCall', {
+      runId: 'run-3',
+      toolCallId: 'call-unknown',
+      toolName: 'Write',
+      toolInput: { file_path: 'src/unknown.ts' },
+    });
+    await callWorker('hooks.afterToolCall', {
+      runId: 'run-3',
+      toolCallId: 'call-unknown',
+      toolName: 'Write',
+      ok: 'unknown',
+    });
+    const afterNonTrue = (await callWorker('activity.getAiTouchedFiles', {})) as {
+      files: Array<{ path: string }>;
+    };
+    assert.deepEqual(
+      afterNonTrue.files.map((f) => f.path),
+      ['src/succeeded.ts', 'src/index.ts'],
+    );
+
+    // 2d. hooks.onRunCompleted purges leftover pendingAiToolPaths for that runId
+    await callWorker('hooks.beforeToolCall', {
+      runId: 'run-stale',
+      toolCallId: 'call-orphan',
+      toolName: 'Edit',
+      toolInput: { file_path: 'src/orphan.ts' },
+    });
+    await callWorker('hooks.onRunCompleted', { runId: 'run-stale', status: 'completed' });
+    await callWorker('hooks.afterToolCall', {
+      runId: 'run-stale',
+      toolCallId: 'call-orphan',
+      toolName: 'Edit',
+      ok: true,
+    });
+    const afterPurge = (await callWorker('activity.getAiTouchedFiles', {})) as {
+      files: Array<{ path: string }>;
+    };
+    assert.deepEqual(
+      afterPurge.files.map((f) => f.path),
       ['src/succeeded.ts', 'src/index.ts'],
     );
 

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-21T01:28:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -58,6 +58,7 @@ const EN_MESSAGES = {
   'outline.noActiveFile': 'Open a file to inspect its symbols.',
   'outline.empty': 'No symbols found in current file.',
   'outline.count': '{count}',
+  'outline.symbolTitle': '{name} (Ln {line})',
 
   // Code Viewer & Toolbar
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
@@ -185,6 +186,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'outline.noActiveFile': '打开文件后即可查看代码大纲。',
   'outline.empty': '当前文件未提取到符号。',
   'outline.count': '{count}',
+  'outline.symbolTitle': '{name}（第 {line} 行）',
 
   // Code Viewer & Toolbar
   'editor.empty': '从左侧资源管理器中选择文件即可开始浏览或编辑。',

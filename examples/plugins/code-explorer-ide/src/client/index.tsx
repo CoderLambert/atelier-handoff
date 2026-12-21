@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-21T01:28:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -550,12 +550,14 @@ export function activate(sdk: AtelierHostSDK): void {
   };
 
   const clearAiTouchedFiles = async (projectId: string | null): Promise<void> => {
-    bumpAiTouchedRev(scopeKey(projectId));
+    const key = scopeKey(projectId);
+    bumpAiTouchedRev(key);
     aiTouchedStore.update(projectId, () => []);
     try {
       await sdk.worker.call('activity.clearAiTouchedFiles', {}, { projectId });
     } catch {
-      // ignore
+      // Force re-fetch on next mount/refresh so UI reconciles with worker state.
+      aiTouchedFetchedScopes.delete(key);
     }
   };
 

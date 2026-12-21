@@ -671,7 +671,7 @@ async function handleRpc(method, params) {
       if (queue && queue.length === 0) {
         pendingAiToolPaths.delete(key);
       }
-      if (input.ok !== false && Array.isArray(batch) && batch.length > 0) {
+      if (input.ok === true && Array.isArray(batch) && batch.length > 0) {
         aiTouchedFiles = mergeAiTouchedFiles(aiTouchedFiles, batch, {
           toolName,
           runId: runId || null,

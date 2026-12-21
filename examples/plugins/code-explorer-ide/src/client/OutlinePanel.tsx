@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠代码大纲（Outline）面板。
  * @implementation 消费当前激活标签页的实时内容，调用 extractDocumentSymbols 提取函数/类/接口/标题等符号，支持轻量筛选与一键跳转到定义行。
- * @updated 2026-12-21T00:46:00-08:00
+ * @updated 2026-12-21T01:28:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
@@ -113,7 +113,7 @@ export function OutlinePanel({
                         className="ce-outline-item"
                         style={{ paddingLeft: `${8 + sym.depth * 12}px` }}
                         onClick={() => onSelectSymbol(sym)}
-                        title={`${sym.name} (Ln ${sym.line})`}
+                        title={t('outline.symbolTitle', { name: sym.name, line: sym.line })}
                       >
                         <span className={`ce-outline-kind ${badge.cls}`} aria-hidden="true">
                           {badge.label}
