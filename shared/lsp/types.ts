@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主 LSP 诊断、语义导航、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
  * @implementation 统一使用工作区相对路径与 1-based 行列号，供服务端、前端 sdk.workbench.diagnostics、Monaco 适配层与 Agent MCP 工具复用，保持零 Node/React 依赖。
- * @updated 2026-12-20T08:03:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import { z } from 'zod';
 
@@ -45,6 +45,23 @@ export const lspHoverResultSchema = z.looseObject({
   range: lspRangeSchema.optional(),
 });
 export type LspHoverResult = z.infer<typeof lspHoverResultSchema>;
+
+export const lspDocumentSymbolSchema = z.looseObject({
+  name: z.string(),
+  detail: z.string().optional(),
+  kind: z.number().int().min(1).max(26),
+  line: z.number().int().min(1),
+  column: z.number().int().min(1),
+  endLine: z.number().int().min(1),
+  endColumn: z.number().int().min(1),
+  depth: z.number().int().min(0),
+});
+export type LspDocumentSymbol = z.infer<typeof lspDocumentSymbolSchema>;
+
+export const lspDocumentSymbolsRequestSchema = z.object({
+  path: z.string().trim().min(1).max(1000),
+});
+export type LspDocumentSymbolsRequest = z.infer<typeof lspDocumentSymbolsRequestSchema>;
 
 export const lspServerStateValues = ['idle', 'starting', 'ready', 'unavailable', 'broken'] as const;
 export type LspServerState = (typeof lspServerStateValues)[number];

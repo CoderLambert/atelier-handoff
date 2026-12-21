@@ -1,13 +1,14 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器。
  * @implementation 对标 OpenCode 架构：按 (projectId, serverId, nearestRoot) 单例复用、spawning 并发去重与关停/销毁代际保护、60s broken 熔断冷却、10 分钟空闲回收与工作区路径安全护栏。
- * @updated 2026-12-20T08:21:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type {
   LspDiagnostic,
   LspDiagnosticsListResponse,
+  LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
   LspServerStatus,
@@ -317,6 +318,18 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
       if (!client) return null;
       return client.getHover(normalizedRelative, line, column, signal);
+    },
+
+    async getDocumentSymbols(
+      projectId,
+      relativePath,
+      signal,
+    ): Promise<readonly LspDocumentSymbol[]> {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
+      if (!client || !client.getDocumentSymbols) return [];
+      return client.getDocumentSymbols(normalizedRelative, signal);
     },
 
     async syncDocument(projectId, relativePath, content, version) {

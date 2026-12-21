@@ -1,12 +1,13 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
  * @implementation 抽象 stdio JSON-RPC 客户端与内置 TypeScript Language Service 兜底实现，统一生命周期、文档同步、诊断缓存与查询接口。
- * @updated 2026-12-20T08:03:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import type {
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
+  LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
   LspServerStatus,
@@ -51,6 +52,10 @@ export interface LspBackendClient {
     column: number,
     signal?: AbortSignal,
   ): Promise<LspHoverResult | null>;
+  getDocumentSymbols?(
+    relativePath: string,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDocumentSymbol[]>;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }
@@ -121,6 +126,11 @@ export interface LspManager {
     column: number,
     signal?: AbortSignal,
   ): Promise<LspHoverResult | null>;
+  getDocumentSymbols(
+    projectId: string,
+    relativePath: string,
+    signal?: AbortSignal,
+  ): Promise<readonly LspDocumentSymbol[]>;
   syncDocument(
     projectId: string,
     relativePath: string,

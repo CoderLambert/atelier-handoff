@@ -2740,11 +2740,11 @@ function removePinnedByPrefix(pinned, targetPath) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx
-import { useCallback as useCallback3, useEffect as useEffect5, useMemo as useMemo6, useRef as useRef3, useState as useState5 } from "react";
+import { useCallback as useCallback3, useEffect as useEffect5, useMemo as useMemo6, useRef as useRef4, useState as useState5 } from "react";
 import { createPortal } from "react-dom";
 
 // examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx
-import { useEffect as useEffect4, useMemo as useMemo5, useState as useState4 } from "react";
+import { useEffect as useEffect4, useMemo as useMemo5, useRef as useRef3, useState as useState4 } from "react";
 
 // examples/plugins/code-explorer-ide/src/client/outline-utils.ts
 var MAX_OUTLINE_SYMBOLS = 250;
@@ -2990,6 +2990,49 @@ function extractDocumentSymbols(content, filePath, language) {
   }
   return symbols;
 }
+function mapLspSymbolKind(kind) {
+  switch (kind) {
+    case 12:
+      return "function";
+    case 6:
+    // Method
+    case 9:
+      return "method";
+    case 5:
+    // Class
+    case 23:
+      return "class";
+    case 11:
+      return "interface";
+    case 26:
+      return "type";
+    case 10:
+      return "enum";
+    case 7:
+    // Property
+    case 8:
+    // Field
+    case 22:
+      return "property";
+    default:
+      return "const";
+  }
+}
+function mapLspDocumentSymbolsToOutline(symbols) {
+  const out = [];
+  for (const sym of symbols) {
+    const name = sym.name.trim();
+    if (!name) continue;
+    out.push({
+      name,
+      kind: mapLspSymbolKind(sym.kind),
+      line: Math.max(1, sym.line),
+      column: Math.max(1, sym.column),
+      depth: Math.max(0, Math.min(4, sym.depth ?? 0))
+    });
+  }
+  return out;
+}
 
 // examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx
 import { Fragment as Fragment3, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
@@ -3008,18 +3051,51 @@ function OutlinePanel({
   activePath,
   activeContent,
   activeLanguage,
+  sdk,
+  projectId,
   onSelectSymbol
 }) {
   const { t } = usePluginI18n();
   const [expanded, setExpanded] = useState4(false);
   const [filter, setFilter] = useState4("");
+  const [lspSymbols, setLspSymbols] = useState4(null);
+  const reqGenRef = useRef3(0);
   useEffect4(() => {
     setFilter("");
-  }, [activePath]);
-  const allSymbols = useMemo5(() => {
+    setLspSymbols(null);
+  }, [activePath, projectId]);
+  useEffect4(() => {
+    const getDocumentSymbols = sdk?.workbench?.diagnostics?.getDocumentSymbols;
+    if (!expanded || !activePath || !projectId || !getDocumentSymbols) {
+      setLspSymbols(null);
+      return;
+    }
+    const gen = ++reqGenRef.current;
+    let alive = true;
+    const timer = setTimeout(() => {
+      void getDocumentSymbols({ path: activePath, projectId }).then((res) => {
+        if (!alive || reqGenRef.current !== gen) return;
+        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+          setLspSymbols(mapLspDocumentSymbolsToOutline(res.data));
+        } else {
+          setLspSymbols(null);
+        }
+      }).catch(() => {
+        if (alive && reqGenRef.current === gen) {
+          setLspSymbols(null);
+        }
+      });
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [activeContent, activePath, expanded, projectId, sdk]);
+  const fallbackSymbols = useMemo5(() => {
     if (!activePath || !activeContent) return [];
     return extractDocumentSymbols(activeContent, activePath, activeLanguage);
   }, [activeContent, activeLanguage, activePath]);
+  const allSymbols = lspSymbols && lspSymbols.length > 0 ? lspSymbols : fallbackSymbols;
   const filteredSymbols = useMemo5(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return allSymbols;
@@ -3108,18 +3184,18 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     [aiTouchedFiles]
   );
   const activeFilePath = editorTabs.state.activePath;
-  const rowRefs = useRef3(/* @__PURE__ */ new Map());
-  const tabRefs = useRef3({
+  const rowRefs = useRef4(/* @__PURE__ */ new Map());
+  const tabRefs = useRef4({
     files: null,
     pinned: null
   });
-  const inlineInputRef = useRef3(null);
-  const contextMenuRef = useRef3(null);
-  const confirmDialogRef = useRef3(null);
-  const confirmCancelRef = useRef3(null);
-  const lastTriggerPathRef = useRef3(null);
-  const refreshGenRef = useRef3(0);
-  const dirCacheRef = useRef3(dirCache);
+  const inlineInputRef = useRef4(null);
+  const contextMenuRef = useRef4(null);
+  const confirmDialogRef = useRef4(null);
+  const confirmCancelRef = useRef4(null);
+  const lastTriggerPathRef = useRef4(null);
+  const refreshGenRef = useRef4(0);
+  const dirCacheRef = useRef4(dirCache);
   dirCacheRef.current = dirCache;
   const treeDiagnostics = useMemo6(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
   const gitMap = useMemo6(() => {
@@ -4268,6 +4344,8 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       {
         activePath: activeFilePath,
         activeContent: activeFilePath ? editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ?? "" : "",
+        sdk,
+        projectId,
         onSelectSymbol: (sym) => {
           if (activeFilePath) {
             actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
@@ -4659,7 +4737,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
 import { useCallback as useCallback4, useMemo as useMemo8 } from "react";
 
 // examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx
-import { useMemo as useMemo7, useRef as useRef4, useState as useState6 } from "react";
+import { useMemo as useMemo7, useRef as useRef5, useState as useState6 } from "react";
 import { jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 var DRAWER_TABS = ["problems", "references"];
 var FILTER_ORDER = ["all", "error", "warning"];
@@ -4693,11 +4771,11 @@ function ProblemsDrawer({
   embedded = false
 }) {
   const [filter, setFilter] = useState6("all");
-  const drawerTabRefs = useRef4({
+  const drawerTabRefs = useRef5({
     problems: null,
     references: null
   });
-  const filterTabRefs = useRef4({
+  const filterTabRefs = useRef5({
     all: null,
     error: null,
     warning: null
@@ -5050,7 +5128,7 @@ var ProjectScopedStore = class {
 };
 
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
-import { useCallback as useCallback5, useEffect as useEffect6, useMemo as useMemo9, useRef as useRef5, useState as useState7 } from "react";
+import { useCallback as useCallback5, useEffect as useEffect6, useMemo as useMemo9, useRef as useRef6, useState as useState7 } from "react";
 import { createPortal as createPortal2 } from "react-dom";
 
 // examples/plugins/code-explorer-ide/src/client/quick-open-utils.ts
@@ -5255,11 +5333,11 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
   const [error, setError] = useState7("");
   const [gitMap, setGitMap] = useState7(() => /* @__PURE__ */ new Map());
   const [activeIndex, setActiveIndex] = useState7(0);
-  const triggerRef = useRef5(null);
-  const inputRef = useRef5(null);
-  const listRef = useRef5(null);
-  const fetchGenRef = useRef5(0);
-  const prevProjectRef = useRef5(projectId);
+  const triggerRef = useRef6(null);
+  const inputRef = useRef6(null);
+  const listRef = useRef6(null);
+  const fetchGenRef = useRef6(0);
+  const prevProjectRef = useRef6(projectId);
   const editorTabs = actions.useEditorTabs(projectId);
   const [pinnedPaths] = actions.usePinnedFiles(projectId);
   useEffect6(() => {
@@ -5615,7 +5693,7 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx
-import { useCallback as useCallback6, useEffect as useEffect7, useMemo as useMemo10, useRef as useRef6, useState as useState8 } from "react";
+import { useCallback as useCallback6, useEffect as useEffect7, useMemo as useMemo10, useRef as useRef7, useState as useState8 } from "react";
 import { jsx as jsx9, jsxs as jsxs8 } from "react/jsx-runtime";
 function renderPreviewWithReplace(preview, matchText, showReplace, replaceQuery, caseSensitive) {
   if (!matchText) {
@@ -5664,9 +5742,9 @@ function WorkspaceSearchSurface({
   const [replacing, setReplacing] = useState8(false);
   const [pendingReplaceAll, setPendingReplaceAll] = useState8(null);
   const [replaceSummary, setReplaceSummary] = useState8("");
-  const searchGenRef = useRef6(0);
-  const confirmCancelRef = useRef6(null);
-  const editorTabsRef = useRef6(editorTabs);
+  const searchGenRef = useRef7(0);
+  const confirmCancelRef = useRef7(null);
+  const editorTabsRef = useRef7(editorTabs);
   editorTabsRef.current = editorTabs;
   useEffect7(() => {
     searchGenRef.current += 1;

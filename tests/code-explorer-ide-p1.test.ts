@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P1 的三项增效能力：代码大纲（Outline）、AI 会话双向联动（选区引用与 AI 修改标注）及中英文双语跟随。
  * @implementation 覆盖 outline-utils 多语言提取、ai-link-utils 引用格式化、i18n 双语词典完整性、worker AI 修改追踪 IPC 与静态 CSS/契约守卫。
- * @updated 2026-12-21T01:28:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createPluginAgentHooksDispatcher } from '../server/modules/plugins/external/agent-hooks.ts';
@@ -16,7 +16,8 @@ import {
   PLUGIN_I18N_DICTIONARIES,
   resolvePluginLocale,
 } from '../examples/plugins/code-explorer-ide/src/client/i18n';
-import { extractDocumentSymbols } from '../examples/plugins/code-explorer-ide/src/client/outline-utils';
+import { extractDocumentSymbols, mapLspDocumentSymbolsToOutline } from '../examples/plugins/code-explorer-ide/src/client/outline-utils';
+import { normalizeDocumentSymbols } from '../server/modules/lsp/document-symbols.ts';
 import {
   extractTouchedPathsFromToolInput,
   mergeAiTouchedFiles,
@@ -459,4 +460,57 @@ test('host createPluginAgentHooksDispatcher forwards workspacePath and toolCallI
   assert.equal(calls[1]?.method, 'hooks.afterToolCall');
   assert.equal(calls[1]?.params.workspacePath, '/abs/repo');
   assert.equal(calls[1]?.params.toolCallId, 'toolu_123');
+});
+
+test('normalizeDocumentSymbols and mapLspDocumentSymbolsToOutline handle hierarchical and flat LSP symbols', () => {
+  const hierarchical = normalizeDocumentSymbols([
+    {
+      name: 'UserService',
+      kind: 5,
+      range: { start: { line: 4, character: 0 }, end: { line: 30, character: 1 } },
+      selectionRange: { start: { line: 4, character: 6 }, end: { line: 4, character: 17 } },
+      children: [
+        {
+          name: 'loadUser',
+          detail: '(id: string)',
+          kind: 6,
+          range: { start: { line: 8, character: 2 }, end: { line: 15, character: 3 } },
+          selectionRange: { start: { line: 8, character: 8 }, end: { line: 8, character: 16 } },
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(hierarchical.length, 2);
+  assert.equal(hierarchical[0]?.name, 'UserService');
+  assert.equal(hierarchical[0]?.line, 5);
+  assert.equal(hierarchical[0]?.column, 7);
+  assert.equal(hierarchical[0]?.depth, 0);
+  assert.equal(hierarchical[1]?.name, 'loadUser');
+  assert.equal(hierarchical[1]?.line, 9);
+  assert.equal(hierarchical[1]?.depth, 1);
+
+  const flat = normalizeDocumentSymbols([
+    {
+      name: 'helperFn',
+      kind: 12,
+      location: {
+        uri: 'file:///repo/src/a.ts',
+        range: { start: { line: 1, character: 0 }, end: { line: 3, character: 1 } },
+      },
+    },
+  ]);
+  assert.equal(flat.length, 1);
+  assert.equal(flat[0]?.name, 'helperFn');
+  assert.equal(flat[0]?.line, 2);
+
+  const mapped = mapLspDocumentSymbolsToOutline([...hierarchical, ...flat]);
+  assert.deepEqual(
+    mapped.map((m) => ({ name: m.name, kind: m.kind, depth: m.depth })),
+    [
+      { name: 'UserService', kind: 'class', depth: 0 },
+      { name: 'loadUser', kind: 'method', depth: 1 },
+      { name: 'helperFn', kind: 'function', depth: 0 },
+    ],
+  );
 });

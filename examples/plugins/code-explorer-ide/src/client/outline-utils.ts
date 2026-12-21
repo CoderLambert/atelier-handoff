@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量多语言代码大纲（Outline）符号提取纯函数。
  * @implementation 零外部依赖，支持 TypeScript/JavaScript/TSX/JSX、Python、Go、Rust、Markdown、CSS/SCSS 与 JSON 顶层符号提取，按行号升序输出供侧栏 Outline 列表快速跳转。
- * @updated 2026-12-21T00:37:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 
 export type OutlineSymbolKind =
@@ -306,4 +306,58 @@ export function extractDocumentSymbols(
   }
 
   return symbols;
+}
+
+export interface LspOutlineSymbolInput {
+  readonly name: string;
+  readonly kind: number;
+  readonly line: number;
+  readonly column: number;
+  readonly depth?: number;
+}
+
+function mapLspSymbolKind(kind: number): OutlineSymbolKind {
+  switch (kind) {
+    case 12: // Function
+      return 'function';
+    case 6: // Method
+    case 9: // Constructor
+      return 'method';
+    case 5: // Class
+    case 23: // Struct
+      return 'class';
+    case 11: // Interface
+      return 'interface';
+    case 26: // TypeParameter
+      return 'type';
+    case 10: // Enum
+      return 'enum';
+    case 7: // Property
+    case 8: // Field
+    case 22: // EnumMember
+      return 'property';
+    default:
+      return 'const';
+  }
+}
+
+/**
+ * Converts LSP documentSymbol entries into OutlinePanel items.
+ */
+export function mapLspDocumentSymbolsToOutline(
+  symbols: readonly LspOutlineSymbolInput[],
+): OutlineSymbol[] {
+  const out: OutlineSymbol[] = [];
+  for (const sym of symbols) {
+    const name = sym.name.trim();
+    if (!name) continue;
+    out.push({
+      name,
+      kind: mapLspSymbolKind(sym.kind),
+      line: Math.max(1, sym.line),
+      column: Math.max(1, sym.column),
+      depth: Math.max(0, Math.min(4, sym.depth ?? 0)),
+    });
+  }
+  return out;
 }

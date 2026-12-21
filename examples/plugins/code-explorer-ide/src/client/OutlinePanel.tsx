@@ -1,13 +1,15 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠代码大纲（Outline）面板。
  * @implementation 消费当前激活标签页的实时内容，调用 extractDocumentSymbols 提取函数/类/接口/标题等符号，支持轻量筛选与一键跳转到定义行。
- * @updated 2026-12-21T01:28:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
 import { usePluginI18n } from './i18n';
 import {
   extractDocumentSymbols,
+  mapLspDocumentSymbolsToOutline,
   type OutlineSymbol,
   type OutlineSymbolKind,
 } from './outline-utils';
@@ -16,6 +18,8 @@ export interface OutlinePanelProps {
   readonly activePath: string | null;
   readonly activeContent: string;
   readonly activeLanguage?: string;
+  readonly sdk?: AtelierHostSDK;
+  readonly projectId?: string | null;
   readonly onSelectSymbol: (symbol: OutlineSymbol) => void;
 }
 
@@ -35,20 +39,57 @@ export function OutlinePanel({
   activePath,
   activeContent,
   activeLanguage,
+  sdk,
+  projectId,
   onSelectSymbol,
 }: OutlinePanelProps) {
   const { t } = usePluginI18n();
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState('');
+  const [lspSymbols, setLspSymbols] = useState<readonly OutlineSymbol[] | null>(null);
+  const reqGenRef = useRef(0);
 
   useEffect(() => {
     setFilter('');
-  }, [activePath]);
+    setLspSymbols(null);
+  }, [activePath, projectId]);
 
-  const allSymbols = useMemo(() => {
+  useEffect(() => {
+    const getDocumentSymbols = sdk?.workbench?.diagnostics?.getDocumentSymbols;
+    if (!expanded || !activePath || !projectId || !getDocumentSymbols) {
+      setLspSymbols(null);
+      return;
+    }
+    const gen = ++reqGenRef.current;
+    let alive = true;
+    const timer = setTimeout(() => {
+      void getDocumentSymbols({ path: activePath, projectId })
+        .then((res) => {
+          if (!alive || reqGenRef.current !== gen) return;
+          if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+            setLspSymbols(mapLspDocumentSymbolsToOutline(res.data));
+          } else {
+            setLspSymbols(null);
+          }
+        })
+        .catch(() => {
+          if (alive && reqGenRef.current === gen) {
+            setLspSymbols(null);
+          }
+        });
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [activeContent, activePath, expanded, projectId, sdk]);
+
+  const fallbackSymbols = useMemo(() => {
     if (!activePath || !activeContent) return [];
     return extractDocumentSymbols(activeContent, activePath, activeLanguage);
   }, [activeContent, activeLanguage, activePath]);
+
+  const allSymbols = lspSymbols && lspSymbols.length > 0 ? lspSymbols : fallbackSymbols;
 
   const filteredSymbols = useMemo(() => {
     const q = filter.trim().toLowerCase();

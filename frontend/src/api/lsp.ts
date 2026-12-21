@@ -1,16 +1,18 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-20T08:38:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import { z } from 'zod';
 import {
   lspDiagnosticsListResponseSchema,
+  lspDocumentSymbolSchema,
   lspHoverResultSchema,
   lspLocationSchema,
   lspStatusSummarySchema,
   saveProjectFileResponseSchema,
   type LspDiagnosticsListResponse,
+  type LspDocumentSymbol,
   type LspHoverResult,
   type LspLocation,
   type LspSeverity,
@@ -26,6 +28,10 @@ const lspLocationsResponseSchema = z.looseObject({
 
 const lspHoverResponseSchema = z.looseObject({
   hover: lspHoverResultSchema.nullable(),
+});
+
+const lspDocumentSymbolsResponseSchema = z.looseObject({
+  symbols: z.array(lspDocumentSymbolSchema),
 });
 
 const lspOkResponseSchema = z.looseObject({
@@ -110,6 +116,20 @@ export async function getLspHover(
     schema: lspHoverResponseSchema,
   });
   return res.hover;
+}
+
+export async function getLspDocumentSymbols(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<readonly LspDocumentSymbol[]> {
+  const res = await api(`${projectLspBase(projectId)}/symbols`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspDocumentSymbolsResponseSchema,
+  });
+  return res.symbols;
 }
 
 export async function syncLspDocument(

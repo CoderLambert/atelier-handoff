@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-20T16:35:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -22,6 +22,7 @@ import {
   DidSaveTextDocumentNotification,
   DocumentDiagnosticReportKind,
   DocumentDiagnosticRequest,
+  DocumentSymbolRequest,
   ExitNotification,
   HoverRequest,
   InitializeRequest,
@@ -46,6 +47,7 @@ import type {
   LspSeverity,
 } from '#shared/lsp/index.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
+import { normalizeDocumentSymbols } from './document-symbols.js';
 import { languageIdForPath } from './registry.js';
 import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
 
@@ -390,6 +392,7 @@ export async function createStdioLspClient(options: {
   connection.listen();
 
   let supportsPullDiagnostics = false;
+  let supportsDocumentSymbols = false;
   try {
     const rootUri = pathToFileURL(spec.root).href;
     const initResult = await sendCancellableRequest(
@@ -419,6 +422,9 @@ export async function createStdioLspClient(options: {
                 hover: {
                   contentFormat: ['markdown', 'plaintext'],
                 },
+                documentSymbol: {
+                  hierarchicalDocumentSymbolSupport: true,
+                },
               },
             },
           },
@@ -428,6 +434,7 @@ export async function createStdioLspClient(options: {
       DEFAULT_REQUEST_TIMEOUT_MS,
     );
     supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
+    supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
     await connection.sendNotification(InitializedNotification.type, {});
     state = 'ready';
   } catch (error) {
@@ -737,6 +744,21 @@ export async function createStdioLspClient(options: {
         signal,
       );
       return normalizeHover(raw);
+    },
+
+    async getDocumentSymbols(relativePath, signal) {
+      if (!supportsDocumentSymbols || disposed) return [];
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            DocumentSymbolRequest.type,
+            { textDocument: { uri: uriForRelative(relativePath) } },
+            token,
+          ),
+        signal,
+      );
+      return normalizeDocumentSymbols(raw);
     },
 
     getStatus() {

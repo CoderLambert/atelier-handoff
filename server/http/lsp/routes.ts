@@ -1,12 +1,13 @@
 /**
  * @file 提供宿主 LSP 诊断/语义导航与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-20T08:06:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
   lspCloseDocumentRequestSchema,
+  lspDocumentSymbolsRequestSchema,
   lspPositionRequestSchema,
   lspReferencesRequestSchema,
   lspSeveritySchema,
@@ -129,6 +130,14 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       return withClientDisconnect(res, async (signal) => {
         const hover = await lsp.getHover(projectId, input.path, input.line, input.column, signal);
         return json(res, { hover });
+      });
+    }
+
+    if (action === 'symbols' && method === 'POST') {
+      const input = lspDocumentSymbolsRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const symbols = await lsp.getDocumentSymbols(projectId, input.path, signal);
+        return json(res, { symbols });
       });
     }
 

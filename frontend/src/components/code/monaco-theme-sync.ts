@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier 宿主 6 套内置明暗主题的语义 CSS 变量实时同步为 Monaco 编辑器主题。
  * @implementation 读取 documentElement 计算后的 --ui-* 令牌并安全规范化为 Monaco 要求的 #RRGGBB[AA] 十六进制色值，监听 class / data-theme / style 变更自动刷新。
- * @updated 2026-12-20T15:45:00-08:00
+ * @updated 2026-12-21T01:40:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -213,6 +213,20 @@ export function buildMonacoThemeData(
       'editorSuggestWidget.background': palette.card,
       'editorSuggestWidget.border': palette.border,
       'editorSuggestWidget.selectedBackground': hexWithAlpha(palette.primary, 0.22),
+      'menu.background': palette.card,
+      'menu.foreground': palette.foreground,
+      'menu.border': palette.border,
+      'menu.selectionBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.24 : 0.14),
+      'menu.selectionForeground': palette.foreground,
+      'menu.separatorBackground': palette.border,
+      'list.hoverBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.2 : 0.12),
+      'list.hoverForeground': palette.foreground,
+      'list.activeSelectionBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.26 : 0.16),
+      'list.activeSelectionForeground': palette.foreground,
+      'dropdown.background': palette.card,
+      'dropdown.foreground': palette.foreground,
+      'dropdown.border': palette.border,
+      'widget.shadow': palette.isDark ? '#00000080' : '#0f172a26',
       'editorGutter.background': palette.background,
       'editorError.foreground': palette.destructive,
       'editorWarning.foreground': palette.warning,
