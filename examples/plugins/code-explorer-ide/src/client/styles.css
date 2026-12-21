@@ -2438,12 +2438,42 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-section {
+  position: relative;
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--ce-border);
   background: var(--ce-bg);
   flex-shrink: 0;
-  max-height: 42%;
+  max-height: 75%;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer {
+  position: absolute;
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: row-resize;
+  z-index: 4;
+  touch-action: none;
+  outline: none;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 2px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:hover::after,
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:focus-visible::after,
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer[data-resizing='true']::after {
+  background: var(--ce-primary);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-header {
@@ -2488,8 +2518,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-body {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  max-height: 240px;
+  min-height: 80px;
   overflow: hidden;
 }
 

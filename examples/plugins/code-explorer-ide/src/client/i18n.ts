@@ -59,6 +59,8 @@ const EN_MESSAGES = {
   'outline.empty': 'No symbols found in current file.',
   'outline.count': '{count}',
   'outline.symbolTitle': '{name} (Ln {line})',
+  'outline.resizeAria': 'Resize outline panel',
+  'outline.resizeTitle': 'Drag to resize outline (double-click to reset)',
 
   // Code Viewer & Toolbar
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
@@ -187,6 +189,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'outline.empty': '当前文件未提取到符号。',
   'outline.count': '{count}',
   'outline.symbolTitle': '{name}（第 {line} 行）',
+  'outline.resizeAria': '调整大纲面板高度',
+  'outline.resizeTitle': '拖动调整大纲高度（双击重置）',
 
   // Code Viewer & Toolbar
   'editor.empty': '从左侧资源管理器中选择文件即可开始浏览或编辑。',

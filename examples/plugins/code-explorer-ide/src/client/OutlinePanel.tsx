@@ -1,9 +1,17 @@
 /**
- * @file Code Explorer IDE 侧栏底部可折叠代码大纲（Outline）面板。
- * @implementation 消费当前激活标签页的实时内容，调用 extractDocumentSymbols 提取函数/类/接口/标题等符号，支持轻量筛选与一键跳转到定义行。
- * @updated 2026-12-21T01:40:00-08:00
+ * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的代码大纲（Outline）面板。
+ * @implementation 优先通过宿主 LSP documentSymbol 并在不可用时回退正则提取当前激活文件的符号，支持轻量筛选、一键跳转与顶部拖拽/键盘调整面板高度。
+ * @updated 2026-12-21T01:48:00-08:00
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
 import { usePluginI18n } from './i18n';
@@ -21,6 +29,39 @@ export interface OutlinePanelProps {
   readonly sdk?: AtelierHostSDK;
   readonly projectId?: string | null;
   readonly onSelectSymbol: (symbol: OutlineSymbol) => void;
+}
+
+const OUTLINE_HEIGHT_STORAGE_KEY = 'ce.outline.height';
+const DEFAULT_OUTLINE_HEIGHT = 220;
+const MIN_OUTLINE_HEIGHT = 80;
+const FALLBACK_MAX_OUTLINE_HEIGHT = 520;
+const KEYBOARD_RESIZE_STEP = 24;
+
+function clampOutlineHeight(value: number, maxHeight: number): number {
+  const safeMax = Math.max(MIN_OUTLINE_HEIGHT, Math.round(maxHeight));
+  return Math.max(MIN_OUTLINE_HEIGHT, Math.min(safeMax, Math.round(value)));
+}
+
+function readStoredOutlineHeight(): number {
+  if (typeof window === 'undefined') return DEFAULT_OUTLINE_HEIGHT;
+  try {
+    const raw = window.localStorage.getItem(OUTLINE_HEIGHT_STORAGE_KEY);
+    if (!raw) return DEFAULT_OUTLINE_HEIGHT;
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isFinite(parsed)) return DEFAULT_OUTLINE_HEIGHT;
+    return clampOutlineHeight(parsed, FALLBACK_MAX_OUTLINE_HEIGHT);
+  } catch {
+    return DEFAULT_OUTLINE_HEIGHT;
+  }
+}
+
+function writeStoredOutlineHeight(height: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OUTLINE_HEIGHT_STORAGE_KEY, String(Math.round(height)));
+  } catch {
+    // Ignore storage quota or sandbox restrictions.
+  }
 }
 
 const KIND_BADGE: Record<OutlineSymbolKind, { readonly label: string; readonly cls: string }> = {
@@ -47,7 +88,28 @@ export function OutlinePanel({
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState('');
   const [lspSymbols, setLspSymbols] = useState<readonly OutlineSymbol[] | null>(null);
+  const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredOutlineHeight());
+  const [resizing, setResizing] = useState(false);
   const reqGenRef = useRef(0);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const bodyHeightRef = useRef(bodyHeight);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  bodyHeightRef.current = bodyHeight;
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = null;
+    };
+  }, []);
+
+  const computeMaxHeight = useCallback((): number => {
+    const parentHeight = sectionRef.current?.parentElement?.clientHeight ?? 0;
+    if (parentHeight > 180) {
+      return Math.max(MIN_OUTLINE_HEIGHT, Math.floor(parentHeight * 0.72) - 32);
+    }
+    return FALLBACK_MAX_OUTLINE_HEIGHT;
+  }, []);
 
   useEffect(() => {
     setFilter('');
@@ -84,6 +146,86 @@ export function OutlinePanel({
     };
   }, [activeContent, activePath, expanded, projectId, sdk]);
 
+  const handleResizePointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const startY = event.clientY;
+      const startHeight = bodyHeightRef.current;
+      const maxHeight = computeMaxHeight();
+      setResizing(true);
+
+      const prevCursor = document.body.style.cursor;
+      const prevUserSelect = document.body.style.userSelect;
+      document.body.style.cursor = 'row-resize';
+      document.body.style.userSelect = 'none';
+
+      let latestHeight = startHeight;
+
+      const onPointerMove = (moveEvent: PointerEvent) => {
+        const deltaY = startY - moveEvent.clientY;
+        latestHeight = clampOutlineHeight(startHeight + deltaY, maxHeight);
+        setBodyHeight(latestHeight);
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finishResize);
+        window.removeEventListener('pointercancel', finishResize);
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevUserSelect;
+        if (resizeCleanupRef.current === cleanup) {
+          resizeCleanupRef.current = null;
+        }
+      };
+
+      const finishResize = () => {
+        cleanup();
+        setResizing(false);
+        writeStoredOutlineHeight(latestHeight);
+      };
+
+      resizeCleanupRef.current?.();
+      resizeCleanupRef.current = cleanup;
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', finishResize);
+      window.addEventListener('pointercancel', finishResize);
+    },
+    [computeMaxHeight],
+  );
+
+  const handleResizeDoubleClick = useCallback(() => {
+    const next = clampOutlineHeight(DEFAULT_OUTLINE_HEIGHT, computeMaxHeight());
+    setBodyHeight(next);
+    writeStoredOutlineHeight(next);
+  }, [computeMaxHeight]);
+
+  const handleResizeKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const maxHeight = computeMaxHeight();
+      let next: number | null = null;
+      if (event.key === 'ArrowUp') {
+        next = clampOutlineHeight(bodyHeightRef.current + KEYBOARD_RESIZE_STEP, maxHeight);
+      } else if (event.key === 'ArrowDown') {
+        next = clampOutlineHeight(bodyHeightRef.current - KEYBOARD_RESIZE_STEP, maxHeight);
+      } else if (event.key === 'Home') {
+        next = MIN_OUTLINE_HEIGHT;
+      } else if (event.key === 'End') {
+        next = maxHeight;
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        next = clampOutlineHeight(DEFAULT_OUTLINE_HEIGHT, maxHeight);
+      }
+      if (next !== null) {
+        event.preventDefault();
+        setBodyHeight(next);
+        writeStoredOutlineHeight(next);
+      }
+    },
+    [computeMaxHeight],
+  );
+
   const fallbackSymbols = useMemo(() => {
     if (!activePath || !activeContent) return [];
     return extractDocumentSymbols(activeContent, activePath, activeLanguage);
@@ -98,7 +240,30 @@ export function OutlinePanel({
   }, [allSymbols, filter]);
 
   return (
-    <section className="ce-outline-section" data-expanded={expanded ? 'true' : 'false'}>
+    <section
+      ref={sectionRef}
+      className="ce-outline-section"
+      data-expanded={expanded ? 'true' : 'false'}
+      data-resizing={resizing ? 'true' : 'false'}
+    >
+      {expanded && (
+        <div
+          className="ce-outline-resizer"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={t('outline.resizeAria')}
+          aria-valuemin={MIN_OUTLINE_HEIGHT}
+          aria-valuemax={FALLBACK_MAX_OUTLINE_HEIGHT}
+          aria-valuenow={bodyHeight}
+          title={t('outline.resizeTitle')}
+          tabIndex={0}
+          data-resizing={resizing ? 'true' : 'false'}
+          onPointerDown={handleResizePointerDown}
+          onDoubleClick={handleResizeDoubleClick}
+          onKeyDown={handleResizeKeyDown}
+        />
+      )}
+
       <button
         type="button"
         className="ce-outline-header"
@@ -122,7 +287,7 @@ export function OutlinePanel({
       </button>
 
       {expanded && (
-        <div className="ce-outline-body">
+        <div className="ce-outline-body" style={{ height: `${bodyHeight}px` }}>
           {!activePath ? (
             <div className="ce-outline-empty">{t('outline.noActiveFile')}</div>
           ) : (

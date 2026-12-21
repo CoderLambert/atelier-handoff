@@ -1,11 +1,12 @@
 /**
  * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
  * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-21T01:49:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildMonacoContextMenuCssVars,
   buildMonacoThemeData,
   hexWithAlpha,
   isDarkHex,
@@ -69,6 +70,25 @@ test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark the
   assert.equal(lightTheme.colors['editor.background'], '#ffffff');
   assert.equal(lightTheme.colors['menu.background'], '#f8fafc');
   assert.equal(lightTheme.colors['menu.border'], '#e2e8f0');
+
+  const menuVars = buildMonacoContextMenuCssVars({
+    isDark: false,
+    background: '#ffffff',
+    card: '#f8fafc',
+    foreground: '#111827',
+    muted: '#f1f5f9',
+    mutedForeground: '#64748b',
+    border: '#e2e8f0',
+    primary: '#2563eb',
+    destructive: '#dc2626',
+    warning: '#d97706',
+  });
+  assert.equal(menuVars['--vscode-menu-background'], '#f8fafc');
+  assert.equal(menuVars['--vscode-menu-foreground'], '#111827');
+  assert.equal(menuVars['--vscode-menu-border'], '#e2e8f0');
+  assert.equal(menuVars['--vscode-cornerRadius-large'], '8px');
+  assert.equal(menuVars['--vscode-strokeThickness'], '1px');
+  assert.ok(menuVars['--vscode-shadow-lg']);
 });
 
 test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Monaco markers', () => {
