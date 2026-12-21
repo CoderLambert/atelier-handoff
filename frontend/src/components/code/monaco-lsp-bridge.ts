@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
- * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS 注册 Definition/References/Hover Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
- * @updated 2026-12-20T16:37:00-08:00
+ * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS/Python/Go/Rust 注册 Definition/References/Hover Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {

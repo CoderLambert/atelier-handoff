@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
- * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T16:37:00-08:00
+ * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';

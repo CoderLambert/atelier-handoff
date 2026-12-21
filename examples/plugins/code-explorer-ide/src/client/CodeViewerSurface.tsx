@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与 Problems/References 双视图抽屉。
  * @implementation 通过 singleton surface + EditorTabBar 避免嵌套双标签栏，切换标签与 refreshSeq 均不丢失未保存改动，支持 Shift+F12 / 右键查找引用与非阻塞脏标签关闭确认。
- * @updated 2026-12-20T16:42:00-08:00
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -97,15 +97,30 @@ export function CodeViewerSurface({
   const [referencesState, setReferencesState] = useState<ReferencesQueryState | null>(null);
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeConfirmRef = useRef<HTMLDivElement | null>(null);
   const loadGenRef = useRef(0);
   const refQueryGenRef = useRef(0);
   const savingRef = useRef(false);
   const savedInCurrentLoadRef = useRef(false);
   const lastReloadNonceRef = useRef(0);
+  const prevProjectIdRef = useRef<string | null>(projectId);
+  const lastSyncedParamRef = useRef<string>('');
 
-  // Sync incoming openSurface params into the multi-tab store without wiping dirty drafts.
+  // Sync incoming openSurface params into the multi-tab store without wiping dirty drafts
+  // or re-opening a previous project's path when projectId switches.
   useEffect(() => {
+    const projectSwitched = prevProjectIdRef.current !== projectId;
+    prevProjectIdRef.current = projectId;
+    if (projectSwitched) {
+      setPendingClosePath(null);
+      setConflict(null);
+      setReferencesState(null);
+      return;
+    }
     if (!paramPath) return;
+    const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
+    if (lastSyncedParamRef.current === syncKey) return;
+    lastSyncedParamRef.current = syncKey;
     editorTabs.openTab(
       paramPath,
       paramHighlightLine > 0 ? paramHighlightLine : undefined,
@@ -113,6 +128,12 @@ export function CodeViewerSurface({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramPath, paramHighlightLine, paramHighlightColumn, refreshSeq, projectId]);
+
+  useEffect(() => {
+    if (pendingClosePath) {
+      closeConfirmRef.current?.focus();
+    }
+  }, [pendingClosePath]);
 
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
@@ -451,7 +472,7 @@ export function CodeViewerSurface({
     : undefined;
 
   return (
-    <div className="ce-surface" data-plugin-id={PLUGIN_ID}>
+    <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>
       <EditorTabBar
         tabs={editorTabs.state.tabs}
         activePath={editorTabs.state.activePath}
@@ -487,7 +508,7 @@ export function CodeViewerSurface({
               {canSave && (
                 <button
                   type="button"
-                  className="ce-btn ce-btn--primary"
+                  className="ce-btn ce-btn-primary"
                   disabled={!isDirty || saving || streaming || statPending}
                   onClick={() => void handleSave(content, false)}
                   title="Save changes (Cmd/Ctrl+S)"
@@ -612,6 +633,8 @@ export function CodeViewerSurface({
 
           {pendingCloseTab && (
             <div
+              ref={closeConfirmRef}
+              tabIndex={-1}
               className="ce-close-confirm-bar"
               role="alertdialog"
               aria-label="Unsaved changes confirmation"
@@ -632,7 +655,7 @@ export function CodeViewerSurface({
                 {canSave && (
                   <button
                     type="button"
-                    className="ce-btn ce-btn--primary"
+                    className="ce-btn ce-btn-primary"
                     disabled={saving}
                     onClick={() => void handleSaveAndClose()}
                   >
@@ -641,7 +664,7 @@ export function CodeViewerSurface({
                 )}
                 <button
                   type="button"
-                  className="ce-btn ce-btn--danger"
+                  className="ce-btn ce-btn-danger"
                   disabled={saving}
                   onClick={handleDiscardAndClose}
                 >
@@ -678,7 +701,7 @@ export function CodeViewerSurface({
                 </button>
                 <button
                   type="button"
-                  className="ce-btn ce-btn--danger"
+                  className="ce-btn ce-btn-danger"
                   disabled={saving}
                   onClick={() => void handleSave(content, true)}
                 >
@@ -694,7 +717,7 @@ export function CodeViewerSurface({
           {error ? (
             <div className="ce-error-box">{error}</div>
           ) : (
-            <div className="ce-code-viewer-wrap">
+            <div className="ce-editor-shell">
               {CodeEditor ? (
                 <CodeEditor
                   value={content}

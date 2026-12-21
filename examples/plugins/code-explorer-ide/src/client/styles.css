@@ -1076,3 +1076,35 @@
     transition: none;
   }
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-path {
+  font-family: var(--ce-font-mono);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ce-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-error-box {
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--ce-destructive) 40%, var(--ce-border));
+  border-radius: var(--ce-radius);
+  background: color-mix(in srgb, var(--ce-destructive) 10%, var(--ce-card));
+  color: var(--ce-destructive);
+  font-size: 12px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--ce-border);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted-fg);
+}

@@ -1,3 +1,8 @@
+/**
+ * @file 渲染 Code Explorer IDE 侧边栏文件树、Git 变更与置顶列表，并聚合展示实时 LSP 诊断角标。
+ * @implementation 复用项目级共享诊断 Store，按文件与祖先目录汇总 Error/Warning 计数，点击文件时携带 projectId 激活单实例多标签编辑器。
+ * @updated 2026-12-20T16:46:00-08:00
+ */
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
@@ -416,7 +421,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       title="Open file"
                       onClick={(e) => {
                         e.stopPropagation();
-                        actions.openFileSurface(file.path);
+                        actions.openFileSurface(file.path, undefined, undefined, projectId);
                       }}
                     >
                       <FileCode2 size={11} aria-hidden="true" />
@@ -442,11 +447,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                   className="ce-row"
                   role="button"
                   tabIndex={0}
-                  onClick={() => actions.openFileSurface(filePath)}
+                  onClick={() => actions.openFileSurface(filePath, undefined, undefined, projectId)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      actions.openFileSurface(filePath);
+                      actions.openFileSurface(filePath, undefined, undefined, projectId);
                     }
                   }}
                   title={filePath}

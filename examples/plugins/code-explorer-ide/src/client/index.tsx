@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：注册单实例多标签编辑器、文件树、状态栏与共享诊断/标签 Store。
  * @implementation 通过 singleton code-viewer 避免与宿主标签栏嵌套，并为文件树、编辑器与状态栏提供单订阅项目级诊断 Store。
- * @updated 2026-12-20T16:40:00-08:00
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -159,12 +159,21 @@ export function activate(sdk: AtelierHostSDK): void {
 
     const diagApi = sdk.workbench?.diagnostics;
     if (diagApi) {
+      const pushedPaths = new Set<string>();
       void diagApi
         .list({ projectId, limit: 200 })
         .then((res) => {
           if (channel.disposed || !res.ok) return;
+          const preserved =
+            pushedPaths.size > 0
+              ? channel.snapshot.diagnostics.filter((item) => pushedPaths.has(item.path))
+              : [];
+          const freshFromList =
+            pushedPaths.size > 0
+              ? res.data.diagnostics.filter((item) => !pushedPaths.has(item.path))
+              : res.data.diagnostics;
           channel.snapshot = {
-            diagnostics: res.data.diagnostics,
+            diagnostics: [...freshFromList, ...preserved],
             truncated: Boolean(res.data.truncated),
           };
           for (const listener of channel.listeners) listener(channel.snapshot);
@@ -174,6 +183,7 @@ export function activate(sdk: AtelierHostSDK): void {
       channel.unsubscribe = diagApi.onDidChange(
         (event) => {
           if (channel.disposed) return;
+          pushedPaths.add(event.path);
           channel.snapshot = {
             diagnostics: mergeFileDiagnostics(
               channel.snapshot.diagnostics,

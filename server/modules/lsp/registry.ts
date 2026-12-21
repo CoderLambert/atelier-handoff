@@ -1,13 +1,13 @@
 /**
  * @file 维护宿主 LSP 多语言服务适配器注册表与 NearestRoot 根目录发现算法。
  * @implementation 支持 TypeScript/JS（外部 TS LS + 内置 TS7 原生兜底）、Python（basedpyright/pyright/pylsp）、Go（gopls，支持 go.work 工作区优先）与 Rust（rust-analyzer），并加固跨平台可执行文件探测。
- * @updated 2026-12-20T16:34:00-08:00
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import { access, readFile, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {
   GO_EXTENSIONS,
   GO_LANGUAGE_IDS,
@@ -98,7 +98,7 @@ async function findExecutableInDirs(
 function getPathDirs(probe?: LspProbeEnv): readonly string[] {
   const env = probe?.env ?? process.env;
   const platform = probe?.platform ?? process.platform;
-  const sep = platform === 'win32' ? ';' : delimiter;
+  const sep = platform === 'win32' ? ';' : ':';
   const raw = env.PATH ?? env.Path ?? '';
   return raw.split(sep).filter(Boolean);
 }
@@ -306,7 +306,7 @@ function getGoProbeDirs(probe?: LspProbeEnv): string[] {
   const env = probe?.env ?? process.env;
   const home = probe?.homeDir ?? homedir();
   const platform = probe?.platform ?? process.platform;
-  const sep = platform === 'win32' ? ';' : delimiter;
+  const sep = platform === 'win32' ? ';' : ':';
   const dirs = [...getPathDirs(probe)];
 
   const rawGoPath = env.GOPATH ?? '';

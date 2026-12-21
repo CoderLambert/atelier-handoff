@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist 规范，支持键盘左右切换、中键关闭、未保存脏圆点与文件级错误/警告指示。
- * @updated 2026-12-20T16:38:00-08:00
+ * @updated 2026-12-20T16:46:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useRef } from 'react';
@@ -76,7 +76,7 @@ export function EditorTabBar({
           >
             <button
               ref={(el) => {
-                tabRefs.current.set(tab.path, el);
+                if (el) tabRefs.current.set(tab.path, el); else tabRefs.current.delete(tab.path);
               }}
               type="button"
               role="tab"
