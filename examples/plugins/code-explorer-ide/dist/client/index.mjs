@@ -4545,6 +4545,7 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
   useEffect5(() => {
     setActiveIndex(0);
   }, [query]);
+  const safeActiveIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
   useEffect5(() => {
     if (!open || !listRef.current) return;
     const activeEl = listRef.current.querySelector('[data-selected="true"]');
@@ -4568,13 +4569,13 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
       closePalette(false);
       return;
     }
-    const target = items[activeIndex] ?? items[0];
+    const target = items[safeActiveIndex] ?? items[0];
     if (target) {
       handleSelectItem(target);
     }
   }, [
     actions,
-    activeIndex,
+    safeActiveIndex,
     closePalette,
     editorTabs.state.activePath,
     handleSelectItem,
@@ -4614,12 +4615,12 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((prev) => (prev + 1) % items.length);
+      if (items.length > 0) setActiveIndex((safeActiveIndex + 1) % items.length);
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+      if (items.length > 0) setActiveIndex((safeActiveIndex - 1 + items.length) % items.length);
       return;
     }
     if (event.key === "Home") {
@@ -4689,9 +4690,12 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
                       value: query,
                       onChange: (e) => setQuery(e.target.value),
                       placeholder: "Search files by name (append :line to jump)\u2026",
+                      role: "combobox",
+                      "aria-expanded": open,
+                      "aria-autocomplete": "list",
                       "aria-label": "Search workspace files",
                       "aria-controls": "ce-qo-listbox",
-                      "aria-activedescendant": items[activeIndex] ? `ce-qo-opt-${activeIndex}` : void 0,
+                      "aria-activedescendant": items[safeActiveIndex] ? `ce-qo-opt-${safeActiveIndex}` : void 0,
                       spellCheck: false
                     }
                   ),
@@ -4719,7 +4723,7 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
                     role: "listbox",
                     "aria-label": "Matching files",
                     children: loading && items.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-qo-empty", role: "status", children: "Indexing workspace files\u2026" }) : items.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-qo-empty", role: "status", children: parsedQuery.line && !parsedQuery.fileQuery && editorTabs.state.activePath ? `Press Enter to jump to line ${parsedQuery.line} in ${editorTabs.state.activePath}` : "No matching files found." }) : items.map((item, idx) => {
-                      const selected = idx === activeIndex;
+                      const selected = idx === safeActiveIndex;
                       return /* @__PURE__ */ jsxs6(
                         "button",
                         {

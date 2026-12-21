@@ -136,11 +136,12 @@ function sortDirEntries(entries) {
 async function listAllFiles(options) {
   const maxFiles = Math.max(1, Math.min(10000, Number(options?.maxFiles) || 5000));
   const queue = [''];
+  let queueIndex = 0;
   const files = [];
   let truncated = false;
 
-  while (queue.length > 0 && files.length < maxFiles) {
-    const currentDir = queue.shift();
+  while (queueIndex < queue.length && files.length < maxFiles) {
+    const currentDir = queue[queueIndex++];
     let entries;
     try {
       entries = await hostCall('fs', 'readdir', { path: currentDir });
@@ -165,7 +166,7 @@ async function listAllFiles(options) {
       files.push(entryPath);
     }
   }
-  if (!truncated && queue.length > 0 && files.length >= maxFiles) {
+  if (!truncated && queueIndex < queue.length && files.length >= maxFiles) {
     truncated = true;
   }
 

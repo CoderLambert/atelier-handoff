@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
  * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-21T00:00:00-08:00
+ * @updated 2026-12-21T00:05:30-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -200,6 +200,8 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     setActiveIndex(0);
   }, [query]);
 
+  const safeActiveIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
+
   useEffect(() => {
     if (!open || !listRef.current) return;
     const activeEl = listRef.current.querySelector<HTMLElement>('[data-selected="true"]');
@@ -226,13 +228,13 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
       closePalette(false);
       return;
     }
-    const target = items[activeIndex] ?? items[0];
+    const target = items[safeActiveIndex] ?? items[0];
     if (target) {
       handleSelectItem(target);
     }
   }, [
     actions,
-    activeIndex,
+    safeActiveIndex,
     closePalette,
     editorTabs.state.activePath,
     handleSelectItem,
@@ -273,12 +275,12 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((prev) => (prev + 1) % items.length);
+      if (items.length > 0) setActiveIndex((safeActiveIndex + 1) % items.length);
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+      if (items.length > 0) setActiveIndex((safeActiveIndex - 1 + items.length) % items.length);
       return;
     }
     if (event.key === 'Home') {
@@ -345,10 +347,13 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search files by name (append :line to jump)…"
+                  role="combobox"
+                  aria-expanded={open}
+                  aria-autocomplete="list"
                   aria-label="Search workspace files"
                   aria-controls="ce-qo-listbox"
                   aria-activedescendant={
-                    items[activeIndex] ? `ce-qo-opt-${activeIndex}` : undefined
+                    items[safeActiveIndex] ? `ce-qo-opt-${safeActiveIndex}` : undefined
                   }
                   spellCheck={false}
                 />
@@ -392,7 +397,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                     </div>
                   ) : (
                     items.map((item, idx) => {
-                      const selected = idx === activeIndex;
+                      const selected = idx === safeActiveIndex;
                       return (
                         <button
                           key={item.path}

@@ -1,9 +1,9 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T23:38:00-08:00
+ * @updated 2026-12-21T00:05:30-08:00
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
@@ -147,31 +147,31 @@ export default function CodeEditorMonaco({
     );
   }, [diagnostics, monacoInstance]);
 
-  const runEditorActionIfPending = (
-    editor: Parameters<OnMount>[0],
-    req: AtelierHostCodeEditorProps['editorActionRequest'],
-  ) => {
-    if (!req || req.seq <= 0) return;
-    if (lastActionSeqRef.current === req.seq) return;
-    lastActionSeqRef.current = req.seq;
-    if (req.action === 'replace' && readOnlyRef.current) return;
-    const actionId =
-      req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
-    editor.focus();
-    const action = editor.getAction(actionId);
-    if (action) {
-      void action.run();
-    } else {
-      editor.trigger('atelier', actionId, null);
-    }
-  };
+  const runEditorActionIfPending = useCallback(
+    (editor: Parameters<OnMount>[0], req: AtelierHostCodeEditorProps['editorActionRequest']) => {
+      if (!req || req.seq <= 0) return;
+      if (lastActionSeqRef.current === req.seq) return;
+      lastActionSeqRef.current = req.seq;
+      if (req.action === 'replace' && readOnlyRef.current) return;
+      const actionId =
+        req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
+      editor.focus();
+      const action = editor.getAction(actionId);
+      if (action) {
+        void action.run();
+      } else {
+        editor.trigger('atelier', actionId, null);
+      }
+    },
+    [],
+  );
 
   // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
     runEditorActionIfPending(editor, editorActionRequest);
-  }, [editorActionRequest]);
+  }, [editorActionRequest, runEditorActionIfPending]);
 
   // Reveal target line/column when requested (Problems click, search match, Go-to-Definition).
   useEffect(() => {
