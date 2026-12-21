@@ -1,10 +1,10 @@
 /**
- * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与词法预过滤）。
- * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，并注册独立的 serverId='tailwindcss' CompletionItemProvider，对空格/-/: /[ 触发符执行有界 8 行词法预过滤。
- * @updated 2026-12-21T04:34:00-08:00
+ * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与词法预过滤 + 文档色值装饰器）。
+ * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，注册独立的 serverId='tailwindcss' CompletionItemProvider（含 completionItem/resolve 释义弹窗与色值预览）以及 DocumentColorProvider 行内色块预览。
+ * @updated 2026-12-21T09:58:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
-import { getLspCompletion, resolveLspCompletionItem } from '@/api/lsp';
+import { getLspCompletion, getLspDocumentColors, resolveLspCompletionItem } from '@/api/lsp';
 import type { LspCompletionItem } from '@shared/lsp';
 import {
   mapLspCompletionItemToMonaco,
@@ -90,7 +90,8 @@ export const TAILWIND_V3_V4_CSS_DATA = {
 } as const;
 
 const CLASS_ATTR_PATTERN = /\b(?:class|className)\s*=\s*(?:\{\s*)?["'`][^"'`]*$/u;
-const HELPER_CALL_PATTERN = /\b(?:clsx|cn|cva|twMerge|tw)\s*\((?:[^()]|\([^()]*\))*["'`][^"'`]*$/u;
+const HELPER_CALL_PATTERN =
+  /\b(?:clsx|cn|cva|twMerge|twJoin|tw)\s*\((?:[^()]|\([^()]*\))*["'`][^"'`]*$/u;
 const CSS_APPLY_PATTERN = /@apply\s+[^;{}]*$/u;
 
 export function isTailwindCompletionContext(
@@ -240,29 +241,100 @@ export const tailwindCssExtension: MonacoClientExtension = {
           if (!meta || token.isCancellationRequested) {
             return item;
           }
+          const ac = new AbortController();
+          const tokenSub = token.onCancellationRequested(() => ac.abort());
           try {
-            const resolved = await resolveLspCompletionItem(meta.projectId, {
-              path: meta.path,
-              item: meta.item,
-            });
-            if (resolved.detail) item.detail = resolved.detail;
-            if (resolved.documentation) {
-              item.documentation = { value: resolved.documentation };
-            }
-            if (resolved.additionalTextEdits && resolved.additionalTextEdits.length > 0) {
-              item.additionalTextEdits = mapLspTextEditsToMonaco(resolved.additionalTextEdits);
-            }
-            return item;
+            const resolved = await resolveLspCompletionItem(
+              meta.projectId,
+              { path: meta.path, item: meta.item },
+              ac.signal,
+            );
+            if (token.isCancellationRequested) return item;
+            const additionalTextEdits = mapLspTextEditsToMonaco(resolved.additionalTextEdits);
+            return {
+              ...item,
+              ...(resolved.detail ? { detail: resolved.detail } : {}),
+              ...(resolved.documentation
+                ? { documentation: { value: resolved.documentation } }
+                : {}),
+              ...(additionalTextEdits ? { additionalTextEdits } : {}),
+            };
           } catch {
             return item;
+          } finally {
+            tokenSub.dispose();
           }
         },
       },
     );
 
+    const colorProviderDisposables: Monaco.IDisposable[] = [];
+    if (typeof monaco.languages.registerColorProvider === 'function') {
+      colorProviderDisposables.push(
+        monaco.languages.registerColorProvider([...TAILWIND_LANGUAGES], {
+          async provideDocumentColors(model, token) {
+            const modelCtx = ctx.getActiveModelContext(model);
+            if (!modelCtx || token.isCancellationRequested) return [];
+            const flush = (modelCtx as { readonly flushSyncNow?: () => Promise<void> })
+              .flushSyncNow;
+            if (flush) await flush();
+            if (token.isCancellationRequested) return [];
+
+            const ac = new AbortController();
+            const tokenSub = token.onCancellationRequested(() => ac.abort());
+            try {
+              const colors = await getLspDocumentColors(
+                modelCtx.projectId,
+                { path: modelCtx.filePath },
+                ac.signal,
+              );
+              if (token.isCancellationRequested || colors.length === 0) return [];
+              return colors.map((entry) => {
+                const startLineNumber = Math.max(1, entry.range.line);
+                const startColumn = Math.max(1, entry.range.column);
+                const endLineNumber = Math.max(startLineNumber, entry.range.endLine);
+                const rawEndColumn = Math.max(1, entry.range.endColumn);
+                return {
+                  range: {
+                    startLineNumber,
+                    startColumn,
+                    endLineNumber,
+                    endColumn:
+                      endLineNumber === startLineNumber
+                        ? Math.max(startColumn, rawEndColumn)
+                        : rawEndColumn,
+                  },
+                  color: {
+                    red: entry.color.red,
+                    green: entry.color.green,
+                    blue: entry.color.blue,
+                    alpha: entry.color.alpha,
+                  },
+                };
+              });
+            } catch {
+              return [];
+            } finally {
+              tokenSub.dispose();
+            }
+          },
+          provideColorPresentations() {
+            return [];
+          },
+        }),
+      );
+    }
+
     return {
       dispose() {
         providerDisposable.dispose();
+        for (const d of colorProviderDisposables) {
+          try {
+            d.dispose();
+          } catch {
+            // Isolate color provider disposal failures.
+          }
+        }
         if (cssDefaults?.setOptions) {
           const existingData = cssDefaults.options?.data;
           const nextProviders = { ...(existingData?.dataProviders ?? {}) };

@@ -238,7 +238,10 @@ export type SaveProjectFileResponse = z.infer<typeof saveProjectFileResponseSche
 
 export const lspFormatRequestSchema = z.object({
   path: z.string().trim().min(1).max(1000),
-  content: z.string().max(2 * 1024 * 1024).optional(),
+  content: z
+    .string()
+    .max(2 * 1024 * 1024)
+    .optional(),
   tabSize: z.number().int().min(1).max(8).optional(),
   insertSpaces: z.boolean().optional(),
 });
@@ -300,3 +303,22 @@ export const lspApplyWorkspaceEditResponseSchema = z.looseObject({
   skippedPaths: z.array(z.string()),
 });
 export type LspApplyWorkspaceEditResponse = z.infer<typeof lspApplyWorkspaceEditResponseSchema>;
+
+export const lspColorSchema = z.looseObject({
+  red: z.number().min(0).max(1),
+  green: z.number().min(0).max(1),
+  blue: z.number().min(0).max(1),
+  alpha: z.number().min(0).max(1),
+});
+export type LspColor = z.infer<typeof lspColorSchema>;
+
+export const lspColorInformationSchema = z.looseObject({
+  range: lspRangeSchema,
+  color: lspColorSchema,
+});
+export type LspColorInformation = z.infer<typeof lspColorInformationSchema>;
+
+export const lspDocumentColorsRequestSchema = z.object({
+  path: z.string().trim().min(1).max(1000),
+});
+export type LspDocumentColorsRequest = z.infer<typeof lspDocumentColorsRequestSchema>;

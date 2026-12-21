@@ -1,7 +1,7 @@
 /**
- * @file 提供 LSP 补全（completion / resolve）、函数签名提示（signatureHelp）与多路 Hover 的协议归一化与去重合并工具。
- * @implementation 将 vscode-languageserver-protocol 0-based 协议载荷转换为 shared/lsp 1-based 共享模型，避免 jsonrpc-client.ts 与 manager.ts 体积膨胀。
- * @updated 2026-12-21T03:15:00-08:00
+ * @file 提供 LSP 补全（completion / resolve）、函数签名提示（signatureHelp）与多路 Hover 的协议归一化、前缀过滤与去重合并工具。
+ * @implementation 将 vscode-languageserver-protocol 0-based 协议载荷转换为 shared/lsp 1-based 共享模型，对超大候选集（如 Tailwind CSS 全量类名表）按当前输入前缀分级过滤后再截断，并在 resolve 时完整透传 documentation 色值。
+ * @updated 2026-12-21T09:57:00-08:00
  */
 import {
   CompletionItemTag,
@@ -68,6 +68,102 @@ function normalizeTextEdit(edit: ProtocolTextEdit | InsertReplaceEdit): LspTextE
   };
 }
 
+function isSubsequenceMatch(haystack: string, needle: string): boolean {
+  let hi = 0;
+  for (let ni = 0; ni < needle.length; ni += 1) {
+    const ch = needle.charAt(ni);
+    const found = haystack.indexOf(ch, hi);
+    if (found < 0) return false;
+    hi = found + 1;
+  }
+  return true;
+}
+
+/**
+ * Extracts the completion prefix token immediately before 1-based `(line, column)` from document text.
+ * Prefers the LSP item's own `textEdit.range.start.character` when available on the same line.
+ */
+export function extractCompletionPrefixFromText(
+  text: string,
+  line: number,
+  column: number,
+  rawItems?: readonly ProtocolCompletionItem[],
+): string {
+  const lines = text.split(/\r?\n/u);
+  const lineIndex = Math.max(0, line - 1);
+  const lineText = lines[lineIndex];
+  if (!lineText) return '';
+  const cursorChar = Math.max(0, Math.min(column - 1, lineText.length));
+
+  const firstEdit = rawItems?.[0]?.textEdit;
+  if (firstEdit) {
+    const editRange = isInsertReplaceEdit(firstEdit) ? firstEdit.insert : firstEdit.range;
+    if (editRange.start.line === lineIndex && editRange.start.character <= cursorChar) {
+      const editPrefix = lineText.slice(Math.max(0, editRange.start.character), cursorChar);
+      if (editPrefix.length > 0) return editPrefix;
+    }
+  }
+
+  let start = cursorChar;
+  while (start > 0) {
+    const ch = lineText.charAt(start - 1);
+    if (/[\s"'`(){}<>,;=]/u.test(ch)) break;
+    start -= 1;
+  }
+  return lineText.slice(start, cursorChar);
+}
+
+/**
+ * Filters and ranks large LSP completion lists (e.g. Tailwind CSS's 25k+ unfiltered class list)
+ * against the typed prefix before capping to `limit`, preserving LSP sort order within each tier.
+ */
+export function selectTopCompletionItems(
+  rawItems: readonly ProtocolCompletionItem[],
+  filterPrefix?: string,
+  limit = MAX_COMPLETION_ITEMS,
+): readonly ProtocolCompletionItem[] {
+  if (rawItems.length <= limit) return rawItems;
+  const trimmed = (filterPrefix ?? '').trim().toLowerCase();
+  if (!trimmed) {
+    return rawItems.slice(0, limit);
+  }
+
+  const exact: ProtocolCompletionItem[] = [];
+  const startsWith: ProtocolCompletionItem[] = [];
+  const contains: ProtocolCompletionItem[] = [];
+  const fuzzy: ProtocolCompletionItem[] = [];
+
+  for (const item of rawItems) {
+    const candidate = (item.filterText ?? item.label).toLowerCase();
+    if (candidate === trimmed) {
+      exact.push(item);
+    } else if (candidate.startsWith(trimmed)) {
+      if (exact.length + startsWith.length < limit) {
+        startsWith.push(item);
+      }
+    } else if (candidate.includes(trimmed)) {
+      if (contains.length < limit) {
+        contains.push(item);
+      }
+    } else if (
+      trimmed.length >= 2 &&
+      fuzzy.length < limit &&
+      isSubsequenceMatch(candidate, trimmed)
+    ) {
+      fuzzy.push(item);
+    }
+  }
+
+  const combined: ProtocolCompletionItem[] = [];
+  for (const bucket of [exact, startsWith, contains, fuzzy]) {
+    for (const item of bucket) {
+      combined.push(item);
+      if (combined.length >= limit) return combined;
+    }
+  }
+  return combined;
+}
+
 export function normalizeCompletionItem(
   raw: ProtocolCompletionItem,
   serverId?: string,
@@ -108,6 +204,7 @@ export function toProtocolCompletionItem(item: LspCompletionItem): ProtocolCompl
     label: item.label,
     ...(item.kind !== undefined ? { kind: item.kind as ProtocolCompletionItem['kind'] } : {}),
     ...(item.detail !== undefined ? { detail: item.detail } : {}),
+    ...(item.documentation !== undefined ? { documentation: item.documentation } : {}),
     ...(item.sortText !== undefined ? { sortText: item.sortText } : {}),
     ...(item.filterText !== undefined ? { filterText: item.filterText } : {}),
     ...(item.insertText !== undefined ? { insertText: item.insertText } : {}),
@@ -119,14 +216,14 @@ export function toProtocolCompletionItem(item: LspCompletionItem): ProtocolCompl
 export function normalizeCompletionList(
   raw: ProtocolCompletionItem[] | ProtocolCompletionList | null | undefined,
   serverId?: string,
+  filterPrefix?: string,
 ): LspCompletionList {
   if (!raw) return { isIncomplete: false, items: [] };
   const isArray = Array.isArray(raw);
   const rawItems = isArray ? raw : raw.items;
   const isIncomplete = isArray ? false : Boolean(raw.isIncomplete);
-  const items = rawItems
-    .slice(0, MAX_COMPLETION_ITEMS)
-    .map((item) => normalizeCompletionItem(item, serverId));
+  const selected = selectTopCompletionItems(rawItems, filterPrefix, MAX_COMPLETION_ITEMS);
+  const items = selected.map((item) => normalizeCompletionItem(item, serverId));
   return {
     isIncomplete: isIncomplete || rawItems.length > MAX_COMPLETION_ITEMS,
     items,

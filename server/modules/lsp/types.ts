@@ -5,6 +5,7 @@
  */
 import type {
   LspCodeAction,
+  LspColorInformation,
   LspCompletionItem,
   LspCompletionList,
   LspCompletionTriggerKind,
@@ -64,6 +65,10 @@ export interface LspBackendClient {
     relativePath: string,
     signal?: AbortSignal,
   ): Promise<readonly LspDocumentSymbol[]>;
+  getDocumentColors?(
+    relativePath: string,
+    signal?: AbortSignal,
+  ): Promise<readonly LspColorInformation[]>;
   getCompletion?(
     relativePath: string,
     line: number,
@@ -190,6 +195,11 @@ export interface LspManager {
     relativePath: string,
     signal?: AbortSignal,
   ): Promise<readonly LspDocumentSymbol[]>;
+  getDocumentColors(
+    projectId: string,
+    relativePath: string,
+    signal?: AbortSignal,
+  ): Promise<readonly LspColorInformation[]>;
   getCompletion(
     projectId: string,
     relativePath: string,

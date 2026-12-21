@@ -13,6 +13,11 @@ import {
   MONACO_BACKEND_LSP_LANGUAGES,
   resolveLspLanguageId,
 } from '#shared/lsp/index.js';
+import {
+  extractCompletionPrefixFromText,
+  normalizeCompletionList,
+  toProtocolCompletionItem,
+} from '../server/modules/lsp/completion.js';
 import { createStdioLspClient } from '../server/modules/lsp/jsonrpc-client.js';
 import { createRustServerAdapter } from '../server/modules/lsp/registry.js';
 import { DEFAULT_TAILWIND_LSP_SETTINGS } from '../server/modules/lsp/tailwindcss-adapter.js';
@@ -91,7 +96,14 @@ test('stdio LSP client handles workspace/configuration, dynamic completion regis
   try {
     const serverScript = join(dir, 'mock-lsp.cjs');
     const sampleFile = join(dir, 'App.tsx');
-    await writeFile(serverScript, MOCK_LSP_SERVER_SCRIPT.replace('__REPO_PKG__', JSON.stringify(resolve(process.cwd(), 'package.json'))), 'utf8');
+    await writeFile(
+      serverScript,
+      MOCK_LSP_SERVER_SCRIPT.replace(
+        '__REPO_PKG__',
+        JSON.stringify(resolve(process.cwd(), 'package.json')),
+      ),
+      'utf8',
+    );
     await writeFile(sampleFile, 'export const A = () => <div className="text-wh" />;\n', 'utf8');
 
     const client = await createStdioLspClient({
@@ -191,4 +203,56 @@ test('shared LSP language map supports HTML/CSS/SCSS/LESS for Tailwind backend r
   assert.equal(isBackendLspSupported('styles/app.css', 'css'), true);
   assert.ok(MONACO_BACKEND_LSP_LANGUAGES.includes('html'));
   assert.ok(MONACO_BACKEND_LSP_LANGUAGES.includes('css'));
+});
+
+test('normalizeCompletionList filters large unfiltered lists by typed prefix before capping to 200', () => {
+  const variants = Array.from({ length: 250 }, (_, idx) => ({
+    label: `variant-${idx}:`,
+    sortText: `-${String(idx).padStart(6, '0')}`,
+  }));
+  const utilities = [
+    { label: 'p-0', kind: 21, sortText: '19000' },
+    { label: 'p-5', kind: 21, sortText: '19005' },
+    { label: 'bg-blue-500', kind: 16, documentation: '#2b7fff', sortText: '02552' },
+    { label: 'text-p-custom', kind: 21, sortText: '23000' },
+  ];
+  const raw = [...variants, ...utilities];
+
+  const filtered = normalizeCompletionList(raw, 'tailwindcss', 'p-');
+  assert.equal(filtered.isIncomplete, true);
+  assert.deepEqual(
+    filtered.items.map((item) => item.label),
+    ['p-0', 'p-5', 'text-p-custom'],
+  );
+
+  const colorFiltered = normalizeCompletionList(raw, 'tailwindcss', 'bg-blue-');
+  assert.equal(colorFiltered.items.length, 1);
+  assert.equal(colorFiltered.items[0]?.label, 'bg-blue-500');
+  assert.equal(colorFiltered.items[0]?.documentation, '#2b7fff');
+
+  const firstColor = colorFiltered.items[0];
+  assert.ok(firstColor);
+  const roundTripped = toProtocolCompletionItem(firstColor);
+  assert.equal(roundTripped.documentation, '#2b7fff');
+});
+
+test('extractCompletionPrefixFromText uses textEdit range or token boundary before cursor', () => {
+  const text = '<p className="p-5 text-sm p-" role="status">';
+  const colAfterP = text.indexOf('p-"') + 3; // 1-based right after "p-"
+  assert.equal(extractCompletionPrefixFromText(text, 1, colAfterP), 'p-');
+  assert.equal(
+    extractCompletionPrefixFromText(text, 1, colAfterP, [
+      {
+        label: 'p-5',
+        textEdit: {
+          newText: 'p-5',
+          range: {
+            start: { line: 0, character: text.indexOf('p-"') },
+            end: { line: 0, character: colAfterP - 1 },
+          },
+        },
+      },
+    ]),
+    'p-',
+  );
 });

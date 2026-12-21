@@ -3,7 +3,16 @@
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
  * @updated 2026-12-21T08:47:00-08:00
  */
-import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
+import {
+  BUILTIN_OFFLINE_JSON_SCHEMAS,
+  buildJsonSchemaQuickFixes,
+  parseValidValuesFromDiagnosticMessage,
+} from './extensions/json-schemas';
+import {
+  isTailwindCompletionContext,
+  TAILWIND_V3_V4_CSS_DATA,
+  tailwindCssExtension,
+} from './extensions/tailwindcss';
 import {
   runFormatOnSave,
   shouldFormatOnSave,
@@ -620,14 +629,7 @@ test('emmet P0: context guards, HTML embedded <style>/<script> routing, dynamic 
 
   // 2. CSS block guard ignores braces inside comments and strings
   const cssModel = makeMultilineModel(
-    [
-      '/* { fake open brace */',
-      '.outside',
-      '.card {',
-      '  content: "}";',
-      '  db!',
-      '}',
-    ].join('\n'),
+    ['/* { fake open brace */', '.outside', '.card {', '  content: "}";', '  db!', '}'].join('\n'),
     'css',
     '/src/app.css',
   );
@@ -759,10 +761,7 @@ test('emmet P1: multi-cursor atomic Tab expansion, JSX bare tag Tab, wrapSelecti
   assert.ok(jsxAttrs?.includes('htmlFor="email"'));
   assert.ok(jsxAttrs?.includes('tabIndex="0"'));
   assert.ok(jsxAttrs?.includes('readOnly'));
-  assert.equal(
-    expandEmmetAbbreviation('frag', { isJsx: true, isStyle: false }),
-    '<>${1}</>',
-  );
+  assert.equal(expandEmmetAbbreviation('frag', { isJsx: true, isStyle: false }), '<>${1}</>');
 
   // P1-3: wrapSelectionWithEmmet preserves indentation & JSX className
   const jsxSource = ['function App() {', '  return (', '    <span>Hi</span>', '  );', '}'].join(
@@ -826,7 +825,10 @@ test('emmet P1: multi-cursor atomic Tab expansion, JSX bare tag Tab, wrapSelecti
     uri: { toString: () => 'atelier://proj-1/index.html', path: '/index.html' },
   } as unknown as Monaco.editor.ITextModel;
 
-  const editBatches: Array<{ source: string; edits: Monaco.editor.IIdentifiedSingleEditOperation[] }> = [];
+  const editBatches: Array<{
+    source: string;
+    edits: Monaco.editor.IIdentifiedSingleEditOperation[];
+  }> = [];
   const fakeMultiEditor = {
     addAction: (desc: { id: string; run: (ed: Monaco.editor.ICodeEditor) => void }) => {
       actions.push(desc);
@@ -1070,8 +1072,7 @@ test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wr
   // 5. Important #5: Multi-cursor Tab deduplicates identical ranges & falls back on overlapping ranges.
   const actions: Array<{ id: string; run: (ed: Monaco.editor.ICodeEditor) => void }> = [];
   let mountCb:
-    | ((editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void)
-    | undefined;
+    ((editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void) | undefined;
   const mockMonaco = {
     KeyCode: { Tab: 2 },
     Range: class {
@@ -1214,10 +1215,7 @@ test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wr
     getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
     uri: { toString: () => 'atelier://proj-1/src/Complex.tsx', path: '/src/Complex.tsx' },
   } as unknown as Monaco.editor.ITextModel;
-  assert.equal(
-    isInSuppressedContext(complexModel, 6, 3, { isJsx: true, isStyle: false }),
-    false,
-  );
+  assert.equal(isInSuppressedContext(complexModel, 6, 3, { isJsx: true, isStyle: false }), false);
 
   // 8. Important #8: SCSS/LESS // { line comments do not fool isInsideCssDeclarationBlock.
   const scssLines = ['// .fake {', '.real', '  df'];
@@ -1238,7 +1236,8 @@ test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wr
   );
 
   // 9. Important #9: tokenizeMarkupTags handles JSX fragments and ignores TS generics/comparisons.
-  const fragSource = 'const m: Record<string, number> = {}; if (a < b && c > d) {} <><span>Hi</span></>';
+  const fragSource =
+    'const m: Record<string, number> = {}; if (a < b && c > d) {} <><span>Hi</span></>';
   const hiOffset = fragSource.indexOf('Hi') + 1;
   const b1 = computeBalanceOutward(fragSource, hiOffset, hiOffset);
   assert.ok(b1);
@@ -1288,20 +1287,38 @@ test('M3: MonacoModeCoordinator yields builtin formatting and runFormatOnSave en
   });
 
   // 1. Built-in CSS/HTML/JSON formatting yields when Prettier is enabled, restores when disabled.
-  const cssConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
-  const htmlConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
-  const jsonConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
+  const cssConfig: Record<string, unknown> = {
+    documentFormattingEdits: true,
+    documentRangeFormattingEdits: true,
+  };
+  const htmlConfig: Record<string, unknown> = {
+    documentFormattingEdits: true,
+    documentRangeFormattingEdits: true,
+  };
+  const jsonConfig: Record<string, unknown> = {
+    documentFormattingEdits: true,
+    documentRangeFormattingEdits: true,
+  };
   const fakeMonaco = {
     css: {
-      cssDefaults: { modeConfiguration: cssConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(cssConfig, next) },
+      cssDefaults: {
+        modeConfiguration: cssConfig,
+        setModeConfiguration: (next: Record<string, unknown>) => Object.assign(cssConfig, next),
+      },
       scssDefaults: { modeConfiguration: { ...cssConfig }, setModeConfiguration: () => {} },
       lessDefaults: { modeConfiguration: { ...cssConfig }, setModeConfiguration: () => {} },
     },
     html: {
-      htmlDefaults: { modeConfiguration: htmlConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(htmlConfig, next) },
+      htmlDefaults: {
+        modeConfiguration: htmlConfig,
+        setModeConfiguration: (next: Record<string, unknown>) => Object.assign(htmlConfig, next),
+      },
     },
     json: {
-      jsonDefaults: { modeConfiguration: jsonConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(jsonConfig, next) },
+      jsonDefaults: {
+        modeConfiguration: jsonConfig,
+        setModeConfiguration: (next: Record<string, unknown>) => Object.assign(jsonConfig, next),
+      },
     },
   } as unknown as typeof Monaco;
 
@@ -1354,7 +1371,9 @@ test('M3: MonacoModeCoordinator yields builtin formatting and runFormatOnSave en
     formatRequest: async () => ({
       formatted: true,
       formatterId: 'formatter.prettier',
-      edits: [{ range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const a = 1;\n' }],
+      edits: [
+        { range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const a = 1;\n' },
+      ],
     }),
   });
   assert.equal(flushed, 1);
@@ -1377,7 +1396,9 @@ test('M3: MonacoModeCoordinator yields builtin formatting and runFormatOnSave en
       return {
         formatted: true,
         formatterId: 'formatter.prettier',
-        edits: [{ range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const b = 2;\n' }],
+        edits: [
+          { range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const b = 2;\n' },
+        ],
       };
     },
   });
@@ -1433,7 +1454,8 @@ test('M3: partitionWorkspaceEditByOpenModels separates open Monaco tabs from clo
 });
 
 test('M4: scanTodoHighlights detects comment markers accurately without false positives or scope mis-highlighting', async () => {
-  const { scanTodoHighlights, todoHighlightExtension } = await import('./extensions/todo-highlight');
+  const { scanTodoHighlights, todoHighlightExtension } =
+    await import('./extensions/todo-highlight');
   const sample = [
     '// TODO(todo): wire retry backoff',
     '/* FIXME(auth): handle expired token */',
@@ -1461,7 +1483,11 @@ test('M4: scanTodoHighlights detects comment markers accurately without false po
 
   // Verify extension activation & clean disposal clears editor decorations.
   const appliedCounts: number[] = [];
-  let mountCb: ((editor: import('monaco-editor').editor.IStandaloneCodeEditor) => import('monaco-editor').IDisposable) | undefined;
+  let mountCb:
+    | ((
+        editor: import('monaco-editor').editor.IStandaloneCodeEditor,
+      ) => import('monaco-editor').IDisposable)
+    | undefined;
   const extSub = todoHighlightExtension.activate({
     monaco: {} as typeof import('monaco-editor'),
     getActiveModelContext: () => undefined,
@@ -1496,13 +1522,18 @@ test('M4: scanTodoHighlights detects comment markers accurately without false po
 });
 
 test('M4: jsonSchemasExtension registers offline schemas on monaco.json.jsonDefaults and restores on dispose', async () => {
-  const { jsonSchemasExtension, BUILTIN_OFFLINE_JSON_SCHEMAS } = await import('./extensions/json-schemas');
+  const { jsonSchemasExtension, BUILTIN_OFFLINE_JSON_SCHEMAS } =
+    await import('./extensions/json-schemas');
   const customSchema = {
     uri: 'https://example.com/custom.json',
     fileMatch: ['custom.json'],
     schema: { type: 'object' },
   };
-  let options: { validate?: boolean; allowComments?: boolean; schemas?: readonly typeof customSchema[] } = {
+  let options: {
+    validate?: boolean;
+    allowComments?: boolean;
+    schemas?: readonly (typeof customSchema)[];
+  } = {
     validate: true,
     allowComments: false,
     schemas: [customSchema],
@@ -1538,9 +1569,8 @@ test('M4: jsonSchemasExtension registers offline schemas on monaco.json.jsonDefa
 });
 
 test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decoration, and cleans up on dispose', async () => {
-  const { createInlineGitBlameExtension, formatInlineGitBlame } = await import(
-    './extensions/inline-git-blame'
-  );
+  const { createInlineGitBlameExtension, formatInlineGitBlame } =
+    await import('./extensions/inline-git-blame');
   const now = 1_700_000_000_000 + 3 * 86_400_000;
   assert.equal(
     formatInlineGitBlame(
@@ -1627,7 +1657,8 @@ test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decora
 });
 
 test('M4: contributed snippet-pack and offline schema-catalog hot-mount and dispose cleanly on MonacoExtensionHost', async () => {
-  const { validatePluginEditorExtensions } = await import('../../../../shared/editor-extensions/contributions');
+  const { validatePluginEditorExtensions } =
+    await import('../../../../shared/editor-extensions/contributions');
   const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
 
   const validated = validatePluginEditorExtensions('demo.pack', 'sandboxed', [
@@ -1685,9 +1716,11 @@ test('M4: contributed snippet-pack and offline schema-catalog hot-mount and disp
 });
 
 test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGitBlame only blacklists GIT_NOT_REPOSITORY 404', async () => {
-  const { validatePluginEditorExtensions } = await import('../../../../shared/editor-extensions/contributions');
+  const { validatePluginEditorExtensions } =
+    await import('../../../../shared/editor-extensions/contributions');
   const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
-  const { createInlineGitBlameExtension, formatInlineGitBlame } = await import('./extensions/inline-git-blame');
+  const { createInlineGitBlameExtension, formatInlineGitBlame } =
+    await import('./extensions/inline-git-blame');
 
   // 1. syncSnapshot must NOT deactivate dynamically mounted plugin:* contributions
   const validated = validatePluginEditorExtensions('demo.keep', 'sandboxed', [
@@ -1800,10 +1833,8 @@ test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGit
 });
 
 test('M4 wiring: contributed-store cold-mounts onto MonacoExtensionHost.bindProject with dual-editor refcounting', async () => {
-  const {
-    setPluginContributedExtensions,
-    removePluginContributedExtensions,
-  } = await import('../../app/editor-extensions/contributed-store');
+  const { setPluginContributedExtensions, removePluginContributedExtensions } =
+    await import('../../app/editor-extensions/contributed-store');
   const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
 
   setPluginContributedExtensions('demo.cold', 'sandboxed', [
@@ -1859,10 +1890,8 @@ test('M4 wiring: contributed-store cold-mounts onto MonacoExtensionHost.bindProj
 });
 
 test('P0-3: syncLspCompletionTriggerCharacters keeps Rust minimal and dynamically merges Tailwind triggers for TypeScript', async () => {
-  const {
-    getDefaultCompletionTriggerCharacters,
-    syncLspCompletionTriggerCharacters,
-  } = await import('./monaco-lsp-bridge');
+  const { getDefaultCompletionTriggerCharacters, syncLspCompletionTriggerCharacters } =
+    await import('./monaco-lsp-bridge');
 
   assert.deepEqual(getDefaultCompletionTriggerCharacters('rust'), ['.', ':', '<']);
   assert.ok(!getDefaultCompletionTriggerCharacters('rust').includes(' '));
@@ -1964,4 +1993,91 @@ test('P0-4: @emmetio/html-matcher preserves inline tags preceded by text/parens 
     tsGeneric.map((n) => n.name),
     ['div'],
   );
+});
+
+test('tsconfig offline schema accepts case-insensitive compilerOptions values and JSON quickfix ranks closest match', () => {
+  const tsconfigEntry = BUILTIN_OFFLINE_JSON_SCHEMAS.find((entry) =>
+    entry.uri.endsWith('tsconfig.json'),
+  );
+  assert.ok(tsconfigEntry);
+  const rootProps = tsconfigEntry.schema.properties as Record<
+    string,
+    { properties: Record<string, unknown> }
+  >;
+  const compilerProps = rootProps.compilerOptions?.properties;
+  assert.ok(compilerProps);
+  const moduleResSchema = compilerProps.moduleResolution as {
+    anyOf: Array<{ enum?: string[]; pattern?: string }>;
+  };
+  assert.ok(Array.isArray(moduleResSchema.anyOf));
+  assert.ok(moduleResSchema.anyOf[0]?.enum?.includes('nodenext'));
+  const pattern = new RegExp(moduleResSchema.anyOf[1]?.pattern ?? '');
+  assert.equal(pattern.test('NodeNext'), true);
+  assert.equal(pattern.test('Bundler'), true);
+  assert.equal(pattern.test('invalid-mode'), false);
+
+  const parsed = parseValidValuesFromDiagnosticMessage(
+    'Value is not accepted. Valid values: "bundler", "nodenext", "node16", "node". (1)',
+  );
+  assert.deepEqual(parsed, ['"bundler"', '"nodenext"', '"node16"', '"node"']);
+
+  const actions = buildJsonSchemaQuickFixes(
+    {
+      uri: { toString: () => 'file:///tsconfig.json' } as never,
+      getValueInRange: () => '"NodeNext"',
+    },
+    [
+      {
+        message:
+          'Value is not accepted. Valid values: "bundler", "nodenext", "node16", "node". (1)',
+        severity: 4,
+        startLineNumber: 5,
+        startColumn: 25,
+        endLineNumber: 5,
+        endColumn: 35,
+      },
+    ],
+  );
+  assert.equal(actions.length, 4);
+  assert.equal(actions[0]?.title, 'Replace with "nodenext"');
+  assert.equal(actions[0]?.isPreferred, true);
+  assert.equal(actions[0]?.kind, 'quickfix');
+});
+
+test('tailwindcss extension registers and disposes DocumentColorProvider and recognizes twJoin', () => {
+  assert.equal(isTailwindCompletionContext('twJoin("flex", "p-', 'typescript', '-'), true);
+
+  let registeredColorLangs: string[] = [];
+  let colorDisposed = false;
+  let completionDisposed = false;
+  const fakeMonaco = {
+    languages: {
+      registerCompletionItemProvider: () => ({
+        dispose: () => {
+          completionDisposed = true;
+        },
+      }),
+      registerColorProvider: (langs: string[]) => {
+        registeredColorLangs = [...langs];
+        return {
+          dispose: () => {
+            colorDisposed = true;
+          },
+        };
+      },
+    },
+  };
+
+  const handle = tailwindCssExtension.activate({
+    monaco: fakeMonaco as never,
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+  });
+
+  assert.ok(registeredColorLangs.includes('typescript'));
+  assert.ok(registeredColorLangs.includes('typescriptreact'));
+  handle.dispose();
+  assert.equal(completionDisposed, true);
+  assert.equal(colorDisposed, true);
 });

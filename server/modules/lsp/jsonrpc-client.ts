@@ -24,6 +24,7 @@ import {
   DidCloseTextDocumentNotification,
   DidOpenTextDocumentNotification,
   DidSaveTextDocumentNotification,
+  DocumentColorRequest,
   DocumentDiagnosticReportKind,
   DocumentDiagnosticRequest,
   DocumentSymbolRequest,
@@ -51,6 +52,7 @@ import {
 } from 'vscode-languageserver-protocol';
 import { AppError } from '#shared/errors.js';
 import type {
+  LspColorInformation,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspHoverResult,
@@ -60,6 +62,7 @@ import type {
 } from '#shared/lsp/index.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
 import {
+  extractCompletionPrefixFromText,
   normalizeCompletionItem,
   normalizeCompletionList,
   normalizeSignatureHelp,
@@ -86,6 +89,7 @@ interface OpenDocumentState {
   lastClientVersion: number | null;
   mtimeMs: number;
   dirty: boolean;
+  text: string;
 }
 
 function mapSeverity(severity?: number): LspSeverity {
@@ -420,6 +424,7 @@ export async function createStdioLspClient(options: {
 
   let supportsPullDiagnostics = false;
   let supportsDocumentSymbols = false;
+  let supportsDocumentColor = false;
   let supportsCompletion = false;
   let supportsCompletionResolve = false;
   const completionTriggerChars = new Set<string>();
@@ -475,6 +480,8 @@ export async function createStdioLspClient(options: {
         supportsCodeAction = true;
       } else if (method === 'textDocument/documentSymbol') {
         supportsDocumentSymbols = true;
+      } else if (method === 'textDocument/documentColor') {
+        supportsDocumentColor = true;
       } else if (method === 'textDocument/diagnostic') {
         supportsPullDiagnostics = true;
       } else if (method === 'textDocument/rename') {
@@ -529,6 +536,9 @@ export async function createStdioLspClient(options: {
                 documentSymbol: {
                   hierarchicalDocumentSymbolSupport: true,
                 },
+                colorProvider: {
+                  dynamicRegistration: true,
+                },
                 completion: {
                   contextSupport: true,
                   completionItem: {
@@ -551,7 +561,13 @@ export async function createStdioLspClient(options: {
                 codeAction: {
                   codeActionLiteralSupport: {
                     codeActionKind: {
-                      valueSet: ['quickfix', 'refactor', 'source', 'source.organizeImports', 'source.fixAll'],
+                      valueSet: [
+                        'quickfix',
+                        'refactor',
+                        'source',
+                        'source.organizeImports',
+                        'source.fixAll',
+                      ],
                     },
                   },
                   isPreferredSupport: true,
@@ -569,6 +585,7 @@ export async function createStdioLspClient(options: {
     );
     supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
+    supportsDocumentColor = Boolean(initResult.capabilities?.colorProvider);
     const completionCap = initResult.capabilities?.completionProvider;
     supportsCompletion = Boolean(completionCap);
     supportsCompletionResolve = Boolean(
@@ -661,6 +678,7 @@ export async function createStdioLspClient(options: {
           lastClientVersion: null,
           mtimeMs: info.mtimeMs,
           dirty: false,
+          text,
         });
         if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
         await connection.sendNotification(DidOpenTextDocumentNotification.type, {
@@ -677,6 +695,7 @@ export async function createStdioLspClient(options: {
         const nextVersion = latest.version + 1;
         latest.version = nextVersion;
         latest.mtimeMs = info.mtimeMs;
+        latest.text = text;
         if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
         await connection.sendNotification(DidChangeTextDocumentNotification.type, {
           textDocument: { uri: uriForRelative(relativePath), version: nextVersion },
@@ -709,6 +728,7 @@ export async function createStdioLspClient(options: {
         lastClientVersion: version ?? null,
         mtimeMs: Date.now(),
         dirty: true,
+        text: content,
       });
       await connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: {
@@ -734,6 +754,7 @@ export async function createStdioLspClient(options: {
       existing.lastClientVersion = version;
     }
     existing.dirty = true;
+    existing.text = content;
     await connection.sendNotification(DidChangeTextDocumentNotification.type, {
       textDocument: { uri, version: nextVersion },
       contentChanges: [{ text: content }],
@@ -930,6 +951,45 @@ export async function createStdioLspClient(options: {
       return normalizeDocumentSymbols(raw);
     },
 
+    async getDocumentColors(relativePath, signal) {
+      if (!supportsDocumentColor || disposed) return [];
+      await ensureFileOpened(relativePath);
+      if (disposed) return [];
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            DocumentColorRequest.type,
+            { textDocument: { uri: uriForRelative(relativePath) } },
+            token,
+          ),
+        signal,
+      );
+      if (!Array.isArray(raw) || raw.length === 0) return [];
+      const colors: LspColorInformation[] = [];
+      for (const item of raw) {
+        if (!item?.range || !item?.color) continue;
+        const startLine = Math.max(1, item.range.start.line + 1);
+        const startColumn = Math.max(1, item.range.start.character + 1);
+        const endLine = Math.max(startLine, item.range.end.line + 1);
+        const rawEndColumn = Math.max(1, item.range.end.character + 1);
+        colors.push({
+          range: {
+            line: startLine,
+            column: startColumn,
+            endLine,
+            endColumn: endLine === startLine ? Math.max(startColumn, rawEndColumn) : rawEndColumn,
+          },
+          color: {
+            red: Math.max(0, Math.min(1, item.color.red)),
+            green: Math.max(0, Math.min(1, item.color.green)),
+            blue: Math.max(0, Math.min(1, item.color.blue)),
+            alpha: Math.max(0, Math.min(1, item.color.alpha)),
+          },
+        });
+      }
+      return colors;
+    },
+
     async getCompletion(relativePath, line, column, reqOptions = {}) {
       if (!supportsCompletion || disposed) return { isIncomplete: false, items: [] };
       await ensureFileOpened(relativePath);
@@ -956,7 +1016,13 @@ export async function createStdioLspClient(options: {
         reqOptions.signal,
         reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
       );
-      return normalizeCompletionList(raw, spec.serverId);
+      const rawItems = Array.isArray(raw) ? raw : (raw?.items ?? []);
+      const docText = openDocuments.get(relativePath)?.text ?? '';
+      const filterPrefix =
+        rawItems.length > 200
+          ? extractCompletionPrefixFromText(docText, line, column, rawItems)
+          : undefined;
+      return normalizeCompletionList(raw, spec.serverId, filterPrefix);
     },
 
     async resolveCompletionItem(item, signal) {
@@ -1019,7 +1085,10 @@ export async function createStdioLspClient(options: {
         .map((diag) => ({
           range: {
             start: { line: Math.max(0, diag.line - 1), character: Math.max(0, diag.column - 1) },
-            end: { line: Math.max(0, diag.endLine - 1), character: Math.max(0, diag.endColumn - 1) },
+            end: {
+              line: Math.max(0, diag.endLine - 1),
+              character: Math.max(0, diag.endColumn - 1),
+            },
           },
           severity:
             diag.severity === 'error'
@@ -1040,12 +1109,20 @@ export async function createStdioLspClient(options: {
             {
               textDocument: { uri: uriForRelative(relativePath) },
               range: {
-                start: { line: Math.max(0, range.line - 1), character: Math.max(0, range.column - 1) },
-                end: { line: Math.max(0, range.endLine - 1), character: Math.max(0, range.endColumn - 1) },
+                start: {
+                  line: Math.max(0, range.line - 1),
+                  character: Math.max(0, range.column - 1),
+                },
+                end: {
+                  line: Math.max(0, range.endLine - 1),
+                  character: Math.max(0, range.endColumn - 1),
+                },
               },
               context: {
                 diagnostics: matchingDiagnostics,
-                ...(reqOptions.only && reqOptions.only.length > 0 ? { only: [...reqOptions.only] } : {}),
+                ...(reqOptions.only && reqOptions.only.length > 0
+                  ? { only: [...reqOptions.only] }
+                  : {}),
               },
             },
             token,

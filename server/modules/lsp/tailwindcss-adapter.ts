@@ -1,7 +1,7 @@
 /**
  * @file Tailwind CSS v3/v4 语言服务适配器。
- * @implementation 识别 Tailwind v3 配置文件与 v4 CSS/@tailwindcss 依赖，按 workspace → managed → system-path 顺序安全解析并以 process.execPath 启动 @tailwindcss/language-server。
- * @updated 2026-12-21T08:06:00-08:00
+ * @implementation 识别 Tailwind v3 配置文件与 v4 CSS/@tailwindcss 依赖，按 workspace → managed → system-path 顺序安全解析并以 process.execPath 启动 @tailwindcss/language-server，注入与 VS Code 一致的默认配置（含像素等价换算、排除目录与色值装饰器）。
+ * @updated 2026-12-21T09:57:00-08:00
  */
 import { access, readFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -104,6 +104,18 @@ export const DEFAULT_TAILWIND_LSP_SETTINGS: Readonly<
     hovers: true,
     suggestions: true,
     colorDecorators: true,
+    showPixelEquivalents: true,
+    rootFontSize: 16,
+    files: {
+      exclude: [
+        '**/.git/**',
+        '**/node_modules/**',
+        '**/.hg/**',
+        '**/.svn/**',
+        '**/dist/**',
+        '**/build/**',
+      ],
+    },
     classAttributes: ['class', 'className', 'ngClass', 'class:list'],
     classFunctions: ['cn', 'clsx', 'cva', 'tw', 'twMerge', 'twJoin'],
     includeLanguages: {

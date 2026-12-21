@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   lspApplyWorkspaceEditResponseSchema,
   lspCodeActionSchema,
+  lspColorInformationSchema,
   lspCompletionItemSchema,
   lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
@@ -24,6 +25,7 @@ import {
   type LspApplyWorkspaceEditResponse,
   type LspCodeAction,
   type LspCodeActionRequest,
+  type LspColorInformation,
   type LspCompletionItem,
   type LspCompletionList,
   type LspCompletionTriggerKind,
@@ -55,6 +57,10 @@ const lspHoverResponseSchema = z.looseObject({
 
 const lspDocumentSymbolsResponseSchema = z.looseObject({
   symbols: z.array(lspDocumentSymbolSchema),
+});
+
+const lspDocumentColorsResponseSchema = z.looseObject({
+  colors: z.array(lspColorInformationSchema),
 });
 
 const lspCompletionResolveResponseSchema = z.looseObject({
@@ -173,6 +179,20 @@ export async function getLspDocumentSymbols(
     schema: lspDocumentSymbolsResponseSchema,
   });
   return res.symbols;
+}
+
+export async function getLspDocumentColors(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<readonly LspColorInformation[]> {
+  const res = await api(`${projectLspBase(projectId)}/colors`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspDocumentColorsResponseSchema,
+  });
+  return res.colors;
 }
 
 export function getLspCompletion(

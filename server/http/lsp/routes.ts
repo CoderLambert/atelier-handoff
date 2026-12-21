@@ -3,8 +3,6 @@
  * @implementation 统一校验项目归属与请求 Schema，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
  * @updated 2026-12-21T06:11:00-08:00
  */
-import { readdir } from 'node:fs/promises';
-import { dirname, posix } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
@@ -13,6 +11,7 @@ import {
   lspCodeActionRequestSchema,
   lspCompletionRequestSchema,
   lspCompletionResolveRequestSchema,
+  lspDocumentColorsRequestSchema,
   lspDocumentSymbolsRequestSchema,
   lspFormatRequestSchema,
   lspPathEntriesRequestSchema,
@@ -23,9 +22,7 @@ import {
   lspSignatureHelpRequestSchema,
   lspSyncDocumentRequestSchema,
   saveProjectFileRequestSchema,
-  type LspPathEntry,
 } from '#shared/lsp/index.js';
-import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import {
   applyWorkspaceEditToDisk,
@@ -38,11 +35,9 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { listRelativePathEntries } from './path-entries.js';
 
 const MAX_CONTENT_BODY_BYTES = MAX_EDITABLE_FILE_BYTES + 256 * 1024;
-const MAX_PATH_ENTRIES = 100;
-const IGNORED_PATH_ENTRY_NAMES = new Set(['.git', 'node_modules', '.DS_Store']);
-
 const diagnosticsSeverityQuerySchema = z.union([z.literal('all'), lspSeveritySchema]);
 
 export interface LspRoutesDependencies {
@@ -50,44 +45,6 @@ export interface LspRoutesDependencies {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly isShuttingDown: () => boolean;
   readonly editorExtensions?: Pick<EditorExtensionService, 'isExtensionEnabled' | 'dataDir'>;
-}
-
-async function listRelativePathEntries(
-  projectRoot: string,
-  fromPath: string,
-  dirPrefix: string,
-): Promise<readonly LspPathEntry[]> {
-  const fromDir = dirname(fromPath.replace(/\\/gu, '/'));
-  const normalizedPrefix = dirPrefix.replace(/\\/gu, '/');
-  const targetRelative = posix.normalize(
-    posix.join(fromDir === '.' ? '' : fromDir, normalizedPrefix || '.'),
-  );
-  if (targetRelative.startsWith('..')) return [];
-  let absDir: string;
-  try {
-    absDir = await resolveProjectPath(projectRoot, targetRelative === '.' ? '' : targetRelative);
-  } catch {
-    return [];
-  }
-  try {
-    const dirents = await readdir(absDir, { withFileTypes: true });
-    const entries: LspPathEntry[] = [];
-    for (const dirent of dirents) {
-      if (IGNORED_PATH_ENTRY_NAMES.has(dirent.name)) continue;
-      if (dirent.isDirectory()) {
-        entries.push({ name: dirent.name, kind: 'directory' });
-      } else if (dirent.isFile() || dirent.isSymbolicLink()) {
-        entries.push({ name: dirent.name, kind: 'file' });
-      }
-      if (entries.length >= MAX_PATH_ENTRIES) break;
-    }
-    return entries.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-  } catch {
-    return [];
-  }
 }
 
 export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
@@ -192,6 +149,14 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       return withClientDisconnect(res, async (signal) => {
         const symbols = await lsp.getDocumentSymbols(projectId, input.path, signal);
         return json(res, { symbols });
+      });
+    }
+
+    if (action === 'colors' && method === 'POST') {
+      const input = lspDocumentColorsRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const colors = await lsp.getDocumentColors(projectId, input.path, signal);
+        return json(res, { colors });
       });
     }
 

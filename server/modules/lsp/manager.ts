@@ -7,6 +7,7 @@ import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type {
   LspCodeAction,
+  LspColorInformation,
   LspCompletionItem,
   LspCompletionList,
   LspDiagnostic,
@@ -519,6 +520,32 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       return [];
     },
 
+    async getDocumentColors(
+      projectId,
+      relativePath,
+      signal,
+    ): Promise<readonly LspColorInformation[]> {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const candidates = activeClients.filter(
+        (
+          client,
+        ): client is LspBackendClient & {
+          getDocumentColors: NonNullable<LspBackendClient['getDocumentColors']>;
+        } => typeof client.getDocumentColors === 'function',
+      );
+      if (candidates.length === 0) return [];
+      const lists = await Promise.all(
+        candidates.map((client) =>
+          client
+            .getDocumentColors(normalizedRelative, signal)
+            .catch(() => [] as readonly LspColorInformation[]),
+        ),
+      );
+      return lists.flat();
+    },
+
     async getCompletion(
       projectId,
       relativePath,
@@ -542,7 +569,9 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         triggerKind: queryOptions.triggerKind,
         triggerCharacter: queryOptions.triggerCharacter,
         softTimeoutMs: completionSoftTimeoutMs,
-        hardTimeoutMs: completionHardTimeoutMs,
+        hardTimeoutMs: queryOptions.serverId
+          ? Math.max(completionHardTimeoutMs, 4_500)
+          : completionHardTimeoutMs,
         signal: queryOptions.signal,
       });
     },
@@ -602,7 +631,9 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
       const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
       const candidates = activeClients.filter(
-        (client): client is LspBackendClient & {
+        (
+          client,
+        ): client is LspBackendClient & {
           getCodeActions: NonNullable<LspBackendClient['getCodeActions']>;
         } => typeof client.getCodeActions === 'function',
       );

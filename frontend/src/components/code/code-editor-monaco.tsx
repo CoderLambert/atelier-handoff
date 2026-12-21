@@ -425,6 +425,8 @@ export default function CodeEditorMonaco({
       bracketPairColorization: { enabled: true },
       padding: { top: 8, bottom: 12 },
       quickSuggestions: { other: 'on', comments: 'off', strings: 'on' },
+      colorDecorators: true,
+      suggest: { showColors: true, preview: true, showStatusBar: true },
       wordBasedSuggestions: 'currentDocument',
       fixedOverflowWidgets: true,
       unicodeHighlight: { ambiguousCharacters: false, invisibleCharacters: true },
