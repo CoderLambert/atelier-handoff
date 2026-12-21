@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-21T10:15:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -79,6 +79,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const broken = new Map<string, BrokenRecord>();
   const projectEpochs = new Map<string, number>();
   const serverEpochs = new Map<string, number>();
+  const settingsRevisions = new Map<string, number>();
   const diagnosticBuckets = createDiagnosticsBucketStore();
   let managerDisposed = false;
 
@@ -185,6 +186,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
 
     const spawnEpoch = getProjectEpoch(projectId);
     const spawnServerEpoch = getServerEpoch(projectId, adapter.id);
+    const spawnSettingsRev = settingsRevisions.get(adapter.id) ?? 0;
     const isStaleSpawn = (): boolean =>
       managerDisposed ||
       getProjectEpoch(projectId) !== spawnEpoch ||
@@ -193,7 +195,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     let spawnPromise: Promise<LspBackendClient | null> | undefined;
     spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
-        const spec = await adapter.resolveSpawn(nearestRoot, projectRoot, absoluteFilePath);
+        const spec = await adapter.resolveSpawn(nearestRoot, projectRoot, absoluteFilePath, projectId);
         if (!spec || isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
           return null;
         }
@@ -235,6 +237,15 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         }
 
         clients.set(key, { projectId, client, lastActivityAt: Date.now() });
+        if (
+          (settingsRevisions.get(adapter.id) ?? 0) !== spawnSettingsRev &&
+          adapter.resolveSettings
+        ) {
+          const freshSettings = await adapter.resolveSettings(nearestRoot, projectRoot, projectId);
+          if (freshSettings) {
+            await client.updateConfiguration?.(freshSettings).catch(() => undefined);
+          }
+        }
         return client;
       } catch (error) {
         if (!isStaleSpawn()) {
@@ -749,6 +760,30 @@ export function createLspManager(options: LspManagerOptions): LspManager {
           }
         }
       }
+    },
+
+    async syncServerSettings(projectId, serverId) {
+      settingsRevisions.set(serverId, (settingsRevisions.get(serverId) ?? 0) + 1);
+      const adapter = adapters.find((item) => item.id === serverId);
+      if (!adapter?.resolveSettings) return;
+      const matching = [...clients.values()].filter(
+        (rec) =>
+          rec.client.serverId === serverId &&
+          (projectId === null || rec.projectId === projectId),
+      );
+      if (matching.length === 0) return;
+      await Promise.allSettled(
+        matching.map(async (rec) => {
+          const nextSettings = await adapter.resolveSettings?.(
+            rec.client.root,
+            rec.client.projectRoot,
+            rec.projectId,
+          );
+          if (nextSettings) {
+            await rec.client.updateConfiguration?.(nextSettings);
+          }
+        }),
+      );
     },
 
     async disposeProject(projectId) {

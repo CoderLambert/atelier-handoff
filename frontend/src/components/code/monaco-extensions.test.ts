@@ -10,6 +10,7 @@ import {
 } from './extensions/json-schemas';
 import {
   isTailwindCompletionContext,
+  parseFrontendClassFunctions,
   TAILWIND_V3_V4_CSS_DATA,
   tailwindCssExtension,
 } from './extensions/tailwindcss';
@@ -2073,6 +2074,7 @@ test('tailwindcss extension registers and disposes DocumentColorProvider and rec
     getActiveModelContext: () => undefined,
     getSettings: () => ({}),
     onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
   });
 
   assert.ok(registeredColorLangs.includes('typescript'));
@@ -2080,4 +2082,21 @@ test('tailwindcss extension registers and disposes DocumentColorProvider and rec
   handle.dispose();
   assert.equal(completionDisposed, true);
   assert.equal(colorDisposed, true);
+});
+
+test('Tailwind context supports multi-line cva objects and custom classFunctions', () => {
+  const multilineCva = [
+    "const buttonVariants = cva(",
+    "  // don't break on apostrophes in comments",
+    '  "inline-flex\\",',
+    "  {",
+    "    variants: {",
+    "      size: {",
+    "        sm: 'px-2 py-",
+  ].join('\n');
+  assert.equal(isTailwindCompletionContext(multilineCva, 'typescriptreact', '-'), true);
+
+  const customFns = parseFrontendClassFunctions('cn, cx, myTw');
+  assert.equal(isTailwindCompletionContext('const cls = cx("bg-blue-', 'typescriptreact', '-', customFns), true);
+  assert.equal(isTailwindCompletionContext('const cls = unknownFn("bg-blue-', 'typescriptreact', '-', customFns), false);
 });

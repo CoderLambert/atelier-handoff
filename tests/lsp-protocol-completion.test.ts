@@ -256,3 +256,22 @@ test('extractCompletionPrefixFromText uses textEdit range or token boundary befo
     'p-',
   );
 });
+
+test('selectTopCompletionItems balances core utilities ahead of variants on empty prefix', () => {
+  const rawItems = [
+    ...Array.from({ length: 180 }, (_, idx) => ({ label: `variant-${idx}:`, kind: 1 as const })),
+    ...Array.from({ length: 220 }, (_, idx) => ({ label: `util-${idx}`, kind: 14 as const })),
+  ];
+  const emptyPrefixList = normalizeCompletionList(
+    { isIncomplete: false, items: rawItems },
+    'tailwindcss',
+    '',
+  );
+  assert.equal(emptyPrefixList.isIncomplete, true);
+  assert.equal(emptyPrefixList.items.length, 200);
+  // First 80% (160) should be core non-variant utilities, followed by 40 variants.
+  assert.equal(emptyPrefixList.items[0]?.label, 'util-0');
+  assert.equal(emptyPrefixList.items[159]?.label, 'util-159');
+  assert.equal(emptyPrefixList.items[160]?.label, 'variant-0:');
+  assert.equal(emptyPrefixList.items[199]?.label, 'variant-39:');
+});

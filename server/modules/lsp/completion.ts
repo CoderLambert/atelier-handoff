@@ -1,7 +1,7 @@
 /**
  * @file 提供 LSP 补全（completion / resolve）、函数签名提示（signatureHelp）与多路 Hover 的协议归一化、前缀过滤与去重合并工具。
  * @implementation 将 vscode-languageserver-protocol 0-based 协议载荷转换为 shared/lsp 1-based 共享模型，对超大候选集（如 Tailwind CSS 全量类名表）按当前输入前缀分级过滤后再截断，并在 resolve 时完整透传 documentation 色值。
- * @updated 2026-12-21T09:57:00-08:00
+ * @updated 2026-12-21T10:18:00-08:00
  */
 import {
   CompletionItemTag,
@@ -125,7 +125,33 @@ export function selectTopCompletionItems(
   if (rawItems.length <= limit) return rawItems;
   const trimmed = (filterPrefix ?? '').trim().toLowerCase();
   if (!trimmed) {
-    return rawItems.slice(0, limit);
+    const utilityQuota = Math.floor(limit * 0.8);
+    const positiveUtilities: ProtocolCompletionItem[] = [];
+    const negativeUtilities: ProtocolCompletionItem[] = [];
+    const variants: ProtocolCompletionItem[] = [];
+    for (const item of rawItems) {
+      if (item.label.endsWith(':')) {
+        if (variants.length < limit) variants.push(item);
+      } else if (item.label.startsWith('-')) {
+        if (negativeUtilities.length < limit) negativeUtilities.push(item);
+      } else if (positiveUtilities.length < limit) {
+        positiveUtilities.push(item);
+      }
+      if (positiveUtilities.length >= limit && variants.length >= limit - utilityQuota) {
+        break;
+      }
+    }
+    const utilities = [...positiveUtilities, ...negativeUtilities];
+    if (utilities.length === 0 || variants.length === 0) {
+      return rawItems.slice(0, limit);
+    }
+    const chosen = utilities.slice(0, utilityQuota);
+    const remainingForVariants = limit - chosen.length;
+    chosen.push(...variants.slice(0, remainingForVariants));
+    if (chosen.length < limit && utilities.length > utilityQuota) {
+      chosen.push(...utilities.slice(utilityQuota, utilityQuota + (limit - chosen.length)));
+    }
+    return chosen;
   }
 
   const exact: ProtocolCompletionItem[] = [];

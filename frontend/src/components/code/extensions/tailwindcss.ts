@@ -1,7 +1,7 @@
 /**
- * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与词法预过滤 + 文档色值装饰器）。
- * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，注册独立的 serverId='tailwindcss' CompletionItemProvider（含 completionItem/resolve 释义弹窗与色值预览）以及 DocumentColorProvider 行内色块预览。
- * @updated 2026-12-21T09:58:00-08:00
+ * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与多行词法预过滤 + 文档色值装饰器）。
+ * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，支持多行 cva/cn 嵌套与动态 classFunctions 配置的独立 serverId='tailwindcss' CompletionItemProvider（含 completionItem/resolve 释义弹窗与色值预览）以及 DocumentColorProvider 行内色块预览。
+ * @updated 2026-12-21T10:18:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getLspCompletion, getLspDocumentColors, resolveLspCompletionItem } from '@/api/lsp';
@@ -36,6 +36,8 @@ const TAILWIND_LANGUAGES: readonly string[] = [
 
 const CSS_LANGUAGES = new Set(['css', 'scss', 'less']);
 const PREFILTER_TRIGGERS = new Set([' ', '-', ':', '[']);
+const DEFAULT_CLASS_FUNCTIONS = new Set(['clsx', 'cn', 'cva', 'twMerge', 'twJoin', 'tw']);
+const VALID_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*$/u;
 
 export const TAILWIND_V3_V4_CSS_DATA = {
   version: 1.1,
@@ -90,14 +92,82 @@ export const TAILWIND_V3_V4_CSS_DATA = {
 } as const;
 
 const CLASS_ATTR_PATTERN = /\b(?:class|className)\s*=\s*(?:\{\s*)?["'`][^"'`]*$/u;
-const HELPER_CALL_PATTERN =
-  /\b(?:clsx|cn|cva|twMerge|twJoin|tw)\s*\((?:[^()]|\([^()]*\))*["'`][^"'`]*$/u;
 const CSS_APPLY_PATTERN = /@apply\s+[^;{}]*$/u;
+
+export function parseFrontendClassFunctions(raw: unknown): ReadonlySet<string> {
+  if (typeof raw !== 'string') return DEFAULT_CLASS_FUNCTIONS;
+  const parsed = raw
+    .split(/[\s,]+/u)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0 && VALID_IDENTIFIER_RE.test(item));
+  return parsed.length > 0 ? new Set(parsed) : DEFAULT_CLASS_FUNCTIONS;
+}
+
+/**
+ * Single-pass forward lexical scanner that checks whether `text` ends inside an unclosed string
+ * literal nested within a call to one of `classFunctions` (skipping line/block comments and escapes).
+ */
+function isInsideClassHelperCall(text: string, classFunctions: ReadonlySet<string>): boolean {
+  let quote: string | null = null;
+  let escaped = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  const openCalls: string[] = [];
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    const next = text.charAt(i + 1);
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (quote !== null) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      i += 1;
+    } else if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      i += 1;
+    } else if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+    } else if (ch === '(') {
+      let end = i;
+      while (end > 0 && /\s/u.test(text.charAt(end - 1))) end -= 1;
+      let start = end;
+      while (start > 0 && /[A-Za-z0-9_$.]/u.test(text.charAt(start - 1))) start -= 1;
+      openCalls.push(text.slice(start, end));
+    } else if (ch === ')') {
+      if (openCalls.length > 0) openCalls.pop();
+    }
+  }
+
+  if (quote === null) return false;
+  return openCalls.some((callee) => callee.length > 0 && classFunctions.has(callee));
+}
 
 export function isTailwindCompletionContext(
   windowTextBeforeCursor: string,
   languageId: string,
   triggerCharacter?: string,
+  classFunctions: ReadonlySet<string> = DEFAULT_CLASS_FUNCTIONS,
 ): boolean {
   if (!triggerCharacter || !PREFILTER_TRIGGERS.has(triggerCharacter)) {
     return true;
@@ -107,11 +177,11 @@ export function isTailwindCompletionContext(
   }
   return (
     CLASS_ATTR_PATTERN.test(windowTextBeforeCursor) ||
-    HELPER_CALL_PATTERN.test(windowTextBeforeCursor)
+    isInsideClassHelperCall(windowTextBeforeCursor, classFunctions)
   );
 }
 
-const MAX_LOOKBACK_LINES = 8;
+const MAX_LOOKBACK_LINES = 64;
 
 function getLookbackText(model: Monaco.editor.ITextModel, position: Monaco.Position): string {
   const startLine = Math.max(1, position.lineNumber - MAX_LOOKBACK_LINES + 1);
@@ -156,6 +226,13 @@ export const tailwindCssExtension: MonacoClientExtension = {
   id: 'lsp.tailwindcss',
   activate(ctx) {
     const { monaco } = ctx;
+    let activeClassFunctions: ReadonlySet<string> = parseFrontendClassFunctions(
+      ctx.getSettings().classFunctions,
+    );
+    const settingsSub = ctx.onDidChangeSettings((nextSettings) => {
+      activeClassFunctions = parseFrontendClassFunctions(nextSettings.classFunctions);
+    });
+
     const cssDefaults = getCssDefaults(monaco);
     if (cssDefaults?.setOptions) {
       const existingData = cssDefaults.options?.data;
@@ -184,6 +261,7 @@ export const tailwindCssExtension: MonacoClientExtension = {
               windowText,
               model.getLanguageId(),
               context.triggerCharacter,
+              activeClassFunctions,
             )
           ) {
             return null;
@@ -327,6 +405,7 @@ export const tailwindCssExtension: MonacoClientExtension = {
 
     return {
       dispose() {
+        settingsSub.dispose();
         providerDisposable.dispose();
         for (const d of colorProviderDisposables) {
           try {

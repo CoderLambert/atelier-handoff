@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T08:38:00-08:00
+ * @updated 2026-12-21T10:15:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -20,6 +20,8 @@ import {
   CompletionResolveRequest,
   ConfigurationRequest,
   DefinitionRequest,
+  DidChangeConfigurationNotification,
+  DidChangeWatchedFilesNotification,
   DidChangeTextDocumentNotification,
   DidCloseTextDocumentNotification,
   DidOpenTextDocumentNotification,
@@ -69,6 +71,7 @@ import {
   toProtocolCompletionItem,
 } from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
+import { createLspFileWatcherBridge } from './file-watcher.js';
 import {
   normalizeProtocolCodeActions,
   normalizeProtocolPrepareRename,
@@ -83,6 +86,8 @@ const MAX_REFERENCES = 100;
 const DIAGNOSTICS_DEBOUNCE_MS = 150;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const SHUTDOWN_TIMEOUT_MS = 2_000;
+const DYNAMIC_CAPABILITY_WARMUP_MS = 8_000;
+const DYNAMIC_CAPABILITY_WAIT_MS = 4_000;
 
 interface OpenDocumentState {
   version: number;
@@ -425,6 +430,7 @@ export async function createStdioLspClient(options: {
   let supportsPullDiagnostics = false;
   let supportsDocumentSymbols = false;
   let supportsDocumentColor = false;
+  let supportsHover = false;
   let supportsCompletion = false;
   let supportsCompletionResolve = false;
   const completionTriggerChars = new Set<string>();
@@ -441,8 +447,66 @@ export async function createStdioLspClient(options: {
   let supportsRename = false;
   let supportsPrepareRename = false;
 
+  let currentSettings: Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined =
+    spec.defaultSettings;
+  let initializedAtMs = 0;
+  let serverHasStaticCapabilities = false;
+  const capabilityWaiters = new Set<() => void>();
+  const notifyCapabilityChange = () => {
+    for (const wake of [...capabilityWaiters]) wake();
+  };
+
+  const waitForDynamicCapability = async (
+    isReady: () => boolean,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<boolean> => {
+    if (isReady()) return true;
+    if (disposed || signal?.aborted) return false;
+    if (serverHasStaticCapabilities) return false;
+    if (initializedAtMs > 0 && Date.now() - initializedAtMs > DYNAMIC_CAPABILITY_WARMUP_MS) {
+      return false;
+    }
+    const waitMs = Math.max(100, Math.min(Math.floor(timeoutMs * 0.75), DYNAMIC_CAPABILITY_WAIT_MS));
+    return new Promise<boolean>((resolveWait) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onAbort);
+        capabilityWaiters.delete(onCapabilityChange);
+      };
+      const onCapabilityChange = () => {
+        if (isReady() || disposed) {
+          cleanup();
+          resolveWait(!disposed && isReady());
+        }
+      };
+      const onAbort = () => {
+        cleanup();
+        resolveWait(false);
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        resolveWait(!disposed && isReady());
+      }, waitMs);
+      timer.unref?.();
+      capabilityWaiters.add(onCapabilityChange);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  };
+
+  const fileWatcherBridge = createLspFileWatcherBridge({
+    defaultRoot: spec.root,
+    projectRoot,
+    onFileEvents: (changes) => {
+      if (disposed || changes.length === 0) return;
+      void connection
+        .sendNotification(DidChangeWatchedFilesNotification.type, { changes: [...changes] })
+        .catch(() => undefined);
+    },
+  });
+
   const lookupConfigSection = (section?: string): unknown => {
-    const settings = spec.defaultSettings;
+    const settings = currentSettings;
     if (!settings) return {};
     if (!section) return settings;
     if (section in settings) return settings[section] ?? {};
@@ -480,6 +544,8 @@ export async function createStdioLspClient(options: {
         supportsCodeAction = true;
       } else if (method === 'textDocument/documentSymbol') {
         supportsDocumentSymbols = true;
+      } else if (method === 'textDocument/hover') {
+        supportsHover = true;
       } else if (method === 'textDocument/documentColor') {
         supportsDocumentColor = true;
       } else if (method === 'textDocument/diagnostic') {
@@ -487,11 +553,35 @@ export async function createStdioLspClient(options: {
       } else if (method === 'textDocument/rename') {
         supportsRename = true;
         if (opts?.prepareProvider) supportsPrepareRename = true;
+      } else if (
+        method === 'workspace/didChangeWatchedFiles' &&
+        typeof reg.id === 'string' &&
+        Array.isArray(opts?.watchers)
+      ) {
+        fileWatcherBridge.register(reg.id, opts.watchers);
+      }
+    }
+    notifyCapabilityChange();
+  });
+
+  connection.onRequest(UnregistrationRequest.type, (params) => {
+    const unregistrations = Array.isArray(params?.unregisterations)
+      ? params.unregisterations
+      : [];
+    for (const unreg of unregistrations) {
+      const method = unreg?.method;
+      if (method === 'workspace/didChangeWatchedFiles' && typeof unreg.id === 'string') {
+        void fileWatcherBridge.unregister(unreg.id);
+      } else if (method === 'textDocument/completion') {
+        supportsCompletion = false;
+        supportsCompletionResolve = false;
+      } else if (method === 'textDocument/hover') {
+        supportsHover = false;
+      } else if (method === 'textDocument/documentColor') {
+        supportsDocumentColor = false;
       }
     }
   });
-
-  connection.onRequest(UnregistrationRequest.type, () => undefined);
   connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
   connection.onRequest(ShowMessageRequest.type, () => null);
 
@@ -514,6 +604,10 @@ export async function createStdioLspClient(options: {
               workspace: {
                 configuration: true,
                 workspaceFolders: true,
+                didChangeWatchedFiles: {
+                  dynamicRegistration: true,
+                  relativePatternSupport: true,
+                },
               },
               textDocument: {
                 synchronization: {
@@ -531,6 +625,7 @@ export async function createStdioLspClient(options: {
                 },
                 references: {},
                 hover: {
+                  dynamicRegistration: true,
                   contentFormat: ['markdown', 'plaintext'],
                 },
                 documentSymbol: {
@@ -540,6 +635,7 @@ export async function createStdioLspClient(options: {
                   dynamicRegistration: true,
                 },
                 completion: {
+                  dynamicRegistration: true,
                   contextSupport: true,
                   completionItem: {
                     snippetSupport: true,
@@ -586,6 +682,7 @@ export async function createStdioLspClient(options: {
     supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
     supportsDocumentColor = Boolean(initResult.capabilities?.colorProvider);
+    supportsHover = Boolean(initResult.capabilities?.hoverProvider);
     const completionCap = initResult.capabilities?.completionProvider;
     supportsCompletion = Boolean(completionCap);
     supportsCompletionResolve = Boolean(
@@ -601,10 +698,15 @@ export async function createStdioLspClient(options: {
     supportsPrepareRename = Boolean(
       typeof renameCap === 'object' && renameCap !== null && renameCap.prepareProvider,
     );
+    // Servers like @tailwindcss/language-server omit completionProvider on initialize
+    // (even if codeActionProvider is static) and dynamically register completion/hover/colorProvider after warmup.
+    serverHasStaticCapabilities = supportsCompletion;
+    initializedAtMs = Date.now();
     await connection.sendNotification(InitializedNotification.type, {});
     state = 'ready';
   } catch (error) {
     disposed = true;
+    await fileWatcherBridge.dispose();
     connection.dispose();
     proc.kill();
     const message = error instanceof Error ? error.message : String(error);
@@ -920,6 +1022,11 @@ export async function createStdioLspClient(options: {
     },
 
     async getHover(relativePath, line, column, signal) {
+      if (disposed) return null;
+      if (!supportsHover && !serverHasStaticCapabilities) {
+        await waitForDynamicCapability(() => supportsHover, DYNAMIC_CAPABILITY_WAIT_MS, signal);
+      }
+      if (disposed) return null;
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
         (token) =>
@@ -952,7 +1059,17 @@ export async function createStdioLspClient(options: {
     },
 
     async getDocumentColors(relativePath, signal) {
-      if (!supportsDocumentColor || disposed) return [];
+      if (disposed) return [];
+      if (
+        !supportsDocumentColor &&
+        !(await waitForDynamicCapability(
+          () => supportsDocumentColor,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        ))
+      ) {
+        return [];
+      }
       await ensureFileOpened(relativePath);
       if (disposed) return [];
       const raw = await sendCancellableRequest(
@@ -991,7 +1108,17 @@ export async function createStdioLspClient(options: {
     },
 
     async getCompletion(relativePath, line, column, reqOptions = {}) {
-      if (!supportsCompletion || disposed) return { isIncomplete: false, items: [] };
+      if (disposed) return { isIncomplete: false, items: [] };
+      if (
+        !supportsCompletion &&
+        !(await waitForDynamicCapability(
+          () => supportsCompletion,
+          reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+          reqOptions.signal,
+        ))
+      ) {
+        return { isIncomplete: false, items: [] };
+      }
       await ensureFileOpened(relativePath);
       const context =
         reqOptions.triggerKind !== undefined || reqOptions.triggerCharacter !== undefined
@@ -1172,6 +1299,14 @@ export async function createStdioLspClient(options: {
       return normalizeProtocolWorkspaceEdit(raw, projectRoot);
     },
 
+    async updateConfiguration(settings) {
+      if (disposed) return;
+      currentSettings = settings;
+      await connection.sendNotification(DidChangeConfigurationNotification.type, {
+        settings,
+      });
+    },
+
     getStatus() {
       const { errorCount, warningCount } = countTotals();
       return {
@@ -1195,6 +1330,9 @@ export async function createStdioLspClient(options: {
       for (const timer of debounceTimers.values()) clearTimeout(timer);
       debounceTimers.clear();
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
+      notifyCapabilityChange();
+      capabilityWaiters.clear();
+      await fileWatcherBridge.dispose();
 
       try {
         await sendCancellableRequest(

@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置编辑器扩展元数据目录（Built-in Catalog 单一真相源）。
  * @implementation 声明 M1 首批内置前端扩展、多语言 LSP 开关项与 M2 托管安装的 Tailwind CSS 语言服务（含白名单包元数据），保持零 Node/React 依赖。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T10:15:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
@@ -67,6 +67,20 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
         labelKey: 'editorExtensions.settings.customRegistryUrl.label',
         descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
         defaultValue: '',
+      },
+      {
+        key: 'configFile',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.tailwindConfigFile.label',
+        descriptionKey: 'editorExtensions.settings.tailwindConfigFile.description',
+        defaultValue: '',
+      },
+      {
+        key: 'classFunctions',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.tailwindClassFunctions.label',
+        descriptionKey: 'editorExtensions.settings.tailwindClassFunctions.description',
+        defaultValue: 'cn, clsx, cva, tw, twMerge, twJoin',
       },
     ],
   },

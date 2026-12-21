@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-21T06:10:00-08:00
+ * @updated 2026-12-21T10:15:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -34,6 +34,7 @@ export interface EditorExtensionLspBridge {
   getStatus(projectId: string): LspStatusSummary;
   restartServer(projectId: string, serverId: string): Promise<void>;
   syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
+  syncServerSettings?(projectId: string | null, serverId: string): Promise<void>;
 }
 
 export interface EditorExtensionServiceOptions {
@@ -53,6 +54,10 @@ export interface EditorExtensionService {
   uninstall(input: EditorExtensionActionRequest): Promise<EditorExtensionRuntimeItem>;
   isLspServerEnabled(projectId: string, serverId: string): boolean;
   isExtensionEnabled(projectId: string | null, extensionId: string): boolean;
+  getEffectiveSettings(
+    projectId: string | null,
+    extensionId: string,
+  ): Readonly<Record<string, unknown>>;
   readonly dataDir: string;
 }
 
@@ -256,6 +261,16 @@ export function createEditorExtensionService(
         projectId,
       });
 
+      if (manifest.lspServerId) {
+        const bridge = options.getLspBridge?.();
+        if (bridge?.syncServerSettings) {
+          await bridge.syncServerSettings(
+            input.scope === 'project' ? projectId : null,
+            manifest.lspServerId,
+          );
+        }
+      }
+
       emitUpdated({
         projectId: input.scope === 'project' ? projectId : null,
         extensionId: manifest.id,
@@ -399,6 +414,12 @@ export function createEditorExtensionService(
       const manifest = findBuiltinEditorExtensionByLspServerId(serverId);
       if (!manifest) return true;
       return store.isExtensionEnabledSync(manifest.id, projectId);
+    },
+
+    getEffectiveSettings(projectId, extensionId) {
+      const manifest = getBuiltinEditorExtensionManifest(extensionId);
+      if (!manifest) return {};
+      return store.resolveExtensionState(manifest, projectId).effectiveSettings;
     },
 
     isExtensionEnabled(projectId, extensionId) {

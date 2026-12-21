@@ -1,7 +1,7 @@
 /**
  * @file 装配宿主 LSP 运行时、编辑器扩展协调服务与瞬态 SSE 广播桥接。
  * @implementation 将 Store 项目根目录解析、EditorExtensionService 与 lsp.diagnostics / editor-extensions.updated 瞬态 SSE 广播绑定到 LspManager，保持 server/app.ts 精简零膨胀。
- * @updated 2026-12-21T04:04:00-08:00
+ * @updated 2026-12-21T10:15:00-08:00
  */
 import {
   createEditorExtensionService,
@@ -59,7 +59,11 @@ export function createLspRuntime(
     resolveProjectRoot,
     adapters: [
       ...createDefaultLspAdapters(),
-      createTailwindCssServerAdapter({ dataDir: resolvedDataDir }),
+      createTailwindCssServerAdapter({
+        dataDir: resolvedDataDir,
+        getSettings: (projectId) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, 'lsp.tailwindcss'),
+      }),
     ],
     isServerEnabled: (projectId, serverId) =>
       editorExtensions.isLspServerEnabled(projectId, serverId),

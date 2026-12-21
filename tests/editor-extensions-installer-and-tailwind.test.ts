@@ -21,9 +21,18 @@ import {
   verifySha512Integrity,
 } from '../server/modules/editor-extensions/index.js';
 import {
+  buildTailwindLspSettings,
   createTailwindCssServerAdapter,
+  detectPrimaryTailwindCssEntry,
   isTailwindProjectRoot,
+  parseTailwindClassFunctionsSetting,
+  sanitizeTailwindConfigFileSetting,
 } from '../server/modules/lsp/tailwindcss-adapter.js';
+import {
+  compileLspGlobPattern,
+  createLspFileWatcherBridge,
+  parseLspWatchers,
+} from '../server/modules/lsp/file-watcher.js';
 
 interface SyntheticTarEntry {
   readonly name: string;
@@ -421,6 +430,134 @@ test('installManagedExtensionPackage supports native platformPackages binary wit
         }),
       /暂不支持托管一键安装/,
     );
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Tailwind v4 primary CSS entry detection, config sanitization, and user overrides', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-tw-v4-entry-'));
+  try {
+    await mkdir(join(root, 'frontend/src'), { recursive: true });
+    await writeFile(
+      join(root, 'frontend/src/styles.css'),
+      "@import 'tailwindcss/theme.css' layer(theme);\n@import 'tailwindcss/utilities.css' layer(utilities);\n",
+      'utf8',
+    );
+    assert.equal(await detectPrimaryTailwindCssEntry(root), 'frontend/src/styles.css');
+
+    const autoSettings = await buildTailwindLspSettings(root);
+    assert.deepEqual(
+      (autoSettings.tailwindCSS as { experimental?: unknown }).experimental,
+      { configFile: 'frontend/src/styles.css' },
+    );
+
+    // Explicit user overrides take precedence; path traversal is rejected.
+    assert.equal(sanitizeTailwindConfigFileSetting('../etc/passwd'), null);
+    assert.equal(sanitizeTailwindConfigFileSetting('/abs/styles.css'), null);
+    assert.equal(sanitizeTailwindConfigFileSetting('C:/styles.css'), null);
+    assert.equal(sanitizeTailwindConfigFileSetting('packages/ui/app.css'), 'packages/ui/app.css');
+    assert.deepEqual(parseTailwindClassFunctionsSetting('cn, cx, myTw, 123bad, foo., a..b'), ['cn', 'cx', 'myTw']);
+
+    const overridden = await buildTailwindLspSettings(root, {
+      configFile: 'packages/ui/app.css',
+      classFunctions: 'cn, cx, twJoin',
+    });
+    assert.deepEqual(
+      (overridden.tailwindCSS as { experimental?: unknown }).experimental,
+      { configFile: 'packages/ui/app.css' },
+    );
+    assert.deepEqual(
+      (overridden.tailwindCSS as { classFunctions?: unknown }).classFunctions,
+      ['cn', 'cx', 'twJoin'],
+    );
+
+    // Presence of Tailwind v3 config disables v4 CSS entry auto-override.
+    await writeFile(join(root, 'tailwind.config.ts'), 'export default {};\n', 'utf8');
+    assert.equal(await detectPrimaryTailwindCssEntry(root), null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('LSP file watcher bridge compiles globs, enforces projectRoot boundary, and emits chokidar events', async () => {
+  const cssGlob = compileLspGlobPattern('**/*.{css,scss}');
+  assert.equal(cssGlob.test('frontend/src/styles.css'), true);
+  assert.equal(cssGlob.test('styles.scss'), true);
+  assert.equal(cssGlob.test('frontend/src/app.tsx'), false);
+
+  const root = await mkdtemp(join(tmpdir(), 'atelier-lsp-watch-'));
+  try {
+    const outsideDir = await mkdtemp(join(tmpdir(), 'atelier-lsp-outside-'));
+    try {
+      const escapedLink = join(root, 'escaped-link');
+      await symlink(outsideDir, escapedLink);
+      const outsideRules = parseLspWatchers(
+        [
+          { globPattern: { baseUri: 'file:///etc', pattern: '**/*.css' } },
+          { globPattern: { baseUri: escapedLink, pattern: '**/*.css' } },
+        ],
+        root,
+        root,
+      );
+      assert.equal(outsideRules.length, 0);
+    } finally {
+      await rm(outsideDir, { recursive: true, force: true });
+    }
+
+    const received: Array<{ uri: string; type: number }> = [];
+    const bridge = createLspFileWatcherBridge({
+      defaultRoot: root,
+      projectRoot: root,
+      debounceMs: 40,
+      onFileEvents: (events) => {
+        received.push(...events);
+      },
+    });
+    bridge.register('reg-1', [{ globPattern: '**/*.css' }]);
+    assert.equal(bridge.getActiveRegistrationCount(), 1);
+
+    // Wait briefly for chokidar readiness, then write a CSS file and verify event delivery.
+    await new Promise((r) => setTimeout(r, 150));
+    await writeFile(join(root, 'styles.css'), '@import "tailwindcss";\n', 'utf8');
+    for (let i = 0; i < 20 && received.length === 0; i += 1) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(received.some((e) => e.uri.endsWith('/styles.css')));
+
+    await bridge.unregister('reg-1');
+    assert.equal(bridge.getActiveRegistrationCount(), 0);
+    await bridge.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('EditorExtensionService.updateSettings pushes syncServerSettings to LSP bridge', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-ext-sync-'));
+  try {
+    const calls: Array<{ projectId: string | null; serverId: string }> = [];
+    const service = createEditorExtensionService({
+      dataDir,
+      resolveProjectRoot: () => null,
+      getLspBridge: () => ({
+        getStatus: (pid) => ({ projectId: pid, servers: [], totalErrors: 0, totalWarnings: 0 }),
+        restartServer: async () => undefined,
+        syncServerEnabled: async () => undefined,
+        syncServerSettings: async (projectId, serverId) => {
+          calls.push({ projectId, serverId });
+        },
+      }),
+    });
+
+    await service.updateSettings({
+      extensionId: 'lsp.tailwindcss',
+      scope: 'project',
+      projectId: 'proj-1',
+      patch: { configFile: 'frontend/src/styles.css', classFunctions: 'cn, cx' },
+    });
+    assert.deepEqual(calls, [{ projectId: 'proj-1', serverId: 'tailwindcss' }]);
+    assert.deepEqual(service.getEffectiveSettings('proj-1', 'lsp.tailwindcss').configFile, 'frontend/src/styles.css');
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }

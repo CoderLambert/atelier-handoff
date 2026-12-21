@@ -231,6 +231,12 @@ const EN_MESSAGES = {
     'Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.',
   'editorExtensions.settings.customRegistryUrl.description':
     'Optional registry URL when Registry Mirror is set to custom.',
+  'editorExtensions.settings.tailwindConfigFile.label': 'Tailwind Entry / Config File',
+  'editorExtensions.settings.tailwindConfigFile.description':
+    'Relative path to Tailwind v4 CSS entry (e.g. frontend/src/styles.css) or v3 config. Leave blank for auto-detection.',
+  'editorExtensions.settings.tailwindClassFunctions.label': 'Class Helper Functions',
+  'editorExtensions.settings.tailwindClassFunctions.description':
+    'Comma-separated helper function names for className completion (e.g. cn, clsx, cva, twMerge).',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
   'editorExtensions.items.typescript.description':
     'Diagnostics, completions, signature help, hover, and symbol navigation for TS/JS.',
@@ -486,6 +492,12 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.settings.customRegistryUrl.label': '自定义镜像地址',
   'editorExtensions.settings.customRegistryUrl.description':
     '当镜像源模式设为 custom 时使用的包仓库地址。',
+  'editorExtensions.settings.tailwindConfigFile.label': 'Tailwind 入口 / 配置文件路径',
+  'editorExtensions.settings.tailwindConfigFile.description':
+    'Tailwind v4 主 CSS 入口（如 frontend/src/styles.css）或 v3 配置文件相对路径，留空自动探测。',
+  'editorExtensions.settings.tailwindClassFunctions.label': '类名辅助函数列表',
+  'editorExtensions.settings.tailwindClassFunctions.description':
+    '逗号分隔的类名拼接函数名（如 cn, clsx, cva, twMerge），用于触发补全与预览。',
   'editorExtensions.settings.emmetTriggerOnTab.label': 'Tab 键直接展开缩写',
   'editorExtensions.settings.emmetTriggerOnTab.description':
     '在无选区且补全弹窗未打开时，按 Tab 键直接展开 Emmet 缩写。',
