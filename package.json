@@ -94,6 +94,7 @@
     "grammy": "^1.48.0",
     "i18next": "27.2.8",
     "lexical": "0.53.0",
+    "emmet": "^2.4.11",
     "lucide-react": "1.75.0",
     "mammoth": "1.13.0",
     "markdown-it": "15.0.3",

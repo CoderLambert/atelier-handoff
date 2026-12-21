@@ -1,9 +1,9 @@
-import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T04:00:00-08:00
+ * @updated 2026-12-21T04:26:00-08:00
  */
+import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type * as Monaco from 'monaco-editor';
@@ -239,14 +239,28 @@ test('emmet expands HTML and TSX abbreviations with className and ignores non-em
     isStyle: false,
   });
   assert.ok(tsxExpanded);
-  assert.ok(tsxExpanded.includes('<div id="main" className="hero">'));
+  assert.ok(tsxExpanded.includes('<div className="hero" id="main">'));
+  const grouped = expandEmmetAbbreviation('div>(header>h1)+footer>p', {
+    isJsx: false,
+    isStyle: false,
+  });
+  assert.ok(grouped?.includes('<header>') && grouped.includes('<footer>'));
+  const implicitList = expandEmmetAbbreviation('ul>.item$*3', { isJsx: true, isStyle: false });
+  assert.ok(implicitList?.includes('<li className="item1">'));
+  assert.ok(implicitList?.includes('<li className="item3">'));
+  const customComp = expandEmmetAbbreviation('Card.p-4>Title', { isJsx: true, isStyle: false });
+  assert.ok(customComp?.includes('<Card className="p-4">') && customComp.includes('<Title>'));
+  assert.equal(
+    expandEmmetAbbreviation('fz14', { isJsx: false, isStyle: true }),
+    'font-size: 14px;',
+  );
   assert.ok(tsxExpanded.includes('<span className="badge">'));
 
   const voidExpanded = expandEmmetAbbreviation('input.field', {
     isJsx: true,
     isStyle: false,
   });
-  assert.equal(voidExpanded, '<input className="field" />');
+  assert.ok(voidExpanded?.includes('className="field"') && voidExpanded.endsWith(' />'));
 
   assert.equal(expandEmmetAbbreviation('plainWord', { isJsx: true, isStyle: false }), null);
   assert.equal(expandEmmetAbbreviation('./relative/path', { isJsx: true, isStyle: false }), null);
