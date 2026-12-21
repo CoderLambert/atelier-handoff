@@ -1,10 +1,11 @@
 /**
  * @file 导出 server/modules/lsp 领域统一接口。
- * @implementation 聚合 LSP 管理器、适配器注册表、stdio JSON-RPC 客户端及带乐观锁的受控文件保存模块。
- * @updated 2026-12-20T08:08:00-08:00
+ * @implementation 聚合 LSP 管理器、适配器注册表、Tailwind CSS v3/v4 适配器、stdio JSON-RPC 客户端及带乐观锁的受控文件保存模块。
+ * @updated 2026-12-21T04:04:00-08:00
  */
 export * from './file-save.js';
 export * from './jsonrpc-client.js';
 export * from './manager.js';
 export * from './registry.js';
+export * from './tailwindcss-adapter.js';
 export * from './types.js';

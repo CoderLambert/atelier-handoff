@@ -121,6 +121,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [filterTab, setFilterTab] = useState<ExtensionFilterTab>('all');
   const [scope, setScope] = useState<EditorExtensionScope>('global');
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
 
   const resolveManifestText = useCallback(
     (key: string): string => (isPluginMessageKey(key, dict) ? t(key) : key),
@@ -214,6 +215,63 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
           enabled,
           projectId: projectId ?? null,
         });
+        if (res.ok) {
+          setSnapshot((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map((it) =>
+                    it.manifest.id === res.data.manifest.id ? res.data : it,
+                  ),
+                }
+              : prev,
+          );
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t('extensions.actionFailed'),
+            tone: 'error',
+            durationMs: 2600,
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy],
+  );
+
+  const handleInstall = useCallback(
+    (extensionId: string) => {
+      if (!extApi) return;
+      void withBusy(extensionId, async () => {
+        const res = await extApi.install({ extensionId, projectId });
+        if (res.ok) {
+          setSnapshot((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map((it) =>
+                    it.manifest.id === res.data.manifest.id ? res.data : it,
+                  ),
+                }
+              : prev,
+          );
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t('extensions.actionFailed'),
+            tone: 'error',
+            durationMs: 2600,
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy],
+  );
+
+  const handleUninstall = useCallback(
+    (extensionId: string) => {
+      if (!extApi) return;
+      setConfirmUninstallId(null);
+      void withBusy(extensionId, async () => {
+        const res = await extApi.uninstall({ extensionId, projectId });
         if (res.ok) {
           setSnapshot((prev) =>
             prev
@@ -476,6 +534,63 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                     )}
                   </div>
 
+                  {item.manifest.installable && item.resolvedSource && (
+                    <span className="ce-ext-lang-tag">
+                      {item.resolvedSource === 'workspace'
+                        ? t('extensions.sourceWorkspace')
+                        : item.resolvedSource === 'managed'
+                          ? t('extensions.sourceManaged')
+                          : t('extensions.sourceSystemPath')}
+                      {item.resolvedVersion ? ` v${item.resolvedVersion}` : ''}
+                    </span>
+                  )}
+                  {item.manifest.installable &&
+                    (item.installState === 'not-installed' ||
+                      item.installState === 'failed' ||
+                      item.installState === 'installing') && (
+                      <button
+                        type="button"
+                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                        disabled={busy || item.installState === 'installing'}
+                        onClick={() => handleInstall(id)}
+                      >
+                        {item.installState === 'installing'
+                          ? t('extensions.installing')
+                          : t('extensions.install')}
+                      </button>
+                    )}
+                  {item.manifest.installable &&
+                    item.installState === 'installed' &&
+                    item.resolvedSource === 'managed' &&
+                    (confirmUninstallId === id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                          disabled={busy}
+                          onClick={() => handleUninstall(id)}
+                        >
+                          {t('extensions.confirmUninstall')}
+                        </button>
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                          disabled={busy}
+                          onClick={() => setConfirmUninstallId(null)}
+                        >
+                          {t('extensions.cancel')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                        disabled={busy}
+                        onClick={() => setConfirmUninstallId(id)}
+                      >
+                        {t('extensions.uninstall')}
+                      </button>
+                    ))}
                   {isLsp && projectId && item.effectiveEnabled && (
                     <button
                       type="button"

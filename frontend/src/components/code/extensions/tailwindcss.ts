@@ -1,0 +1,263 @@
+/**
+ * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与词法预过滤）。
+ * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，并注册独立的 serverId='tailwindcss' CompletionItemProvider，对空格/-/: /[ 触发符执行有界 8 行词法预过滤。
+ * @updated 2026-12-21T04:06:00-08:00
+ */
+import type * as Monaco from 'monaco-editor';
+import { getLspCompletion, resolveLspCompletionItem } from '@/api/lsp';
+import type { LspCompletionItem } from '@shared/lsp';
+import { mapLspCompletionItemToMonaco } from '../monaco-lsp-completion-mappers';
+import type { MonacoClientExtension } from './types';
+
+export const TAILWIND_TRIGGER_CHARACTERS: readonly string[] = [
+  '"',
+  "'",
+  '`',
+  ' ',
+  '-',
+  ':',
+  '/',
+  '[',
+];
+
+const TAILWIND_LANGUAGES: readonly string[] = [
+  'html',
+  'css',
+  'scss',
+  'less',
+  'javascript',
+  'javascriptreact',
+  'typescript',
+  'typescriptreact',
+];
+
+const CSS_LANGUAGES = new Set(['css', 'scss', 'less']);
+const PREFILTER_TRIGGERS = new Set([' ', '-', ':', '[']);
+
+export const TAILWIND_V3_V4_CSS_DATA = {
+  version: 1.1,
+  atDirectives: [
+    // Tailwind v3
+    {
+      name: '@tailwind',
+      description: 'Tailwind CSS v3 directive to insert base, components, or utilities styles.',
+    },
+    {
+      name: '@apply',
+      description: 'Tailwind CSS directive to inline existing utility classes into custom CSS.',
+    },
+    {
+      name: '@config',
+      description: 'Tailwind CSS v3 directive to specify a custom config file path.',
+    },
+    {
+      name: '@screen',
+      description: 'Tailwind CSS v3 directive to create media queries referencing theme screens.',
+    },
+    // Tailwind v4
+    {
+      name: '@theme',
+      description: 'Tailwind CSS v4 directive to define CSS theme variables.',
+    },
+    {
+      name: '@utility',
+      description: 'Tailwind CSS v4 directive to register a custom utility class.',
+    },
+    {
+      name: '@variant',
+      description: 'Tailwind CSS v4 directive to apply a variant inside custom CSS.',
+    },
+    {
+      name: '@custom-variant',
+      description: 'Tailwind CSS v4 directive to declare a custom variant selector.',
+    },
+    {
+      name: '@source',
+      description: 'Tailwind CSS v4 directive to explicitly include template source paths.',
+    },
+    {
+      name: '@plugin',
+      description: 'Tailwind CSS v4 directive to load a Tailwind CSS plugin.',
+    },
+    {
+      name: '@reference',
+      description: 'Tailwind CSS v4 directive to reference theme variables without emitting CSS.',
+    },
+  ],
+} as const;
+
+const CLASS_ATTR_PATTERN = /\b(?:class|className)\s*=\s*(?:\{\s*)?["'`][^"'`]*$/u;
+const HELPER_CALL_PATTERN = /\b(?:clsx|cn|cva|twMerge|tw)\s*\((?:[^()]|\([^()]*\))*["'`][^"'`]*$/u;
+const CSS_APPLY_PATTERN = /@apply\s+[^;{}]*$/u;
+
+export function isTailwindCompletionContext(
+  windowTextBeforeCursor: string,
+  languageId: string,
+  triggerCharacter?: string,
+): boolean {
+  if (!triggerCharacter || !PREFILTER_TRIGGERS.has(triggerCharacter)) {
+    return true;
+  }
+  if (CSS_LANGUAGES.has(languageId)) {
+    return CSS_APPLY_PATTERN.test(windowTextBeforeCursor);
+  }
+  return (
+    CLASS_ATTR_PATTERN.test(windowTextBeforeCursor) ||
+    HELPER_CALL_PATTERN.test(windowTextBeforeCursor)
+  );
+}
+
+const MAX_LOOKBACK_LINES = 8;
+
+function getLookbackText(model: Monaco.editor.ITextModel, position: Monaco.Position): string {
+  const startLine = Math.max(1, position.lineNumber - MAX_LOOKBACK_LINES + 1);
+  return model.getValueInRange({
+    startLineNumber: startLine,
+    startColumn: 1,
+    endLineNumber: position.lineNumber,
+    endColumn: position.column,
+  });
+}
+
+interface CssDefaultsLike {
+  setOptions?: (options: {
+    data?: {
+      useDefaultDataProvider?: boolean;
+      dataProviders?: Record<string, typeof TAILWIND_V3_V4_CSS_DATA>;
+    };
+  }) => void;
+}
+
+const tailwindItemMeta = new WeakMap<
+  Monaco.languages.CompletionItem,
+  { readonly item: LspCompletionItem; readonly projectId: string; readonly path: string }
+>();
+
+function getCssDefaults(monaco: typeof Monaco): CssDefaultsLike | null {
+  if (!('css' in monaco)) return null;
+  const cssNs: unknown = monaco.css;
+  if (!cssNs || typeof cssNs !== 'object' || !('cssDefaults' in cssNs)) return null;
+  const defaults = (cssNs as { readonly cssDefaults?: unknown }).cssDefaults;
+  if (!defaults || typeof defaults !== 'object') return null;
+  return defaults as CssDefaultsLike;
+}
+
+export const tailwindCssExtension: MonacoClientExtension = {
+  id: 'lsp.tailwindcss',
+  activate(ctx) {
+    const { monaco } = ctx;
+    const cssDefaults = getCssDefaults(monaco);
+    if (cssDefaults?.setOptions) {
+      cssDefaults.setOptions({
+        data: {
+          useDefaultDataProvider: true,
+          dataProviders: {
+            tailwindcss: TAILWIND_V3_V4_CSS_DATA,
+          },
+        },
+      });
+    }
+
+    const providerDisposable = monaco.languages.registerCompletionItemProvider(
+      [...TAILWIND_LANGUAGES],
+      {
+        triggerCharacters: [...TAILWIND_TRIGGER_CHARACTERS],
+        async provideCompletionItems(model, position, context, token) {
+          const modelCtx = ctx.getActiveModelContext(model);
+          if (!modelCtx) return null;
+
+          const windowText = getLookbackText(model, position);
+          if (
+            !isTailwindCompletionContext(
+              windowText,
+              model.getLanguageId(),
+              context.triggerCharacter,
+            )
+          ) {
+            return null;
+          }
+
+          const flush = (modelCtx as { readonly flushSyncNow?: () => Promise<void> }).flushSyncNow;
+          if (flush) await flush();
+          if (token.isCancellationRequested) return null;
+
+          const ac = new AbortController();
+          const tokenSub = token.onCancellationRequested(() => ac.abort());
+          try {
+            const list = await getLspCompletion(
+              modelCtx.projectId,
+              {
+                path: modelCtx.filePath,
+                line: position.lineNumber,
+                column: position.column,
+                serverId: 'tailwindcss',
+                ...(context.triggerCharacter ? { triggerCharacter: context.triggerCharacter } : {}),
+              },
+              ac.signal,
+            );
+            if (!list || token.isCancellationRequested || list.items.length === 0) {
+              return null;
+            }
+            const word = model.getWordUntilPosition(position);
+            const fallbackRange = {
+              startLineNumber: position.lineNumber,
+              startColumn: word.startColumn,
+              endLineNumber: position.lineNumber,
+              endColumn: word.endColumn,
+            };
+            const suggestions = list.items.map((item: LspCompletionItem) => {
+              const mapped = mapLspCompletionItemToMonaco(monaco, item, fallbackRange);
+              tailwindItemMeta.set(mapped, {
+                item,
+                projectId: modelCtx.projectId,
+                path: modelCtx.filePath,
+              });
+              return mapped;
+            });
+            return {
+              suggestions,
+              incomplete: list.isIncomplete,
+            };
+          } catch {
+            return null;
+          } finally {
+            tokenSub.dispose();
+          }
+        },
+        async resolveCompletionItem(item, token) {
+          const meta = tailwindItemMeta.get(item);
+          if (!meta || token.isCancellationRequested) {
+            return item;
+          }
+          try {
+            const resolved = await resolveLspCompletionItem(meta.projectId, {
+              path: meta.path,
+              item: meta.item,
+            });
+            if (resolved.detail) item.detail = resolved.detail;
+            if (resolved.documentation) {
+              item.documentation = { value: resolved.documentation };
+            }
+            return item;
+          } catch {
+            return item;
+          }
+        },
+      },
+    );
+
+    return {
+      dispose() {
+        providerDisposable.dispose();
+        if (cssDefaults?.setOptions) {
+          cssDefaults.setOptions({
+            data: {
+              useDefaultDataProvider: true,
+              dataProviders: {},
+            },
+          });
+        }
+      },
+    };
+  },
+};

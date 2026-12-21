@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
  * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
- * @updated 2026-12-21T03:10:00-08:00
+ * @updated 2026-12-21T04:04:00-08:00
  */
 import { z } from 'zod';
 
@@ -61,6 +61,17 @@ export const editorExtensionSettingFieldSchema = z.looseObject({
 });
 export type EditorExtensionSettingField = z.infer<typeof editorExtensionSettingFieldSchema>;
 
+export const editorExtensionRegistryModes = ['auto', 'npmjs', 'npmmirror', 'custom'] as const;
+export type EditorExtensionRegistryMode = (typeof editorExtensionRegistryModes)[number];
+export const editorExtensionRegistryModeSchema = z.enum(editorExtensionRegistryModes);
+
+export const editorExtensionPackageSpecSchema = z.looseObject({
+  packageName: z.string().min(1),
+  binName: z.string().min(1),
+  defaultEntryRelativePath: z.string().min(1).optional(),
+});
+export type EditorExtensionPackageSpec = z.infer<typeof editorExtensionPackageSpecSchema>;
+
 export const editorExtensionRecommendWhenSchema = z.looseObject({
   anyFiles: z.array(z.string()).optional(),
   anyPackageDeps: z.array(z.string()).optional(),
@@ -77,6 +88,7 @@ export const editorExtensionManifestSchema = z.looseObject({
   installable: z.boolean(),
   lspServerId: z.string().min(1).optional(),
   sourcePluginId: z.string().min(1).optional(),
+  packageSpec: editorExtensionPackageSpecSchema.optional(),
   recommendWhen: editorExtensionRecommendWhenSchema.optional(),
   settingsSchema: z.array(editorExtensionSettingFieldSchema).optional(),
 });

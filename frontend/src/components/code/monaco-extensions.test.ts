@@ -1,3 +1,4 @@
+import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
@@ -433,4 +434,30 @@ test('completion and signature help mappers preserve snippet rules and additiona
   });
   assert.equal(sig.signatures.length, 1);
   assert.equal(sig.signatures[0]?.parameters.length, 1);
+});
+
+test('tailwindcss lexical pre-filter gates trigger characters and CSSDataV1 includes v3/v4 directives', () => {
+  assert.equal(isTailwindCompletionContext('<div className="flex ', 'typescriptreact', ' '), true);
+  assert.equal(
+    isTailwindCompletionContext('const cls = cn("px-4 hover:', 'typescriptreact', ':'),
+    true,
+  );
+  assert.equal(isTailwindCompletionContext('const x = user -', 'typescriptreact', '-'), false);
+  assert.equal(isTailwindCompletionContext('const obj: ', 'typescriptreact', ':'), false);
+  assert.equal(isTailwindCompletionContext('@apply flex items-', 'css', '-'), true);
+  assert.equal(isTailwindCompletionContext('margin: 10', 'css', '-'), false);
+
+  const directiveNames = new Set<string>(TAILWIND_V3_V4_CSS_DATA.atDirectives.map((d) => d.name));
+  for (const name of [
+    '@tailwind',
+    '@apply',
+    '@theme',
+    '@utility',
+    '@custom-variant',
+    '@source',
+    '@plugin',
+    '@reference',
+  ]) {
+    assert.equal(directiveNames.has(name), true, `missing ${name}`);
+  }
 });

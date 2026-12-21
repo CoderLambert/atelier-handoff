@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排 4 项内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T04:00:00-08:00
+ * @updated 2026-12-21T04:06:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -14,6 +14,7 @@ import { emmetExtension } from '@components/code/extensions/emmet';
 import { jsxAutoCloseExtension } from '@components/code/extensions/jsx-auto-close';
 import { reactSnippetsExtension } from '@components/code/extensions/react-snippets';
 import { pathIntellisenseExtension } from '@components/code/extensions/path-intellisense';
+import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
 import { subscribeEditorExtensionsSnapshot } from './store';
 
 type SettingsListener = (next: Readonly<Record<string, unknown>>) => void;
@@ -34,6 +35,7 @@ const DEFAULT_CLIENT_EXTENSIONS: readonly MonacoClientExtension[] = [
   jsxAutoCloseExtension,
   reactSnippetsExtension,
   pathIntellisenseExtension,
+  tailwindCssExtension,
 ];
 
 function serializeSettings(settings: Readonly<Record<string, unknown>>): string {

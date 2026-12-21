@@ -1,0 +1,244 @@
+/**
+ * @file 编辑器扩展 M2 托管安装器、安全入口解析器与 Tailwind CSS v3/v4 适配器单测。
+ * @implementation 覆盖 USTAR 安全解包（拦截路径穿越与软链）、SHA-512 校验、镜像自动回退、工作区 JS 入口安全解析、Tailwind v3/v4 探测与服务安装/卸载闭环。
+ * @updated 2026-12-21T04:05:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { gzipSync } from 'node:zlib';
+import {
+  createEditorExtensionService,
+  extractTarGzSafely,
+  installManagedExtensionPackage,
+  resolveWorkspaceNodePackage,
+  uninstallManagedExtensionPackage,
+  verifySha512Integrity,
+} from '../server/modules/editor-extensions/index.js';
+import {
+  createTailwindCssServerAdapter,
+  isTailwindProjectRoot,
+} from '../server/modules/lsp/tailwindcss-adapter.js';
+
+interface SyntheticTarEntry {
+  readonly name: string;
+  readonly content?: string;
+  readonly typeFlag?: number;
+}
+
+function buildSyntheticTarGz(entries: readonly SyntheticTarEntry[]): Buffer {
+  const blocks: Buffer[] = [];
+  for (const entry of entries) {
+    const header = Buffer.alloc(512, 0);
+    header.write(entry.name, 0, Math.min(100, Buffer.byteLength(entry.name)), 'utf8');
+    const data = entry.content !== undefined ? Buffer.from(entry.content, 'utf8') : Buffer.alloc(0);
+    const sizeOctal = data.length.toString(8).padStart(11, '0');
+    header.write(sizeOctal, 124, 11, 'utf8');
+    header[156] = entry.typeFlag ?? 48; // '0' regular file
+    header.write('ustar\0', 257, 6, 'utf8');
+    header.write('00', 263, 2, 'utf8');
+    blocks.push(header);
+    if (data.length > 0) {
+      const padded = Math.ceil(data.length / 512) * 512;
+      const body = Buffer.alloc(padded, 0);
+      data.copy(body);
+      blocks.push(body);
+    }
+  }
+  blocks.push(Buffer.alloc(1024, 0));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+test('extractTarGzSafely extracts regular files and blocks traversal and symlinks', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-tar-test-'));
+  try {
+    const valid = buildSyntheticTarGz([
+      { name: 'package/package.json', content: '{"name":"demo","version":"1.0.0"}' },
+      { name: 'package/bin/cli.js', content: 'console.log("ok");' },
+    ]);
+    const dest = join(dir, 'ok');
+    const count = await extractTarGzSafely(valid, dest);
+    assert.equal(count, 2);
+    assert.equal(await readFile(join(dest, 'bin/cli.js'), 'utf8'), 'console.log("ok");');
+
+    const traversal = buildSyntheticTarGz([{ name: 'package/../../evil.js', content: 'bad' }]);
+    await assert.rejects(() => extractTarGzSafely(traversal, join(dir, 'trav')), /路径穿越/);
+
+    const symlinkEntry = buildSyntheticTarGz([{ name: 'package/link.js', typeFlag: 50 }]);
+    await assert.rejects(() => extractTarGzSafely(symlinkEntry, join(dir, 'sym')), /不允许的链接/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('verifySha512Integrity accepts matching digest and rejects tampered payload', () => {
+  const payload = Buffer.from('tailwind-server-payload');
+  const integrity = `sha512-${createHash('sha512').update(payload).digest('base64')}`;
+  assert.equal(verifySha512Integrity(payload, integrity), true);
+  assert.equal(verifySha512Integrity(Buffer.from('tampered'), integrity), false);
+  assert.equal(verifySha512Integrity(payload, 'sha256-invalid'), false);
+});
+
+test('resolveWorkspaceNodePackage resolves bin JS entry safely and blocks escaping symlinks', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-ws-resolve-'));
+  const outside = await mkdtemp(join(tmpdir(), 'atelier-outside-'));
+  try {
+    const projectRoot = join(dir, 'proj');
+    const pkgDir = join(projectRoot, 'node_modules', '@tailwindcss', 'language-server');
+    await mkdir(join(pkgDir, 'bin'), { recursive: true });
+    await writeFile(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({
+        name: '@tailwindcss/language-server',
+        version: '0.14.0',
+        bin: { 'tailwindcss-language-server': 'bin/tailwindcss-language-server' },
+      }),
+    );
+    await writeFile(join(pkgDir, 'bin', 'tailwindcss-language-server'), '#!/usr/bin/env node\n');
+
+    const resolved = await resolveWorkspaceNodePackage([projectRoot], projectRoot, {
+      packageName: '@tailwindcss/language-server',
+      binName: 'tailwindcss-language-server',
+    });
+    assert.ok(resolved);
+    assert.equal(resolved.source, 'workspace');
+    assert.equal(resolved.version, '0.14.0');
+    assert.equal(resolved.command, process.execPath);
+
+    // Replace entry with escaping symlink and confirm rejection
+    const outsideFile = join(outside, 'evil.js');
+    await writeFile(outsideFile, 'evil');
+    await rm(join(pkgDir, 'bin', 'tailwindcss-language-server'));
+    await symlink(outsideFile, join(pkgDir, 'bin', 'tailwindcss-language-server'));
+
+    const blocked = await resolveWorkspaceNodePackage([projectRoot], projectRoot, {
+      packageName: '@tailwindcss/language-server',
+      binName: 'tailwindcss-language-server',
+    });
+    assert.equal(blocked, null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
+test('installManagedExtensionPackage falls back to npmmirror, writes receipt, and uninstalls cleanly', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-install-test-'));
+  try {
+    const tarball = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: '@tailwindcss/language-server',
+          version: '0.14.2',
+          bin: { 'tailwindcss-language-server': 'bin/tailwindcss-language-server' },
+        }),
+      },
+      {
+        name: 'package/bin/tailwindcss-language-server',
+        content: '// mock server\n',
+      },
+    ]);
+    const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
+    const calls: string[] = [];
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.startsWith('https://registry.npmjs.org/')) {
+        throw new Error('npmjs timeout');
+      }
+      if (url.startsWith('https://registry.npmmirror.com/')) {
+        return new Response(
+          JSON.stringify({
+            version: '0.14.2',
+            dist: {
+              tarball: 'https://cdn.example.com/tailwindcss-ls-0.14.2.tgz',
+              integrity,
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === 'https://cdn.example.com/tailwindcss-ls-0.14.2.tgz') {
+        return new Response(tarball, { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const receipt = await installManagedExtensionPackage({
+      dataDir,
+      extensionId: 'lsp.tailwindcss',
+      spec: {
+        packageName: '@tailwindcss/language-server',
+        binName: 'tailwindcss-language-server',
+      },
+      registryMode: 'auto',
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(receipt.packageVersion, '0.14.2');
+    assert.ok(calls.some((u) => u.startsWith('https://registry.npmjs.org/')));
+    assert.ok(calls.some((u) => u.startsWith('https://registry.npmmirror.com/')));
+
+    await uninstallManagedExtensionPackage(dataDir, 'lsp.tailwindcss');
+
+    const svc = createEditorExtensionService({
+      dataDir,
+      resolveProjectRoot: () => null,
+      fetchImpl: mockFetch,
+    });
+    const before = await svc.list(null);
+    const twBefore = before.items.find((i) => i.manifest.id === 'lsp.tailwindcss');
+    assert.equal(twBefore?.installState, 'not-installed');
+
+    const installed = await svc.install({ extensionId: 'lsp.tailwindcss', projectId: null });
+    assert.equal(installed.installState, 'installed');
+    assert.equal(installed.resolvedSource, 'managed');
+    assert.equal(installed.resolvedVersion, '0.14.2');
+
+    const removed = await svc.uninstall({ extensionId: 'lsp.tailwindcss', projectId: null });
+    assert.equal(removed.installState, 'not-installed');
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('Tailwind v3/v4 adapter detects config files, v4 deps, and @import "tailwindcss"', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-tw-detect-'));
+  try {
+    const v3 = join(dir, 'v3');
+    await mkdir(v3, { recursive: true });
+    await writeFile(join(v3, 'tailwind.config.ts'), 'export default {};');
+    assert.equal(await isTailwindProjectRoot(v3), true);
+
+    const v4Dep = join(dir, 'v4-dep');
+    await mkdir(v4Dep, { recursive: true });
+    await writeFile(
+      join(v4Dep, 'package.json'),
+      JSON.stringify({ devDependencies: { '@tailwindcss/vite': '^4.0.0' } }),
+    );
+    assert.equal(await isTailwindProjectRoot(v4Dep), true);
+
+    const v4Css = join(dir, 'v4-css');
+    await mkdir(join(v4Css, 'src'), { recursive: true });
+    await writeFile(join(v4Css, 'src', 'index.css'), '@import "tailwindcss";\n');
+    assert.equal(await isTailwindProjectRoot(v4Css), true);
+
+    const plain = join(dir, 'plain');
+    await mkdir(plain, { recursive: true });
+    await writeFile(join(plain, 'package.json'), JSON.stringify({ dependencies: { react: '19' } }));
+    assert.equal(await isTailwindProjectRoot(plain), false);
+
+    const adapter = createTailwindCssServerAdapter({ dataDir: dir });
+    assert.equal(adapter.id, 'tailwindcss');
+    assert.equal(adapter.priority, 200);
+    assert.equal(await adapter.resolveRoot(join(v3, 'src', 'App.tsx'), v3), v3);
+    assert.equal(await adapter.resolveRoot(join(plain, 'src', 'App.tsx'), plain), null);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

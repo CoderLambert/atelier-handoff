@@ -186,6 +186,23 @@ const EN_MESSAGES = {
   'extensions.overrideInherit': 'Inherit',
   'extensions.overrideOn': 'On',
   'extensions.overrideOff': 'Off',
+  'extensions.install': 'Install',
+  'extensions.installing': 'Installing…',
+  'extensions.uninstall': 'Uninstall',
+  'extensions.confirmUninstall': 'Confirm',
+  'extensions.cancel': 'Cancel',
+  'extensions.sourceWorkspace': 'Workspace',
+  'extensions.sourceManaged': 'Managed',
+  'extensions.sourceSystemPath': 'System',
+  'editorExtensions.items.tailwindcss.name': 'Tailwind CSS LSP',
+  'editorExtensions.items.tailwindcss.description':
+    'Class completions, hover previews, and v3/v4 directives for Tailwind CSS.',
+  'editorExtensions.settings.registryMode.label': 'Registry Mirror',
+  'editorExtensions.settings.registryMode.description':
+    'Package registry source for zero-npm managed installs.',
+  'editorExtensions.settings.customRegistryUrl.label': 'Custom Registry URL',
+  'editorExtensions.settings.customRegistryUrl.description':
+    'Optional registry URL when Registry Mirror is set to custom.',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
   'editorExtensions.items.typescript.description':
     'Diagnostics, completions, signature help, hover, and symbol navigation for TS/JS.',
@@ -379,6 +396,22 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.overrideInherit': '继承全局',
   'extensions.overrideOn': '启用',
   'extensions.overrideOff': '禁用',
+  'extensions.install': '安装',
+  'extensions.installing': '安装中…',
+  'extensions.uninstall': '卸载',
+  'extensions.confirmUninstall': '确认卸载',
+  'extensions.cancel': '取消',
+  'extensions.sourceWorkspace': '工作区',
+  'extensions.sourceManaged': '托管',
+  'extensions.sourceSystemPath': '系统',
+  'editorExtensions.items.tailwindcss.name': 'Tailwind CSS 语言服务',
+  'editorExtensions.items.tailwindcss.description':
+    '提供 Tailwind CSS 类名补全、悬停预览及 v3/v4 指令支持。',
+  'editorExtensions.settings.registryMode.label': '镜像源模式',
+  'editorExtensions.settings.registryMode.description': '零 npm 托管安装使用的包仓库源策略。',
+  'editorExtensions.settings.customRegistryUrl.label': '自定义镜像地址',
+  'editorExtensions.settings.customRegistryUrl.description':
+    '当镜像源模式设为 custom 时使用的包仓库地址。',
   'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
   'editorExtensions.items.typescript.description':
     '为 TS/JS 提供实时诊断、补全、签名提示、悬停与符号导航。',

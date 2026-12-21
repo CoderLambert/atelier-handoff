@@ -1,14 +1,19 @@
 /**
  * @file 装配宿主 LSP 运行时、编辑器扩展协调服务与瞬态 SSE 广播桥接。
  * @implementation 将 Store 项目根目录解析、EditorExtensionService 与 lsp.diagnostics / editor-extensions.updated 瞬态 SSE 广播绑定到 LspManager，保持 server/app.ts 精简零膨胀。
- * @updated 2026-12-21T03:24:00-08:00
+ * @updated 2026-12-21T04:04:00-08:00
  */
 import {
   createEditorExtensionService,
   type EditorExtensionService,
 } from '../modules/editor-extensions/index.js';
 import { tmpdir } from 'node:os';
-import { createLspManager, type LspManager } from '../modules/lsp/index.js';
+import {
+  createDefaultLspAdapters,
+  createLspManager,
+  createTailwindCssServerAdapter,
+  type LspManager,
+} from '../modules/lsp/index.js';
 import type { Store } from '../store.js';
 
 export interface LspRuntime extends LspManager {
@@ -33,8 +38,9 @@ export function createLspRuntime(
   const resolveProjectRoot = (projectId: string) => resolveStoreProjectRoot(store, projectId);
   let lspManager: LspManager | null = null;
 
+  const resolvedDataDir = dataDir ?? store.directory ?? tmpdir();
   const editorExtensions = createEditorExtensionService({
-    dataDir: dataDir ?? store.directory ?? tmpdir(),
+    dataDir: resolvedDataDir,
     resolveProjectRoot,
     getLspBridge: () => lspManager,
     emitUpdated: (event) => {
@@ -51,6 +57,10 @@ export function createLspRuntime(
 
   lspManager = createLspManager({
     resolveProjectRoot,
+    adapters: [
+      ...createDefaultLspAdapters(),
+      createTailwindCssServerAdapter({ dataDir: resolvedDataDir }),
+    ],
     isServerEnabled: (projectId, serverId) =>
       editorExtensions.isLspServerEnabled(projectId, serverId),
     emitDiagnostics: (event) => {

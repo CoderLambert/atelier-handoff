@@ -214,6 +214,20 @@ var EN_MESSAGES = {
   "extensions.overrideInherit": "Inherit",
   "extensions.overrideOn": "On",
   "extensions.overrideOff": "Off",
+  "extensions.install": "Install",
+  "extensions.installing": "Installing\u2026",
+  "extensions.uninstall": "Uninstall",
+  "extensions.confirmUninstall": "Confirm",
+  "extensions.cancel": "Cancel",
+  "extensions.sourceWorkspace": "Workspace",
+  "extensions.sourceManaged": "Managed",
+  "extensions.sourceSystemPath": "System",
+  "editorExtensions.items.tailwindcss.name": "Tailwind CSS LSP",
+  "editorExtensions.items.tailwindcss.description": "Class completions, hover previews, and v3/v4 directives for Tailwind CSS.",
+  "editorExtensions.settings.registryMode.label": "Registry Mirror",
+  "editorExtensions.settings.registryMode.description": "Package registry source for zero-npm managed installs.",
+  "editorExtensions.settings.customRegistryUrl.label": "Custom Registry URL",
+  "editorExtensions.settings.customRegistryUrl.description": "Optional registry URL when Registry Mirror is set to custom.",
   "editorExtensions.items.typescript.name": "TypeScript & JavaScript LSP",
   "editorExtensions.items.typescript.description": "Diagnostics, completions, signature help, hover, and symbol navigation for TS/JS.",
   "editorExtensions.items.python.name": "Python LSP",
@@ -389,6 +403,20 @@ var ZH_MESSAGES = {
   "extensions.overrideInherit": "\u7EE7\u627F\u5168\u5C40",
   "extensions.overrideOn": "\u542F\u7528",
   "extensions.overrideOff": "\u7981\u7528",
+  "extensions.install": "\u5B89\u88C5",
+  "extensions.installing": "\u5B89\u88C5\u4E2D\u2026",
+  "extensions.uninstall": "\u5378\u8F7D",
+  "extensions.confirmUninstall": "\u786E\u8BA4\u5378\u8F7D",
+  "extensions.cancel": "\u53D6\u6D88",
+  "extensions.sourceWorkspace": "\u5DE5\u4F5C\u533A",
+  "extensions.sourceManaged": "\u6258\u7BA1",
+  "extensions.sourceSystemPath": "\u7CFB\u7EDF",
+  "editorExtensions.items.tailwindcss.name": "Tailwind CSS \u8BED\u8A00\u670D\u52A1",
+  "editorExtensions.items.tailwindcss.description": "\u63D0\u4F9B Tailwind CSS \u7C7B\u540D\u8865\u5168\u3001\u60AC\u505C\u9884\u89C8\u53CA v3/v4 \u6307\u4EE4\u652F\u6301\u3002",
+  "editorExtensions.settings.registryMode.label": "\u955C\u50CF\u6E90\u6A21\u5F0F",
+  "editorExtensions.settings.registryMode.description": "\u96F6 npm \u6258\u7BA1\u5B89\u88C5\u4F7F\u7528\u7684\u5305\u4ED3\u5E93\u6E90\u7B56\u7565\u3002",
+  "editorExtensions.settings.customRegistryUrl.label": "\u81EA\u5B9A\u4E49\u955C\u50CF\u5730\u5740",
+  "editorExtensions.settings.customRegistryUrl.description": "\u5F53\u955C\u50CF\u6E90\u6A21\u5F0F\u8BBE\u4E3A custom \u65F6\u4F7F\u7528\u7684\u5305\u4ED3\u5E93\u5730\u5740\u3002",
   "editorExtensions.items.typescript.name": "TypeScript / JavaScript \u8BED\u8A00\u670D\u52A1",
   "editorExtensions.items.typescript.description": "\u4E3A TS/JS \u63D0\u4F9B\u5B9E\u65F6\u8BCA\u65AD\u3001\u8865\u5168\u3001\u7B7E\u540D\u63D0\u793A\u3001\u60AC\u505C\u4E0E\u7B26\u53F7\u5BFC\u822A\u3002",
   "editorExtensions.items.python.name": "Python \u8BED\u8A00\u670D\u52A1",
@@ -2914,7 +2942,7 @@ function removePinnedByPrefix(pinned, targetPath) {
 
 // examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx
 import { useCallback as useCallback3, useEffect as useEffect4, useMemo as useMemo5, useState as useState4 } from "react";
-import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+import { Fragment as Fragment3, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 var FILTER_TABS = [
   { id: "all", labelKey: "extensions.filterAll" },
   { id: "recommended", labelKey: "extensions.filterRecommended" },
@@ -2993,6 +3021,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
   const [filterTab, setFilterTab] = useState4("all");
   const [scope, setScope] = useState4("global");
   const [busyIds, setBusyIds] = useState4(() => /* @__PURE__ */ new Set());
+  const [confirmUninstallId, setConfirmUninstallId] = useState4(null);
   const resolveManifestText = useCallback3(
     (key) => isPluginMessageKey(key, dict) ? t(key) : key,
     [dict, t]
@@ -3077,6 +3106,57 @@ function ExtensionsSidebar({ projectId, sdk }) {
           enabled,
           projectId: projectId ?? null
         });
+        if (res.ok) {
+          setSnapshot(
+            (prev) => prev ? {
+              ...prev,
+              items: prev.items.map(
+                (it) => it.manifest.id === res.data.manifest.id ? res.data : it
+              )
+            } : prev
+          );
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t("extensions.actionFailed"),
+            tone: "error",
+            durationMs: 2600
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy]
+  );
+  const handleInstall = useCallback3(
+    (extensionId) => {
+      if (!extApi) return;
+      void withBusy(extensionId, async () => {
+        const res = await extApi.install({ extensionId, projectId });
+        if (res.ok) {
+          setSnapshot(
+            (prev) => prev ? {
+              ...prev,
+              items: prev.items.map(
+                (it) => it.manifest.id === res.data.manifest.id ? res.data : it
+              )
+            } : prev
+          );
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t("extensions.actionFailed"),
+            tone: "error",
+            durationMs: 2600
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy]
+  );
+  const handleUninstall = useCallback3(
+    (extensionId) => {
+      if (!extApi) return;
+      setConfirmUninstallId(null);
+      void withBusy(extensionId, async () => {
+        const res = await extApi.uninstall({ extensionId, projectId });
         if (res.ok) {
           setSnapshot(
             (prev) => prev ? {
@@ -3305,6 +3385,51 @@ function ExtensionsSidebar({ projectId, sdk }) {
               item.resolvedVersion
             ] })
           ] }),
+          item.manifest.installable && item.resolvedSource && /* @__PURE__ */ jsxs4("span", { className: "ce-ext-lang-tag", children: [
+            item.resolvedSource === "workspace" ? t("extensions.sourceWorkspace") : item.resolvedSource === "managed" ? t("extensions.sourceManaged") : t("extensions.sourceSystemPath"),
+            item.resolvedVersion ? ` v${item.resolvedVersion}` : ""
+          ] }),
+          item.manifest.installable && (item.installState === "not-installed" || item.installState === "failed" || item.installState === "installing") && /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+              disabled: busy || item.installState === "installing",
+              onClick: () => handleInstall(id),
+              children: item.installState === "installing" ? t("extensions.installing") : t("extensions.install")
+            }
+          ),
+          item.manifest.installable && item.installState === "installed" && item.resolvedSource === "managed" && (confirmUninstallId === id ? /* @__PURE__ */ jsxs4(Fragment3, { children: [
+            /* @__PURE__ */ jsx4(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                disabled: busy,
+                onClick: () => handleUninstall(id),
+                children: t("extensions.confirmUninstall")
+              }
+            ),
+            /* @__PURE__ */ jsx4(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+                disabled: busy,
+                onClick: () => setConfirmUninstallId(null),
+                children: t("extensions.cancel")
+              }
+            )
+          ] }) : /* @__PURE__ */ jsx4(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn ce-btn-outline ce-ext-restart-btn",
+              disabled: busy,
+              onClick: () => setConfirmUninstallId(id),
+              children: t("extensions.uninstall")
+            }
+          )),
           isLsp && projectId && item.effectiveEnabled && /* @__PURE__ */ jsx4(
             "button",
             {
@@ -3653,7 +3778,7 @@ function mapLspDocumentSymbolsToOutline(symbols) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx
-import { Fragment as Fragment3, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { Fragment as Fragment4, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 var OUTLINE_HEIGHT_STORAGE_KEY = "ce.outline.height";
 var DEFAULT_OUTLINE_HEIGHT = 220;
 var MIN_OUTLINE_HEIGHT = 80;
@@ -3879,7 +4004,7 @@ function OutlinePanel({
             ]
           }
         ),
-        expanded && /* @__PURE__ */ jsx5("div", { className: "ce-outline-body", style: { height: `${bodyHeight}px` }, children: !activePath ? /* @__PURE__ */ jsx5("div", { className: "ce-outline-empty", children: t("outline.noActiveFile") }) : /* @__PURE__ */ jsxs5(Fragment3, { children: [
+        expanded && /* @__PURE__ */ jsx5("div", { className: "ce-outline-body", style: { height: `${bodyHeight}px` }, children: !activePath ? /* @__PURE__ */ jsx5("div", { className: "ce-outline-empty", children: t("outline.noActiveFile") }) : /* @__PURE__ */ jsxs5(Fragment4, { children: [
           (allSymbols.length > 6 || filter.trim().length > 0) && /* @__PURE__ */ jsx5("div", { className: "ce-outline-filter-wrap", children: /* @__PURE__ */ jsx5(
             "input",
             {
@@ -3919,7 +4044,7 @@ function OutlinePanel({
 }
 
 // examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx
-import { Fragment as Fragment4, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { Fragment as Fragment5, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
 function FileTreeSidebar({ projectId, sdk, actions }) {
   const [tab, setTab] = useState6("files");
   const [filter, setFilter] = useState6("");
@@ -5236,7 +5361,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           "aria-label": "File tree actions",
           style: { left: `${contextMenu.x}px`, top: `${contextMenu.y}px` },
           children: [
-            contextMenu.isDirectory ? /* @__PURE__ */ jsxs6(Fragment4, { children: [
+            contextMenu.isDirectory ? /* @__PURE__ */ jsxs6(Fragment5, { children: [
               /* @__PURE__ */ jsxs6(
                 "button",
                 {
@@ -5263,7 +5388,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   ]
                 }
               )
-            ] }) : /* @__PURE__ */ jsxs6(Fragment4, { children: [
+            ] }) : /* @__PURE__ */ jsxs6(Fragment5, { children: [
               /* @__PURE__ */ jsxs6(
                 "button",
                 {
@@ -5302,7 +5427,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                 }
               )
             ] }),
-            !contextMenu.isRoot && /* @__PURE__ */ jsxs6(Fragment4, { children: [
+            !contextMenu.isRoot && /* @__PURE__ */ jsxs6(Fragment5, { children: [
               /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
               /* @__PURE__ */ jsxs6(
                 "button",
@@ -5414,7 +5539,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   /* @__PURE__ */ jsx6(TriangleExclamationPoint, { size: 16, className: "ce-dialog-warn-icon", "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx6("h3", { id: "ce-confirm-title", className: "ce-dialog-title", children: pendingConfirm.kind === "delete" ? pendingConfirm.isDirectory ? "Delete folder and its contents?" : "Delete file?" : "Rename with unsaved drafts?" })
                 ] }),
-                /* @__PURE__ */ jsx6("div", { id: "ce-confirm-desc", className: "ce-dialog-body", children: pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsxs6(Fragment4, { children: [
+                /* @__PURE__ */ jsx6("div", { id: "ce-confirm-desc", className: "ce-dialog-body", children: pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsxs6(Fragment5, { children: [
                   /* @__PURE__ */ jsxs6("p", { className: "ce-dialog-text", children: [
                     "This will permanently remove",
                     " ",
@@ -5428,7 +5553,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       pendingConfirm.dirtyPaths.length > 5 && /* @__PURE__ */ jsx6("li", { children: `... and ${pendingConfirm.dirtyPaths.length - 5} more` })
                     ] })
                   ] })
-                ] }) : /* @__PURE__ */ jsxs6(Fragment4, { children: [
+                ] }) : /* @__PURE__ */ jsxs6(Fragment5, { children: [
                   /* @__PURE__ */ jsxs6("p", { className: "ce-dialog-text", children: [
                     "Renaming ",
                     /* @__PURE__ */ jsx6("code", { className: "ce-dialog-path", children: pendingConfirm.fromPath }),

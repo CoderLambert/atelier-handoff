@@ -1,15 +1,19 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-21T03:22:00-08:00
+ * @updated 2026-12-21T04:04:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
   BUILTIN_EDITOR_EXTENSIONS,
   findBuiltinEditorExtensionByLspServerId,
   getBuiltinEditorExtensionManifest,
+  editorExtensionRegistryModeSchema,
   type EditorExtensionActionRequest,
+  type EditorExtensionInstallState,
   type EditorExtensionManifest,
+  type EditorExtensionRegistryMode,
+  type EditorExtensionResolvedSource,
   type EditorExtensionRuntimeItem,
   type EditorExtensionRuntimeState,
   type EditorExtensionsSnapshot,
@@ -19,7 +23,12 @@ import {
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
 import { detectRecommendedExtensions } from './recommender.js';
+import { resolveExtensionExecutable } from './resolver.js';
 import { createEditorExtensionSettingsStore } from './settings-store.js';
+import {
+  installManagedExtensionPackage,
+  uninstallManagedExtensionPackage,
+} from './tarball-installer.js';
 
 export interface EditorExtensionLspBridge {
   getStatus(projectId: string): LspStatusSummary;
@@ -32,6 +41,7 @@ export interface EditorExtensionServiceOptions {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly emitUpdated?: (event: EditorExtensionsUpdatedEvent) => void;
   readonly getLspBridge?: () => EditorExtensionLspBridge | null;
+  readonly fetchImpl?: typeof fetch;
 }
 
 export interface EditorExtensionService {
@@ -82,12 +92,15 @@ export function createEditorExtensionService(
     return manifest;
   };
 
-  const buildRuntimeItem = (
+  const installingIds = new Set<string>();
+  const lastInstallErrors = new Map<string, string>();
+
+  const buildRuntimeItem = async (
     manifest: EditorExtensionManifest,
     projectId: string | null,
     recommendedIds: ReadonlySet<string>,
     lspServers: readonly LspServerStatus[],
-  ): EditorExtensionRuntimeItem => {
+  ): Promise<EditorExtensionRuntimeItem> => {
     const resolved = store.resolveExtensionState(manifest, projectId);
     const lspState =
       manifest.lspServerId && resolved.effectiveEnabled
@@ -96,16 +109,49 @@ export function createEditorExtensionService(
           ? { runtimeState: 'idle' as const }
           : undefined;
 
+    let installState: EditorExtensionInstallState = 'builtin';
+    let resolvedSource: EditorExtensionResolvedSource | undefined = 'builtin';
+    let resolvedVersion: string | undefined;
+    let lastError = lspState?.lastError;
+
+    if (manifest.installable && manifest.packageSpec) {
+      if (installingIds.has(manifest.id)) {
+        installState = 'installing';
+        resolvedSource = undefined;
+      } else {
+        const projectRoot = projectId
+          ? (options.resolveProjectRoot(projectId) ?? undefined)
+          : undefined;
+        const exe = await resolveExtensionExecutable({
+          dataDir: options.dataDir,
+          extensionId: manifest.id,
+          spec: manifest.packageSpec,
+          ...(projectRoot ? { projectRoot } : {}),
+        });
+        if (exe) {
+          resolvedSource = exe.source;
+          resolvedVersion = exe.version;
+          installState = exe.source === 'workspace' ? 'workspace-local' : 'installed';
+        } else {
+          resolvedSource = undefined;
+          const err = lastInstallErrors.get(manifest.id);
+          installState = err ? 'failed' : 'not-installed';
+          if (err) lastError = err;
+        }
+      }
+    }
+
     return {
       manifest,
       globalEnabled: resolved.globalEnabled,
       projectOverride: resolved.projectOverride,
       effectiveEnabled: resolved.effectiveEnabled,
       recommended: recommendedIds.has(manifest.id),
-      installState: 'builtin',
-      resolvedSource: 'builtin',
+      installState,
+      ...(resolvedSource ? { resolvedSource } : {}),
+      ...(resolvedVersion ? { resolvedVersion } : {}),
       ...(lspState ? { runtimeState: lspState.runtimeState } : {}),
-      ...(lspState?.lastError ? { lastError: lspState.lastError } : {}),
+      ...(lastError ? { lastError } : {}),
       effectiveSettings: { ...resolved.effectiveSettings },
     };
   };
@@ -137,8 +183,10 @@ export function createEditorExtensionService(
         getRecommendedForProject(normalizedProjectId),
         Promise.resolve(getLspServersForProject(normalizedProjectId)),
       ]);
-      const items = BUILTIN_EDITOR_EXTENSIONS.map((manifest) =>
-        buildRuntimeItem(manifest, normalizedProjectId, recommendedIds, lspServers),
+      const items = await Promise.all(
+        BUILTIN_EDITOR_EXTENSIONS.map((manifest) =>
+          buildRuntimeItem(manifest, normalizedProjectId, recommendedIds, lspServers),
+        ),
       );
       return {
         projectId: normalizedProjectId,
@@ -252,10 +300,65 @@ export function createEditorExtensionService(
 
     async install(input) {
       const manifest = requireManifest(input.extensionId);
-      if (!manifest.installable) {
+      if (!manifest.installable || !manifest.packageSpec) {
         throw new AppError('INVALID_INPUT', `内置扩展「${manifest.id}」开箱即用，无需安装。`, 400);
       }
-      throw new AppError('NOT_IMPLEMENTED', '托管包安装将在 M2 版本开放。', 501);
+      const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
+      const resolved = store.resolveExtensionState(manifest, projectId);
+      const parsedMode = editorExtensionRegistryModeSchema.safeParse(
+        resolved.effectiveSettings.registryMode,
+      );
+      const registryMode: EditorExtensionRegistryMode = parsedMode.success
+        ? parsedMode.data
+        : 'auto';
+      const customRegistryUrl =
+        typeof resolved.effectiveSettings.customRegistryUrl === 'string'
+          ? resolved.effectiveSettings.customRegistryUrl
+          : undefined;
+
+      installingIds.add(manifest.id);
+      lastInstallErrors.delete(manifest.id);
+      emitUpdated({
+        projectId: null,
+        extensionId: manifest.id,
+        reason: 'install',
+        updatedAt: new Date().toISOString(),
+      });
+
+      try {
+        await installManagedExtensionPackage({
+          dataDir: options.dataDir,
+          extensionId: manifest.id,
+          spec: manifest.packageSpec,
+          registryMode,
+          ...(customRegistryUrl ? { customRegistryUrl } : {}),
+          ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+        });
+        if (manifest.lspServerId && projectId) {
+          const bridge = options.getLspBridge?.();
+          await bridge?.restartServer(projectId, manifest.lspServerId);
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        lastInstallErrors.set(manifest.id, message);
+        throw error;
+      } finally {
+        installingIds.delete(manifest.id);
+        emitUpdated({
+          projectId: null,
+          extensionId: manifest.id,
+          reason: 'install',
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      const recommendedIds = await getRecommendedForProject(projectId);
+      return buildRuntimeItem(
+        manifest,
+        projectId,
+        recommendedIds,
+        getLspServersForProject(projectId),
+      );
     },
 
     async uninstall(input) {
@@ -267,7 +370,27 @@ export function createEditorExtensionService(
           400,
         );
       }
-      throw new AppError('NOT_IMPLEMENTED', '托管包卸载将在 M2 版本开放。', 501);
+      const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
+      await uninstallManagedExtensionPackage(options.dataDir, manifest.id);
+      lastInstallErrors.delete(manifest.id);
+      if (manifest.lspServerId) {
+        const bridge = options.getLspBridge?.();
+        await bridge?.syncServerEnabled(null, manifest.lspServerId, false);
+      }
+      emitUpdated({
+        projectId: null,
+        extensionId: manifest.id,
+        reason: 'uninstall',
+        updatedAt: new Date().toISOString(),
+      });
+
+      const recommendedIds = await getRecommendedForProject(projectId);
+      return buildRuntimeItem(
+        manifest,
+        projectId,
+        recommendedIds,
+        getLspServersForProject(projectId),
+      );
     },
 
     isLspServerEnabled(projectId, serverId) {
