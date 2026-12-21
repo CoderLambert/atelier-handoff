@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-21T00:41:00-08:00
+ * @updated 2026-12-21T00:46:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -627,7 +627,7 @@ export function CodeViewerSurface({
                     className="ce-icon-btn"
                     onClick={() => triggerEditorAction('find')}
                     title={t('editor.findTitle')}
-                    aria-label="Find in file"
+                    aria-label={t('editor.findTitle')}
                   >
                     <Search size={12} aria-hidden="true" />
                   </button>
@@ -637,7 +637,7 @@ export function CodeViewerSurface({
                     disabled={streaming || statPending}
                     onClick={() => triggerEditorAction('replace')}
                     title={t('editor.replaceTitle')}
-                    aria-label="Find and replace in file"
+                    aria-label={t('editor.replaceTitle')}
                   >
                     <Replace size={12} aria-hidden="true" />
                   </button>
@@ -674,10 +674,12 @@ export function CodeViewerSurface({
                 <MessageSquarePlus size={12} aria-hidden="true" />
                 <span>
                   {selection
-                    ? t('editor.quoteRangeToChat', {
-                        start: selection.startLine,
-                        end: selection.endLine,
-                      })
+                    ? selection.endLine > selection.startLine
+                      ? t('editor.quoteRangeToChat', {
+                          start: selection.startLine,
+                          end: selection.endLine,
+                        })
+                      : `${t('editor.quoteToChat')} (L${selection.startLine})`
                     : t('editor.quoteToChat')}
                 </span>
               </button>

@@ -168,6 +168,10 @@ test('ai-activity-utils extracts workspace-relative paths, ignores read-only too
     extractTouchedPathsFromToolInput('Write', { path: '../secret.txt' }, '/repo'),
     [],
   );
+  assert.deepEqual(
+    extractTouchedPathsFromToolInput('Write', { path: 'src/bad\0.ts' }, '/repo'),
+    [],
+  );
 
   const merged = mergeAiTouchedFiles(
     [{ path: 'src/old.ts', toolName: 'Edit', runId: 'r1', at: 1 }],
@@ -247,6 +251,39 @@ test('worker tracks AI-modified files across beforeToolCall/afterToolCall and su
       ['src/index.ts'],
     );
     assert.ok(workerEvents.some((e) => e.event === 'workspace.aiTouched'));
+
+    // 2b. Out-of-order concurrent tool calls keyed by toolCallId pair accurately
+    await callWorker('hooks.beforeToolCall', {
+      runId: 'run-2',
+      toolCallId: 'call-fail',
+      toolName: 'Edit',
+      toolInput: { file_path: 'src/aborted.ts' },
+    });
+    await callWorker('hooks.beforeToolCall', {
+      runId: 'run-2',
+      toolCallId: 'call-ok',
+      toolName: 'Edit',
+      toolInput: { file_path: 'src/succeeded.ts' },
+    });
+    await callWorker('hooks.afterToolCall', {
+      runId: 'run-2',
+      toolCallId: 'call-ok',
+      toolName: 'Edit',
+      ok: true,
+    });
+    await callWorker('hooks.afterToolCall', {
+      runId: 'run-2',
+      toolCallId: 'call-fail',
+      toolName: 'Edit',
+      ok: false,
+    });
+    const afterOoo = (await callWorker('activity.getAiTouchedFiles', {})) as {
+      files: Array<{ path: string }>;
+    };
+    assert.deepEqual(
+      afterOoo.files.map((f) => f.path),
+      ['src/succeeded.ts', 'src/index.ts'],
+    );
 
     // 3. Clear resets list
     await callWorker('activity.clearAiTouchedFiles', {});

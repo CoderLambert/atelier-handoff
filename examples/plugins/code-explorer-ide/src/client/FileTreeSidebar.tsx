@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-21T00:41:00-08:00
+ * @updated 2026-12-21T00:46:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1376,11 +1376,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           )}
           {filteredPinned.length === 0 ? (
             <div className="ce-empty">
-              <span>
-                {needle
-                  ? 'No pinned files match filter.'
-                  : 'No pinned files yet. Hover any file to pin it.'}
-              </span>
+              <span>{needle ? 'No pinned files match filter.' : t('explorer.noPinned')}</span>
               {needle && (
                 <button
                   type="button"

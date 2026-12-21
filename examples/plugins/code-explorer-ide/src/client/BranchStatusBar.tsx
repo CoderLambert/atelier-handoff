@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 状态栏插槽：展示当前 Git 分支、脏文件数、实时 LSP 诊断 E/W 计数与搜索入口。
  * @implementation 订阅 sdk.workbench.diagnostics.onDidChange 实时聚合工作区级 Error/Warning 计数，数字统一使用 tabular-nums。
- * @updated 2026-12-21T00:42:00-08:00
+ * @updated 2026-12-21T00:46:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';

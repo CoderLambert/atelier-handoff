@@ -639,12 +639,16 @@ async function handleRpc(method, params) {
     case 'hooks.beforeToolCall': {
       const toolName = typeof input.toolName === 'string' ? input.toolName : '';
       const runId = typeof input.runId === 'string' ? input.runId : '';
+      const toolCallId = typeof input.toolCallId === 'string' ? input.toolCallId.trim() : '';
       const workspacePath = typeof input.workspacePath === 'string' ? input.workspacePath : '';
       const touched = extractTouchedPathsFromToolInput(toolName, input.toolInput, workspacePath);
       if (touched.length > 0) {
-        const key = `${runId}:${toolName}`;
+        const key = toolCallId ? `call:${runId}:${toolCallId}` : `fifo:${runId}:${toolName}`;
         const prev = pendingAiToolPaths.get(key) || [];
         prev.push(touched);
+        if (prev.length > 32) {
+          prev.splice(0, prev.length - 32);
+        }
         pendingAiToolPaths.set(key, prev);
         if (pendingAiToolPaths.size > 128) {
           const oldestKey = pendingAiToolPaths.keys().next().value;
@@ -658,7 +662,10 @@ async function handleRpc(method, params) {
       recentToolCalls += 1;
       const toolName = typeof input.toolName === 'string' ? input.toolName : '';
       const runId = typeof input.runId === 'string' ? input.runId : '';
-      const key = `${runId}:${toolName}`;
+      const toolCallId = typeof input.toolCallId === 'string' ? input.toolCallId.trim() : '';
+      const callKey = toolCallId ? `call:${runId}:${toolCallId}` : '';
+      const key =
+        callKey && pendingAiToolPaths.has(callKey) ? callKey : `fifo:${runId}:${toolName}`;
       const queue = pendingAiToolPaths.get(key);
       const batch = queue && queue.length > 0 ? queue.shift() : [];
       if (queue && queue.length === 0) {
@@ -683,6 +690,17 @@ async function handleRpc(method, params) {
     }
 
     case 'hooks.onRunCompleted': {
+      const completedRunId = typeof input.runId === 'string' ? input.runId : '';
+      if (completedRunId) {
+        for (const pendingKey of Array.from(pendingAiToolPaths.keys())) {
+          if (
+            pendingKey.startsWith(`call:${completedRunId}:`) ||
+            pendingKey.startsWith(`fifo:${completedRunId}:`)
+          ) {
+            pendingAiToolPaths.delete(pendingKey);
+          }
+        }
+      }
       emitWorkerEvent('run.completed', {
         runId: input.runId ?? null,
         status: input.status ?? 'completed',
