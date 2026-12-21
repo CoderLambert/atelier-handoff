@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主 LSP 诊断、语义导航、补全/签名提示、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
  * @implementation 统一使用工作区相对路径与 1-based 行列号，供服务端、前端 sdk.workbench.diagnostics、Monaco 适配层与 Agent MCP 工具复用，保持零 Node/React 依赖。
- * @updated 2026-12-21T08:38:00-08:00
+ * @updated 2026-12-21T10:57:00-08:00
  */
 import { z } from 'zod';
 
@@ -173,6 +173,7 @@ export const lspCompletionRequestSchema = lspPositionRequestSchema.extend({
   triggerKind: lspCompletionTriggerKindSchema.optional(),
   triggerCharacter: z.string().max(4).optional(),
   serverId: z.string().trim().min(1).max(80).optional(),
+  excludeServerIds: z.array(z.string().trim().min(1).max(80)).max(16).optional(),
 });
 export type LspCompletionRequest = z.infer<typeof lspCompletionRequestSchema>;
 

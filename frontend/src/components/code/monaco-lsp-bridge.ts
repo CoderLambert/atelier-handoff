@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-21T10:35:00-08:00
+ * @updated 2026-12-21T10:57:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -131,6 +131,8 @@ function registerLanguageCompletionProvider(
       try {
         await ctx.flushSyncNow();
         if (token.isCancellationRequested) return null;
+        const excludedServers =
+          delegatedCompletionServerIds.size > 0 ? [...delegatedCompletionServerIds.keys()] : [];
         const result = await getLspCompletion(
           ctx.projectId,
           {
@@ -139,6 +141,7 @@ function registerLanguageCompletionProvider(
             column: position.column,
             triggerKind: mapMonacoTriggerKind(context.triggerKind),
             ...(context.triggerCharacter ? { triggerCharacter: context.triggerCharacter } : {}),
+            ...(excludedServers.length > 0 ? { excludeServerIds: excludedServers } : {}),
           },
           ac.signal,
         );

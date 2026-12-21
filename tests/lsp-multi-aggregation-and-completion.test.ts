@@ -1,7 +1,7 @@
 /**
  * @file 验证多 LSP 聚合路由、按 serverId 分桶合并诊断、双水位补全超时熔断、补全解析与签名提示。
  * @implementation 使用双 mock LspBackendClient 覆盖同文件多适配器并行调度、分桶互不清空、慢路 350ms 软超时取消与停用清理，零外部进程依赖。
- * @updated 2026-12-21T10:35:00-08:00
+ * @updated 2026-12-21T10:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -412,6 +412,56 @@ test('LspManager reports starting state in getStatus and emits onServerStateChan
     assert.deepEqual(
       transitions.map((t) => `${t.serverId}:${t.state}`),
       ['tailwindcss:starting', 'tailwindcss:ready', 'tailwindcss:broken'],
+    );
+    await manager.disposeAll();
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('LspManager.getCompletion respects excludeServerIds without invoking excluded servers', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'atelier-lsp-excl-'));
+  try {
+    await writeFile(join(projectRoot, 'App.tsx'), 'export const App = () => <div className="p-" />;\n', 'utf8');
+    const completionCalls: string[] = [];
+
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'p1' ? projectRoot : null),
+      adapters: [makeAdapter('typescript', 10), makeAdapter('tailwindcss', 50)],
+      createStdioClient: async ({ spec, projectId, onDiagnostics }) => {
+        const mock = createMockClient(
+          {
+            serverId: spec.serverId,
+            completionItems: [{ label: `from-${spec.serverId}` }],
+          },
+          projectId,
+          projectRoot,
+          onDiagnostics,
+        );
+        const origGetCompletion = mock.client.getCompletion;
+        mock.client.getCompletion = async (...args) => {
+          completionCalls.push(spec.serverId);
+          return origGetCompletion ? origGetCompletion(...args) : { isIncomplete: false, items: [] };
+        };
+        return mock.client;
+      },
+    });
+
+    const excludedRes = await manager.getCompletion('p1', 'App.tsx', 1, 44, {
+      excludeServerIds: ['tailwindcss'],
+    });
+    assert.deepEqual(
+      excludedRes.items.map((i) => i.label),
+      ['from-typescript'],
+    );
+    assert.deepEqual(completionCalls, ['typescript']);
+
+    const singleRes = await manager.getCompletion('p1', 'App.tsx', 1, 44, {
+      serverId: 'tailwindcss',
+    });
+    assert.deepEqual(
+      singleRes.items.map((i) => i.label),
+      ['from-tailwindcss'],
     );
     await manager.disposeAll();
   } finally {
