@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T05:34:00-08:00
+ * @updated 2026-12-21T05:45:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -209,6 +209,9 @@ const EN_MESSAGES = {
   'editorExtensions.settings.emmetShowSuggestions.label': 'Show Abbreviation Suggestions',
   'editorExtensions.settings.emmetShowSuggestions.description':
     'Show Emmet abbreviation completions in the autocomplete popup.',
+  'editorExtensions.settings.emmetDefaultLang.label': 'HTML Document Language (lang)',
+  'editorExtensions.settings.emmetDefaultLang.description':
+    'Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.',
   'editorExtensions.settings.customRegistryUrl.description':
     'Optional registry URL when Registry Mirror is set to custom.',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
@@ -428,6 +431,9 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.settings.emmetShowSuggestions.label': '在补全弹窗中显示缩写建议',
   'editorExtensions.settings.emmetShowSuggestions.description':
     '在自动补全列表中展示 Emmet 缩写候选项与展开预览。',
+  'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
+  'editorExtensions.settings.emmetDefaultLang.description':
+    '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',
   'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
   'editorExtensions.items.typescript.description':
     '为 TS/JS 提供实时诊断、补全、签名提示、悬停与符号导航。',

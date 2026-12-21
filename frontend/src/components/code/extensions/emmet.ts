@@ -1,10 +1,11 @@
 /**
  * @file 基于官方 emmet（emmetio/emmet，与 VS Code 内置 Emmet 同源）的 Monaco 扩展适配器（builtin.emmet）。
- * @implementation 复用官方 extract/expand/resolveConfig 处理 HTML、JSX/TSX（className、自定义组件、分组、^ 爬升、隐式标签、$ 编号）与完整 CSS/SCSS/LESS 缩写展开；内置词法上下文守卫、HTML 内嵌 <style>/<script> 分流、文档缩进自适应、补全预览、无冲突 Tab 键展开及设置项热更新，停用时完整 dispose。
- * @updated 2026-12-21T05:33:00-08:00
+ * @implementation 复用官方 extract/expand/resolveConfig 处理 HTML、JSX/TSX（className/htmlFor/tabIndex/Fragment/自定义组件）、Vue/Svelte/Astro 内嵌区块与完整 CSS/SCSS/LESS 缩写展开；支持词法上下文守卫、文档缩进自适应、多光标 Tab 展开、Wrap with Abbreviation、结构化标签编辑与安全数学求值，停用时完整 dispose。
+ * @updated 2026-12-21T05:46:00-08:00
  */
 import expandAbbreviation, { extract, resolveConfig } from 'emmet';
 import type * as Monaco from 'monaco-editor';
+import { registerEmmetEditingActions } from './emmet-actions';
 import type { MonacoClientExtension } from './types';
 
 const MARKUP_LANGUAGES = ['html', 'typescript', 'javascript'] as const;
@@ -115,14 +116,47 @@ const KNOWN_MARKUP_TAGS = new Set([
   'video',
 ]);
 
+const JSX_ATTR_NORMALIZATIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\btabindex=/gu, 'tabIndex='],
+  [/\breadonly(?==|\s|\/|>)/gu, 'readOnly'],
+  [/\bmaxlength=/gu, 'maxLength='],
+  [/\bminlength=/gu, 'minLength='],
+  [/\bcolspan=/gu, 'colSpan='],
+  [/\browspan=/gu, 'rowSpan='],
+  [/\bautocomplete=/gu, 'autoComplete='],
+  [/\bautofocus(?==|\s|\/|>)/gu, 'autoFocus'],
+  [/\bspellcheck=/gu, 'spellCheck='],
+];
+
+function normalizeJsxAttributes(expanded: string): string {
+  return expanded.replace(/<[^>]+>/gu, (tag) => {
+    let next = tag;
+    for (const [pattern, replacement] of JSX_ATTR_NORMALIZATIONS) {
+      next = next.replace(pattern, replacement);
+    }
+    return next;
+  });
+}
+
 function snippetField(index: number, placeholder: string): string {
   return placeholder ? `\${${index}:${placeholder}}` : `\${${index}}`;
 }
 
-function buildMarkupConfig(isJsx: boolean, indent = '  ') {
+function buildMarkupConfig(
+  isJsx: boolean,
+  options?: {
+    readonly indent?: string;
+    readonly defaultLang?: string;
+    readonly text?: string | string[];
+  },
+) {
+  const indent = options?.indent ?? '  ';
+  const lang = options?.defaultLang?.trim() || 'en';
   return resolveConfig({
     type: 'markup',
     syntax: isJsx ? 'jsx' : 'html',
+    variables: { lang },
+    ...(options?.text !== undefined ? { text: options.text } : {}),
     options: {
       'output.indent': indent,
       'output.field': snippetField,
@@ -168,9 +202,12 @@ const JS_BUILTIN_GLOBALS = new Set([
   'WeakSet',
 ]);
 
-function shouldAllowJsxAbbreviation(abbr: string): boolean {
+function shouldAllowJsxAbbreviation(abbr: string, allowBareKnownTag = false): boolean {
   if (!abbr) return false;
-  if (!/[.#>+*[{^()]/u.test(abbr)) return false;
+  if (abbr === 'frag') return true;
+  if (!/[.#>+*[{^()]/u.test(abbr)) {
+    return allowBareKnownTag && KNOWN_MARKUP_TAGS.has(abbr);
+  }
   if (/^\.\.?\//u.test(abbr) || /[.#]\//u.test(abbr)) return false;
   if (!/^[.#]/u.test(abbr) && !/[>+*[{^()#]/u.test(abbr)) {
     const head = abbr.split('.')[0] ?? '';
@@ -210,27 +247,51 @@ function readScanPrefix(
 
 export type HtmlEmbeddedMode = 'markup' | 'style' | 'script';
 
-export function detectHtmlEmbeddedMode(
+export interface EmbeddedBlockContext {
+  readonly mode: HtmlEmbeddedMode;
+  readonly styleLanguage: 'css' | 'scss' | 'less';
+}
+
+export function detectEmbeddedBlockContext(
   model: Monaco.editor.ITextModel,
   position: Monaco.Position,
-): HtmlEmbeddedMode {
+): EmbeddedBlockContext {
   const before = readScanPrefix(model, position.lineNumber, position.column);
   let mode: HtmlEmbeddedMode = 'markup';
-  const tagRegex = /<(\/?)(style|script)\b[^>]*>/giu;
+  let styleLanguage: 'css' | 'scss' | 'less' = 'css';
+  const tagRegex = /<(\/?)(style|script|template)\b([^>]*)>/giu;
   let match: RegExpExecArray | null = tagRegex.exec(before);
   while (match !== null) {
     const isClosing = match[1] === '/';
     const tagName = (match[2] ?? '').toLowerCase();
+    const attrs = match[3] ?? '';
     if (isClosing) {
       if ((tagName === 'style' && mode === 'style') || (tagName === 'script' && mode === 'script')) {
         mode = 'markup';
+        styleLanguage = 'css';
       }
+    } else if (tagName === 'template') {
+      mode = 'markup';
     } else if (mode === 'markup') {
-      mode = tagName === 'style' ? 'style' : 'script';
+      if (tagName === 'style') {
+        mode = 'style';
+        const langMatch = /\blang\s*=\s*["']?(scss|less|css)["']?/iu.exec(attrs);
+        const parsedLang = langMatch?.[1]?.toLowerCase();
+        styleLanguage = parsedLang === 'scss' ? 'scss' : parsedLang === 'less' ? 'less' : 'css';
+      } else {
+        mode = 'script';
+      }
     }
     match = tagRegex.exec(before);
   }
-  return mode;
+  return { mode, styleLanguage };
+}
+
+export function detectHtmlEmbeddedMode(
+  model: Monaco.editor.ITextModel,
+  position: Monaco.Position,
+): HtmlEmbeddedMode {
+  return detectEmbeddedBlockContext(model, position).mode;
 }
 
 export function isInsideCssDeclarationBlock(
@@ -363,7 +424,6 @@ export function isInSuppressedContext(
       continue;
     }
 
-    // Track HTML/JSX opening tags (<div ...>) so attributes don't trigger markup Emmet.
     if (inOpenTag) {
       if (ch === "'" || ch === '"' || (options.isJsx && ch === '`')) {
         quote = ch;
@@ -389,7 +449,6 @@ export function isInSuppressedContext(
       continue;
     }
 
-    // Only track JS/TS string literals outside raw HTML text (so apostrophes in HTML text don't suppress).
     if (options.isJsx && (ch === "'" || ch === '"' || ch === '`')) {
       quote = ch;
     }
@@ -405,6 +464,9 @@ export function expandEmmetAbbreviation(
     readonly isStyle: boolean;
     readonly language?: string;
     readonly indent?: string;
+    readonly defaultLang?: string;
+    readonly allowBareKnownTag?: boolean;
+    readonly wrapText?: string;
   },
 ): string | null {
   const trimmed = abbr.trim();
@@ -420,17 +482,63 @@ export function expandEmmetAbbreviation(
     }
   }
 
-  if (options.isJsx && !shouldAllowJsxAbbreviation(trimmed)) {
+  if (options.isJsx && trimmed === 'frag') {
+    const inner = options.wrapText ?? '${1}';
+    return `<>${inner}</>`;
+  }
+
+  if (
+    options.isJsx &&
+    options.wrapText === undefined &&
+    !shouldAllowJsxAbbreviation(trimmed, options.allowBareKnownTag)
+  ) {
     return null;
   }
 
   try {
-    const expanded = expandAbbreviation(trimmed, buildMarkupConfig(options.isJsx, options.indent));
+    const expanded = expandAbbreviation(
+      trimmed,
+      buildMarkupConfig(options.isJsx, {
+        indent: options.indent,
+        defaultLang: options.defaultLang,
+        text: options.wrapText,
+      }),
+    );
     if (!expanded || expanded === trimmed) return null;
-    return expanded;
+    return options.isJsx ? normalizeJsxAttributes(expanded) : expanded;
   } catch {
     return null;
   }
+}
+
+export function wrapSelectionWithEmmet(
+  model: Monaco.editor.ITextModel,
+  selection: Monaco.IRange,
+  abbreviation: string,
+  defaultLang = 'en',
+): string | null {
+  const selected = model.getValueInRange(selection);
+  const lang = model.getLanguageId();
+  const isJsx = lang !== 'html' && isJsxCapableModel(model);
+  const indent = resolveModelIndent(model);
+  const firstLine = model.getLineContent(selection.startLineNumber);
+  const leadingIndent = /^\s*/u.exec(firstLine)?.[0] ?? '';
+
+  const dedented = selected
+    .split('\n')
+    .map((line) => (leadingIndent && line.startsWith(leadingIndent) ? line.slice(leadingIndent.length) : line))
+    .join('\n');
+
+  const wrapped = expandEmmetAbbreviation(abbreviation, {
+    isJsx,
+    isStyle: false,
+    indent,
+    defaultLang,
+    allowBareKnownTag: true,
+    wrapText: dedented,
+  });
+  if (!wrapped) return null;
+  return indentMultilineText(stripSnippetPlaceholders(wrapped), leadingIndent);
 }
 
 function isJsxCapableModel(model: Monaco.editor.ITextModel): boolean {
@@ -446,6 +554,13 @@ function isJsxCapableModel(model: Monaco.editor.ITextModel): boolean {
   }
   const lang = model.getLanguageId();
   return lang === 'typescript' || lang === 'javascript';
+}
+
+function isHtmlOrSfcModel(model: Monaco.editor.ITextModel): boolean {
+  const lang = model.getLanguageId();
+  if (lang === 'html') return true;
+  const path = model.uri.path.toLowerCase();
+  return path.endsWith('.html') || path.endsWith('.vue') || path.endsWith('.svelte') || path.endsWith('.astro');
 }
 
 function extractEmmet(
@@ -484,12 +599,15 @@ function formatMarkupCompletionDetail(preview: string): string {
 interface EmmetExtensionSettings {
   readonly triggerExpansionOnTab: boolean;
   readonly showAbbreviationSuggestions: boolean;
+  readonly defaultLang: string;
 }
 
 function parseEmmetSettings(raw: Readonly<Record<string, unknown>>): EmmetExtensionSettings {
+  const rawLang = typeof raw.defaultLang === 'string' ? raw.defaultLang.trim() : '';
   return {
     triggerExpansionOnTab: raw.triggerExpansionOnTab !== false,
     showAbbreviationSuggestions: raw.showAbbreviationSuggestions !== false,
+    defaultLang: rawLang || 'en',
   };
 }
 
@@ -501,6 +619,70 @@ function getSnippetController(editor: Monaco.editor.ICodeEditor): SnippetControl
   const contrib = editor.getContribution('snippetController2');
   if (!contrib || typeof contrib !== 'object') return null;
   return contrib as SnippetControllerLike;
+}
+
+interface ResolvedTabExpansion {
+  readonly position: Monaco.Position;
+  readonly startColumn: number;
+  readonly endColumn: number;
+  readonly expanded: string;
+  readonly lineText: string;
+}
+
+function resolveTabExpansionAtPosition(
+  model: Monaco.editor.ITextModel,
+  position: Monaco.Position,
+  settings: EmmetExtensionSettings,
+): ResolvedTabExpansion | null {
+  const lang = model.getLanguageId();
+  let isStyle = lang === 'css' || lang === 'scss' || lang === 'less';
+  let styleLanguage: string = lang;
+  const isHtmlLike = isHtmlOrSfcModel(model);
+  let isMarkup = isHtmlLike || isJsxCapableModel(model);
+  if (!isStyle && !isMarkup) return null;
+
+  if (isHtmlLike) {
+    const embedded = detectEmbeddedBlockContext(model, position);
+    if (embedded.mode === 'script') return null;
+    if (embedded.mode === 'style') {
+      isStyle = true;
+      isMarkup = false;
+      styleLanguage = embedded.styleLanguage;
+    }
+  }
+
+  if (isStyle && !isInsideCssDeclarationBlock(model, position)) return null;
+
+  const lineText = model.getLineContent(position.lineNumber);
+  const extracted = extractEmmet(lineText, position.column, isStyle);
+  const isJsx = isMarkup && !isHtmlLike;
+  if (
+    !extracted ||
+    isInSuppressedContext(model, position.lineNumber, extracted.startColumn, {
+      isJsx,
+      isStyle,
+    })
+  ) {
+    return null;
+  }
+
+  const expanded = expandEmmetAbbreviation(extracted.token, {
+    isJsx,
+    isStyle,
+    language: isStyle ? styleLanguage : lang,
+    indent: resolveModelIndent(model),
+    defaultLang: settings.defaultLang,
+    allowBareKnownTag: true,
+  });
+  if (!expanded) return null;
+
+  return {
+    position,
+    startColumn: extracted.startColumn,
+    endColumn: extracted.endColumn,
+    expanded,
+    lineText,
+  };
 }
 
 export const emmetExtension: MonacoClientExtension = {
@@ -520,16 +702,19 @@ export const emmetExtension: MonacoClientExtension = {
           triggerCharacters: [...MARKUP_TRIGGERS],
           provideCompletionItems(model, position) {
             if (!settings.showAbbreviationSuggestions) return null;
-            const isJsx = lang !== 'html';
+            const isHtmlLike = isHtmlOrSfcModel(model);
+            const isJsx = !isHtmlLike;
             if (isJsx && !isJsxCapableModel(model)) return null;
 
             let effectiveStyle = false;
-            if (!isJsx) {
-              const htmlMode = detectHtmlEmbeddedMode(model, position);
-              if (htmlMode === 'script') return null;
-              if (htmlMode === 'style') {
+            let styleLanguage: 'css' | 'scss' | 'less' = 'css';
+            if (isHtmlLike) {
+              const embedded = detectEmbeddedBlockContext(model, position);
+              if (embedded.mode === 'script') return null;
+              if (embedded.mode === 'style') {
                 if (!isInsideCssDeclarationBlock(model, position)) return null;
                 effectiveStyle = true;
+                styleLanguage = embedded.styleLanguage;
               }
             }
 
@@ -548,13 +733,14 @@ export const emmetExtension: MonacoClientExtension = {
             const expanded = expandEmmetAbbreviation(extracted.token, {
               isJsx: isJsx && !effectiveStyle,
               isStyle: effectiveStyle,
-              language: effectiveStyle ? 'css' : lang,
+              language: effectiveStyle ? styleLanguage : lang,
               indent: resolveModelIndent(model),
+              defaultLang: settings.defaultLang,
             });
             if (!expanded) return null;
 
             const preview = stripSnippetPlaceholders(expanded);
-            const docLang = effectiveStyle ? 'css' : isJsx ? 'tsx' : 'html';
+            const docLang = effectiveStyle ? styleLanguage : isJsx ? 'tsx' : 'html';
             return {
               suggestions: [
                 {
@@ -635,94 +821,100 @@ export const emmetExtension: MonacoClientExtension = {
     }
 
     const mountSub = onDidMountEditor((editor) => {
-      return editor.addAction({
+      const tabAction = editor.addAction({
         id: 'atelier.emmet.expandAbbreviation',
         label: 'Emmet: Expand Abbreviation',
         keybindings: [monaco.KeyCode.Tab],
         precondition:
-          'editorTextFocus && !editorTabMovesFocus && !editorHasSelection && !inSnippetMode && !suggestWidgetVisible',
+          'editorTextFocus && !editorTabMovesFocus && !editorHasSelection && !inSnippetMode && !suggestWidgetVisible && !inlineSuggestionVisible',
         run(ed) {
           const model = ed.getModel();
-          const position = ed.getPosition();
-          const selection = ed.getSelection();
+          const selections = ed.getSelections() ?? (ed.getSelection() ? [ed.getSelection()] : []);
+          const validSelections = selections.filter((s): s is Monaco.Selection => Boolean(s));
           if (
             !settings.triggerExpansionOnTab ||
             !model ||
-            !position ||
-            (selection && !selection.isEmpty())
-          ) {
-            ed.trigger('emmet', 'tab', null);
-            return;
-          }
-          const lang = model.getLanguageId();
-          let isStyle = lang === 'css' || lang === 'scss' || lang === 'less';
-          let isMarkup = lang === 'html' || isJsxCapableModel(model);
-          if (!isStyle && !isMarkup) {
-            ed.trigger('emmet', 'tab', null);
-            return;
-          }
-
-          if (lang === 'html') {
-            const htmlMode = detectHtmlEmbeddedMode(model, position);
-            if (htmlMode === 'script') {
-              ed.trigger('emmet', 'tab', null);
-              return;
-            }
-            if (htmlMode === 'style') {
-              isStyle = true;
-              isMarkup = false;
-            }
-          }
-
-          if (isStyle && !isInsideCssDeclarationBlock(model, position)) {
-            ed.trigger('emmet', 'tab', null);
-            return;
-          }
-
-          const lineText = model.getLineContent(position.lineNumber);
-          const extracted = extractEmmet(lineText, position.column, isStyle);
-          const isJsx = isMarkup && lang !== 'html';
-          if (
-            !extracted ||
-            isInSuppressedContext(model, position.lineNumber, extracted.startColumn, {
-              isJsx,
-              isStyle,
-            })
+            validSelections.length === 0 ||
+            validSelections.some((s) => !s.isEmpty())
           ) {
             ed.trigger('emmet', 'tab', null);
             return;
           }
 
-          const expanded = expandEmmetAbbreviation(extracted.token, {
-            isJsx,
-            isStyle,
-            language: isStyle && lang === 'html' ? 'css' : lang,
-            indent: resolveModelIndent(model),
-          });
-          if (!expanded) {
+          // Multi-cursor atomic expansion (single undo step).
+          if (validSelections.length > 1) {
+            const resolved: ResolvedTabExpansion[] = [];
+            for (const sel of validSelections) {
+              const item = resolveTabExpansionAtPosition(model, sel.getPosition(), settings);
+              if (!item) {
+                ed.trigger('emmet', 'tab', null);
+                return;
+              }
+              resolved.push(item);
+            }
+            const edits: Monaco.editor.IIdentifiedSingleEditOperation[] = resolved.map((item) => {
+              const leadingIndent = /^\s*/u.exec(item.lineText)?.[0] ?? '';
+              const indented = indentMultilineText(item.expanded, leadingIndent);
+              return {
+                range: new monaco.Range(
+                  item.position.lineNumber,
+                  item.startColumn,
+                  item.position.lineNumber,
+                  item.endColumn,
+                ),
+                text: stripSnippetPlaceholders(indented),
+                forceMoveMarkers: true,
+              };
+            });
+            ed.executeEdits('atelier.emmet', edits);
+            return;
+          }
+
+          const position = validSelections[0]?.getPosition();
+          if (!position) {
             ed.trigger('emmet', 'tab', null);
             return;
           }
+          const resolved = resolveTabExpansionAtPosition(model, position, settings);
+          if (!resolved) {
+            ed.trigger('emmet', 'tab', null);
+            return;
+          }
+
           const snippetController = getSnippetController(ed);
           if (snippetController?.insert) {
-            const overwriteBefore = position.column - extracted.startColumn;
-            const overwriteAfter = Math.max(0, extracted.endColumn - position.column);
-            snippetController.insert(expanded, { overwriteBefore, overwriteAfter });
+            const overwriteBefore = position.column - resolved.startColumn;
+            const overwriteAfter = Math.max(0, resolved.endColumn - position.column);
+            snippetController.insert(resolved.expanded, { overwriteBefore, overwriteAfter });
             return;
           }
-          const leadingIndent = /^\s*/u.exec(lineText)?.[0] ?? '';
-          const indented = indentMultilineText(expanded, leadingIndent);
+          const leadingIndent = /^\s*/u.exec(resolved.lineText)?.[0] ?? '';
+          const indented = indentMultilineText(resolved.expanded, leadingIndent);
           const range = new monaco.Range(
             position.lineNumber,
-            extracted.startColumn,
+            resolved.startColumn,
             position.lineNumber,
-            extracted.endColumn,
+            resolved.endColumn,
           );
           ed.executeEdits('atelier.emmet', [
             { range, text: stripSnippetPlaceholders(indented), forceMoveMarkers: true },
           ]);
         },
       });
+
+      const editingActions = registerEmmetEditingActions({
+        monaco,
+        editor,
+        wrapSelection: (model, selection, abbr) =>
+          wrapSelectionWithEmmet(model, selection, abbr, settings.defaultLang),
+      });
+
+      return {
+        dispose() {
+          tabAction.dispose();
+          editingActions.dispose();
+        },
+      };
     });
     disposables.push(mountSub);
 

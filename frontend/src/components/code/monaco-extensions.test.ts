@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T05:34:00-08:00
+ * @updated 2026-12-21T05:46:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import assert from 'node:assert/strict';
@@ -19,13 +19,25 @@ import {
   mapLspSignatureHelpToMonaco,
 } from './monaco-lsp-completion-mappers';
 import {
+  detectEmbeddedBlockContext,
   detectHtmlEmbeddedMode,
   emmetExtension,
   expandEmmetAbbreviation,
   isInSuppressedContext,
   isInsideCssDeclarationBlock,
   resolveModelIndent,
+  wrapSelectionWithEmmet,
 } from './extensions/emmet';
+import {
+  computeBalanceInward,
+  computeBalanceOutward,
+  computeIncrementNumberAtCursor,
+  computeMatchTagPairOffset,
+  computeRemoveTagResult,
+  computeSplitJoinTagResult,
+  evaluateSafeMathExpression,
+  extractMathExpressionBeforeCursor,
+} from './extensions/emmet-actions';
 import { detectOpeningTagForAutoClose, jsxAutoCloseExtension } from './extensions/jsx-auto-close';
 import {
   PATH_INTELLISENSE_EXTENSION_ID,
@@ -718,4 +730,228 @@ test('emmet P0: context guards, HTML embedded <style>/<script> routing, dynamic 
   assert.equal(resOff, null);
 
   disposable.dispose();
+});
+
+test('emmet P1: multi-cursor atomic Tab expansion, JSX bare tag Tab, wrapSelection, and JSX attribute normalization', () => {
+  // P1-2: bare known tag allowed on explicit Tab (allowBareKnownTag: true), blocked in autocomplete
+  assert.equal(
+    expandEmmetAbbreviation('div', { isJsx: true, isStyle: false, allowBareKnownTag: false }),
+    null,
+  );
+  const bareDiv = expandEmmetAbbreviation('div', {
+    isJsx: true,
+    isStyle: false,
+    allowBareKnownTag: true,
+  });
+  assert.equal(bareDiv, '<div>${1}</div>');
+
+  // P1-4: JSX attribute camelCasing + Fragment shorthand
+  const jsxAttrs = expandEmmetAbbreviation('label[for=email]+input[tabindex=0 readonly]', {
+    isJsx: true,
+    isStyle: false,
+  });
+  assert.ok(jsxAttrs?.includes('htmlFor="email"'));
+  assert.ok(jsxAttrs?.includes('tabIndex="0"'));
+  assert.ok(jsxAttrs?.includes('readOnly'));
+  assert.equal(
+    expandEmmetAbbreviation('frag', { isJsx: true, isStyle: false }),
+    '<>${1}</>',
+  );
+
+  // P1-3: wrapSelectionWithEmmet preserves indentation & JSX className
+  const jsxSource = ['function App() {', '  return (', '    <span>Hi</span>', '  );', '}'].join(
+    '\n',
+  );
+  const wrapModel = {
+    getLanguageId: () => 'typescript',
+    getLineContent: (ln: number) => jsxSource.split('\n')[ln - 1] ?? '',
+    getLineCount: () => jsxSource.split('\n').length,
+    getValueInRange: (r: Monaco.IRange) => {
+      const lines = jsxSource.split('\n');
+      return (lines[r.startLineNumber - 1] ?? '').slice(r.startColumn - 1, r.endColumn - 1);
+    },
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/src/App.tsx', path: '/src/App.tsx' },
+  } as unknown as Monaco.editor.ITextModel;
+  const wrapped = wrapSelectionWithEmmet(
+    wrapModel,
+    { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 20 } as Monaco.IRange,
+    'section.card',
+  );
+  assert.ok(wrapped?.includes('<section className="card">'));
+  assert.ok(wrapped?.includes('<span>Hi</span>'));
+
+  // P1-1: multi-cursor Tab expansion issues a single atomic executeEdits call
+  const { monaco } = createFakeMonacoHarness();
+  const monacoWithRange = {
+    ...monaco,
+    KeyCode: { Tab: 2 },
+    Range: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
+  } as unknown as typeof Monaco;
+
+  const actions: Array<{ id: string; run: (ed: Monaco.editor.ICodeEditor) => void }> = [];
+  let mountCb: ((ed: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable) | undefined;
+  const disposable = emmetExtension.activate({
+    monaco: monacoWithRange,
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({ triggerExpansionOnTab: true, showAbbreviationSuggestions: true }),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountCb = cb;
+      return { dispose() {} };
+    },
+  });
+
+  const multiLines = ['<ul>', '  li.a', '  li.b', '  li.c', '</ul>'];
+  const multiModel = {
+    getLanguageId: () => 'html',
+    getLineContent: (ln: number) => multiLines[ln - 1] ?? '',
+    getLineCount: () => multiLines.length,
+    getValueInRange: (r: Monaco.IRange) =>
+      multiLines.slice(r.startLineNumber - 1, r.endLineNumber).join('\n'),
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/index.html', path: '/index.html' },
+  } as unknown as Monaco.editor.ITextModel;
+
+  const editBatches: Array<{ source: string; edits: Monaco.editor.IIdentifiedSingleEditOperation[] }> = [];
+  const fakeMultiEditor = {
+    addAction: (desc: { id: string; run: (ed: Monaco.editor.ICodeEditor) => void }) => {
+      actions.push(desc);
+      return { dispose() {} };
+    },
+    getModel: () => multiModel,
+    getSelections: () => [
+      { isEmpty: () => true, getPosition: () => ({ lineNumber: 2, column: 7 }) },
+      { isEmpty: () => true, getPosition: () => ({ lineNumber: 3, column: 7 }) },
+      { isEmpty: () => true, getPosition: () => ({ lineNumber: 4, column: 7 }) },
+    ],
+    getSelection: () => null,
+    getContribution: () => null,
+    executeEdits: (source: string, edits: Monaco.editor.IIdentifiedSingleEditOperation[]) => {
+      editBatches.push({ source, edits });
+      return true;
+    },
+    trigger: () => {},
+  } as unknown as Monaco.editor.IStandaloneCodeEditor;
+
+  const mounted = mountCb?.(fakeMultiEditor);
+  const tabAction = actions.find((a) => a.id === 'atelier.emmet.expandAbbreviation');
+  assert.ok(tabAction);
+  tabAction.run(fakeMultiEditor);
+
+  assert.equal(editBatches.length, 1);
+  assert.equal(editBatches[0]?.source, 'atelier.emmet');
+  assert.equal(editBatches[0]?.edits.length, 3);
+  assert.equal(editBatches[0]?.edits[0]?.text, '<li class="a"></li>');
+  assert.equal(editBatches[0]?.edits[1]?.text, '<li class="b"></li>');
+  assert.equal(editBatches[0]?.edits[2]?.text, '<li class="c"></li>');
+
+  mounted?.dispose();
+  disposable.dispose();
+});
+
+test('emmet P2: structural tag actions, safe math & numeric increment, defaultLang, and Vue SFC routing', () => {
+  // P2-1: Balance Outward / Inward, Match Tag Pair, Remove Tag, Split/Join Tag
+  const markup = '<div class="card"><span>Hello</span></div>';
+  const helloOffset = markup.indexOf('Hello') + 2;
+  const out1 = computeBalanceOutward(markup, helloOffset, helloOffset);
+  assert.ok(out1);
+  assert.equal(markup.slice(out1.start, out1.end), 'Hello');
+  const out2 = computeBalanceOutward(markup, out1.start, out1.end);
+  assert.ok(out2);
+  assert.equal(markup.slice(out2.start, out2.end), '<span>Hello</span>');
+  const out3 = computeBalanceOutward(markup, out2.start, out2.end);
+  assert.ok(out3);
+  assert.equal(markup.slice(out3.start, out3.end), markup);
+
+  const in1 = computeBalanceInward(markup, out3.start, out3.end);
+  assert.ok(in1);
+  assert.equal(markup.slice(in1.start, in1.end), '<span>Hello</span>');
+
+  const pairOffset = computeMatchTagPairOffset(markup, 2);
+  assert.equal(pairOffset, markup.indexOf('</div>'));
+
+  const removed = computeRemoveTagResult(markup, helloOffset);
+  assert.ok(removed);
+  assert.equal(
+    markup.slice(0, removed.start) + removed.replacement + markup.slice(removed.end),
+    '<div class="card">Hello</div>',
+  );
+
+  const joined = computeSplitJoinTagResult(markup, helloOffset);
+  assert.ok(joined);
+  assert.equal(joined.replacement, '<span />');
+  const split = computeSplitJoinTagResult('<Box className="a" />', 3);
+  assert.ok(split);
+  assert.equal(split.replacement, '<Box className="a"></Box>');
+
+  // P2-2: Safe math evaluator & numeric increment/decrement
+  assert.equal(evaluateSafeMathExpression('16*3+2'), 50);
+  assert.equal(evaluateSafeMathExpression('(10 + 2) / 4'), 3);
+  assert.equal(evaluateSafeMathExpression('10 / 0'), null);
+  assert.equal(evaluateSafeMathExpression('alert(1)'), null);
+
+  const extractedMath = extractMathExpressionBeforeCursor('width: 16*3', 12);
+  assert.ok(extractedMath);
+  assert.equal(extractedMath.expr, '16*3');
+
+  const inc1 = computeIncrementNumberAtCursor('font-size: 14px;', 14, 1);
+  assert.ok(inc1);
+  assert.equal(inc1.replacement, '15');
+  const dec01 = computeIncrementNumberAtCursor('opacity: 0.5;', 12, -0.1);
+  assert.ok(dec01);
+  assert.equal(dec01.replacement, '0.4');
+  const inc10 = computeIncrementNumberAtCursor('width: 100px;', 10, 10);
+  assert.ok(inc10);
+  assert.equal(inc10.replacement, '110');
+
+  // P2-3: defaultLang variable injected into ! boilerplate
+  const zhDoc = expandEmmetAbbreviation('!', {
+    isJsx: false,
+    isStyle: false,
+    defaultLang: 'zh-CN',
+  });
+  assert.ok(zhDoc?.includes('<html lang="zh-CN">'));
+
+  // P2-4: Vue SFC multi-block routing (<template>, <style lang="scss">, <script lang="ts">)
+  const vueLines = [
+    '<template>',
+    '  div.hero',
+    '</template>',
+    '<script setup lang="ts">',
+    '  const x = ul>li;',
+    '</script>',
+    '<style scoped lang="scss">',
+    '  .hero { df }',
+    '</style>',
+  ];
+  const vueModel = {
+    getLanguageId: () => 'html',
+    getLineContent: (ln: number) => vueLines[ln - 1] ?? '',
+    getLineCount: () => vueLines.length,
+    getValueInRange: (r: Monaco.IRange) =>
+      vueLines.slice(r.startLineNumber - 1, r.endLineNumber).join('\n'),
+    getOptions: () => ({ insertSpaces: true, tabSize: 2 }),
+    uri: { toString: () => 'atelier://proj-1/src/Hero.vue', path: '/src/Hero.vue' },
+  } as unknown as Monaco.editor.ITextModel;
+
+  assert.deepEqual(
+    detectEmbeddedBlockContext(vueModel, { lineNumber: 2, column: 11 } as Monaco.Position),
+    { mode: 'markup', styleLanguage: 'css' },
+  );
+  assert.deepEqual(
+    detectEmbeddedBlockContext(vueModel, { lineNumber: 5, column: 18 } as Monaco.Position),
+    { mode: 'script', styleLanguage: 'css' },
+  );
+  assert.deepEqual(
+    detectEmbeddedBlockContext(vueModel, { lineNumber: 8, column: 13 } as Monaco.Position),
+    { mode: 'style', styleLanguage: 'scss' },
+  );
 });

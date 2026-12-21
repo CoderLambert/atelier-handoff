@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置编辑器扩展元数据目录（Built-in Catalog 单一真相源）。
  * @implementation 声明 M1 首批内置前端扩展、多语言 LSP 开关项与 M2 托管安装的 Tailwind CSS 语言服务（含白名单包元数据），保持零 Node/React 依赖。
- * @updated 2026-12-21T05:34:00-08:00
+ * @updated 2026-12-21T05:45:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
@@ -144,6 +144,13 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
         labelKey: 'editorExtensions.settings.emmetShowSuggestions.label',
         descriptionKey: 'editorExtensions.settings.emmetShowSuggestions.description',
         defaultValue: true,
+      },
+      {
+        key: 'defaultLang',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.emmetDefaultLang.label',
+        descriptionKey: 'editorExtensions.settings.emmetDefaultLang.description',
+        defaultValue: 'en',
       },
     ],
   },
