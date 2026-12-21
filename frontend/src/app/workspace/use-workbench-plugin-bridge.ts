@@ -1,7 +1,7 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-20T23:20:00-08:00
+ * @updated 2026-12-21T00:36:00-08:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -155,6 +155,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
         updateDraft(draftId, { ...currentDraft, text: boundedText }, serverDraft, true);
         if (request.focus !== false) {
+          if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+            workbenchNavigationStore.returnToChat();
+          }
           store.dispatch(actions.requestComposerFocus({ sessionId: draftId }));
         }
         return { ok: true, data: undefined };

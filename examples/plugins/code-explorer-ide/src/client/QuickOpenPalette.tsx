@@ -1,12 +1,13 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
  * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-21T00:05:30-08:00
+ * @updated 2026-12-21T00:42:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
 import { FileCode, Pin, Search, X } from 'lucide-react';
+import { usePluginI18n } from './i18n';
 import {
   parseQuickOpenQuery,
   rankQuickOpenCandidates,
@@ -50,6 +51,7 @@ function renderHighlighted(text: string, indices: readonly number[]) {
 }
 
 export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPaletteProps) {
+  const { t } = usePluginI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [files, setFiles] = useState<readonly string[]>([]);
@@ -314,10 +316,10 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
         onClick={openPalette}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`Quick Open File (${shortcutLabel})`}
+        title={`${t('quickOpen.title')} (${shortcutLabel})`}
       >
         <Search size={12} aria-hidden="true" />
-        <span className="ce-qo-trigger-label">Quick Open…</span>
+        <span className="ce-qo-trigger-label">{t('quickOpen.trigger')}</span>
         <kbd className="ce-qo-kbd">{shortcutLabel}</kbd>
       </button>
 
@@ -335,7 +337,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
               className="ce-qo-dialog"
               role="dialog"
               aria-modal="true"
-              aria-label="Quick Open File"
+              aria-label={t('quickOpen.title')}
               onKeyDown={handleDialogKeyDown}
             >
               <div className="ce-qo-input-wrap">
@@ -346,7 +348,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   className="ce-qo-input"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search files by name (append :line to jump)…"
+                  placeholder={t('quickOpen.placeholder')}
                   role="combobox"
                   aria-expanded={open}
                   aria-autocomplete="list"
@@ -387,13 +389,16 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                 >
                   {loading && items.length === 0 ? (
                     <div className="ce-qo-empty" role="status">
-                      Indexing workspace files…
+                      {t('quickOpen.indexing')}
                     </div>
                   ) : items.length === 0 ? (
                     <div className="ce-qo-empty" role="status">
                       {parsedQuery.line && !parsedQuery.fileQuery && editorTabs.state.activePath
-                        ? `Press Enter to jump to line ${parsedQuery.line} in ${editorTabs.state.activePath}`
-                        : 'No matching files found.'}
+                        ? t('quickOpen.jumpActive', {
+                            line: parsedQuery.line,
+                            path: editorTabs.state.activePath,
+                          })
+                        : t('quickOpen.noMatches')}
                     </div>
                   ) : (
                     items.map((item, idx) => {
@@ -423,10 +428,12 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                           </span>
                           <span className="ce-qo-item-badges">
                             {item.isDirty && (
-                              <span className="ce-pill ce-pill--dirty">Unsaved</span>
+                              <span className="ce-pill ce-pill--dirty">
+                                {t('quickOpen.unsaved')}
+                              </span>
                             )}
                             {item.isOpen && !item.isDirty && (
-                              <span className="ce-pill ce-pill--muted">Open</span>
+                              <span className="ce-pill ce-pill--muted">{t('quickOpen.open')}</span>
                             )}
                             {item.isPinned && (
                               <Pin size={11} className="ce-qo-pin-icon" aria-label="Pinned" />
@@ -445,12 +452,15 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
               <div className="ce-qo-footer">
                 <span>
                   {parsedQuery.line
-                    ? `Jump to line ${parsedQuery.line}${parsedQuery.column ? `:${parsedQuery.column}` : ''}`
-                    : `${items.length} shown${truncated ? ' · index capped at 5000 files' : ''}`}
+                    ? t('quickOpen.jumpLine', {
+                        line: `${parsedQuery.line}${parsedQuery.column ? `:${parsedQuery.column}` : ''}`,
+                      })
+                    : `${t('quickOpen.shown', { count: items.length })}${truncated ? t('quickOpen.capped') : ''}`}
                 </span>
                 <span className="ce-qo-footer-hints">
-                  <kbd className="ce-qo-kbd">↑↓</kbd> navigate · <kbd className="ce-qo-kbd">↵</kbd>{' '}
-                  open · <kbd className="ce-qo-kbd">Esc</kbd> close
+                  <kbd className="ce-qo-kbd">↑↓</kbd> {t('quickOpen.hintNav')} ·{' '}
+                  <kbd className="ce-qo-kbd">↵</kbd> {t('quickOpen.hintOpen')} ·{' '}
+                  <kbd className="ce-qo-kbd">Esc</kbd> {t('quickOpen.hintClose')}
                 </span>
               </div>
             </div>

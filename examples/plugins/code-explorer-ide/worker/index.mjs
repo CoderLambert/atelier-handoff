@@ -15,11 +15,14 @@ import {
   findAllLineMatches,
   replaceInContent,
 } from './search-utils.mjs';
+import { extractTouchedPathsFromToolInput, mergeAiTouchedFiles } from './ai-activity-utils.mjs';
 
 const pendingHostCalls = new Map();
 const activeStreams = new Map();
 let hostCallSeq = 0;
 let recentToolCalls = 0;
+const pendingAiToolPaths = new Map();
+let aiTouchedFiles = [];
 
 const IGNORED_DIRS = new Set([
   '.git',
@@ -622,15 +625,59 @@ async function handleRpc(method, params) {
       }
     }
 
+    case 'activity.getAiTouchedFiles': {
+      return { files: aiTouchedFiles };
+    }
+
+    case 'activity.clearAiTouchedFiles': {
+      aiTouchedFiles = [];
+      pendingAiToolPaths.clear();
+      emitWorkerEvent('workspace.aiTouched', { files: aiTouchedFiles, latestPaths: [] });
+      return { cleared: true };
+    }
+
     case 'hooks.beforeToolCall': {
+      const toolName = typeof input.toolName === 'string' ? input.toolName : '';
+      const runId = typeof input.runId === 'string' ? input.runId : '';
+      const workspacePath = typeof input.workspacePath === 'string' ? input.workspacePath : '';
+      const touched = extractTouchedPathsFromToolInput(toolName, input.toolInput, workspacePath);
+      if (touched.length > 0) {
+        const key = `${runId}:${toolName}`;
+        const prev = pendingAiToolPaths.get(key) || [];
+        prev.push(touched);
+        pendingAiToolPaths.set(key, prev);
+        if (pendingAiToolPaths.size > 128) {
+          const oldestKey = pendingAiToolPaths.keys().next().value;
+          if (oldestKey !== undefined) pendingAiToolPaths.delete(oldestKey);
+        }
+      }
       return { action: 'allow' };
     }
 
     case 'hooks.afterToolCall': {
       recentToolCalls += 1;
+      const toolName = typeof input.toolName === 'string' ? input.toolName : '';
+      const runId = typeof input.runId === 'string' ? input.runId : '';
+      const key = `${runId}:${toolName}`;
+      const queue = pendingAiToolPaths.get(key);
+      const batch = queue && queue.length > 0 ? queue.shift() : [];
+      if (queue && queue.length === 0) {
+        pendingAiToolPaths.delete(key);
+      }
+      if (input.ok !== false && Array.isArray(batch) && batch.length > 0) {
+        aiTouchedFiles = mergeAiTouchedFiles(aiTouchedFiles, batch, {
+          toolName,
+          runId: runId || null,
+          at: Date.now(),
+        });
+        emitWorkerEvent('workspace.aiTouched', {
+          files: aiTouchedFiles,
+          latestPaths: batch,
+        });
+      }
       emitWorkerEvent('workspace.activity', {
         recentToolCalls,
-        toolName: typeof input.toolName === 'string' ? input.toolName : null,
+        toolName: toolName || null,
       });
       return { recorded: true, recentToolCalls };
     }

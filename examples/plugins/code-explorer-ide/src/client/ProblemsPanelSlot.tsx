@@ -1,7 +1,7 @@
 /**
  * @file 宿主工作台底部面板（ide-bottom-panel）的 Problems & References 槽位视图。
  * @implementation 消费项目级共享诊断、多标签编辑器内容与引用结果 Store，以 embedded 模式复用 ProblemsDrawer，零外部冗余边框与自绘关闭壳。
- * @updated 2026-12-20T20:28:00-08:00
+ * @updated 2026-12-21T00:42:00-08:00
  */
 import { useCallback, useMemo } from 'react';
 import type { LspDiagnostic, LspLocation, PluginSlotRenderProps } from '@atelier/plugin-sdk';

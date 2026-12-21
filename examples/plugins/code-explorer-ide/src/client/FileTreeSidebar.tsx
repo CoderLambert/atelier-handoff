@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-20T22:30:00-08:00
+ * @updated 2026-12-21T00:41:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,6 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
+import { usePluginI18n } from './i18n';
+import { OutlinePanel } from './OutlinePanel';
 import {
   flattenVisibleTree,
   getAncestorDirs,
@@ -113,7 +115,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
+  const { t } = usePluginI18n();
   const editorTabs = actions.useEditorTabs(projectId);
+  const aiTouchedFiles = actions.useAiTouchedFiles(projectId);
+  const aiTouchedSet = useMemo(
+    () => new Set(aiTouchedFiles.map((item) => item.path)),
+    [aiTouchedFiles],
+  );
   const activeFilePath = editorTabs.state.activePath;
 
   const rowRefs = useRef<Map<string, HTMLElement>>(new Map());
@@ -875,7 +883,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               data-active={tab === 'files'}
               onClick={() => setTab('files')}
             >
-              Files
+              {t('explorer.tabFiles')}
             </button>
             <button
               ref={(el) => {
@@ -917,8 +925,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             }
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder={tab === 'files' ? 'Filter loaded files...' : 'Filter pinned files...'}
-            aria-label={tab === 'files' ? 'Filter loaded files' : 'Filter pinned files'}
+            placeholder={t('explorer.filterPlaceholder')}
+            aria-label={t('explorer.filterAria')}
             spellCheck={false}
             autoComplete="off"
           />
@@ -937,13 +945,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
         {tab === 'files' && (
           <div className="ce-section-header">
-            <span className="ce-section-title">EXPLORER</span>
+            <span className="ce-section-title">{t('explorer.sectionTitle')}</span>
             <div className="ce-section-actions">
               <button
                 type="button"
                 className="ce-icon-btn ce-icon-btn--sm"
-                title="New File"
-                aria-label="New File"
+                title={t('explorer.newFile')}
+                aria-label={t('explorer.newFile')}
                 onClick={() => void startInlineCreate('create-file')}
               >
                 <FilePlus2 size={13} aria-hidden="true" />
@@ -951,8 +959,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               <button
                 type="button"
                 className="ce-icon-btn ce-icon-btn--sm"
-                title="New Folder"
-                aria-label="New Folder"
+                title={t('explorer.newFolder')}
+                aria-label={t('explorer.newFolder')}
                 onClick={() => void startInlineCreate('create-dir')}
               >
                 <FolderPlus size={13} aria-hidden="true" />
@@ -960,8 +968,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               <button
                 type="button"
                 className="ce-icon-btn ce-icon-btn--sm"
-                title="Reveal Active File"
-                aria-label="Reveal Active File"
+                title={t('explorer.revealActive')}
+                aria-label={t('explorer.revealActive')}
                 disabled={!activeFilePath}
                 onClick={() => void handleRevealActiveFile()}
               >
@@ -970,8 +978,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               <button
                 type="button"
                 className="ce-icon-btn ce-icon-btn--sm"
-                title="Collapse Folders"
-                aria-label="Collapse Folders"
+                title={t('explorer.collapseAll')}
+                aria-label={t('explorer.collapseAll')}
                 onClick={handleCollapseAll}
               >
                 <ChevronsDownUp size={13} aria-hidden="true" />
@@ -979,8 +987,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               <button
                 type="button"
                 className="ce-icon-btn ce-icon-btn--sm"
-                title="Refresh File Tree"
-                aria-label="Refresh File Tree"
+                title={t('explorer.refreshTree')}
+                aria-label={t('explorer.refreshTree')}
                 onClick={refreshAll}
               >
                 <RefreshCw size={13} aria-hidden="true" />
@@ -1253,6 +1261,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                         )}
                       </span>
                     )}
+                    {aiTouchedSet.has(node.path) && (
+                      <span className="ce-ai-badge" title={t('explorer.aiBadgeTitle')}>
+                        {t('explorer.aiBadge')}
+                      </span>
+                    )}
                     {badge && (
                       <span
                         className={`ce-git-letter ce-git-letter--${badge.tone}`}
@@ -1296,8 +1309,71 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         </div>
       )}
 
+      {tab === 'files' && (
+        <OutlinePanel
+          activePath={activeFilePath}
+          activeContent={
+            activeFilePath
+              ? (editorTabs.state.tabs.find((item) => item.path === activeFilePath)?.draftContent ??
+                '')
+              : ''
+          }
+          onSelectSymbol={(sym) => {
+            if (activeFilePath) {
+              actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
+            }
+          }}
+        />
+      )}
+
       {tab === 'pinned' && (
         <div className="ce-list">
+          {aiTouchedFiles.length > 0 && (
+            <div className="ce-ai-group">
+              <div className="ce-section-header ce-section-header--compact">
+                <span className="ce-section-title">{t('explorer.aiModifiedHeader')}</span>
+                <button
+                  type="button"
+                  className="ce-icon-btn ce-icon-btn--sm"
+                  title={t('explorer.clearAiTouched')}
+                  aria-label={t('explorer.clearAiTouched')}
+                  onClick={() => void actions.clearAiTouchedFiles(projectId)}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </div>
+              {aiTouchedFiles.map((entry) => {
+                const base = basename(entry.path);
+                const dir = getParentDir(entry.path);
+                return (
+                  <div
+                    key={entry.path}
+                    className="ce-tree-row"
+                    data-active={activeFilePath === entry.path || undefined}
+                  >
+                    <button
+                      type="button"
+                      className="ce-tree-row-main"
+                      style={{ paddingLeft: '10px' }}
+                      onClick={() =>
+                        actions.openFileSurface(entry.path, undefined, undefined, projectId)
+                      }
+                      title={entry.path}
+                    >
+                      <FileCode2
+                        size={14}
+                        className={`ce-file-icon ${fileAccentClass(base)}`}
+                        aria-hidden="true"
+                      />
+                      <span className="ce-row-label">{base}</span>
+                      {dir && <span className="ce-pinned-dir">{dir}</span>}
+                      <span className="ce-ai-badge">{t('explorer.aiBadge')}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {filteredPinned.length === 0 ? (
             <div className="ce-empty">
               <span>

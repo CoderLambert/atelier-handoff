@@ -1,10 +1,11 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-20T23:12:00-08:00
+ * @updated 2026-12-21T00:42:00-08:00
  */
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePluginI18n } from './i18n';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
@@ -79,6 +80,7 @@ export function WorkspaceSearchSurface({
   actions,
   variant = 'surface',
 }: WorkspaceSearchSurfaceProps) {
+  const { t } = usePluginI18n();
   const searchPanel = actions.useWorkspaceSearch(projectId);
   const editorTabs = actions.useEditorTabs(projectId);
   const {
@@ -430,7 +432,7 @@ export function WorkspaceSearchSurface({
               className="ce-input ce-input--replace"
               value={replaceQuery}
               onChange={(e) => searchPanel.setReplaceQuery(e.target.value)}
-              placeholder="Replace with..."
+              placeholder={t('search.replacePlaceholder')}
               aria-label="Replace with"
               spellCheck={false}
             />

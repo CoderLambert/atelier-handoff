@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-21T00:05:30-08:00
+ * @updated 2026-12-21T00:36:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -38,6 +38,7 @@ export default function CodeEditorMonaco({
   onSave,
   onOpenLocation,
   onCursorChange,
+  onSelectionChange,
   onFindReferences,
   onMarkersChange,
   editorActionRequest,
@@ -48,6 +49,7 @@ export default function CodeEditorMonaco({
   const onSaveRef = useRef(onSave);
   const onOpenLocationRef = useRef(onOpenLocation);
   const onCursorChangeRef = useRef(onCursorChange);
+  const onSelectionChangeRef = useRef(onSelectionChange);
   const onFindReferencesRef = useRef(onFindReferences);
   const onMarkersChangeRef = useRef(onMarkersChange);
   const filePathRef = useRef(filePath);
@@ -57,6 +59,7 @@ export default function CodeEditorMonaco({
   onSaveRef.current = onSave;
   onOpenLocationRef.current = onOpenLocation;
   onCursorChangeRef.current = onCursorChange;
+  onSelectionChangeRef.current = onSelectionChange;
   onFindReferencesRef.current = onFindReferences;
   onMarkersChangeRef.current = onMarkersChange;
   filePathRef.current = filePath;
@@ -217,6 +220,24 @@ export default function CodeEditorMonaco({
       onCursorChangeRef.current?.({
         line: ev.position.lineNumber,
         column: ev.position.column,
+      });
+    });
+
+    editor.onDidChangeCursorSelection((ev) => {
+      const cb = onSelectionChangeRef.current;
+      if (!cb) return;
+      const sel = ev.selection;
+      if (!sel || sel.isEmpty()) {
+        cb(null);
+        return;
+      }
+      const model = editor.getModel();
+      const rawText = model && !model.isDisposed() ? model.getValueInRange(sel) : '';
+      const capped = rawText.length > 4000 ? rawText.slice(0, 4000) : rawText;
+      cb({
+        startLine: sel.startLineNumber,
+        endLine: sel.endLineNumber,
+        text: capped,
       });
     });
 

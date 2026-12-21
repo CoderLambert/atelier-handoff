@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-20T23:44:00-08:00
+ * @updated 2026-12-21T00:41:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,6 +23,7 @@ import {
   Crosshair,
   ExternalLink,
   FileDiff,
+  MessageSquarePlus,
   Pin,
   RefreshCw,
   Replace,
@@ -30,7 +31,9 @@ import {
   Search,
   WrapText,
 } from 'lucide-react';
+import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
+import { usePluginI18n } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
 import {
@@ -84,7 +87,13 @@ export function CodeViewerSurface({
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
+  const { t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
+  const [selection, setSelection] = useState<{
+    readonly startLine: number;
+    readonly endLine: number;
+    readonly text: string;
+  } | null>(null);
   const [editorActionRequest, setEditorActionRequest] = useState<
     { readonly action: 'find' | 'replace'; readonly seq: number } | undefined
   >(undefined);
@@ -98,6 +107,32 @@ export function CodeViewerSurface({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
   });
+
+  const handleQuoteToChat = useCallback(async () => {
+    const active = editorTabs.state.activePath;
+    if (!active) return;
+    const text = formatCodeReferenceForChat({
+      path: active,
+      startLine: selection ? selection.startLine : cursor.line,
+      endLine: selection ? selection.endLine : undefined,
+      snippet: selection?.text,
+      language: inferLanguage(active),
+    });
+    const res = await sdk.workbench.chat.insertToComposer({
+      text,
+      mode: 'append',
+      focus: true,
+    });
+    if (res.ok) {
+      sdk.ui.toast({ message: t('editor.quoteInserted'), tone: 'success', durationMs: 2000 });
+    } else {
+      sdk.ui.toast({
+        message: res.message || t('editor.quoteFailed'),
+        tone: 'warning',
+        durationMs: 2600,
+      });
+    }
+  }, [cursor.line, editorTabs.state.activePath, sdk, selection, t]);
 
   const referencesPanel = actions.useReferencesPanel(projectId);
   const setDrawerTab = referencesPanel.setActiveTab;
@@ -153,6 +188,9 @@ export function CodeViewerSurface({
 
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
+  useEffect(() => {
+    setSelection(null);
+  }, [filePath]);
   const content = activeTab?.draftContent ?? '';
   const isDirty = activeTab?.isDirty ?? false;
   const mtimeMs = activeTab?.mtimeMs;
@@ -525,9 +563,7 @@ export function CodeViewerSurface({
       />
 
       {!filePath ? (
-        <div className="ce-empty-editor">
-          Select a file from the Code Explorer sidebar to start viewing or editing.
-        </div>
+        <div className="ce-empty-editor">{t('editor.empty')}</div>
       ) : (
         <>
           <div className="ce-toolbar ce-toolbar--editor">
@@ -558,10 +594,10 @@ export function CodeViewerSurface({
                   className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
                   disabled={!isDirty || saving || streaming || statPending}
                   onClick={() => void handleSave(content, false)}
-                  title={isDirty ? 'Save changes (Cmd/Ctrl+S)' : 'All changes saved'}
+                  title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
                 >
                   <Save size={12} aria-hidden="true" />
-                  <span>{saving ? 'Saving...' : 'Save'}</span>
+                  <span>{saving ? t('editor.saving') : t('editor.save')}</span>
                 </button>
               )}
               {canFindRefs && (
@@ -575,10 +611,10 @@ export function CodeViewerSurface({
                       column: cursor.column,
                     })
                   }
-                  title="Find semantic references at cursor (Shift+F12)"
+                  title={t('editor.refsTitle')}
                 >
                   <Crosshair size={12} aria-hidden="true" />
-                  <span>Refs</span>
+                  <span>{t('editor.refs')}</span>
                 </button>
               )}
 
@@ -590,7 +626,7 @@ export function CodeViewerSurface({
                     type="button"
                     className="ce-icon-btn"
                     onClick={() => triggerEditorAction('find')}
-                    title="Find in file (Cmd/Ctrl+F)"
+                    title={t('editor.findTitle')}
                     aria-label="Find in file"
                   >
                     <Search size={12} aria-hidden="true" />
@@ -600,7 +636,7 @@ export function CodeViewerSurface({
                     className="ce-icon-btn"
                     disabled={streaming || statPending}
                     onClick={() => triggerEditorAction('replace')}
-                    title="Find and replace in file (Cmd/Ctrl+H)"
+                    title={t('editor.replaceTitle')}
                     aria-label="Find and replace in file"
                   >
                     <Replace size={12} aria-hidden="true" />
@@ -614,20 +650,36 @@ export function CodeViewerSurface({
                 className="ce-btn"
                 data-active={wrapLines}
                 onClick={() => setWrapLines((v) => !v)}
-                title="Toggle line wrap"
+                title={t('editor.wrapTitle')}
                 aria-pressed={wrapLines}
               >
                 <WrapText size={12} aria-hidden="true" />
-                <span>Wrap</span>
+                <span>{t('editor.wrap')}</span>
               </button>
               <button
                 type="button"
                 className="ce-btn"
                 onClick={() => actions.openDiffSurface(filePath)}
-                title="Inspect Git diff for this file"
+                title={t('editor.diffTitle')}
               >
                 <FileDiff size={12} aria-hidden="true" />
-                <span>Diff</span>
+                <span>{t('editor.diff')}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn ce-btn-quote"
+                onClick={() => void handleQuoteToChat()}
+                title={t('editor.quoteToChatTitle')}
+              >
+                <MessageSquarePlus size={12} aria-hidden="true" />
+                <span>
+                  {selection
+                    ? t('editor.quoteRangeToChat', {
+                        start: selection.startLine,
+                        end: selection.endLine,
+                      })
+                    : t('editor.quoteToChat')}
+                </span>
               </button>
 
               <span className="ce-toolbar-divider" aria-hidden="true" />
@@ -699,7 +751,7 @@ export function CodeViewerSurface({
             >
               <div className="ce-conflict-copy">
                 <AlertTriangle size={14} aria-hidden="true" />
-                <span>{`Save changes to ${basename(pendingCloseTab.path)} before closing?`}</span>
+                <span>{t('editor.unsavedPrompt', { name: basename(pendingCloseTab.path) })}</span>
               </div>
               <div className="ce-toolbar-group">
                 {canSave && (
@@ -709,7 +761,7 @@ export function CodeViewerSurface({
                     disabled={saving}
                     onClick={() => void handleSaveAndClose()}
                   >
-                    Save & Close
+                    {t('editor.saveAndClose')}
                   </button>
                 )}
                 <button
@@ -747,7 +799,7 @@ export function CodeViewerSurface({
                     setReloadNonce((n) => n + 1);
                   }}
                 >
-                  Reload from Disk
+                  {t('editor.reloadFromDisk')}
                 </button>
                 <button
                   type="button"
@@ -755,10 +807,10 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={() => void handleSave(content, true)}
                 >
-                  Overwrite Anyway
+                  {t('editor.overwriteAnyway')}
                 </button>
                 <button type="button" className="ce-btn" onClick={() => setConflict(null)}>
-                  Dismiss
+                  {t('editor.dismiss')}
                 </button>
               </div>
             </div>
@@ -790,6 +842,7 @@ export function CodeViewerSurface({
                   onSave={(nextValue) => handleSave(nextValue, false)}
                   onOpenLocation={handleOpenLocation}
                   onCursorChange={setCursor}
+                  onSelectionChange={setSelection}
                   onFindReferences={(req) => void handleFindReferences(req)}
                   onMarkersChange={handleEditorMarkersChange}
                 />

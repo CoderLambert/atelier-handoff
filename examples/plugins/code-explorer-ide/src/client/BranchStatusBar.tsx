@@ -1,10 +1,11 @@
 /**
  * @file Code Explorer IDE 状态栏插槽：展示当前 Git 分支、脏文件数、实时 LSP 诊断 E/W 计数与搜索入口。
  * @implementation 订阅 sdk.workbench.diagnostics.onDidChange 实时聚合工作区级 Error/Warning 计数，数字统一使用 tabular-nums。
- * @updated 2026-12-20T16:43:00-08:00
+ * @updated 2026-12-21T00:42:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
+import { usePluginI18n } from './i18n';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle, GitBranch, Search, Sparkles } from 'lucide-react';
 import {
@@ -20,6 +21,7 @@ export interface BranchStatusBarProps extends PluginSlotRenderProps {
 }
 
 export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProps) {
+  const { t } = usePluginI18n();
   const [branch, setBranch] = useState('HEAD');
   const [dirtyCount, setDirtyCount] = useState(0);
   const [toolCalls, setToolCalls] = useState(0);

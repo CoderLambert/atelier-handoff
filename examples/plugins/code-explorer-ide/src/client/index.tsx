@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T23:44:00-08:00
+ * @updated 2026-12-21T00:39:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -42,6 +42,8 @@ import {
   PLUGIN_ID,
   scopeKey,
   STYLE_ATTR,
+  type AiTouchedFileEntry,
+  type AiTouchedFilesResponse,
   type BottomDrawerTab,
   type CodeExplorerActions,
   type EditorTabsActions,
@@ -448,6 +450,90 @@ export function activate(sdk: AtelierHostSDK): void {
   /* ── Shared Project-Scoped Problems/References & Workspace Search Stores ── */
   const refsStore = new ProjectScopedStore<ProjectReferencesPanelState>(EMPTY_REFERENCES_PANEL);
   const searchStore = new ProjectScopedStore<WorkspaceSearchState>(EMPTY_WORKSPACE_SEARCH);
+  const aiTouchedStore = new ProjectScopedStore<readonly AiTouchedFileEntry[]>([]);
+  const aiTouchedLoadedScopes = new Set<string>();
+  const aiTouchedUnsubscribers = new Map<string, () => void>();
+
+  const ensureAiTouchedChannel = (projectId: string | null): void => {
+    const key = scopeKey(projectId);
+    if (aiTouchedLoadedScopes.has(key)) return;
+    aiTouchedLoadedScopes.add(key);
+
+    void sdk.worker
+      .call<AiTouchedFilesResponse>('activity.getAiTouchedFiles', {}, { projectId })
+      .then((res) => {
+        const files = res?.files;
+        if (Array.isArray(files)) {
+          aiTouchedStore.update(projectId, () => files);
+        }
+      })
+      .catch(() => {
+        // fail-open when worker is unavailable
+      });
+
+    void sdk.worker
+      .onEvent(
+        (evt) => {
+          if (evt.event !== 'workspace.aiTouched') return;
+          const payload = evt.payload as { readonly files?: readonly AiTouchedFileEntry[] } | null;
+          const files = payload?.files;
+          if (Array.isArray(files)) {
+            aiTouchedStore.update(projectId, () => files);
+          }
+        },
+        { projectId },
+      )
+      .then((unsub) => {
+        if (!aiTouchedLoadedScopes.has(key)) {
+          unsub();
+          return;
+        }
+        const prev = aiTouchedUnsubscribers.get(key);
+        prev?.();
+        aiTouchedUnsubscribers.set(key, unsub);
+      })
+      .catch(() => {
+        // ignore stream subscription errors
+      });
+  };
+
+  cleanupDisposables.push(() => {
+    aiTouchedLoadedScopes.clear();
+    for (const unsub of aiTouchedUnsubscribers.values()) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    aiTouchedUnsubscribers.clear();
+  });
+
+  const useAiTouchedFiles = (projectId: string | null): readonly AiTouchedFileEntry[] => {
+    const key = scopeKey(projectId);
+    const [files, setFiles] = useState<readonly AiTouchedFileEntry[]>(() =>
+      aiTouchedStore.get(projectId),
+    );
+
+    useEffect(() => {
+      ensureAiTouchedChannel(projectId);
+      setFiles(aiTouchedStore.get(projectId));
+      return aiTouchedStore.subscribe((changedScope, next) => {
+        if (changedScope === key) setFiles(next);
+      });
+    }, [key, projectId]);
+
+    return files;
+  };
+
+  const clearAiTouchedFiles = async (projectId: string | null): Promise<void> => {
+    aiTouchedStore.update(projectId, () => []);
+    try {
+      await sdk.worker.call('activity.clearAiTouchedFiles', {}, { projectId });
+    } catch {
+      // ignore
+    }
+  };
 
   function useReferencesPanel(projectId: string | null): ReferencesPanelActions {
     const scope = scopeKey(projectId);
@@ -695,6 +781,8 @@ export function activate(sdk: AtelierHostSDK): void {
         quickOpenListeners.delete(listener);
       };
     },
+    useAiTouchedFiles,
+    clearAiTouchedFiles,
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
