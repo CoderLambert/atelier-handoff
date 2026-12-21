@@ -240,7 +240,7 @@ export interface AtelierHostCodeEditorProps {
   readonly onMarkersChange?: (markers: readonly LspDiagnostic[]) => void;
   /** Optional imperative editor action trigger (increment seq to re-trigger). */
   readonly editorActionRequest?: {
-    readonly action: 'find' | 'replace';
+    readonly action: 'find' | 'replace' | 'format' | 'save';
     readonly seq: number;
   };
 }

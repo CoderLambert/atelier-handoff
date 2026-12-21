@@ -1,23 +1,60 @@
 /**
- * @file 宿主受控代码格式化执行器（Prettier / Biome），输出标准化 LspTextEdit。
- * @implementation 按 workspace node_modules → managed package → system PATH 安全解析可执行入口，通过 stdin/stdout 管道执行格式化并施加硬超时与 AbortSignal 终止保护，杜绝直接 spawn node_modules/.bin 脚本。
- * @updated 2026-12-21T08:36:00-08:00
+ * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
+ * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
+ * @updated 2026-12-21T09:16:00-08:00
  */
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { extname, join } from 'node:path';
+import { dirname, extname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { diffLines } from 'diff';
-import { getBuiltinEditorExtensionManifest } from '#shared/editor-extensions/index.js';
+import {
+  BUILTIN_EDITOR_EXTENSIONS,
+  getBuiltinEditorExtensionManifest,
+} from '#shared/editor-extensions/index.js';
 import type { LspFormatResponse, LspTextEdit } from '#shared/lsp/index.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import { isPathInside } from '#server/infra/platform/path.js';
 import {
+  managedPackageDir,
   resolveExtensionExecutable,
   type ResolvedExtensionExecutable,
 } from '#server/modules/editor-extensions/index.js';
 
 const DEFAULT_FORMAT_TIMEOUT_MS = 4_000;
 const MAX_STDOUT_BYTES = 4 * 1024 * 1024;
+const MAX_MINIMAL_DIFF_CHARS = 400_000;
+
+export type SupportedFormatterId =
+  | 'formatter.prettier'
+  | 'formatter.biome'
+  | 'formatter.ruff'
+  | 'formatter.gofmt'
+  | 'formatter.rustfmt'
+  | 'formatter.taplo'
+  | 'formatter.shfmt';
+
+const SUPPORTED_FORMATTER_IDS = new Set<string>([
+  'formatter.prettier',
+  'formatter.biome',
+  'formatter.ruff',
+  'formatter.gofmt',
+  'formatter.rustfmt',
+  'formatter.taplo',
+  'formatter.shfmt',
+]);
+
+interface PrettierModuleLike {
+  readonly format: (source: string, options?: Record<string, unknown>) => Promise<string> | string;
+  readonly resolveConfig?: (
+    filePath: string,
+    options?: { readonly editorconfig?: boolean; readonly useCache?: boolean },
+  ) => Promise<Record<string, unknown> | null>;
+}
+
+const MAX_PRETTIER_API_CACHE = 8;
+const prettierApiCache = new Map<string, Promise<PrettierModuleLike | null>>();
 
 export interface FormatDocumentOptions {
   readonly projectId: string;
@@ -50,8 +87,9 @@ export function inferFormatterLanguage(relativePath: string): string | null {
     case '.jsx':
       return 'javascriptreact';
     case '.json':
-    case '.jsonc':
       return 'json';
+    case '.jsonc':
+      return 'jsonc';
     case '.css':
       return 'css';
     case '.scss':
@@ -67,12 +105,26 @@ export function inferFormatterLanguage(relativePath: string): string | null {
     case '.yml':
     case '.yaml':
       return 'yaml';
+    case '.graphql':
+    case '.gql':
+      return 'graphql';
+    case '.py':
+    case '.pyi':
+      return 'python';
+    case '.go':
+      return 'go';
+    case '.rs':
+      return 'rust';
+    case '.toml':
+      return 'toml';
+    case '.sh':
+    case '.bash':
+    case '.zsh':
+      return 'shell';
     default:
       return null;
   }
 }
-
-const MAX_MINIMAL_DIFF_CHARS = 400_000;
 
 export function computeFullDocumentTextEdit(
   original: string,
@@ -204,6 +256,131 @@ async function fileExists(absPath: string): Promise<boolean> {
   }
 }
 
+async function resolvePrettierEsmEntry(
+  resolved: ResolvedExtensionExecutable,
+  allowedRoot: string,
+): Promise<string | null> {
+  const realAllowedRoot = await realpath(allowedRoot).catch(() => resolve(allowedRoot));
+  let curDir = dirname(resolved.entryPath);
+  for (let depth = 0; depth < 3; depth += 1) {
+    const pkgPath = join(curDir, 'package.json');
+    try {
+      const raw = await readFile(pkgPath, 'utf8');
+      const parsed = JSON.parse(raw) as { name?: unknown };
+      if (parsed.name === 'prettier') {
+        const mjsCandidate = join(curDir, 'index.mjs');
+        if (!(await fileExists(mjsCandidate))) return null;
+        const realMjs = await realpath(mjsCandidate).catch(() => null);
+        if (!realMjs || !isPathInside(realAllowedRoot, realMjs)) return null;
+        return realMjs;
+      }
+    } catch {
+      // Walk up to parent directory.
+    }
+    const parent = dirname(curDir);
+    if (parent === curDir) break;
+    curDir = parent;
+  }
+  return null;
+}
+
+async function loadPrettierApi(
+  resolved: ResolvedExtensionExecutable,
+  allowedRoot: string,
+): Promise<PrettierModuleLike | null> {
+  const realMjs = await resolvePrettierEsmEntry(resolved, allowedRoot);
+  if (!realMjs) return null;
+
+  const cacheKey = `${realMjs}@${resolved.version ?? ''}`;
+  let cached = prettierApiCache.get(cacheKey);
+  if (!cached) {
+    if (prettierApiCache.size >= MAX_PRETTIER_API_CACHE) {
+      const oldestKey = prettierApiCache.keys().next().value;
+      if (oldestKey) prettierApiCache.delete(oldestKey);
+    }
+    cached = (async () => {
+      try {
+        const mod = (await import(pathToFileURL(realMjs).href)) as Record<string, unknown>;
+        const candidate = (
+          typeof mod.format === 'function'
+            ? mod
+            : mod.default && typeof (mod.default as Record<string, unknown>).format === 'function'
+              ? (mod.default as Record<string, unknown>)
+              : null
+        ) as PrettierModuleLike | null;
+        if (!candidate) {
+          prettierApiCache.delete(cacheKey);
+        }
+        return candidate;
+      } catch {
+        prettierApiCache.delete(cacheKey);
+        return null;
+      }
+    })();
+    prettierApiCache.set(cacheKey, cached);
+  }
+  return cached;
+}
+
+async function formatWithPrettierInProcess(params: {
+  readonly api: PrettierModuleLike;
+  readonly absPath: string;
+  readonly content: string;
+  readonly tabSize?: number;
+  readonly insertSpaces?: boolean;
+  readonly timeoutMs: number;
+  readonly signal?: AbortSignal;
+}): Promise<{ readonly ok: boolean; readonly stdout: string }> {
+  if (params.signal?.aborted) {
+    return { ok: false, stdout: '' };
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  const timeoutPromise = new Promise<{ readonly ok: false; readonly stdout: '' }>((resolveTimeout) => {
+    onAbort = () => resolveTimeout({ ok: false, stdout: '' });
+    params.signal?.addEventListener('abort', onAbort, { once: true });
+    timer = setTimeout(() => resolveTimeout({ ok: false, stdout: '' }), params.timeoutMs);
+  });
+
+  const formatPromise = (async (): Promise<{ readonly ok: boolean; readonly stdout: string }> => {
+    try {
+      const resolvedConfig =
+        typeof params.api.resolveConfig === 'function'
+          ? ((await params.api.resolveConfig(params.absPath, { editorconfig: true, useCache: false })) ?? {})
+          : {};
+      if (params.signal?.aborted) {
+        return { ok: false, stdout: '' };
+      }
+      const formatOpts: Record<string, unknown> = {
+        ...resolvedConfig,
+        filepath: params.absPath,
+      };
+      if (resolvedConfig.tabWidth === undefined && params.tabSize !== undefined) {
+        formatOpts.tabWidth = params.tabSize;
+      }
+      if (resolvedConfig.useTabs === undefined && params.insertSpaces !== undefined) {
+        formatOpts.useTabs = !params.insertSpaces;
+      }
+      const formatted = await params.api.format(params.content, formatOpts);
+      if (typeof formatted !== 'string' || Buffer.byteLength(formatted, 'utf8') > MAX_STDOUT_BYTES) {
+        return { ok: false, stdout: '' };
+      }
+      return { ok: true, stdout: formatted };
+    } catch {
+      return { ok: false, stdout: '' };
+    }
+  })();
+
+  try {
+    return await Promise.race([formatPromise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onAbort) params.signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 export async function runFormatterSubprocess(params: {
   readonly command: string;
   readonly args: readonly string[];
@@ -285,25 +462,76 @@ export async function runFormatterSubprocess(params: {
   });
 }
 
-function buildFormatterArgs(
-  formatterId: 'formatter.prettier' | 'formatter.biome',
+export function buildFormatterArgs(
+  formatterId: SupportedFormatterId,
   resolved: ResolvedExtensionExecutable,
   absPath: string,
   options: { readonly tabSize?: number; readonly insertSpaces?: boolean },
 ): readonly string[] {
-  if (formatterId === 'formatter.biome') {
-    const args = [...resolved.args, 'format', '--stdin-file-path', absPath];
-    if (options.insertSpaces !== undefined) {
-      args.push('--indent-style', options.insertSpaces ? 'space' : 'tab');
+  switch (formatterId) {
+    case 'formatter.biome': {
+      const args = [...resolved.args, 'format', '--stdin-file-path', absPath];
+      if (options.insertSpaces !== undefined) {
+        args.push('--indent-style', options.insertSpaces ? 'space' : 'tab');
+      }
+      if (options.tabSize !== undefined) {
+        args.push('--indent-width', String(options.tabSize));
+      }
+      return args;
     }
-    if (options.tabSize !== undefined) {
-      args.push('--indent-width', String(options.tabSize));
+    case 'formatter.prettier':
+      // Prettier respects local .prettierrc / prettier.config.* automatically with --stdin-filepath.
+      return [...resolved.args, '--stdin-filepath', absPath];
+    case 'formatter.ruff':
+      return [...resolved.args, 'format', '--stdin-filename', absPath, '-'];
+    case 'formatter.gofmt':
+      return [...resolved.args];
+    case 'formatter.rustfmt':
+      return [...resolved.args, '--emit', 'stdout'];
+    case 'formatter.taplo':
+      return [...resolved.args, 'fmt', '-'];
+    case 'formatter.shfmt': {
+      const args = [...resolved.args, '-filename', absPath];
+      if (options.insertSpaces === true && typeof options.tabSize === 'number' && options.tabSize > 0) {
+        args.push('-i', String(Math.trunc(options.tabSize)));
+      }
+      args.push('-');
+      return args;
     }
-    return args;
+  }
+}
+
+async function resolveOrderedFormatterCandidates(
+  language: string,
+  projectId: string,
+  projectRoot: string,
+  isEnabled: (projectId: string | null, extensionId: string) => boolean,
+): Promise<readonly SupportedFormatterId[]> {
+  const eligible = BUILTIN_EDITOR_EXTENSIONS.filter(
+    (manifest): manifest is typeof manifest & { id: SupportedFormatterId } =>
+      manifest.kind === 'formatter' &&
+      SUPPORTED_FORMATTER_IDS.has(manifest.id) &&
+      manifest.languages.includes(language) &&
+      isEnabled(projectId, manifest.id),
+  ).map((manifest) => manifest.id);
+
+  if (eligible.length <= 1) {
+    return eligible;
   }
 
-  // Prettier respects local .prettierrc / prettier.config.* automatically with --stdin-filepath.
-  return [...resolved.args, '--stdin-filepath', absPath];
+  const hasBiome = eligible.includes('formatter.biome');
+  const hasPrettier = eligible.includes('formatter.prettier');
+  if (hasBiome && hasPrettier) {
+    const hasBiomeConfig =
+      (await fileExists(join(projectRoot, 'biome.json'))) ||
+      (await fileExists(join(projectRoot, 'biome.jsonc')));
+    const others = eligible.filter((id) => id !== 'formatter.biome' && id !== 'formatter.prettier');
+    return hasBiomeConfig
+      ? ['formatter.biome', 'formatter.prettier', ...others]
+      : ['formatter.prettier', 'formatter.biome', ...others];
+  }
+
+  return eligible;
 }
 
 export async function formatProjectDocument(
@@ -319,37 +547,22 @@ export async function formatProjectDocument(
     options.content !== undefined ? options.content : await readFile(absPath, 'utf8');
 
   const isEnabled = options.isExtensionEnabled ?? (() => true);
-  const biomeManifest = getBuiltinEditorExtensionManifest('formatter.biome');
-  const prettierManifest = getBuiltinEditorExtensionManifest('formatter.prettier');
-
-  const biomeEligible =
-    Boolean(biomeManifest?.languages.includes(language)) &&
-    isEnabled(options.projectId, 'formatter.biome');
-  const prettierEligible =
-    Boolean(prettierManifest?.languages.includes(language)) &&
-    isEnabled(options.projectId, 'formatter.prettier');
-
-  if (!biomeEligible && !prettierEligible) {
+  const orderedCandidates = await resolveOrderedFormatterCandidates(
+    language,
+    options.projectId,
+    options.projectRoot,
+    isEnabled,
+  );
+  if (orderedCandidates.length === 0) {
     return { formatted: false, edits: [] };
   }
-
-  // When both formatters are enabled, prefer Biome if biome.json(c) exists at project root.
-  const hasBiomeConfig =
-    biomeEligible &&
-    ((await fileExists(join(options.projectRoot, 'biome.json'))) ||
-      (await fileExists(join(options.projectRoot, 'biome.jsonc'))));
-
-  const orderedCandidates: Array<'formatter.biome' | 'formatter.prettier'> = [];
-  if (biomeEligible && hasBiomeConfig) orderedCandidates.push('formatter.biome');
-  if (prettierEligible) orderedCandidates.push('formatter.prettier');
-  if (biomeEligible && !hasBiomeConfig) orderedCandidates.push('formatter.biome');
 
   const resolver = options.resolveExecutable ?? resolveExtensionExecutable;
   const runner = options.runProcess ?? runFormatterSubprocess;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FORMAT_TIMEOUT_MS;
 
   for (const formatterId of orderedCandidates) {
-    const manifest = formatterId === 'formatter.biome' ? biomeManifest : prettierManifest;
+    const manifest = getBuiltinEditorExtensionManifest(formatterId);
     if (!manifest?.packageSpec) continue;
 
     const resolved = await resolver({
@@ -360,19 +573,46 @@ export async function formatProjectDocument(
     });
     if (!resolved) continue;
 
-    const args = buildFormatterArgs(formatterId, resolved, absPath, {
-      tabSize: options.tabSize,
-      insertSpaces: options.insertSpaces,
-    });
+    let result: { readonly ok: boolean; readonly stdout: string } | null = null;
 
-    const result = await runner({
-      command: resolved.command,
-      args,
-      cwd: options.projectRoot,
-      stdin: content,
-      timeoutMs,
-      signal: options.signal,
-    });
+    // Fast path: run host-managed Prettier via its official ESM Node API in-process
+    // (~15-40ms vs ~800ms cold Node CLI spawn). Workspace Prettier stays isolated in a
+    // subprocess with SIGKILL timeout enforcement to prevent untrusted repo code execution.
+    if (
+      formatterId === 'formatter.prettier' &&
+      !options.runProcess &&
+      resolved.source === 'managed'
+    ) {
+      const allowedRoot = managedPackageDir(options.dataDir, formatterId);
+      const api = await loadPrettierApi(resolved, allowedRoot);
+      if (api) {
+        result = await formatWithPrettierInProcess({
+          api,
+          absPath,
+          content,
+          tabSize: options.tabSize,
+          insertSpaces: options.insertSpaces,
+          timeoutMs,
+          signal: options.signal,
+        });
+      }
+    }
+
+    if (!result) {
+      const args = buildFormatterArgs(formatterId, resolved, absPath, {
+        tabSize: options.tabSize,
+        insertSpaces: options.insertSpaces,
+      });
+      result = await runner({
+        command: resolved.command,
+        args,
+        cwd: options.projectRoot,
+        stdin: content,
+        timeoutMs,
+        signal: options.signal,
+      });
+    }
+
     if (!result.ok) {
       return { formatted: false, formatterId, edits: [] };
     }

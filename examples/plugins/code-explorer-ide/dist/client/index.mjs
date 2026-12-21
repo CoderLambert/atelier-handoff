@@ -103,6 +103,8 @@ var EN_MESSAGES = {
   "editor.saving": "Saving...",
   "editor.saveDirtyTitle": "Save changes (Cmd/Ctrl+S)",
   "editor.saveCleanTitle": "All changes saved",
+  "editor.format": "Format",
+  "editor.formatTitle": "Format document (Shift+Alt+F)",
   "editor.refs": "Refs",
   "editor.refsTitle": "Find semantic references at cursor (Shift+F12)",
   "editor.findTitle": "Find in file (Cmd/Ctrl+F)",
@@ -241,7 +243,7 @@ var EN_MESSAGES = {
   "editorExtensions.settings.emmetShowSuggestions.label": "Show Abbreviation Suggestions",
   "editorExtensions.settings.emmetShowSuggestions.description": "Show Emmet abbreviation completions in the autocomplete popup.",
   "editorExtensions.settings.formatOnSave.label": "Format on Save",
-  "editorExtensions.settings.formatOnSave.description": "Automatically run the active formatter before saving a file (800ms timeout fallback).",
+  "editorExtensions.settings.formatOnSave.description": "Automatically run the active formatter before saving a file (2.5s timeout fallback).",
   "editorExtensions.settings.emmetDefaultLang.label": "HTML Document Language (lang)",
   "editorExtensions.settings.emmetDefaultLang.description": "Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.",
   "editorExtensions.settings.customRegistryUrl.description": "Optional registry URL when Registry Mirror is set to custom.",
@@ -260,9 +262,19 @@ var EN_MESSAGES = {
   "editorExtensions.items.reactSnippets.name": "React & TypeScript Snippets",
   "editorExtensions.items.reactSnippets.description": "Common React component, hooks, and TypeScript boilerplate snippets.",
   "editorExtensions.items.prettier.name": "Prettier Code Formatter",
-  "editorExtensions.items.prettier.description": "Format TS/JS, JSON, CSS/SCSS/LESS, HTML, Markdown, and YAML using workspace or managed Prettier.",
+  "editorExtensions.items.prettier.description": "Format Markdown/MDX, JSON/JSONC, YAML, TS/JS, CSS/SCSS/LESS, HTML, and GraphQL via workspace or managed Prettier.",
   "editorExtensions.items.biome.name": "Biome Formatter",
-  "editorExtensions.items.biome.description": "Fast formatting for TS/JS, JSON, and CSS using workspace or system Biome.",
+  "editorExtensions.items.biome.description": "Fast formatting for TS/JS, JSON/JSONC, and CSS using workspace or system Biome.",
+  "editorExtensions.items.ruff.name": "Ruff Python Formatter",
+  "editorExtensions.items.ruff.description": "Ultra-fast Python formatting using system Ruff CLI (ruff format), compatible with Black.",
+  "editorExtensions.items.gofmt.name": "Go Formatter (gofmt)",
+  "editorExtensions.items.gofmt.description": "Official Go source code formatting via system gofmt.",
+  "editorExtensions.items.rustfmt.name": "Rust Formatter (rustfmt)",
+  "editorExtensions.items.rustfmt.description": "Official Rust source code formatting via system rustfmt (respects rustfmt.toml).",
+  "editorExtensions.items.taplo.name": "Taplo TOML Formatter",
+  "editorExtensions.items.taplo.description": "Format Cargo.toml, pyproject.toml, and TOML files via system Taplo CLI.",
+  "editorExtensions.items.shfmt.name": "Shell Formatter (shfmt)",
+  "editorExtensions.items.shfmt.description": "Format Bash, Zsh, and POSIX shell scripts via system shfmt.",
   "editorExtensions.items.pathIntellisense.name": "Path IntelliSense",
   "editorExtensions.items.pathIntellisense.description": "Relative file and directory path completions inside imports and strings.",
   "editorExtensions.items.todoHighlight.name": "TODO / FIXME Highlight",
@@ -319,6 +331,8 @@ var ZH_MESSAGES = {
   "editor.saving": "\u4FDD\u5B58\u4E2D...",
   "editor.saveDirtyTitle": "\u4FDD\u5B58\u4FEE\u6539 (Cmd/Ctrl+S)",
   "editor.saveCleanTitle": "\u6240\u6709\u66F4\u6539\u5DF2\u4FDD\u5B58",
+  "editor.format": "\u683C\u5F0F\u5316",
+  "editor.formatTitle": "\u683C\u5F0F\u5316\u5F53\u524D\u6587\u4EF6 (Shift+Alt+F)",
   "editor.refs": "\u5F15\u7528",
   "editor.refsTitle": "\u67E5\u627E\u5149\u6807\u5904\u7B26\u53F7\u7684\u8BED\u4E49\u5F15\u7528 (Shift+F12)",
   "editor.findTitle": "\u5728\u6587\u4EF6\u5185\u67E5\u627E (Cmd/Ctrl+F)",
@@ -458,7 +472,7 @@ var ZH_MESSAGES = {
   "editorExtensions.settings.emmetShowSuggestions.label": "\u5728\u8865\u5168\u5F39\u7A97\u4E2D\u663E\u793A\u7F29\u5199\u5EFA\u8BAE",
   "editorExtensions.settings.emmetShowSuggestions.description": "\u5728\u81EA\u52A8\u8865\u5168\u5217\u8868\u4E2D\u5C55\u793A Emmet \u7F29\u5199\u5019\u9009\u9879\u4E0E\u5C55\u5F00\u9884\u89C8\u3002",
   "editorExtensions.settings.formatOnSave.label": "\u4FDD\u5B58\u65F6\u81EA\u52A8\u683C\u5F0F\u5316\uFF08Format on Save\uFF09",
-  "editorExtensions.settings.formatOnSave.description": "\u6309 Cmd/Ctrl+S \u4FDD\u5B58\u524D\u81EA\u52A8\u6267\u884C\u683C\u5F0F\u5316\uFF08800ms \u8D85\u65F6\u4FDD\u62A4\uFF0C\u4E0D\u963B\u585E\u4FDD\u5B58\uFF09\u3002",
+  "editorExtensions.settings.formatOnSave.description": "\u6309 Cmd/Ctrl+S \u4FDD\u5B58\u524D\u81EA\u52A8\u6267\u884C\u683C\u5F0F\u5316\uFF082.5s \u8D85\u65F6\u4FDD\u62A4\uFF0C\u4E0D\u963B\u585E\u4FDD\u5B58\uFF09\u3002",
   "editorExtensions.settings.emmetDefaultLang.label": "HTML \u9ED8\u8BA4\u8BED\u8A00\u5C5E\u6027\uFF08lang\uFF09",
   "editorExtensions.settings.emmetDefaultLang.description": "\u5C55\u5F00 HTML \u6A21\u677F\uFF08!\uFF09\u65F6\u9ED8\u8BA4\u5199\u5165\u7684 lang \u5C5E\u6027\u503C\uFF0C\u4F8B\u5982 en \u6216 zh-CN\u3002",
   "editorExtensions.items.typescript.name": "TypeScript / JavaScript \u8BED\u8A00\u670D\u52A1",
@@ -476,9 +490,19 @@ var ZH_MESSAGES = {
   "editorExtensions.items.reactSnippets.name": "React & TypeScript \u4EE3\u7801\u7247\u6BB5",
   "editorExtensions.items.reactSnippets.description": "\u5185\u7F6E\u5E38\u7528 React \u7EC4\u4EF6\u3001Hooks \u4E0E TypeScript \u6A21\u677F\u7247\u6BB5\u3002",
   "editorExtensions.items.prettier.name": "Prettier \u4EE3\u7801\u683C\u5F0F\u5316",
-  "editorExtensions.items.prettier.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u6258\u7BA1 Prettier \u683C\u5F0F\u5316 TS/JS\u3001JSON\u3001CSS/SCSS/LESS\u3001HTML\u3001Markdown \u4E0E YAML\u3002",
+  "editorExtensions.items.prettier.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u6258\u7BA1 Prettier \u683C\u5F0F\u5316 Markdown/MDX\u3001JSON/JSONC\u3001YAML\u3001TS/JS\u3001CSS/SCSS/LESS\u3001HTML \u4E0E GraphQL\u3002",
   "editorExtensions.items.biome.name": "Biome \u4EE3\u7801\u683C\u5F0F\u5316",
-  "editorExtensions.items.biome.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u672C\u673A Biome \u9AD8\u901F\u683C\u5F0F\u5316 TS/JS\u3001JSON \u4E0E CSS\u3002",
+  "editorExtensions.items.biome.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u672C\u673A Biome \u9AD8\u901F\u683C\u5F0F\u5316 TS/JS\u3001JSON/JSONC \u4E0E CSS\u3002",
+  "editorExtensions.items.ruff.name": "Ruff Python \u683C\u5F0F\u5316",
+  "editorExtensions.items.ruff.description": "\u4F7F\u7528\u672C\u673A Ruff\uFF08ruff format\uFF09\u9AD8\u901F\u683C\u5F0F\u5316 Python \u4EE3\u7801\uFF0C\u517C\u5BB9 Black \u89C4\u8303\u3002",
+  "editorExtensions.items.gofmt.name": "Go \u683C\u5F0F\u5316 (gofmt)",
+  "editorExtensions.items.gofmt.description": "\u4F7F\u7528 Go \u5B98\u65B9\u5DE5\u5177\u94FE gofmt \u683C\u5F0F\u5316 Go \u6E90\u7801\u3002",
+  "editorExtensions.items.rustfmt.name": "Rust \u683C\u5F0F\u5316 (rustfmt)",
+  "editorExtensions.items.rustfmt.description": "\u4F7F\u7528 Rust \u5B98\u65B9 rustfmt \u683C\u5F0F\u5316 Rust \u6E90\u7801\uFF08\u81EA\u52A8\u9075\u5FAA rustfmt.toml\uFF09\u3002",
+  "editorExtensions.items.taplo.name": "Taplo TOML \u683C\u5F0F\u5316",
+  "editorExtensions.items.taplo.description": "\u4F7F\u7528\u672C\u673A Taplo \u683C\u5F0F\u5316 Cargo.toml\u3001pyproject.toml \u7B49 TOML \u914D\u7F6E\u6587\u4EF6\u3002",
+  "editorExtensions.items.shfmt.name": "Shell \u811A\u672C\u683C\u5F0F\u5316 (shfmt)",
+  "editorExtensions.items.shfmt.description": "\u4F7F\u7528\u672C\u673A shfmt \u683C\u5F0F\u5316 Bash / Zsh / POSIX Shell \u811A\u672C\u3002",
   "editorExtensions.items.pathIntellisense.name": "\u76F8\u5BF9\u8DEF\u5F84\u667A\u80FD\u8865\u5168",
   "editorExtensions.items.pathIntellisense.description": "\u5728 import/\u8DEF\u5F84\u5B57\u7B26\u4E32\u5185\u8F93\u5165 ./ \u6216 ../ \u65F6\u81EA\u52A8\u8865\u5168\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E0E\u76EE\u5F55\u3002",
   "editorExtensions.items.todoHighlight.name": "TODO / FIXME \u6CE8\u91CA\u9AD8\u4EAE",
@@ -1323,6 +1347,8 @@ function inferLanguage(filePath) {
   if (lower.endsWith(".yaml") || lower.endsWith(".yml")) return "yaml";
   if (lower.endsWith(".sh") || lower.endsWith(".bash") || lower.endsWith(".zsh")) return "shell";
   if (lower.endsWith(".html") || lower.endsWith(".htm")) return "html";
+  if (lower.endsWith(".graphql") || lower.endsWith(".gql")) return "graphql";
+  if (lower.endsWith(".toml")) return "ini";
   return "text";
 }
 function fileAccentClass(name) {
@@ -2472,11 +2498,31 @@ function CodeViewerSurface({
               type: "button",
               className: isDirty ? "ce-btn ce-btn-save-dirty" : "ce-btn ce-btn-save-clean",
               disabled: !isDirty || saving || streaming || statPending,
-              onClick: () => void handleSave(content, false),
+              onClick: () => {
+                if (CodeEditor) {
+                  triggerEditorAction("save");
+                } else {
+                  void handleSave(content, false);
+                }
+              },
               title: isDirty ? t("editor.saveDirtyTitle") : t("editor.saveCleanTitle"),
               children: [
                 /* @__PURE__ */ jsx3(Save, { size: 12, "aria-hidden": "true" }),
                 /* @__PURE__ */ jsx3("span", { children: saving ? t("editor.saving") : t("editor.save") })
+              ]
+            }
+          ),
+          CodeEditor && Boolean(filePath) && /* @__PURE__ */ jsxs3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              disabled: streaming || statPending,
+              onClick: () => triggerEditorAction("format"),
+              title: t("editor.formatTitle"),
+              children: [
+                /* @__PURE__ */ jsx3(Sparkles, { size: 12, "aria-hidden": "true" }),
+                /* @__PURE__ */ jsx3("span", { children: t("editor.format") })
               ]
             }
           ),
@@ -3085,6 +3131,11 @@ function isPluginMessageKey(key, dict) {
 }
 function getStatusTone(item) {
   if (!item.effectiveEnabled) return "muted";
+  if (item.manifest.kind === "formatter") {
+    if (item.installState === "not-installed" || item.installState === "installing") return "warn";
+    if (item.installState === "failed") return "err";
+    return "ok";
+  }
   if (item.manifest.kind !== "lsp-server") return "ok";
   switch (item.runtimeState) {
     case "ready":
@@ -3101,6 +3152,12 @@ function getStatusTone(item) {
 }
 function getRuntimeLabelKey(item) {
   if (!item.effectiveEnabled) return "extensions.statusDisabled";
+  if (item.manifest.kind === "formatter") {
+    if (item.installState === "installing") return "extensions.installing";
+    if (item.installState === "not-installed") return "extensions.statusMissingBinary";
+    if (item.installState === "failed") return "extensions.statusError";
+    return "extensions.statusActive";
+  }
   if (item.manifest.kind !== "lsp-server") return "extensions.statusActive";
   switch (item.runtimeState) {
     case "ready":
@@ -3533,7 +3590,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
                 item.resolvedVersion
               ] })
             ] }),
-            item.manifest.installable && item.resolvedSource && /* @__PURE__ */ jsx4("span", { className: "ce-ext-lang-tag", children: item.resolvedSource === "workspace" ? t("extensions.sourceWorkspace") : item.resolvedSource === "managed" ? t("extensions.sourceManaged") : t("extensions.sourceSystemPath") })
+            item.resolvedSource && item.resolvedSource !== "builtin" && /* @__PURE__ */ jsx4("span", { className: "ce-ext-lang-tag", children: item.resolvedSource === "workspace" ? t("extensions.sourceWorkspace") : item.resolvedSource === "managed" ? t("extensions.sourceManaged") : t("extensions.sourceSystemPath") })
           ] }),
           /* @__PURE__ */ jsxs4("div", { className: "ce-ext-footer-actions", children: [
             item.manifest.installable && (item.installState === "not-installed" || item.installState === "failed" || item.installState === "installing") && /* @__PURE__ */ jsx4(

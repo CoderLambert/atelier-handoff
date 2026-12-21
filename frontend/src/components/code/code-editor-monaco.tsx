@@ -217,14 +217,58 @@ export default function CodeEditorMonaco({
     );
   }, [diagnostics, monacoInstance]);
 
+  const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]) => {
+    if (readOnlyRef.current || savingRef.current) return;
+    savingRef.current = true;
+    void (async () => {
+      try {
+        const activeProjectId = projectIdRef.current;
+        const activeFilePath = filePathRef.current;
+        const targetModel = editor.getModel();
+        let finalValue: string;
+        if (activeProjectId && activeFilePath) {
+          finalValue = await runFormatOnSave({
+            editor,
+            projectId: activeProjectId,
+            filePath: activeFilePath,
+            snapshot: getSharedMonacoExtensionHost().getLatestSnapshot(),
+            monacoLanguage: resolvedLanguageRef.current,
+            flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
+          });
+        } else {
+          finalValue = editor.getValue();
+        }
+        if (
+          projectIdRef.current !== activeProjectId ||
+          filePathRef.current !== activeFilePath ||
+          editor.getModel() !== targetModel
+        ) {
+          return;
+        }
+        lspHandleRef.current?.cancelSync();
+        await onSaveRef.current?.(finalValue);
+      } finally {
+        savingRef.current = false;
+      }
+    })();
+  }, []);
+
   const runEditorActionIfPending = useCallback(
     (editor: Parameters<OnMount>[0], req: AtelierHostCodeEditorProps['editorActionRequest']) => {
       if (!req || req.seq <= 0) return;
       if (lastActionSeqRef.current === req.seq) return;
       lastActionSeqRef.current = req.seq;
-      if (req.action === 'replace' && readOnlyRef.current) return;
+      if (req.action === 'save') {
+        triggerSaveWithFormat(editor);
+        return;
+      }
+      if ((req.action === 'replace' || req.action === 'format') && readOnlyRef.current) return;
       const actionId =
-        req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
+        req.action === 'replace'
+          ? 'editor.action.startFindReplaceAction'
+          : req.action === 'format'
+            ? 'editor.action.formatDocument'
+            : 'actions.find';
       editor.focus();
       const action = editor.getAction(actionId);
       if (action) {
@@ -233,7 +277,7 @@ export default function CodeEditorMonaco({
         editor.trigger('atelier', actionId, null);
       }
     },
-    [],
+    [triggerSaveWithFormat],
   );
 
   // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
@@ -263,39 +307,7 @@ export default function CodeEditorMonaco({
     extEditorHandleRef.current = getSharedMonacoExtensionHost().registerEditor(editor);
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      if (readOnlyRef.current || savingRef.current) return;
-      savingRef.current = true;
-      void (async () => {
-        try {
-          const activeProjectId = projectIdRef.current;
-          const activeFilePath = filePathRef.current;
-          const targetModel = editor.getModel();
-          let finalValue: string;
-          if (activeProjectId && activeFilePath) {
-            finalValue = await runFormatOnSave({
-              editor,
-              projectId: activeProjectId,
-              filePath: activeFilePath,
-              snapshot: getSharedMonacoExtensionHost().getLatestSnapshot(),
-              monacoLanguage: resolvedLanguageRef.current,
-              flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
-            });
-          } else {
-            finalValue = editor.getValue();
-          }
-          if (
-            projectIdRef.current !== activeProjectId ||
-            filePathRef.current !== activeFilePath ||
-            editor.getModel() !== targetModel
-          ) {
-            return;
-          }
-          lspHandleRef.current?.cancelSync();
-          await onSaveRef.current?.(finalValue);
-        } finally {
-          savingRef.current = false;
-        }
-      })();
+      triggerSaveWithFormat(editor);
     });
 
     if (onFindReferencesRef.current) {

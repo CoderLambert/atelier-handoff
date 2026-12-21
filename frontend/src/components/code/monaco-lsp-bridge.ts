@@ -260,6 +260,8 @@ export function mapFilePathToMonacoLanguage(filePath?: string, explicitLanguage?
   if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
   if (lower.endsWith('.rs')) return 'rust';
   if (lower.endsWith('.go')) return 'go';
+  if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
+  if (lower.endsWith('.toml')) return 'ini';
   if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
   return 'plaintext';
 }
@@ -436,6 +438,12 @@ export const MONACO_FORMATTABLE_LANGUAGES = [
   'html',
   'markdown',
   'yaml',
+  'graphql',
+  'python',
+  'go',
+  'rust',
+  'shell',
+  'ini',
 ] as const;
 
 function resolveModelProjectAndPath(

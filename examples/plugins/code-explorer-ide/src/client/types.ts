@@ -294,6 +294,8 @@ export function inferLanguage(filePath: string): string {
   if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
   if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
+  if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
+  if (lower.endsWith('.toml')) return 'ini';
   return 'text';
 }
 

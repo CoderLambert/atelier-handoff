@@ -1,6 +1,6 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
- * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 800ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
+ * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
  * @updated 2026-12-21T06:12:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
@@ -9,7 +9,7 @@ import type { LspFormatResponse } from '@shared/lsp';
 import { formatLspDocument } from '@/api/lsp';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 
-export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 800;
+export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 2_500;
 
 interface FormattingModeConfigLike {
   readonly documentFormattingEdits?: boolean;
@@ -73,7 +73,7 @@ export function syncMonacoBuiltinFormattingCoordination(
   setBuiltinFormattingEnabled(monaco.css?.scssDefaults, !externalLangs.has('scss'));
   setBuiltinFormattingEnabled(monaco.css?.lessDefaults, !externalLangs.has('less'));
   setBuiltinFormattingEnabled(monaco.html?.htmlDefaults, !externalLangs.has('html'));
-  setBuiltinFormattingEnabled(monaco.json?.jsonDefaults, !externalLangs.has('json'));
+  setBuiltinFormattingEnabled(monaco.json?.jsonDefaults, !externalLangs.has('json') && !externalLangs.has('jsonc'));
 }
 
 export function inferExtensionLanguageFromPath(
@@ -85,13 +85,20 @@ export function inferExtensionLanguageFromPath(
   if (lower.endsWith('.jsx')) return 'javascriptreact';
   if (/\.(?:ts|mts|cts)$/u.test(lower)) return 'typescript';
   if (/\.(?:js|mjs|cjs)$/u.test(lower)) return 'javascript';
-  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'json';
+  if (lower.endsWith('.jsonc')) return 'jsonc';
+  if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.css')) return 'css';
   if (lower.endsWith('.scss')) return 'scss';
   if (lower.endsWith('.less')) return 'less';
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
   if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
   if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
+  if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
+  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
+  if (lower.endsWith('.go')) return 'go';
+  if (lower.endsWith('.rs')) return 'rust';
+  if (lower.endsWith('.toml')) return 'toml';
+  if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
   return monacoLanguage || null;
 }
 
@@ -134,7 +141,7 @@ export interface RunFormatOnSaveOptions {
 /**
  * Runs Format on Save before a single file write:
  * 1. Flushes pending LSP sync (if any);
- * 2. Requests edits with an 800ms hard timeout;
+ * 2. Requests edits with a 2500ms hard timeout;
  * 3. Applies edits via executeEdits only if model versionId is unchanged (preserving cursor & Undo stack);
  * 4. Always returns the final editor value without blocking save on timeout or formatter failure.
  */

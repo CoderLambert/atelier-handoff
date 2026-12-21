@@ -8,7 +8,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { computeFullDocumentTextEdit, computeMinimalDocumentTextEdits, formatProjectDocument } from '#server/modules/lsp/index.js';
+import { buildFormatterArgs, computeFullDocumentTextEdit, computeMinimalDocumentTextEdits, formatProjectDocument, inferFormatterLanguage } from '#server/modules/lsp/index.js';
 
 async function setupMockPackage(projectRoot: string, pkgName: string, binName: string, script: string) {
   const pkgDir = join(projectRoot, 'node_modules', ...pkgName.split('/'));
@@ -199,4 +199,243 @@ test('computeMinimalDocumentTextEdits handles CRLF, EOF newline changes, and emp
   const toEmpty = computeMinimalDocumentTextEdits('hello\n', '');
   assert.equal(toEmpty.length, 1);
   assert.equal(toEmpty[0]?.newText, '');
+});
+
+
+test('formatProjectDocument uses host-managed Prettier in-process ESM API for MD, JSON, JSONC, YAML, GraphQL and isolates syntax errors', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-prettier-esm-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-prettier-esm-data-'));
+  try {
+    await writeFile(join(root, 'README.md'), '#  Hello   World\n\n-  item\n', 'utf8');
+    await writeFile(join(root, 'config.json'), '{"a":1,"b":2}\n', 'utf8');
+    await writeFile(join(root, 'settings.jsonc'), '// comment\n{"a":1}\n', 'utf8');
+    await writeFile(join(root, 'ci.yaml'), 'name:   ci\n', 'utf8');
+    await writeFile(join(root, 'schema.graphql'), 'type Query{ok:Boolean}\n', 'utf8');
+    await writeFile(join(root, 'broken.json'), '{bad json', 'utf8');
+
+    const pkgDir = join(dataDir, 'editor-extensions', 'packages', 'formatter.prettier');
+    await mkdir(join(pkgDir, 'bin'), { recursive: true });
+    await writeFile(
+      join(pkgDir, 'install-receipt.json'),
+      JSON.stringify({
+        version: 1,
+        extensionId: 'formatter.prettier',
+        packageName: 'prettier',
+        packageVersion: '3.10.1',
+        integrity: 'sha512-test',
+        platform: process.platform,
+        arch: process.arch,
+        entryRelativePath: 'bin/prettier.cjs',
+        installedAt: new Date().toISOString(),
+      }),
+      'utf8',
+    );
+    await writeFile(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({ name: 'prettier', version: '3.10.1', bin: { prettier: './bin/prettier.cjs' } }),
+      'utf8',
+    );
+    // If subprocess were mistakenly spawned instead of managed in-process ESM API, exit(99) fails the test.
+    await writeFile(join(pkgDir, 'bin', 'prettier.cjs'), 'process.exit(99);\n', 'utf8');
+    await writeFile(
+      join(pkgDir, 'index.mjs'),
+      [
+        'export async function resolveConfig(_file, opts) {',
+        '  if (opts?.useCache !== false) throw new Error("Expected useCache: false");',
+        '  return { semi: true };',
+        '}',
+        'export async function format(source, opts) {',
+        '  if (opts.filepath.endsWith("broken.json")) {',
+        '    throw new SyntaxError("Unexpected token");',
+        '  }',
+        '  if (opts.filepath.endsWith(".json")) {',
+        '    return JSON.stringify(JSON.parse(source), null, opts.tabWidth ?? 2) + "\\n";',
+        '  }',
+        '  if (opts.filepath.endsWith(".jsonc")) {',
+        '    return source.replace("{\\"a\\":1}", "{\\n  \\"a\\": 1\\n}");',
+        '  }',
+        '  if (opts.filepath.endsWith(".md")) {',
+        '    return source.replace("#  Hello   World", "# Hello World").replace("-  item", "- item");',
+        '  }',
+        '  if (opts.filepath.endsWith(".yaml")) {',
+        '    return source.replace("name:   ci", "name: ci");',
+        '  }',
+        '  if (opts.filepath.endsWith(".graphql")) {',
+        '    return source.replace("type Query{ok:Boolean}", "type Query { ok: Boolean }");',
+        '  }',
+        '  return source;',
+        '}',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const mdRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'README.md',
+      content: '#  Hello   World\n\n-  item\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(mdRes.formatted, true);
+    assert.equal(mdRes.formatterId, 'formatter.prettier');
+    assert.equal(mdRes.edits.length, 2);
+
+    const jsonRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'config.json',
+      content: '{"a":1,"b":2}\n',
+      tabSize: 2,
+      insertSpaces: true,
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(jsonRes.formatted, true);
+    assert.equal(jsonRes.edits[0]?.newText, '{\n  "a": 1,\n  "b": 2\n}\n');
+
+    const jsoncRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'settings.jsonc',
+      content: '// comment\n{"a":1}\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(jsoncRes.formatted, true);
+
+    const yamlRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'ci.yaml',
+      content: 'name:   ci\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(yamlRes.formatted, true);
+    assert.equal(yamlRes.edits[0]?.newText, 'name: ci\n');
+
+    const gqlRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'schema.graphql',
+      content: 'type Query{ok:Boolean}\n',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(gqlRes.formatted, true);
+    assert.equal(gqlRes.edits[0]?.newText, 'type Query { ok: Boolean }\n');
+
+    const brokenRes = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'broken.json',
+      content: '{bad json',
+      isExtensionEnabled: (_pid, id) => id === 'formatter.prettier',
+    });
+    assert.equal(brokenRes.formatted, false);
+    assert.equal(brokenRes.formatterId, 'formatter.prettier');
+    assert.equal(brokenRes.edits.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument routes Python, Go, Rust, TOML, and Shell files to official CLI formatters', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-multilang-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-multilang-data-'));
+  try {
+    const cases = [
+      {
+        file: 'app.py',
+        lang: 'python',
+        formatterId: 'formatter.ruff',
+        expectedArgPart: 'format',
+        input: 'x=1\n',
+        output: 'x = 1\n',
+      },
+      {
+        file: 'main.go',
+        lang: 'go',
+        formatterId: 'formatter.gofmt',
+        expectedArgPart: null,
+        input: 'package main\nfunc f(){}\n',
+        output: 'package main\n\nfunc f() {}\n',
+      },
+      {
+        file: 'lib.rs',
+        lang: 'rust',
+        formatterId: 'formatter.rustfmt',
+        expectedArgPart: '--emit',
+        input: 'fn main(){}\n',
+        output: 'fn main() {}\n',
+      },
+      {
+        file: 'Cargo.toml',
+        lang: 'toml',
+        formatterId: 'formatter.taplo',
+        expectedArgPart: 'fmt',
+        input: 'name="demo"\n',
+        output: 'name = "demo"\n',
+      },
+      {
+        file: 'deploy.sh',
+        lang: 'shell',
+        formatterId: 'formatter.shfmt',
+        expectedArgPart: '-filename',
+        input: 'if [ -f a ];then echo 1;fi\n',
+        output: 'if [ -f a ]; then echo 1; fi\n',
+      },
+    ] as const;
+
+    for (const tc of cases) {
+      assert.equal(inferFormatterLanguage(tc.file), tc.lang);
+      await writeFile(join(root, tc.file), tc.input, 'utf8');
+      let capturedArgs: readonly string[] = [];
+
+      const res = await formatProjectDocument({
+        projectId: 'p1',
+        projectRoot: root,
+        dataDir,
+        relativePath: tc.file,
+        content: tc.input,
+        tabSize: 2,
+        insertSpaces: true,
+        isExtensionEnabled: () => true,
+        resolveExecutable: async ({ spec }) => ({
+          source: 'system-path',
+          command: `/usr/bin/${spec.binName}`,
+          args: [],
+          entryPath: `/usr/bin/${spec.binName}`,
+        }),
+        runProcess: async (params) => {
+          capturedArgs = params.args;
+          return { ok: true, stdout: tc.output };
+        },
+      });
+
+      assert.equal(res.formatted, true, `Expected formatted=true for ${tc.file}`);
+      assert.equal(res.formatterId, tc.formatterId);
+      assert.ok(res.edits.length >= 1);
+      if (tc.expectedArgPart) {
+        assert.ok(
+          capturedArgs.includes(tc.expectedArgPart),
+          `Expected args for ${tc.formatterId} to include ${tc.expectedArgPart}, got ${JSON.stringify(capturedArgs)}`,
+        );
+      }
+    }
+
+    const shfmtArgs = buildFormatterArgs(
+      'formatter.shfmt',
+      { source: 'system-path', command: '/usr/bin/shfmt', args: [], entryPath: '/usr/bin/shfmt' },
+      '/tmp/test.sh',
+      { insertSpaces: true, tabSize: 2 },
+    );
+    assert.deepEqual(shfmtArgs, ['-filename', '/tmp/test.sh', '-i', '2', '-']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
 });

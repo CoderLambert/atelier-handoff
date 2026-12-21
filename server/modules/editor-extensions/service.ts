@@ -116,8 +116,8 @@ export function createEditorExtensionService(
     let resolvedVersion: string | undefined;
     let lastError = lspState?.lastError;
 
-    if (manifest.installable && manifest.packageSpec) {
-      if (installingIds.has(manifest.id)) {
+    if (manifest.packageSpec) {
+      if (manifest.installable && installingIds.has(manifest.id)) {
         installState = 'installing';
         resolvedSource = undefined;
       } else {

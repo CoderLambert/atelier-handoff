@@ -39,6 +39,11 @@ function isPluginMessageKey(
 
 function getStatusTone(item: EditorExtensionRuntimeItem): 'ok' | 'warn' | 'err' | 'muted' {
   if (!item.effectiveEnabled) return 'muted';
+  if (item.manifest.kind === 'formatter') {
+    if (item.installState === 'not-installed' || item.installState === 'installing') return 'warn';
+    if (item.installState === 'failed') return 'err';
+    return 'ok';
+  }
   if (item.manifest.kind !== 'lsp-server') return 'ok';
   switch (item.runtimeState) {
     case 'ready':
@@ -56,6 +61,12 @@ function getStatusTone(item: EditorExtensionRuntimeItem): 'ok' | 'warn' | 'err' 
 
 function getRuntimeLabelKey(item: EditorExtensionRuntimeItem): PluginMessageKey {
   if (!item.effectiveEnabled) return 'extensions.statusDisabled';
+  if (item.manifest.kind === 'formatter') {
+    if (item.installState === 'installing') return 'extensions.installing';
+    if (item.installState === 'not-installed') return 'extensions.statusMissingBinary';
+    if (item.installState === 'failed') return 'extensions.statusError';
+    return 'extensions.statusActive';
+  }
   if (item.manifest.kind !== 'lsp-server') return 'extensions.statusActive';
   switch (item.runtimeState) {
     case 'ready':
@@ -552,7 +563,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                         <span className="ce-ext-version">v{item.resolvedVersion}</span>
                       )}
                     </div>
-                    {item.manifest.installable && item.resolvedSource && (
+                    {item.resolvedSource && item.resolvedSource !== 'builtin' && (
                       <span className="ce-ext-lang-tag">
                         {item.resolvedSource === 'workspace'
                           ? t('extensions.sourceWorkspace')

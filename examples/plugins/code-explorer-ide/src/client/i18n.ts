@@ -69,6 +69,8 @@ const EN_MESSAGES = {
   'editor.saving': 'Saving...',
   'editor.saveDirtyTitle': 'Save changes (Cmd/Ctrl+S)',
   'editor.saveCleanTitle': 'All changes saved',
+  'editor.format': 'Format',
+  'editor.formatTitle': 'Format document (Shift+Alt+F)',
   'editor.refs': 'Refs',
   'editor.refsTitle': 'Find semantic references at cursor (Shift+F12)',
   'editor.findTitle': 'Find in file (Cmd/Ctrl+F)',
@@ -218,7 +220,7 @@ const EN_MESSAGES = {
     'Show Emmet abbreviation completions in the autocomplete popup.',
   'editorExtensions.settings.formatOnSave.label': 'Format on Save',
   'editorExtensions.settings.formatOnSave.description':
-    'Automatically run the active formatter before saving a file (800ms timeout fallback).',
+    'Automatically run the active formatter before saving a file (2.5s timeout fallback).',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML Document Language (lang)',
   'editorExtensions.settings.emmetDefaultLang.description':
     'Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.',
@@ -247,10 +249,25 @@ const EN_MESSAGES = {
     'Common React component, hooks, and TypeScript boilerplate snippets.',
   'editorExtensions.items.prettier.name': 'Prettier Code Formatter',
   'editorExtensions.items.prettier.description':
-    'Format TS/JS, JSON, CSS/SCSS/LESS, HTML, Markdown, and YAML using workspace or managed Prettier.',
+    'Format Markdown/MDX, JSON/JSONC, YAML, TS/JS, CSS/SCSS/LESS, HTML, and GraphQL via workspace or managed Prettier.',
   'editorExtensions.items.biome.name': 'Biome Formatter',
   'editorExtensions.items.biome.description':
-    'Fast formatting for TS/JS, JSON, and CSS using workspace or system Biome.',
+    'Fast formatting for TS/JS, JSON/JSONC, and CSS using workspace or system Biome.',
+  'editorExtensions.items.ruff.name': 'Ruff Python Formatter',
+  'editorExtensions.items.ruff.description':
+    'Ultra-fast Python formatting using system Ruff CLI (ruff format), compatible with Black.',
+  'editorExtensions.items.gofmt.name': 'Go Formatter (gofmt)',
+  'editorExtensions.items.gofmt.description':
+    'Official Go source code formatting via system gofmt.',
+  'editorExtensions.items.rustfmt.name': 'Rust Formatter (rustfmt)',
+  'editorExtensions.items.rustfmt.description':
+    'Official Rust source code formatting via system rustfmt (respects rustfmt.toml).',
+  'editorExtensions.items.taplo.name': 'Taplo TOML Formatter',
+  'editorExtensions.items.taplo.description':
+    'Format Cargo.toml, pyproject.toml, and TOML files via system Taplo CLI.',
+  'editorExtensions.items.shfmt.name': 'Shell Formatter (shfmt)',
+  'editorExtensions.items.shfmt.description':
+    'Format Bash, Zsh, and POSIX shell scripts via system shfmt.',
   'editorExtensions.items.pathIntellisense.name': 'Path IntelliSense',
   'editorExtensions.items.pathIntellisense.description':
     'Relative file and directory path completions inside imports and strings.',
@@ -316,6 +333,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saving': '保存中...',
   'editor.saveDirtyTitle': '保存修改 (Cmd/Ctrl+S)',
   'editor.saveCleanTitle': '所有更改已保存',
+  'editor.format': '格式化',
+  'editor.formatTitle': '格式化当前文件 (Shift+Alt+F)',
   'editor.refs': '引用',
   'editor.refsTitle': '查找光标处符号的语义引用 (Shift+F12)',
   'editor.findTitle': '在文件内查找 (Cmd/Ctrl+F)',
@@ -465,7 +484,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
     '在自动补全列表中展示 Emmet 缩写候选项与展开预览。',
   'editorExtensions.settings.formatOnSave.label': '保存时自动格式化（Format on Save）',
   'editorExtensions.settings.formatOnSave.description':
-    '按 Cmd/Ctrl+S 保存前自动执行格式化（800ms 超时保护，不阻塞保存）。',
+    '按 Cmd/Ctrl+S 保存前自动执行格式化（2.5s 超时保护，不阻塞保存）。',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
   'editorExtensions.settings.emmetDefaultLang.description':
     '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',
@@ -489,10 +508,25 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
     '内置常用 React 组件、Hooks 与 TypeScript 模板片段。',
   'editorExtensions.items.prettier.name': 'Prettier 代码格式化',
   'editorExtensions.items.prettier.description':
-    '使用工作区或托管 Prettier 格式化 TS/JS、JSON、CSS/SCSS/LESS、HTML、Markdown 与 YAML。',
+    '使用工作区或托管 Prettier 格式化 Markdown/MDX、JSON/JSONC、YAML、TS/JS、CSS/SCSS/LESS、HTML 与 GraphQL。',
   'editorExtensions.items.biome.name': 'Biome 代码格式化',
   'editorExtensions.items.biome.description':
-    '使用工作区或本机 Biome 高速格式化 TS/JS、JSON 与 CSS。',
+    '使用工作区或本机 Biome 高速格式化 TS/JS、JSON/JSONC 与 CSS。',
+  'editorExtensions.items.ruff.name': 'Ruff Python 格式化',
+  'editorExtensions.items.ruff.description':
+    '使用本机 Ruff（ruff format）高速格式化 Python 代码，兼容 Black 规范。',
+  'editorExtensions.items.gofmt.name': 'Go 格式化 (gofmt)',
+  'editorExtensions.items.gofmt.description':
+    '使用 Go 官方工具链 gofmt 格式化 Go 源码。',
+  'editorExtensions.items.rustfmt.name': 'Rust 格式化 (rustfmt)',
+  'editorExtensions.items.rustfmt.description':
+    '使用 Rust 官方 rustfmt 格式化 Rust 源码（自动遵循 rustfmt.toml）。',
+  'editorExtensions.items.taplo.name': 'Taplo TOML 格式化',
+  'editorExtensions.items.taplo.description':
+    '使用本机 Taplo 格式化 Cargo.toml、pyproject.toml 等 TOML 配置文件。',
+  'editorExtensions.items.shfmt.name': 'Shell 脚本格式化 (shfmt)',
+  'editorExtensions.items.shfmt.description':
+    '使用本机 shfmt 格式化 Bash / Zsh / POSIX Shell 脚本。',
   'editorExtensions.items.pathIntellisense.name': '相对路径智能补全',
   'editorExtensions.items.pathIntellisense.description':
     '在 import/路径字符串内输入 ./ 或 ../ 时自动补全工作区文件与目录。',

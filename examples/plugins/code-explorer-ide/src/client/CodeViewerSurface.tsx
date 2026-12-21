@@ -29,6 +29,7 @@ import {
   Replace,
   Save,
   Search,
+  Sparkles,
   WrapText,
 } from 'lucide-react';
 import { formatCodeReferenceForChat } from './ai-link-utils';
@@ -95,9 +96,9 @@ export function CodeViewerSurface({
     readonly text: string;
   } | null>(null);
   const [editorActionRequest, setEditorActionRequest] = useState<
-    { readonly action: 'find' | 'replace'; readonly seq: number } | undefined
+    { readonly action: 'find' | 'replace' | 'format' | 'save'; readonly seq: number } | undefined
   >(undefined);
-  const triggerEditorAction = useCallback((action: 'find' | 'replace') => {
+  const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save') => {
     setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -602,11 +603,29 @@ export function CodeViewerSurface({
                   type="button"
                   className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
                   disabled={!isDirty || saving || streaming || statPending}
-                  onClick={() => void handleSave(content, false)}
+                  onClick={() => {
+                    if (CodeEditor) {
+                      triggerEditorAction('save');
+                    } else {
+                      void handleSave(content, false);
+                    }
+                  }}
                   title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
                 >
                   <Save size={12} aria-hidden="true" />
                   <span>{saving ? t('editor.saving') : t('editor.save')}</span>
+                </button>
+              )}
+              {CodeEditor && Boolean(filePath) && (
+                <button
+                  type="button"
+                  className="ce-btn"
+                  disabled={streaming || statPending}
+                  onClick={() => triggerEditorAction('format')}
+                  title={t('editor.formatTitle')}
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  <span>{t('editor.format')}</span>
                 </button>
               )}
               {canFindRefs && (
