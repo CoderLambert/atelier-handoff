@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T05:57:00-08:00
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1432,31 +1432,66 @@ test('M3: partitionWorkspaceEditByOpenModels separates open Monaco tabs from clo
   assert.equal(closedChanges[0]?.path, 'src/closed.ts');
 });
 
-test('M4: scanTodoHighlights detects comment markers with semantic kinds and ignores plain identifiers', async () => {
-  const { scanTodoHighlights } = await import('./extensions/todo-highlight');
+test('M4: scanTodoHighlights detects comment markers accurately without false positives or scope mis-highlighting', async () => {
+  const { scanTodoHighlights, todoHighlightExtension } = await import('./extensions/todo-highlight');
   const sample = [
-    '// TODO: wire retry backoff',
+    '// TODO(todo): wire retry backoff',
     '/* FIXME(auth): handle expired token */',
     '# NOTE: python comment',
-    'const todoItem = "not a comment";',
-    'const label = "HACK: inline marker";',
-    '/** @param x BUG: off by one */',
+    'const total = count * price; const note = "hello";',
+    'const url = "https://example.com/bug fix";',
+    'const color = "#fff"; const todo = 1;',
+    '/** @param x BUG(bug-123): off by one */',
   ].join('\n');
   const hits = scanTodoHighlights(sample);
-  assert.equal(hits.length, 5);
+  assert.equal(hits.length, 4);
   assert.equal(hits[0]?.kind, 'todo');
   assert.equal(hits[0]?.lineNumber, 1);
+  // '// TODO(todo):' -> TODO starts at column 4, ends at column 8 (not inside '(todo)')
+  assert.equal(hits[0]?.startColumn, 4);
+  assert.equal(hits[0]?.endColumn, 8);
   assert.equal(hits[1]?.kind, 'fixme');
   assert.equal(hits[1]?.lineNumber, 2);
   assert.equal(hits[2]?.kind, 'note');
   assert.equal(hits[2]?.lineNumber, 3);
-  assert.equal(hits[3]?.kind, 'hack');
-  assert.equal(hits[3]?.lineNumber, 5);
-  assert.equal(hits[4]?.kind, 'fixme');
-  assert.equal(hits[4]?.lineNumber, 6);
+  assert.equal(hits[3]?.kind, 'fixme');
+  assert.equal(hits[3]?.lineNumber, 7);
+  assert.equal(hits[3]?.startColumn, 14);
+  assert.equal(hits[3]?.endColumn, 17);
+
+  // Verify extension activation & clean disposal clears editor decorations.
+  const appliedCounts: number[] = [];
+  let mountCb: ((editor: import('monaco-editor').editor.IStandaloneCodeEditor) => import('monaco-editor').IDisposable) | undefined;
+  const extSub = todoHighlightExtension.activate({
+    monaco: {} as typeof import('monaco-editor'),
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountCb = cb;
+      return { dispose() {} };
+    },
+  });
+  const fakeEditor = {
+    getModel: () => ({
+      isDisposed: () => false,
+      getLineCount: () => 1,
+      getValue: () => '// TODO: test decoration',
+      onDidChangeContent: () => ({ dispose() {} }),
+    }),
+    deltaDecorations: (_old: string[], next: unknown[]) => {
+      appliedCounts.push(next.length);
+      return next.map((_, i) => `d-${i}`);
+    },
+  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+  const editorSub = mountCb?.(fakeEditor);
+  assert.deepEqual(appliedCounts, [1]);
+  editorSub?.dispose();
+  assert.deepEqual(appliedCounts, [1, 0]);
+  extSub.dispose();
 });
 
-test('M4: jsonSchemasExtension registers offline schemas and restores previous options on dispose', async () => {
+test('M4: jsonSchemasExtension registers offline schemas on monaco.json.jsonDefaults and restores on dispose', async () => {
   const { jsonSchemasExtension, BUILTIN_OFFLINE_JSON_SCHEMAS } = await import('./extensions/json-schemas');
   const customSchema = {
     uri: 'https://example.com/custom.json',
@@ -1469,15 +1504,13 @@ test('M4: jsonSchemasExtension registers offline schemas and restores previous o
     schemas: [customSchema],
   };
   const mockMonaco = {
-    languages: {
-      json: {
-        jsonDefaults: {
-          get diagnosticsOptions() {
-            return options;
-          },
-          setDiagnosticsOptions(next: typeof options) {
-            options = next;
-          },
+    json: {
+      jsonDefaults: {
+        get diagnosticsOptions() {
+          return options;
+        },
+        setDiagnosticsOptions(next: typeof options) {
+          options = next;
         },
       },
     },

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T05:45:00-08:00
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -172,6 +172,8 @@ const EN_MESSAGES = {
   'extensions.kindLsp': 'LSP',
   'extensions.kindFeature': 'Editor',
   'extensions.kindSnippets': 'Snippets',
+  'extensions.kindFormatter': 'Formatter',
+  'extensions.kindSchema': 'Schema',
   'extensions.statusActive': 'Active',
   'extensions.statusRunning': 'Running',
   'extensions.statusStarting': 'Starting',
@@ -408,6 +410,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.kindLsp': 'LSP',
   'extensions.kindFeature': '增强',
   'extensions.kindSnippets': '片段',
+  'extensions.kindFormatter': '格式化',
+  'extensions.kindSchema': '规范',
   'extensions.statusActive': '已启用',
   'extensions.statusRunning': '运行中',
   'extensions.statusStarting': '启动中',

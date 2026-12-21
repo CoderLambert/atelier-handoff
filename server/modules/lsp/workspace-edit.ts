@@ -1,7 +1,7 @@
 /**
  * @file 规范化 LSP WorkspaceEdit / CodeAction / PrepareRename 并提供受控跨文件磁盘原子应用。
  * @implementation 严格将 file:// URI 校验并转为工作区相对路径，拒绝越界路径；按逆序安全应用多区间 TextEdit，并通过 saveProjectFile 原子写盘以避免破坏已打开 Tab。
- * @updated 2026-12-21T06:30:00-08:00
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, posix, relative, resolve } from 'node:path';
@@ -232,10 +232,16 @@ export function applyTextEditsToContent(content: string, edits: readonly LspText
 
   let next = content;
   let lastStart = Number.POSITIVE_INFINITY;
+  const seenZeroLen = new Set<string>();
   for (const edit of resolved) {
     if (edit.end > lastStart) {
       // Skip overlapping edit rather than corrupting file content.
       continue;
+    }
+    if (edit.start === edit.end) {
+      const key = `${edit.start}:${edit.newText}`;
+      if (seenZeroLen.has(key)) continue;
+      seenZeroLen.add(key);
     }
     next = next.slice(0, edit.start) + edit.newText + next.slice(edit.end);
     lastStart = edit.start;
@@ -245,8 +251,14 @@ export function applyTextEditsToContent(content: string, edits: readonly LspText
 
 function assertSafeRelativeWorkspacePath(rawPath: string): string {
   const slashed = rawPath.trim().replace(/\\/gu, '/');
-  if (!slashed || slashed.startsWith('/') || /^[A-Za-z]:/u.test(slashed) || isAbsolute(slashed)) {
-    throw new AppError('INVALID_INPUT', `不允许对绝对路径执行工作区编辑：${rawPath}`, 400);
+  if (
+    !slashed ||
+    slashed.startsWith('/') ||
+    slashed.endsWith('/') ||
+    /^[A-Za-z]:/u.test(slashed) ||
+    isAbsolute(slashed)
+  ) {
+    throw new AppError('INVALID_INPUT', `不允许对非法或绝对路径执行工作区编辑：${rawPath}`, 400);
   }
   const normalized = posix.normalize(slashed);
   if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {

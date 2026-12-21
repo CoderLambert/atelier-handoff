@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 TODO/FIXME/HACK/NOTE 语义高亮装饰器扩展（builtin.todo-highlight）。
- * @implementation 扫描编辑器注释行内的标记词并渲染克制的语义胶囊装饰（严格走 --ui-* 主题令牌），内置防抖与行数上限，停用或卸载时完整 dispose 清理。
- * @updated 2026-12-21T06:31:00-08:00
+ * @implementation 线性扫描注释片段内的标记词并渲染克制的语义胶囊装饰（严格走 --ui-* 主题令牌），避免 ReDoS 与代码误报，内置引用计数样式管理与完整 dispose 清理。
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from './types';
@@ -17,8 +17,11 @@ export interface TodoHighlightMatch {
 }
 
 const MAX_SCAN_LINES = 5000;
+const MAX_LINE_LENGTH = 2000;
 const DEBOUNCE_MS = 150;
 const STYLE_ELEMENT_ID = 'atelier-todo-highlight-styles';
+
+let activeStyleRefCount = 0;
 
 const TAG_TO_KIND: Readonly<Record<string, TodoHighlightKind>> = {
   TODO: 'todo',
@@ -36,12 +39,64 @@ const TAG_CLASS_NAME: Readonly<Record<TodoHighlightKind, string>> = {
   note: 'atelier-todo-mark-note',
 };
 
-// Matches comment-prefixed lines (//, #, /*, *, <!--) containing marker tags with word boundaries.
-const COMMENT_MARKER_REGEX =
-  /(?:\/\/|\/\*+|\*|#|<!--)\s*.*?\b(TODO|FIXME|BUG|HACK|XXX|NOTE)(?:\s*\([^)]*\))?(?::|\s|$)/giu;
+// Linear, non-backtracking tag matcher applied strictly inside comment slices.
+const COMMENT_TAG_REGEX =
+  /\b(TODO|FIXME|BUG|HACK|XXX|NOTE)(?:\s*\([^)\r\n]{0,60}\))?(?::|\s|$)/giu;
 
-// Fallback for inline trailing comments or plain text notes ending with colon.
-const STRICT_TAG_REGEX = /\b(TODO|FIXME|BUG|HACK|XXX|NOTE)(?:\s*\([^)]*\))?:/gu;
+/**
+ * Finds the start index of a comment segment on a single line in O(N) time,
+ * skipping string literals so URLs (`https://...`), hex colors (`#fff`), and
+ * multiplication (`a * b`) do not trigger false-positive highlights.
+ */
+function findCommentStartIndex(line: string): number {
+  const len = line.length;
+  let i = 0;
+
+  // Skip leading whitespace to detect line-leading JSDoc `*` or `#` comments.
+  while (i < len && (line[i] === ' ' || line[i] === '\t')) {
+    i++;
+  }
+  if (i >= len) return -1;
+  if (line[i] === '*' && (i + 1 === len || line[i + 1] === ' ' || line[i + 1] === '\t')) {
+    return i + 1;
+  }
+  if (line[i] === '#') {
+    return i + 1;
+  }
+
+  let quote: string | null = null;
+  for (; i < len; i++) {
+    const ch = line[i];
+    if (quote !== null) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+      continue;
+    }
+
+    if (ch === '/' && i + 1 < len) {
+      const next = line[i + 1];
+      if (next === '/' || next === '*') {
+        return i + 2;
+      }
+    }
+    if (ch === '<' && line.startsWith('<!--', i)) {
+      return i + 4;
+    }
+    if (ch === '#' && (i === 0 || line[i - 1] === ' ' || line[i - 1] === '\t')) {
+      return i + 1;
+    }
+  }
+
+  return -1;
+}
 
 export function scanTodoHighlights(text: string): readonly TodoHighlightMatch[] {
   const matches: TodoHighlightMatch[] = [];
@@ -50,59 +105,40 @@ export function scanTodoHighlights(text: string): readonly TodoHighlightMatch[] 
 
   for (let i = 0; i < limit; i++) {
     const line = lines[i] ?? '';
-    if (line.length > 2000) continue;
-    const seenCols = new Set<number>();
+    if (line.length === 0 || line.length > MAX_LINE_LENGTH) continue;
 
-    COMMENT_MARKER_REGEX.lastIndex = 0;
-    let match: RegExpExecArray | null = COMMENT_MARKER_REGEX.exec(line);
+    const commentStart = findCommentStartIndex(line);
+    if (commentStart < 0 || commentStart >= line.length) continue;
+
+    const commentSlice = line.slice(commentStart);
+    COMMENT_TAG_REGEX.lastIndex = 0;
+    let match: RegExpExecArray | null = COMMENT_TAG_REGEX.exec(commentSlice);
     while (match !== null) {
       const rawTag = match[1];
       if (rawTag) {
         const tag = rawTag.toUpperCase();
         const kind = TAG_TO_KIND[tag];
-        const tagOffset = match[0].toUpperCase().lastIndexOf(tag);
-        const startIdx = match.index + Math.max(0, tagOffset);
-        if (kind && !seenCols.has(startIdx)) {
-          seenCols.add(startIdx);
+        // match[0] always starts at the exact tag boundary because of \b(TODO|...)
+        const startIdx = commentStart + match.index;
+        if (kind) {
           matches.push({
             kind,
             tag,
             lineNumber: i + 1,
             startColumn: startIdx + 1,
-            endColumn: startIdx + tag.length + 1,
+            endColumn: startIdx + rawTag.length + 1,
           });
         }
       }
-      match = COMMENT_MARKER_REGEX.exec(line);
-    }
-
-    STRICT_TAG_REGEX.lastIndex = 0;
-    let strictMatch: RegExpExecArray | null = STRICT_TAG_REGEX.exec(line);
-    while (strictMatch !== null) {
-      const rawTag = strictMatch[1];
-      if (rawTag) {
-        const tag = rawTag.toUpperCase();
-        const kind = TAG_TO_KIND[tag];
-        const startIdx = strictMatch.index;
-        if (kind && !seenCols.has(startIdx)) {
-          seenCols.add(startIdx);
-          matches.push({
-            kind,
-            tag,
-            lineNumber: i + 1,
-            startColumn: startIdx + 1,
-            endColumn: startIdx + tag.length + 1,
-          });
-        }
-      }
-      strictMatch = STRICT_TAG_REGEX.exec(line);
+      match = COMMENT_TAG_REGEX.exec(commentSlice);
     }
   }
 
   return matches;
 }
 
-function ensureTodoHighlightStyles(): void {
+function retainTodoHighlightStyles(): void {
+  activeStyleRefCount += 1;
   if (typeof document === 'undefined') return;
   if (document.getElementById(STYLE_ELEMENT_ID)) return;
   const style = document.createElement('style');
@@ -136,16 +172,16 @@ function ensureTodoHighlightStyles(): void {
   document.head.appendChild(style);
 }
 
-function removeTodoHighlightStyles(): void {
-  if (typeof document === 'undefined') return;
-  const el = document.getElementById(STYLE_ELEMENT_ID);
-  el?.remove();
+function releaseTodoHighlightStyles(): void {
+  activeStyleRefCount = Math.max(0, activeStyleRefCount - 1);
+  if (activeStyleRefCount > 0 || typeof document === 'undefined') return;
+  document.getElementById(STYLE_ELEMENT_ID)?.remove();
 }
 
 export const todoHighlightExtension: MonacoClientExtension = {
   id: 'builtin.todo-highlight',
   activate(ctx: MonacoExtensionActivationContext): Monaco.IDisposable {
-    ensureTodoHighlightStyles();
+    retainTodoHighlightStyles();
 
     const mountSub = ctx.onDidMountEditor((editor) => {
       let decorationIds: string[] = [];
@@ -154,8 +190,19 @@ export const todoHighlightExtension: MonacoClientExtension = {
       let disposed = false;
 
       const clearDecorations = () => {
-        if (decorationIds.length > 0 && typeof editor.deltaDecorations === 'function') {
-          decorationIds = editor.deltaDecorations(decorationIds, []);
+        if (decorationIds.length === 0 || typeof editor.deltaDecorations !== 'function') {
+          decorationIds = [];
+          return;
+        }
+        try {
+          const model = editor.getModel();
+          if (model && !model.isDisposed()) {
+            decorationIds = editor.deltaDecorations(decorationIds, []);
+          } else {
+            decorationIds = [];
+          }
+        } catch {
+          decorationIds = [];
         }
       };
 
@@ -166,8 +213,7 @@ export const todoHighlightExtension: MonacoClientExtension = {
           clearDecorations();
           return;
         }
-        const lineCount =
-          typeof model.getLineCount === 'function' ? model.getLineCount() : 0;
+        const lineCount = typeof model.getLineCount === 'function' ? model.getLineCount() : 0;
         if (lineCount > MAX_SCAN_LINES) {
           clearDecorations();
           return;
@@ -228,7 +274,7 @@ export const todoHighlightExtension: MonacoClientExtension = {
     return {
       dispose() {
         mountSub.dispose();
-        removeTodoHighlightStyles();
+        releaseTodoHighlightStyles();
       },
     };
   },

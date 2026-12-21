@@ -172,7 +172,7 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
       editor.getModel() !== model ||
       model.getVersionId() !== versionBefore
     ) {
-      return editor.getValue();
+      return model.isDisposed() ? contentBefore : model.getValue();
     }
 
     const requestFn = options.formatRequest ?? formatLspDocument;
@@ -209,5 +209,5 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
     clearTimeout(timer);
   }
 
-  return editor.getValue();
+  return model.isDisposed() ? contentBefore : model.getValue();
 }

@@ -1,7 +1,7 @@
 /**
  * @file 提供内置离线 JSON Schema Catalog 扩展（builtin.json-schemas）。
- * @implementation 向 Monaco jsonDefaults 注入 package.json、tsconfig.json/jsconfig.json 与 atelier-plugin.json 离线校验/补全 Schema，保留既有 Schema 并在停用时精准还原。
- * @updated 2026-12-21T06:31:00-08:00
+ * @implementation 通过 Monaco 0.58 顶层 monaco.json.jsonDefaults 注入 package.json、tsconfig.json/jsconfig.json 与 atelier-plugin.json 离线校验/补全 Schema，保留既有 Schema 并在停用时精准还原。
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from './types';
@@ -10,17 +10,6 @@ interface JsonSchemaEntry {
   readonly uri: string;
   readonly fileMatch: readonly string[];
   readonly schema: Readonly<Record<string, unknown>>;
-}
-
-interface JsonDiagnosticsOptionsLike {
-  readonly validate?: boolean;
-  readonly allowComments?: boolean;
-  readonly schemas?: readonly JsonSchemaEntry[];
-}
-
-interface JsonDefaultsLike {
-  readonly diagnosticsOptions?: JsonDiagnosticsOptionsLike;
-  readonly setDiagnosticsOptions?: (options: JsonDiagnosticsOptionsLike) => void;
 }
 
 const SCHEMA_URI_PREFIX = 'https://atelier.local/schemas/';
@@ -68,7 +57,14 @@ export const BUILTIN_OFFLINE_JSON_SCHEMAS: readonly JsonSchemaEntry[] = [
   },
   {
     uri: `${SCHEMA_URI_PREFIX}tsconfig.json`,
-    fileMatch: ['**/tsconfig.json', 'tsconfig.json', '**/tsconfig.*.json', '**/jsconfig.json'],
+    fileMatch: [
+      '**/tsconfig.json',
+      'tsconfig.json',
+      '**/tsconfig.*.json',
+      'tsconfig.*.json',
+      '**/jsconfig.json',
+      'jsconfig.json',
+    ],
     schema: {
       type: 'object',
       additionalProperties: true,
@@ -83,14 +79,7 @@ export const BUILTIN_OFFLINE_JSON_SCHEMAS: readonly JsonSchemaEntry[] = [
           properties: {
             target: {
               type: 'string',
-              enum: [
-                'ES2020',
-                'ES2021',
-                'ES2022',
-                'ES2023',
-                'ES2024',
-                'ESNext',
-              ],
+              enum: ['ES2020', 'ES2021', 'ES2022', 'ES2023', 'ES2024', 'ESNext'],
             },
             module: {
               type: 'string',
@@ -148,20 +137,17 @@ export const BUILTIN_OFFLINE_JSON_SCHEMAS: readonly JsonSchemaEntry[] = [
   },
 ];
 
-function getJsonDefaults(monaco: typeof Monaco): JsonDefaultsLike | undefined {
-  const languages = monaco.languages as { readonly json?: { readonly jsonDefaults?: JsonDefaultsLike } };
-  return languages.json?.jsonDefaults;
-}
-
 export const jsonSchemasExtension: MonacoClientExtension = {
   id: 'builtin.json-schemas',
   activate(ctx: MonacoExtensionActivationContext): Monaco.IDisposable {
-    const jsonDefaults = getJsonDefaults(ctx.monaco);
+    const jsonDefaults = ctx.monaco.json?.jsonDefaults;
     if (!jsonDefaults || typeof jsonDefaults.setDiagnosticsOptions !== 'function') {
       return { dispose() {} };
     }
 
     const prevOptions = jsonDefaults.diagnosticsOptions ?? {};
+    const hadValidate = prevOptions.validate !== undefined;
+    const hadAllowComments = prevOptions.allowComments !== undefined;
     const prevSchemas = prevOptions.schemas ?? [];
     const filteredPrev = prevSchemas.filter((item) => !item.uri.startsWith(SCHEMA_URI_PREFIX));
 
@@ -169,7 +155,14 @@ export const jsonSchemasExtension: MonacoClientExtension = {
       ...prevOptions,
       validate: prevOptions.validate ?? true,
       allowComments: prevOptions.allowComments ?? true,
-      schemas: [...filteredPrev, ...BUILTIN_OFFLINE_JSON_SCHEMAS],
+      schemas: [
+        ...filteredPrev,
+        ...BUILTIN_OFFLINE_JSON_SCHEMAS.map((entry) => ({
+          uri: entry.uri,
+          fileMatch: [...entry.fileMatch],
+          schema: { ...entry.schema },
+        })),
+      ],
     });
 
     return {
@@ -178,10 +171,17 @@ export const jsonSchemasExtension: MonacoClientExtension = {
         const remaining = (current.schemas ?? []).filter(
           (item) => !item.uri.startsWith(SCHEMA_URI_PREFIX),
         );
-        jsonDefaults.setDiagnosticsOptions?.({
+        const next: Monaco.json.DiagnosticsOptions = {
           ...current,
           schemas: remaining,
-        });
+        };
+        if (!hadValidate) {
+          delete next.validate;
+        }
+        if (!hadAllowComments) {
+          delete next.allowComments;
+        }
+        jsonDefaults.setDiagnosticsOptions(next);
       },
     };
   },

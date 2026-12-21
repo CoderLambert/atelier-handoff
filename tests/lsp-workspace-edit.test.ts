@@ -1,10 +1,10 @@
 /**
  * @file 验证 LSP WorkspaceEdit/CodeAction 规范化与受控跨文件磁盘原子应用。
  * @implementation 覆盖 changes/documentChanges 规范化、越界 URI 拦截、逆序多区间编辑应用、已打开 Tab 排除与路径穿越拒绝。
- * @updated 2026-12-21T06:19:00-08:00
+ * @updated 2026-12-21T06:45:00-08:00
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -172,6 +172,46 @@ test('applyWorkspaceEditToDisk rejects absolute paths and aborts before any writ
       }),
     );
     assert.equal(await readFile(join(root, 'first.ts'), 'utf8'), 'export const a = 1;\n');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('applyWorkspaceEditToDisk merges duplicate normalized paths, deduplicates zero-len inserts, and rejects trailing slash', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-ws-edit-dedupe-'));
+  try {
+    await mkdir(join(root, 'src'), { recursive: true });
+    await writeFile(join(root, 'src/a.ts'), 'const x = 1;\n', 'utf8');
+
+    const result = await applyWorkspaceEditToDisk({
+      projectRoot: root,
+      changes: [
+        {
+          path: './src/a.ts',
+          edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 1 }, newText: '// hdr\n' }],
+        },
+        {
+          path: 'src/a.ts',
+          edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 1 }, newText: '// hdr\n' }],
+        },
+      ],
+    });
+    assert.deepEqual(result.appliedPaths, ['src/a.ts']);
+    assert.equal(await readFile(join(root, 'src/a.ts'), 'utf8'), '// hdr\nconst x = 1;\n');
+
+    await assert.rejects(
+      () =>
+        applyWorkspaceEditToDisk({
+          projectRoot: root,
+          changes: [
+            {
+              path: 'src/a.ts/',
+              edits: [{ range: { line: 1, column: 1, endLine: 1, endColumn: 2 }, newText: 'X' }],
+            },
+          ],
+        }),
+      /不允许对非法或绝对路径/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

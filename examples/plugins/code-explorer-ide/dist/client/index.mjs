@@ -200,6 +200,8 @@ var EN_MESSAGES = {
   "extensions.kindLsp": "LSP",
   "extensions.kindFeature": "Editor",
   "extensions.kindSnippets": "Snippets",
+  "extensions.kindFormatter": "Formatter",
+  "extensions.kindSchema": "Schema",
   "extensions.statusActive": "Active",
   "extensions.statusRunning": "Running",
   "extensions.statusStarting": "Starting",
@@ -407,6 +409,8 @@ var ZH_MESSAGES = {
   "extensions.kindLsp": "LSP",
   "extensions.kindFeature": "\u589E\u5F3A",
   "extensions.kindSnippets": "\u7247\u6BB5",
+  "extensions.kindFormatter": "\u683C\u5F0F\u5316",
+  "extensions.kindSchema": "\u89C4\u8303",
   "extensions.statusActive": "\u5DF2\u542F\u7528",
   "extensions.statusRunning": "\u8FD0\u884C\u4E2D",
   "extensions.statusStarting": "\u542F\u52A8\u4E2D",
@@ -3028,6 +3032,10 @@ function getKindBadgeKey(kind) {
       return "extensions.kindLsp";
     case "snippet-pack":
       return "extensions.kindSnippets";
+    case "formatter":
+      return "extensions.kindFormatter";
+    case "schema-catalog":
+      return "extensions.kindSchema";
     default:
       return "extensions.kindFeature";
   }
