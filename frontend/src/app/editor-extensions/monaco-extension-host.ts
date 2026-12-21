@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排全部内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T06:54:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -18,6 +18,8 @@ import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
 import { todoHighlightExtension } from '@components/code/extensions/todo-highlight';
 import { jsonSchemasExtension } from '@components/code/extensions/json-schemas';
 import { inlineGitBlameExtension } from '@components/code/extensions/inline-git-blame';
+import { materializeContributedEditorExtension } from '@components/code/extensions/contributed-extensions';
+import type { ValidatedPluginEditorExtension } from '@shared/editor-extensions';
 import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
 
@@ -161,6 +163,35 @@ export class MonacoExtensionHost {
         unsubscribe();
       },
     };
+  }
+
+  registerContributedExtensions(
+    monaco: typeof Monaco,
+    contributions: readonly ValidatedPluginEditorExtension[],
+  ): Monaco.IDisposable {
+    const mountedIds: string[] = [];
+    for (const item of contributions) {
+      const ext = materializeContributedEditorExtension(item);
+      if (!ext) continue;
+      if (this.active.has(ext.id)) {
+        this.deactivate(ext.id);
+      }
+      this.registry.set(ext.id, ext);
+      this.activate(monaco, ext, {});
+      mountedIds.push(ext.id);
+    }
+    return {
+      dispose: () => {
+        for (const id of mountedIds) {
+          this.unregisterContributedExtension(id);
+        }
+      },
+    };
+  }
+
+  unregisterContributedExtension(qualifiedId: string): void {
+    this.deactivate(qualifiedId);
+    this.registry.delete(qualifiedId);
   }
 
   disposeAll(): void {

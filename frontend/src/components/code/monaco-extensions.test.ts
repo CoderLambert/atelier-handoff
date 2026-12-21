@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T06:54:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1616,4 +1616,62 @@ test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decora
   editorSub?.dispose();
   assert.deepEqual(rendered[rendered.length - 1], []);
   extSub.dispose();
+});
+
+test('M4: contributed snippet-pack and offline schema-catalog hot-mount and dispose cleanly on MonacoExtensionHost', async () => {
+  const { validatePluginEditorExtensions } = await import('../../../../shared/editor-extensions/contributions');
+  const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
+
+  const validated = validatePluginEditorExtensions('demo.pack', 'sandboxed', [
+    {
+      id: 'ts-snips',
+      kind: 'snippet-pack',
+      name: 'Demo Snippets',
+      languages: ['typescript'],
+      snippets: [{ prefix: 'dlog', body: 'console.debug($1);', description: 'Debug log' }],
+    },
+    {
+      id: 'cfg-schema',
+      kind: 'schema-catalog',
+      name: 'Demo Schema',
+      fileMatch: ['demo.config.json'],
+      schema: { type: 'object', properties: { mode: { type: 'string' } } },
+    },
+  ]);
+  assert.equal(validated.accepted.length, 2);
+
+  let snippetDisposed = 0;
+  let schemaOptions: { validate?: boolean; schemas?: readonly { uri: string }[] } = { schemas: [] };
+  const mockMonaco = {
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider: () => ({
+        dispose() {
+          snippetDisposed += 1;
+        },
+      }),
+    },
+    json: {
+      jsonDefaults: {
+        get diagnosticsOptions() {
+          return schemaOptions;
+        },
+        setDiagnosticsOptions(next: typeof schemaOptions) {
+          schemaOptions = next;
+        },
+      },
+    },
+  } as typeof import('monaco-editor');
+
+  const host = new MonacoExtensionHost([]);
+  const sub = host.registerContributedExtensions(mockMonaco, validated.accepted);
+  assert.equal(host.isExtensionActive('plugin:demo.pack:ts-snips'), true);
+  assert.equal(host.isExtensionActive('plugin:demo.pack:cfg-schema'), true);
+  assert.equal(schemaOptions.schemas?.length, 1);
+
+  sub.dispose();
+  assert.equal(snippetDisposed, 1);
+  assert.equal(schemaOptions.schemas?.length, 0);
+  assert.equal(host.getActiveExtensionIds().length, 0);
 });

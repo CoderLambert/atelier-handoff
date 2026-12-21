@@ -4,7 +4,7 @@
  * @updated 2026-12-21T06:51:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
-import { getGitLineBlame, type GitLineBlame } from '../../../api/editor-extensions';
+import { getGitLineBlame, type GitLineBlame } from '@/api/editor-extensions';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from './types';
 
 const DEBOUNCE_MS = 350;
