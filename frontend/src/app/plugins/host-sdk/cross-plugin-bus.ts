@@ -44,6 +44,13 @@ export interface CrossPluginCommandExecutionOptions {
 
 const NOOP_DISPOSE = () => {};
 
+export class PluginCommandUnavailableError extends Error {
+  constructor(message = 'Plugin command is unavailable') {
+    super(message);
+    this.name = 'PluginCommandUnavailableError';
+  }
+}
+
 function findRegisteredCommand(
   registry: TrustedPluginContributionRegistry,
   pluginId: string,
@@ -94,6 +101,9 @@ export class CrossPluginBus {
       const data = (await command.run(args)) as TResult;
       return { ok: true, data };
     } catch (error) {
+      if (error instanceof PluginCommandUnavailableError) {
+        return { ok: false, reason: 'unavailable' };
+      }
       const message = error instanceof Error ? error.message : String(error);
       return {
         ok: false,

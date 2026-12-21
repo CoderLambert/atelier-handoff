@@ -15,7 +15,12 @@ import {
   pluginSlotIds,
   pluginSurfaceHostGroups,
 } from '@shared/plugins';
-import { CrossPluginBus, parseQualifiedPluginId } from '../host-sdk/cross-plugin-bus';
+import { resources } from '@shared/i18n';
+import {
+  CrossPluginBus,
+  PluginCommandUnavailableError,
+  parseQualifiedPluginId,
+} from '../host-sdk/cross-plugin-bus';
 import { TrustedPluginContributionRegistry } from '../host-sdk/slot-registry';
 import {
   disambiguateSurfaceTabs,
@@ -559,5 +564,92 @@ describe('Static guardrail contracts for workbench UI', () => {
       assert.equal(/type=["']radio["']/.test(src), false, `raw radio input found in ${file}`);
       assert.equal(/type=["']file["']/.test(src), false, `raw file input found in ${file}`);
     }
+  });
+});
+
+describe('Review regression guards (deferred stub, multi-segment disambiguation, keepAlive, i18n)', () => {
+  it('maps PluginCommandUnavailableError from deferred command stubs to unavailable and forwards args/return', async () => {
+    const registry = new TrustedPluginContributionRegistry();
+    const bus = new CrossPluginBus();
+    registry.registerCommand('plugin.deferred', {
+      id: 'echo',
+      title: 'Echo',
+      run: async (args) => ({ echoed: args }),
+    });
+    const ok = await bus.executeCommand<{ echoed: unknown }>(
+      'plugin.deferred:echo',
+      { file: 'a.ts' },
+      { registry },
+    );
+    assert.deepEqual(ok, { ok: true, data: { echoed: { file: 'a.ts' } } });
+
+    registry.registerCommand('plugin.deferred', {
+      id: 'inactive',
+      title: 'Inactive',
+      run: async () => {
+        throw new PluginCommandUnavailableError('not activated');
+      },
+    });
+    const unavail = await bus.executeCommand('plugin.deferred:inactive', undefined, { registry });
+    assert.deepEqual(unavail, { ok: false, reason: 'unavailable' });
+  });
+
+  it('disambiguates duplicate tabs sharing the same immediate parent directory', () => {
+    const tabs: PluginSurfaceTab[] = [
+      {
+        key: 't1',
+        pluginId: 'p',
+        surfaceId: 'editor',
+        resourceKey: 'packages/a/src/index.ts',
+        title: 'index.ts',
+        hostGroup: 'ide-main',
+        refreshSeq: 0,
+      },
+      {
+        key: 't2',
+        pluginId: 'p',
+        surfaceId: 'editor',
+        resourceKey: 'packages/b/src/index.ts',
+        title: 'index.ts',
+        hostGroup: 'ide-main',
+        refreshSeq: 0,
+      },
+    ];
+    const resolved = disambiguateSurfaceTabs(tabs);
+    assert.equal(resolved[0]?.parentHint, 'a/src');
+    assert.equal(resolved[1]?.parentHint, 'b/src');
+  });
+
+  it('updates originContext sessionTitle live without losing workbench mode', () => {
+    const store = new WorkbenchNavigationStore({ persist: false });
+    store.enterWorkbench({
+      sessionId: 'sess-9',
+      projectId: 'proj-1',
+      sessionTitle: '',
+      returnPath: '/sessions/sess-9',
+    });
+    store.syncOriginSessionTitle('sess-other', 'Wrong title');
+    assert.equal(store.getSnapshot().originContext?.sessionTitle, '');
+    store.syncOriginSessionTitle('sess-9', 'Loaded session title');
+    assert.equal(store.getSnapshot().originContext?.sessionTitle, 'Loaded session title');
+  });
+
+  it('preserves literal Alt+\\ in plugins i18n accessibility labels and keeps collapsible panes hidden rather than unmounted', () => {
+    for (const key of [
+      'workbench.shortcutToggle',
+      'workbench.openButtonAria',
+      'workbench.returnToChatAria',
+    ] as const) {
+      const zh = resources['zh-CN'].plugins[key];
+      const en = resources.en.plugins[key];
+      assert.ok(zh.includes('Alt+\\'), `zh ${key} missing literal Alt+\\: ${zh}`);
+      assert.ok(en.includes('Alt+\\'), `en ${key} missing literal Alt+\\: ${en}`);
+    }
+    const shellSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.tsx'),
+      'utf8',
+    );
+    assert.ok(shellSrc.includes('hidden={!navState.sidebarOpen}'));
+    assert.ok(shellSrc.includes('hidden={!navState.bottomPanelOpen}'));
   });
 });

@@ -12,6 +12,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
   useSyncExternalStore,
 } from 'react';
 import {
@@ -153,6 +154,18 @@ export function WorkbenchShell({
   const hasSurfaceTabs = disambiguatedMainTabs.length > 0;
 
   const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const activeResizeCleanupRef = useRef<(() => void) | null>(null);
+  const [tabOverflow, setTabOverflow] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  useEffect(() => {
+    return () => {
+      activeResizeCleanupRef.current?.();
+      activeResizeCleanupRef.current = null;
+    };
+  }, []);
   const activityRefs = useRef(new Map<string, HTMLButtonElement>());
   const bottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
   const mainTabRefs = useRef(new Map<string, HTMLButtonElement>());
@@ -171,17 +184,24 @@ export function WorkbenchShell({
   const handleSidebarResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       event.preventDefault();
+      activeResizeCleanupRef.current?.();
       const startX = event.clientX;
       const startWidth = navState.sidebarWidthPx;
       const onMove = (moveEvent: PointerEvent) => {
         workbenchNavigationStore.setSidebarWidth(startWidth + (moveEvent.clientX - startX));
       };
-      const onUp = () => {
+      const cleanup = () => {
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        if (activeResizeCleanupRef.current === cleanup) {
+          activeResizeCleanupRef.current = null;
+        }
       };
+      activeResizeCleanupRef.current = cleanup;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
     },
     [navState.sidebarWidthPx],
   );
@@ -189,20 +209,47 @@ export function WorkbenchShell({
   const handleBottomResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       event.preventDefault();
+      activeResizeCleanupRef.current?.();
       const startY = event.clientY;
       const startHeight = navState.bottomPanelHeightPx;
       const onMove = (moveEvent: PointerEvent) => {
         workbenchNavigationStore.setBottomPanelHeight(startHeight + (startY - moveEvent.clientY));
       };
-      const onUp = () => {
+      const cleanup = () => {
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        if (activeResizeCleanupRef.current === cleanup) {
+          activeResizeCleanupRef.current = null;
+        }
       };
+      activeResizeCleanupRef.current = cleanup;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
     },
     [navState.bottomPanelHeightPx],
   );
+
+  const syncTabOverflow = useCallback(() => {
+    const el = tabStripRef.current;
+    if (!el) {
+      setTabOverflow((prev) => (prev.left || prev.right ? { left: false, right: false } : prev));
+      return;
+    }
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setTabOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    const el = tabStripRef.current;
+    syncTabOverflow();
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(syncTabOverflow);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [syncTabOverflow, mainSurfaceSnapshot.tabs.length, mainSlotItems.length, visible]);
 
   const handleTabStripWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
     const el = tabStripRef.current;
@@ -502,45 +549,39 @@ export function WorkbenchShell({
           })}
         </nav>
 
-        {/* Zone 1b: Resizable ide-sidebar */}
+        {/* Zone 1b: Resizable ide-sidebar (kept mounted via hidden so keepAlive views survive collapse) */}
+        <aside
+          className="wb-sidebar"
+          data-plugin-slot="ide-sidebar"
+          aria-label={t('workbench.sidebarRegion')}
+          hidden={!navState.sidebarOpen}
+          style={{ width: `${navState.sidebarWidthPx}px` }}
+        >
+          <div className="wb-sidebar-header">
+            <span className="wb-sidebar-title">
+              {activeSidebarItem
+                ? resolveSlotLabel(activeSidebarItem)
+                : t('workbench.sidebarRegion')}
+            </span>
+          </div>
+          <div className="wb-sidebar-content">
+            {sidebarItems.length === 0 ? (
+              <div className="wb-empty-state" role="status">
+                <p className="wb-empty-text">{t('workbench.emptySidebar')}</p>
+              </div>
+            ) : (
+              renderSlotItems(sidebarItems, 'ide-sidebar', activeSidebarKey, `${idPrefix}-sidebar`)
+            )}
+          </div>
+        </aside>
         {navState.sidebarOpen ? (
-          <>
-            <aside
-              className="wb-sidebar"
-              data-plugin-slot="ide-sidebar"
-              aria-label={t('workbench.sidebarRegion')}
-              style={{ width: `${navState.sidebarWidthPx}px` }}
-            >
-              <div className="wb-sidebar-header">
-                <span className="wb-sidebar-title">
-                  {activeSidebarItem
-                    ? resolveSlotLabel(activeSidebarItem)
-                    : t('workbench.sidebarRegion')}
-                </span>
-              </div>
-              <div className="wb-sidebar-content">
-                {sidebarItems.length === 0 ? (
-                  <div className="wb-empty-state" role="status">
-                    <p className="wb-empty-text">{t('workbench.emptySidebar')}</p>
-                  </div>
-                ) : (
-                  renderSlotItems(
-                    sidebarItems,
-                    'ide-sidebar',
-                    activeSidebarKey,
-                    `${idPrefix}-sidebar`,
-                  )
-                )}
-              </div>
-            </aside>
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={t('workbench.resizeSidebar')}
-              className="wb-resize-v"
-              onPointerDown={handleSidebarResize}
-            />
-          </>
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('workbench.resizeSidebar')}
+            className="wb-resize-v"
+            onPointerDown={handleSidebarResize}
+          />
         ) : null}
 
         {/* Right Column: Zone 2 (ide-main) + Zone 3 (ide-bottom-panel) */}
@@ -553,21 +594,29 @@ export function WorkbenchShell({
           >
             {hasSurfaceTabs || mainSlotItems.length > 0 ? (
               <div className="wb-main-tabbar">
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t('workbench.scrollTabsLeft')}
-                  onClick={() => nudgeTabStrip(-160)}
+                {tabOverflow.left || tabOverflow.right ? (
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled={!tabOverflow.left}
+                    aria-label={t('workbench.scrollTabsLeft')}
+                    onClick={() => nudgeTabStrip(-160)}
+                  >
+                    <ChevronLeft className="size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
+                <div
+                  className="wb-main-tabstrip-wrap"
+                  data-overflow-left={tabOverflow.left ? 'true' : 'false'}
+                  data-overflow-right={tabOverflow.right ? 'true' : 'false'}
                 >
-                  <ChevronLeft className="size-3.5" aria-hidden="true" />
-                </Button>
-                <div className="wb-main-tabstrip-wrap">
                   <div
                     ref={tabStripRef}
                     role="tablist"
                     aria-label={t('workbench.mainRegion')}
                     className="wb-main-tabstrip"
+                    onScroll={syncTabOverflow}
                     onWheel={handleTabStripWheel}
                     onKeyDown={handleMainTabKeyDown}
                   >
@@ -641,15 +690,18 @@ export function WorkbenchShell({
                         })}
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t('workbench.scrollTabsRight')}
-                  onClick={() => nudgeTabStrip(160)}
-                >
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
-                </Button>
+                {tabOverflow.left || tabOverflow.right ? (
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    disabled={!tabOverflow.right}
+                    aria-label={t('workbench.scrollTabsRight')}
+                    onClick={() => nudgeTabStrip(160)}
+                  >
+                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                  </Button>
+                ) : null}
                 {hasSurfaceTabs ? (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -708,22 +760,27 @@ export function WorkbenchShell({
               </div>
             ) : null}
             <div className="wb-main-content">
-              {hasSurfaceTabs ? (
-                mainSurfaceSnapshot.tabs.map(renderSurfacePane)
-              ) : mainSlotItems.length > 0 ? (
-                renderSlotItems(mainSlotItems, 'ide-main', activeMainSlotKey, `${idPrefix}-main`)
-              ) : (
+              {hasSurfaceTabs ? mainSurfaceSnapshot.tabs.map(renderSurfacePane) : null}
+              {mainSlotItems.length > 0
+                ? renderSlotItems(
+                    mainSlotItems,
+                    'ide-main',
+                    hasSurfaceTabs ? null : activeMainSlotKey,
+                    `${idPrefix}-main`,
+                  )
+                : null}
+              {!hasSurfaceTabs && mainSlotItems.length === 0 ? (
                 <div className="wb-empty-state" role="status">
                   <p className="wb-empty-text">{t('workbench.emptyMain')}</p>
                 </div>
-              )}
+              ) : null}
             </div>
           </section>
 
-          {/* Zone 3: Bottom ide-bottom-panel */}
-          {navState.bottomPanelOpen && bottomItems.length > 0 ? (
+          {/* Zone 3: Bottom ide-bottom-panel (kept mounted via hidden so keepAlive views like Terminal survive collapse) */}
+          {bottomItems.length > 0 ? (
             <>
-              {!navState.bottomPanelMaximized ? (
+              {navState.bottomPanelOpen && !navState.bottomPanelMaximized ? (
                 <div
                   role="separator"
                   aria-orientation="horizontal"
@@ -737,6 +794,7 @@ export function WorkbenchShell({
                 data-plugin-slot="ide-bottom-panel"
                 data-maximized={navState.bottomPanelMaximized ? 'true' : 'false'}
                 aria-label={t('workbench.bottomPanelRegion')}
+                hidden={!navState.bottomPanelOpen}
                 style={
                   navState.bottomPanelMaximized
                     ? undefined

@@ -389,28 +389,61 @@ export interface DisambiguatedSurfaceTab {
   readonly parentHint?: string;
 }
 
+function extractParentSegments(resourceKey: string): string[] {
+  const normalizedPath = resourceKey.replace(/\\/g, '/');
+  const segments = normalizedPath.split('/').filter(Boolean);
+  return segments.length >= 2 ? segments.slice(0, -1) : [];
+}
+
 export function disambiguateSurfaceTabs(
   tabs: readonly PluginSurfaceTab[],
 ): readonly DisambiguatedSurfaceTab[] {
-  const counts = new Map<string, number>();
+  const groups = new Map<string, PluginSurfaceTab[]>();
   for (const tab of tabs) {
-    counts.set(tab.title, (counts.get(tab.title) ?? 0) + 1);
+    const bucket = groups.get(tab.title);
+    if (bucket) bucket.push(tab);
+    else groups.set(tab.title, [tab]);
   }
-  return tabs.map((tab) => {
-    const hasCollision = (counts.get(tab.title) ?? 0) > 1;
-    if (!hasCollision) {
-      return { tab, displayLabel: tab.title };
-    }
-    const normalizedPath = tab.resourceKey.replace(/\\/g, '/');
-    const segments = normalizedPath.split('/').filter(Boolean);
-    const parentHint =
-      segments.length >= 2
-        ? segments.slice(Math.max(0, segments.length - 2), -1).join('/')
-        : tab.pluginId;
-    return {
+
+  const hintByKey = new Map<string, string>();
+  for (const colliding of groups.values()) {
+    if (colliding.length <= 1) continue;
+    const parentLists = colliding.map((tab) => ({
       tab,
-      displayLabel: tab.title,
-      parentHint,
-    };
+      parents: extractParentSegments(tab.resourceKey),
+    }));
+    const maxDepth = Math.max(1, ...parentLists.map((item) => item.parents.length));
+    let resolvedDepth = 1;
+    for (let depth = 1; depth <= maxDepth; depth++) {
+      resolvedDepth = depth;
+      const seen = new Set<string>();
+      let allUnique = true;
+      for (const item of parentLists) {
+        const hint =
+          item.parents.length > 0
+            ? item.parents.slice(Math.max(0, item.parents.length - depth)).join('/')
+            : item.tab.pluginId;
+        if (seen.has(hint)) {
+          allUnique = false;
+          break;
+        }
+        seen.add(hint);
+      }
+      if (allUnique) break;
+    }
+    for (const item of parentLists) {
+      const hint =
+        item.parents.length > 0
+          ? item.parents.slice(Math.max(0, item.parents.length - resolvedDepth)).join('/')
+          : item.tab.pluginId;
+      hintByKey.set(item.tab.key, hint);
+    }
+  }
+
+  return tabs.map((tab) => {
+    const parentHint = hintByKey.get(tab.key);
+    return parentHint !== undefined
+      ? { tab, displayLabel: tab.title, parentHint }
+      : { tab, displayLabel: tab.title };
   });
 }

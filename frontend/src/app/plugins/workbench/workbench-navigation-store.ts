@@ -198,6 +198,19 @@ export class WorkbenchNavigationStore {
     return 'workbench';
   };
 
+  syncOriginSessionTitle = (sessionId: string | null, sessionTitle: string): void => {
+    const origin = this.snapshot.originContext;
+    if (!origin || !sessionId || origin.sessionId !== sessionId) return;
+    const trimmed = sessionTitle.trim();
+    if (!trimmed || origin.sessionTitle === trimmed) return;
+    this.update({
+      originContext: Object.freeze({
+        ...origin,
+        sessionTitle: trimmed,
+      }),
+    });
+  };
+
   syncOriginSessionStatus = (isStreaming: boolean): void => {
     if (this.snapshot.mode !== 'workbench') return;
     if (isStreaming) {

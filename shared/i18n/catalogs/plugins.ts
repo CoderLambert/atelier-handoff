@@ -532,13 +532,13 @@ export const plugins = {
   'workbench.shortcutToggle': ['Alt+\\', 'Alt+\\'],
   'workbench.openButton': ['代码工作台', 'Code workbench'],
   'workbench.openButtonAria': [
-    '切换到全屏代码工作台（Alt+\）',
-    'Switch to fullscreen code workbench (Alt+\)',
+    '切换到全屏代码工作台（Alt+\\）',
+    'Switch to fullscreen code workbench (Alt+\\)',
   ],
   'workbench.returnToChat': ['返回对话', 'Back to chat'],
   'workbench.returnToChatAria': [
-    '返回原会话 {{title}}（Alt+\）',
-    'Return to chat session {{title}} (Alt+\)',
+    '返回原会话 {{title}}（Alt+\\）',
+    'Return to chat session {{title}} (Alt+\\)',
   ],
   'workbench.untitledSession': ['当前会话', 'Current session'],
   'workbench.aiStreaming': ['AI 正在后台生成', 'AI is generating in background'],

@@ -21,7 +21,11 @@ import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage'
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { HOST_UI_COMPONENTS } from './ui-primitives';
-import { crossPluginBus, type CrossPluginBus } from './cross-plugin-bus';
+import {
+  crossPluginBus,
+  PluginCommandUnavailableError,
+  type CrossPluginBus,
+} from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
 import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
@@ -449,6 +453,7 @@ export class TrustedHostPluginLoader {
     this.clientMetrics.clear();
     this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
+    this.crossBus.clearAll();
     this.notifyStateChange();
   }
 
@@ -483,17 +488,24 @@ export class TrustedHostPluginLoader {
       if (!commands?.length) continue;
       const disposers: Array<() => void> = [];
       for (const cmd of commands) {
-        const stubRun = async () => {
+        const stubRun = async (args?: unknown): Promise<unknown> => {
           const activated = await this.activateByEvent(`onCommand:${cmd.id}`, plugin.id);
-          if (!activated) return;
+          if (!activated) {
+            throw new PluginCommandUnavailableError(
+              `Plugin "${plugin.id}" could not activate for command "${cmd.id}".`,
+            );
+          }
           const realCmd = this.registry
             .getCommands()
             .find(
               (item) => item.pluginId === plugin.id && item.id === cmd.id && item.run !== stubRun,
             );
-          if (realCmd) {
-            await realCmd.run();
+          if (!realCmd) {
+            throw new PluginCommandUnavailableError(
+              `Command "${plugin.id}:${cmd.id}" was not registered after activation.`,
+            );
           }
+          return await realCmd.run(args);
         };
         disposers.push(
           this.registry.registerCommand(plugin.id, {
