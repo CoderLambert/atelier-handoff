@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-21T03:20:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -15,6 +15,8 @@ import {
   type MessageConnection,
 } from 'vscode-jsonrpc/node';
 import {
+  CompletionRequest,
+  CompletionResolveRequest,
   DefinitionRequest,
   DidChangeTextDocumentNotification,
   DidCloseTextDocumentNotification,
@@ -30,6 +32,8 @@ import {
   PublishDiagnosticsNotification,
   ReferencesRequest,
   ShutdownRequest,
+  SignatureHelpRequest,
+  SignatureHelpTriggerKind,
   type Diagnostic as ProtocolDiagnostic,
   type Hover as ProtocolHover,
   type Location as ProtocolLocation,
@@ -47,6 +51,12 @@ import type {
   LspSeverity,
 } from '#shared/lsp/index.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
+import {
+  normalizeCompletionItem,
+  normalizeCompletionList,
+  normalizeSignatureHelp,
+  toProtocolCompletionItem,
+} from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
 import { languageIdForPath } from './registry.js';
 import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
@@ -60,6 +70,7 @@ const SHUTDOWN_TIMEOUT_MS = 2_000;
 
 interface OpenDocumentState {
   version: number;
+  lastClientVersion: number | null;
   mtimeMs: number;
   dirty: boolean;
 }
@@ -94,7 +105,11 @@ function toProjectRelativePath(uri: string, projectRoot: string): string | null 
   return relative(normalizedRoot, absolutePath).replace(/\\/gu, '/');
 }
 
-function normalizeDiagnostic(raw: ProtocolDiagnostic, relPath: string): LspDiagnostic {
+function normalizeDiagnostic(
+  raw: ProtocolDiagnostic,
+  relPath: string,
+  serverId: string,
+): LspDiagnostic {
   return {
     path: relPath,
     line: Math.max(1, raw.range.start.line + 1),
@@ -103,7 +118,8 @@ function normalizeDiagnostic(raw: ProtocolDiagnostic, relPath: string): LspDiagn
     endColumn: Math.max(1, raw.range.end.character + 1),
     severity: mapSeverity(raw.severity),
     ...(raw.code !== undefined ? { code: raw.code } : {}),
-    ...(raw.source ? { source: raw.source } : {}),
+    source: raw.source ?? serverId,
+    serverId,
     message: typeof raw.message === 'string' ? raw.message : raw.message.value,
   };
 }
@@ -335,7 +351,7 @@ export async function createStdioLspClient(options: {
     pendingPushFiles.delete(relPath);
     const normalized = rawItems
       .slice(0, MAX_DIAGNOSTICS_PER_FILE)
-      .map((item) => normalizeDiagnostic(item, relPath));
+      .map((item) => normalizeDiagnostic(item, relPath, spec.serverId));
 
     if (normalized.length === 0) {
       diagnosticsByFile.delete(relPath);
@@ -393,6 +409,9 @@ export async function createStdioLspClient(options: {
 
   let supportsPullDiagnostics = false;
   let supportsDocumentSymbols = false;
+  let supportsCompletion = false;
+  let supportsCompletionResolve = false;
+  let supportsSignatureHelp = false;
   try {
     const rootUri = pathToFileURL(spec.root).href;
     const initResult = await sendCancellableRequest(
@@ -425,6 +444,25 @@ export async function createStdioLspClient(options: {
                 documentSymbol: {
                   hierarchicalDocumentSymbolSupport: true,
                 },
+                completion: {
+                  contextSupport: true,
+                  completionItem: {
+                    snippetSupport: true,
+                    documentationFormat: ['markdown', 'plaintext'],
+                    resolveSupport: {
+                      properties: ['documentation', 'detail', 'additionalTextEdits'],
+                    },
+                  },
+                },
+                signatureHelp: {
+                  contextSupport: true,
+                  signatureInformation: {
+                    documentationFormat: ['markdown', 'plaintext'],
+                    parameterInformation: {
+                      labelOffsetSupport: true,
+                    },
+                  },
+                },
               },
             },
           },
@@ -435,6 +473,12 @@ export async function createStdioLspClient(options: {
     );
     supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
+    const completionCap = initResult.capabilities?.completionProvider;
+    supportsCompletion = Boolean(completionCap);
+    supportsCompletionResolve = Boolean(
+      typeof completionCap === 'object' && completionCap !== null && completionCap.resolveProvider,
+    );
+    supportsSignatureHelp = Boolean(initResult.capabilities?.signatureHelpProvider);
     await connection.sendNotification(InitializedNotification.type, {});
     state = 'ready';
   } catch (error) {
@@ -507,7 +551,12 @@ export async function createStdioLspClient(options: {
       if (disposed) return;
       const latest = openDocuments.get(relativePath);
       if (!latest) {
-        openDocuments.set(relativePath, { version: 1, mtimeMs: info.mtimeMs, dirty: false });
+        openDocuments.set(relativePath, {
+          version: 1,
+          lastClientVersion: null,
+          mtimeMs: info.mtimeMs,
+          dirty: false,
+        });
         if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
         await connection.sendNotification(DidOpenTextDocumentNotification.type, {
           textDocument: {
@@ -550,7 +599,12 @@ export async function createStdioLspClient(options: {
     const uri = uriForRelative(relativePath);
     if (!existing) {
       const nextVersion = version ?? 1;
-      openDocuments.set(relativePath, { version: nextVersion, mtimeMs: Date.now(), dirty: true });
+      openDocuments.set(relativePath, {
+        version: nextVersion,
+        lastClientVersion: version ?? null,
+        mtimeMs: Date.now(),
+        dirty: true,
+      });
       await connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: {
           uri,
@@ -562,8 +616,18 @@ export async function createStdioLspClient(options: {
       schedulePullDiagnostics(relativePath);
       return;
     }
+    if (
+      version !== undefined &&
+      existing.lastClientVersion !== null &&
+      version <= existing.lastClientVersion
+    ) {
+      return;
+    }
     const nextVersion = Math.max(existing.version + 1, version ?? existing.version + 1);
     existing.version = nextVersion;
+    if (version !== undefined) {
+      existing.lastClientVersion = version;
+    }
     existing.dirty = true;
     await connection.sendNotification(DidChangeTextDocumentNotification.type, {
       textDocument: { uri, version: nextVersion },
@@ -759,6 +823,78 @@ export async function createStdioLspClient(options: {
         signal,
       );
       return normalizeDocumentSymbols(raw);
+    },
+
+    async getCompletion(relativePath, line, column, reqOptions = {}) {
+      if (!supportsCompletion || disposed) return { isIncomplete: false, items: [] };
+      await ensureFileOpened(relativePath);
+      const context =
+        reqOptions.triggerKind !== undefined || reqOptions.triggerCharacter !== undefined
+          ? {
+              triggerKind: reqOptions.triggerKind ?? 1,
+              ...(reqOptions.triggerCharacter !== undefined
+                ? { triggerCharacter: reqOptions.triggerCharacter }
+                : {}),
+            }
+          : undefined;
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            CompletionRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+              ...(context ? { context } : {}),
+            },
+            token,
+          ),
+        reqOptions.signal,
+        reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeCompletionList(raw, spec.serverId);
+    },
+
+    async resolveCompletionItem(item, signal) {
+      if (!supportsCompletionResolve || disposed) return item;
+      const resolved = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            CompletionResolveRequest.type,
+            toProtocolCompletionItem(item),
+            token,
+          ),
+        signal,
+        DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeCompletionItem(resolved, item.serverId ?? spec.serverId);
+    },
+
+    async getSignatureHelp(relativePath, line, column, reqOptions = {}) {
+      if (!supportsSignatureHelp || disposed) return null;
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            SignatureHelpRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+              context: {
+                triggerKind: reqOptions.triggerCharacter
+                  ? SignatureHelpTriggerKind.TriggerCharacter
+                  : SignatureHelpTriggerKind.Invoked,
+                ...(reqOptions.triggerCharacter
+                  ? { triggerCharacter: reqOptions.triggerCharacter }
+                  : {}),
+                isRetrigger: Boolean(reqOptions.isRetrigger),
+              },
+            },
+            token,
+          ),
+        reqOptions.signal,
+        reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeSignatureHelp(raw);
     },
 
     getStatus() {

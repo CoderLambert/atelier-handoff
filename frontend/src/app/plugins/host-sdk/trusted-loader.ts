@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T22:30:00-08:00
+ * @updated 2026-12-21T03:34:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -27,6 +27,7 @@ import {
   type CrossPluginBus,
 } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
+import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
@@ -749,6 +750,12 @@ export class TrustedHostPluginLoader {
       signal: pluginAbortController.signal,
       registerCleanup: (dispose) => disposables.add(dispose),
     });
+    const editorExtensionsBridge = createWorkbenchEditorExtensionsBridge({
+      isDisposed: () => disposables.isDisposed,
+      getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
+      signal: pluginAbortController.signal,
+      registerCleanup: (dispose) => disposables.add(dispose),
+    });
 
     const workbenchApi: AtelierHostSDK['workbench'] = Object.freeze<AtelierHostSDK['workbench']>({
       getModuleStatus: (moduleId) => {
@@ -840,6 +847,7 @@ export class TrustedHostPluginLoader {
         },
       }),
       diagnostics: diagnosticsBridge.diagnostics,
+      editorExtensions: editorExtensionsBridge,
     });
 
     const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({

@@ -79,6 +79,16 @@
         "projectScoped": true
       },
       {
+        "slot": "ide-sidebar",
+        "id": "editor-extensions",
+        "title": "Extensions",
+        "label": "Extensions",
+        "icon": "blocks",
+        "order": 30,
+        "keepAlive": true,
+        "projectScoped": true
+      },
+      {
         "slot": "ide-bottom-panel",
         "id": "problems",
         "title": "Problems & References",

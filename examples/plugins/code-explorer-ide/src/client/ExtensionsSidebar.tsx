@@ -1,0 +1,535 @@
+/**
+ * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
+ * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、LSP 运行状态与重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
+ * @updated 2026-12-21T04:10:00-08:00
+ */
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import type {
+  AtelierHostSDK,
+  EditorExtensionRuntimeItem,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  PluginSlotRenderProps,
+} from '@atelier/plugin-sdk';
+import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
+import { PLUGIN_ID } from './types';
+
+export type ExtensionFilterTab = 'all' | 'recommended' | 'lsp' | 'editor';
+
+interface ExtensionsSidebarProps extends PluginSlotRenderProps {
+  readonly sdk: AtelierHostSDK;
+}
+
+const FILTER_TABS: readonly {
+  readonly id: ExtensionFilterTab;
+  readonly labelKey: PluginMessageKey;
+}[] = [
+  { id: 'all', labelKey: 'extensions.filterAll' },
+  { id: 'recommended', labelKey: 'extensions.filterRecommended' },
+  { id: 'lsp', labelKey: 'extensions.filterLsp' },
+  { id: 'editor', labelKey: 'extensions.filterEditor' },
+];
+
+function isPluginMessageKey(
+  key: string,
+  dict: Readonly<Record<PluginMessageKey, string>>,
+): key is PluginMessageKey {
+  return Object.prototype.hasOwnProperty.call(dict, key);
+}
+
+function getStatusTone(item: EditorExtensionRuntimeItem): 'ok' | 'warn' | 'err' | 'muted' {
+  if (!item.effectiveEnabled) return 'muted';
+  if (item.manifest.kind !== 'lsp-server') return 'ok';
+  switch (item.runtimeState) {
+    case 'ready':
+    case 'idle':
+      return 'ok';
+    case 'starting':
+      return 'warn';
+    case 'unavailable':
+    case 'broken':
+      return 'err';
+    default:
+      return 'muted';
+  }
+}
+
+function getRuntimeLabelKey(item: EditorExtensionRuntimeItem): PluginMessageKey {
+  if (!item.effectiveEnabled) return 'extensions.statusDisabled';
+  if (item.manifest.kind !== 'lsp-server') return 'extensions.statusActive';
+  switch (item.runtimeState) {
+    case 'ready':
+      return 'extensions.statusRunning';
+    case 'starting':
+      return 'extensions.statusStarting';
+    case 'idle':
+      return 'extensions.statusIdle';
+    case 'unavailable':
+      return 'extensions.statusMissingBinary';
+    case 'broken':
+      return 'extensions.statusError';
+    default:
+      return 'extensions.statusDisabled';
+  }
+}
+
+function getKindBadgeKey(kind: EditorExtensionRuntimeItem['manifest']['kind']): PluginMessageKey {
+  switch (kind) {
+    case 'lsp-server':
+      return 'extensions.kindLsp';
+    case 'snippet-pack':
+      return 'extensions.kindSnippets';
+    default:
+      return 'extensions.kindFeature';
+  }
+}
+
+export function filterExtensionItems(
+  items: readonly EditorExtensionRuntimeItem[],
+  query: string,
+  tab: ExtensionFilterTab,
+  resolveText: (key: string) => string,
+): readonly EditorExtensionRuntimeItem[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  return items.filter((item) => {
+    if (tab === 'recommended' && !item.recommended) return false;
+    if (tab === 'lsp' && item.manifest.kind !== 'lsp-server') return false;
+    if (tab === 'editor' && item.manifest.kind === 'lsp-server') return false;
+    if (!normalizedQuery) return true;
+    const name = resolveText(item.manifest.nameKey).toLowerCase();
+    const desc = resolveText(item.manifest.descriptionKey).toLowerCase();
+    const id = item.manifest.id.toLowerCase();
+    const langs = item.manifest.languages.join(' ').toLowerCase();
+    return (
+      name.includes(normalizedQuery) ||
+      desc.includes(normalizedQuery) ||
+      id.includes(normalizedQuery) ||
+      langs.includes(normalizedQuery)
+    );
+  });
+}
+
+export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
+  const { locale, t } = usePluginI18n();
+  const dict = PLUGIN_I18N_DICTIONARIES[locale];
+  const extApi = sdk.workbench?.editorExtensions;
+
+  const [snapshot, setSnapshot] = useState<EditorExtensionsSnapshot | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string>('');
+  const [query, setQuery] = useState<string>('');
+  const [filterTab, setFilterTab] = useState<ExtensionFilterTab>('all');
+  const [scope, setScope] = useState<EditorExtensionScope>('global');
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+
+  const resolveManifestText = useCallback(
+    (key: string): string => (isPluginMessageKey(key, dict) ? t(key) : key),
+    [dict, t],
+  );
+
+  // If projectId becomes unavailable, fall back to global scope cleanly.
+  useEffect(() => {
+    if (!projectId && scope === 'project') {
+      setScope('global');
+    }
+  }, [projectId, scope]);
+
+  const loadSnapshot = useCallback(async () => {
+    if (!extApi) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const res = await extApi.list({ projectId: projectId ?? null });
+    if (res.ok) {
+      setSnapshot(res.data);
+    } else {
+      setError(res.message ?? t('extensions.loadError'));
+    }
+    setLoading(false);
+  }, [extApi, projectId, t]);
+
+  useEffect(() => {
+    let alive = true;
+    if (!extApi) {
+      setLoading(false);
+      return;
+    }
+    void (async () => {
+      setLoading(true);
+      const res = await extApi.list({ projectId: projectId ?? null });
+      if (!alive) return;
+      if (res.ok) {
+        setSnapshot(res.data);
+        setError('');
+      } else {
+        setError(res.message ?? t('extensions.loadError'));
+      }
+      setLoading(false);
+    })();
+
+    const unsubscribe = extApi.onDidChange(
+      () => {
+        if (!alive) return;
+        void extApi.list({ projectId: projectId ?? null }).then((next) => {
+          if (alive && next.ok) {
+            setSnapshot(next.data);
+          }
+        });
+      },
+      { projectId: projectId ?? null },
+    );
+
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [extApi, projectId, t]);
+
+  const withBusy = useCallback(async (extensionId: string, action: () => Promise<void>) => {
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      next.add(extensionId);
+      return next;
+    });
+    try {
+      await action();
+    } finally {
+      setBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(extensionId);
+        return next;
+      });
+    }
+  }, []);
+
+  const handleSetEnabled = useCallback(
+    (extensionId: string, targetScope: EditorExtensionScope, enabled: boolean | null) => {
+      if (!extApi) return;
+      void withBusy(extensionId, async () => {
+        const res = await extApi.setEnabled({
+          extensionId,
+          scope: targetScope,
+          enabled,
+          projectId: projectId ?? null,
+        });
+        if (res.ok) {
+          setSnapshot((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map((it) =>
+                    it.manifest.id === res.data.manifest.id ? res.data : it,
+                  ),
+                }
+              : prev,
+          );
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t('extensions.actionFailed'),
+            tone: 'error',
+            durationMs: 2600,
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy],
+  );
+
+  const handleRestart = useCallback(
+    (extensionId: string) => {
+      if (!extApi || !projectId) return;
+      void withBusy(extensionId, async () => {
+        const res = await extApi.restart({ extensionId, projectId });
+        if (res.ok) {
+          setSnapshot((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  items: prev.items.map((it) =>
+                    it.manifest.id === res.data.manifest.id ? res.data : it,
+                  ),
+                }
+              : prev,
+          );
+          sdk.ui.toast({
+            message: t('extensions.restarted'),
+            tone: 'info',
+            durationMs: 2000,
+          });
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t('extensions.actionFailed'),
+            tone: 'error',
+            durationMs: 2600,
+          });
+        }
+      });
+    },
+    [extApi, projectId, sdk.ui, t, withBusy],
+  );
+
+  const items = snapshot?.items ?? [];
+  const enabledCount = useMemo(() => items.filter((item) => item.effectiveEnabled).length, [items]);
+  const filteredItems = useMemo(
+    () => filterExtensionItems(items, query, filterTab, resolveManifestText),
+    [filterTab, items, query, resolveManifestText],
+  );
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
+    let nextIdx = idx;
+    if (event.key === 'ArrowRight') nextIdx = (idx + 1) % FILTER_TABS.length;
+    else if (event.key === 'ArrowLeft')
+      nextIdx = (idx - 1 + FILTER_TABS.length) % FILTER_TABS.length;
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = FILTER_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const target = FILTER_TABS[nextIdx];
+    if (target) setFilterTab(target.id);
+  };
+
+  if (!extApi) {
+    return (
+      <div className="ce-ext-sidebar" data-plugin-id={PLUGIN_ID}>
+        <div className="ce-ext-empty">{t('extensions.unavailable')}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ce-ext-sidebar" data-plugin-id={PLUGIN_ID}>
+      <div className="ce-ext-header">
+        <div className="ce-ext-title-row">
+          <span className="ce-ext-title">{t('extensions.title')}</span>
+          <span className="ce-ext-count">
+            {t('extensions.enabledCount', { enabled: enabledCount, total: items.length })}
+          </span>
+        </div>
+        <button
+          type="button"
+          className="ce-icon-btn"
+          title={t('extensions.refresh')}
+          aria-label={t('extensions.refresh')}
+          onClick={() => void loadSnapshot()}
+        >
+          ↻
+        </button>
+      </div>
+
+      <div className="ce-ext-controls">
+        <div className="ce-ext-scope-bar" role="radiogroup" aria-label={t('extensions.scopeLabel')}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={scope === 'global'}
+            className="ce-ext-scope-btn"
+            data-active={scope === 'global'}
+            onClick={() => setScope('global')}
+          >
+            {t('extensions.scopeGlobal')}
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={scope === 'project'}
+            className="ce-ext-scope-btn"
+            data-active={scope === 'project'}
+            disabled={!projectId}
+            onClick={() => setScope('project')}
+          >
+            {t('extensions.scopeProject')}
+          </button>
+        </div>
+
+        <div className="ce-ext-search-wrap">
+          <input
+            type="text"
+            className="ce-input ce-ext-search-input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('extensions.searchPlaceholder')}
+            aria-label={t('extensions.searchAria')}
+          />
+          {query && (
+            <button
+              type="button"
+              className="ce-icon-btn ce-icon-btn--sm ce-ext-search-clear"
+              title={t('extensions.clearFilter')}
+              aria-label={t('extensions.clearFilter')}
+              onClick={() => setQuery('')}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        <div className="ce-ext-tabs" role="tablist" aria-label={t('extensions.filterAria')}>
+          {FILTER_TABS.map((tab, idx) => {
+            const active = filterTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                className="ce-ext-tab"
+                data-active={active}
+                onClick={() => setFilterTab(tab.id)}
+                onKeyDown={(ev) => handleTabKeyDown(ev, idx)}
+              >
+                {t(tab.labelKey)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="ce-ext-list">
+        {loading && items.length === 0 ? (
+          <div className="ce-ext-empty">{t('extensions.loading')}</div>
+        ) : error && items.length === 0 ? (
+          <div className="ce-ext-empty">
+            <div>{error}</div>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              onClick={() => void loadSnapshot()}
+            >
+              {t('extensions.retry')}
+            </button>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="ce-ext-empty">
+            <div>{t('extensions.emptyFilter')}</div>
+            {(query || filterTab !== 'all') && (
+              <button
+                type="button"
+                className="ce-btn ce-btn-outline"
+                onClick={() => {
+                  setQuery('');
+                  setFilterTab('all');
+                }}
+              >
+                {t('extensions.clearFilter')}
+              </button>
+            )}
+          </div>
+        ) : (
+          filteredItems.map((item) => {
+            const id = item.manifest.id;
+            const name = resolveManifestText(item.manifest.nameKey);
+            const description = resolveManifestText(item.manifest.descriptionKey);
+            const busy = busyIds.has(id);
+            const tone = getStatusTone(item);
+            const statusLabel = t(getRuntimeLabelKey(item));
+            const isLsp = item.manifest.kind === 'lsp-server';
+
+            return (
+              <div key={id} className="ce-ext-card" data-enabled={item.effectiveEnabled}>
+                <div className="ce-ext-card-top">
+                  <div className="ce-ext-card-heading">
+                    <span className="ce-ext-card-name" title={name}>
+                      {name}
+                    </span>
+                    <div className="ce-ext-badges">
+                      <span className="ce-ext-badge">{t(getKindBadgeKey(item.manifest.kind))}</span>
+                      {item.recommended && (
+                        <span className="ce-ext-badge ce-ext-badge--rec">
+                          {t('extensions.recommendedBadge')}
+                        </span>
+                      )}
+                      {scope === 'global' && item.projectOverride !== null && (
+                        <span className="ce-ext-badge ce-ext-badge--override">
+                          {t('extensions.projectOverrideBadge')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {scope === 'global' && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={item.globalEnabled}
+                      aria-label={name}
+                      disabled={busy}
+                      className="ce-ext-switch"
+                      data-checked={item.globalEnabled}
+                      onClick={() => handleSetEnabled(id, 'global', !item.globalEnabled)}
+                    >
+                      <span className="ce-ext-switch-thumb" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="ce-ext-card-desc">{description}</div>
+
+                <div className="ce-ext-card-footer">
+                  <div className="ce-ext-status" data-tone={tone}>
+                    <span className="ce-ext-status-dot" />
+                    <span className="ce-ext-status-text">{statusLabel}</span>
+                    {item.resolvedVersion && (
+                      <span className="ce-ext-version">v{item.resolvedVersion}</span>
+                    )}
+                  </div>
+
+                  {isLsp && projectId && item.effectiveEnabled && (
+                    <button
+                      type="button"
+                      className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                      disabled={busy}
+                      onClick={() => handleRestart(id)}
+                    >
+                      {t('extensions.restart')}
+                    </button>
+                  )}
+                </div>
+
+                {scope === 'project' && projectId && (
+                  <div
+                    className="ce-ext-override-bar"
+                    role="radiogroup"
+                    aria-label={t('extensions.overrideAria', { name })}
+                  >
+                    {(
+                      [
+                        { value: null, labelKey: 'extensions.overrideInherit' },
+                        { value: true, labelKey: 'extensions.overrideOn' },
+                        { value: false, labelKey: 'extensions.overrideOff' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = item.projectOverride === opt.value;
+                      return (
+                        <button
+                          key={String(opt.value)}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={busy}
+                          className="ce-ext-override-btn"
+                          data-active={active}
+                          onClick={() => handleSetEnabled(id, 'project', opt.value)}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {item.lastError && (
+                  <div className="ce-ext-error-note" title={item.lastError}>
+                    {item.lastError}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

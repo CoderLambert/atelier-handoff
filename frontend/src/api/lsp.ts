@@ -1,21 +1,30 @@
 /**
- * @file 提供前端宿主 LSP 诊断/语义导航与受控文件保存的强类型 HTTP API 客户端。
+ * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-21T03:30:00-08:00
  */
 import { z } from 'zod';
 import {
+  lspCompletionItemSchema,
+  lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
   lspDocumentSymbolSchema,
   lspHoverResultSchema,
   lspLocationSchema,
+  lspPathEntriesResponseSchema,
+  lspSignatureHelpSchema,
   lspStatusSummarySchema,
   saveProjectFileResponseSchema,
+  type LspCompletionItem,
+  type LspCompletionList,
+  type LspCompletionTriggerKind,
   type LspDiagnosticsListResponse,
   type LspDocumentSymbol,
   type LspHoverResult,
   type LspLocation,
+  type LspPathEntry,
   type LspSeverity,
+  type LspSignatureHelp,
   type LspStatusSummary,
   type SaveProjectFileRequest,
   type SaveProjectFileResponse,
@@ -32,6 +41,14 @@ const lspHoverResponseSchema = z.looseObject({
 
 const lspDocumentSymbolsResponseSchema = z.looseObject({
   symbols: z.array(lspDocumentSymbolSchema),
+});
+
+const lspCompletionResolveResponseSchema = z.looseObject({
+  item: lspCompletionItemSchema,
+});
+
+const lspSignatureHelpResponseSchema = z.looseObject({
+  signatureHelp: lspSignatureHelpSchema.nullable(),
 });
 
 const lspOkResponseSchema = z.looseObject({
@@ -130,6 +147,74 @@ export async function getLspDocumentSymbols(
     schema: lspDocumentSymbolsResponseSchema,
   });
   return res.symbols;
+}
+
+export function getLspCompletion(
+  projectId: string,
+  request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly triggerKind?: LspCompletionTriggerKind;
+    readonly triggerCharacter?: string;
+    readonly serverId?: string;
+  },
+  signal?: AbortSignal,
+): Promise<LspCompletionList> {
+  return api(`${projectLspBase(projectId)}/completion`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCompletionListSchema,
+  });
+}
+
+export async function resolveLspCompletionItem(
+  projectId: string,
+  request: { readonly path: string; readonly item: LspCompletionItem },
+  signal?: AbortSignal,
+): Promise<LspCompletionItem> {
+  const res = await api(`${projectLspBase(projectId)}/completion-resolve`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCompletionResolveResponseSchema,
+  });
+  return res.item;
+}
+
+export async function getLspSignatureHelp(
+  projectId: string,
+  request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly triggerCharacter?: string;
+    readonly isRetrigger?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<LspSignatureHelp | null> {
+  const res = await api(`${projectLspBase(projectId)}/signature-help`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspSignatureHelpResponseSchema,
+  });
+  return res.signatureHelp;
+}
+
+export async function listLspPathEntries(
+  projectId: string,
+  request: { readonly fromPath: string; readonly dirPrefix: string },
+  signal?: AbortSignal,
+): Promise<readonly LspPathEntry[]> {
+  const res = await api(`${projectLspBase(projectId)}/path-entries`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspPathEntriesResponseSchema,
+  });
+  return res.entries;
 }
 
 export async function syncLspDocument(

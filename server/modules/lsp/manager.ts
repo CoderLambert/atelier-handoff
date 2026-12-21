@@ -1,20 +1,29 @@
 /**
- * @file 宿主统一 LSP 生命周期管理器。
- * @implementation 对标 OpenCode 架构：按 (projectId, serverId, nearestRoot) 单例复用、spawning 并发去重与关停/销毁代际保护、60s broken 熔断冷却、10 分钟空闲回收与工作区路径安全护栏。
- * @updated 2026-12-21T01:40:00-08:00
+ * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
+ * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
+ * @updated 2026-12-21T03:18:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type {
+  LspCompletionItem,
+  LspCompletionList,
   LspDiagnostic,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
   LspServerStatus,
+  LspSignatureHelp,
   LspStatusSummary,
 } from '#shared/lsp/index.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import {
+  createDiagnosticsBucketStore,
+  dedupeLocations,
+  runMultiCompletionWithDualTimeout,
+} from './aggregation.js';
+import { mergeHoverResults } from './completion.js';
 import { createStdioLspClient } from './jsonrpc-client.js';
 import { createDefaultLspAdapters } from './registry.js';
 import type { LspBackendClient, LspManager, LspManagerOptions, LspServerAdapter } from './types.js';
@@ -24,6 +33,9 @@ const DEFAULT_BROKEN_COOLDOWN_MS = 60 * 1000;
 const IDLE_SWEEP_INTERVAL_MS = 60 * 1000;
 const DEFAULT_DIAGNOSTICS_LIMIT = 50;
 const MAX_DIAGNOSTICS_LIMIT = 200;
+const DEFAULT_COMPLETION_SOFT_TIMEOUT_MS = 350;
+const DEFAULT_COMPLETION_HARD_TIMEOUT_MS = 1_500;
+const DEFAULT_HOVER_TIMEOUT_MS = 800;
 
 interface ActiveClientRecord {
   readonly projectId: string;
@@ -45,18 +57,46 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const adapters = options.adapters ?? createDefaultLspAdapters();
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
   const brokenCooldownMs = options.brokenCooldownMs ?? DEFAULT_BROKEN_COOLDOWN_MS;
+  const completionSoftTimeoutMs =
+    options.completionSoftTimeoutMs ?? DEFAULT_COMPLETION_SOFT_TIMEOUT_MS;
+  const completionHardTimeoutMs =
+    options.completionHardTimeoutMs ?? DEFAULT_COMPLETION_HARD_TIMEOUT_MS;
   const stdioFactory = options.createStdioClient ?? createStdioLspClient;
   const emitDiagnostics = options.emitDiagnostics ?? (() => undefined);
+  const isServerEnabled = options.isServerEnabled ?? (() => true);
 
   const clients = new Map<string, ActiveClientRecord>();
-  const spawning = new Map<string, Promise<LspBackendClient | null>>();
+  const spawning = new Map<
+    string,
+    {
+      readonly projectId: string;
+      readonly serverId: string;
+      readonly promise: Promise<LspBackendClient | null>;
+    }
+  >();
   const broken = new Map<string, BrokenRecord>();
   const projectEpochs = new Map<string, number>();
+  const serverEpochs = new Map<string, number>();
+  const diagnosticBuckets = createDiagnosticsBucketStore();
   let managerDisposed = false;
 
   const getProjectEpoch = (projectId: string): number => projectEpochs.get(projectId) ?? 0;
   const bumpProjectEpoch = (projectId: string): void => {
     projectEpochs.set(projectId, getProjectEpoch(projectId) + 1);
+  };
+  const serverEpochKey = (projectId: string, serverId: string): string =>
+    `${projectId}:${serverId}`;
+  const getServerEpoch = (projectId: string, serverId: string): number =>
+    serverEpochs.get(serverEpochKey(projectId, serverId)) ?? 0;
+  const bumpServerEpoch = (projectId: string, serverId: string): void => {
+    serverEpochs.set(serverEpochKey(projectId, serverId), getServerEpoch(projectId, serverId) + 1);
+  };
+
+  const clearAndEmitServerBuckets = (projectId: string, serverId: string): void => {
+    const events = diagnosticBuckets.clearServer(projectId, serverId);
+    for (const event of events) {
+      emitDiagnostics(event);
+    }
   };
 
   const sweepTimer = setInterval(
@@ -65,6 +105,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       for (const [key, rec] of clients.entries()) {
         if (now - rec.lastActivityAt >= idleTimeoutMs) {
           clients.delete(key);
+          clearAndEmitServerBuckets(rec.projectId, rec.client.serverId);
           void rec.client.dispose();
         }
       }
@@ -86,12 +127,18 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     return root;
   };
 
-  const findAdapterForPath = (filePath: string): LspServerAdapter | null => {
+  const findAdaptersForPath = (
+    filePath: string,
+    projectId: string,
+    serverIdFilter?: string,
+  ): readonly LspServerAdapter[] => {
     const ext = extname(filePath).toLowerCase();
-    for (const adapter of adapters) {
-      if (adapter.extensions.includes(ext)) return adapter;
-    }
-    return null;
+    const matched = adapters.filter((adapter) => {
+      if (!adapter.extensions.includes(ext)) return false;
+      if (serverIdFilter && adapter.id !== serverIdFilter) return false;
+      return isServerEnabled(projectId, adapter.id);
+    });
+    return matched.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
   };
 
   const resolveSafeFile = async (
@@ -108,17 +155,15 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     return { absolutePath, normalizedRelative };
   };
 
-  const getOrSpawnClient = async (
+  const getOrSpawnClientForAdapter = async (
     projectId: string,
     projectRoot: string,
     absoluteFilePath: string,
+    adapter: LspServerAdapter,
   ): Promise<LspBackendClient | null> => {
-    if (managerDisposed) return null;
-    const adapter = findAdapterForPath(absoluteFilePath);
-    if (!adapter) return null;
-
+    if (managerDisposed || !isServerEnabled(projectId, adapter.id)) return null;
     const nearestRoot = await adapter.resolveRoot(absoluteFilePath, projectRoot);
-    if (!nearestRoot || managerDisposed) return null;
+    if (!nearestRoot || managerDisposed || !isServerEnabled(projectId, adapter.id)) return null;
 
     const key = `${projectId}:${adapter.id}:${nearestRoot}`;
     const existing = clients.get(key);
@@ -129,34 +174,47 @@ export function createLspManager(options: LspManagerOptions): LspManager {
 
     const brokenEntry = broken.get(key);
     if (brokenEntry) {
-      if (Date.now() - brokenEntry.failedAt < brokenCooldownMs) {
-        return null;
-      }
+      if (Date.now() - brokenEntry.failedAt < brokenCooldownMs) return null;
       broken.delete(key);
     }
 
     const inflight = spawning.get(key);
-    if (inflight) {
-      return inflight;
-    }
+    if (inflight) return inflight.promise;
 
     const spawnEpoch = getProjectEpoch(projectId);
+    const spawnServerEpoch = getServerEpoch(projectId, adapter.id);
+    const isStaleSpawn = (): boolean =>
+      managerDisposed ||
+      getProjectEpoch(projectId) !== spawnEpoch ||
+      getServerEpoch(projectId, adapter.id) !== spawnServerEpoch;
     let resolvedBackend: 'stdio' | 'ts-native' = 'stdio';
     let spawnPromise: Promise<LspBackendClient | null> | undefined;
     spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
         const spec = await adapter.resolveSpawn(nearestRoot, projectRoot);
-        if (!spec || managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) return null;
+        if (!spec || isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
+          return null;
+        }
         resolvedBackend = spec.backend;
 
         const client = await stdioFactory({
           spec,
           projectId,
           projectRoot,
-          onDiagnostics: emitDiagnostics,
+          onDiagnostics: (event) => {
+            if (isStaleSpawn()) return;
+            const merged = diagnosticBuckets.setBucket(
+              projectId,
+              event.path,
+              spec.serverId,
+              event.diagnostics,
+            );
+            emitDiagnostics(merged);
+          },
           onBroken: (reason) => {
             clients.delete(key);
-            if (managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) return;
+            clearAndEmitServerBuckets(projectId, spec.serverId);
+            if (isStaleSpawn()) return;
             broken.set(key, {
               projectId,
               serverId: spec.serverId,
@@ -169,20 +227,15 @@ export function createLspManager(options: LspManagerOptions): LspManager {
           },
         });
 
-        // If manager or project was disposed while spawning, immediately dispose to prevent leaks.
-        if (managerDisposed || getProjectEpoch(projectId) !== spawnEpoch) {
+        if (isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
           await client.dispose();
           return null;
         }
 
-        clients.set(key, {
-          projectId,
-          client,
-          lastActivityAt: Date.now(),
-        });
+        clients.set(key, { projectId, client, lastActivityAt: Date.now() });
         return client;
       } catch (error) {
-        if (!managerDisposed && getProjectEpoch(projectId) === spawnEpoch) {
+        if (!isStaleSpawn()) {
           const reason = error instanceof Error ? error.message : String(error);
           broken.set(key, {
             projectId,
@@ -196,14 +249,69 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         }
         return null;
       } finally {
-        if (spawning.get(key) === spawnPromise) {
-          spawning.delete(key);
-        }
+        if (spawning.get(key)?.promise === spawnPromise) spawning.delete(key);
       }
     })();
 
-    spawning.set(key, spawnPromise);
+    spawning.set(key, { projectId, serverId: adapter.id, promise: spawnPromise });
     return spawnPromise;
+  };
+
+  const getOrSpawnClientsForPath = async (
+    projectId: string,
+    projectRoot: string,
+    absoluteFilePath: string,
+    serverIdFilter?: string,
+  ): Promise<LspBackendClient[]> => {
+    const matched = findAdaptersForPath(absoluteFilePath, projectId, serverIdFilter);
+    if (matched.length === 0) return [];
+    const settled = await Promise.allSettled(
+      matched.map((adapter) =>
+        getOrSpawnClientForAdapter(projectId, projectRoot, absoluteFilePath, adapter),
+      ),
+    );
+    const active: LspBackendClient[] = [];
+    for (const result of settled) {
+      if (result.status === 'fulfilled' && result.value) {
+        active.push(result.value);
+      }
+    }
+    return active;
+  };
+
+  const disposeMatchingClients = async (
+    projectId: string | null,
+    serverId: string,
+  ): Promise<void> => {
+    const disposals: Promise<void>[] = [];
+    const clearedProjects = new Set<string>();
+    for (const [key, rec] of clients.entries()) {
+      if (rec.client.serverId !== serverId) continue;
+      if (projectId !== null && rec.projectId !== projectId) continue;
+      clients.delete(key);
+      clearedProjects.add(rec.projectId);
+      disposals.push(rec.client.dispose());
+    }
+    for (const [key, entry] of spawning.entries()) {
+      if (entry.serverId !== serverId) continue;
+      if (projectId !== null && entry.projectId !== projectId) continue;
+      spawning.delete(key);
+      clearedProjects.add(entry.projectId);
+    }
+    for (const [key, b] of broken.entries()) {
+      if (b.serverId !== serverId) continue;
+      if (projectId !== null && b.projectId !== projectId) continue;
+      broken.delete(key);
+      clearedProjects.add(b.projectId);
+    }
+    if (projectId !== null) {
+      clearedProjects.add(projectId);
+    }
+    for (const pid of clearedProjects) {
+      bumpServerEpoch(pid, serverId);
+      clearAndEmitServerBuckets(pid, serverId);
+    }
+    await Promise.allSettled(disposals);
   };
 
   return {
@@ -254,20 +362,37 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, query.path);
         normalizedPath = normalizedRelative;
         query.signal?.throwIfAborted();
-        const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-        if (client) {
-          const list = await client.waitForDiagnostics(
-            normalizedRelative,
-            query.waitMs ?? 3_000,
-            query.signal,
+        const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+        if (activeClients.length > 0) {
+          const settled = await Promise.allSettled(
+            activeClients.map(async (client) => {
+              const list = await client.waitForDiagnostics(
+                normalizedRelative,
+                query.waitMs ?? 3_000,
+                query.signal,
+              );
+              diagnosticBuckets.setBucket(projectId, normalizedRelative, client.serverId, list);
+              return list;
+            }),
           );
-          collected = [...list];
+          for (const result of settled) {
+            if (result.status === 'rejected' && query.signal?.aborted) {
+              throw result.reason;
+            }
+          }
+          collected = [...diagnosticBuckets.getMergedForFile(projectId, normalizedRelative)];
         }
       } else {
         for (const rec of clients.values()) {
           if (rec.projectId !== projectId) continue;
           rec.lastActivityAt = Date.now();
-          collected.push(...rec.client.getDiagnostics());
+          for (const item of rec.client.getDiagnostics()) {
+            collected.push({
+              ...item,
+              serverId: item.serverId ?? rec.client.serverId,
+              source: item.source ?? rec.client.serverId,
+            });
+          }
         }
       }
 
@@ -292,9 +417,27 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client) return [];
-      return client.getDefinition(normalizedRelative, line, column, signal);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      if (activeClients.length === 0) return [];
+      if (activeClients.length === 1) {
+        const single = activeClients[0];
+        return single ? single.getDefinition(normalizedRelative, line, column, signal) : [];
+      }
+      const settled = await Promise.allSettled(
+        activeClients.map((client) =>
+          client.getDefinition(normalizedRelative, line, column, signal),
+        ),
+      );
+      for (const r of settled) {
+        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
+      }
+      return dedupeLocations(
+        settled
+          .filter(
+            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
+          )
+          .map((r) => r.value),
+      );
     },
 
     async getReferences(
@@ -307,17 +450,56 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client) return [];
-      return client.getReferences(normalizedRelative, line, column, includeDeclaration, signal);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      if (activeClients.length === 0) return [];
+      if (activeClients.length === 1) {
+        const single = activeClients[0];
+        return single
+          ? single.getReferences(normalizedRelative, line, column, includeDeclaration, signal)
+          : [];
+      }
+      const settled = await Promise.allSettled(
+        activeClients.map((client) =>
+          client.getReferences(normalizedRelative, line, column, includeDeclaration, signal),
+        ),
+      );
+      for (const r of settled) {
+        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
+      }
+      return dedupeLocations(
+        settled
+          .filter(
+            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
+          )
+          .map((r) => r.value),
+      );
     },
 
     async getHover(projectId, relativePath, line, column, signal): Promise<LspHoverResult | null> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client) return null;
-      return client.getHover(normalizedRelative, line, column, signal);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      if (activeClients.length === 0) return null;
+      if (activeClients.length === 1) {
+        const single = activeClients[0];
+        return single ? single.getHover(normalizedRelative, line, column, signal) : null;
+      }
+      const timeoutCtrl = new AbortController();
+      const timer = setTimeout(() => timeoutCtrl.abort(), DEFAULT_HOVER_TIMEOUT_MS);
+      timer.unref?.();
+      const onExternalAbort = () => timeoutCtrl.abort();
+      signal?.addEventListener('abort', onExternalAbort, { once: true });
+      try {
+        const settled = await Promise.allSettled(
+          activeClients.map((client) =>
+            client.getHover(normalizedRelative, line, column, timeoutCtrl.signal),
+          ),
+        );
+        return mergeHoverResults(settled.map((r) => (r.status === 'fulfilled' ? r.value : null)));
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', onExternalAbort);
+      }
     },
 
     async getDocumentSymbols(
@@ -327,39 +509,168 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspDocumentSymbol[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client || !client.getDocumentSymbols) return [];
-      return client.getDocumentSymbols(normalizedRelative, signal);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      for (const client of activeClients) {
+        if (!client.getDocumentSymbols) continue;
+        const symbols = await client.getDocumentSymbols(normalizedRelative, signal).catch(() => []);
+        if (symbols.length > 0) return symbols;
+      }
+      return [];
+    },
+
+    async getCompletion(
+      projectId,
+      relativePath,
+      line,
+      column,
+      queryOptions = {},
+    ): Promise<LspCompletionList> {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(
+        projectId,
+        projectRoot,
+        absolutePath,
+        queryOptions.serverId,
+      );
+      return runMultiCompletionWithDualTimeout({
+        clients: activeClients,
+        relativePath: normalizedRelative,
+        line,
+        column,
+        triggerKind: queryOptions.triggerKind,
+        triggerCharacter: queryOptions.triggerCharacter,
+        softTimeoutMs: completionSoftTimeoutMs,
+        hardTimeoutMs: completionHardTimeoutMs,
+        signal: queryOptions.signal,
+      });
+    },
+
+    async resolveCompletionItem(projectId, relativePath, item, signal): Promise<LspCompletionItem> {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(
+        projectId,
+        projectRoot,
+        absolutePath,
+        item.serverId,
+      );
+      const target = activeClients.find((c) => typeof c.resolveCompletionItem === 'function');
+      if (!target || !target.resolveCompletionItem) return item;
+      return target.resolveCompletionItem(item, signal).catch(() => item);
+    },
+
+    async getSignatureHelp(
+      projectId,
+      relativePath,
+      line,
+      column,
+      queryOptions = {},
+    ): Promise<LspSignatureHelp | null> {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const candidates = activeClients.filter(
+        (
+          client,
+        ): client is LspBackendClient & {
+          getSignatureHelp: NonNullable<LspBackendClient['getSignatureHelp']>;
+        } => typeof client.getSignatureHelp === 'function',
+      );
+      if (candidates.length === 0) return null;
+      const results = await Promise.all(
+        candidates.map((client) =>
+          client
+            .getSignatureHelp(normalizedRelative, line, column, {
+              triggerCharacter: queryOptions.triggerCharacter,
+              isRetrigger: queryOptions.isRetrigger,
+              signal: queryOptions.signal,
+              timeoutMs: completionHardTimeoutMs,
+            })
+            .catch(() => null),
+        ),
+      );
+      for (const result of results) {
+        if (result && result.signatures.length > 0) return result;
+      }
+      return null;
     },
 
     async syncDocument(projectId, relativePath, content, version) {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client) return;
-      await client.syncDocument(normalizedRelative, content, version);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      if (activeClients.length === 0) return;
+      await Promise.allSettled(
+        activeClients.map((client) => client.syncDocument(normalizedRelative, content, version)),
+      );
     },
 
     async notifySaved(projectId, relativePath, content) {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const client = await getOrSpawnClient(projectId, projectRoot, absolutePath);
-      if (!client) return;
-      await client.notifySaved(normalizedRelative, content);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      if (activeClients.length === 0) return;
+      await Promise.allSettled(
+        activeClients.map((client) => client.notifySaved(normalizedRelative, content)),
+      );
     },
 
     async closeDocument(projectId, relativePath) {
       const projectRoot = requireProjectRoot(projectId);
-      // Allow closing already-opened documents even if the file was deleted externally.
       const { normalizedRelative } = await resolveSafeFile(projectRoot, relativePath, true);
+      const activeForProject = [...clients.values()].filter((rec) => rec.projectId === projectId);
+      await Promise.allSettled(
+        activeForProject.map((rec) => rec.client.closeDocument(normalizedRelative)),
+      );
+    },
+
+    async restartServer(projectId, serverId) {
+      requireProjectRoot(projectId);
+      await disposeMatchingClients(projectId, serverId);
+    },
+
+    async syncServerEnabled(projectId, serverId, enabled) {
+      if (projectId !== null) {
+        if (!enabled || !isServerEnabled(projectId, serverId)) {
+          await disposeMatchingClients(projectId, serverId);
+          return;
+        }
+        for (const [key, b] of broken.entries()) {
+          if (b.serverId === serverId && b.projectId === projectId) {
+            broken.delete(key);
+          }
+        }
+        return;
+      }
+
+      const affectedProjects = new Set<string>();
       for (const rec of clients.values()) {
-        if (rec.projectId !== projectId) continue;
-        await rec.client.closeDocument(normalizedRelative);
+        if (rec.client.serverId === serverId) affectedProjects.add(rec.projectId);
+      }
+      for (const entry of spawning.values()) {
+        if (entry.serverId === serverId) affectedProjects.add(entry.projectId);
+      }
+      for (const b of broken.values()) {
+        if (b.serverId === serverId) affectedProjects.add(b.projectId);
+      }
+
+      for (const pid of affectedProjects) {
+        if (!isServerEnabled(pid, serverId)) {
+          await disposeMatchingClients(pid, serverId);
+        } else {
+          for (const [key, b] of broken.entries()) {
+            if (b.serverId === serverId && b.projectId === pid) {
+              broken.delete(key);
+            }
+          }
+        }
       }
     },
 
     async disposeProject(projectId) {
       bumpProjectEpoch(projectId);
+      diagnosticBuckets.clearProject(projectId);
       const disposals: Promise<void>[] = [];
       for (const [key, rec] of clients.entries()) {
         if (rec.projectId === projectId) {
@@ -376,6 +687,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     async disposeAll() {
       managerDisposed = true;
       clearInterval(sweepTimer);
+      diagnosticBuckets.clearAll();
       const disposals: Promise<void>[] = [];
       for (const rec of clients.values()) {
         disposals.push(rec.client.dispose());

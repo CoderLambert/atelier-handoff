@@ -1,0 +1,436 @@
+/**
+ * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
+ * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
+ * @updated 2026-12-21T04:00:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type * as Monaco from 'monaco-editor';
+import {
+  BUILTIN_EDITOR_EXTENSIONS,
+  type EditorExtensionsSnapshot,
+} from '@shared/editor-extensions';
+import type { LspPathEntry } from '@shared/lsp';
+import { MonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
+import { attachModelToBackendLsp } from './monaco-lsp-bridge';
+import {
+  mapLspCompletionItemToMonaco,
+  mapLspSignatureHelpToMonaco,
+} from './monaco-lsp-completion-mappers';
+import { emmetExtension, expandEmmetAbbreviation } from './extensions/emmet';
+import { detectOpeningTagForAutoClose, jsxAutoCloseExtension } from './extensions/jsx-auto-close';
+import {
+  PATH_INTELLISENSE_EXTENSION_ID,
+  createPathIntellisenseExtension,
+  extractRelativePathMatch,
+  formatPathInsertText,
+} from './extensions/path-intellisense';
+import { reactSnippetsExtension } from './extensions/react-snippets';
+
+interface RegisteredCompletionProvider {
+  readonly language: string;
+  readonly provider: Monaco.languages.CompletionItemProvider;
+  disposed: boolean;
+}
+
+function createFakeMonacoHarness() {
+  const completionProviders: RegisteredCompletionProvider[] = [];
+  const monacoStub = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+    languages: {
+      CompletionItemKind: {
+        Method: 0,
+        Function: 1,
+        Constructor: 2,
+        Field: 3,
+        Variable: 4,
+        Class: 5,
+        Struct: 6,
+        Interface: 7,
+        Module: 8,
+        Property: 9,
+        Event: 10,
+        Operator: 11,
+        Unit: 12,
+        Value: 13,
+        Constant: 14,
+        Enum: 15,
+        EnumMember: 16,
+        Keyword: 17,
+        Text: 18,
+        Color: 19,
+        File: 20,
+        Reference: 21,
+        Folder: 23,
+        TypeParameter: 24,
+        Snippet: 27,
+      },
+      CompletionItemInsertTextRule: {
+        InsertAsSnippet: 4,
+      },
+      registerDefinitionProvider: () => ({ dispose() {} }),
+      registerReferenceProvider: () => ({ dispose() {} }),
+      registerDocumentSymbolProvider: () => ({ dispose() {} }),
+      registerHoverProvider: () => ({ dispose() {} }),
+      registerSignatureHelpProvider: () => ({ dispose() {} }),
+      registerCompletionItemProvider: (
+        language: string,
+        provider: Monaco.languages.CompletionItemProvider,
+      ) => {
+        const record: RegisteredCompletionProvider = { language, provider, disposed: false };
+        completionProviders.push(record);
+        return {
+          dispose() {
+            record.disposed = true;
+          },
+        };
+      },
+    },
+    editor: {
+      registerEditorOpener: () => ({ dispose() {} }),
+      setModelMarkers: () => {},
+    },
+    Uri: {
+      parse: (v: string) => ({ toString: () => v }),
+    },
+  };
+
+  return {
+    monaco: monacoStub as unknown as typeof Monaco,
+    completionProviders,
+  };
+}
+
+function createFakeModel(initialContent: string, languageId = 'typescript') {
+  let content = initialContent;
+  let disposed = false;
+  const modelStub = {
+    getValue: () => content,
+    setValue: (next: string) => {
+      content = next;
+    },
+    getLanguageId: () => languageId,
+    isDisposed: () => disposed,
+    getValueInRange: (range: Monaco.IRange) => {
+      const lines = content.split('\n');
+      const line = lines[range.startLineNumber - 1] ?? '';
+      return line.slice(Math.max(0, range.startColumn - 1), Math.max(0, range.endColumn - 1));
+    },
+    getLineContent: (lineNumber: number) => content.split('\n')[lineNumber - 1] ?? '',
+    uri: { toString: () => 'atelier://proj-1/src/App.tsx', path: '/src/App.tsx' },
+  };
+  return {
+    model: modelStub as unknown as Monaco.editor.ITextModel,
+    setContent: (next: string) => {
+      content = next;
+    },
+    markDisposed: () => {
+      disposed = true;
+    },
+  };
+}
+
+function createFakeEditor(model: Monaco.editor.ITextModel) {
+  let contentListeners = 0;
+  let disposedListeners = 0;
+  const editorStub = {
+    getModel: () => model,
+    getPosition: () => ({ lineNumber: 1, column: 1 }),
+    onDidChangeModelContent: () => {
+      contentListeners += 1;
+      return {
+        dispose() {
+          disposedListeners += 1;
+        },
+      };
+    },
+    executeEdits: () => true,
+    setPosition: () => {},
+  };
+  return {
+    editor: editorStub as unknown as Monaco.editor.IStandaloneCodeEditor,
+    getCounts: () => ({ contentListeners, disposedListeners }),
+  };
+}
+
+function buildSnapshot(
+  enabledMap: Readonly<Record<string, boolean>>,
+  settingsMap: Readonly<Record<string, Record<string, unknown>>> = {},
+): EditorExtensionsSnapshot {
+  return {
+    projectId: 'proj-1',
+    updatedAt: new Date().toISOString(),
+    items: BUILTIN_EDITOR_EXTENSIONS.map((manifest) => ({
+      manifest,
+      installState: 'installed',
+      globalEnabled: enabledMap[manifest.id] ?? manifest.defaultEnabled,
+      projectOverride: null,
+      effectiveEnabled: enabledMap[manifest.id] ?? manifest.defaultEnabled,
+      effectiveSettings: settingsMap[manifest.id] ?? {},
+      recommended: false,
+      runtimeState: manifest.kind === 'lsp-server' ? 'idle' : undefined,
+    })),
+  };
+}
+
+test('flushSyncNow cancels pending debounce timer, shares monotonic version, and short-circuits unchanged content', async () => {
+  const { monaco } = createFakeMonacoHarness();
+  const { model, setContent } = createFakeModel('const a = 1;');
+  const syncCalls: Array<{ content: string; version?: number }> = [];
+  let closed = 0;
+
+  const handle = attachModelToBackendLsp(
+    monaco,
+    model,
+    { projectId: 'proj-1', filePath: 'src/App.tsx', manageDiagnostics: false },
+    {
+      syncDocument: async (_pid, req) => {
+        syncCalls.push({ content: req.content, version: req.version });
+      },
+      closeDocument: async () => {
+        closed += 1;
+      },
+    },
+  );
+
+  // Unchanged content short-circuits without sending a sync request.
+  await handle.flushSyncNow();
+  assert.equal(syncCalls.length, 0);
+
+  // Schedule debounced sync, then edit and flush immediately before 250ms timer fires.
+  setContent('const a = 2;');
+  handle.scheduleSync('const a = 2;');
+  await handle.flushSyncNow();
+  assert.equal(syncCalls.length, 1);
+  assert.equal(syncCalls[0]?.content, 'const a = 2;');
+  assert.equal(syncCalls[0]?.version, 2);
+
+  // Second flush with unchanged content short-circuits again.
+  await handle.flushSyncNow();
+  assert.equal(syncCalls.length, 1);
+
+  // Another edit increments version monotonically.
+  setContent('const a = 3;');
+  await handle.flushSyncNow();
+  assert.equal(syncCalls.length, 2);
+  assert.equal(syncCalls[1]?.version, 3);
+
+  // Wait beyond debounce window to prove cancelled timer never replays stale content.
+  await new Promise((resolve) => setTimeout(resolve, 280));
+  assert.equal(syncCalls.length, 2);
+
+  handle.dispose();
+  assert.equal(closed, 1);
+});
+
+test('emmet expands HTML and TSX abbreviations with className and ignores non-emmet tokens', () => {
+  const htmlExpanded = expandEmmetAbbreviation('div.card>ul>li*2', {
+    isJsx: false,
+    isStyle: false,
+  });
+  assert.ok(htmlExpanded);
+  assert.ok(htmlExpanded.includes('<div class="card">'));
+  assert.ok(htmlExpanded.includes('<ul>'));
+  assert.ok(htmlExpanded.includes('<li>'));
+
+  const tsxExpanded = expandEmmetAbbreviation('div.hero#main>span.badge', {
+    isJsx: true,
+    isStyle: false,
+  });
+  assert.ok(tsxExpanded);
+  assert.ok(tsxExpanded.includes('<div id="main" className="hero">'));
+  assert.ok(tsxExpanded.includes('<span className="badge">'));
+
+  const voidExpanded = expandEmmetAbbreviation('input.field', {
+    isJsx: true,
+    isStyle: false,
+  });
+  assert.equal(voidExpanded, '<input className="field" />');
+
+  assert.equal(expandEmmetAbbreviation('plainWord', { isJsx: true, isStyle: false }), null);
+  assert.equal(expandEmmetAbbreviation('./relative/path', { isJsx: true, isStyle: false }), null);
+});
+
+test('jsx auto close detects unclosed JSX tags while skipping void tags, arrows, and TS generics', () => {
+  assert.equal(detectOpeningTagForAutoClose('<div className="box">'), 'div');
+  assert.equal(detectOpeningTagForAutoClose('<Card.Header title="Hi">'), 'Card.Header');
+  assert.equal(detectOpeningTagForAutoClose('<input type="text">'), null);
+  assert.equal(detectOpeningTagForAutoClose('<Avatar />'), null);
+  assert.equal(detectOpeningTagForAutoClose('const fn = (a) =>'), null);
+  assert.equal(detectOpeningTagForAutoClose('const list: Array<string>'), null);
+});
+
+test('path intellisense extracts relative paths and formats file/folder completions', async () => {
+  const match = extractRelativePathMatch("import { Button } from '../components/bu");
+  assert.deepEqual(match, {
+    rawPath: '../components/bu',
+    dirPrefix: '../components/',
+    fragment: 'bu',
+    isImportStatement: true,
+  });
+
+  const fileEntry: LspPathEntry = {
+    name: 'Button.tsx',
+    kind: 'file',
+  };
+  const dirEntry: LspPathEntry = {
+    name: 'icons',
+    kind: 'directory',
+  };
+
+  assert.equal(formatPathInsertText(fileEntry, 'typescript', true, false), 'Button');
+  assert.equal(formatPathInsertText(fileEntry, 'typescript', true, true), 'Button.tsx');
+  assert.equal(formatPathInsertText(fileEntry, 'html', false, false), 'Button.tsx');
+  assert.equal(formatPathInsertText(dirEntry, 'typescript', true, false), 'icons/');
+
+  const { monaco, completionProviders } = createFakeMonacoHarness();
+  const { model } = createFakeModel("import x from './");
+  const fetched: Array<{ projectId: string; fromPath: string; dirPrefix: string }> = [];
+
+  const ext = createPathIntellisenseExtension(async (projectId, req) => {
+    fetched.push({ projectId, fromPath: req.fromPath, dirPrefix: req.dirPrefix });
+    return [dirEntry, fileEntry];
+  });
+
+  const host = new MonacoExtensionHost([ext], () => ({
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+  }));
+  host.syncSnapshot(monaco, buildSnapshot({ [PATH_INTELLISENSE_EXTENSION_ID]: true }));
+
+  const tsProvider = completionProviders.find(
+    (p) => p.language === 'typescript' && !p.disposed,
+  )?.provider;
+  assert.ok(tsProvider);
+
+  const tokenStub = {
+    isCancellationRequested: false,
+    onCancellationRequested: () => ({ dispose() {} }),
+  } as unknown as Monaco.CancellationToken;
+  const result = await tsProvider.provideCompletionItems(
+    model,
+    { lineNumber: 1, column: 18 } as Monaco.Position,
+    { triggerKind: 1, triggerCharacter: '/' } as Monaco.languages.CompletionContext,
+    tokenStub,
+  );
+  assert.equal(fetched.length, 1);
+  assert.equal(fetched[0]?.dirPrefix, './');
+  assert.equal(result?.suggestions.length, 2);
+  assert.equal(result?.suggestions[0]?.insertText, 'icons/');
+  assert.equal(result?.suggestions[1]?.insertText, 'Button');
+  host.disposeAll();
+});
+
+test('MonacoExtensionHost hot-activates, updates settings, and cleanly disposes all 4 built-in extensions', () => {
+  const { monaco, completionProviders } = createFakeMonacoHarness();
+  const { model } = createFakeModel('<div>');
+  const { editor, getCounts } = createFakeEditor(model);
+
+  const host = new MonacoExtensionHost(
+    [
+      emmetExtension,
+      jsxAutoCloseExtension,
+      reactSnippetsExtension,
+      createPathIntellisenseExtension(async () => []),
+    ],
+    () => ({ projectId: 'proj-1', filePath: 'src/App.tsx' }),
+  );
+
+  const editorReg = host.registerEditor(editor);
+
+  host.syncSnapshot(
+    monaco,
+    buildSnapshot({
+      [emmetExtension.id]: true,
+      [jsxAutoCloseExtension.id]: true,
+      [reactSnippetsExtension.id]: true,
+      [PATH_INTELLISENSE_EXTENSION_ID]: true,
+    }),
+  );
+
+  assert.equal(host.isExtensionActive(emmetExtension.id), true);
+  assert.equal(host.isExtensionActive(jsxAutoCloseExtension.id), true);
+  assert.equal(host.isExtensionActive(reactSnippetsExtension.id), true);
+  assert.equal(host.isExtensionActive(PATH_INTELLISENSE_EXTENSION_ID), true);
+  assert.ok(completionProviders.length > 0);
+  assert.equal(getCounts().contentListeners, 1);
+  assert.equal(getCounts().disposedListeners, 0);
+
+  // Disable JSX auto close and Emmet -> verify their disposables are cleaned up.
+  host.syncSnapshot(
+    monaco,
+    buildSnapshot({
+      [emmetExtension.id]: false,
+      [jsxAutoCloseExtension.id]: false,
+      [reactSnippetsExtension.id]: true,
+      [PATH_INTELLISENSE_EXTENSION_ID]: true,
+    }),
+  );
+
+  assert.equal(host.isExtensionActive(emmetExtension.id), false);
+  assert.equal(host.isExtensionActive(jsxAutoCloseExtension.id), false);
+  assert.equal(host.isExtensionActive(reactSnippetsExtension.id), true);
+  assert.equal(getCounts().disposedListeners, 1);
+
+  // Disable all remaining -> every registered provider must be marked disposed.
+  host.syncSnapshot(
+    monaco,
+    buildSnapshot({
+      [emmetExtension.id]: false,
+      [jsxAutoCloseExtension.id]: false,
+      [reactSnippetsExtension.id]: false,
+      [PATH_INTELLISENSE_EXTENSION_ID]: false,
+    }),
+  );
+
+  assert.equal(host.getActiveExtensionIds().length, 0);
+  assert.equal(
+    completionProviders.every((entry) => entry.disposed),
+    true,
+  );
+  editorReg.dispose();
+});
+
+test('completion and signature help mappers preserve snippet rules and additionalTextEdits', () => {
+  const { monaco } = createFakeMonacoHarness();
+  const mapped = mapLspCompletionItemToMonaco(
+    monaco,
+    {
+      label: 'useState',
+      kind: 3,
+      detail: 'React hook',
+      documentation: 'Returns stateful value',
+      insertText: 'useState($1)',
+      insertTextFormat: 2,
+      additionalTextEdits: [
+        {
+          range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+          newText: "import { useState } from 'react';\n",
+        },
+      ],
+    },
+    { startLineNumber: 5, startColumn: 3, endLineNumber: 5, endColumn: 7 },
+  );
+
+  assert.equal(mapped.insertText, 'useState($1)');
+  assert.equal(
+    mapped.insertTextRules,
+    monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+  );
+  assert.equal(mapped.additionalTextEdits?.length, 1);
+  assert.equal(mapped.additionalTextEdits?.[0]?.text, "import { useState } from 'react';\n");
+
+  const sig = mapLspSignatureHelpToMonaco({
+    signatures: [
+      {
+        label: 'useState<S>(initialState: S): [S, Dispatch<S>]',
+        documentation: 'State hook',
+        parameters: [{ label: 'initialState: S', documentation: 'Initial value' }],
+      },
+    ],
+    activeSignature: 0,
+    activeParameter: 0,
+  });
+  assert.equal(sig.signatures.length, 1);
+  assert.equal(sig.signatures[0]?.parameters.length, 1);
+});

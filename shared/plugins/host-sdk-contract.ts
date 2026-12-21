@@ -1,9 +1,30 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-21T03:30:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
+import type {
+  EditorExtensionInstallState,
+  EditorExtensionKind,
+  EditorExtensionManifest,
+  EditorExtensionRuntimeItem,
+  EditorExtensionRuntimeState,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  EditorExtensionsUpdatedEvent,
+} from '../editor-extensions/index.js';
+
+export type {
+  EditorExtensionInstallState,
+  EditorExtensionKind,
+  EditorExtensionManifest,
+  EditorExtensionRuntimeItem,
+  EditorExtensionRuntimeState,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  EditorExtensionsUpdatedEvent,
+};
 import type {
   LspDiagnostic,
   LspDiagnosticsEvent,
@@ -494,6 +515,40 @@ export interface AtelierHostWorkbenchBrowserApi {
   openUrl(request: OpenBrowserUrlRequest): Promise<WorkbenchActionResult>;
 }
 
+export interface AtelierHostWorkbenchEditorExtensionsApi {
+  list(options?: {
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionsSnapshot>>;
+  setEnabled(request: {
+    readonly extensionId: string;
+    readonly enabled: boolean | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  updateSettings(request: {
+    readonly extensionId: string;
+    readonly patch: Readonly<Record<string, unknown>>;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  install(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  uninstall(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  restart(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  onDidChange(
+    listener: (event: EditorExtensionsUpdatedEvent) => void,
+    options?: { readonly projectId?: string | null },
+  ): () => void;
+}
+
 export interface AtelierHostWorkbenchApi {
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
@@ -503,6 +558,7 @@ export interface AtelierHostWorkbenchApi {
   readonly git: Readonly<AtelierHostWorkbenchGitApi>;
   readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
   readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
+  readonly editorExtensions?: Readonly<AtelierHostWorkbenchEditorExtensionsApi>;
 }
 
 export interface AtelierHostSDK {

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T01:28:00-08:00
+ * @updated 2026-12-21T04:10:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -146,6 +146,70 @@ const EN_MESSAGES = {
   'status.tools': '{count} tools',
   'status.toolsTitle': 'AI tool calls observed in this workspace session',
   'status.noGit': 'No Git',
+
+  // Editor Extensions Sidebar
+  'extensions.title': 'EXTENSIONS',
+  'extensions.enabledCount': '{enabled}/{total}',
+  'extensions.refresh': 'Refresh extensions',
+  'extensions.scopeLabel': 'Configuration scope',
+  'extensions.scopeGlobal': 'Global',
+  'extensions.scopeProject': 'Project',
+  'extensions.searchPlaceholder': 'Search extensions...',
+  'extensions.searchAria': 'Search editor extensions',
+  'extensions.clearFilter': 'Clear filter',
+  'extensions.filterAria': 'Filter extensions by category',
+  'extensions.filterAll': 'All',
+  'extensions.filterRecommended': 'Recommended',
+  'extensions.filterLsp': 'LSP',
+  'extensions.filterEditor': 'Editor',
+  'extensions.loading': 'Loading extensions...',
+  'extensions.loadError': 'Failed to load editor extensions.',
+  'extensions.retry': 'Retry',
+  'extensions.unavailable': 'Editor extensions service is not available.',
+  'extensions.emptyFilter': 'No extensions match the current filter.',
+  'extensions.recommendedBadge': 'Recommended',
+  'extensions.projectOverrideBadge': 'Project override',
+  'extensions.kindLsp': 'LSP',
+  'extensions.kindFeature': 'Editor',
+  'extensions.kindSnippets': 'Snippets',
+  'extensions.statusActive': 'Active',
+  'extensions.statusRunning': 'Running',
+  'extensions.statusStarting': 'Starting',
+  'extensions.statusIdle': 'Ready',
+  'extensions.statusMissingBinary': 'Missing binary',
+  'extensions.statusError': 'Error',
+  'extensions.statusDisabled': 'Disabled',
+  'extensions.restart': 'Restart',
+  'extensions.restarted': 'Language server restarted',
+  'extensions.actionFailed': 'Failed to update extension',
+  'extensions.overrideAria': 'Project override for {name}',
+  'extensions.overrideInherit': 'Inherit',
+  'extensions.overrideOn': 'On',
+  'extensions.overrideOff': 'Off',
+  'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
+  'editorExtensions.items.typescript.description':
+    'Diagnostics, completions, signature help, hover, and symbol navigation for TS/JS.',
+  'editorExtensions.items.python.name': 'Python LSP',
+  'editorExtensions.items.python.description':
+    'Static analysis, completions, and go-to-definition for Python projects.',
+  'editorExtensions.items.go.name': 'Go LSP (gopls)',
+  'editorExtensions.items.go.description':
+    'Type checking, completions, and references for Go modules.',
+  'editorExtensions.items.rust.name': 'Rust LSP (rust-analyzer)',
+  'editorExtensions.items.rust.description':
+    'Semantic diagnostics, completions, and navigation for Cargo crates.',
+  'editorExtensions.items.emmet.name': 'Emmet',
+  'editorExtensions.items.emmet.description':
+    'Abbreviation expansion for HTML, JSX/TSX (className), and CSS.',
+  'editorExtensions.items.jsxAutoClose.name': 'JSX / HTML Auto Close Tag',
+  'editorExtensions.items.jsxAutoClose.description':
+    'Automatically inserts closing tags while skipping void tags and TS generics.',
+  'editorExtensions.items.reactSnippets.name': 'React & TypeScript Snippets',
+  'editorExtensions.items.reactSnippets.description':
+    'Common React component, hooks, and TypeScript boilerplate snippets.',
+  'editorExtensions.items.pathIntellisense.name': 'Path IntelliSense',
+  'editorExtensions.items.pathIntellisense.description':
+    'Relative file and directory path completions inside imports and strings.',
 } as const;
 
 export type PluginMessageKey = keyof typeof EN_MESSAGES;
@@ -275,6 +339,67 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'status.tools': '{count} 次工具调用',
   'status.toolsTitle': '当前工作区会话中观测到的 AI 工具调用次数',
   'status.noGit': '非 Git 仓库',
+
+  // Editor Extensions Sidebar
+  'extensions.title': '扩展',
+  'extensions.enabledCount': '{enabled}/{total}',
+  'extensions.refresh': '刷新扩展列表',
+  'extensions.scopeLabel': '配置作用域',
+  'extensions.scopeGlobal': '全局',
+  'extensions.scopeProject': '当前项目',
+  'extensions.searchPlaceholder': '搜索编辑器扩展...',
+  'extensions.searchAria': '搜索编辑器扩展',
+  'extensions.clearFilter': '清空筛选',
+  'extensions.filterAria': '按分类筛选扩展',
+  'extensions.filterAll': '全部',
+  'extensions.filterRecommended': '推荐',
+  'extensions.filterLsp': '语言服务',
+  'extensions.filterEditor': '编辑增强',
+  'extensions.loading': '正在加载扩展...',
+  'extensions.loadError': '加载编辑器扩展失败。',
+  'extensions.retry': '重试',
+  'extensions.unavailable': '当前宿主未启用编辑器扩展服务。',
+  'extensions.emptyFilter': '没有符合当前筛选条件的扩展。',
+  'extensions.recommendedBadge': '推荐',
+  'extensions.projectOverrideBadge': '项目覆盖',
+  'extensions.kindLsp': 'LSP',
+  'extensions.kindFeature': '增强',
+  'extensions.kindSnippets': '片段',
+  'extensions.statusActive': '已启用',
+  'extensions.statusRunning': '运行中',
+  'extensions.statusStarting': '启动中',
+  'extensions.statusIdle': '就绪',
+  'extensions.statusMissingBinary': '缺少可执行文件',
+  'extensions.statusError': '异常',
+  'extensions.statusDisabled': '已停用',
+  'extensions.restart': '重启',
+  'extensions.restarted': '已重启语言服务器',
+  'extensions.actionFailed': '更新扩展状态失败',
+  'extensions.overrideAria': '{name} 的项目级覆盖设置',
+  'extensions.overrideInherit': '继承全局',
+  'extensions.overrideOn': '启用',
+  'extensions.overrideOff': '禁用',
+  'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
+  'editorExtensions.items.typescript.description':
+    '为 TS/JS 提供实时诊断、补全、签名提示、悬停与符号导航。',
+  'editorExtensions.items.python.name': 'Python 语言服务',
+  'editorExtensions.items.python.description': '为 Python 项目提供静态检查、补全与跳转定义。',
+  'editorExtensions.items.go.name': 'Go 语言服务 (gopls)',
+  'editorExtensions.items.go.description': '为 Go 模块提供类型检查、补全与引用查找。',
+  'editorExtensions.items.rust.name': 'Rust 语言服务 (rust-analyzer)',
+  'editorExtensions.items.rust.description': '为 Cargo 工程提供语义诊断、补全与定义导航。',
+  'editorExtensions.items.emmet.name': 'Emmet 缩写展开',
+  'editorExtensions.items.emmet.description':
+    '支持 HTML、JSX/TSX（自动 className）与 CSS 缩写快速展开。',
+  'editorExtensions.items.jsxAutoClose.name': 'JSX / HTML 标签自动闭合',
+  'editorExtensions.items.jsxAutoClose.description':
+    '输入 > 时自动补全闭合标签，自动跳过空标签与 TS 泛型。',
+  'editorExtensions.items.reactSnippets.name': 'React & TypeScript 代码片段',
+  'editorExtensions.items.reactSnippets.description':
+    '内置常用 React 组件、Hooks 与 TypeScript 模板片段。',
+  'editorExtensions.items.pathIntellisense.name': '相对路径智能补全',
+  'editorExtensions.items.pathIntellisense.description':
+    '在 import/路径字符串内输入 ./ 或 ../ 时自动补全工作区文件与目录。',
 };
 
 export const PLUGIN_I18N_DICTIONARIES: Readonly<

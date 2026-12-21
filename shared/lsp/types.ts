@@ -1,7 +1,7 @@
 /**
- * @file 定义宿主 LSP 诊断、语义导航、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
+ * @file 定义宿主 LSP 诊断、语义导航、补全/签名提示、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
  * @implementation 统一使用工作区相对路径与 1-based 行列号，供服务端、前端 sdk.workbench.diagnostics、Monaco 适配层与 Agent MCP 工具复用，保持零 Node/React 依赖。
- * @updated 2026-12-21T01:40:00-08:00
+ * @updated 2026-12-21T03:10:00-08:00
  */
 import { z } from 'zod';
 
@@ -18,6 +18,7 @@ export const lspDiagnosticSchema = z.looseObject({
   severity: lspSeveritySchema,
   code: z.union([z.string(), z.number()]).optional(),
   source: z.string().optional(),
+  serverId: z.string().optional(),
   message: z.string(),
 });
 export type LspDiagnostic = z.infer<typeof lspDiagnosticSchema>;
@@ -40,11 +41,66 @@ export const lspRangeSchema = z.looseObject({
 });
 export type LspRange = z.infer<typeof lspRangeSchema>;
 
+export const lspTextEditSchema = z.looseObject({
+  range: lspRangeSchema,
+  newText: z.string(),
+});
+export type LspTextEdit = z.infer<typeof lspTextEditSchema>;
+
 export const lspHoverResultSchema = z.looseObject({
   contents: z.string(),
   range: lspRangeSchema.optional(),
 });
 export type LspHoverResult = z.infer<typeof lspHoverResultSchema>;
+
+export const lspCompletionTriggerKindSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+export type LspCompletionTriggerKind = z.infer<typeof lspCompletionTriggerKindSchema>;
+
+export const lspCompletionItemSchema = z.looseObject({
+  label: z.string(),
+  kind: z.number().int().min(1).max(25).optional(),
+  detail: z.string().optional(),
+  documentation: z.string().optional(),
+  sortText: z.string().optional(),
+  filterText: z.string().optional(),
+  insertText: z.string().optional(),
+  insertTextFormat: z.union([z.literal(1), z.literal(2)]).optional(),
+  preselect: z.boolean().optional(),
+  deprecated: z.boolean().optional(),
+  textEdit: lspTextEditSchema.optional(),
+  additionalTextEdits: z.array(lspTextEditSchema).optional(),
+  commitCharacters: z.array(z.string()).optional(),
+  serverId: z.string().optional(),
+  resolveData: z.unknown().optional(),
+});
+export type LspCompletionItem = z.infer<typeof lspCompletionItemSchema>;
+
+export const lspCompletionListSchema = z.looseObject({
+  isIncomplete: z.boolean(),
+  items: z.array(lspCompletionItemSchema),
+});
+export type LspCompletionList = z.infer<typeof lspCompletionListSchema>;
+
+export const lspParameterInfoSchema = z.looseObject({
+  label: z.union([z.string(), z.tuple([z.number().int().min(0), z.number().int().min(0)])]),
+  documentation: z.string().optional(),
+});
+export type LspParameterInfo = z.infer<typeof lspParameterInfoSchema>;
+
+export const lspSignatureInfoSchema = z.looseObject({
+  label: z.string(),
+  documentation: z.string().optional(),
+  parameters: z.array(lspParameterInfoSchema).optional(),
+  activeParameter: z.number().int().min(0).optional(),
+});
+export type LspSignatureInfo = z.infer<typeof lspSignatureInfoSchema>;
+
+export const lspSignatureHelpSchema = z.looseObject({
+  signatures: z.array(lspSignatureInfoSchema),
+  activeSignature: z.number().int().min(0).optional(),
+  activeParameter: z.number().int().min(0).optional(),
+});
+export type LspSignatureHelp = z.infer<typeof lspSignatureHelpSchema>;
 
 export const lspDocumentSymbolSchema = z.looseObject({
   name: z.string(),
@@ -111,6 +167,42 @@ export const lspPositionRequestSchema = z.object({
   column: z.number().int().min(1),
 });
 export type LspPositionRequest = z.infer<typeof lspPositionRequestSchema>;
+
+export const lspCompletionRequestSchema = lspPositionRequestSchema.extend({
+  triggerKind: lspCompletionTriggerKindSchema.optional(),
+  triggerCharacter: z.string().max(4).optional(),
+  serverId: z.string().trim().min(1).max(80).optional(),
+});
+export type LspCompletionRequest = z.infer<typeof lspCompletionRequestSchema>;
+
+export const lspCompletionResolveRequestSchema = z.object({
+  path: z.string().trim().min(1).max(1000),
+  item: lspCompletionItemSchema,
+});
+export type LspCompletionResolveRequest = z.infer<typeof lspCompletionResolveRequestSchema>;
+
+export const lspSignatureHelpRequestSchema = lspPositionRequestSchema.extend({
+  triggerCharacter: z.string().max(4).optional(),
+  isRetrigger: z.boolean().optional(),
+});
+export type LspSignatureHelpRequest = z.infer<typeof lspSignatureHelpRequestSchema>;
+
+export const lspPathEntrySchema = z.looseObject({
+  name: z.string(),
+  kind: z.enum(['file', 'directory']),
+});
+export type LspPathEntry = z.infer<typeof lspPathEntrySchema>;
+
+export const lspPathEntriesRequestSchema = z.object({
+  fromPath: z.string().trim().min(1).max(1000),
+  dirPrefix: z.string().max(500).default('.'),
+});
+export type LspPathEntriesRequest = z.infer<typeof lspPathEntriesRequestSchema>;
+
+export const lspPathEntriesResponseSchema = z.looseObject({
+  entries: z.array(lspPathEntrySchema),
+});
+export type LspPathEntriesResponse = z.infer<typeof lspPathEntriesResponseSchema>;
 
 export const lspReferencesRequestSchema = lspPositionRequestSchema.extend({
   includeDeclaration: z.boolean().optional(),

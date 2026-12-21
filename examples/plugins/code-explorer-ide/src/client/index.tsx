@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T02:07:00-08:00
+ * @updated 2026-12-21T04:10:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -35,6 +35,7 @@ import {
   type EditorTabsState,
 } from './editor-tabs-store';
 import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
+import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
@@ -899,6 +900,10 @@ export function activate(sdk: AtelierHostSDK): void {
     />
   );
 
+  const renderExtensionsSidebar = (props: PluginSlotRenderProps) => (
+    <ExtensionsSidebar {...props} sdk={sdk} />
+  );
+
   const renderProblemsPanel = (props: PluginSlotRenderProps) => (
     <ProblemsPanelSlot {...props} actions={actions} />
   );
@@ -946,6 +951,17 @@ export function activate(sdk: AtelierHostSDK): void {
       keepAlive: true,
       projectScoped: true,
       render: renderSidebarSearch,
+    }),
+    sdk.ui.registerSlot({
+      id: 'editor-extensions',
+      slot: 'ide-sidebar',
+      title: 'Extensions',
+      label: 'Extensions',
+      icon: 'blocks',
+      order: 30,
+      keepAlive: true,
+      projectScoped: true,
+      render: renderExtensionsSidebar,
     }),
     sdk.ui.registerSlot({
       id: 'problems',

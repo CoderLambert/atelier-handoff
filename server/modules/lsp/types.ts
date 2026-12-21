@@ -1,9 +1,12 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
- * @implementation 抽象 stdio JSON-RPC 客户端与内置 TypeScript Language Service 兜底实现，统一生命周期、文档同步、诊断缓存与查询接口。
- * @updated 2026-12-21T01:40:00-08:00
+ * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
+ * @updated 2026-12-21T03:15:00-08:00
  */
 import type {
+  LspCompletionItem,
+  LspCompletionList,
+  LspCompletionTriggerKind,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
@@ -12,6 +15,7 @@ import type {
   LspLocation,
   LspServerStatus,
   LspSeverity,
+  LspSignatureHelp,
   LspStatusSummary,
 } from '#shared/lsp/index.js';
 
@@ -56,6 +60,29 @@ export interface LspBackendClient {
     relativePath: string,
     signal?: AbortSignal,
   ): Promise<readonly LspDocumentSymbol[]>;
+  getCompletion?(
+    relativePath: string,
+    line: number,
+    column: number,
+    options?: {
+      readonly triggerKind?: LspCompletionTriggerKind;
+      readonly triggerCharacter?: string;
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+    },
+  ): Promise<LspCompletionList>;
+  resolveCompletionItem?(item: LspCompletionItem, signal?: AbortSignal): Promise<LspCompletionItem>;
+  getSignatureHelp?(
+    relativePath: string,
+    line: number,
+    column: number,
+    options?: {
+      readonly triggerCharacter?: string;
+      readonly isRetrigger?: boolean;
+      readonly signal?: AbortSignal;
+      readonly timeoutMs?: number;
+    },
+  ): Promise<LspSignatureHelp | null>;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }
@@ -73,6 +100,7 @@ export interface LspServerAdapter {
   readonly id: string;
   readonly languageIds: readonly string[];
   readonly extensions: readonly string[];
+  readonly priority?: number;
   resolveRoot(absoluteFilePath: string, projectRoot: string): Promise<string | null>;
   resolveSpawn(root: string, projectRoot: string): Promise<LspServerSpawnSpec | null>;
 }
@@ -80,9 +108,12 @@ export interface LspServerAdapter {
 export interface LspManagerOptions {
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly emitDiagnostics?: (event: LspDiagnosticsEvent) => void;
+  readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
   readonly adapters?: readonly LspServerAdapter[];
   readonly idleTimeoutMs?: number;
   readonly brokenCooldownMs?: number;
+  readonly completionSoftTimeoutMs?: number;
+  readonly completionHardTimeoutMs?: number;
   readonly createStdioClient?: (options: {
     spec: LspServerSpawnSpec;
     projectId: string;
@@ -131,6 +162,35 @@ export interface LspManager {
     relativePath: string,
     signal?: AbortSignal,
   ): Promise<readonly LspDocumentSymbol[]>;
+  getCompletion(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    options?: {
+      readonly triggerKind?: LspCompletionTriggerKind;
+      readonly triggerCharacter?: string;
+      readonly serverId?: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<LspCompletionList>;
+  resolveCompletionItem(
+    projectId: string,
+    relativePath: string,
+    item: LspCompletionItem,
+    signal?: AbortSignal,
+  ): Promise<LspCompletionItem>;
+  getSignatureHelp(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    options?: {
+      readonly triggerCharacter?: string;
+      readonly isRetrigger?: boolean;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<LspSignatureHelp | null>;
   syncDocument(
     projectId: string,
     relativePath: string,
@@ -139,6 +199,8 @@ export interface LspManager {
   ): Promise<void>;
   notifySaved(projectId: string, relativePath: string, content?: string): Promise<void>;
   closeDocument(projectId: string, relativePath: string): Promise<void>;
+  restartServer(projectId: string, serverId: string): Promise<void>;
+  syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
   disposeProject(projectId: string): Promise<void>;
   disposeAll(): Promise<void>;
 }

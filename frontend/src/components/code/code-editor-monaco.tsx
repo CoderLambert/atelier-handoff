@@ -1,13 +1,14 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
- * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-21T02:06:00-08:00
+ * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
+ * @updated 2026-12-21T03:56:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
+import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import {
@@ -46,6 +47,7 @@ export default function CodeEditorMonaco({
   const monacoRef = useRef<typeof Monaco | null>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
+  const extEditorHandleRef = useRef<Monaco.IDisposable | null>(null);
   const onSaveRef = useRef(onSave);
   const onOpenLocationRef = useRef(onOpenLocation);
   const onCursorChangeRef = useRef(onCursorChange);
@@ -82,6 +84,14 @@ export default function CodeEditorMonaco({
   useEffect(() => {
     return observeAtelierMonacoTheme(monacoInstance);
   }, [monacoInstance]);
+
+  useEffect(() => {
+    const host = getSharedMonacoExtensionHost();
+    const binding = host.bindProject(monacoInstance, projectId);
+    return () => {
+      binding.dispose();
+    };
+  }, [monacoInstance, projectId]);
 
   // Attach / re-attach backend LSP bridge whenever projectId, filePath, language, or diagnostics ownership changes.
   useEffect(() => {
@@ -191,6 +201,9 @@ export default function CodeEditorMonaco({
     editorRef.current = editor;
     monacoRef.current = monaco;
 
+    extEditorHandleRef.current?.dispose();
+    extEditorHandleRef.current = getSharedMonacoExtensionHost().registerEditor(editor);
+
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       if (readOnlyRef.current) return;
       lspHandleRef.current?.cancelSync();
@@ -289,6 +302,8 @@ export default function CodeEditorMonaco({
 
   useEffect(() => {
     return () => {
+      extEditorHandleRef.current?.dispose();
+      extEditorHandleRef.current = null;
       lspHandleRef.current?.dispose();
       lspHandleRef.current = null;
     };

@@ -1,0 +1,164 @@
+/**
+ * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
+ * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
+ * @updated 2026-12-21T03:10:00-08:00
+ */
+import { z } from 'zod';
+
+export const editorExtensionKinds = [
+  'monaco-feature',
+  'lsp-server',
+  'formatter',
+  'schema-catalog',
+  'snippet-pack',
+] as const;
+export type EditorExtensionKind = (typeof editorExtensionKinds)[number];
+export const editorExtensionKindSchema = z.enum(editorExtensionKinds);
+
+export const editorExtensionScopes = ['global', 'project'] as const;
+export type EditorExtensionScope = (typeof editorExtensionScopes)[number];
+export const editorExtensionScopeSchema = z.enum(editorExtensionScopes);
+
+export const editorExtensionInstallStates = [
+  'builtin',
+  'not-installed',
+  'installing',
+  'installed',
+  'workspace-local',
+  'failed',
+] as const;
+export type EditorExtensionInstallState = (typeof editorExtensionInstallStates)[number];
+export const editorExtensionInstallStateSchema = z.enum(editorExtensionInstallStates);
+
+export const editorExtensionResolvedSources = [
+  'builtin',
+  'workspace',
+  'managed',
+  'system-path',
+] as const;
+export type EditorExtensionResolvedSource = (typeof editorExtensionResolvedSources)[number];
+export const editorExtensionResolvedSourceSchema = z.enum(editorExtensionResolvedSources);
+
+export const editorExtensionRuntimeStates = [
+  'idle',
+  'starting',
+  'ready',
+  'unavailable',
+  'broken',
+] as const;
+export type EditorExtensionRuntimeState = (typeof editorExtensionRuntimeStates)[number];
+export const editorExtensionRuntimeStateSchema = z.enum(editorExtensionRuntimeStates);
+
+export const editorExtensionSettingFieldSchema = z.looseObject({
+  key: z.string().min(1),
+  type: z.enum(['boolean', 'string', 'number', 'enum', 'string-array']),
+  labelKey: z.string().min(1),
+  descriptionKey: z.string().optional(),
+  defaultValue: z.union([z.boolean(), z.string(), z.number(), z.array(z.string())]),
+  enumValues: z.array(z.string()).optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+export type EditorExtensionSettingField = z.infer<typeof editorExtensionSettingFieldSchema>;
+
+export const editorExtensionRecommendWhenSchema = z.looseObject({
+  anyFiles: z.array(z.string()).optional(),
+  anyPackageDeps: z.array(z.string()).optional(),
+});
+export type EditorExtensionRecommendWhen = z.infer<typeof editorExtensionRecommendWhenSchema>;
+
+export const editorExtensionManifestSchema = z.looseObject({
+  id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,79}$/u),
+  kind: editorExtensionKindSchema,
+  nameKey: z.string().min(1),
+  descriptionKey: z.string().min(1),
+  languages: z.array(z.string()),
+  defaultEnabled: z.boolean(),
+  installable: z.boolean(),
+  lspServerId: z.string().min(1).optional(),
+  sourcePluginId: z.string().min(1).optional(),
+  recommendWhen: editorExtensionRecommendWhenSchema.optional(),
+  settingsSchema: z.array(editorExtensionSettingFieldSchema).optional(),
+});
+export type EditorExtensionManifest = z.infer<typeof editorExtensionManifestSchema>;
+
+export const editorExtensionRuntimeItemSchema = z.looseObject({
+  manifest: editorExtensionManifestSchema,
+  globalEnabled: z.boolean(),
+  projectOverride: z.boolean().nullable(),
+  effectiveEnabled: z.boolean(),
+  recommended: z.boolean(),
+  installState: editorExtensionInstallStateSchema,
+  resolvedVersion: z.string().optional(),
+  resolvedSource: editorExtensionResolvedSourceSchema.optional(),
+  runtimeState: editorExtensionRuntimeStateSchema.optional(),
+  lastError: z.string().optional(),
+  effectiveSettings: z.record(z.string(), z.unknown()),
+});
+export type EditorExtensionRuntimeItem = z.infer<typeof editorExtensionRuntimeItemSchema>;
+
+export const editorExtensionsSnapshotSchema = z.looseObject({
+  projectId: z.string().nullable(),
+  items: z.array(editorExtensionRuntimeItemSchema),
+  updatedAt: z.string(),
+});
+export type EditorExtensionsSnapshot = z.infer<typeof editorExtensionsSnapshotSchema>;
+
+export const editorExtensionsUpdatedEventSchema = z.looseObject({
+  projectId: z.string().nullable(),
+  extensionId: z.string().optional(),
+  reason: z.enum(['toggle', 'settings', 'install', 'uninstall', 'restart', 'runtime-state']),
+  updatedAt: z.string(),
+});
+export type EditorExtensionsUpdatedEvent = z.infer<typeof editorExtensionsUpdatedEventSchema>;
+
+export const setEditorExtensionEnabledRequestSchema = z.object({
+  extensionId: z.string().trim().min(1).max(80),
+  enabled: z.boolean().nullable(),
+  scope: editorExtensionScopeSchema,
+  projectId: z.string().trim().min(1).max(160).nullable().optional(),
+});
+export type SetEditorExtensionEnabledRequest = z.infer<
+  typeof setEditorExtensionEnabledRequestSchema
+>;
+
+export const updateEditorExtensionSettingsRequestSchema = z.object({
+  extensionId: z.string().trim().min(1).max(80),
+  patch: z.record(z.string(), z.unknown()),
+  scope: editorExtensionScopeSchema,
+  projectId: z.string().trim().min(1).max(160).nullable().optional(),
+});
+export type UpdateEditorExtensionSettingsRequest = z.infer<
+  typeof updateEditorExtensionSettingsRequestSchema
+>;
+
+export const editorExtensionActionRequestSchema = z.object({
+  extensionId: z.string().trim().min(1).max(80),
+  projectId: z.string().trim().min(1).max(160).nullable().optional(),
+});
+export type EditorExtensionActionRequest = z.infer<typeof editorExtensionActionRequestSchema>;
+
+export const editorExtensionScopeEntrySchema = z.looseObject({
+  enabled: z.boolean().optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
+});
+export type EditorExtensionScopeEntry = z.infer<typeof editorExtensionScopeEntrySchema>;
+
+export const editorExtensionGlobalSettingsFileSchema = z.looseObject({
+  version: z.literal(1).default(1),
+  extensions: z.record(z.string(), editorExtensionScopeEntrySchema).default({}),
+  defaultFormatters: z.record(z.string(), z.string()).default({}),
+});
+export type EditorExtensionGlobalSettingsFile = z.infer<
+  typeof editorExtensionGlobalSettingsFileSchema
+>;
+
+export const editorExtensionProjectOverridesFileSchema = z.looseObject({
+  version: z.literal(1).default(1),
+  projectId: z.string(),
+  extensions: z.record(z.string(), editorExtensionScopeEntrySchema).default({}),
+  defaultFormatters: z.record(z.string(), z.string()).default({}),
+});
+export type EditorExtensionProjectOverridesFile = z.infer<
+  typeof editorExtensionProjectOverridesFileSchema
+>;
