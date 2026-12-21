@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台 renderer 入口和打包静态资源。
- * @implementation 按资源白名单读取静态文件，并为受信工作台页面设置严格内容安全策略（对静态 importmap 使用精确 sha256 哈希，不开放 unsafe-inline）。
- * @updated 2026-12-17T21:45:00+08:00
+ * @implementation 按资源白名单读取静态文件（含 woff2/woff/ttf/otf 图标与排版字体），并为受信工作台页面设置严格内容安全策略（对静态 importmap 使用精确 sha256 哈希，不开放 unsafe-inline）。
+ * @updated 2026-12-21T01:53:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
@@ -36,6 +36,9 @@ const contentTypes: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
 };
 const prototypeFiles = new Map([
   ['/prototype/', 'index.html'],
