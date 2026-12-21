@@ -1,7 +1,7 @@
 /**
  * @file 映射插件清单中的纯字符串图标名到 Lucide 图标组件。
  * @implementation 保持 shared/plugins 零 UI 依赖，在前端宿主层集中维护稳定图标表。
- * @updated 2026-12-17T11:48:00+08:00
+ * @updated 2026-12-20T19:20:00-08:00
  */
 import {
   Bot,
@@ -9,13 +9,17 @@ import {
   CheckSquare,
   ClipboardList,
   Clock,
+  Code2,
   FileText,
   FolderGit2,
+  GitBranch,
   Globe,
   KanbanSquare,
   Layers,
   MessagesSquare,
+  PanelBottom,
   Puzzle,
+  Search,
   Sparkles,
   TerminalSquare,
   Webhook,
@@ -41,6 +45,10 @@ const PLUGIN_ICON_MAP: Readonly<Record<PluginIconName, LucideIcon>> = {
   'file-text': FileText,
   wrench: Wrench,
   webhook: Webhook,
+  'code-2': Code2,
+  search: Search,
+  'git-branch': GitBranch,
+  'panel-bottom': PanelBottom,
 };
 
 export function resolvePluginIcon(icon: PluginIconName): LucideIcon {

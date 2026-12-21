@@ -1,0 +1,127 @@
+/**
+ * @file 将内置 PTY 终端模块（atelier.terminal）桥接到工作台 ide-bottom-panel 槽位。
+ * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，并在无活跃会话时展示清晰引导态。
+ * @updated 2026-12-20T19:28:00-08:00
+ */
+import { lazy, Suspense, useSyncExternalStore } from 'react';
+import type { PluginSlotRenderProps } from '@shared/plugins';
+import type { PanelInstance, SessionPanelTarget } from '@/panel-sdk';
+import { useUiTranslation } from '@/i18n';
+import { workbenchPluginBridge } from './host-sdk/workbench-bridge';
+import type { BuiltinPluginSlotBridgeContext } from './types';
+
+const LazyTerminalPanel = lazy(() => import('@features/terminal'));
+
+interface TerminalContextState {
+  readonly sessionId: string | null;
+  readonly projectId: string | null;
+  readonly workspaceId: string | null;
+  readonly archived: boolean;
+}
+
+class BuiltinTerminalSlotContextStore {
+  private state: TerminalContextState = Object.freeze({
+    sessionId: null,
+    projectId: null,
+    workspaceId: null,
+    archived: false,
+  });
+  private readonly listeners = new Set<() => void>();
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  getSnapshot = (): TerminalContextState => this.state;
+
+  update(next: TerminalContextState): void {
+    if (
+      this.state.sessionId === next.sessionId &&
+      this.state.projectId === next.projectId &&
+      this.state.workspaceId === next.workspaceId &&
+      this.state.archived === next.archived
+    ) {
+      return;
+    }
+    this.state = Object.freeze({ ...next });
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        /* Isolate subscriber errors. */
+      }
+    }
+  }
+}
+
+export const builtinTerminalSlotContext = new BuiltinTerminalSlotContextStore();
+
+const NOOP = () => {};
+
+function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
+  const { t } = useUiTranslation('plugins');
+  const ctx = useSyncExternalStore(
+    builtinTerminalSlotContext.subscribe,
+    builtinTerminalSlotContext.getSnapshot,
+    builtinTerminalSlotContext.getSnapshot,
+  );
+  const bridgeCtx = workbenchPluginBridge.getActiveContext();
+  const resolvedSessionId = ctx.sessionId ?? bridgeCtx.sessionId;
+  const resolvedProjectId = projectId ?? ctx.projectId ?? bridgeCtx.projectId;
+
+  if (!resolvedSessionId || !resolvedProjectId) {
+    return (
+      <div className="wb-empty-state" role="status">
+        <p className="wb-empty-text">{t('workbench.terminalNoSession')}</p>
+      </div>
+    );
+  }
+
+  const instance: PanelInstance<'atelier.terminal', SessionPanelTarget> = {
+    instanceId: `workbench-terminal:${resolvedSessionId}`,
+    panelId: 'atelier.terminal',
+    target: {
+      scope: 'session',
+      sessionId: resolvedSessionId,
+      projectId: resolvedProjectId,
+    },
+  };
+
+  return (
+    <div className="wb-terminal-slot">
+      <Suspense fallback={null}>
+        <LazyTerminalPanel
+          instance={instance}
+          visible={true}
+          expectedWorkspaceId={ctx.workspaceId}
+          canCreate={!ctx.archived}
+          archived={ctx.archived}
+          expanded={false}
+          expandable={false}
+          onRequestHide={NOOP}
+          onRequestExpand={NOOP}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+export function registerBuiltinTerminalSlot(ctx: BuiltinPluginSlotBridgeContext): () => void {
+  if (!ctx.environment.supportsPtyTerminal) {
+    return NOOP;
+  }
+  return ctx.registry.registerSlot('atelier.terminal', {
+    id: 'terminal',
+    slot: 'ide-bottom-panel',
+    label: ctx.terminalTabLabel,
+    title: ctx.terminalTabLabel,
+    icon: 'terminal-square',
+    order: 30,
+    keepAlive: true,
+    projectScoped: true,
+    render: WorkbenchTerminalSlotView,
+  });
+}

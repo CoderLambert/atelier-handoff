@@ -471,6 +471,15 @@ paths:
           SchemaViewer: stubComponent as never,
         },
       },
+      commands: {
+        execute: async () => ({ ok: false, reason: 'unavailable' }),
+        isAvailable: () => false,
+        listAvailable: () => [],
+      },
+      events: {
+        emit: () => {},
+        on: () => () => {},
+      },
       workbench: {
         getModuleStatus: () => ({ enabled: true, availability: 'available' }),
         openPanel: async () => ({ ok: true, data: undefined }),

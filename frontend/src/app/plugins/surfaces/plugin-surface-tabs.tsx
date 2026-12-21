@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Tier 2 插件打开的多标签工作区 Surface 容器。
  * @implementation 订阅 PluginSurfaceRegistry、PluginLayoutStore 与活跃项目，符合 WAI-ARIA tablist/tabpanel 关联与键盘 roving tabIndex 导航；支持 bottom/right/left 三区停靠（Alt/Shift 拖拽标题栏、6点把手直拖或快捷切换按钮）、定向拖拽调尺寸、最大化/还原、单标签内联关闭按钮与全部关闭；对已打开标签使用 hidden 保活保留局部滚动与状态。
- * @updated 2026-12-19T21:11:00+08:00
+ * @updated 2026-12-20T19:30:00-08:00
  */
 import {
   type ComponentType,
@@ -53,17 +53,13 @@ function renderDockPositionIcon(position: PluginDockPosition) {
   return <PanelBottom className="h-3.5 w-3.5" aria-hidden="true" />;
 }
 
-export function PluginSurfaceTabs({
-  projectId,
-  dockPosition,
-  className,
-}: PluginSurfaceTabsProps) {
+export function PluginSurfaceTabs({ projectId, dockPosition, className }: PluginSurfaceTabsProps) {
   const { t } = useUiTranslation('plugins');
   const idPrefix = useId();
   const snapshot = useSyncExternalStore(
     pluginSurfaceRegistry.subscribe,
-    pluginSurfaceRegistry.getSnapshot,
-    pluginSurfaceRegistry.getSnapshot,
+    pluginSurfaceRegistry.getDockSnapshot,
+    pluginSurfaceRegistry.getDockSnapshot,
   );
   const layout = useSyncExternalStore(
     pluginLayoutStore.subscribe,
@@ -370,8 +366,7 @@ export function PluginSurfaceTabs({
           const panelId = `${idPrefix}-panel-${index}`;
           const definition = pluginSurfaceRegistry.getDefinition(tab.pluginId, tab.surfaceId);
           const SurfaceComponent = definition?.render as
-            | ComponentType<PluginSurfaceRenderProps>
-            | undefined;
+            ComponentType<PluginSurfaceRenderProps> | undefined;
           return (
             <div
               key={tab.key}

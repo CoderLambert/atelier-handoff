@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T08:38:00-08:00
+ * @updated 2026-12-20T19:24:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -21,6 +21,7 @@ import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage'
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { HOST_UI_COMPONENTS } from './ui-primitives';
+import { crossPluginBus, type CrossPluginBus } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
 import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
@@ -98,6 +99,7 @@ export class TrustedHostPluginLoader {
   private readonly surfaceRegistry: PluginSurfaceRegistry;
   private readonly toastStore: HostToastStore;
   private readonly wsClient: PluginStreamingWsClient;
+  private readonly crossBus: CrossPluginBus;
   private readonly importModule: TrustedModuleImporter;
   private readonly onRequestReload: () => void;
   private readonly deactivateTimeoutMs: number;
@@ -136,6 +138,7 @@ export class TrustedHostPluginLoader {
     surfaceRegistry?: PluginSurfaceRegistry;
     toastStore?: HostToastStore;
     wsClient?: PluginStreamingWsClient;
+    crossBus?: CrossPluginBus;
     importModule?: TrustedModuleImporter;
     onRequestReload?: () => void;
     deactivateTimeoutMs?: number;
@@ -146,6 +149,7 @@ export class TrustedHostPluginLoader {
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
     this.toastStore = options?.toastStore ?? hostToastStore;
     this.wsClient = options?.wsClient ?? pluginStreamingWsClient;
+    this.crossBus = options?.crossBus ?? crossPluginBus;
     this.importModule = options?.importModule ?? defaultImporter;
     this.onRequestReload = options?.onRequestReload ?? defaultReload;
     this.deactivateTimeoutMs = options?.deactivateTimeoutMs ?? DEFAULT_DEACTIVATE_TIMEOUT_MS;
@@ -796,6 +800,47 @@ export class TrustedHostPluginLoader {
       diagnostics: diagnosticsBridge.diagnostics,
     });
 
+    const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({
+      execute: async <TResult = unknown>(qualifiedId: string, args?: unknown) => {
+        if (disposables.isDisposed) {
+          return { ok: false, reason: 'aborted' } as const;
+        }
+        return this.crossBus.executeCommand<TResult>(qualifiedId, args, {
+          registry: this.registry,
+          activateByEvent: (event, targetPluginId) => this.activateByEvent(event, targetPluginId),
+        });
+      },
+      isAvailable: (qualifiedId: string) => {
+        if (disposables.isDisposed) return false;
+        return this.crossBus.isCommandAvailable(qualifiedId, {
+          registry: this.registry,
+          isPluginDeferredCommand: (targetPluginId, commandId) => {
+            const desired = this.latestDesiredById.get(targetPluginId);
+            if (!desired) return false;
+            return matchesPluginActivationEvent(
+              desired.manifest.activationEvents,
+              `onCommand:${commandId}`,
+            );
+          },
+        });
+      },
+      listAvailable: () => {
+        if (disposables.isDisposed) return Object.freeze([]);
+        return this.crossBus.listAvailableCommands({ registry: this.registry });
+      },
+    });
+
+    const eventsApi: AtelierHostSDK['events'] = Object.freeze<AtelierHostSDK['events']>({
+      emit: (eventName: string, payload?: unknown) => {
+        if (disposables.isDisposed) return;
+        this.crossBus.emitEvent(plugin.id, eventName, payload);
+      },
+      on: (qualifiedEvent, listener) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.crossBus.onEvent(qualifiedEvent, listener));
+      },
+    });
+
     return Object.freeze({
       sdkVersion: ATELIER_HOST_SDK_VERSION,
       pluginId: plugin.id,
@@ -804,6 +849,8 @@ export class TrustedHostPluginLoader {
       storage: storageApi,
       worker: workerApi,
       ui: uiApi,
+      commands: commandsApi,
+      events: eventsApi,
       workbench: workbenchApi,
     });
   }

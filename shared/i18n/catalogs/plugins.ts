@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-20T17:16:00-08:00
+ * @updated 2026-12-20T19:20:00-08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -528,5 +528,51 @@ export const plugins = {
   'builtin.plan.description': [
     '审阅、批注与批准只读规划阶段产出的实施计划面板。',
     'Contextual panel for reviewing, annotating, and approving implementation plans.',
+  ],
+  'workbench.shortcutToggle': ['Alt+\\', 'Alt+\\'],
+  'workbench.openButton': ['代码工作台', 'Code workbench'],
+  'workbench.openButtonAria': [
+    '切换到全屏代码工作台（Alt+\）',
+    'Switch to fullscreen code workbench (Alt+\)',
+  ],
+  'workbench.returnToChat': ['返回对话', 'Back to chat'],
+  'workbench.returnToChatAria': [
+    '返回原会话 {{title}}（Alt+\）',
+    'Return to chat session {{title}} (Alt+\)',
+  ],
+  'workbench.untitledSession': ['当前会话', 'Current session'],
+  'workbench.aiStreaming': ['AI 正在后台生成', 'AI is generating in background'],
+  'workbench.aiReady': ['AI 后台回复已就绪', 'AI reply is ready'],
+  'workbench.toggleSidebar': ['切换侧边栏（Ctrl/Cmd+B）', 'Toggle sidebar (Ctrl/Cmd+B)'],
+  'workbench.toggleBottomPanel': ['切换底部面板（Ctrl+`）', 'Toggle bottom panel (Ctrl+`)'],
+  'workbench.sidebarRegion': ['工作台左侧栏', 'Workbench sidebar'],
+  'workbench.activityBar': ['工作台活动栏', 'Workbench activity bar'],
+  'workbench.mainRegion': ['工作台主编辑区', 'Workbench main editor area'],
+  'workbench.bottomPanelRegion': ['工作台底部面板', 'Workbench bottom panel'],
+  'workbench.statusBarRegion': ['工作台状态栏', 'Workbench status bar'],
+  'workbench.resizeSidebar': ['拖拽调整工作台侧栏宽度', 'Resize workbench sidebar width'],
+  'workbench.resizeBottomPanel': [
+    '拖拽调整工作台底部面板高度',
+    'Resize workbench bottom panel height',
+  ],
+  'workbench.emptySidebar': [
+    '暂无已启用的侧栏视图插件。可在「设置 → 工作台插件」中启用。',
+    'No sidebar plugins enabled. Enable one in Settings → Workbench plugins.',
+  ],
+  'workbench.emptyMain': [
+    '工作台主区就绪，从左侧栏选择文件或功能开始。',
+    'Main workspace ready. Select a file or panel from the sidebar to begin.',
+  ],
+  'workbench.emptyBottomPanel': ['暂无已启用的底部面板插件。', 'No bottom panel plugins enabled.'],
+  'workbench.openTabsMenu': ['已打开标签（{{count}}）', 'Open tabs ({{count}})'],
+  'workbench.scrollTabsLeft': ['向左滚动标签栏', 'Scroll tabs left'],
+  'workbench.scrollTabsRight': ['向右滚动标签栏', 'Scroll tabs right'],
+  'workbench.closeOtherTabs': ['关闭其他标签', 'Close other tabs'],
+  'workbench.closeAllTabs': ['关闭全部标签', 'Close all tabs'],
+  'workbench.closeTab': ['关闭标签 {{title}}', 'Close tab {{title}}'],
+  'workbench.terminalTabLabel': ['终端', 'Terminal'],
+  'workbench.terminalNoSession': [
+    '当前无活跃会话，返回并打开一个会话后即可使用集成终端。',
+    'No active session. Open a chat session to launch an integrated terminal.',
   ],
 } as const;

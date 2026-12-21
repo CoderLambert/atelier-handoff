@@ -1,0 +1,563 @@
+/**
+ * @file 验证 Phase 1 宿主工作台槽位混用底座的契约、状态生命周期、跨插件总线与静态守卫。
+ * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token/表单控件静态守卫。
+ * @updated 2026-12-20T19:35:00-08:00
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import {
+  allBuiltinPluginManifests,
+  externalSlotSchema,
+  externalSurfaceSchema,
+  pluginIconNames,
+  pluginSlotIds,
+  pluginSurfaceHostGroups,
+} from '@shared/plugins';
+import { CrossPluginBus, parseQualifiedPluginId } from '../host-sdk/cross-plugin-bus';
+import { TrustedPluginContributionRegistry } from '../host-sdk/slot-registry';
+import {
+  disambiguateSurfaceTabs,
+  PluginSurfaceRegistry,
+  type PluginSurfaceTab,
+} from '../surfaces/surface-store';
+import {
+  builtinPluginAdapters,
+  resolveWorkbenchPlugins,
+  syncBuiltinPluginSlots,
+} from '../registry';
+import {
+  buildSlotItemKey,
+  resolveActiveSlotKey,
+  WorkbenchNavigationStore,
+} from './workbench-navigation-store';
+import { matchWorkbenchShortcut } from './use-workbench-keymap';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
+
+describe('Phase 1 shared plugin slot & surface contracts', () => {
+  it('exposes the 4 new workbench host slots, icons, and ide-main hostGroup', () => {
+    for (const slot of ['session-topbar', 'ide-sidebar', 'ide-main', 'ide-bottom-panel'] as const) {
+      assert.ok(pluginSlotIds.includes(slot), `missing slot ${slot}`);
+    }
+    for (const icon of ['code-2', 'search', 'git-branch', 'panel-bottom'] as const) {
+      assert.ok(pluginIconNames.includes(icon), `missing icon ${icon}`);
+    }
+    assert.ok(pluginSurfaceHostGroups.includes('ide-main'));
+  });
+
+  it('validates extended slot metadata and surface hostGroup schemas', () => {
+    const sidebarSlot = externalSlotSchema.safeParse({
+      id: 'explorer',
+      slot: 'ide-sidebar',
+      label: 'Files',
+      icon: 'code-2',
+      order: 10,
+      keepAlive: true,
+      projectScoped: true,
+    });
+    assert.equal(sidebarSlot.success, true);
+
+    const bottomSlot = externalSlotSchema.safeParse({
+      id: 'problems',
+      slot: 'ide-bottom-panel',
+      label: 'Problems',
+      icon: 'panel-bottom',
+      order: 10,
+      keepAlive: false,
+    });
+    assert.equal(bottomSlot.success, true);
+
+    const topbarSlot = externalSlotSchema.safeParse({
+      id: 'entry',
+      slot: 'session-topbar',
+      label: 'Workbench',
+      icon: 'code-2',
+      order: 10,
+    });
+    assert.equal(topbarSlot.success, true);
+
+    const ideSurface = externalSurfaceSchema.safeParse({
+      id: 'editor',
+      title: 'Editor',
+      icon: 'code-2',
+      hostGroup: 'ide-main',
+    });
+    assert.equal(ideSurface.success, true);
+
+    const invalidHostGroup = externalSurfaceSchema.safeParse({
+      id: 'editor',
+      title: 'Editor',
+      hostGroup: 'unknown-group',
+    });
+    assert.equal(invalidHostGroup.success, false);
+  });
+});
+
+describe('CrossPluginBus cross-plugin read-only command & event bridge', () => {
+  it('validates qualified plugin ids', () => {
+    assert.deepEqual(parseQualifiedPluginId('atelier.git:openDiff'), {
+      pluginId: 'atelier.git',
+      localId: 'openDiff',
+    });
+    assert.equal(parseQualifiedPluginId('no-colon'), null);
+    assert.equal(parseQualifiedPluginId(':missing-plugin'), null);
+    assert.equal(parseQualifiedPluginId('missing-local:'), null);
+    assert.equal(parseQualifiedPluginId('a:b:c'), null);
+  });
+
+  it('executes commands across plugins, supports lazy activation, and degrades to unavailable', async () => {
+    const registry = new TrustedPluginContributionRegistry();
+    const bus = new CrossPluginBus();
+    const dispose = registry.registerCommand('plugin.alpha', {
+      id: 'getCount',
+      title: 'Get Count',
+      run: (args) => {
+        const base = typeof args === 'number' ? args : 0;
+        return base + 42;
+      },
+    });
+
+    assert.equal(bus.isCommandAvailable('plugin.alpha:getCount', { registry }), true);
+    assert.deepEqual(
+      bus.listAvailableCommands({ registry }).map((c) => c.qualifiedId),
+      ['plugin.alpha:getCount'],
+    );
+
+    const ok = await bus.executeCommand<number>('plugin.alpha:getCount', 8, { registry });
+    assert.deepEqual(ok, { ok: true, data: 50 });
+
+    // Lazy activation path when command is not yet registered.
+    let activatedEvents: string[] = [];
+    const lazyResult = await bus.executeCommand<string>('plugin.lazy:ping', 'hi', {
+      registry,
+      activateByEvent: async (event, pluginId) => {
+        activatedEvents.push(`${pluginId}|${event}`);
+        registry.registerCommand('plugin.lazy', {
+          id: 'ping',
+          title: 'Ping',
+          run: (arg) => `pong:${String(arg)}`,
+        });
+        return true;
+      },
+    });
+    assert.deepEqual(activatedEvents, ['plugin.lazy|onCommand:ping']);
+    assert.deepEqual(lazyResult, { ok: true, data: 'pong:hi' });
+
+    // Missing plugin/command deterministically degrades to unavailable.
+    const missing = await bus.executeCommand('plugin.beta:missing', undefined, { registry });
+    assert.deepEqual(missing, { ok: false, reason: 'unavailable' });
+
+    // Invalid id returns invalid-id.
+    const invalid = await bus.executeCommand('invalid-command-id', undefined, { registry });
+    assert.equal(invalid.ok, false);
+    if (!invalid.ok) {
+      assert.equal(invalid.reason, 'invalid-id');
+    }
+
+    // Throwing handler is isolated and returns execution-error.
+    registry.registerCommand('plugin.alpha', {
+      id: 'boom',
+      title: 'Boom',
+      run: () => {
+        throw new Error('simulated failure');
+      },
+    });
+    const failed = await bus.executeCommand('plugin.alpha:boom', undefined, { registry });
+    assert.equal(failed.ok, false);
+    if (!failed.ok) {
+      assert.equal(failed.reason, 'execution-error');
+      assert.match(failed.message ?? '', /simulated failure/);
+    }
+
+    // After disposal, command degrades back to unavailable.
+    dispose();
+    assert.equal(bus.isCommandAvailable('plugin.alpha:getCount', { registry }), false);
+    assert.deepEqual(await bus.executeCommand('plugin.alpha:getCount', undefined, { registry }), {
+      ok: false,
+      reason: 'unavailable',
+    });
+  });
+
+  it('isolates event subscriber errors and cleans up on unsubscribe', () => {
+    const bus = new CrossPluginBus();
+    const received: Array<{ payload: unknown; sourcePluginId: string }> = [];
+    const unsub1 = bus.onEvent('plugin.alpha:changed', () => {
+      throw new Error('listener error');
+    });
+    const unsub2 = bus.onEvent('plugin.alpha:changed', (payload, meta) => {
+      received.push({ payload, sourcePluginId: meta.sourcePluginId });
+    });
+
+    bus.emitEvent('plugin.alpha', 'changed', { count: 3 });
+    assert.deepEqual(received, [{ payload: { count: 3 }, sourcePluginId: 'plugin.alpha' }]);
+
+    unsub1();
+    unsub2();
+    bus.emitEvent('plugin.alpha', 'changed', { count: 4 });
+    assert.equal(received.length, 1);
+  });
+});
+
+describe('builtinPluginAdapters (atelier.terminal) & syncBuiltinPluginSlots', () => {
+  it('bridges atelier.terminal into ide-bottom-panel with keepAlive=true when PTY is supported', () => {
+    assert.ok(builtinPluginAdapters['atelier.terminal']);
+    const slotRegistry = new TrustedPluginContributionRegistry();
+    const env = {
+      isDesktopHost: true,
+      supportsNativeExecution: true,
+      supportsPtyTerminal: true,
+      supportsLsp: false,
+      supportsExternalPlugins: true,
+      supportsNativeBrowser: true,
+      supportsLocalGit: true,
+      supportsSideChat: true,
+    };
+    const plugins = resolveWorkbenchPlugins({
+      preferences: { version: 1, global: {}, byProject: {} },
+      environment: env,
+      installed: [],
+    });
+    assert.ok(allBuiltinPluginManifests.some((m) => m.id === 'atelier.terminal'));
+
+    const cleanup = syncBuiltinPluginSlots({
+      plugins,
+      environment: env,
+      registry: slotRegistry,
+      terminalTabLabel: 'Terminal',
+    });
+
+    const items = slotRegistry.getSlotItems('ide-bottom-panel');
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.pluginId, 'atelier.terminal');
+    assert.equal(items[0]?.id, 'terminal');
+    assert.equal(items[0]?.keepAlive, true);
+    assert.equal(items[0]?.projectScoped, true);
+    assert.equal(items[0]?.icon, 'terminal-square');
+    assert.equal(items[0]?.order, 30);
+
+    cleanup();
+    assert.equal(slotRegistry.getSlotItems('ide-bottom-panel').length, 0);
+  });
+
+  it('skips atelier.terminal registration when supportsPtyTerminal is false or plugin disabled', () => {
+    const slotRegistry = new TrustedPluginContributionRegistry();
+    const noPtyEnv = {
+      isDesktopHost: false,
+      supportsNativeExecution: false,
+      supportsPtyTerminal: false,
+      supportsLsp: false,
+      supportsExternalPlugins: false,
+      supportsNativeBrowser: false,
+      supportsLocalGit: false,
+      supportsSideChat: false,
+    };
+    const plugins = resolveWorkbenchPlugins({
+      preferences: { version: 1, global: {}, byProject: {} },
+      environment: noPtyEnv,
+      installed: [],
+    });
+    const cleanup = syncBuiltinPluginSlots({
+      plugins,
+      environment: noPtyEnv,
+      registry: slotRegistry,
+      terminalTabLabel: 'Terminal',
+    });
+    assert.equal(slotRegistry.getSlotItems('ide-bottom-panel').length, 0);
+    cleanup();
+  });
+});
+
+describe('WorkbenchNavigationStore & keymap', () => {
+  it('preserves origin session on lossless switch and tracks background AI status dot', () => {
+    const store = new WorkbenchNavigationStore({ persist: false });
+    assert.equal(store.getSnapshot().mode, 'chat');
+
+    const origin = {
+      sessionId: 'sess-1',
+      projectId: 'proj-1',
+      sessionTitle: 'Refactor auth middleware',
+      returnPath: '/sessions/sess-1',
+    };
+    store.enterWorkbench(origin);
+    assert.equal(store.getSnapshot().mode, 'workbench');
+    assert.equal(store.getSnapshot().hasMountedWorkbench, true);
+    assert.equal(store.getSnapshot().originContext?.sessionTitle, 'Refactor auth middleware');
+
+    store.syncOriginSessionStatus(true);
+    assert.equal(store.getSnapshot().backgroundAiState, 'streaming');
+
+    store.syncOriginSessionStatus(false);
+    assert.equal(store.getSnapshot().backgroundAiState, 'ready');
+
+    store.returnToChat();
+    assert.equal(store.getSnapshot().mode, 'chat');
+    assert.equal(store.getSnapshot().backgroundAiState, 'idle');
+
+    assert.equal(store.toggleWorkbench(origin), 'workbench');
+    assert.equal(store.toggleWorkbench(origin), 'chat');
+  });
+
+  it('clamps sidebar and bottom panel dimensions and resolves hot-unload fallbacks deterministically', () => {
+    const store = new WorkbenchNavigationStore({ persist: false });
+    store.setSidebarWidth(50);
+    assert.equal(store.getSnapshot().sidebarWidthPx, 200);
+    store.setSidebarWidth(999);
+    assert.equal(store.getSnapshot().sidebarWidthPx, 380);
+
+    store.setBottomPanelHeight(40);
+    assert.equal(store.getSnapshot().bottomPanelHeightPx, 140);
+    store.setBottomPanelHeight(999);
+    assert.equal(store.getSnapshot().bottomPanelHeightPx, 520);
+
+    const items = [
+      { pluginId: 'p1', id: 'files' },
+      { pluginId: 'p2', id: 'search' },
+    ];
+    assert.equal(resolveActiveSlotKey(items, buildSlotItemKey('p2', 'search')), 'p2:search');
+    assert.equal(resolveActiveSlotKey(items, 'unloaded:panel'), 'p1:files');
+    assert.equal(resolveActiveSlotKey([], 'p1:files'), null);
+  });
+
+  it('matches Alt+\\ globally and Cmd/Ctrl+B, Ctrl+` only inside workbench', () => {
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backslash',
+          key: '\\',
+          altKey: true,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        'chat',
+      ),
+      'toggle-workbench',
+    );
+
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backslash',
+          key: '\\',
+          altKey: true,
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          repeat: true,
+          isComposing: false,
+        },
+        'chat',
+      ),
+      null,
+    );
+
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        'chat',
+      ),
+      null,
+    );
+
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        'workbench',
+      ),
+      'toggle-sidebar',
+    );
+
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'Backquote',
+          key: '`',
+          altKey: false,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+          repeat: false,
+          isComposing: false,
+        },
+        'workbench',
+      ),
+      'toggle-bottom-panel',
+    );
+  });
+});
+
+describe('PluginSurfaceRegistry hostGroup isolation & tab disambiguation', () => {
+  it('separates ide-main surfaces from dock surfaces and scopes closeAll/closeOther', () => {
+    const registry = new PluginSurfaceRegistry();
+    const Dummy = () => null;
+    registry.registerSurface('plugin.code', {
+      id: 'editor',
+      title: 'Editor',
+      hostGroup: 'ide-main',
+      render: Dummy,
+    });
+    registry.registerSurface('plugin.api', {
+      id: 'studio',
+      title: 'API Studio',
+      render: Dummy,
+    });
+
+    const ide1 = registry.openSurface('plugin.code', {
+      surfaceId: 'editor',
+      title: 'a.ts',
+      resourceKey: 'src/a.ts',
+    });
+    const ide2 = registry.openSurface('plugin.code', {
+      surfaceId: 'editor',
+      title: 'b.ts',
+      resourceKey: 'src/b.ts',
+    });
+    const dock1 = registry.openSurface('plugin.api', {
+      surfaceId: 'studio',
+      title: 'Users API',
+      resourceKey: 'users',
+    });
+
+    assert.equal(registry.getHostGroupSnapshot('ide-main').tabs.length, 2);
+    assert.equal(registry.getDockSnapshot().tabs.length, 1);
+    assert.equal(registry.getDockSnapshot().tabs[0]?.key, dock1);
+
+    assert.ok(ide1 && ide2);
+    registry.closeOtherTabs(ide1, 'ide-main');
+    assert.equal(registry.getHostGroupSnapshot('ide-main').tabs.length, 1);
+    assert.equal(registry.getHostGroupSnapshot('ide-main').tabs[0]?.key, ide1);
+    assert.equal(registry.getDockSnapshot().tabs.length, 1);
+
+    registry.closeAllTabs('ide-main');
+    assert.equal(registry.getHostGroupSnapshot('ide-main').tabs.length, 0);
+    assert.equal(registry.getDockSnapshot().tabs.length, 1);
+  });
+
+  it('disambiguates duplicate surface tab titles using parent path hints', () => {
+    const tabs: PluginSurfaceTab[] = [
+      {
+        key: 't1',
+        pluginId: 'p',
+        surfaceId: 'editor',
+        resourceKey: 'frontend/src/a/index.ts',
+        title: 'index.ts',
+        hostGroup: 'ide-main',
+        refreshSeq: 0,
+      },
+      {
+        key: 't2',
+        pluginId: 'p',
+        surfaceId: 'editor',
+        resourceKey: 'frontend/src/b/index.ts',
+        title: 'index.ts',
+        hostGroup: 'ide-main',
+        refreshSeq: 0,
+      },
+      {
+        key: 't3',
+        pluginId: 'p',
+        surfaceId: 'editor',
+        resourceKey: 'frontend/src/c/unique.ts',
+        title: 'unique.ts',
+        hostGroup: 'ide-main',
+        refreshSeq: 0,
+      },
+    ];
+    const resolved = disambiguateSurfaceTabs(tabs);
+    assert.equal(resolved[0]?.parentHint, 'a');
+    assert.equal(resolved[1]?.parentHint, 'b');
+    assert.equal(resolved[2]?.parentHint, undefined);
+  });
+});
+
+describe('Static guardrail contracts for workbench UI', () => {
+  it('defines every referenced wb-* CSS class in workbench-shell.css', () => {
+    const cssPath = path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    const tsxFiles = [
+      'frontend/src/app/plugins/workbench/workbench-shell.tsx',
+      'frontend/src/app/plugins/workbench/session-topbar-entry.tsx',
+      'frontend/src/app/plugins/builtin-terminal-adapter.tsx',
+    ];
+    const usedClasses = new Set<string>();
+    for (const rel of tsxFiles) {
+      const src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+      for (const match of src.matchAll(/\bwb-[a-z0-9-]+/g)) {
+        usedClasses.add(match[0]);
+      }
+    }
+    assert.ok(usedClasses.size > 15, 'expected wb-* classes to be discovered');
+    for (const cls of usedClasses) {
+      assert.ok(
+        new RegExp(`\\.${cls}(?![a-z0-9-])`).test(css),
+        `CSS class .${cls} is used in TSX but missing in workbench-shell.css`,
+      );
+    }
+  });
+
+  it('uses only verified host tokens in workbench-shell.css', () => {
+    const hostCss = fs.readFileSync(path.join(REPO_ROOT, 'frontend/src/styles.css'), 'utf8');
+    const wbCss = fs.readFileSync(
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench/workbench-shell.css'),
+      'utf8',
+    );
+    const definedHostTokens = new Set(
+      [...hostCss.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
+    );
+    const definedLocalTokens = new Set(
+      [...wbCss.matchAll(/(--wb-[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
+    );
+    for (const match of wbCss.matchAll(/var\(\s*(--[a-z0-9-]+)\s*[,)]/g)) {
+      const token = match[1];
+      assert.ok(token, 'expected token match');
+      if (token.startsWith('--wb-')) {
+        assert.ok(
+          definedLocalTokens.has(token),
+          `Local token ${token} is not defined in workbench-shell.css`,
+        );
+      } else {
+        assert.ok(
+          definedHostTokens.has(token),
+          `Token ${token} referenced in workbench-shell.css is not defined in frontend/src/styles.css`,
+        );
+      }
+    }
+  });
+
+  it('contains zero raw browser-native select, radio, or file inputs in workbench UI', () => {
+    const dir = path.join(REPO_ROOT, 'frontend/src/app/plugins/workbench');
+    const files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.tsx'))
+      .map((f) => path.join(dir, f));
+    files.push(path.join(REPO_ROOT, 'frontend/src/app/plugins/builtin-terminal-adapter.tsx'));
+    for (const file of files) {
+      const src = fs.readFileSync(file, 'utf8');
+      assert.equal(/<select\b/.test(src), false, `raw <select> found in ${file}`);
+      assert.equal(/type=["']radio["']/.test(src), false, `raw radio input found in ${file}`);
+      assert.equal(/type=["']file["']/.test(src), false, `raw file input found in ${file}`);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-20T05:25:00-08:00
+ * @updated 2026-12-20T19:20:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -10,6 +10,7 @@ import {
   pluginAgentHookNames,
   pluginIconNames,
   pluginSlotIds,
+  pluginSurfaceHostGroups,
   pluginStorageOperations,
   pluginToolAccessLevels,
   pluginTrustLevels,
@@ -121,13 +122,18 @@ export const externalSurfaceSchema = z.strictObject({
   singleton: z.boolean().optional(),
   supportsSplit: z.boolean().optional(),
   placement: z.enum(['dock', 'route']).optional(),
+  hostGroup: z.enum(pluginSurfaceHostGroups).optional(),
 });
 
 export const externalSlotSchema = z.strictObject({
   slot: z.enum(pluginSlotIds),
   id: z.string().regex(/^[a-z][a-z0-9._-]{1,63}$/u, 'Invalid slot contribution id.'),
   title: z.string().trim().min(1).max(80).optional(),
+  label: z.string().trim().min(1).max(60).optional(),
+  icon: z.enum(pluginIconNames).optional(),
   order: z.number().int().min(1).max(999).optional(),
+  keepAlive: z.boolean().optional(),
+  projectScoped: z.boolean().optional(),
 });
 
 export const externalCommandSchema = z.strictObject({

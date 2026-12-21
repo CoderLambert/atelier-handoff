@@ -1,0 +1,853 @@
+/**
+ * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
+ * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
+ * @updated 2026-12-20T19:28:00-08:00
+ */
+import {
+  type ComponentType,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FolderOpen,
+  Maximize2,
+  Minimize2,
+  PanelBottom,
+  PanelLeft,
+  X,
+} from 'lucide-react';
+import type { PluginSlotRenderProps, PluginSurfaceRenderProps } from '@shared/plugins';
+import { Button } from '@components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@components/ui/dropdown-menu';
+import { useUiTranslation } from '@/i18n';
+import { useUpdatePluginPreference } from '@/use-query/plugins/use-update-plugin-preference';
+import { resolvePluginIcon } from '../icons';
+import { trustedPluginRegistry, type RegisteredPluginSlotItem } from '../host-sdk/slot-registry';
+import { trustedPluginLoader } from '../host-sdk/trusted-loader';
+import { LazyPluginSlotHost } from '../slots/lazy-plugin-slot-host';
+import { PluginErrorBoundary } from '../slots/plugin-error-boundary';
+import {
+  disambiguateSurfaceTabs,
+  pluginSurfaceRegistry,
+  type PluginSurfaceTab,
+} from '../surfaces/surface-store';
+import {
+  buildSlotItemKey,
+  resolveActiveSlotKey,
+  workbenchNavigationStore,
+} from './workbench-navigation-store';
+import './workbench-shell.css';
+
+export interface WorkbenchShellProps {
+  readonly visible: boolean;
+  readonly projectId: string | null;
+  readonly projectName?: string;
+  readonly onReturnToChat: () => void;
+}
+
+function resolveSlotLabel(item: RegisteredPluginSlotItem): string {
+  return item.label ?? item.title ?? item.id;
+}
+
+function readSlotBadge(item: RegisteredPluginSlotItem): string | null {
+  if (!item.badge) return null;
+  try {
+    const value = item.badge();
+    if (value === null || value === undefined || value === '') return null;
+    return String(value);
+  } catch {
+    return null;
+  }
+}
+
+function moveRovingIndex(
+  current: number,
+  length: number,
+  key: string,
+  orientation: 'horizontal' | 'vertical',
+): number | null {
+  if (length <= 0) return null;
+  const prevKey = orientation === 'vertical' ? 'ArrowUp' : 'ArrowLeft';
+  const nextKey = orientation === 'vertical' ? 'ArrowDown' : 'ArrowRight';
+  if (key === nextKey) return (current + 1) % length;
+  if (key === prevKey) return (current - 1 + length) % length;
+  if (key === 'Home') return 0;
+  if (key === 'End') return length - 1;
+  return null;
+}
+
+export function WorkbenchShell({
+  visible,
+  projectId,
+  projectName,
+  onReturnToChat,
+}: WorkbenchShellProps) {
+  const { t } = useUiTranslation('plugins');
+  const idPrefix = useId();
+  const updatePreference = useUpdatePluginPreference();
+
+  const navState = useSyncExternalStore(
+    workbenchNavigationStore.subscribe,
+    workbenchNavigationStore.getSnapshot,
+    workbenchNavigationStore.getSnapshot,
+  );
+  const sidebarItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-sidebar'),
+    () => trustedPluginRegistry.getSlotItems('ide-sidebar'),
+  );
+  const mainSlotItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-main'),
+    () => trustedPluginRegistry.getSlotItems('ide-main'),
+  );
+  const bottomItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
+    () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
+  );
+  const mainSurfaceSnapshot = useSyncExternalStore(
+    pluginSurfaceRegistry.subscribe,
+    () => pluginSurfaceRegistry.getHostGroupSnapshot('ide-main'),
+    () => pluginSurfaceRegistry.getHostGroupSnapshot('ide-main'),
+  );
+  useSyncExternalStore(
+    pluginSurfaceRegistry.subscribeDefinitions,
+    pluginSurfaceRegistry.getDefinitionVersion,
+    pluginSurfaceRegistry.getDefinitionVersion,
+  );
+
+  // Trigger lazy activation for plugins subscribing to workbench slots when shell is visible.
+  useEffect(() => {
+    if (!visible) return;
+    void trustedPluginLoader.activateByEvent('onSlot:ide-sidebar');
+    void trustedPluginLoader.activateByEvent('onSlot:ide-main');
+    void trustedPluginLoader.activateByEvent('onSlot:ide-bottom-panel');
+  }, [visible]);
+
+  const activeSidebarKey = resolveActiveSlotKey(sidebarItems, navState.activeSidebarKey);
+  const activeBottomKey = resolveActiveSlotKey(bottomItems, navState.activeBottomPanelKey);
+  const activeMainSlotKey = resolveActiveSlotKey(mainSlotItems, navState.activeMainSlotKey);
+
+  const activeSidebarItem = sidebarItems.find(
+    (item) => buildSlotItemKey(item.pluginId, item.id) === activeSidebarKey,
+  );
+  const disambiguatedMainTabs = disambiguateSurfaceTabs(mainSurfaceSnapshot.tabs);
+  const hasSurfaceTabs = disambiguatedMainTabs.length > 0;
+
+  const tabStripRef = useRef<HTMLDivElement | null>(null);
+  const activityRefs = useRef(new Map<string, HTMLButtonElement>());
+  const bottomTabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const mainTabRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  const handleDisablePlugin = useCallback(
+    (pluginId: string) => {
+      updatePreference.mutate({
+        pluginId,
+        enabled: false,
+        ...(projectId ? { projectId } : {}),
+      });
+    },
+    [projectId, updatePreference],
+  );
+
+  const handleSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = navState.sidebarWidthPx;
+      const onMove = (moveEvent: PointerEvent) => {
+        workbenchNavigationStore.setSidebarWidth(startWidth + (moveEvent.clientX - startX));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [navState.sidebarWidthPx],
+  );
+
+  const handleBottomResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      const startY = event.clientY;
+      const startHeight = navState.bottomPanelHeightPx;
+      const onMove = (moveEvent: PointerEvent) => {
+        workbenchNavigationStore.setBottomPanelHeight(startHeight + (startY - moveEvent.clientY));
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [navState.bottomPanelHeightPx],
+  );
+
+  const handleTabStripWheel = useCallback((event: ReactWheelEvent<HTMLDivElement>) => {
+    const el = tabStripRef.current;
+    if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    el.scrollLeft += event.deltaY;
+  }, []);
+
+  const nudgeTabStrip = useCallback((deltaPx: number) => {
+    const el = tabStripRef.current;
+    if (!el) return;
+    el.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  }, []);
+
+  const handleActivityKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const idx = sidebarItems.findIndex(
+        (item) => buildSlotItemKey(item.pluginId, item.id) === activeSidebarKey,
+      );
+      const nextIdx = moveRovingIndex(Math.max(idx, 0), sidebarItems.length, event.key, 'vertical');
+      if (nextIdx === null) return;
+      const nextItem = sidebarItems[nextIdx];
+      if (!nextItem) return;
+      event.preventDefault();
+      const nextKey = buildSlotItemKey(nextItem.pluginId, nextItem.id);
+      workbenchNavigationStore.setActiveSidebarKey(nextKey);
+      activityRefs.current.get(nextKey)?.focus();
+    },
+    [sidebarItems, activeSidebarKey],
+  );
+
+  const handleBottomTabKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      const idx = bottomItems.findIndex(
+        (item) => buildSlotItemKey(item.pluginId, item.id) === activeBottomKey,
+      );
+      const nextIdx = moveRovingIndex(
+        Math.max(idx, 0),
+        bottomItems.length,
+        event.key,
+        'horizontal',
+      );
+      if (nextIdx === null) return;
+      const nextItem = bottomItems[nextIdx];
+      if (!nextItem) return;
+      event.preventDefault();
+      const nextKey = buildSlotItemKey(nextItem.pluginId, nextItem.id);
+      workbenchNavigationStore.setActiveBottomPanelKey(nextKey);
+      bottomTabRefs.current.get(nextKey)?.focus();
+    },
+    [bottomItems, activeBottomKey],
+  );
+
+  const handleMainTabKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (hasSurfaceTabs) {
+        const tabs = mainSurfaceSnapshot.tabs;
+        const idx = tabs.findIndex((tab) => tab.key === mainSurfaceSnapshot.activeTabKey);
+        const nextIdx = moveRovingIndex(Math.max(idx, 0), tabs.length, event.key, 'horizontal');
+        if (nextIdx === null) return;
+        const nextTab = tabs[nextIdx];
+        if (!nextTab) return;
+        event.preventDefault();
+        pluginSurfaceRegistry.focusTab(nextTab.key);
+        mainTabRefs.current.get(nextTab.key)?.focus();
+        return;
+      }
+      const idx = mainSlotItems.findIndex(
+        (item) => buildSlotItemKey(item.pluginId, item.id) === activeMainSlotKey,
+      );
+      const nextIdx = moveRovingIndex(
+        Math.max(idx, 0),
+        mainSlotItems.length,
+        event.key,
+        'horizontal',
+      );
+      if (nextIdx === null) return;
+      const nextItem = mainSlotItems[nextIdx];
+      if (!nextItem) return;
+      event.preventDefault();
+      const nextKey = buildSlotItemKey(nextItem.pluginId, nextItem.id);
+      workbenchNavigationStore.setActiveMainSlotKey(nextKey);
+      mainTabRefs.current.get(nextKey)?.focus();
+    },
+    [
+      hasSurfaceTabs,
+      mainSurfaceSnapshot.tabs,
+      mainSurfaceSnapshot.activeTabKey,
+      mainSlotItems,
+      activeMainSlotKey,
+    ],
+  );
+
+  const sessionTitle = navState.originContext?.sessionTitle || t('workbench.untitledSession');
+  const aiStatusLabel =
+    navState.backgroundAiState === 'streaming'
+      ? t('workbench.aiStreaming')
+      : navState.backgroundAiState === 'ready'
+        ? t('workbench.aiReady')
+        : undefined;
+
+  const renderSurfacePane = (tab: PluginSurfaceTab) => {
+    const def = pluginSurfaceRegistry.getDefinition(tab.pluginId, tab.surfaceId);
+    const isActive = tab.key === mainSurfaceSnapshot.activeTabKey;
+    if (!def) return null;
+    const SurfaceComponent = def.render as ComponentType<PluginSurfaceRenderProps>;
+    return (
+      <div
+        key={tab.key}
+        role="tabpanel"
+        id={`${idPrefix}-main-panel-${tab.key}`}
+        aria-labelledby={`${idPrefix}-main-tab-${tab.key}`}
+        hidden={!isActive}
+        data-plugin-id={tab.pluginId}
+        data-plugin-surface={tab.surfaceId}
+        className="wb-slot-pane"
+      >
+        <PluginErrorBoundary
+          pluginId={tab.pluginId}
+          compact={false}
+          onDisablePlugin={handleDisablePlugin}
+        >
+          <SurfaceComponent
+            pluginId={tab.pluginId}
+            surfaceId={tab.surfaceId}
+            resourceKey={tab.resourceKey}
+            title={tab.title}
+            params={tab.params}
+            projectId={projectId}
+            refreshSeq={tab.refreshSeq}
+            close={() => pluginSurfaceRegistry.closeTab(tab.key)}
+          />
+        </PluginErrorBoundary>
+      </div>
+    );
+  };
+
+  const renderSlotItems = (
+    items: readonly RegisteredPluginSlotItem[],
+    slotId: 'ide-sidebar' | 'ide-main' | 'ide-bottom-panel',
+    activeKey: string | null,
+    panelPrefix: string,
+  ) =>
+    items.map((item) => {
+      const key = buildSlotItemKey(item.pluginId, item.id);
+      const isActive = key === activeKey;
+      if (!isActive && !item.keepAlive) return null;
+      const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
+      const mountKey = item.projectScoped ? `${key}:${projectId ?? 'global'}` : key;
+      return (
+        <div
+          key={mountKey}
+          role="tabpanel"
+          id={`${panelPrefix}-panel-${key}`}
+          aria-labelledby={`${panelPrefix}-tab-${key}`}
+          hidden={!isActive}
+          data-plugin-id={item.pluginId}
+          data-plugin-slot-item={item.id}
+          data-keep-alive={item.keepAlive ? 'true' : undefined}
+          className="wb-slot-pane"
+        >
+          <PluginErrorBoundary
+            pluginId={item.pluginId}
+            compact={false}
+            onDisablePlugin={handleDisablePlugin}
+          >
+            <Contribution
+              pluginId={item.pluginId}
+              slotId={slotId}
+              contributionId={item.id}
+              projectId={projectId}
+            />
+          </PluginErrorBoundary>
+        </div>
+      );
+    });
+
+  return (
+    <div
+      className="wb-shell"
+      data-workbench-shell="true"
+      data-workbench-visible={visible ? 'true' : 'false'}
+      hidden={!visible}
+      aria-hidden={!visible}
+    >
+      {/* Top Workbench Header */}
+      <header className="wb-header">
+        <div className="wb-header-left">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="wb-return-capsule"
+            aria-label={t('workbench.returnToChatAria', { title: sessionTitle })}
+            title={t('workbench.returnToChatAria', { title: sessionTitle })}
+            onClick={onReturnToChat}
+          >
+            <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="wb-return-label">{t('workbench.returnToChat')}</span>
+            <span className="wb-return-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="wb-return-session">{sessionTitle}</span>
+            {navState.backgroundAiState !== 'idle' ? (
+              <span
+                className="wb-ai-dot"
+                data-ai-state={navState.backgroundAiState}
+                role="status"
+                aria-label={aiStatusLabel}
+                title={aiStatusLabel}
+              />
+            ) : null}
+            <kbd className="wb-kbd-hint" aria-hidden="true">
+              {t('workbench.shortcutToggle')}
+            </kbd>
+          </Button>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant={navState.sidebarOpen ? 'secondary' : 'ghost'}
+            aria-label={t('workbench.toggleSidebar')}
+            aria-pressed={navState.sidebarOpen}
+            title={t('workbench.toggleSidebar')}
+            onClick={() => workbenchNavigationStore.toggleSidebar()}
+          >
+            <PanelLeft className="size-3.5" aria-hidden="true" />
+          </Button>
+          {projectName ? (
+            <span className="wb-project-pill" title={projectName}>
+              <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{projectName}</span>
+            </span>
+          ) : null}
+        </div>
+        <div className="wb-header-right">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant={navState.bottomPanelOpen ? 'secondary' : 'ghost'}
+            aria-label={t('workbench.toggleBottomPanel')}
+            aria-pressed={navState.bottomPanelOpen}
+            title={t('workbench.toggleBottomPanel')}
+            onClick={() => workbenchNavigationStore.toggleBottomPanel()}
+          >
+            <PanelBottom className="size-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </header>
+
+      {/* Main 4-Zone Body */}
+      <div className="wb-body">
+        {/* Zone 1a: Left Activity Bar */}
+        <nav
+          className="wb-activity-bar"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label={t('workbench.activityBar')}
+          onKeyDown={handleActivityKeyDown}
+        >
+          {sidebarItems.map((item) => {
+            const key = buildSlotItemKey(item.pluginId, item.id);
+            const selected = navState.sidebarOpen && key === activeSidebarKey;
+            const label = resolveSlotLabel(item);
+            const Icon = resolvePluginIcon(item.icon ?? 'puzzle');
+            const badge = readSlotBadge(item);
+            return (
+              <button
+                key={key}
+                ref={(el) => {
+                  if (el) activityRefs.current.set(key, el);
+                  else activityRefs.current.delete(key);
+                }}
+                type="button"
+                role="tab"
+                id={`${idPrefix}-sidebar-tab-${key}`}
+                aria-controls={`${idPrefix}-sidebar-panel-${key}`}
+                aria-selected={selected}
+                aria-label={label}
+                title={label}
+                tabIndex={key === activeSidebarKey ? 0 : -1}
+                className="wb-activity-btn"
+                onClick={() => {
+                  if (selected) {
+                    workbenchNavigationStore.setSidebarOpen(false);
+                  } else {
+                    workbenchNavigationStore.setActiveSidebarKey(key);
+                  }
+                }}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                {badge ? (
+                  <span className="wb-activity-badge" aria-hidden="true">
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Zone 1b: Resizable ide-sidebar */}
+        {navState.sidebarOpen ? (
+          <>
+            <aside
+              className="wb-sidebar"
+              data-plugin-slot="ide-sidebar"
+              aria-label={t('workbench.sidebarRegion')}
+              style={{ width: `${navState.sidebarWidthPx}px` }}
+            >
+              <div className="wb-sidebar-header">
+                <span className="wb-sidebar-title">
+                  {activeSidebarItem
+                    ? resolveSlotLabel(activeSidebarItem)
+                    : t('workbench.sidebarRegion')}
+                </span>
+              </div>
+              <div className="wb-sidebar-content">
+                {sidebarItems.length === 0 ? (
+                  <div className="wb-empty-state" role="status">
+                    <p className="wb-empty-text">{t('workbench.emptySidebar')}</p>
+                  </div>
+                ) : (
+                  renderSlotItems(
+                    sidebarItems,
+                    'ide-sidebar',
+                    activeSidebarKey,
+                    `${idPrefix}-sidebar`,
+                  )
+                )}
+              </div>
+            </aside>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('workbench.resizeSidebar')}
+              className="wb-resize-v"
+              onPointerDown={handleSidebarResize}
+            />
+          </>
+        ) : null}
+
+        {/* Right Column: Zone 2 (ide-main) + Zone 3 (ide-bottom-panel) */}
+        <div className="wb-workspace-column">
+          {/* Zone 2: Shared ide-main */}
+          <section
+            className="wb-main-area"
+            data-plugin-slot="ide-main"
+            aria-label={t('workbench.mainRegion')}
+          >
+            {hasSurfaceTabs || mainSlotItems.length > 0 ? (
+              <div className="wb-main-tabbar">
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t('workbench.scrollTabsLeft')}
+                  onClick={() => nudgeTabStrip(-160)}
+                >
+                  <ChevronLeft className="size-3.5" aria-hidden="true" />
+                </Button>
+                <div className="wb-main-tabstrip-wrap">
+                  <div
+                    ref={tabStripRef}
+                    role="tablist"
+                    aria-label={t('workbench.mainRegion')}
+                    className="wb-main-tabstrip"
+                    onWheel={handleTabStripWheel}
+                    onKeyDown={handleMainTabKeyDown}
+                  >
+                    {hasSurfaceTabs
+                      ? disambiguatedMainTabs.map(({ tab, displayLabel, parentHint }) => {
+                          const isActive = tab.key === mainSurfaceSnapshot.activeTabKey;
+                          return (
+                            <div
+                              key={tab.key}
+                              className="wb-main-tab-item"
+                              data-active={isActive ? 'true' : 'false'}
+                            >
+                              <button
+                                ref={(el) => {
+                                  if (el) mainTabRefs.current.set(tab.key, el);
+                                  else mainTabRefs.current.delete(tab.key);
+                                }}
+                                type="button"
+                                role="tab"
+                                id={`${idPrefix}-main-tab-${tab.key}`}
+                                aria-controls={`${idPrefix}-main-panel-${tab.key}`}
+                                aria-selected={isActive}
+                                tabIndex={isActive ? 0 : -1}
+                                className="wb-main-tab"
+                                onClick={() => pluginSurfaceRegistry.focusTab(tab.key)}
+                              >
+                                <span>{displayLabel}</span>
+                                {parentHint ? (
+                                  <span className="wb-main-tab-parent">{parentHint}</span>
+                                ) : null}
+                              </button>
+                              <button
+                                type="button"
+                                className="wb-main-tab-close"
+                                aria-label={t('workbench.closeTab', { title: displayLabel })}
+                                onClick={() => pluginSurfaceRegistry.closeTab(tab.key)}
+                              >
+                                <X className="size-3" aria-hidden="true" />
+                              </button>
+                            </div>
+                          );
+                        })
+                      : mainSlotItems.map((item) => {
+                          const key = buildSlotItemKey(item.pluginId, item.id);
+                          const isActive = key === activeMainSlotKey;
+                          const label = resolveSlotLabel(item);
+                          return (
+                            <div
+                              key={key}
+                              className="wb-main-tab-item"
+                              data-active={isActive ? 'true' : 'false'}
+                            >
+                              <button
+                                ref={(el) => {
+                                  if (el) mainTabRefs.current.set(key, el);
+                                  else mainTabRefs.current.delete(key);
+                                }}
+                                type="button"
+                                role="tab"
+                                id={`${idPrefix}-main-tab-${key}`}
+                                aria-controls={`${idPrefix}-main-panel-${key}`}
+                                aria-selected={isActive}
+                                tabIndex={isActive ? 0 : -1}
+                                className="wb-main-tab"
+                                onClick={() => workbenchNavigationStore.setActiveMainSlotKey(key)}
+                              >
+                                <span>{label}</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t('workbench.scrollTabsRight')}
+                  onClick={() => nudgeTabStrip(160)}
+                >
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Button>
+                {hasSurfaceTabs ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        className="wb-tabs-count-btn"
+                        aria-label={t('workbench.openTabsMenu', {
+                          count: disambiguatedMainTabs.length,
+                        })}
+                      >
+                        <span>{disambiguatedMainTabs.length}</span>
+                        <ChevronDown className="size-3" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        {disambiguatedMainTabs.map(({ tab, displayLabel, parentHint }) => (
+                          <DropdownMenuItem
+                            key={tab.key}
+                            onSelect={() => pluginSurfaceRegistry.focusTab(tab.key)}
+                          >
+                            <span className="truncate">{displayLabel}</span>
+                            {parentHint ? (
+                              <span className="wb-main-tab-parent ml-2">{parentHint}</span>
+                            ) : null}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuGroup>
+                        {mainSurfaceSnapshot.activeTabKey ? (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              if (mainSurfaceSnapshot.activeTabKey) {
+                                pluginSurfaceRegistry.closeOtherTabs(
+                                  mainSurfaceSnapshot.activeTabKey,
+                                  'ide-main',
+                                );
+                              }
+                            }}
+                          >
+                            {t('workbench.closeOtherTabs')}
+                          </DropdownMenuItem>
+                        ) : null}
+                        <DropdownMenuItem
+                          onSelect={() => pluginSurfaceRegistry.closeAllTabs('ide-main')}
+                        >
+                          {t('workbench.closeAllTabs')}
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="wb-main-content">
+              {hasSurfaceTabs ? (
+                mainSurfaceSnapshot.tabs.map(renderSurfacePane)
+              ) : mainSlotItems.length > 0 ? (
+                renderSlotItems(mainSlotItems, 'ide-main', activeMainSlotKey, `${idPrefix}-main`)
+              ) : (
+                <div className="wb-empty-state" role="status">
+                  <p className="wb-empty-text">{t('workbench.emptyMain')}</p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Zone 3: Bottom ide-bottom-panel */}
+          {navState.bottomPanelOpen && bottomItems.length > 0 ? (
+            <>
+              {!navState.bottomPanelMaximized ? (
+                <div
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label={t('workbench.resizeBottomPanel')}
+                  className="wb-resize-h"
+                  onPointerDown={handleBottomResize}
+                />
+              ) : null}
+              <section
+                className="wb-bottom-panel"
+                data-plugin-slot="ide-bottom-panel"
+                data-maximized={navState.bottomPanelMaximized ? 'true' : 'false'}
+                aria-label={t('workbench.bottomPanelRegion')}
+                style={
+                  navState.bottomPanelMaximized
+                    ? undefined
+                    : { height: `${navState.bottomPanelHeightPx}px` }
+                }
+              >
+                <div className="wb-bottom-header">
+                  <div
+                    role="tablist"
+                    aria-label={t('workbench.bottomPanelRegion')}
+                    className="wb-bottom-tabs"
+                    onKeyDown={handleBottomTabKeyDown}
+                  >
+                    {bottomItems.map((item) => {
+                      const key = buildSlotItemKey(item.pluginId, item.id);
+                      const selected = key === activeBottomKey;
+                      const label = resolveSlotLabel(item);
+                      const Icon = resolvePluginIcon(item.icon ?? 'panel-bottom');
+                      const badge = readSlotBadge(item);
+                      return (
+                        <button
+                          key={key}
+                          ref={(el) => {
+                            if (el) bottomTabRefs.current.set(key, el);
+                            else bottomTabRefs.current.delete(key);
+                          }}
+                          type="button"
+                          role="tab"
+                          id={`${idPrefix}-bottom-tab-${key}`}
+                          aria-controls={`${idPrefix}-bottom-panel-${key}`}
+                          aria-selected={selected}
+                          tabIndex={selected ? 0 : -1}
+                          className="wb-bottom-tab"
+                          onClick={() => workbenchNavigationStore.setActiveBottomPanelKey(key)}
+                        >
+                          <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                          {badge ? (
+                            <span className="wb-bottom-tab-badge" aria-hidden="true">
+                              {badge}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="wb-bottom-actions">
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={
+                        navState.bottomPanelMaximized ? t('surface.restore') : t('surface.maximize')
+                      }
+                      onClick={() => workbenchNavigationStore.toggleBottomPanelMaximized()}
+                    >
+                      {navState.bottomPanelMaximized ? (
+                        <Minimize2 className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Maximize2 className="size-3.5" aria-hidden="true" />
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={t('dock.closeDrawer')}
+                      onClick={() => workbenchNavigationStore.setBottomPanelOpen(false)}
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+                <div className="wb-bottom-content">
+                  {renderSlotItems(
+                    bottomItems,
+                    'ide-bottom-panel',
+                    activeBottomKey,
+                    `${idPrefix}-bottom`,
+                  )}
+                </div>
+              </section>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Zone 4: Unified Bottom Status Bar */}
+      <footer className="wb-statusbar" aria-label={t('workbench.statusBarRegion')}>
+        <div className="wb-statusbar-left">
+          <LazyPluginSlotHost
+            slotId="status-bar"
+            projectId={projectId}
+            className="wb-statusbar-slot"
+          />
+        </div>
+        <div className="wb-statusbar-right">
+          {bottomItems.length > 0 ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="h-5 px-1.5"
+              onClick={() => workbenchNavigationStore.toggleBottomPanel()}
+            >
+              <PanelBottom className="size-3 shrink-0" aria-hidden="true" />
+              <span>{t('workbench.bottomPanelRegion')}</span>
+            </Button>
+          ) : null}
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,102 @@
+/**
+ * @file 提供会话页与全屏工作台之间的全局对称快捷键（Alt+\）及工作台面板快捷键（Cmd/Ctrl+B、Ctrl+`）。
+ * @implementation 抽离纯事件匹配函数 matchWorkbenchShortcut 便于无 DOM 单测，内置 IME 合成态与长按重复拦截，确保在对话输入框与代码编辑器中均可稳定对称快切。
+ * @updated 2026-12-20T19:26:00-08:00
+ */
+import { useEffect } from 'react';
+import type { WorkbenchViewMode } from './workbench-navigation-store';
+
+export type WorkbenchShortcutAction = 'toggle-workbench' | 'toggle-sidebar' | 'toggle-bottom-panel';
+
+export interface WorkbenchKeyEventLike {
+  readonly code: string;
+  readonly key: string;
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly shiftKey: boolean;
+  readonly repeat?: boolean;
+  readonly isComposing?: boolean;
+  readonly defaultPrevented?: boolean;
+}
+
+export function matchWorkbenchShortcut(
+  event: WorkbenchKeyEventLike,
+  mode: WorkbenchViewMode,
+): WorkbenchShortcutAction | null {
+  if (event.defaultPrevented || event.isComposing || event.repeat) {
+    return null;
+  }
+
+  // Alt+\ (symmetric toggle between chat and fullscreen workbench)
+  if (
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    (event.code === 'Backslash' || event.key === '\\')
+  ) {
+    return 'toggle-workbench';
+  }
+
+  if (mode !== 'workbench') {
+    return null;
+  }
+
+  // Cmd/Ctrl+B toggles workbench sidebar
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.code === 'KeyB'
+  ) {
+    return 'toggle-sidebar';
+  }
+
+  // Ctrl+` toggles workbench bottom panel
+  if (
+    event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.code === 'Backquote'
+  ) {
+    return 'toggle-bottom-panel';
+  }
+
+  return null;
+}
+
+export interface UseWorkbenchKeymapOptions {
+  readonly mode: WorkbenchViewMode;
+  readonly onToggleWorkbench: () => void;
+  readonly onToggleSidebar: () => void;
+  readonly onToggleBottomPanel: () => void;
+}
+
+export function useWorkbenchKeymap({
+  mode,
+  onToggleWorkbench,
+  onToggleSidebar,
+  onToggleBottomPanel,
+}: UseWorkbenchKeymapOptions): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = matchWorkbenchShortcut(event, mode);
+      if (!action) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (action === 'toggle-workbench') {
+        onToggleWorkbench();
+      } else if (action === 'toggle-sidebar') {
+        onToggleSidebar();
+      } else if (action === 'toggle-bottom-panel') {
+        onToggleBottomPanel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [mode, onToggleWorkbench, onToggleSidebar, onToggleBottomPanel]);
+}

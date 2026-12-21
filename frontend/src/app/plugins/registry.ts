@@ -1,7 +1,7 @@
 /**
  * @file 聚合内置与已安装外部工作台插件注册表，派生三段式 ActivityRail 导航项与环境能力快照。
  * @implementation 消费 shared/plugins 静态清单与 Bootstrap 运行时能力，确保面板与主视图单源排序、双语义分组。
- * @updated 2026-12-19T21:42:00+08:00
+ * @updated 2026-12-20T19:24:00-08:00
  */
 import {
   allBuiltinPluginManifests,
@@ -16,7 +16,12 @@ import {
   type PluginPreferences,
 } from '@shared/plugins';
 import type { Bootstrap } from '@/api/types';
+import { registerBuiltinTerminalSlot } from './builtin-terminal-adapter';
 import { resolvePluginIcon } from './icons';
+import {
+  trustedPluginRegistry,
+  type TrustedPluginContributionRegistry,
+} from './host-sdk/slot-registry';
 import type {
   ActivityRailPluginEntry,
   ActivityRailPluginGroups,
@@ -26,7 +31,39 @@ import type {
 
 export const builtinPluginAdapters: Readonly<
   Partial<Record<BuiltinPluginId, BuiltinPluginAdapter>>
-> = {};
+> = Object.freeze({
+  'atelier.terminal': {
+    id: 'atelier.terminal',
+    registerSlots: registerBuiltinTerminalSlot,
+  },
+});
+
+export function syncBuiltinPluginSlots(options: {
+  readonly plugins: readonly ResolvedWorkbenchPlugin[];
+  readonly environment: PluginEnvironmentSnapshot;
+  readonly terminalTabLabel: string;
+  readonly registry?: TrustedPluginContributionRegistry;
+}): () => void {
+  const registry = options.registry ?? trustedPluginRegistry;
+  const disposers: Array<() => void> = [];
+  for (const plugin of options.plugins) {
+    if (plugin.manifest.tier === 'external' || !plugin.enabled) continue;
+    const adapter = builtinPluginAdapters[plugin.manifest.id as BuiltinPluginId];
+    if (!adapter?.registerSlots) continue;
+    disposers.push(
+      adapter.registerSlots({
+        environment: options.environment,
+        registry,
+        terminalTabLabel: options.terminalTabLabel,
+      }),
+    );
+  }
+  return () => {
+    for (const dispose of disposers) {
+      dispose();
+    }
+  };
+}
 
 export function detectPluginEnvironment(
   bootstrap?: Pick<Bootstrap, 'capabilities' | 'terminalCapabilities'>,

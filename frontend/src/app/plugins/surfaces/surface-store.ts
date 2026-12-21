@@ -1,9 +1,13 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
  * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；限制最大并发打开标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-19T21:42:00+08:00
+ * @updated 2026-12-20T19:24:00-08:00
  */
-import type { OpenPluginSurfaceRequest, PluginSurfaceRegistration } from '@shared/plugins';
+import type {
+  OpenPluginSurfaceRequest,
+  PluginSurfaceHostGroup,
+  PluginSurfaceRegistration,
+} from '@shared/plugins';
 
 export interface RegisteredPluginSurface extends PluginSurfaceRegistration {
   readonly pluginId: string;
@@ -15,6 +19,8 @@ export interface PluginSurfaceTab {
   readonly surfaceId: string;
   readonly resourceKey: string;
   readonly title: string;
+  readonly icon?: string;
+  readonly hostGroup?: PluginSurfaceHostGroup;
   readonly params?: Readonly<Record<string, unknown>>;
   readonly refreshSeq: number;
 }
@@ -49,6 +55,8 @@ export class PluginSurfaceRegistry {
   private tabs: PluginSurfaceTab[] = [];
   private activeTabKey: string | null = null;
   private snapshot: PluginSurfaceSnapshot = EMPTY_SNAPSHOT;
+  private dockSnapshotCache: PluginSurfaceSnapshot | null = null;
+  private readonly groupSnapshots = new Map<PluginSurfaceHostGroup, PluginSurfaceSnapshot>();
   private definitionVersion = 0;
   private readonly listeners = new Set<() => void>();
   private readonly definitionListeners = new Set<() => void>();
@@ -181,6 +189,8 @@ export class PluginSurfaceRegistry {
       surfaceId: request.surfaceId,
       resourceKey: normalizedResourceKey,
       title: request.title?.trim() || def.title,
+      ...(def.icon ? { icon: def.icon } : {}),
+      ...(def.hostGroup ? { hostGroup: def.hostGroup } : {}),
       ...(request.params !== undefined ? { params: Object.freeze({ ...request.params }) } : {}),
       refreshSeq: 1,
     });
@@ -218,12 +228,60 @@ export class PluginSurfaceRegistry {
     this.removeTabsMatching((tab) => tab.pluginId === pluginId && tab.surfaceId === surfaceId);
   }
 
-  closeAllTabs(): void {
+  closeOtherTabs(keepTabKey: string, hostGroup?: PluginSurfaceHostGroup): void {
+    this.removeTabsMatching(
+      (tab) => tab.key !== keepTabKey && (hostGroup === undefined || tab.hostGroup === hostGroup),
+    );
+  }
+
+  closeAllTabs(hostGroup?: PluginSurfaceHostGroup): void {
+    if (hostGroup !== undefined) {
+      this.removeTabsMatching((tab) => tab.hostGroup === hostGroup);
+      return;
+    }
     if (this.tabs.length === 0) return;
     this.tabs = [];
     this.activeTabKey = null;
     this.commit(true);
   }
+
+  getHostGroupSnapshot = (hostGroup: PluginSurfaceHostGroup): PluginSurfaceSnapshot => {
+    const cached = this.groupSnapshots.get(hostGroup);
+    if (cached) return cached;
+    const groupTabs = this.tabs.filter((tab) => tab.hostGroup === hostGroup);
+    if (groupTabs.length === 0) {
+      this.groupSnapshots.set(hostGroup, EMPTY_SNAPSHOT);
+      return EMPTY_SNAPSHOT;
+    }
+    const active =
+      this.activeTabKey && groupTabs.some((tab) => tab.key === this.activeTabKey)
+        ? this.activeTabKey
+        : (groupTabs[0]?.key ?? null);
+    const snap = Object.freeze({
+      tabs: Object.freeze(groupTabs),
+      activeTabKey: active,
+    });
+    this.groupSnapshots.set(hostGroup, snap);
+    return snap;
+  };
+
+  getDockSnapshot = (): PluginSurfaceSnapshot => {
+    if (this.dockSnapshotCache) return this.dockSnapshotCache;
+    const dockTabs = this.tabs.filter((tab) => !tab.hostGroup);
+    if (dockTabs.length === 0) {
+      this.dockSnapshotCache = EMPTY_SNAPSHOT;
+      return EMPTY_SNAPSHOT;
+    }
+    const active =
+      this.activeTabKey && dockTabs.some((tab) => tab.key === this.activeTabKey)
+        ? this.activeTabKey
+        : (dockTabs[0]?.key ?? null);
+    this.dockSnapshotCache = Object.freeze({
+      tabs: Object.freeze(dockTabs),
+      activeTabKey: active,
+    });
+    return this.dockSnapshotCache;
+  };
 
   unregisterPlugin(pluginId: string): boolean {
     let removedDefinition = false;
@@ -295,6 +353,8 @@ export class PluginSurfaceRegistry {
   }
 
   private commit(becameEmpty: boolean): void {
+    this.dockSnapshotCache = null;
+    this.groupSnapshots.clear();
     this.snapshot =
       this.tabs.length === 0
         ? EMPTY_SNAPSHOT
@@ -322,3 +382,35 @@ export class PluginSurfaceRegistry {
 }
 
 export const pluginSurfaceRegistry = new PluginSurfaceRegistry();
+
+export interface DisambiguatedSurfaceTab {
+  readonly tab: PluginSurfaceTab;
+  readonly displayLabel: string;
+  readonly parentHint?: string;
+}
+
+export function disambiguateSurfaceTabs(
+  tabs: readonly PluginSurfaceTab[],
+): readonly DisambiguatedSurfaceTab[] {
+  const counts = new Map<string, number>();
+  for (const tab of tabs) {
+    counts.set(tab.title, (counts.get(tab.title) ?? 0) + 1);
+  }
+  return tabs.map((tab) => {
+    const hasCollision = (counts.get(tab.title) ?? 0) > 1;
+    if (!hasCollision) {
+      return { tab, displayLabel: tab.title };
+    }
+    const normalizedPath = tab.resourceKey.replace(/\\/g, '/');
+    const segments = normalizedPath.split('/').filter(Boolean);
+    const parentHint =
+      segments.length >= 2
+        ? segments.slice(Math.max(0, segments.length - 2), -1).join('/')
+        : tab.pluginId;
+    return {
+      tab,
+      displayLabel: tab.title,
+      parentHint,
+    };
+  });
+}
