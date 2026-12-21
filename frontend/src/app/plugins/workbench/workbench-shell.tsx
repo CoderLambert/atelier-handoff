@@ -1,7 +1,7 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-20T23:38:00-08:00
+ * @updated 2026-12-21T00:26:30-08:00
  */
 import {
   type ComponentType,
@@ -158,6 +158,8 @@ export function WorkbenchShell({
   );
   const disambiguatedMainTabs = disambiguateSurfaceTabs(mainSurfaceSnapshot.tabs);
   const hasSurfaceTabs = disambiguatedMainTabs.length > 0;
+  const mainTabCount = hasSurfaceTabs ? disambiguatedMainTabs.length : mainSlotItems.length;
+  const showMainTabBar = mainTabCount > 1;
 
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const activeResizeCleanupRef = useRef<(() => void) | null>(null);
@@ -366,7 +368,8 @@ export function WorkbenchShell({
         key={tab.key}
         role="tabpanel"
         id={`${idPrefix}-main-panel-${tab.key}`}
-        aria-labelledby={`${idPrefix}-main-tab-${tab.key}`}
+        aria-labelledby={showMainTabBar ? `${idPrefix}-main-tab-${tab.key}` : undefined}
+        aria-label={!showMainTabBar ? tab.title : undefined}
         hidden={!isActive}
         data-plugin-id={tab.pluginId}
         data-plugin-surface={tab.surfaceId}
@@ -622,7 +625,7 @@ export function WorkbenchShell({
             data-plugin-slot="ide-main"
             aria-label={t('workbench.mainRegion')}
           >
-            {hasSurfaceTabs || mainSlotItems.length > 0 ? (
+            {showMainTabBar ? (
               <div className="wb-main-tabbar">
                 {tabOverflow.left || tabOverflow.right ? (
                   <Button
