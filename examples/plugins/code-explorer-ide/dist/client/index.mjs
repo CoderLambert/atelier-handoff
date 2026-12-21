@@ -2239,6 +2239,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   });
   const inlineInputRef = useRef3(null);
   const contextMenuRef = useRef3(null);
+  const confirmDialogRef = useRef3(null);
   const confirmCancelRef = useRef3(null);
   const lastTriggerPathRef = useRef3(null);
   const refreshGenRef = useRef3(0);
@@ -2333,6 +2334,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     setContextMenu(null);
     setPendingConfirm(null);
     setConfirmError("");
+    setMutating(false);
     void fetchDir("");
     void refreshGit();
   }, [fetchDir, refreshGit]);
@@ -2394,6 +2396,25 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       if (event.key === "Escape") {
         event.stopPropagation();
         closeMenu(true);
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        const items = Array.from(
+          contextMenuRef.current?.querySelectorAll(
+            '[role="menuitem"]:not([disabled])'
+          ) ?? []
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const activeIdx = items.indexOf(document.activeElement);
+        let nextIdx = 0;
+        if (event.key === "Home") nextIdx = 0;
+        else if (event.key === "End") nextIdx = items.length - 1;
+        else if (event.key === "ArrowDown")
+          nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+        else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+        items[nextIdx]?.focus();
       }
     };
     const onViewportChange = () => closeMenu(false);
@@ -2501,10 +2522,12 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     [editorTabs]
   );
   const performRename = useCallback2(
-    async (fromPath, toPath, isDirectory) => {
+    async (fromPath, toPath, isDirectory, fromConfirmDialog = false) => {
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         await sdk.worker.call("fs.rename", { fromPath, toPath });
+        if (refreshGenRef.current !== gen) return;
         editorTabs.renamePath(fromPath, toPath);
         actions.renamePinnedPath(projectId, fromPath, toPath);
         const parentDir = getParentDir(fromPath);
@@ -2528,12 +2551,14 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           return next;
         });
         await fetchDir(parentDir);
+        if (refreshGenRef.current !== gen) return;
         if (isDirectory) {
           void fetchDir(toPath);
         }
         void refreshGit();
         setInlineEdit(null);
         setPendingConfirm(null);
+        setConfirmError("");
         focusTreeRow(toPath);
         sdk.ui.toast({
           message: `Renamed to ${basename(toPath)}`,
@@ -2541,24 +2566,29 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           durationMs: 1800
         });
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         const message = err instanceof Error ? err.message : String(err);
-        setInlineError(message);
-        setConfirmError(message);
+        if (fromConfirmDialog) setConfirmError(message);
+        else setInlineError(message);
         sdk.ui.toast({ message, tone: "error", durationMs: 3200 });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk]
   );
   const performDelete = useCallback2(
     async (targetPath, isDirectory) => {
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         await sdk.worker.call("fs.delete", {
           path: targetPath,
           recursive: isDirectory
         });
+        if (refreshGenRef.current !== gen) return;
         editorTabs.closeByPrefix(targetPath);
         actions.removePinnedByPrefix(projectId, targetPath);
         const parentDir = getParentDir(targetPath);
@@ -2578,6 +2608,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           return next;
         });
         await fetchDir(parentDir);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setPendingConfirm(null);
         setConfirmError("");
@@ -2589,12 +2620,14 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           durationMs: 1800
         });
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         const message = err instanceof Error ? err.message : String(err);
-        setError(message);
         setConfirmError(message);
         sdk.ui.toast({ message, tone: "error", durationMs: 3200 });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [actions, editorTabs, fetchDir, projectId, refreshGit, sdk]
@@ -2632,6 +2665,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       return;
     }
     const targetPath = inlineEdit.parentDir ? `${inlineEdit.parentDir}/${validation.name}` : validation.name;
+    const gen = refreshGenRef.current;
     setMutating(true);
     try {
       if (inlineEdit.mode === "create-file") {
@@ -2639,7 +2673,9 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
           path: targetPath,
           content: ""
         });
+        if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setInlineEdit(null);
         focusTreeRow(res.path);
@@ -2653,8 +2689,11 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         const res = await sdk.worker.call("fs.createDir", {
           path: targetPath
         });
+        if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
+        if (refreshGenRef.current !== gen) return;
         await expandFolder(res.path);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setInlineEdit(null);
         focusTreeRow(res.path);
@@ -2665,10 +2704,13 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         });
       }
     } catch (err) {
+      if (refreshGenRef.current !== gen) return;
       const message = err instanceof Error ? err.message : String(err);
       setInlineError(message);
     } finally {
-      setMutating(false);
+      if (refreshGenRef.current === gen) {
+        setMutating(false);
+      }
     }
   }, [
     actions,
@@ -3554,11 +3596,32 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
               e.stopPropagation();
               setPendingConfirm(null);
               if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+              return;
+            }
+            if (e.key === "Tab") {
+              const focusables = Array.from(
+                confirmDialogRef.current?.querySelectorAll(
+                  'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+                ) ?? []
+              );
+              if (focusables.length === 0) return;
+              const first = focusables[0];
+              const last = focusables[focusables.length - 1];
+              if (e.shiftKey) {
+                if (document.activeElement === first || !confirmDialogRef.current?.contains(document.activeElement)) {
+                  e.preventDefault();
+                  last?.focus();
+                }
+              } else if (document.activeElement === last || !confirmDialogRef.current?.contains(document.activeElement)) {
+                e.preventDefault();
+                first?.focus();
+              }
             }
           },
           children: /* @__PURE__ */ jsxs4(
             "div",
             {
+              ref: confirmDialogRef,
               className: "ce-dialog",
               role: "alertdialog",
               "aria-modal": "true",
@@ -3578,7 +3641,10 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   ] }),
                   pendingConfirm.dirtyPaths.length > 0 && /* @__PURE__ */ jsxs4("div", { className: "ce-dialog-dirty-box", children: [
                     /* @__PURE__ */ jsx4("strong", { children: `${pendingConfirm.dirtyPaths.length} open tab(s) have unsaved changes that will be discarded:` }),
-                    /* @__PURE__ */ jsx4("ul", { className: "ce-dialog-dirty-list", children: pendingConfirm.dirtyPaths.slice(0, 5).map((p) => /* @__PURE__ */ jsx4("li", { children: p }, p)) })
+                    /* @__PURE__ */ jsxs4("ul", { className: "ce-dialog-dirty-list", children: [
+                      pendingConfirm.dirtyPaths.slice(0, 5).map((p) => /* @__PURE__ */ jsx4("li", { children: p }, p)),
+                      pendingConfirm.dirtyPaths.length > 5 && /* @__PURE__ */ jsx4("li", { children: `... and ${pendingConfirm.dirtyPaths.length - 5} more` })
+                    ] })
                   ] })
                 ] }) : /* @__PURE__ */ jsxs4(Fragment3, { children: [
                   /* @__PURE__ */ jsxs4("p", { className: "ce-dialog-text", children: [
@@ -3591,7 +3657,10 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     " ",
                     `${pendingConfirm.dirtyPaths.length} unsaved tab(s). Their unsaved drafts will move to the new path.`
                   ] }),
-                  /* @__PURE__ */ jsx4("div", { className: "ce-dialog-dirty-box", children: /* @__PURE__ */ jsx4("ul", { className: "ce-dialog-dirty-list", children: pendingConfirm.dirtyPaths.slice(0, 5).map((p) => /* @__PURE__ */ jsx4("li", { children: p }, p)) }) })
+                  /* @__PURE__ */ jsx4("div", { className: "ce-dialog-dirty-box", children: /* @__PURE__ */ jsxs4("ul", { className: "ce-dialog-dirty-list", children: [
+                    pendingConfirm.dirtyPaths.slice(0, 5).map((p) => /* @__PURE__ */ jsx4("li", { children: p }, p)),
+                    pendingConfirm.dirtyPaths.length > 5 && /* @__PURE__ */ jsx4("li", { children: `... and ${pendingConfirm.dirtyPaths.length - 5} more` })
+                  ] }) })
                 ] }) }),
                 confirmError && /* @__PURE__ */ jsx4("div", { className: "ce-error", role: "alert", children: confirmError }),
                 /* @__PURE__ */ jsxs4("div", { className: "ce-dialog-footer", children: [
@@ -3627,7 +3696,8 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       onClick: () => void performRename(
                         pendingConfirm.fromPath,
                         pendingConfirm.toPath,
-                        pendingConfirm.isDirectory
+                        pendingConfirm.isDirectory,
+                        true
                       ),
                       children: mutating ? "Renaming..." : "Rename & Keep Drafts"
                     }

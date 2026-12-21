@@ -284,7 +284,15 @@ async function handleRpc(method, params) {
         return { fromPath, toPath, unchanged: true };
       }
       const isCaseOnlyRename = fromPath.toLowerCase() === toPath.toLowerCase();
-      if (!isCaseOnlyRename) {
+      if (isCaseOnlyRename) {
+        const slashIdx = toPath.lastIndexOf('/');
+        const parentDir = slashIdx >= 0 ? toPath.slice(0, slashIdx) : '';
+        const targetName = slashIdx >= 0 ? toPath.slice(slashIdx + 1) : toPath;
+        const siblings = await hostCall('fs', 'readdir', { path: parentDir });
+        if (Array.isArray(siblings) && siblings.some((entry) => entry?.name === targetName)) {
+          throw new Error(`Destination already exists: ${toPath}`);
+        }
+      } else {
         const existing = await statIfExists(toPath);
         if (existing) {
           throw new Error(`Destination already exists: ${toPath}`);

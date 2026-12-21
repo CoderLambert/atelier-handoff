@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-20T22:10:00-08:00
+ * @updated 2026-12-20T22:30:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -123,6 +123,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   });
   const inlineInputRef = useRef<HTMLInputElement | null>(null);
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const confirmDialogRef = useRef<HTMLDivElement | null>(null);
   const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerPathRef = useRef<string | null>(null);
   const refreshGenRef = useRef(0);
@@ -226,6 +227,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     setContextMenu(null);
     setPendingConfirm(null);
     setConfirmError('');
+    setMutating(false);
     void fetchDir('');
     void refreshGit();
   }, [fetchDir, refreshGit]);
@@ -295,6 +297,30 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       if (event.key === 'Escape') {
         event.stopPropagation();
         closeMenu(true);
+        return;
+      }
+      if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'Home' ||
+        event.key === 'End'
+      ) {
+        const items = Array.from(
+          contextMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+            '[role="menuitem"]:not([disabled])',
+          ) ?? [],
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (event.key === 'Home') nextIdx = 0;
+        else if (event.key === 'End') nextIdx = items.length - 1;
+        else if (event.key === 'ArrowDown')
+          nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+        else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
+        items[nextIdx]?.focus();
       }
     };
     const onViewportChange = () => closeMenu(false);
@@ -411,10 +437,12 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   );
 
   const performRename = useCallback(
-    async (fromPath: string, toPath: string, isDirectory: boolean) => {
+    async (fromPath: string, toPath: string, isDirectory: boolean, fromConfirmDialog = false) => {
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         await sdk.worker.call<RenamePathResponse>('fs.rename', { fromPath, toPath });
+        if (refreshGenRef.current !== gen) return;
         editorTabs.renamePath(fromPath, toPath);
         actions.renamePinnedPath(projectId, fromPath, toPath);
         const parentDir = getParentDir(fromPath);
@@ -438,12 +466,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           return next;
         });
         await fetchDir(parentDir);
+        if (refreshGenRef.current !== gen) return;
         if (isDirectory) {
           void fetchDir(toPath);
         }
         void refreshGit();
         setInlineEdit(null);
         setPendingConfirm(null);
+        setConfirmError('');
         focusTreeRow(toPath);
         sdk.ui.toast({
           message: `Renamed to ${basename(toPath)}`,
@@ -451,12 +481,15 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           durationMs: 1800,
         });
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         const message = err instanceof Error ? err.message : String(err);
-        setInlineError(message);
-        setConfirmError(message);
+        if (fromConfirmDialog) setConfirmError(message);
+        else setInlineError(message);
         sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk],
@@ -464,12 +497,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
   const performDelete = useCallback(
     async (targetPath: string, isDirectory: boolean) => {
+      const gen = refreshGenRef.current;
       setMutating(true);
       try {
         await sdk.worker.call<DeletePathResponse>('fs.delete', {
           path: targetPath,
           recursive: isDirectory,
         });
+        if (refreshGenRef.current !== gen) return;
         editorTabs.closeByPrefix(targetPath);
         actions.removePinnedByPrefix(projectId, targetPath);
         const parentDir = getParentDir(targetPath);
@@ -489,6 +524,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           return next;
         });
         await fetchDir(parentDir);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setPendingConfirm(null);
         setConfirmError('');
@@ -500,12 +536,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           durationMs: 1800,
         });
       } catch (err) {
+        if (refreshGenRef.current !== gen) return;
         const message = err instanceof Error ? err.message : String(err);
-        setError(message);
         setConfirmError(message);
         sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
       } finally {
-        setMutating(false);
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
       }
     },
     [actions, editorTabs, fetchDir, projectId, refreshGit, sdk],
@@ -548,6 +586,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     const targetPath = inlineEdit.parentDir
       ? `${inlineEdit.parentDir}/${validation.name}`
       : validation.name;
+    const gen = refreshGenRef.current;
     setMutating(true);
     try {
       if (inlineEdit.mode === 'create-file') {
@@ -555,7 +594,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           path: targetPath,
           content: '',
         });
+        if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setInlineEdit(null);
         focusTreeRow(res.path);
@@ -569,8 +610,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         const res = await sdk.worker.call<CreateDirResponse>('fs.createDir', {
           path: targetPath,
         });
+        if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
+        if (refreshGenRef.current !== gen) return;
         await expandFolder(res.path);
+        if (refreshGenRef.current !== gen) return;
         void refreshGit();
         setInlineEdit(null);
         focusTreeRow(res.path);
@@ -581,10 +625,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         });
       }
     } catch (err) {
+      if (refreshGenRef.current !== gen) return;
       const message = err instanceof Error ? err.message : String(err);
       setInlineError(message);
     } finally {
-      setMutating(false);
+      if (refreshGenRef.current === gen) {
+        setMutating(false);
+      }
     }
   }, [
     actions,
@@ -1451,10 +1498,37 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 e.stopPropagation();
                 setPendingConfirm(null);
                 if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+                return;
+              }
+              if (e.key === 'Tab') {
+                const focusables = Array.from(
+                  confirmDialogRef.current?.querySelectorAll<HTMLElement>(
+                    'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+                  ) ?? [],
+                );
+                if (focusables.length === 0) return;
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (e.shiftKey) {
+                  if (
+                    document.activeElement === first ||
+                    !confirmDialogRef.current?.contains(document.activeElement)
+                  ) {
+                    e.preventDefault();
+                    last?.focus();
+                  }
+                } else if (
+                  document.activeElement === last ||
+                  !confirmDialogRef.current?.contains(document.activeElement)
+                ) {
+                  e.preventDefault();
+                  first?.focus();
+                }
               }
             }}
           >
             <div
+              ref={confirmDialogRef}
               className="ce-dialog"
               role="alertdialog"
               aria-modal="true"
@@ -1491,6 +1565,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                           {pendingConfirm.dirtyPaths.slice(0, 5).map((p) => (
                             <li key={p}>{p}</li>
                           ))}
+                          {pendingConfirm.dirtyPaths.length > 5 && (
+                            <li>{`... and ${pendingConfirm.dirtyPaths.length - 5} more`}</li>
+                          )}
                         </ul>
                       </div>
                     )}
@@ -1507,6 +1584,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                         {pendingConfirm.dirtyPaths.slice(0, 5).map((p) => (
                           <li key={p}>{p}</li>
                         ))}
+                        {pendingConfirm.dirtyPaths.length > 5 && (
+                          <li>{`... and ${pendingConfirm.dirtyPaths.length - 5} more`}</li>
+                        )}
                       </ul>
                     </div>
                   </>
@@ -1553,6 +1633,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                         pendingConfirm.fromPath,
                         pendingConfirm.toPath,
                         pendingConfirm.isDirectory,
+                        true,
                       )
                     }
                   >

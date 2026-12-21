@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-1 的多标签路径迁移、文件树键盘导航、Worker CRUD 语义与静态护栏契约。
  * @implementation 覆盖 renameTabPath/closeTabsByPrefix/findDirtyTabsByPrefix、flattenVisibleTree/resolveTreeKeyAction/validateEntryName/remapPinnedPaths、真实 worker IPC CRUD 校验及 CSS/RPC/零原生弹窗静态契约。
- * @updated 2026-12-20T22:20:00-08:00
+ * @updated 2026-12-20T22:30:00-08:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -203,6 +203,18 @@ test('code-explorer-ide worker handles fs.createFile (anti-overwrite), fs.create
           size: entry.kind === 'file' ? entry.content.length : 0,
         });
       }
+      if (method === 'readdir') {
+        const dir = String(params.path || '').replace(/^\/+|\/+$/gu, '');
+        const prefix = dir ? `${dir}/` : '';
+        const entries: { name: string; isDirectory: boolean }[] = [];
+        for (const [k, node] of mockFs.entries()) {
+          if (!k.startsWith(prefix)) continue;
+          const rest = k.slice(prefix.length);
+          if (!rest || rest.includes('/')) continue;
+          entries.push({ name: rest, isDirectory: node.kind === 'dir' });
+        }
+        return replyOk(entries);
+      }
       if (method === 'writeFile') {
         const p = String(params.path || '');
         const content = String(params.content ?? '');
@@ -295,13 +307,21 @@ test('code-explorer-ide worker handles fs.createFile (anti-overwrite), fs.create
     assert.equal(mockFs.has('new-file.ts'), false);
     assert.equal(mockFs.has('renamed-file.ts'), true);
 
-    // 4b. fs.rename allows case-only rename (Foo.ts -> foo.ts) even if case-insensitive stat hits same entry
+    // 4b. fs.rename allows case-only rename (Foo.ts -> foo.ts) when no distinct exact-case entry exists
     const caseRenamed = (await callWorker('fs.rename', {
       fromPath: 'renamed-file.ts',
       toPath: 'Renamed-File.ts',
     })) as { fromPath: string; toPath: string };
     assert.equal(caseRenamed.toPath, 'Renamed-File.ts');
     await callWorker('fs.rename', { fromPath: 'Renamed-File.ts', toPath: 'renamed-file.ts' });
+
+    // 4c. fs.rename rejects case-only rename when a distinct exact-case entry already exists (Linux case-sensitive FS)
+    mockFs.set('Renamed-File.ts', { kind: 'file', content: 'distinct-case-file' });
+    await assert.rejects(
+      () => callWorker('fs.rename', { fromPath: 'renamed-file.ts', toPath: 'Renamed-File.ts' }),
+      /already exists/i,
+    );
+    mockFs.delete('Renamed-File.ts');
 
     // 5. fs.delete deletes files via unlink and directories via rm
     const delFile = (await callWorker('fs.delete', { path: 'renamed-file.ts' })) as {
