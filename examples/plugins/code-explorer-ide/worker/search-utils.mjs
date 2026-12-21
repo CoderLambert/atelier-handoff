@@ -1,0 +1,269 @@
+/**
+ * @file Code Explorer IDE Worker 零依赖全局搜索与替换纯函数工具集。
+ * @implementation 提供支持逗号分隔与花括号分组的轻量 glob 过滤、Unicode 词边界全词匹配正则构造，以及严格保留原始 CRLF/LF 行尾符的单条与全文件安全替换引擎。
+ * @updated 2026-12-20T22:55:00-08:00
+ */
+
+function escapeRegexLiteral(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+/**
+ * Split a comma-separated glob list while preserving commas inside `{a,b}` brace groups.
+ * Example: `"*.{ts,tsx}, src/components/**"` -> `["*.{ts,tsx}", "src/components/**"]`.
+ */
+export function parseGlobPatterns(raw) {
+  if (typeof raw !== 'string') return [];
+  const patterns = [];
+  let current = '';
+  let braceDepth = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '{') {
+      braceDepth += 1;
+      current += ch;
+    } else if (ch === '}') {
+      if (braceDepth > 0) braceDepth -= 1;
+      current += ch;
+    } else if (ch === ',' && braceDepth === 0) {
+      const trimmed = current.trim();
+      if (trimmed) patterns.push(trimmed);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  const tail = current.trim();
+  if (tail) patterns.push(tail);
+  return patterns;
+}
+
+function globSegmentToRegex(pattern) {
+  let out = '';
+  let i = 0;
+  while (i < pattern.length) {
+    const ch = pattern[i];
+    if (ch === '*') {
+      if (pattern[i + 1] === '*') {
+        if (pattern[i + 2] === '/') {
+          out += '(?:.*/)?';
+          i += 3;
+          continue;
+        }
+        out += '.*';
+        i += 2;
+        continue;
+      }
+      out += '[^/]*';
+      i += 1;
+      continue;
+    }
+    if (ch === '?') {
+      out += '[^/]';
+      i += 1;
+      continue;
+    }
+    if (ch === '{') {
+      const closeIdx = pattern.indexOf('}', i + 1);
+      if (closeIdx > i + 1) {
+        const alternatives = pattern
+          .slice(i + 1, closeIdx)
+          .split(',')
+          .map((alt) => globSegmentToRegex(alt.trim()))
+          .filter(Boolean);
+        if (alternatives.length > 0) {
+          out += `(?:${alternatives.join('|')})`;
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+    }
+    out += escapeRegexLiteral(ch);
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Compile a single VS Code-style glob pattern into a path matcher function.
+ * - Normalizes backslashes and leading `./` or `/`.
+ * - Trailing `/` matches everything inside that directory (`dir/**`).
+ * - Patterns without `/` match either the full path or any basename (`*.ts` matches `src/a.ts`).
+ */
+export function compileGlobPattern(rawPattern) {
+  let normalized = String(rawPattern || '')
+    .trim()
+    .replace(/\\/gu, '/')
+    .replace(/^\.\//u, '')
+    .replace(/^\/+/u, '');
+  if (!normalized) return () => false;
+
+  if (normalized.endsWith('/')) {
+    normalized = `${normalized}**`;
+  }
+
+  const hasSlash = normalized.includes('/');
+  const body = globSegmentToRegex(normalized);
+  const re = hasSlash ? new RegExp(`^${body}$`, 'iu') : new RegExp(`(?:^|/)${body}$`, 'iu');
+
+  return (candidatePath) => {
+    const clean = String(candidatePath || '')
+      .replace(/\\/gu, '/')
+      .replace(/^\.\//u, '')
+      .replace(/^\/+/u, '');
+    if (!clean) return false;
+    return re.test(clean);
+  };
+}
+
+export function createPathFilter(includeRaw, excludeRaw) {
+  const includePatterns = parseGlobPatterns(includeRaw).map(compileGlobPattern);
+  const excludePatterns = parseGlobPatterns(excludeRaw).map(compileGlobPattern);
+
+  return {
+    hasInclude: includePatterns.length > 0,
+    hasExclude: excludePatterns.length > 0,
+    matchesPath(relPath) {
+      if (excludePatterns.length > 0 && excludePatterns.some((fn) => fn(relPath))) {
+        return false;
+      }
+      if (includePatterns.length > 0 && !includePatterns.some((fn) => fn(relPath))) {
+        return false;
+      }
+      return true;
+    },
+  };
+}
+
+/**
+ * Build a global RegExp for search/replace honoring caseSensitive, regex, and wholeWord.
+ */
+export function buildSearchRegex({
+  query,
+  caseSensitive = false,
+  regex = false,
+  wholeWord = false,
+}) {
+  const rawQuery = typeof query === 'string' ? query : '';
+  if (!rawQuery) {
+    throw new Error('Search query cannot be empty.');
+  }
+  const core = regex ? rawQuery : escapeRegexLiteral(rawQuery);
+  const wrapped = wholeWord ? `(?<![\\p{L}\\p{N}_])(?:${core})(?![\\p{L}\\p{N}_])` : core;
+  const flags = caseSensitive ? 'gu' : 'giu';
+  try {
+    return new RegExp(wrapped, flags);
+  } catch (err) {
+    throw new Error(`Invalid regex pattern: ${String(err?.message || err)}`);
+  }
+}
+
+/**
+ * Find the first match on a line using a global RegExp, safely guarding zero-length matches.
+ */
+export function findFirstLineMatch(lineText, matcher) {
+  matcher.lastIndex = 0;
+  const m = matcher.exec(lineText);
+  if (!m) return null;
+  return {
+    column: m.index + 1,
+    matchText: m[0],
+    matchLength: m[0].length,
+  };
+}
+
+function applyMatchReplacement(matchedText, lineMatcher, replacement, isRegex) {
+  if (!isRegex) return replacement;
+  // Clone without 'g' flag so single-match replacement expands $1/$& cleanly.
+  const singleFlags = lineMatcher.flags.replace(/g/gu, '');
+  const singleRe = new RegExp(lineMatcher.source, singleFlags);
+  return matchedText.replace(singleRe, replacement);
+}
+
+/**
+ * Replace occurrences in `content` while preserving every line's original `\r\n` or `\n` ending.
+ * Supports either full-file replacement or exact `singleMatch: { line, column, expectedText? }`.
+ */
+export function replaceInContent(
+  content,
+  {
+    query,
+    replacement = '',
+    caseSensitive = false,
+    regex = false,
+    wholeWord = false,
+    singleMatch = null,
+  },
+) {
+  const source = String(content ?? '');
+  const replaceStr = String(replacement ?? '');
+  const matcher = buildSearchRegex({ query, caseSensitive, regex, wholeWord });
+
+  // Split preserving exact line terminators (\r\n or \n) at odd indices.
+  const parts = source.split(/(\r\n|\n)/u);
+  let replacements = 0;
+
+  if (singleMatch && typeof singleMatch === 'object') {
+    const targetLine = Math.trunc(Number(singleMatch.line) || 0);
+    const targetCol = Math.trunc(Number(singleMatch.column) || 0);
+    const expectedText =
+      typeof singleMatch.expectedText === 'string' ? singleMatch.expectedText : null;
+    const partIdx = (targetLine - 1) * 2;
+    if (targetLine < 1 || targetCol < 1 || partIdx >= parts.length) {
+      return { content: source, replacements: 0, changed: false };
+    }
+
+    const lineText = parts[partIdx] ?? '';
+    matcher.lastIndex = 0;
+    let m;
+    while ((m = matcher.exec(lineText)) !== null) {
+      const col = m.index + 1;
+      if (col === targetCol) {
+        if (expectedText !== null && m[0] !== expectedText) {
+          return { content: source, replacements: 0, changed: false };
+        }
+        const replaced = applyMatchReplacement(m[0], matcher, replaceStr, Boolean(regex));
+        parts[partIdx] =
+          lineText.slice(0, m.index) + replaced + lineText.slice(m.index + m[0].length);
+        replacements = 1;
+        break;
+      }
+      if (m[0].length === 0) {
+        matcher.lastIndex += 1;
+      }
+    }
+    const nextContent = replacements > 0 ? parts.join('') : source;
+    return { content: nextContent, replacements, changed: nextContent !== source };
+  }
+
+  for (let i = 0; i < parts.length; i += 2) {
+    const lineText = parts[i] ?? '';
+    matcher.lastIndex = 0;
+    let lineOut = '';
+    let lastPos = 0;
+    let lineReplaced = 0;
+    let m;
+    while ((m = matcher.exec(lineText)) !== null) {
+      const matchStr = m[0];
+      const matchStart = m.index;
+      // Guard against zero-length regex matches to prevent infinite loops.
+      if (matchStr.length === 0) {
+        if (matchStart >= lineText.length) break;
+        matcher.lastIndex = matchStart + 1;
+        continue;
+      }
+      lineOut += lineText.slice(lastPos, matchStart);
+      lineOut += applyMatchReplacement(matchStr, matcher, replaceStr, Boolean(regex));
+      lastPos = matchStart + matchStr.length;
+      lineReplaced += 1;
+    }
+    if (lineReplaced > 0) {
+      lineOut += lineText.slice(lastPos);
+      parts[i] = lineOut;
+      replacements += lineReplaced;
+    }
+  }
+
+  const nextContent = replacements > 0 ? parts.join('') : source;
+  return { content: nextContent, replacements, changed: nextContent !== source };
+}

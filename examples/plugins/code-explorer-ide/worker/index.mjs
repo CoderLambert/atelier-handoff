@@ -9,6 +9,13 @@
  * - Dual-engine Agent Hooks (beforePromptAssemble, beforeToolCall, afterToolCall, onRunCompleted)
  */
 
+import {
+  buildSearchRegex,
+  createPathFilter,
+  findFirstLineMatch,
+  replaceInContent,
+} from './search-utils.mjs';
+
 const pendingHostCalls = new Map();
 const activeStreams = new Map();
 let hostCallSeq = 0;
@@ -129,29 +136,31 @@ function sortDirEntries(entries) {
 async function searchWorkspace(options) {
   const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
   if (!rawQuery) {
-    return { query: '', matches: [], scannedFiles: 0, truncated: false };
+    return { query: '', matches: [], scannedFiles: 0, truncated: false, truncatedReason: null };
   }
 
   const caseSensitive = Boolean(options?.caseSensitive);
   const useRegex = Boolean(options?.regex);
-  const maxMatches = Math.max(1, Math.min(150, Number(options?.maxMatches) || 80));
+  const wholeWord = Boolean(options?.wholeWord);
+  const includeRaw = typeof options?.include === 'string' ? options.include : '';
+  const excludeRaw = typeof options?.exclude === 'string' ? options.exclude : '';
+  const maxMatches = Math.max(1, Math.min(200, Number(options?.maxMatches) || 100));
   const maxFiles = Math.max(10, Math.min(800, Number(options?.maxFiles) || 400));
   const maxFileBytes = 256 * 1024;
 
-  let matcher;
-  if (useRegex) {
-    try {
-      matcher = new RegExp(rawQuery, caseSensitive ? 'gu' : 'giu');
-    } catch (err) {
-      throw new Error(`Invalid regex pattern: ${String(err?.message || err)}`);
-    }
-  }
+  const matcher = buildSearchRegex({
+    query: rawQuery,
+    caseSensitive,
+    regex: useRegex,
+    wholeWord,
+  });
+  const pathFilter = createPathFilter(includeRaw, excludeRaw);
 
-  const needle = caseSensitive ? rawQuery : rawQuery.toLowerCase();
   const queue = [''];
   const matches = [];
   let scannedFiles = 0;
   let truncated = false;
+  let truncatedReason = null;
 
   while (queue.length > 0 && scannedFiles < maxFiles && matches.length < maxMatches) {
     const currentDir = queue.shift();
@@ -163,8 +172,14 @@ async function searchWorkspace(options) {
     }
     const sorted = sortDirEntries(entries);
     for (const entry of sorted) {
-      if (scannedFiles >= maxFiles || matches.length >= maxMatches) {
+      if (scannedFiles >= maxFiles) {
         truncated = true;
+        truncatedReason = truncatedReason || 'maxFiles';
+        break;
+      }
+      if (matches.length >= maxMatches) {
+        truncated = true;
+        truncatedReason = truncatedReason || 'maxMatches';
         break;
       }
       const name = String(entry?.name || '');
@@ -176,6 +191,7 @@ async function searchWorkspace(options) {
         continue;
       }
       if (hasBinaryExt(name)) continue;
+      if (!pathFilter.matchesPath(entryPath)) continue;
 
       let stat;
       try {
@@ -197,25 +213,19 @@ async function searchWorkspace(options) {
       const lines = content.replace(/\r\n/gu, '\n').split('\n');
       for (let i = 0; i < lines.length; i += 1) {
         const lineText = lines[i];
-        let column = -1;
-        if (matcher) {
-          matcher.lastIndex = 0;
-          const m = matcher.exec(lineText);
-          if (m) column = m.index + 1;
-        } else {
-          const hay = caseSensitive ? lineText : lineText.toLowerCase();
-          const idx = hay.indexOf(needle);
-          if (idx >= 0) column = idx + 1;
-        }
-        if (column > 0) {
+        const hit = findFirstLineMatch(lineText, matcher);
+        if (hit && hit.matchLength > 0) {
           matches.push({
             path: entryPath,
             line: i + 1,
-            column,
+            column: hit.column,
+            matchText: hit.matchText,
+            matchLength: hit.matchLength,
             preview: lineText.trim().slice(0, 180),
           });
           if (matches.length >= maxMatches) {
             truncated = true;
+            truncatedReason = 'maxMatches';
             break;
           }
         }
@@ -223,7 +233,132 @@ async function searchWorkspace(options) {
     }
   }
 
-  return { query: rawQuery, matches, scannedFiles, truncated };
+  return { query: rawQuery, matches, scannedFiles, truncated, truncatedReason };
+}
+
+async function replaceWorkspace(options) {
+  const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
+  if (!rawQuery) {
+    throw new Error('Search query cannot be empty.');
+  }
+  const replacement = typeof options?.replacement === 'string' ? options.replacement : '';
+  const caseSensitive = Boolean(options?.caseSensitive);
+  const useRegex = Boolean(options?.regex);
+  const wholeWord = Boolean(options?.wholeWord);
+  const maxFileBytes = 256 * 1024;
+  const singleMatch =
+    options?.singleMatch && typeof options.singleMatch === 'object' ? options.singleMatch : null;
+
+  // Validate regex early before touching any file.
+  buildSearchRegex({ query: rawQuery, caseSensitive, regex: useRegex, wholeWord });
+
+  const skipSet = new Set(
+    Array.isArray(options?.skipPaths)
+      ? options.skipPaths
+          .filter((p) => typeof p === 'string' && p.trim())
+          .map((p) => normalizeRelativePath(p, 'skipPaths'))
+      : [],
+  );
+
+  let targetPaths = [];
+  if (Array.isArray(options?.paths) && options.paths.length > 0) {
+    const seen = new Set();
+    for (const rawPath of options.paths) {
+      const normalized = normalizeRelativePath(rawPath, 'paths');
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        targetPaths.push(normalized);
+      }
+    }
+  } else {
+    const scan = await searchWorkspace({
+      query: rawQuery,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      include: options?.include,
+      exclude: options?.exclude,
+      maxMatches: 200,
+      maxFiles: Number(options?.maxFiles) || 400,
+    });
+    targetPaths = [...new Set(scan.matches.map((m) => m.path))];
+  }
+
+  const replacedFiles = [];
+  const skippedFiles = [];
+  let totalReplacements = 0;
+
+  for (const relPath of targetPaths) {
+    if (skipSet.has(relPath)) {
+      skippedFiles.push({ path: relPath, reason: 'dirty-tab' });
+      continue;
+    }
+    const baseName = relPath.split('/').pop() || relPath;
+    if (hasBinaryExt(baseName)) {
+      skippedFiles.push({ path: relPath, reason: 'binary' });
+      continue;
+    }
+
+    let stat;
+    try {
+      stat = await hostCall('fs', 'stat', { path: relPath });
+    } catch {
+      skippedFiles.push({ path: relPath, reason: 'unreadable' });
+      continue;
+    }
+    if (!stat?.isFile) {
+      skippedFiles.push({ path: relPath, reason: 'not-file' });
+      continue;
+    }
+    if (Number(stat.size || 0) > maxFileBytes) {
+      skippedFiles.push({ path: relPath, reason: 'too-large' });
+      continue;
+    }
+
+    let original;
+    try {
+      original = String(await hostCall('fs', 'readFile', { path: relPath }));
+    } catch {
+      skippedFiles.push({ path: relPath, reason: 'unreadable' });
+      continue;
+    }
+    if (original.includes('\u0000')) {
+      skippedFiles.push({ path: relPath, reason: 'binary' });
+      continue;
+    }
+
+    const res = replaceInContent(original, {
+      query: rawQuery,
+      replacement,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      singleMatch,
+    });
+    if (!res.changed || res.replacements === 0) {
+      continue;
+    }
+
+    await hostCall('fs', 'writeFile', { path: relPath, content: res.content });
+    const afterStat = await statIfExists(relPath);
+    replacedFiles.push({
+      path: relPath,
+      replacements: res.replacements,
+      content: res.content,
+      mtimeMs: typeof afterStat?.mtimeMs === 'number' ? afterStat.mtimeMs : undefined,
+      fileSize:
+        typeof afterStat?.size === 'number'
+          ? afterStat.size
+          : Buffer.byteLength(res.content, 'utf8'),
+    });
+    totalReplacements += res.replacements;
+  }
+
+  return {
+    replacedFiles,
+    totalReplacements,
+    skippedFiles,
+  };
 }
 
 async function handleRpc(method, params) {
@@ -338,6 +473,10 @@ async function handleRpc(method, params) {
     case 'search.grep':
     case 'tools.searchCode': {
       return await searchWorkspace(input);
+    }
+
+    case 'search.replace': {
+      return await replaceWorkspace(input);
     }
 
     case 'commands.searchCode': {

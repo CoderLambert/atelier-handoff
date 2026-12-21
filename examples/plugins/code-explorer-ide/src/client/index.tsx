@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-20T22:55:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -86,8 +86,14 @@ const EMPTY_REFERENCES_PANEL: ProjectReferencesPanelState = {
 
 const EMPTY_WORKSPACE_SEARCH: WorkspaceSearchState = {
   query: '',
+  replaceQuery: '',
   caseSensitive: false,
+  wholeWord: false,
   useRegex: false,
+  includePattern: '',
+  excludePattern: '',
+  showReplace: false,
+  showFilters: false,
   result: null,
   error: '',
 };
@@ -424,6 +430,15 @@ export function activate(sdk: AtelierHostSDK): void {
       [projectId],
     );
 
+    const setReplaceQuery = useCallback(
+      (replaceQuery: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.replaceQuery === replaceQuery ? prev : { ...prev, replaceQuery },
+        );
+      },
+      [projectId],
+    );
+
     const setCaseSensitive = useCallback(
       (caseSensitive: boolean) => {
         searchStore.update(projectId, (prev) =>
@@ -433,10 +448,55 @@ export function activate(sdk: AtelierHostSDK): void {
       [projectId],
     );
 
+    const setWholeWord = useCallback(
+      (wholeWord: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.wholeWord === wholeWord ? prev : { ...prev, wholeWord },
+        );
+      },
+      [projectId],
+    );
+
     const setUseRegex = useCallback(
       (useRegex: boolean) => {
         searchStore.update(projectId, (prev) =>
           prev.useRegex === useRegex ? prev : { ...prev, useRegex },
+        );
+      },
+      [projectId],
+    );
+
+    const setIncludePattern = useCallback(
+      (includePattern: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.includePattern === includePattern ? prev : { ...prev, includePattern },
+        );
+      },
+      [projectId],
+    );
+
+    const setExcludePattern = useCallback(
+      (excludePattern: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.excludePattern === excludePattern ? prev : { ...prev, excludePattern },
+        );
+      },
+      [projectId],
+    );
+
+    const setShowReplace = useCallback(
+      (showReplace: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.showReplace === showReplace ? prev : { ...prev, showReplace },
+        );
+      },
+      [projectId],
+    );
+
+    const setShowFilters = useCallback(
+      (showFilters: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.showFilters === showFilters ? prev : { ...prev, showFilters },
         );
       },
       [projectId],
@@ -460,12 +520,31 @@ export function activate(sdk: AtelierHostSDK): void {
       () => ({
         state,
         setQuery,
+        setReplaceQuery,
         setCaseSensitive,
+        setWholeWord,
         setUseRegex,
+        setIncludePattern,
+        setExcludePattern,
+        setShowReplace,
+        setShowFilters,
         setResult,
         setError,
       }),
-      [state, setQuery, setCaseSensitive, setUseRegex, setResult, setError],
+      [
+        state,
+        setQuery,
+        setReplaceQuery,
+        setCaseSensitive,
+        setWholeWord,
+        setUseRegex,
+        setIncludePattern,
+        setExcludePattern,
+        setShowReplace,
+        setShowFilters,
+        setResult,
+        setError,
+      ],
     );
   }
 

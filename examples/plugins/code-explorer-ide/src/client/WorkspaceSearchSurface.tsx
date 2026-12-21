@@ -1,19 +1,76 @@
 /**
- * @file Code Explorer IDE 工作区代码搜索视图（同时适配 ide-sidebar 与 ide-main 槽位）。
- * @implementation 通过项目级共享 Store 按 projectId 分桶保存搜索词、选项与结果，并用请求代次防并发串台；采用可换行紧凑布局适配 200-380px 窄侧栏，点击结果行直达对应文件与行列号。
- * @updated 2026-12-20T20:33:00-08:00
+ * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
+ * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
+ * @updated 2026-12-20T22:58:00-08:00
  */
 import type { FormEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { Search } from 'lucide-react';
-import { PLUGIN_ID, type CodeExplorerActions, type SearchMatch, type SearchResult } from './types';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Filter,
+  Replace,
+  ReplaceAll,
+  Search,
+} from 'lucide-react';
+import { getEditorTab } from './editor-tabs-store';
+import {
+  basename,
+  PLUGIN_ID,
+  type CodeExplorerActions,
+  type SearchMatch,
+  type SearchReplaceResult,
+  type SearchResult,
+} from './types';
 
 export interface WorkspaceSearchSurfaceProps {
   readonly projectId: string | null;
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
   readonly variant?: 'sidebar' | 'surface';
+}
+
+interface PendingReplaceAll {
+  readonly eligiblePaths: readonly string[];
+  readonly dirtyPaths: readonly string[];
+  readonly eligibleMatchCount: number;
+  readonly truncated: boolean;
+  readonly truncatedReason: 'maxFiles' | 'maxMatches' | null;
+}
+
+function renderPreviewWithReplace(
+  preview: string,
+  matchText: string | undefined,
+  showReplace: boolean,
+  replaceQuery: string,
+  caseSensitive: boolean,
+) {
+  if (!matchText) {
+    return <span className="ce-row-label">{preview}</span>;
+  }
+  const hay = caseSensitive ? preview : preview.toLowerCase();
+  const needle = caseSensitive ? matchText : matchText.toLowerCase();
+  const idx = hay.indexOf(needle);
+  if (idx < 0) {
+    return <span className="ce-row-label">{preview}</span>;
+  }
+  const before = preview.slice(0, idx);
+  const actual = preview.slice(idx, idx + matchText.length);
+  const after = preview.slice(idx + matchText.length);
+  return (
+    <span className="ce-row-label">
+      {before}
+      <mark className={showReplace ? 'ce-search-hit ce-search-hit--del' : 'ce-search-hit'}>
+        {actual}
+      </mark>
+      {showReplace && replaceQuery !== '' ? (
+        <ins className="ce-search-hit ce-search-hit--ins">{replaceQuery}</ins>
+      ) : null}
+      {after}
+    </span>
+  );
 }
 
 export function WorkspaceSearchSurface({
@@ -23,43 +80,85 @@ export function WorkspaceSearchSurface({
   variant = 'surface',
 }: WorkspaceSearchSurfaceProps) {
   const searchPanel = actions.useWorkspaceSearch(projectId);
-  const { query, caseSensitive, useRegex, result, error } = searchPanel.state;
-  const [loading, setLoading] = useState(false);
-  const searchGenRef = useRef(0);
+  const editorTabs = actions.useEditorTabs(projectId);
+  const {
+    query,
+    replaceQuery,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+    includePattern,
+    excludePattern,
+    showReplace,
+    showFilters,
+    result,
+    error,
+  } = searchPanel.state;
 
-  // Invalidate any in-flight search request on project switch or unmount; cached per-project state is restored automatically.
+  const [loading, setLoading] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const [pendingReplaceAll, setPendingReplaceAll] = useState<PendingReplaceAll | null>(null);
+  const [replaceSummary, setReplaceSummary] = useState('');
+  const searchGenRef = useRef(0);
+  const editorTabsRef = useRef(editorTabs);
+  editorTabsRef.current = editorTabs;
+
+  // Invalidate any in-flight search/replace request on project switch or unmount; cached per-project state is restored automatically.
   useEffect(() => {
     searchGenRef.current += 1;
     setLoading(false);
+    setReplacing(false);
+    setPendingReplaceAll(null);
+    setReplaceSummary('');
     return () => {
       searchGenRef.current += 1;
     };
   }, [projectId]);
 
-  const runSearch = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const q = query.trim();
-    if (!q) return;
-    const gen = ++searchGenRef.current;
-    setLoading(true);
-    searchPanel.setError('');
-    try {
-      const res = await sdk.worker.call<SearchResult>('search.grep', {
-        query: q,
-        caseSensitive,
-        regex: useRegex,
-        maxMatches: 100,
-      });
-      if (searchGenRef.current !== gen) return;
-      searchPanel.setResult(res);
-    } catch (err) {
-      if (searchGenRef.current !== gen) return;
-      searchPanel.setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (searchGenRef.current === gen) {
-        setLoading(false);
-      }
+  const dirtyTabSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const tab of editorTabs.state.tabs) {
+      if (tab.isDirty) set.add(tab.path);
     }
+    return set;
+  }, [editorTabs.state.tabs]);
+
+  const executeSearch = useCallback(
+    async (explicitQuery?: string) => {
+      const q = (explicitQuery ?? query).trim();
+      if (!q) return;
+      const gen = ++searchGenRef.current;
+      setLoading(true);
+      setPendingReplaceAll(null);
+      searchPanel.setError('');
+      try {
+        const res = await sdk.worker.call<SearchResult>('search.grep', {
+          query: q,
+          caseSensitive,
+          wholeWord,
+          regex: useRegex,
+          include: includePattern.trim() || undefined,
+          exclude: excludePattern.trim() || undefined,
+          maxMatches: 120,
+        });
+        if (searchGenRef.current !== gen) return;
+        searchPanel.setResult(res);
+      } catch (err) {
+        if (searchGenRef.current !== gen) return;
+        searchPanel.setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (searchGenRef.current === gen) {
+          setLoading(false);
+        }
+      }
+    },
+    [caseSensitive, excludePattern, includePattern, query, sdk, searchPanel, useRegex, wholeWord],
+  );
+
+  const runSearch = (e?: FormEvent) => {
+    e?.preventDefault();
+    setReplaceSummary('');
+    void executeSearch();
   };
 
   const grouped = useMemo(() => {
@@ -73,85 +172,451 @@ export function WorkspaceSearchSurface({
     return [...map.entries()];
   }, [result]);
 
+  const hasActiveFilters = Boolean(includePattern.trim() || excludePattern.trim());
+  const totalMatches = result?.matches?.length ?? 0;
+
+  const performReplace = useCallback(
+    async (options: {
+      readonly paths: readonly string[];
+      readonly skipPaths?: readonly string[];
+      readonly singleMatch?: {
+        readonly line: number;
+        readonly column: number;
+        readonly expectedText?: string;
+      };
+    }) => {
+      const q = query.trim();
+      if (!q || replacing || options.paths.length === 0) return;
+
+      const gen = ++searchGenRef.current;
+      setReplacing(true);
+      setPendingReplaceAll(null);
+      searchPanel.setError('');
+      try {
+        const res = await sdk.worker.call<SearchReplaceResult>('search.replace', {
+          query: q,
+          replacement: replaceQuery,
+          caseSensitive,
+          wholeWord,
+          regex: useRegex,
+          paths: options.paths,
+          skipPaths: options.skipPaths,
+          singleMatch: options.singleMatch,
+        });
+        if (searchGenRef.current !== gen) return;
+
+        // Reload clean open tabs so savedContent, draftContent, and mtimeMs stay in sync.
+        const currentTabs = editorTabsRef.current;
+        for (const replaced of res.replacedFiles ?? []) {
+          const openTab = getEditorTab(currentTabs.state, replaced.path);
+          if (openTab && !openTab.isDirty) {
+            currentTabs.markLoaded(replaced.path, replaced.content, {
+              mtimeMs: replaced.mtimeMs,
+              fileSize: replaced.fileSize,
+              forceReload: true,
+            });
+          }
+        }
+
+        const dirtySkipped = (res.skippedFiles ?? []).filter((f) => f.reason === 'dirty-tab');
+        const msg =
+          dirtySkipped.length > 0
+            ? `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s); skipped ${dirtySkipped.length} unsaved file(s).`
+            : `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s).`;
+        setReplaceSummary(msg);
+        sdk.ui.toast({
+          message: msg,
+          tone: dirtySkipped.length > 0 ? 'warning' : 'info',
+          durationMs: dirtySkipped.length > 0 ? 3400 : 2200,
+        });
+
+        // Refresh search results after replacement.
+        const refreshed = await sdk.worker.call<SearchResult>('search.grep', {
+          query: q,
+          caseSensitive,
+          wholeWord,
+          regex: useRegex,
+          include: includePattern.trim() || undefined,
+          exclude: excludePattern.trim() || undefined,
+          maxMatches: 120,
+        });
+        if (searchGenRef.current !== gen) return;
+        searchPanel.setResult(refreshed);
+      } catch (err) {
+        if (searchGenRef.current !== gen) return;
+        const message = err instanceof Error ? err.message : String(err);
+        searchPanel.setError(message);
+        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
+      } finally {
+        if (searchGenRef.current === gen) {
+          setReplacing(false);
+        }
+      }
+    },
+    [
+      caseSensitive,
+      excludePattern,
+      includePattern,
+      query,
+      replaceQuery,
+      replacing,
+      sdk,
+      searchPanel,
+      useRegex,
+      wholeWord,
+    ],
+  );
+
+  const handleRequestReplaceAll = () => {
+    if (grouped.length === 0 || !query.trim() || replacing) return;
+    const eligiblePaths: string[] = [];
+    const dirtyPaths: string[] = [];
+    let eligibleMatchCount = 0;
+    for (const [filePath, list] of grouped) {
+      if (dirtyTabSet.has(filePath)) {
+        dirtyPaths.push(filePath);
+      } else {
+        eligiblePaths.push(filePath);
+        eligibleMatchCount += list.length;
+      }
+    }
+    setPendingReplaceAll({
+      eligiblePaths,
+      dirtyPaths,
+      eligibleMatchCount,
+      truncated: Boolean(result?.truncated),
+      truncatedReason: result?.truncatedReason ?? null,
+    });
+  };
+
+  const handleReplaceSingleFile = (filePath: string) => {
+    if (dirtyTabSet.has(filePath)) {
+      const msg = `Skipped ${basename(filePath)}: save unsaved changes in the editor before replacing.`;
+      setReplaceSummary(msg);
+      sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
+      return;
+    }
+    void performReplace({ paths: [filePath] });
+  };
+
+  const handleReplaceSingleMatch = (match: SearchMatch) => {
+    if (dirtyTabSet.has(match.path)) {
+      const msg = `Skipped ${basename(match.path)}: save unsaved changes in the editor before replacing.`;
+      setReplaceSummary(msg);
+      sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
+      return;
+    }
+    void performReplace({
+      paths: [match.path],
+      singleMatch: {
+        line: match.line,
+        column: match.column,
+        expectedText: match.matchText,
+      },
+    });
+  };
+
   return (
     <div
       data-plugin-id={PLUGIN_ID}
       className={variant === 'sidebar' ? 'ce-surface ce-surface--sidebar-search' : 'ce-surface'}
     >
-      <form className="ce-search-form" onSubmit={(e) => void runSearch(e)}>
-        <input
-          type="text"
-          className="ce-input ce-input--search"
-          value={query}
-          onChange={(e) => searchPanel.setQuery(e.target.value)}
-          placeholder="Search workspace files..."
-          aria-label="Search workspace files"
-          spellCheck={false}
-        />
+      <form className="ce-search-form" onSubmit={runSearch}>
+        <div className="ce-search-row">
+          <button
+            type="button"
+            className="ce-icon-btn ce-search-toggle-replace"
+            aria-expanded={showReplace}
+            aria-label={showReplace ? 'Hide replace controls' : 'Show replace controls'}
+            title={showReplace ? 'Hide Replace' : 'Toggle Replace'}
+            onClick={() => {
+              searchPanel.setShowReplace(!showReplace);
+              setPendingReplaceAll(null);
+            }}
+          >
+            {showReplace ? (
+              <ChevronDown size={13} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={13} aria-hidden="true" />
+            )}
+          </button>
+          <input
+            type="text"
+            className="ce-input ce-input--search"
+            value={query}
+            onChange={(e) => searchPanel.setQuery(e.target.value)}
+            placeholder="Search workspace files..."
+            aria-label="Search workspace files"
+            spellCheck={false}
+          />
+        </div>
+
+        {showReplace && (
+          <div className="ce-search-row ce-search-row--replace">
+            <input
+              type="text"
+              className="ce-input ce-input--replace"
+              value={replaceQuery}
+              onChange={(e) => searchPanel.setReplaceQuery(e.target.value)}
+              placeholder="Replace with..."
+              aria-label="Replace with"
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-search-replace-all-btn"
+              disabled={replacing || loading || grouped.length === 0 || !query.trim()}
+              onClick={handleRequestReplaceAll}
+              title="Replace all matches in shown files"
+            >
+              <ReplaceAll size={12} aria-hidden="true" />
+              <span>Replace All</span>
+            </button>
+          </div>
+        )}
+
         <div className="ce-search-controls">
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            data-active={caseSensitive}
-            aria-pressed={caseSensitive}
-            onClick={() => searchPanel.setCaseSensitive(!caseSensitive)}
-            title="Match case"
-          >
-            Aa
-          </button>
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            data-active={useRegex}
-            aria-pressed={useRegex}
-            onClick={() => searchPanel.setUseRegex(!useRegex)}
-            title="Use regular expression"
-          >
-            .*
-          </button>
+          <div className="ce-search-flags">
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-search-flag-btn"
+              data-active={caseSensitive}
+              aria-pressed={caseSensitive}
+              onClick={() => searchPanel.setCaseSensitive(!caseSensitive)}
+              title="Match Case"
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-search-flag-btn"
+              data-active={wholeWord}
+              aria-pressed={wholeWord}
+              onClick={() => searchPanel.setWholeWord(!wholeWord)}
+              title="Match Whole Word"
+            >
+              <span className="ce-search-word-glyph">ab</span>
+            </button>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-search-flag-btn"
+              data-active={useRegex}
+              aria-pressed={useRegex}
+              onClick={() => searchPanel.setUseRegex(!useRegex)}
+              title="Use Regular Expression"
+            >
+              .*
+            </button>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-search-flag-btn"
+              data-active={showFilters || hasActiveFilters}
+              aria-expanded={showFilters}
+              aria-label="Toggle files to include and exclude filters"
+              onClick={() => searchPanel.setShowFilters(!showFilters)}
+              title="Files to include / exclude"
+            >
+              <Filter size={11} aria-hidden="true" />
+            </button>
+          </div>
           <button
             type="submit"
             className="ce-btn ce-btn-primary"
-            disabled={loading || !query.trim()}
+            disabled={loading || replacing || !query.trim()}
           >
             <Search size={12} aria-hidden="true" />
             {loading ? 'Searching...' : 'Search'}
           </button>
         </div>
+
+        {showFilters && (
+          <div className="ce-search-filters">
+            <label className="ce-search-filter-field">
+              <span className="ce-search-filter-label">Files to include</span>
+              <input
+                type="text"
+                className="ce-input ce-input--filter"
+                value={includePattern}
+                onChange={(e) => searchPanel.setIncludePattern(e.target.value)}
+                placeholder="e.g. src/**, *.{ts,tsx}"
+                spellCheck={false}
+              />
+            </label>
+            <label className="ce-search-filter-field">
+              <span className="ce-search-filter-label">Files to exclude</span>
+              <input
+                type="text"
+                className="ce-input ce-input--filter"
+                value={excludePattern}
+                onChange={(e) => searchPanel.setExcludePattern(e.target.value)}
+                placeholder="e.g. **/*.test.ts, dist/**"
+                spellCheck={false}
+              />
+            </label>
+          </div>
+        )}
       </form>
 
-      {error && <div className="ce-error">{error}</div>}
+      {pendingReplaceAll && (
+        <div
+          className="ce-replace-confirm"
+          role="alertdialog"
+          aria-label="Confirm replace all"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !replacing) {
+              e.stopPropagation();
+              setPendingReplaceAll(null);
+            }
+          }}
+        >
+          <div className="ce-replace-confirm-hdr">
+            <AlertTriangle size={13} className="ce-dialog-warn-icon" aria-hidden="true" />
+            <span>
+              {pendingReplaceAll.eligiblePaths.length > 0
+                ? `Replace ${pendingReplaceAll.eligibleMatchCount} match(es) in ${pendingReplaceAll.eligiblePaths.length} file(s)?`
+                : 'All matched files have unsaved changes'}
+            </span>
+          </div>
+          {pendingReplaceAll.truncated && (
+            <p className="ce-replace-confirm-note">
+              {`Search results are capped (${pendingReplaceAll.truncatedReason === 'maxFiles' ? 'max files' : 'max matches'}). Replace All will only modify the ${pendingReplaceAll.eligiblePaths.length} matched file(s) currently listed.`}
+            </p>
+          )}
+          {pendingReplaceAll.dirtyPaths.length > 0 && (
+            <div className="ce-replace-confirm-dirty">
+              <strong>
+                {`Skipping ${pendingReplaceAll.dirtyPaths.length} unsaved open tab(s) — save first to include:`}
+              </strong>
+              <ul className="ce-dialog-dirty-list">
+                {pendingReplaceAll.dirtyPaths.slice(0, 5).map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+                {pendingReplaceAll.dirtyPaths.length > 5 && (
+                  <li>{`... and ${pendingReplaceAll.dirtyPaths.length - 5} more`}</li>
+                )}
+              </ul>
+            </div>
+          )}
+          <div className="ce-replace-confirm-actions">
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline"
+              disabled={replacing}
+              onClick={() => setPendingReplaceAll(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="ce-btn ce-btn-primary"
+              disabled={replacing || pendingReplaceAll.eligiblePaths.length === 0}
+              onClick={() =>
+                void performReplace({
+                  paths: pendingReplaceAll.eligiblePaths,
+                  skipPaths: pendingReplaceAll.dirtyPaths,
+                })
+              }
+            >
+              {replacing ? 'Replacing...' : 'Confirm Replace'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="ce-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {replaceSummary && !error && (
+        <div className="ce-search-replace-status" role="status">
+          {replaceSummary}
+        </div>
+      )}
 
       {result ? (
         <div className="ce-search-summary">
-          {`${result.matches?.length || 0} match(es) in ${grouped.length} file(s) · scanned ${result.scannedFiles || 0} file(s)${result.truncated ? ' (capped)' : ''}`}
+          {`${totalMatches} match(es) in ${grouped.length} file(s) · scanned ${result.scannedFiles || 0} file(s)${result.truncated ? ' (capped)' : ''}`}
         </div>
       ) : (
         <div className="ce-search-summary">
-          Tip: Click any match to open that file in the editor at the matching line.
+          Tip: Click any match to open that file at the matching line.
         </div>
       )}
 
       <div className="ce-search-results">
-        {grouped.map(([filePath, list]) => (
-          <div key={filePath} className="ce-search-group">
-            <div className="ce-search-group-hdr" title={filePath}>
-              <span className="ce-search-group-path">{filePath}</span>
-              <span className="ce-pill ce-pill--muted">{list.length}</span>
+        {grouped.map(([filePath, list]) => {
+          const isFileDirty = dirtyTabSet.has(filePath);
+          return (
+            <div key={filePath} className="ce-search-group">
+              <div className="ce-search-group-hdr" title={filePath}>
+                <span className="ce-search-group-path">{filePath}</span>
+                <span className="ce-search-group-right">
+                  {isFileDirty && (
+                    <span
+                      className="ce-pill ce-pill--dirty"
+                      title="Has unsaved changes in editor; save before replacing"
+                    >
+                      Unsaved
+                    </span>
+                  )}
+                  <span className="ce-pill ce-pill--muted">{list.length}</span>
+                  {showReplace && (
+                    <button
+                      type="button"
+                      className="ce-icon-btn ce-icon-btn--sm"
+                      disabled={replacing || isFileDirty}
+                      title={
+                        isFileDirty
+                          ? 'Save unsaved changes in editor before replacing'
+                          : `Replace all in ${basename(filePath)}`
+                      }
+                      aria-label={`Replace all in ${filePath}`}
+                      onClick={() => handleReplaceSingleFile(filePath)}
+                    >
+                      <ReplaceAll size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              </div>
+              {list.map((m) => (
+                <div key={`${m.path}:${m.line}:${m.column}`} className="ce-search-match-row">
+                  <button
+                    type="button"
+                    className="ce-row ce-search-match"
+                    onClick={() => actions.openFileSurface(m.path, m.line, m.column, projectId)}
+                  >
+                    <span className="ce-search-line">{`:${m.line}`}</span>
+                    {renderPreviewWithReplace(
+                      m.preview,
+                      m.matchText,
+                      showReplace,
+                      replaceQuery,
+                      caseSensitive,
+                    )}
+                  </button>
+                  {showReplace && (
+                    <button
+                      type="button"
+                      className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
+                      disabled={replacing || isFileDirty}
+                      title={
+                        isFileDirty
+                          ? 'Save unsaved changes in editor before replacing'
+                          : `Replace match at line ${m.line}`
+                      }
+                      aria-label={`Replace match at ${m.path}:${m.line}`}
+                      onClick={() => handleReplaceSingleMatch(m)}
+                    >
+                      <Replace size={11} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
-            {list.map((m) => (
-              <button
-                key={`${m.path}:${m.line}:${m.column}`}
-                type="button"
-                className="ce-row ce-search-match"
-                onClick={() => actions.openFileSurface(m.path, m.line, m.column, projectId)}
-              >
-                <span className="ce-search-line">{`:${m.line}`}</span>
-                <span className="ce-row-label">{m.preview}</span>
-              </button>
-            ))}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
