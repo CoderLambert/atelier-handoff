@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-21T03:36:00-08:00
+ * @updated 2026-12-21T06:13:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@shared/lsp';
 import {
   closeLspDocument,
+  formatLspDocument,
   getLspCompletion,
   getLspDefinition,
   getLspDiagnostics,
@@ -261,6 +262,33 @@ function mapMonacoTriggerKind(triggerKind: number): LspCompletionTriggerKind {
   return 1; // Invoked
 }
 
+export const MONACO_FORMATTABLE_LANGUAGES = [
+  'typescript',
+  'javascript',
+  'json',
+  'css',
+  'scss',
+  'less',
+  'html',
+  'markdown',
+  'yaml',
+] as const;
+
+function resolveModelProjectAndPath(
+  model: Monaco.editor.ITextModel,
+): { readonly projectId: string; readonly filePath: string; readonly flushSyncNow?: () => Promise<void> } | null {
+  const ctx = modelContexts.get(model);
+  if (ctx) {
+    return { projectId: ctx.projectId, filePath: ctx.filePath, flushSyncNow: ctx.flushSyncNow };
+  }
+  const uri = model.uri;
+  if (uri.scheme !== 'atelier' || !uri.authority || uri.authority === 'local') return null;
+  const projectId = decodeURIComponent(uri.authority);
+  const filePath = uri.path.replace(/^\/+/u, '');
+  if (!projectId || !filePath) return null;
+  return { projectId, filePath };
+}
+
 export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
   if (providersRegistered) return;
   providersRegistered = true;
@@ -450,6 +478,41 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
         }
       },
     });
+  }
+
+  if (typeof monaco.languages.registerDocumentFormattingEditProvider === 'function') {
+    for (const lang of MONACO_FORMATTABLE_LANGUAGES) {
+      monaco.languages.registerDocumentFormattingEditProvider(lang, {
+      async provideDocumentFormattingEdits(model, options, token) {
+        const target = resolveModelProjectAndPath(model);
+        if (!target) return [];
+        const ac = new AbortController();
+        const cancelSub = token.onCancellationRequested(() => ac.abort());
+        try {
+          if (target.flushSyncNow) {
+            await target.flushSyncNow();
+          }
+          if (token.isCancellationRequested || model.isDisposed()) return [];
+          const result = await formatLspDocument(
+            target.projectId,
+            {
+              path: target.filePath,
+              content: model.getValue(),
+              tabSize: options.tabSize,
+              insertSpaces: options.insertSpaces,
+            },
+            ac.signal,
+          );
+          if (token.isCancellationRequested || !result.edits.length) return [];
+          return mapLspTextEditsToMonaco(result.edits);
+        } catch {
+          return [];
+        } finally {
+          cancelSub.dispose();
+        }
+      },
+      });
+    }
   }
 
   monaco.editor.registerEditorOpener({

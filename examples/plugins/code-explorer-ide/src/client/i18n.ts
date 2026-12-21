@@ -209,6 +209,9 @@ const EN_MESSAGES = {
   'editorExtensions.settings.emmetShowSuggestions.label': 'Show Abbreviation Suggestions',
   'editorExtensions.settings.emmetShowSuggestions.description':
     'Show Emmet abbreviation completions in the autocomplete popup.',
+  'editorExtensions.settings.formatOnSave.label': 'Format on Save',
+  'editorExtensions.settings.formatOnSave.description':
+    'Automatically run the active formatter before saving a file (800ms timeout fallback).',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML Document Language (lang)',
   'editorExtensions.settings.emmetDefaultLang.description':
     'Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.',
@@ -235,6 +238,12 @@ const EN_MESSAGES = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript Snippets',
   'editorExtensions.items.reactSnippets.description':
     'Common React component, hooks, and TypeScript boilerplate snippets.',
+  'editorExtensions.items.prettier.name': 'Prettier Code Formatter',
+  'editorExtensions.items.prettier.description':
+    'Format TS/JS, JSON, CSS/SCSS/LESS, HTML, Markdown, and YAML using workspace or managed Prettier.',
+  'editorExtensions.items.biome.name': 'Biome Formatter',
+  'editorExtensions.items.biome.description':
+    'Fast formatting for TS/JS, JSON, and CSS using workspace or system Biome.',
   'editorExtensions.items.pathIntellisense.name': 'Path IntelliSense',
   'editorExtensions.items.pathIntellisense.description':
     'Relative file and directory path completions inside imports and strings.',
@@ -431,6 +440,9 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.settings.emmetShowSuggestions.label': '在补全弹窗中显示缩写建议',
   'editorExtensions.settings.emmetShowSuggestions.description':
     '在自动补全列表中展示 Emmet 缩写候选项与展开预览。',
+  'editorExtensions.settings.formatOnSave.label': '保存时自动格式化（Format on Save）',
+  'editorExtensions.settings.formatOnSave.description':
+    '按 Cmd/Ctrl+S 保存前自动执行格式化（800ms 超时保护，不阻塞保存）。',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
   'editorExtensions.settings.emmetDefaultLang.description':
     '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',
@@ -452,6 +464,12 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.reactSnippets.name': 'React & TypeScript 代码片段',
   'editorExtensions.items.reactSnippets.description':
     '内置常用 React 组件、Hooks 与 TypeScript 模板片段。',
+  'editorExtensions.items.prettier.name': 'Prettier 代码格式化',
+  'editorExtensions.items.prettier.description':
+    '使用工作区或托管 Prettier 格式化 TS/JS、JSON、CSS/SCSS/LESS、HTML、Markdown 与 YAML。',
+  'editorExtensions.items.biome.name': 'Biome 代码格式化',
+  'editorExtensions.items.biome.description':
+    '使用工作区或本机 Biome 高速格式化 TS/JS、JSON 与 CSS。',
   'editorExtensions.items.pathIntellisense.name': '相对路径智能补全',
   'editorExtensions.items.pathIntellisense.description':
     '在 import/路径字符串内输入 ./ 或 ../ 时自动补全工作区文件与目录。',

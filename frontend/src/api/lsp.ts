@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-21T03:30:00-08:00
+ * @updated 2026-12-21T06:12:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -9,6 +9,7 @@ import {
   lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
   lspDocumentSymbolSchema,
+  lspFormatResponseSchema,
   lspHoverResultSchema,
   lspLocationSchema,
   lspPathEntriesResponseSchema,
@@ -20,6 +21,8 @@ import {
   type LspCompletionTriggerKind,
   type LspDiagnosticsListResponse,
   type LspDocumentSymbol,
+  type LspFormatRequest,
+  type LspFormatResponse,
   type LspHoverResult,
   type LspLocation,
   type LspPathEntry,
@@ -227,6 +230,19 @@ export async function syncLspDocument(
     body: request,
     signal,
     schema: lspOkResponseSchema,
+  });
+}
+
+export function formatLspDocument(
+  projectId: string,
+  request: LspFormatRequest,
+  signal?: AbortSignal,
+): Promise<LspFormatResponse> {
+  return api(`${projectLspBase(projectId)}/format`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspFormatResponseSchema,
   });
 }
 

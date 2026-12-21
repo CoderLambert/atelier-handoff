@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-21T04:04:00-08:00
+ * @updated 2026-12-21T06:10:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -52,6 +52,8 @@ export interface EditorExtensionService {
   install(input: EditorExtensionActionRequest): Promise<EditorExtensionRuntimeItem>;
   uninstall(input: EditorExtensionActionRequest): Promise<EditorExtensionRuntimeItem>;
   isLspServerEnabled(projectId: string, serverId: string): boolean;
+  isExtensionEnabled(projectId: string | null, extensionId: string): boolean;
+  readonly dataDir: string;
 }
 
 function summarizeLspRuntimeState(
@@ -398,5 +400,11 @@ export function createEditorExtensionService(
       if (!manifest) return true;
       return store.isExtensionEnabledSync(manifest.id, projectId);
     },
+
+    isExtensionEnabled(projectId, extensionId) {
+      return store.isExtensionEnabledSync(extensionId, projectId);
+    },
+
+    dataDir: options.dataDir,
   };
 }

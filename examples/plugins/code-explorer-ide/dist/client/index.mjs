@@ -233,6 +233,8 @@ var EN_MESSAGES = {
   "editorExtensions.settings.emmetTriggerOnTab.description": "Expand Emmet abbreviations directly when pressing Tab outside selections and suggest popups.",
   "editorExtensions.settings.emmetShowSuggestions.label": "Show Abbreviation Suggestions",
   "editorExtensions.settings.emmetShowSuggestions.description": "Show Emmet abbreviation completions in the autocomplete popup.",
+  "editorExtensions.settings.formatOnSave.label": "Format on Save",
+  "editorExtensions.settings.formatOnSave.description": "Automatically run the active formatter before saving a file (800ms timeout fallback).",
   "editorExtensions.settings.emmetDefaultLang.label": "HTML Document Language (lang)",
   "editorExtensions.settings.emmetDefaultLang.description": "Default lang attribute injected when expanding HTML boilerplate (!), e.g. en or zh-CN.",
   "editorExtensions.settings.customRegistryUrl.description": "Optional registry URL when Registry Mirror is set to custom.",
@@ -250,6 +252,10 @@ var EN_MESSAGES = {
   "editorExtensions.items.jsxAutoClose.description": "Automatically inserts closing tags while skipping void tags and TS generics.",
   "editorExtensions.items.reactSnippets.name": "React & TypeScript Snippets",
   "editorExtensions.items.reactSnippets.description": "Common React component, hooks, and TypeScript boilerplate snippets.",
+  "editorExtensions.items.prettier.name": "Prettier Code Formatter",
+  "editorExtensions.items.prettier.description": "Format TS/JS, JSON, CSS/SCSS/LESS, HTML, Markdown, and YAML using workspace or managed Prettier.",
+  "editorExtensions.items.biome.name": "Biome Formatter",
+  "editorExtensions.items.biome.description": "Fast formatting for TS/JS, JSON, and CSS using workspace or system Biome.",
   "editorExtensions.items.pathIntellisense.name": "Path IntelliSense",
   "editorExtensions.items.pathIntellisense.description": "Relative file and directory path completions inside imports and strings."
 };
@@ -431,6 +437,8 @@ var ZH_MESSAGES = {
   "editorExtensions.settings.emmetTriggerOnTab.description": "\u5728\u65E0\u9009\u533A\u4E14\u8865\u5168\u5F39\u7A97\u672A\u6253\u5F00\u65F6\uFF0C\u6309 Tab \u952E\u76F4\u63A5\u5C55\u5F00 Emmet \u7F29\u5199\u3002",
   "editorExtensions.settings.emmetShowSuggestions.label": "\u5728\u8865\u5168\u5F39\u7A97\u4E2D\u663E\u793A\u7F29\u5199\u5EFA\u8BAE",
   "editorExtensions.settings.emmetShowSuggestions.description": "\u5728\u81EA\u52A8\u8865\u5168\u5217\u8868\u4E2D\u5C55\u793A Emmet \u7F29\u5199\u5019\u9009\u9879\u4E0E\u5C55\u5F00\u9884\u89C8\u3002",
+  "editorExtensions.settings.formatOnSave.label": "\u4FDD\u5B58\u65F6\u81EA\u52A8\u683C\u5F0F\u5316\uFF08Format on Save\uFF09",
+  "editorExtensions.settings.formatOnSave.description": "\u6309 Cmd/Ctrl+S \u4FDD\u5B58\u524D\u81EA\u52A8\u6267\u884C\u683C\u5F0F\u5316\uFF08800ms \u8D85\u65F6\u4FDD\u62A4\uFF0C\u4E0D\u963B\u585E\u4FDD\u5B58\uFF09\u3002",
   "editorExtensions.settings.emmetDefaultLang.label": "HTML \u9ED8\u8BA4\u8BED\u8A00\u5C5E\u6027\uFF08lang\uFF09",
   "editorExtensions.settings.emmetDefaultLang.description": "\u5C55\u5F00 HTML \u6A21\u677F\uFF08!\uFF09\u65F6\u9ED8\u8BA4\u5199\u5165\u7684 lang \u5C5E\u6027\u503C\uFF0C\u4F8B\u5982 en \u6216 zh-CN\u3002",
   "editorExtensions.items.typescript.name": "TypeScript / JavaScript \u8BED\u8A00\u670D\u52A1",
@@ -447,6 +455,10 @@ var ZH_MESSAGES = {
   "editorExtensions.items.jsxAutoClose.description": "\u8F93\u5165 > \u65F6\u81EA\u52A8\u8865\u5168\u95ED\u5408\u6807\u7B7E\uFF0C\u81EA\u52A8\u8DF3\u8FC7\u7A7A\u6807\u7B7E\u4E0E TS \u6CDB\u578B\u3002",
   "editorExtensions.items.reactSnippets.name": "React & TypeScript \u4EE3\u7801\u7247\u6BB5",
   "editorExtensions.items.reactSnippets.description": "\u5185\u7F6E\u5E38\u7528 React \u7EC4\u4EF6\u3001Hooks \u4E0E TypeScript \u6A21\u677F\u7247\u6BB5\u3002",
+  "editorExtensions.items.prettier.name": "Prettier \u4EE3\u7801\u683C\u5F0F\u5316",
+  "editorExtensions.items.prettier.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u6258\u7BA1 Prettier \u683C\u5F0F\u5316 TS/JS\u3001JSON\u3001CSS/SCSS/LESS\u3001HTML\u3001Markdown \u4E0E YAML\u3002",
+  "editorExtensions.items.biome.name": "Biome \u4EE3\u7801\u683C\u5F0F\u5316",
+  "editorExtensions.items.biome.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u672C\u673A Biome \u9AD8\u901F\u683C\u5F0F\u5316 TS/JS\u3001JSON \u4E0E CSS\u3002",
   "editorExtensions.items.pathIntellisense.name": "\u76F8\u5BF9\u8DEF\u5F84\u667A\u80FD\u8865\u5168",
   "editorExtensions.items.pathIntellisense.description": "\u5728 import/\u8DEF\u5F84\u5B57\u7B26\u4E32\u5185\u8F93\u5165 ./ \u6216 ../ \u65F6\u81EA\u52A8\u8865\u5168\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E0E\u76EE\u5F55\u3002"
 };

@@ -4,6 +4,11 @@
  * @updated 2026-12-21T05:57:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
+import {
+  runFormatOnSave,
+  shouldFormatOnSave,
+  syncMonacoBuiltinFormattingCoordination,
+} from './monaco-mode-coordinator';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type * as Monaco from 'monaco-editor';
@@ -1260,4 +1265,138 @@ test('emmet audit regressions: split/join safety, JSX Tab context, JSX attrs, wr
   const negInc = computeIncrementNumberAtCursor('margin: -10px;', 11, 1);
   assert.ok(negInc);
   assert.equal(negInc.replacement, '-9');
+});
+
+test('M3: MonacoModeCoordinator yields builtin formatting and runFormatOnSave enforces version guard & timeout fallback', async () => {
+  const prettierManifest = BUILTIN_EDITOR_EXTENSIONS.find((m) => m.id === 'formatter.prettier');
+  assert.ok(prettierManifest);
+
+  const makeSnapshot = (enabled: boolean, formatOnSave = true): EditorExtensionsSnapshot => ({
+    projectId: 'proj-1',
+    updatedAt: '2026-12-21T06:15:00Z',
+    items: [
+      {
+        manifest: prettierManifest,
+        globalEnabled: enabled,
+        projectOverride: null,
+        effectiveEnabled: enabled,
+        recommended: true,
+        installState: 'workspace-local',
+        effectiveSettings: { formatOnSave },
+      },
+    ],
+  });
+
+  // 1. Built-in CSS/HTML/JSON formatting yields when Prettier is enabled, restores when disabled.
+  const cssConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
+  const htmlConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
+  const jsonConfig: Record<string, unknown> = { documentFormattingEdits: true, documentRangeFormattingEdits: true };
+  const fakeMonaco = {
+    css: {
+      cssDefaults: { modeConfiguration: cssConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(cssConfig, next) },
+      scssDefaults: { modeConfiguration: { ...cssConfig }, setModeConfiguration: () => {} },
+      lessDefaults: { modeConfiguration: { ...cssConfig }, setModeConfiguration: () => {} },
+    },
+    html: {
+      htmlDefaults: { modeConfiguration: htmlConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(htmlConfig, next) },
+    },
+    json: {
+      jsonDefaults: { modeConfiguration: jsonConfig, setModeConfiguration: (next: Record<string, unknown>) => Object.assign(jsonConfig, next) },
+    },
+  } as unknown as typeof Monaco;
+
+  syncMonacoBuiltinFormattingCoordination(fakeMonaco, makeSnapshot(true));
+  assert.equal(cssConfig.documentFormattingEdits, false);
+  assert.equal(htmlConfig.documentFormattingEdits, false);
+  assert.equal(jsonConfig.documentFormattingEdits, false);
+
+  syncMonacoBuiltinFormattingCoordination(fakeMonaco, makeSnapshot(false));
+  assert.equal(cssConfig.documentFormattingEdits, true);
+  assert.equal(htmlConfig.documentFormattingEdits, true);
+  assert.equal(jsonConfig.documentFormattingEdits, true);
+
+  assert.equal(shouldFormatOnSave(makeSnapshot(true, true), 'src/App.tsx', 'typescript'), true);
+  assert.equal(shouldFormatOnSave(makeSnapshot(true, false), 'src/App.tsx', 'typescript'), false);
+
+  // 2. runFormatOnSave happy path: flushes sync, applies edits via executeEdits, returns formatted value.
+  let buffer = 'const a=1\n';
+  let version = 1;
+  let flushed = 0;
+  let editSources: string[] = [];
+  const fakeModel = {
+    isDisposed: () => false,
+    getVersionId: () => version,
+    getValue: () => buffer,
+    getOptions: () => ({ tabSize: 2, insertSpaces: true }),
+  } as unknown as Monaco.editor.ITextModel;
+  const fakeEditor = {
+    getModel: () => fakeModel,
+    getValue: () => buffer,
+    executeEdits: (source: string, edits: Monaco.editor.IIdentifiedSingleEditOperation[]) => {
+      editSources.push(source);
+      if (typeof edits[0]?.text === 'string') {
+        buffer = edits[0].text;
+        version += 1;
+      }
+      return true;
+    },
+  };
+
+  const saved1 = await runFormatOnSave({
+    editor: fakeEditor,
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+    snapshot: makeSnapshot(true, true),
+    monacoLanguage: 'typescript',
+    flushSyncNow: async () => {
+      flushed += 1;
+    },
+    formatRequest: async () => ({
+      formatted: true,
+      formatterId: 'formatter.prettier',
+      edits: [{ range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const a = 1;\n' }],
+    }),
+  });
+  assert.equal(flushed, 1);
+  assert.equal(saved1, 'const a = 1;\n');
+  assert.deepEqual(editSources, ['atelier.formatOnSave']);
+
+  // 3. Stale-response race protection: user edits while format is in flight -> edits discarded!
+  buffer = 'const b=2\n';
+  editSources = [];
+  const savedStale = await runFormatOnSave({
+    editor: fakeEditor,
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+    snapshot: makeSnapshot(true, true),
+    monacoLanguage: 'typescript',
+    formatRequest: async () => {
+      // Simulate user typing while request is in flight
+      buffer = 'const b=200\n';
+      version += 1;
+      return {
+        formatted: true,
+        formatterId: 'formatter.prettier',
+        edits: [{ range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const b = 2;\n' }],
+      };
+    },
+  });
+  assert.equal(editSources.length, 0);
+  assert.equal(savedStale, 'const b=200\n');
+
+  // 4. Hard timeout fallback: never blocks save.
+  buffer = 'const c=3\n';
+  const savedTimeout = await runFormatOnSave({
+    editor: fakeEditor,
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+    snapshot: makeSnapshot(true, true),
+    monacoLanguage: 'typescript',
+    timeoutMs: 25,
+    formatRequest: (_pid, _req, signal) =>
+      new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      }),
+  });
+  assert.equal(savedTimeout, 'const c=3\n');
 });

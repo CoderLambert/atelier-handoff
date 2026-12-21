@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-21T04:19:00-08:00
+ * @updated 2026-12-21T06:13:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -11,9 +11,11 @@ import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
+import { runFormatOnSave } from './monaco-mode-coordinator';
 import {
   ATELIER_LSP_MARKER_OWNER,
   attachModelToBackendLsp,
+  ensureMonacoLspProviders,
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
@@ -55,7 +57,10 @@ export default function CodeEditorMonaco({
   const onFindReferencesRef = useRef(onFindReferences);
   const onMarkersChangeRef = useRef(onMarkersChange);
   const filePathRef = useRef(filePath);
+  const projectIdRef = useRef(projectId);
+  const resolvedLanguageRef = useRef<string>('');
   const readOnlyRef = useRef(readOnly);
+  const savingRef = useRef(false);
   const lastActionSeqRef = useRef(0);
 
   onSaveRef.current = onSave;
@@ -65,6 +70,7 @@ export default function CodeEditorMonaco({
   onFindReferencesRef.current = onFindReferences;
   onMarkersChangeRef.current = onMarkersChange;
   filePathRef.current = filePath;
+  projectIdRef.current = projectId;
   readOnlyRef.current = readOnly;
 
   const hasControlledDiagnostics = diagnostics !== undefined;
@@ -73,6 +79,7 @@ export default function CodeEditorMonaco({
     () => mapFilePathToMonacoLanguage(filePath, language),
     [filePath, language],
   );
+  resolvedLanguageRef.current = resolvedLanguage;
   const modelPath = useMemo(() => {
     if (!filePath) return undefined;
     const normalized = filePath.replace(/^\/+/u, '');
@@ -201,14 +208,36 @@ export default function CodeEditorMonaco({
     editorRef.current = editor;
     monacoRef.current = monaco;
 
+    ensureMonacoLspProviders(monaco);
     extEditorHandleRef.current?.dispose();
     extEditorHandleRef.current = getSharedMonacoExtensionHost().registerEditor(editor);
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      if (readOnlyRef.current) return;
-      lspHandleRef.current?.cancelSync();
-      const currentValue = editor.getValue();
-      void onSaveRef.current?.(currentValue);
+      if (readOnlyRef.current || savingRef.current) return;
+      savingRef.current = true;
+      void (async () => {
+        try {
+          const activeProjectId = projectIdRef.current;
+          const activeFilePath = filePathRef.current;
+          let finalValue: string;
+          if (activeProjectId && activeFilePath) {
+            finalValue = await runFormatOnSave({
+              editor,
+              projectId: activeProjectId,
+              filePath: activeFilePath,
+              snapshot: getSharedMonacoExtensionHost().getLatestSnapshot(),
+              monacoLanguage: resolvedLanguageRef.current,
+              flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
+            });
+          } else {
+            finalValue = editor.getValue();
+          }
+          lspHandleRef.current?.cancelSync();
+          await onSaveRef.current?.(finalValue);
+        } finally {
+          savingRef.current = false;
+        }
+      })();
     });
 
     if (onFindReferencesRef.current) {

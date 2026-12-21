@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置编辑器扩展元数据目录（Built-in Catalog 单一真相源）。
  * @implementation 声明 M1 首批内置前端扩展、多语言 LSP 开关项与 M2 托管安装的 Tailwind CSS 语言服务（含白名单包元数据），保持零 Node/React 依赖。
- * @updated 2026-12-21T05:45:00-08:00
+ * @updated 2026-12-21T06:10:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
@@ -197,6 +197,105 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
     ],
     defaultEnabled: true,
     installable: false,
+  },
+  {
+    id: 'formatter.prettier',
+    kind: 'formatter',
+    nameKey: 'editorExtensions.items.prettier.name',
+    descriptionKey: 'editorExtensions.items.prettier.description',
+    languages: [
+      'typescript',
+      'typescriptreact',
+      'javascript',
+      'javascriptreact',
+      'json',
+      'css',
+      'scss',
+      'less',
+      'html',
+      'markdown',
+      'yaml',
+    ],
+    defaultEnabled: true,
+    installable: true,
+    recommendWhen: {
+      anyFiles: [
+        '.prettierrc',
+        '.prettierrc.json',
+        '.prettierrc.yml',
+        '.prettierrc.yaml',
+        '.prettierrc.js',
+        '.prettierrc.cjs',
+        '.prettierrc.mjs',
+        'prettier.config.js',
+        'prettier.config.cjs',
+        'prettier.config.mjs',
+      ],
+      anyPackageDeps: ['prettier'],
+    },
+    packageSpec: {
+      packageName: 'prettier',
+      binName: 'prettier',
+      defaultEntryRelativePath: 'bin/prettier.cjs',
+    },
+    settingsSchema: [
+      {
+        key: 'formatOnSave',
+        type: 'boolean',
+        labelKey: 'editorExtensions.settings.formatOnSave.label',
+        descriptionKey: 'editorExtensions.settings.formatOnSave.description',
+        defaultValue: true,
+      },
+      {
+        key: 'registryMode',
+        type: 'enum',
+        labelKey: 'editorExtensions.settings.registryMode.label',
+        descriptionKey: 'editorExtensions.settings.registryMode.description',
+        defaultValue: 'auto',
+        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
+      },
+      {
+        key: 'customRegistryUrl',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
+        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
+        defaultValue: '',
+      },
+    ],
+  },
+  {
+    id: 'formatter.biome',
+    kind: 'formatter',
+    nameKey: 'editorExtensions.items.biome.name',
+    descriptionKey: 'editorExtensions.items.biome.description',
+    languages: [
+      'typescript',
+      'typescriptreact',
+      'javascript',
+      'javascriptreact',
+      'json',
+      'css',
+    ],
+    defaultEnabled: false,
+    installable: false,
+    recommendWhen: {
+      anyFiles: ['biome.json', 'biome.jsonc'],
+      anyPackageDeps: ['@biomejs/biome'],
+    },
+    packageSpec: {
+      packageName: '@biomejs/biome',
+      binName: 'biome',
+      defaultEntryRelativePath: 'bin/biome',
+    },
+    settingsSchema: [
+      {
+        key: 'formatOnSave',
+        type: 'boolean',
+        labelKey: 'editorExtensions.settings.formatOnSave.label',
+        descriptionKey: 'editorExtensions.settings.formatOnSave.description',
+        defaultValue: true,
+      },
+    ],
   },
 ] as const;
 

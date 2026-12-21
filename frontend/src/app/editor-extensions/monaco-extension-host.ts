@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排 4 项内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T04:34:00-08:00
+ * @updated 2026-12-21T06:12:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -15,6 +15,7 @@ import { jsxAutoCloseExtension } from '@components/code/extensions/jsx-auto-clos
 import { reactSnippetsExtension } from '@components/code/extensions/react-snippets';
 import { pathIntellisenseExtension } from '@components/code/extensions/path-intellisense';
 import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
+import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
 
 type SettingsListener = (next: Readonly<Record<string, unknown>>) => void;
@@ -51,6 +52,7 @@ export class MonacoExtensionHost {
   private readonly active = new Map<string, ActiveExtensionRecord>();
   private readonly mountedEditors = new Set<Monaco.editor.IStandaloneCodeEditor>();
   private readonly getModelContextFn: MonacoExtensionActivationContext['getActiveModelContext'];
+  private latestSnapshot: EditorExtensionsSnapshot | null = null;
 
   constructor(
     extensions: readonly MonacoClientExtension[] = DEFAULT_CLIENT_EXTENSIONS,
@@ -70,6 +72,10 @@ export class MonacoExtensionHost {
     return this.active.has(extensionId);
   }
 
+  getLatestSnapshot(): EditorExtensionsSnapshot | null {
+    return this.latestSnapshot;
+  }
+
   registerEditor(editor: Monaco.editor.IStandaloneCodeEditor): Monaco.IDisposable {
     this.mountedEditors.add(editor);
     for (const record of this.active.values()) {
@@ -86,6 +92,8 @@ export class MonacoExtensionHost {
   }
 
   syncSnapshot(monaco: typeof Monaco, snapshot: EditorExtensionsSnapshot): void {
+    this.latestSnapshot = snapshot;
+    syncMonacoBuiltinFormattingCoordination(monaco, snapshot);
     const desiredMap = new Map<
       string,
       { readonly enabled: boolean; readonly settings: Readonly<Record<string, unknown>> }
