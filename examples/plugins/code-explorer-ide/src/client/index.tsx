@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：注册单实例多标签编辑器、文件树、状态栏与共享诊断/标签 Store。
  * @implementation 通过 singleton code-viewer 避免与宿主标签栏嵌套，并为文件树、编辑器与状态栏提供单订阅项目级诊断 Store。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-20T18:38:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -14,7 +14,9 @@ import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
+  closeCleanTabs,
   closeEditorTab,
+  closeOtherTabs,
   EMPTY_EDITOR_TABS_STATE,
   markTabLoaded,
   markTabSaved,
@@ -297,6 +299,10 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
         closeTab: (filePath) =>
           updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
+        closeOtherTabs: (keepPath) =>
+          updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
+        closeCleanTabs: () =>
+          updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
       }),
       [projectId, state],
     );

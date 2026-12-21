@@ -1,7 +1,7 @@
 /**
- * @file 维护 Code Explorer IDE 单实例编辑器的多标签页与未保存草稿纯状态机。
- * @implementation 支持按项目隔离打开/切换/关闭标签、保留未保存草稿避免 refreshSeq 冲刷、以及最大标签数上限的干净标签淘汰策略。
- * @updated 2026-12-20T16:38:00-08:00
+ * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
+ * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
+ * @updated 2026-12-20T18:38:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -195,4 +195,76 @@ export function closeEditorTab(state: EditorTabsState, filePath: string): Editor
     nextActive = replacement ? replacement.path : null;
   }
   return { tabs: nextTabs, activePath: nextActive };
+}
+
+/**
+ * 关闭除指定路径外的所有已保存（非脏）标签页；未保存的脏草稿标签始终保留，避免静默丢改动。
+ */
+export function closeOtherTabs(state: EditorTabsState, keepPath: string): EditorTabsState {
+  const nextTabs = state.tabs.filter((t) => t.path === keepPath || t.isDirty);
+  if (nextTabs.length === state.tabs.length) return state;
+  const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
+  const nextActive = keepStillOpen
+    ? keepPath
+    : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  return { tabs: nextTabs, activePath: nextActive };
+}
+
+/**
+ * 关闭所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
+ */
+export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
+  const nextTabs = state.tabs.filter((t) => t.isDirty);
+  if (nextTabs.length === state.tabs.length) return state;
+  const activeStillOpen = Boolean(
+    state.activePath && nextTabs.some((t) => t.path === state.activePath),
+  );
+  const nextActive = activeStillOpen
+    ? state.activePath
+    : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  return { tabs: nextTabs, activePath: nextActive };
+}
+
+/**
+ * 为多个同名文件标签计算最短可区分的父目录消歧后缀（例如 `client` vs `sidebar`）。
+ * 仅当存在两个及以上标签共享相同 basename 时才返回消歧标签。
+ */
+export function computeTabDisambiguation(paths: readonly string[]): ReadonlyMap<string, string> {
+  const byBase = new Map<string, string[]>();
+  for (const p of paths) {
+    const normalized = p.replace(/\\/g, '/');
+    const parts = normalized.split('/').filter(Boolean);
+    const base = parts[parts.length - 1] ?? normalized;
+    const list = byBase.get(base) ?? [];
+    list.push(p);
+    byBase.set(base, list);
+  }
+
+  const result = new Map<string, string>();
+  for (const group of byBase.values()) {
+    if (group.length < 2) continue;
+    const dirSegmentsByPath = group.map((p) => {
+      const parts = p.replace(/\\/g, '/').split('/').filter(Boolean);
+      return { path: p, dirs: parts.slice(0, -1) };
+    });
+
+    for (const item of dirSegmentsByPath) {
+      if (item.dirs.length === 0) continue;
+      let chosen = item.dirs[item.dirs.length - 1] ?? '';
+      for (let depth = 1; depth <= item.dirs.length; depth += 1) {
+        const candidate = item.dirs.slice(item.dirs.length - depth).join('/');
+        const collides = dirSegmentsByPath.some(
+          (other) =>
+            other.path !== item.path &&
+            other.dirs.slice(Math.max(0, other.dirs.length - depth)).join('/') === candidate,
+        );
+        chosen = candidate;
+        if (!collides) break;
+      }
+      if (chosen) {
+        result.set(item.path, chosen);
+      }
+    }
+  }
+  return result;
 }

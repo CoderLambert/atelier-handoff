@@ -350,7 +350,8 @@
   top: 0;
   z-index: 2;
   background: var(--ce-sidebar);
-  padding-bottom: 4px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--ce-border);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -384,6 +385,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
+  padding-top: 2px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-loading-row {
@@ -602,6 +604,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-surface--editor {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   height: 100%;
   min-height: 360px;
 }
@@ -728,8 +731,8 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {
   display: flex;
   flex-direction: column;
-  margin-top: 8px;
-  max-height: 220px;
+  margin-top: 2px;
+  max-height: 210px;
   border: 1px solid var(--ce-border);
   border-radius: var(--ce-radius);
   background: var(--ce-card);
@@ -867,15 +870,22 @@
   color: #38bdf8;
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  border-bottom: 1px solid var(--ce-border);
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {
   display: flex;
   align-items: stretch;
   gap: 2px;
+  flex: 1;
   min-width: 0;
   overflow-x: auto;
   padding: 2px 2px 0;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--ce-border);
   scrollbar-width: thin;
 }
 
@@ -1099,12 +1109,323 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-meta-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding-top: 6px;
-  margin-top: 6px;
+  gap: 8px 12px;
+  padding: 4px 2px 0;
+  margin-top: 2px;
   border-top: 1px solid var(--ce-border);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--ce-muted-fg);
+}
+
+/* ── UI Final Review Polish: Toolbar Hierarchy, Tab Disambiguation, Reference Previews & A11y ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-clean {
+  color: var(--ce-muted-fg);
+  border-color: var(--ce-border);
+  background: transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-copied='true'] {
+  color: var(--ce-success);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {
+  flex-wrap: nowrap;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-path-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-path-dir {
+  color: var(--ce-muted-fg);
+  font-weight: 400;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-path-file {
+  color: var(--ce-fg);
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-meta {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--ce-border);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-dir {
+  font-size: 10.5px;
+  color: var(--ce-muted-fg);
+  opacity: 0.85;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {
+  opacity: 0;
+  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] .ce-editor-tab-close,
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-dirty='true'] .ce-editor-tab-close,
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover .ce-editor-tab-close,
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:focus-within .ce-editor-tab-close {
+  opacity: 1;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tabs-overflow {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 176px;
+  padding: 4px;
+  border: 1px solid var(--ce-border);
+  border-radius: var(--ce-radius);
+  background: var(--ce-card);
+  box-shadow: 0 6px 18px var(--ui-shadow, rgb(0 0 0 / 0.12));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-header {
+  padding: 3px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted-fg);
+  border-bottom: 1px solid var(--ce-border);
+  margin-bottom: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:hover:not(:disabled) {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-name {
+  color: var(--ce-fg);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-dir {
+  color: var(--ce-muted-fg);
+  font-weight: 400;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-snippet {
+  font-family: var(--ce-font-mono);
+  font-size: 11.5px;
+  color: var(--ce-fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-fallback {
+  font-size: 11.5px;
+  color: var(--ce-muted-fg);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ce-muted-fg);
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:hover {
+  background: var(--ce-hover);
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger[data-active='true'] {
+  background: var(--ce-active);
+  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync {
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync--dirty {
+  color: var(--ce-warning);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  border-radius: 5px;
+  transition: background-color 100ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] {
+  background: var(--ce-active);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] .ce-row-main {
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item .ce-row-actions {
+  padding-right: 3px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover .ce-row-actions,
+[data-plugin-id='community.code-explorer-ide'] .ce-row-item:focus-within .ce-row-actions {
+  opacity: 1;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-empty-reset {
+  border-color: var(--ce-border);
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  height: 22px;
+  font-size: 11px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-row-main:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:focus-visible,
+[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:focus-visible {
+  outline: 2px solid var(--ce-primary);
+  outline-offset: 1px;
+}
+
+@media (max-width: 900px) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close,
+  [data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger,
+  [data-plugin-id='community.code-explorer-ide'] .ce-row-item {
+    transition: none;
+  }
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {
+  height: 3px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);
+  border-radius: 999px;
 }

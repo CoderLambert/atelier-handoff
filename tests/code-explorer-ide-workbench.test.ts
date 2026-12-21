@@ -1,7 +1,7 @@
 /**
  * @file 测试 Code Explorer IDE 的多标签状态机、脏草稿防冲刷与文件树诊断聚合纯逻辑。
  * @implementation 覆盖标签打开/切换/关闭、refreshSeq 不覆盖未保存草稿、最大标签上限干净淘汰、单文件 SSE 增量合并与祖先目录错误/警告聚合。
- * @updated 2026-12-20T16:44:00-08:00
+ * @updated 2026-12-20T18:41:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -10,7 +10,10 @@ import {
   mergeFileDiagnostics,
 } from '../examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.js';
 import {
+  closeCleanTabs,
   closeEditorTab,
+  closeOtherTabs,
+  computeTabDisambiguation,
   EMPTY_EDITOR_TABS_STATE,
   getEditorTab,
   markTabLoaded,
@@ -118,4 +121,47 @@ test('diagnostics-tree-counts merges per-file updates and aggregates errors/warn
   assert.equal(after.totalWarnings, 1);
   assert.equal(after.byFile.get('apps/web/src/App.tsx'), undefined);
   assert.deepEqual(after.byDir.get('apps'), { errors: 0, warnings: 1 });
+});
+
+test('editor-tabs-store closeOtherTabs and closeCleanTabs preserve dirty drafts', () => {
+  let state = EMPTY_EDITOR_TABS_STATE;
+  state = openOrActivateTab(state, 'src/a.ts');
+  state = markTabLoaded(state, 'src/a.ts', 'a');
+  state = openOrActivateTab(state, 'src/dirty.ts');
+  state = markTabLoaded(state, 'src/dirty.ts', 'orig');
+  state = updateTabDraft(state, 'src/dirty.ts', 'edited');
+  state = openOrActivateTab(state, 'src/c.ts');
+  state = markTabLoaded(state, 'src/c.ts', 'c');
+
+  // closeOtherTabs keeps keepPath ('src/c.ts') and any dirty tab ('src/dirty.ts')
+  const afterOthers = closeOtherTabs(state, 'src/c.ts');
+  assert.deepEqual(
+    afterOthers.tabs.map((t) => t.path),
+    ['src/dirty.ts', 'src/c.ts'],
+  );
+  assert.equal(afterOthers.activePath, 'src/c.ts');
+
+  // closeCleanTabs closes all clean tabs and keeps only dirty tabs
+  const afterClean = closeCleanTabs(state);
+  assert.deepEqual(
+    afterClean.tabs.map((t) => t.path),
+    ['src/dirty.ts'],
+  );
+  assert.equal(afterClean.activePath, 'src/dirty.ts');
+});
+
+test('computeTabDisambiguation computes shortest unique parent directory only for duplicate basenames', () => {
+  const hints = computeTabDisambiguation([
+    'frontend/src/client/index.tsx',
+    'frontend/src/sidebar/index.tsx',
+    'packages/sdk/src/types/index.d.ts',
+    'packages/host/src/types/index.d.ts',
+    'README.md',
+  ]);
+
+  assert.equal(hints.get('README.md'), undefined);
+  assert.equal(hints.get('frontend/src/client/index.tsx'), 'client');
+  assert.equal(hints.get('frontend/src/sidebar/index.tsx'), 'sidebar');
+  assert.equal(hints.get('packages/sdk/src/types/index.d.ts'), 'sdk/src/types');
+  assert.equal(hints.get('packages/host/src/types/index.d.ts'), 'host/src/types');
 });

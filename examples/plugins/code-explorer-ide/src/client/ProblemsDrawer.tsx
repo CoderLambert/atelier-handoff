@@ -1,12 +1,13 @@
 /**
  * @file 渲染 Code Explorer IDE 的底部双视图抽屉（Problems 问题面板 + References 引用面板）。
- * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持 Problems/References 视图切换、All/Errors/Warnings 严重度筛选、roving tabIndex 键盘导航、Escape 关闭与 tabular-nums 行列号。
- * @updated 2026-12-20T16:40:00-08:00
+ * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持 Problems/References 视图切换、All/Errors/Warnings 严重度筛选、无截断定位来源展示、已打开文件源码行内联预览与 tabular-nums 行列号。
+ * @updated 2026-12-20T18:39:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle, Crosshair, Info, X } from 'lucide-react';
+import { basename } from './types';
 
 export type BottomDrawerTab = 'problems' | 'references';
 
@@ -26,6 +27,7 @@ export interface ProblemsDrawerProps {
   readonly diagnosticsTruncated?: boolean;
   readonly currentFilePath: string;
   readonly referencesState: ReferencesQueryState | null;
+  readonly tabContentByPath?: ReadonlyMap<string, string>;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
   readonly onSelectReference: (location: LspLocation) => void;
   readonly onClose: () => void;
@@ -36,6 +38,28 @@ type ProblemFilter = 'all' | 'error' | 'warning';
 const DRAWER_TABS: readonly BottomDrawerTab[] = ['problems', 'references'];
 const FILTER_ORDER: readonly ProblemFilter[] = ['all', 'error', 'warning'];
 
+function splitDirAndName(filePath: string): { readonly dir: string; readonly name: string } {
+  const normalized = filePath.replace(/\\/g, '/');
+  const slashIdx = normalized.lastIndexOf('/');
+  if (slashIdx < 0) return { dir: '', name: normalized };
+  return { dir: normalized.slice(0, slashIdx + 1), name: normalized.slice(slashIdx + 1) };
+}
+
+function extractLineSnippet(
+  tabContentByPath: ReadonlyMap<string, string> | undefined,
+  filePath: string,
+  lineNumber: number,
+): string | null {
+  if (!tabContentByPath || lineNumber < 1) return null;
+  const content = tabContentByPath.get(filePath);
+  if (!content) return null;
+  const lines = content.split(/\r?\n/);
+  const raw = lines[lineNumber - 1];
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed.slice(0, 160) : null;
+}
+
 export function ProblemsDrawer({
   activeTab,
   onChangeTab,
@@ -43,6 +67,7 @@ export function ProblemsDrawer({
   diagnosticsTruncated = false,
   currentFilePath,
   referencesState,
+  tabContentByPath,
   onSelectDiagnostic,
   onSelectReference,
   onClose,
@@ -234,8 +259,11 @@ export function ProblemsDrawer({
           )}
 
           {activeTab === 'references' && referencesState && (
-            <span className="ce-problems-origin" title={referencesState.path}>
-              {`${referencesState.path}:${referencesState.line}:${referencesState.column}`}
+            <span
+              className="ce-problems-origin"
+              title={`${referencesState.path}:${referencesState.line}:${referencesState.column}`}
+            >
+              {`${basename(referencesState.path)}:${referencesState.line}:${referencesState.column}`}
             </span>
           )}
         </div>
@@ -263,49 +291,55 @@ export function ProblemsDrawer({
           groupedDiagnostics.length === 0 ? (
             <div className="ce-problems-empty">No problems detected in this filter.</div>
           ) : (
-            groupedDiagnostics.map(([path, items]) => (
-              <div key={path} className="ce-problems-group">
-                <div className="ce-problems-group-header">
-                  <span className="ce-problems-path">{path}</span>
-                  <span className="ce-pill ce-pill--muted">{items.length}</span>
-                </div>
-                {items.map((item, idx) => (
-                  <button
-                    key={`${item.path}:${item.line}:${item.column}:${idx}`}
-                    type="button"
-                    className="ce-problems-item"
-                    onClick={() => onSelectDiagnostic(item)}
-                  >
-                    <span
-                      className={`ce-problems-icon ce-problems-icon--${item.severity}`}
-                      aria-hidden="true"
-                    >
-                      {item.severity === 'error' ? (
-                        <AlertCircle size={13} />
-                      ) : item.severity === 'warning' ? (
-                        <AlertTriangle size={13} />
-                      ) : (
-                        <Info size={13} />
-                      )}
+            groupedDiagnostics.map(([path, items]) => {
+              const { dir, name } = splitDirAndName(path);
+              return (
+                <div key={path} className="ce-problems-group">
+                  <div className="ce-problems-group-header" title={path}>
+                    <span className="ce-problems-path">
+                      <span className="ce-problems-path-name">{name}</span>
+                      {dir && <span className="ce-problems-path-dir">{dir}</span>}
                     </span>
-                    <span className="ce-problems-message">{item.message}</span>
-                    {(item.source || item.code !== undefined) && (
-                      <span className="ce-problems-code">
-                        {[item.source, item.code !== undefined ? String(item.code) : '']
-                          .filter(Boolean)
-                          .join(' ')}
+                    <span className="ce-pill ce-pill--muted">{items.length}</span>
+                  </div>
+                  {items.map((item, idx) => (
+                    <button
+                      key={`${item.path}:${item.line}:${item.column}:${idx}`}
+                      type="button"
+                      className="ce-problems-item"
+                      onClick={() => onSelectDiagnostic(item)}
+                    >
+                      <span
+                        className={`ce-problems-icon ce-problems-icon--${item.severity}`}
+                        aria-hidden="true"
+                      >
+                        {item.severity === 'error' ? (
+                          <AlertCircle size={13} />
+                        ) : item.severity === 'warning' ? (
+                          <AlertTriangle size={13} />
+                        ) : (
+                          <Info size={13} />
+                        )}
                       </span>
-                    )}
-                    <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
-                  </button>
-                ))}
-              </div>
-            ))
+                      <span className="ce-problems-message">{item.message}</span>
+                      {(item.source || item.code !== undefined) && (
+                        <span className="ce-problems-code">
+                          {[item.source, item.code !== undefined ? String(item.code) : '']
+                            .filter(Boolean)
+                            .join(' ')}
+                        </span>
+                      )}
+                      <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })
           )
         ) : !referencesState ? (
           <div className="ce-problems-empty">
-            Place the cursor on a symbol and press Shift+F12 (or click References) to list all
-            semantic references.
+            Place the cursor on a symbol and press Shift+F12 (or click Refs) to list all semantic
+            references.
           </div>
         ) : referencesState.loading ? (
           <div className="ce-problems-empty">Searching semantic references...</div>
@@ -314,28 +348,41 @@ export function ProblemsDrawer({
         ) : groupedReferences.length === 0 ? (
           <div className="ce-problems-empty">No references found for this symbol.</div>
         ) : (
-          groupedReferences.map(([path, locs]) => (
-            <div key={path} className="ce-problems-group">
-              <div className="ce-problems-group-header">
-                <span className="ce-problems-path">{path}</span>
-                <span className="ce-pill ce-pill--muted">{locs.length}</span>
-              </div>
-              {locs.map((loc, idx) => (
-                <button
-                  key={`${loc.path}:${loc.line}:${loc.column}:${idx}`}
-                  type="button"
-                  className="ce-ref-item"
-                  onClick={() => onSelectReference(loc)}
-                >
-                  <Crosshair size={12} className="ce-ref-icon" aria-hidden="true" />
-                  <span className="ce-problems-message">
-                    {`${loc.path} — line ${loc.line}, col ${loc.column}`}
+          groupedReferences.map(([path, locs]) => {
+            const { dir, name } = splitDirAndName(path);
+            return (
+              <div key={path} className="ce-problems-group">
+                <div className="ce-problems-group-header" title={path}>
+                  <span className="ce-problems-path">
+                    <span className="ce-problems-path-name">{name}</span>
+                    {dir && <span className="ce-problems-path-dir">{dir}</span>}
                   </span>
-                  <span className="ce-problems-loc">{`${loc.line}:${loc.column}`}</span>
-                </button>
-              ))}
-            </div>
-          ))
+                  <span className="ce-pill ce-pill--muted">{locs.length}</span>
+                </div>
+                {locs.map((loc, idx) => {
+                  const snippet = extractLineSnippet(tabContentByPath, loc.path, loc.line);
+                  return (
+                    <button
+                      key={`${loc.path}:${loc.line}:${loc.column}:${idx}`}
+                      type="button"
+                      className="ce-ref-item"
+                      onClick={() => onSelectReference(loc)}
+                    >
+                      <Crosshair size={12} className="ce-ref-icon" aria-hidden="true" />
+                      {snippet ? (
+                        <span className="ce-ref-snippet">{snippet}</span>
+                      ) : (
+                        <span className="ce-ref-fallback">
+                          {`Line ${loc.line}, Col ${loc.column}`}
+                        </span>
+                      )}
+                      <span className="ce-problems-loc">{`${loc.line}:${loc.column}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })
         )}
       </div>
     </section>

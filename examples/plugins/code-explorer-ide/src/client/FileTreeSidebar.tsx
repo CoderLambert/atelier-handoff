@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树、Git 变更与置顶列表，并聚合展示实时 LSP 诊断角标。
  * @implementation 复用项目级共享诊断 Store，按文件与祖先目录汇总 Error/Warning 计数，点击文件时携带 projectId 激活单实例多标签编辑器。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-20T18:40:00-08:00
  */
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -47,6 +47,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [error, setError] = useState('');
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
+  const editorTabs = actions.useEditorTabs(projectId);
+  const activeFilePath = editorTabs.state.activePath;
   const treeDiagnostics = useMemo(
     () => aggregateDiagnosticsByTreePath(diagnostics),
     [diagnostics],
@@ -231,63 +233,60 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         const badge = gitInfo ? gitStatusBadge(gitInfo) : null;
         const fileDiag = treeDiagnostics.byFile.get(entryPath);
         const isPinned = pinned.includes(entryPath);
+        const isActive = activeFilePath === entryPath;
         nodes.push(
           <div
             key={entryPath}
-            className="ce-row"
-            style={{ paddingLeft: `${depth * 12 + 18}px` }}
-            role="button"
-            tabIndex={0}
-            onClick={() => actions.openFileSurface(entryPath, undefined, undefined, projectId)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                actions.openFileSurface(entryPath, undefined, undefined, projectId);
-              }
-            }}
-            title={entryPath}
+            className="ce-row-item"
+            data-active={isActive || undefined}
           >
-            <FileCode2
-              size={13}
-              className={`ce-file-icon ${fileAccentClass(entry.name)}`}
-              aria-hidden="true"
-            />
-            <span className="ce-row-label">{entry.name}</span>
+            <button
+              type="button"
+              className="ce-row-main"
+              style={{ paddingLeft: `${depth * 12 + 18}px` }}
+              onClick={() => actions.openFileSurface(entryPath, undefined, undefined, projectId)}
+              title={entryPath}
+            >
+              <FileCode2
+                size={13}
+                className={`ce-file-icon ${fileAccentClass(entry.name)}`}
+                aria-hidden="true"
+              />
+              <span className="ce-row-label">{entry.name}</span>
+              {fileDiag && (fileDiag.errors > 0 || fileDiag.warnings > 0) && (
+                <span className="ce-tree-diag-badges">
+                  {fileDiag.errors > 0 && (
+                    <span
+                      className="ce-tree-diag-badge ce-tree-diag-badge--error"
+                      title={`${fileDiag.errors} errors`}
+                    >
+                      {fileDiag.errors}
+                    </span>
+                  )}
+                  {fileDiag.warnings > 0 && (
+                    <span
+                      className="ce-tree-diag-badge ce-tree-diag-badge--warning"
+                      title={`${fileDiag.warnings} warnings`}
+                    >
+                      {fileDiag.warnings}
+                    </span>
+                  )}
+                </span>
+              )}
+              {badge && <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>}
+            </button>
             <span className="ce-row-actions">
               <button
                 type="button"
-                className="ce-icon-btn"
+                className="ce-icon-btn ce-icon-btn--sm"
                 data-pinned={isPinned || undefined}
                 title={isPinned ? 'Unpin file' : 'Pin file'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  togglePin(entryPath);
-                }}
+                aria-label={isPinned ? `Unpin ${entry.name}` : `Pin ${entry.name}`}
+                onClick={() => togglePin(entryPath)}
               >
                 <Pin size={11} aria-hidden="true" />
               </button>
             </span>
-            {fileDiag && (fileDiag.errors > 0 || fileDiag.warnings > 0) && (
-              <span className="ce-tree-diag-badges">
-                {fileDiag.errors > 0 && (
-                  <span
-                    className="ce-tree-diag-badge ce-tree-diag-badge--error"
-                    title={`${fileDiag.errors} errors`}
-                  >
-                    {fileDiag.errors}
-                  </span>
-                )}
-                {fileDiag.warnings > 0 && (
-                  <span
-                    className="ce-tree-diag-badge ce-tree-diag-badge--warning"
-                    title={`${fileDiag.warnings} warnings`}
-                  >
-                    {fileDiag.warnings}
-                  </span>
-                )}
-              </span>
-            )}
-            {badge && <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>}
           </div>,
         );
       }
@@ -349,6 +348,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               type="button"
               className="ce-icon-btn"
               title="Search in workspace"
+              aria-label="Search in workspace"
               onClick={actions.openSearchSurface}
             >
               <Search size={12} aria-hidden="true" />
@@ -356,7 +356,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             <button
               type="button"
               className="ce-icon-btn"
-              title="Refresh"
+              title="Refresh file tree"
+              aria-label="Refresh file tree"
               onClick={refreshAll}
             >
               <RefreshCw size={12} aria-hidden="true" />
@@ -371,6 +372,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={tab === 'files' ? 'Filter loaded files...' : 'Filter list...'}
+            aria-label={tab === 'files' ? 'Filter loaded files' : 'Filter list'}
+            spellCheck={false}
+            autoComplete="off"
           />
           {filter && (
             <button
@@ -378,6 +382,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               className="ce-icon-btn ce-icon-btn--sm ce-filter-clear"
               onClick={() => setFilter('')}
               title="Clear filter"
+              aria-label="Clear filter"
             >
               <X size={11} aria-hidden="true" />
             </button>
@@ -387,12 +392,44 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
       {error && <div className="ce-error">{error}</div>}
 
-      {tab === 'files' && <div className="ce-list">{renderTreeNodes('', 0)}</div>}
+      {tab === 'files' && (() => {
+        const rendered = renderTreeNodes('', 0);
+        const isEmptyFilter = Boolean(needle && Array.isArray(rendered) && rendered.length === 0);
+        return (
+          <div className="ce-list">
+            {isEmptyFilter ? (
+              <div className="ce-empty">
+                <span>No loaded files match filter.</span>
+                <button
+                  type="button"
+                  className="ce-btn ce-empty-reset"
+                  onClick={() => setFilter('')}
+                >
+                  Clear filter
+                </button>
+              </div>
+            ) : (
+              rendered
+            )}
+          </div>
+        );
+      })()}
 
       {tab === 'changes' && (
         <div className="ce-list">
           {filteredGitFiles.length === 0 ? (
-            <div className="ce-empty">Working tree clean.</div>
+            <div className="ce-empty">
+              <span>{needle ? 'No changed files match filter.' : 'Working tree clean.'}</span>
+              {needle && (
+                <button
+                  type="button"
+                  className="ce-btn ce-empty-reset"
+                  onClick={() => setFilter('')}
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
           ) : (
             filteredGitFiles.map((file) => {
               const badge = gitStatusBadge(file);
@@ -400,29 +437,27 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               return (
                 <div
                   key={file.path}
-                  className="ce-row"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => actions.openDiffSurface(file.path)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      actions.openDiffSurface(file.path);
-                    }
-                  }}
-                  title={file.path}
+                  className="ce-row-item"
+                  data-active={activeFilePath === file.path || undefined}
                 >
-                  <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>
-                  <span className="ce-row-label">{base}</span>
+                  <button
+                    type="button"
+                    className="ce-row-main"
+                    onClick={() => actions.openDiffSurface(file.path)}
+                    title={file.path}
+                  >
+                    <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>
+                    <span className="ce-row-label">{base}</span>
+                  </button>
                   <span className="ce-row-actions">
                     <button
                       type="button"
-                      className="ce-icon-btn"
+                      className="ce-icon-btn ce-icon-btn--sm"
                       title="Open file"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        actions.openFileSurface(file.path, undefined, undefined, projectId);
-                      }}
+                      aria-label={`Open ${base}`}
+                      onClick={() =>
+                        actions.openFileSurface(file.path, undefined, undefined, projectId)
+                      }
                     >
                       <FileCode2 size={11} aria-hidden="true" />
                     </button>
@@ -437,39 +472,52 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       {tab === 'pinned' && (
         <div className="ce-list">
           {filteredPinned.length === 0 ? (
-            <div className="ce-empty">No pinned files yet. Hover any file to pin it.</div>
+            <div className="ce-empty">
+              <span>
+                {needle
+                  ? 'No pinned files match filter.'
+                  : 'No pinned files yet. Hover any file to pin it.'}
+              </span>
+              {needle && (
+                <button
+                  type="button"
+                  className="ce-btn ce-empty-reset"
+                  onClick={() => setFilter('')}
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
           ) : (
             filteredPinned.map((filePath) => {
               const base = basename(filePath);
               return (
                 <div
                   key={filePath}
-                  className="ce-row"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => actions.openFileSurface(filePath, undefined, undefined, projectId)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      actions.openFileSurface(filePath, undefined, undefined, projectId);
-                    }
-                  }}
-                  title={filePath}
+                  className="ce-row-item"
+                  data-active={activeFilePath === filePath || undefined}
                 >
-                  <FileCode2
-                    size={13}
-                    className={`ce-file-icon ${fileAccentClass(base)}`}
-                    aria-hidden="true"
-                  />
-                  <span className="ce-row-label">{base}</span>
                   <button
                     type="button"
-                    className="ce-icon-btn"
+                    className="ce-row-main"
+                    onClick={() =>
+                      actions.openFileSurface(filePath, undefined, undefined, projectId)
+                    }
+                    title={filePath}
+                  >
+                    <FileCode2
+                      size={13}
+                      className={`ce-file-icon ${fileAccentClass(base)}`}
+                      aria-hidden="true"
+                    />
+                    <span className="ce-row-label">{base}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-icon-btn ce-icon-btn--sm"
                     title="Unpin"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      togglePin(filePath);
-                    }}
+                    aria-label={`Unpin ${base}`}
+                    onClick={() => togglePin(filePath)}
                   >
                     <X size={11} aria-hidden="true" />
                   </button>

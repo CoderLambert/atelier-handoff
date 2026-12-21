@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与 Problems/References 双视图抽屉。
  * @implementation 通过 singleton surface + EditorTabBar 避免嵌套双标签栏，切换标签与 refreshSeq 均不丢失未保存改动，支持 Shift+F12 / 右键查找引用与非阻塞脏标签关闭确认。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-20T18:40:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -471,6 +471,21 @@ export function CodeViewerSurface({
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
 
+  const tabContentByPath = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const tab of editorTabs.state.tabs) {
+      if (tab.loaded) {
+        map.set(tab.path, tab.draftContent);
+      }
+    }
+    return map;
+  }, [editorTabs.state.tabs]);
+
+  const normalizedPath = filePath.replace(/\\/g, '/');
+  const lastSlash = normalizedPath.lastIndexOf('/');
+  const pathDir = lastSlash >= 0 ? normalizedPath.slice(0, lastSlash + 1) : '';
+  const pathFile = lastSlash >= 0 ? normalizedPath.slice(lastSlash + 1) : normalizedPath;
+
   return (
     <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>
       <EditorTabBar
@@ -482,6 +497,14 @@ export function CodeViewerSurface({
           editorTabs.setActiveTab(targetPath);
         }}
         onRequestCloseTab={handleRequestCloseTab}
+        onCloseOtherTabs={(keepPath) => {
+          setPendingClosePath(null);
+          editorTabs.closeOtherTabs(keepPath);
+        }}
+        onCloseCleanTabs={() => {
+          setPendingClosePath(null);
+          editorTabs.closeCleanTabs();
+        }}
       />
 
       {!filePath ? (
@@ -490,28 +513,29 @@ export function CodeViewerSurface({
         </div>
       ) : (
         <>
-          <div className="ce-toolbar">
-            <div className="ce-toolbar-group" style={{ minWidth: 0, flex: 1 }}>
+          <div className="ce-toolbar ce-toolbar--editor">
+            <div className="ce-toolbar-path-group">
               <span className="ce-path" title={filePath}>
-                {filePath}
+                {pathDir && <span className="ce-path-dir">{pathDir}</span>}
+                <span className="ce-path-file">{pathFile}</span>
               </span>
               {isDirty && (
                 <span className="ce-pill ce-pill--warning" title="Unsaved changes">
                   Modified
                 </span>
               )}
-              <span className="ce-pill ce-pill--muted">{language}</span>
-              <span className="ce-pill ce-pill--muted">{formatBytes(fileSize)}</span>
+              <span className="ce-toolbar-meta">{`${language} · ${formatBytes(fileSize)}`}</span>
               {streaming && <span className="ce-pill ce-pill--info">Streaming...</span>}
             </div>
-            <div className="ce-toolbar-group">
+
+            <div className="ce-toolbar-actions">
               {canSave && (
                 <button
                   type="button"
-                  className="ce-btn ce-btn-primary"
+                  className={isDirty ? 'ce-btn ce-btn-primary' : 'ce-btn ce-btn-save-clean'}
                   disabled={!isDirty || saving || streaming || statPending}
                   onClick={() => void handleSave(content, false)}
-                  title="Save changes (Cmd/Ctrl+S)"
+                  title={isDirty ? 'Save changes (Cmd/Ctrl+S)' : 'All changes saved'}
                 >
                   <Save size={12} aria-hidden="true" />
                   <span>{saving ? 'Saving...' : 'Save'}</span>
@@ -521,6 +545,7 @@ export function CodeViewerSurface({
                 <button
                   type="button"
                   className="ce-btn"
+                  data-active={drawerOpen && drawerTab === 'references'}
                   onClick={() =>
                     void handleFindReferences({
                       path: filePath,
@@ -534,54 +559,19 @@ export function CodeViewerSurface({
                   <span>Refs</span>
                 </button>
               )}
-              <button
-                type="button"
-                className="ce-btn"
-                data-active={drawerOpen && drawerTab === 'problems'}
-                onClick={() => {
-                  if (drawerOpen && drawerTab === 'problems') {
-                    setDrawerOpen(false);
-                  } else {
-                    setDrawerTab('problems');
-                    setDrawerOpen(true);
-                  }
-                }}
-                title="Toggle Problems panel"
-              >
-                <AlertCircle
-                  size={12}
-                  className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
-                  aria-hidden="true"
-                />
-                <span>{diagSummary.totalErrors}</span>
-                <AlertTriangle
-                  size={12}
-                  className={
-                    diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined
-                  }
-                  aria-hidden="true"
-                />
-                <span>{diagSummary.totalWarnings}</span>
-              </button>
+
+              <span className="ce-toolbar-divider" aria-hidden="true" />
+
               <button
                 type="button"
                 className="ce-btn"
                 data-active={wrapLines}
                 onClick={() => setWrapLines((v) => !v)}
                 title="Toggle line wrap"
+                aria-pressed={wrapLines}
               >
                 <WrapText size={12} aria-hidden="true" />
                 <span>Wrap</span>
-              </button>
-              <button
-                type="button"
-                className="ce-btn"
-                data-active={isPinned}
-                onClick={() => togglePin(filePath)}
-                title={isPinned ? 'Unpin file' : 'Pin file'}
-              >
-                <Pin size={12} aria-hidden="true" />
-                <span>{isPinned ? 'Pinned' : 'Pin'}</span>
               </button>
               <button
                 type="button"
@@ -592,22 +582,37 @@ export function CodeViewerSurface({
                 <FileDiff size={12} aria-hidden="true" />
                 <span>Diff</span>
               </button>
+
+              <span className="ce-toolbar-divider" aria-hidden="true" />
+
               <button
                 type="button"
-                className="ce-btn"
+                className="ce-icon-btn"
+                data-pinned={isPinned || undefined}
+                onClick={() => togglePin(filePath)}
+                title={isPinned ? 'Unpin file' : 'Pin file'}
+                aria-label={isPinned ? 'Unpin file' : 'Pin file'}
+                aria-pressed={isPinned}
+              >
+                <Pin size={12} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="ce-icon-btn"
+                data-copied={copiedPath || undefined}
                 onClick={handleCopyPath}
-                title="Copy relative file path"
+                title={copiedPath ? 'Path copied' : 'Copy relative file path'}
+                aria-label={copiedPath ? 'Path copied' : 'Copy relative file path'}
               >
                 {copiedPath ? (
                   <Check size={12} aria-hidden="true" />
                 ) : (
                   <Copy size={12} aria-hidden="true" />
                 )}
-                <span>{copiedPath ? 'Copied' : 'Path'}</span>
               </button>
               <button
                 type="button"
-                className="ce-btn"
+                className="ce-icon-btn"
                 onClick={() =>
                   void sdk.workbench.files.openPreview({
                     path: filePath,
@@ -615,9 +620,9 @@ export function CodeViewerSurface({
                   })
                 }
                 title="Open in host file preview drawer"
+                aria-label="Open in host file preview drawer"
               >
                 <ExternalLink size={12} aria-hidden="true" />
-                <span>Host</span>
               </button>
               <button
                 type="button"
@@ -762,6 +767,7 @@ export function CodeViewerSurface({
               diagnosticsTruncated={diagnosticsTruncated}
               currentFilePath={filePath}
               referencesState={referencesState}
+              tabContentByPath={tabContentByPath}
               onSelectDiagnostic={(diag) =>
                 handleOpenLocation({
                   path: diag.path,
@@ -777,11 +783,70 @@ export function CodeViewerSurface({
           )}
 
           <div className="ce-meta-row">
-            <span>{`Ln ${cursor.line}, Col ${cursor.column}`}</span>
-            <span>{`${lineCount} lines`}</span>
-            <span>{`${fileDiagnostics.length} file diagnostics`}</span>
-            {mtimeMs ? <span>{`Updated ${new Date(mtimeMs).toLocaleTimeString()}`}</span> : null}
-            <span>{isDirty ? 'Unsaved draft (Cmd/Ctrl+S)' : 'Synced'}</span>
+            <div className="ce-meta-group">
+              <button
+                type="button"
+                className="ce-meta-trigger"
+                data-active={drawerOpen && drawerTab === 'problems'}
+                onClick={() => {
+                  if (drawerOpen && drawerTab === 'problems') {
+                    setDrawerOpen(false);
+                  } else {
+                    setDrawerTab('problems');
+                    setDrawerOpen(true);
+                  }
+                }}
+                title={`Toggle Problems panel (${fileDiagnostics.length} in current file)`}
+              >
+                <AlertCircle
+                  size={11}
+                  className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
+                  aria-hidden="true"
+                />
+                <span className={diagSummary.totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
+                  {diagSummary.totalErrors}
+                </span>
+                <AlertTriangle
+                  size={11}
+                  className={
+                    diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined
+                  }
+                  aria-hidden="true"
+                />
+                <span
+                  className={diagSummary.totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}
+                >
+                  {diagSummary.totalWarnings}
+                </span>
+              </button>
+              {referencesState && (
+                <button
+                  type="button"
+                  className="ce-meta-trigger"
+                  data-active={drawerOpen && drawerTab === 'references'}
+                  onClick={() => {
+                    if (drawerOpen && drawerTab === 'references') {
+                      setDrawerOpen(false);
+                    } else {
+                      setDrawerTab('references');
+                      setDrawerOpen(true);
+                    }
+                  }}
+                  title="Toggle References panel"
+                >
+                  <Crosshair size={11} aria-hidden="true" />
+                  <span>{`${referencesState.locations.length} refs`}</span>
+                </button>
+              )}
+              <span>{`Ln ${cursor.line}, Col ${cursor.column}`}</span>
+              <span>{`${lineCount} lines`}</span>
+            </div>
+            <div className="ce-meta-group">
+              {mtimeMs ? <span>{`Updated ${new Date(mtimeMs).toLocaleTimeString()}`}</span> : null}
+              <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
+                {isDirty ? 'Unsaved · Cmd/Ctrl+S' : 'Synced'}
+              </span>
+            </div>
           </div>
         </>
       )}
