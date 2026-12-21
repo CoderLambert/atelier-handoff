@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T07:26:00-08:00
+ * @updated 2026-12-21T08:47:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1479,10 +1479,14 @@ test('M4: scanTodoHighlights detects comment markers accurately without false po
       getValue: () => '// TODO: test decoration',
       onDidChangeContent: () => ({ dispose() {} }),
     }),
-    deltaDecorations: (_old: string[], next: unknown[]) => {
-      appliedCounts.push(next.length);
-      return next.map((_, i) => `d-${i}`);
-    },
+    createDecorationsCollection: () => ({
+      set: (next: unknown[]) => {
+        appliedCounts.push(next.length);
+      },
+      clear: () => {
+        appliedCounts.push(0);
+      },
+    }),
   } as import('monaco-editor').editor.IStandaloneCodeEditor;
   const editorSub = mountCb?.(fakeEditor);
   assert.deepEqual(appliedCounts, [1]);
@@ -1604,10 +1608,14 @@ test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decora
   const fakeEditor = {
     getModel: () => fakeModel,
     getPosition: () => ({ lineNumber: 4, column: 1 }),
-    deltaDecorations: (_old: string[], next: Array<{ options?: { after?: { content?: string } } }>) => {
-      rendered.push(next.map((d) => d.options?.after?.content ?? ''));
-      return next.map((_, i) => `b-${i}`);
-    },
+    createDecorationsCollection: () => ({
+      set: (next: Array<{ options?: { after?: { content?: string } } }>) => {
+        rendered.push(next.map((d) => d.options?.after?.content ?? ''));
+      },
+      clear: () => {
+        rendered.push([]);
+      },
+    }),
   } as import('monaco-editor').editor.IStandaloneCodeEditor;
 
   const editorSub = mountCb?.(fakeEditor);
@@ -1769,7 +1777,7 @@ test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGit
       cursorHandler = fn;
       return { dispose() {} };
     },
-    deltaDecorations: () => [],
+    createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
   } as import('monaco-editor').editor.IStandaloneCodeEditor;
 
   const edSub = mountCb?.(fakeEditor);
@@ -1848,4 +1856,112 @@ test('M4 wiring: contributed-store cold-mounts onto MonacoExtensionHost.bindProj
     subA.dispose();
     subB.dispose();
   }
+});
+
+test('P0-3: syncLspCompletionTriggerCharacters keeps Rust minimal and dynamically merges Tailwind triggers for TypeScript', async () => {
+  const {
+    getDefaultCompletionTriggerCharacters,
+    syncLspCompletionTriggerCharacters,
+  } = await import('./monaco-lsp-bridge');
+
+  assert.deepEqual(getDefaultCompletionTriggerCharacters('rust'), ['.', ':', '<']);
+  assert.ok(!getDefaultCompletionTriggerCharacters('rust').includes(' '));
+  assert.ok(!getDefaultCompletionTriggerCharacters('typescript').includes(' '));
+
+  const registered = new Map<string, readonly string[]>();
+  let disposedCount = 0;
+  const fakeMonaco = {
+    languages: {
+      registerCompletionItemProvider: (
+        lang: string,
+        provider: { triggerCharacters?: readonly string[] },
+      ) => {
+        registered.set(lang, provider.triggerCharacters ?? []);
+        return {
+          dispose() {
+            disposedCount += 1;
+          },
+        };
+      },
+    },
+  } as unknown as typeof import('monaco-editor');
+
+  syncLspCompletionTriggerCharacters(fakeMonaco, {
+    projectId: 'p1',
+    totalErrors: 0,
+    totalWarnings: 0,
+    servers: [
+      {
+        serverId: 'tailwindcss',
+        backend: 'stdio',
+        languageIds: ['typescriptreact', 'html'],
+        root: '.',
+        state: 'ready',
+        errorCount: 0,
+        warningCount: 0,
+        completionTriggerCharacters: [' ', '-', '[', '"'],
+      },
+      {
+        serverId: 'rust-analyzer',
+        backend: 'stdio',
+        languageIds: ['rust'],
+        root: '.',
+        state: 'ready',
+        errorCount: 0,
+        warningCount: 0,
+        completionTriggerCharacters: [':', '.'],
+      },
+    ],
+  });
+
+  assert.ok(registered.get('typescript')?.includes(' '));
+  assert.ok(registered.get('typescript')?.includes('-'));
+  assert.ok(registered.get('typescript')?.includes('['));
+  assert.ok(!registered.get('rust')?.includes(' '));
+  assert.ok(registered.get('rust')?.includes(':'));
+
+  // Re-syncing identical triggers does not churn providers; changing triggers disposes the old one.
+  syncLspCompletionTriggerCharacters(fakeMonaco, {
+    projectId: 'p1',
+    totalErrors: 0,
+    totalWarnings: 0,
+    servers: [
+      {
+        serverId: 'rust-analyzer',
+        backend: 'stdio',
+        languageIds: ['rust'],
+        root: '.',
+        state: 'ready',
+        errorCount: 0,
+        warningCount: 0,
+        completionTriggerCharacters: [':', '.', '!'],
+      },
+    ],
+  });
+  // Switching to a project without Tailwind resets TypeScript triggers back to defaults.
+  assert.ok(disposedCount >= 2);
+  assert.ok(registered.get('rust')?.includes('!'));
+  assert.ok(!registered.get('typescript')?.includes(' '));
+});
+
+test('P0-4: @emmetio/html-matcher preserves inline tags preceded by text/parens while ignoring TS generics', async () => {
+  const { parseMatchedTags } = await import('./extensions/emmet-actions');
+
+  const inlineTags = parseMatchedTags('<p>Hello<span>world</span></p>');
+  assert.deepEqual(
+    inlineTags.map((n) => n.name),
+    ['span', 'p'],
+  );
+
+  const parenSelfClose = parseMatchedTags('<div>item(1)<br /></div>');
+  assert.deepEqual(
+    parenSelfClose.map((n) => n.name),
+    ['br', 'div'],
+  );
+
+  const tsGeneric = parseMatchedTags('const m: Record<string, number> = {}; return <div>ok</div>;');
+  assert.deepEqual(
+    tsGeneric.map((n) => n.name),
+    ['div'],
+  );
 });

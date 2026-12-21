@@ -1,9 +1,14 @@
 /**
  * @file 提供 Emmet 结构化标签编辑、Wrap with Abbreviation、数学求值与数值微调纯逻辑及 Monaco 编辑器命令注册。
- * @implementation 零外部原生弹窗（Wrap 命令使用编辑器内轻量浮层输入）、零 eval 的递归下降四则运算求值器，以及支持自闭合/空标签/注释/属性引号的 HTML/JSX 配对标签解析器。
- * @updated 2026-12-21T05:56:00-08:00
+ * @implementation 零外部原生弹窗（Wrap 命令使用编辑器内轻量浮层输入）、零 eval 的递归下降四则运算求值器，并基于 Emmet 官方 @emmetio/html-matcher 实现 HTML/JSX 配对标签扫描与结构化操作。
+ * @updated 2026-12-21T08:39:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import { scan as scanHtmlTags, type ElementType } from '@emmetio/html-matcher';
+
+const HTML_ELEMENT_OPEN: ElementType = 1;
+const HTML_ELEMENT_CLOSE: ElementType = 2;
+const HTML_ELEMENT_SELF_CLOSE: ElementType = 3;
 
 const VOID_TAGS = new Set([
   'area',
@@ -38,146 +43,59 @@ interface TagToken {
   readonly end: number;
 }
 
-function prevNonWhitespaceInSource(source: string, index: number): string {
-  for (let k = index - 1; k >= 0; k -= 1) {
-    const ch = source[k] ?? '';
-    if (!/\s/u.test(ch)) return ch;
-  }
-  return '';
-}
-
+/**
+ * Delegates HTML/JSX tag, comment, CDATA, attribute, and expression scanning to
+ * Emmet's official `@emmetio/html-matcher` scanner while filtering TS generics
+ * (e.g. `Record<string, number>`) and normalizing HTML void elements.
+ */
 function tokenizeMarkupTags(source: string): TagToken[] {
   const tokens: TagToken[] = [];
-  const len = source.length;
-  let i = 0;
-
-  while (i < len) {
-    if (source.startsWith('<!--', i)) {
-      const end = source.indexOf('-->', i + 4);
-      i = end === -1 ? len : end + 3;
-      continue;
-    }
-
-    if (source[i] === '/' && source[i + 1] === '*') {
-      const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? len : end + 2;
-      continue;
-    }
-
-    if (source[i] === '/' && source[i + 1] === '/') {
-      const prev = i === 0 ? '' : (source[i - 1] ?? '');
-      if (prev === '' || /[\s;{}(),]/u.test(prev)) {
-        const nl = source.indexOf('\n', i + 2);
-        i = nl === -1 ? len : nl + 1;
-        continue;
+  scanHtmlTags(source, (name, type, start, end) => {
+    if (type !== HTML_ELEMENT_CLOSE) {
+      // Reject non-tag angle-bracket forms like `Record<string, number>` or `<a+b>`
+      // where the char immediately after `<tagName` is not whitespace, `/`, or `>`.
+      // Do NOT reject tags preceded by inline text or `)` (e.g. `<p>Hello<span>world</span></p>`
+      // or `<div>item(1)<br /></div>`).
+      const afterName = source[start + 1 + name.length] ?? '';
+      if (afterName !== '>' && afterName !== '/' && !/\s/u.test(afterName)) {
+        return;
       }
     }
+    const isVoid = type === HTML_ELEMENT_OPEN && VOID_TAGS.has(name.toLowerCase());
+    const kind: TagToken['kind'] =
+      type === HTML_ELEMENT_CLOSE
+        ? 'close'
+        : type === HTML_ELEMENT_SELF_CLOSE || isVoid
+          ? 'self'
+          : 'open';
+    tokens.push({ kind, name, start, end });
+  });
 
-    if (source[i] !== '<') {
-      i += 1;
-      continue;
-    }
-
-    const start = i;
-    // JSX Fragment open `<>` and close `</>`
-    if (source[i + 1] === '>') {
-      tokens.push({ kind: 'open', name: '', start, end: i + 2 });
-      i += 2;
-      continue;
-    }
-    if (source[i + 1] === '/' && source[i + 2] === '>') {
-      tokens.push({ kind: 'close', name: '', start, end: i + 3 });
-      i += 3;
-      continue;
-    }
-
-    // Ignore TS generics and JS comparisons like `Record<string, number>` or `a<b`.
-    const prevNonWs = prevNonWhitespaceInSource(source, i);
-    if (source[i + 1] !== '/' && /[A-Za-z0-9_)\]]/u.test(prevNonWs)) {
-      i += 1;
-      continue;
-    }
-
-    const isClose = source[i + 1] === '/';
-    const nameStart = isClose ? i + 2 : i + 1;
-    const nextChar = source[nameStart] ?? '';
-    if (!/[A-Za-z_]/u.test(nextChar)) {
-      i += 1;
-      continue;
-    }
-
-    let j = nameStart;
-    while (j < len && /[A-Za-z0-9_.:-]/u.test(source[j] ?? '')) {
-      j += 1;
-    }
-    const name = source.slice(nameStart, j);
-
-    // After tag name, require whitespace, `/`, or `>` so `<a+b>` or `<fn(x)>` isn't misparsed.
-    const afterName = source[j] ?? '';
-    if (afterName !== '>' && afterName !== '/' && !/\s/u.test(afterName)) {
-      i += 1;
-      continue;
-    }
-
-    // Scan to closing `>`, skipping quoted attributes and JSX `{...}` expressions.
-    let quote: "'" | '"' | '`' | null = null;
-    let braceDepth = 0;
-    let closed = false;
-    while (j < len) {
-      const ch = source[j] ?? '';
-      if (quote) {
-        if (ch === '\\') {
-          j += 2;
-          continue;
-        }
-        if (ch === quote) quote = null;
-        j += 1;
-        continue;
+  // Supplement nameless JSX fragments (`<>` / `</>`) not emitted by HTML-spec scanners.
+  const isInsideTagRange = (pos: number): boolean =>
+    tokens.some((tok) => pos >= tok.start && pos < tok.end);
+  const fragRe = /<!--[\s\S]*?-->|<(\/?)>/gu;
+  let match: RegExpExecArray | null = fragRe.exec(source);
+  let hasFragments = false;
+  while (match !== null) {
+    if (match[0] === '<>' || match[0] === '</>') {
+      const start = match.index;
+      if (!isInsideTagRange(start)) {
+        tokens.push({
+          kind: match[1] === '/' ? 'close' : 'open',
+          name: '',
+          start,
+          end: start + match[0].length,
+        });
+        hasFragments = true;
       }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        quote = ch;
-        j += 1;
-        continue;
-      }
-      if (ch === '{') {
-        braceDepth += 1;
-        j += 1;
-        continue;
-      }
-      if (ch === '}' && braceDepth > 0) {
-        braceDepth -= 1;
-        j += 1;
-        continue;
-      }
-      if (braceDepth === 0 && (ch === '<' || ch === ';')) {
-        break;
-      }
-      if (ch === '>' && braceDepth === 0 && source[j - 1] !== '=') {
-        closed = true;
-        j += 1;
-        break;
-      }
-      j += 1;
     }
-
-    if (!closed) {
-      i += 1;
-      continue;
-    }
-
-    const end = j;
-    const raw = source.slice(start, end);
-    const explicitSelfClosing = !isClose && /\/\s*>$/u.test(raw);
-    const isVoid = !isClose && VOID_TAGS.has(name.toLowerCase());
-    tokens.push({
-      kind: isClose ? 'close' : explicitSelfClosing || isVoid ? 'self' : 'open',
-      name,
-      start,
-      end,
-    });
-    i = end;
+    match = fragRe.exec(source);
   }
 
+  if (hasFragments) {
+    tokens.sort((a, b) => a.start - b.start);
+  }
   return tokens;
 }
 

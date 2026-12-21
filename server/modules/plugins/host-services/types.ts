@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-21T08:44:00-08:00
  */
 
 export interface PluginFsStatResult {
@@ -26,6 +26,35 @@ export interface PluginFsWatchHandle {
   close(): void;
 }
 
+
+export interface PluginFsSearchOptions {
+  readonly query: string;
+  readonly caseSensitive?: boolean;
+  readonly regex?: boolean;
+  readonly wholeWord?: boolean;
+  readonly include?: string;
+  readonly exclude?: string;
+  readonly maxMatches?: number;
+}
+
+export interface PluginFsSearchMatch {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly matchText: string;
+  readonly matchLength: number;
+  readonly preview: string;
+}
+
+export interface PluginFsSearchResult {
+  readonly query: string;
+  readonly matches: readonly PluginFsSearchMatch[];
+  readonly scannedFiles: number;
+  readonly truncated: boolean;
+  readonly truncatedReason: string | null;
+  readonly engine: 'ripgrep';
+}
+
 export interface PluginResourceScope {
   readonly projectId?: string;
   readonly shouldAffectProject?: (projectId: string) => boolean;
@@ -35,6 +64,7 @@ export interface PluginHostFsPort {
   readFile(projectId: string, relativePath: string): Promise<string>;
   readdir(projectId: string, relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(projectId: string, relativePath: string): Promise<PluginFsStatResult>;
+  search?(projectId: string, options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
   watch(
     pluginId: string,
     projectId: string,
@@ -209,6 +239,7 @@ export interface ScopedPluginFsFacade {
   readFile(relativePath: string): Promise<string>;
   readdir(relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(relativePath: string): Promise<PluginFsStatResult>;
+  search?(options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
   watch(
     relativePath: string,
     onEvent: (event: PluginFsWatchEvent) => void,

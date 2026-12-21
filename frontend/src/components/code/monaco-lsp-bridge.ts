@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-21T08:38:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -12,6 +12,7 @@ import {
   type LspDiagnostic,
   type LspDocumentSymbol,
   type LspLocation,
+  type LspStatusSummary,
   type LspWorkspaceEdit,
   type LspWorkspaceFileEdit,
 } from '@shared/lsp';
@@ -26,6 +27,7 @@ import {
   getLspDocumentSymbols,
   getLspHover,
   getLspSignatureHelp,
+  getLspStatus,
   prepareLspRename,
   renameLspSymbol,
   resolveLspCompletionItem,
@@ -39,6 +41,162 @@ import {
 } from './monaco-lsp-completion-mappers';
 
 export const ATELIER_LSP_MARKER_OWNER = 'atelier-lsp';
+
+const DEFAULT_TRIGGER_CHARACTERS_BY_LANGUAGE: Readonly<Record<string, readonly string[]>> = {
+  typescript: ['.', '"', "'", '`', '/', '@', '<'],
+  javascript: ['.', '"', "'", '`', '/', '@', '<'],
+  rust: ['.', ':', '<'],
+  python: ['.', '@'],
+  go: ['.'],
+  html: ['.', ':', '-', '"', "'", '/', '<', '@', ' '],
+  css: ['.', ':', '-', '"', "'", '/', '@', ' '],
+  scss: ['.', ':', '-', '"', "'", '/', '@', '$', ' '],
+  less: ['.', ':', '-', '"', "'", '/', '@', ' '],
+};
+
+const LSP_LANGUAGE_TO_MONACO: Readonly<Record<string, string>> = {
+  typescript: 'typescript',
+  typescriptreact: 'typescript',
+  javascript: 'javascript',
+  javascriptreact: 'javascript',
+  html: 'html',
+  css: 'css',
+  scss: 'scss',
+  less: 'less',
+  python: 'python',
+  go: 'go',
+  rust: 'rust',
+};
+
+interface RegisteredCompletionProviderEntry {
+  readonly disposable: Monaco.IDisposable;
+  readonly triggersKey: string;
+}
+
+const completionProvidersByMonaco = new WeakMap<
+  typeof Monaco,
+  Map<string, RegisteredCompletionProviderEntry>
+>();
+
+export function getDefaultCompletionTriggerCharacters(lang: string): readonly string[] {
+  return DEFAULT_TRIGGER_CHARACTERS_BY_LANGUAGE[lang] ?? ['.'];
+}
+
+function registerLanguageCompletionProvider(
+  monaco: typeof Monaco,
+  lang: string,
+  triggerCharacters: readonly string[],
+): void {
+  let langMap = completionProvidersByMonaco.get(monaco);
+  if (!langMap) {
+    langMap = new Map();
+    completionProvidersByMonaco.set(monaco, langMap);
+  }
+  const deduped = [...new Set(triggerCharacters.filter((ch) => ch.length === 1))];
+  const triggersKey = [...deduped].sort().join('');
+  const existing = langMap.get(lang);
+  if (existing && existing.triggersKey === triggersKey) return;
+  existing?.disposable.dispose();
+
+  const disposable = monaco.languages.registerCompletionItemProvider(lang, {
+    triggerCharacters: deduped,
+    async provideCompletionItems(model, position, context, token) {
+      const ctx = modelContexts.get(model);
+      if (!ctx) return null;
+      const ac = new AbortController();
+      const cancelSub = token.onCancellationRequested(() => ac.abort());
+      try {
+        await ctx.flushSyncNow();
+        if (token.isCancellationRequested) return null;
+        const result = await getLspCompletion(
+          ctx.projectId,
+          {
+            path: ctx.filePath,
+            line: position.lineNumber,
+            column: position.column,
+            triggerKind: mapMonacoTriggerKind(context.triggerKind),
+            ...(context.triggerCharacter ? { triggerCharacter: context.triggerCharacter } : {}),
+          },
+          ac.signal,
+        );
+        if (token.isCancellationRequested || result.items.length === 0) return null;
+        const word = model.getWordUntilPosition(position);
+        const defaultRange: Monaco.IRange = {
+          startLineNumber: position.lineNumber,
+          startColumn: word.startColumn,
+          endLineNumber: position.lineNumber,
+          endColumn: word.endColumn,
+        };
+        const suggestions = result.items.map((raw) => {
+          const mapped = mapLspCompletionItemToMonaco(monaco, raw, defaultRange);
+          completionRawItems.set(mapped, {
+            projectId: ctx.projectId,
+            filePath: ctx.filePath,
+            raw,
+          });
+          return mapped;
+        });
+        return { incomplete: result.isIncomplete, suggestions };
+      } catch {
+        return null;
+      } finally {
+        cancelSub.dispose();
+      }
+    },
+    async resolveCompletionItem(item, token) {
+      const meta = completionRawItems.get(item);
+      if (!meta) return item;
+      const ac = new AbortController();
+      const cancelSub = token.onCancellationRequested(() => ac.abort());
+      try {
+        const resolved = await resolveLspCompletionItem(
+          meta.projectId,
+          { path: meta.filePath, item: meta.raw },
+          ac.signal,
+        );
+        if (token.isCancellationRequested) return item;
+        const additionalTextEdits = mapLspTextEditsToMonaco(resolved.additionalTextEdits);
+        return {
+          ...item,
+          ...(resolved.detail ? { detail: resolved.detail } : {}),
+          ...(resolved.documentation ? { documentation: { value: resolved.documentation } } : {}),
+          ...(additionalTextEdits ? { additionalTextEdits } : {}),
+        };
+      } catch {
+        return item;
+      } finally {
+        cancelSub.dispose();
+      }
+    },
+  });
+  langMap.set(lang, { disposable, triggersKey });
+}
+
+export function syncLspCompletionTriggerCharacters(
+  monaco: typeof Monaco,
+  status: LspStatusSummary,
+): void {
+  const byLang = new Map<string, Set<string>>();
+  for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+    byLang.set(lang, new Set(getDefaultCompletionTriggerCharacters(lang)));
+  }
+  for (const server of status.servers) {
+    const serverTriggers = server.completionTriggerCharacters;
+    if (!serverTriggers || serverTriggers.length === 0) continue;
+    for (const lspLang of server.languageIds) {
+      const monacoLang = LSP_LANGUAGE_TO_MONACO[lspLang];
+      if (!monacoLang) continue;
+      const merged = byLang.get(monacoLang) ?? new Set(getDefaultCompletionTriggerCharacters(monacoLang));
+      byLang.set(monacoLang, merged);
+      for (const ch of serverTriggers) {
+        if (ch.length === 1) merged.add(ch);
+      }
+    }
+  }
+  for (const [lang, triggers] of byLang.entries()) {
+    registerLanguageCompletionProvider(monaco, lang, [...triggers]);
+  }
+}
 
 export interface MonacoModelLspContext {
   readonly projectId: string;
@@ -418,77 +576,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
       },
     });
 
-    monaco.languages.registerCompletionItemProvider(lang, {
-      triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '-', ':', ' ', '['],
-      async provideCompletionItems(model, position, context, token) {
-        const ctx = modelContexts.get(model);
-        if (!ctx) return null;
-        const ac = new AbortController();
-        const cancelSub = token.onCancellationRequested(() => ac.abort());
-        try {
-          await ctx.flushSyncNow();
-          if (token.isCancellationRequested) return null;
-          const result = await getLspCompletion(
-            ctx.projectId,
-            {
-              path: ctx.filePath,
-              line: position.lineNumber,
-              column: position.column,
-              triggerKind: mapMonacoTriggerKind(context.triggerKind),
-              ...(context.triggerCharacter ? { triggerCharacter: context.triggerCharacter } : {}),
-            },
-            ac.signal,
-          );
-          if (token.isCancellationRequested || result.items.length === 0) return null;
-          const word = model.getWordUntilPosition(position);
-          const defaultRange: Monaco.IRange = {
-            startLineNumber: position.lineNumber,
-            startColumn: word.startColumn,
-            endLineNumber: position.lineNumber,
-            endColumn: word.endColumn,
-          };
-          const suggestions = result.items.map((raw) => {
-            const mapped = mapLspCompletionItemToMonaco(monaco, raw, defaultRange);
-            completionRawItems.set(mapped, {
-              projectId: ctx.projectId,
-              filePath: ctx.filePath,
-              raw,
-            });
-            return mapped;
-          });
-          return { incomplete: result.isIncomplete, suggestions };
-        } catch {
-          return null;
-        } finally {
-          cancelSub.dispose();
-        }
-      },
-      async resolveCompletionItem(item, token) {
-        const meta = completionRawItems.get(item);
-        if (!meta) return item;
-        const ac = new AbortController();
-        const cancelSub = token.onCancellationRequested(() => ac.abort());
-        try {
-          const resolved = await resolveLspCompletionItem(
-            meta.projectId,
-            { path: meta.filePath, item: meta.raw },
-            ac.signal,
-          );
-          if (token.isCancellationRequested) return item;
-          const additionalTextEdits = mapLspTextEditsToMonaco(resolved.additionalTextEdits);
-          return {
-            ...item,
-            ...(resolved.detail ? { detail: resolved.detail } : {}),
-            ...(resolved.documentation ? { documentation: { value: resolved.documentation } } : {}),
-            ...(additionalTextEdits ? { additionalTextEdits } : {}),
-          };
-        } catch {
-          return item;
-        } finally {
-          cancelSub.dispose();
-        }
-      },
-    });
+    registerLanguageCompletionProvider(monaco, lang, getDefaultCompletionTriggerCharacters(lang));
 
     monaco.languages.registerSignatureHelpProvider(lang, {
       signatureHelpTriggerCharacters: ['(', ','],
@@ -739,6 +827,7 @@ export interface AttachModelLspDeps {
   readonly closeDocument?: typeof closeLspDocument;
   readonly getDiagnostics?: typeof getLspDiagnostics;
   readonly subscribeDiagnostics?: typeof subscribeLspDiagnostics;
+  readonly getStatus?: typeof getLspStatus;
 }
 
 export function attachModelToBackendLsp(
@@ -753,6 +842,7 @@ export function attachModelToBackendLsp(
   const closeDoc = deps.closeDocument ?? closeLspDocument;
   const fetchDiagnostics = deps.getDiagnostics ?? getLspDiagnostics;
   const subDiagnostics = deps.subscribeDiagnostics ?? subscribeLspDiagnostics;
+  const fetchStatus = deps.getStatus ?? getLspStatus;
 
   let disposed = false;
   let dirtySynced = false;
@@ -829,10 +919,23 @@ export function attachModelToBackendLsp(
     );
   };
 
+  const refreshTriggerCharacters = () => {
+    void fetchStatus(ctx.projectId, ac.signal)
+      .then((status) => {
+        if (!disposed) syncLspCompletionTriggerCharacters(monaco, status);
+      })
+      .catch(() => undefined);
+  };
+  refreshTriggerCharacters();
+
   let unsubscribeSse = () => {};
   if (ctx.manageDiagnostics !== false) {
     void fetchDiagnostics(ctx.projectId, { path: ctx.filePath, waitMs: 3_000 }, ac.signal)
-      .then((res) => applyDiagnostics(res.diagnostics))
+      .then((res) => {
+        applyDiagnostics(res.diagnostics);
+        // Re-sync after initial diagnostics settle so lazy-started servers (e.g. Tailwind) propagate triggers.
+        refreshTriggerCharacters();
+      })
       .catch(() => undefined);
 
     unsubscribeSse = subDiagnostics((event) => {

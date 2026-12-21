@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 TODO/FIXME/HACK/NOTE 语义高亮装饰器扩展（builtin.todo-highlight）。
  * @implementation 线性扫描注释片段内的标记词并渲染克制的语义胶囊装饰（严格走 --ui-* 主题令牌），避免 ReDoS 与代码误报，内置引用计数样式管理与完整 dispose 清理。
- * @updated 2026-12-21T06:45:00-08:00
+ * @updated 2026-12-21T08:35:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from './types';
@@ -184,25 +184,24 @@ export const todoHighlightExtension: MonacoClientExtension = {
     retainTodoHighlightStyles();
 
     const mountSub = ctx.onDidMountEditor((editor) => {
-      let decorationIds: string[] = [];
+      let decorations: Monaco.editor.IEditorDecorationsCollection | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let contentSub: Monaco.IDisposable | undefined;
       let disposed = false;
 
+      const ensureCollection = (): Monaco.editor.IEditorDecorationsCollection | undefined => {
+        if (decorations) return decorations;
+        if (typeof editor.createDecorationsCollection !== 'function') return undefined;
+        decorations = editor.createDecorationsCollection();
+        return decorations;
+      };
+
       const clearDecorations = () => {
-        if (decorationIds.length === 0 || typeof editor.deltaDecorations !== 'function') {
-          decorationIds = [];
-          return;
-        }
+        if (!decorations) return;
         try {
-          const model = editor.getModel();
-          if (model && !model.isDisposed()) {
-            decorationIds = editor.deltaDecorations(decorationIds, []);
-          } else {
-            decorationIds = [];
-          }
+          decorations.clear();
         } catch {
-          decorationIds = [];
+          decorations = undefined;
         }
       };
 
@@ -218,11 +217,11 @@ export const todoHighlightExtension: MonacoClientExtension = {
           clearDecorations();
           return;
         }
+        const collection = ensureCollection();
+        if (!collection) return;
         const text = model.getValue();
         const hits = scanTodoHighlights(text);
-        if (typeof editor.deltaDecorations !== 'function') return;
-        decorationIds = editor.deltaDecorations(
-          decorationIds,
+        collection.set(
           hits.map((hit) => ({
             range: {
               startLineNumber: hit.lineNumber,

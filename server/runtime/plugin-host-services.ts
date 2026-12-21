@@ -1,11 +1,12 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-21T08:23:00-08:00
+ * @updated 2026-12-21T08:44:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { watch as chokidarWatch, type FSWatcher } from 'chokidar';
+import { runRipgrepSearch } from './ripgrep-search.js';
 import {
   chmod,
   lstat,
@@ -36,6 +37,8 @@ import {
   createHostServiceContainer,
   type HostServiceContainer,
   type PluginFsDirEntry,
+  type PluginFsSearchOptions,
+  type PluginFsSearchResult,
   type PluginFsStatResult,
   type PluginFsWatchEvent,
   type PluginFsWatchHandle,
@@ -274,6 +277,25 @@ export function createPluginHostFsAdapter(options: {
         size: info.size,
         mtimeMs: info.mtimeMs,
       };
+    },
+
+    async search(
+      projectId: string,
+      options: PluginFsSearchOptions,
+    ): Promise<PluginFsSearchResult | null> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      return runRipgrepSearch({
+        projectRoot: root,
+        query: options.query,
+        caseSensitive: options.caseSensitive,
+        regex: options.regex,
+        wholeWord: options.wholeWord,
+        include: options.include,
+        exclude: options.exclude,
+        maxMatches: options.maxMatches,
+        isPathAllowed: (relPath) =>
+          !isSensitiveProjectParts(relPath.split('/').filter(Boolean), { directory: false }),
+      });
     },
 
     async watch(

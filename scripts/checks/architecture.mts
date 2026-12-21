@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 验证规则引用、路径范围与源码扩展名，校验 shared/actions 领域文件聚合、ID/词条/中英文工具描述及 inputShape 参数描述，并执行导入与数据库边界检查。
- * @updated 2026-12-04T05:50:00-06:00
+ * @updated 2026-12-21T08:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { access, readdir, readFile } from 'node:fs/promises';
@@ -266,6 +266,55 @@ export async function checkWorkbenchPlugins(
   return errors;
 }
 
+
+export async function checkMaturePlatformGuardrails(root: string): Promise<string[]> {
+  const errors: string[] = [];
+
+  const scanDir = async (
+    relDir: string,
+    matcher: (fileRel: string, content: string) => void,
+  ): Promise<void> => {
+    const base = resolve(root, relDir);
+    const entries = await readdir(base, { withFileTypes: true, recursive: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !/\.(?:ts|tsx|mts)$/.test(entry.name)) continue;
+      if (/\.(?:test|spec)\.(?:ts|tsx|mts)$/.test(entry.name)) continue;
+      const absPath = resolve(entry.parentPath, entry.name);
+      const fileRel = relative(root, absPath).replace(/\\/gu, '/');
+      const content = await readFile(absPath, 'utf8');
+      matcher(fileRel, content);
+    }
+  };
+
+  // 1. Forbid deprecated Monaco deltaDecorations in production frontend source.
+  await scanDir('frontend/src', (fileRel, content) => {
+    if (/\bdeltaDecorations\s*\(/.test(content) || /\.deltaDecorations\b/.test(content)) {
+      errors.push(
+        `${fileRel}: deprecated Monaco API "deltaDecorations" is forbidden; use editor.createDecorationsCollection().`,
+      );
+    }
+  });
+
+  // 2. Forbid raw node:fs / fs / node:fs/promises watch() in server/runtime (must use chokidar).
+  await scanDir('server/runtime', (fileRel, content) => {
+    const hasNamedFsWatch =
+      /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(
+        content,
+      );
+    const hasNamespaceFsWatch =
+      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(
+        content,
+      ) && /\bfs\.watch\s*\(/.test(content);
+    if (hasNamedFsWatch || hasNamespaceFsWatch) {
+      errors.push(
+        `${fileRel}: raw node:fs watch() is forbidden in server/runtime; use chokidar for atomic-save safe file watching.`,
+      );
+    }
+  });
+
+  return errors;
+}
+
 async function main() {
   const claude = await readFile(resolve(defaultRoot, 'CLAUDE.md'), 'utf8');
   assert.match(claude, /^@AGENTS\.md$/m, 'CLAUDE.md must load the project-wide instructions');
@@ -323,6 +372,7 @@ async function main() {
     ...(await checkDatabaseBoundaries(defaultRoot)),
     ...(await checkWorkbenchActions(defaultRoot)),
     ...(await checkWorkbenchPlugins(defaultRoot)),
+    ...(await checkMaturePlatformGuardrails(defaultRoot)),
   ];
   assert.equal(errors.length, 0, errors.join('\n'));
   console.log(

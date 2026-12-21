@@ -1,12 +1,13 @@
 /**
  * @file 宿主受控代码格式化执行器（Prettier / Biome），输出标准化 LspTextEdit。
  * @implementation 按 workspace node_modules → managed package → system PATH 安全解析可执行入口，通过 stdin/stdout 管道执行格式化并施加硬超时与 AbortSignal 终止保护，杜绝直接 spawn node_modules/.bin 脚本。
- * @updated 2026-12-21T06:10:00-08:00
+ * @updated 2026-12-21T08:36:00-08:00
  */
 import { access, readFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { extname, join } from 'node:path';
+import { diffLines } from 'diff';
 import { getBuiltinEditorExtensionManifest } from '#shared/editor-extensions/index.js';
 import type { LspFormatResponse, LspTextEdit } from '#shared/lsp/index.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
@@ -71,12 +72,14 @@ export function inferFormatterLanguage(relativePath: string): string | null {
   }
 }
 
+const MAX_MINIMAL_DIFF_CHARS = 400_000;
+
 export function computeFullDocumentTextEdit(
   original: string,
   formatted: string,
 ): readonly LspTextEdit[] {
   if (original === formatted) return [];
-  const lines = original.split('\n');
+  const lines = original.split(/\r\n|\n/u);
   const endLine = Math.max(1, lines.length);
   const lastLine = lines[lines.length - 1] ?? '';
   const endColumn = lastLine.length + 1;
@@ -91,6 +94,105 @@ export function computeFullDocumentTextEdit(
       newText: formatted,
     },
   ];
+}
+
+/**
+ * 基于成熟 diff 库（jsdiff `diffLines`）计算最小非重叠 1-based 行级 `LspTextEdit[]`，
+ * 避免格式化时全量替换破坏编辑器光标、折叠与撤销栈粒度。
+ */
+export function computeMinimalDocumentTextEdits(
+  original: string,
+  formatted: string,
+): readonly LspTextEdit[] {
+  if (original === formatted) return [];
+  if (original.length + formatted.length > MAX_MINIMAL_DIFF_CHARS) {
+    return computeFullDocumentTextEdit(original, formatted);
+  }
+  if (original.length === 0) {
+    return [
+      {
+        range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+        newText: formatted,
+      },
+    ];
+  }
+
+  const prevLines = original.split(/\r\n|\n/u);
+  const totalPrevLines = prevLines.length;
+  const lineEndCol = (lineNumber: number): number =>
+    (prevLines[Math.min(Math.max(1, lineNumber), totalPrevLines) - 1]?.length ?? 0) + 1;
+
+  const chunks = diffLines(original, formatted);
+  const edits: LspTextEdit[] = [];
+
+  let curLine = 1;
+  let curCol = 1;
+
+  const advanceCursor = (segment: string): { line: number; col: number } => {
+    let line = curLine;
+    let col = curCol;
+    for (let i = 0; i < segment.length; i += 1) {
+      const ch = segment[i];
+      if (ch === '\r') {
+        if (segment[i + 1] === '\n') i += 1;
+        line += 1;
+        col = 1;
+      } else if (ch === '\n') {
+        line += 1;
+        col = 1;
+      } else {
+        col += 1;
+      }
+    }
+    return { line, col };
+  };
+
+  let idx = 0;
+  while (idx < chunks.length) {
+    const chunk = chunks[idx];
+    if (!chunk) {
+      idx += 1;
+      continue;
+    }
+
+    if (!chunk.added && !chunk.removed) {
+      const nextPos = advanceCursor(chunk.value);
+      curLine = nextPos.line;
+      curCol = nextPos.col;
+      idx += 1;
+      continue;
+    }
+
+    const startLine = curLine;
+    const startCol = curCol;
+    let inserted = '';
+    while (idx < chunks.length) {
+      const part = chunks[idx];
+      if (!part || (!part.added && !part.removed)) break;
+      if (part.removed) {
+        const nextPos = advanceCursor(part.value);
+        curLine = nextPos.line;
+        curCol = nextPos.col;
+      } else if (part.added) {
+        inserted += part.value;
+      }
+      idx += 1;
+    }
+
+    const clampedEndLine = Math.min(curLine, totalPrevLines);
+    const clampedEndCol = Math.min(curCol, lineEndCol(clampedEndLine));
+    edits.push({
+      range: {
+        line: Math.min(startLine, totalPrevLines),
+        column: Math.min(startCol, lineEndCol(startLine)),
+        endLine: clampedEndLine,
+        endColumn: clampedEndCol,
+      },
+      newText: inserted,
+    });
+  }
+
+  return edits;
 }
 
 async function fileExists(absPath: string): Promise<boolean> {
@@ -275,7 +377,7 @@ export async function formatProjectDocument(
       return { formatted: false, formatterId, edits: [] };
     }
 
-    const edits = computeFullDocumentTextEdit(content, result.stdout);
+    const edits = computeMinimalDocumentTextEdits(content, result.stdout);
     return {
       formatted: edits.length > 0,
       formatterId,

@@ -1,13 +1,14 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-21T08:44:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import type {
   HostServiceContainer,
+  PluginFsSearchOptions,
   PluginFsWatchEvent,
   PluginHostServiceBindings,
   PluginHostPluginDataPort,
@@ -139,6 +140,12 @@ export function createHostServiceContainer(
         stat: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.stat(projectId, relativePath);
+        },
+        search: (options: PluginFsSearchOptions) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.search
+            ? bindings.fs.search(projectId, options)
+            : Promise.resolve(null);
         },
         watch: (relativePath: string, onEvent: (event: PluginFsWatchEvent) => void) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');

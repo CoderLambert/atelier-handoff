@@ -1,7 +1,7 @@
 /**
  * @file 回归测试：验证 LSP 客户端 workspace/configuration、动态能力注册、Tailwind 默认配置、Rust 单文件 detachedFiles 与 HTML/CSS 路由。
  * @implementation 通过真实 Node stdio 子进程模拟 LSP 服务端握手与服务端反向请求，端到端验证补全链路回归。
- * @updated 2026-12-21T08:08:00-08:00
+ * @updated 2026-12-21T08:47:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -126,6 +126,9 @@ test('stdio LSP client handles workspace/configuration, dynamic completion regis
 
       assert.equal(items.length, 2);
       assert.equal(items[0]?.label, 'text-white');
+      const status = client.getStatus();
+      assert.ok(status.completionTriggerCharacters?.includes(' '));
+      assert.ok(status.completionTriggerCharacters?.includes('-'));
       assert.match(items[0]?.detail ?? '', /detached=1/u);
     } finally {
       await client.dispose();

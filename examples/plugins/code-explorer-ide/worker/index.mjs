@@ -267,12 +267,33 @@ async function searchWorkspace(options) {
   const maxFiles = Math.max(10, Math.min(800, Number(options?.maxFiles) || 400));
   const maxFileBytes = 256 * 1024;
 
+  // Validate regex upfront so invalid user regexes fail deterministically even before spawning rg.
   const matcher = buildSearchRegex({
     query: rawQuery,
     caseSensitive,
     regex: useRegex,
     wholeWord,
   });
+
+  // Prefer host-side ripgrep (`rg --json`) which respects `.gitignore` and native speed;
+  // seamlessly fall back to JS directory walker when `rg` is unavailable.
+  try {
+    const rgResult = await hostCall('fs', 'search', {
+      query: rawQuery,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      include: includeRaw || undefined,
+      exclude: excludeRaw || undefined,
+      maxMatches,
+    });
+    if (rgResult && typeof rgResult === 'object' && rgResult.engine === 'ripgrep') {
+      return rgResult;
+    }
+  } catch {
+    // Host does not expose fs.search or rg unavailable -> fall back to JS walker below.
+  }
+
   const pathFilter = createPathFilter(includeRaw, excludeRaw);
 
   const queue = [''];

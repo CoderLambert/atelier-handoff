@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Inline Git Blame 行尾弱提示扩展（builtin.inline-git-blame）。
  * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，使用克制的 --ui-muted-foreground 弱色调在行尾渲染作者、相对时间与提交摘要，自动缓存、防竞态并在停用时完整清理。
- * @updated 2026-12-21T06:58:00-08:00
+ * @updated 2026-12-21T08:35:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getGitLineBlame, type GitLineBlame } from '@/api/editor-extensions';
@@ -107,27 +107,26 @@ export function createInlineGitBlameExtension(
       const nonGitProjects = new Set<string>();
 
       const mountSub = ctx.onDidMountEditor((editor) => {
-        let decorationIds: string[] = [];
+        let decorations: Monaco.editor.IEditorDecorationsCollection | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let inflight: AbortController | undefined;
         let contentSub: Monaco.IDisposable | undefined;
         let disposed = false;
         const lineCache = new Map<string, GitLineBlame | null>();
 
+        const ensureCollection = (): Monaco.editor.IEditorDecorationsCollection | undefined => {
+          if (decorations) return decorations;
+          if (typeof editor.createDecorationsCollection !== 'function') return undefined;
+          decorations = editor.createDecorationsCollection();
+          return decorations;
+        };
+
         const clearDecorations = () => {
-          if (decorationIds.length === 0 || typeof editor.deltaDecorations !== 'function') {
-            decorationIds = [];
-            return;
-          }
+          if (!decorations) return;
           try {
-            const model = editor.getModel();
-            if (model && !model.isDisposed()) {
-              decorationIds = editor.deltaDecorations(decorationIds, []);
-            } else {
-              decorationIds = [];
-            }
+            decorations.clear();
           } catch {
-            decorationIds = [];
+            decorations = undefined;
           }
         };
 
@@ -147,12 +146,7 @@ export function createInlineGitBlameExtension(
           lineNumber: number,
           blame: GitLineBlame | null,
         ) => {
-          if (
-            disposed ||
-            model.isDisposed() ||
-            editor.getModel() !== model ||
-            typeof editor.deltaDecorations !== 'function'
-          ) {
+          if (disposed || model.isDisposed() || editor.getModel() !== model) {
             return;
           }
           if (!blame) {
@@ -165,10 +159,12 @@ export function createInlineGitBlameExtension(
             clearDecorations();
             return;
           }
+          const collection = ensureCollection();
+          if (!collection) return;
           const maxCol =
             typeof model.getLineMaxColumn === 'function' ? model.getLineMaxColumn(lineNumber) : 1;
           const content = formatInlineGitBlame(blame);
-          decorationIds = editor.deltaDecorations(decorationIds, [
+          collection.set([
             {
               range: {
                 startLineNumber: lineNumber,

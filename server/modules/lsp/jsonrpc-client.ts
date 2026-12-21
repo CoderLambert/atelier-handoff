@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-21T08:38:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -422,6 +422,15 @@ export async function createStdioLspClient(options: {
   let supportsDocumentSymbols = false;
   let supportsCompletion = false;
   let supportsCompletionResolve = false;
+  const completionTriggerChars = new Set<string>();
+  const recordTriggerCharacters = (raw: unknown) => {
+    if (!Array.isArray(raw)) return;
+    for (const ch of raw) {
+      if (typeof ch === 'string' && ch.length === 1) {
+        completionTriggerChars.add(ch);
+      }
+    }
+  };
   let supportsSignatureHelp = false;
   let supportsCodeAction = false;
   let supportsRename = false;
@@ -459,6 +468,7 @@ export async function createStdioLspClient(options: {
       if (method === 'textDocument/completion') {
         supportsCompletion = true;
         if (opts?.resolveProvider) supportsCompletionResolve = true;
+        recordTriggerCharacters(opts?.triggerCharacters);
       } else if (method === 'textDocument/signatureHelp') {
         supportsSignatureHelp = true;
       } else if (method === 'textDocument/codeAction') {
@@ -564,6 +574,9 @@ export async function createStdioLspClient(options: {
     supportsCompletionResolve = Boolean(
       typeof completionCap === 'object' && completionCap !== null && completionCap.resolveProvider,
     );
+    if (typeof completionCap === 'object' && completionCap !== null) {
+      recordTriggerCharacters(completionCap.triggerCharacters);
+    }
     supportsSignatureHelp = Boolean(initResult.capabilities?.signatureHelpProvider);
     supportsCodeAction = Boolean(initResult.capabilities?.codeActionProvider);
     const renameCap = initResult.capabilities?.renameProvider;
@@ -1093,6 +1106,9 @@ export async function createStdioLspClient(options: {
         errorCount,
         warningCount,
         ...(lastError ? { lastError } : {}),
+        ...(completionTriggerChars.size > 0
+          ? { completionTriggerCharacters: [...completionTriggerChars] }
+          : {}),
       };
     },
 

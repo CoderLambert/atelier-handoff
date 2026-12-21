@@ -1,7 +1,7 @@
 /**
  * @file 处理 Tier 2 ExtensionHost 子进程反向发起的 host-call IPC 调用、订阅句柄与 PTY 背压暂停/恢复。
  * @implementation 宿主侧强制锁定当前 Worker 实例的 (pluginId, projectId)，不采信子进程传入的作用域；对 PTY onData 施加 Credit 窗口流控（超窗口 pause、收到 ack 回落后 resume），并在子进程退出时 100% 回收其创建的监听器与 PTY。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-21T08:44:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -100,6 +100,18 @@ export function createWorkerHostCallSession(options: {
       if (method === 'readFile') return scoped.fs.readFile(requireStringField(params, 'path'));
       if (method === 'readdir') return scoped.fs.readdir(optionalStringField(params, 'path'));
       if (method === 'stat') return scoped.fs.stat(requireStringField(params, 'path'));
+      if (method === 'search') {
+        if (!scoped.fs.search) return null;
+        return scoped.fs.search({
+          query: requireStringField(params, 'query'),
+          caseSensitive: optionalBooleanField(params, 'caseSensitive'),
+          regex: optionalBooleanField(params, 'regex'),
+          wholeWord: optionalBooleanField(params, 'wholeWord'),
+          include: optionalStringField(params, 'include'),
+          exclude: optionalStringField(params, 'exclude'),
+          maxMatches: optionalNumberField(params, 'maxMatches'),
+        });
+      }
       if (method === 'writeFile') {
         return scoped.fs.writeFile(
           requireStringField(params, 'path'),
