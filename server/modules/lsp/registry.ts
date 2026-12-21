@@ -1,46 +1,46 @@
 /**
- * @file 维护宿主 LSP 语言服务适配器注册表与 NearestRoot 根目录发现算法。
- * @implementation 首批聚焦前端 / Electron 项目（TS/TSX/JS/JSX），按 OpenCode NearestRoot 规则向上定位最近包根并排除 deno.json；优先探测项目/全局 typescript-language-server 或 vtsls，未安装时自动使用宿主内置 TypeScript 7 原生 LSP（tsc --lsp --stdio）。
- * @updated 2026-12-20T08:08:00-08:00
+ * @file 维护宿主 LSP 多语言服务适配器注册表与 NearestRoot 根目录发现算法。
+ * @implementation 支持 TypeScript/JS（外部 TS LS + 内置 TS7 原生兜底）、Python（basedpyright/pyright/pylsp）、Go（gopls，支持 go.work 工作区优先）与 Rust（rust-analyzer），并加固跨平台可执行文件探测。
+ * @updated 2026-12-20T16:34:00-08:00
  */
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, extname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import {
+  GO_EXTENSIONS,
+  GO_LANGUAGE_IDS,
+  PYTHON_EXTENSIONS,
+  PYTHON_LANGUAGE_IDS,
+  resolveLspLanguageId,
+  RUST_EXTENSIONS,
+  RUST_LANGUAGE_IDS,
+  TS_JS_EXTENSIONS,
+  TS_JS_LANGUAGE_IDS,
+} from '#shared/lsp/index.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
 
-export const TS_JS_EXTENSIONS = [
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.cts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-] as const;
+export {
+  GO_EXTENSIONS,
+  GO_LANGUAGE_IDS,
+  PYTHON_EXTENSIONS,
+  PYTHON_LANGUAGE_IDS,
+  RUST_EXTENSIONS,
+  RUST_LANGUAGE_IDS,
+  TS_JS_EXTENSIONS,
+  TS_JS_LANGUAGE_IDS,
+};
 
-export const TS_JS_LANGUAGE_IDS = [
-  'typescript',
-  'typescriptreact',
-  'javascript',
-  'javascriptreact',
-] as const;
+export interface LspProbeEnv {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly homeDir?: string;
+  readonly platform?: NodeJS.Platform;
+}
 
-export function languageIdForPath(filePath: string): string {
-  switch (extname(filePath).toLowerCase()) {
-    case '.tsx':
-      return 'typescriptreact';
-    case '.jsx':
-      return 'javascriptreact';
-    case '.js':
-    case '.mjs':
-    case '.cjs':
-      return 'javascript';
-    default:
-      return 'typescript';
-  }
+export function languageIdForPath(filePath: string): string | null {
+  return resolveLspLanguageId(filePath);
 }
 
 async function fileExists(targetPath: string): Promise<boolean> {
@@ -52,29 +52,62 @@ async function fileExists(targetPath: string): Promise<boolean> {
   }
 }
 
-async function executableExists(targetPath: string): Promise<boolean> {
+async function executableExists(
+  targetPath: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<boolean> {
   try {
-    await access(targetPath, process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
+    const info = await stat(targetPath);
+    if (!info.isFile()) return false;
+    await access(targetPath, platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
     return true;
   } catch {
     return false;
   }
 }
 
-async function findExecutableInPath(binaryName: string): Promise<string | null> {
-  const pathEnv = process.env.PATH ?? '';
-  const separator = process.platform === 'win32' ? ';' : ':';
-  const suffix = process.platform === 'win32' ? '.cmd' : '';
-  for (const dir of pathEnv.split(separator)) {
+function candidateBinaryNames(
+  binaryName: string,
+  platform: NodeJS.Platform = process.platform,
+): readonly string[] {
+  if (platform !== 'win32') return [binaryName];
+  return [`${binaryName}.exe`, `${binaryName}.cmd`, `${binaryName}.bat`, binaryName];
+}
+
+async function findExecutableInDirs(
+  binaryName: string,
+  dirs: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+): Promise<string | null> {
+  const names = candidateBinaryNames(binaryName, platform);
+  const seen = new Set<string>();
+  for (const dir of dirs) {
     if (!dir) continue;
-    const candidate = join(dir, `${binaryName}${suffix}`);
-    if (await executableExists(candidate)) return candidate;
-    if (suffix) {
-      const bare = join(dir, binaryName);
-      if (await executableExists(bare)) return bare;
+    if (seen.has(dir)) continue;
+    seen.add(dir);
+    for (const name of names) {
+      const candidate = join(dir, name);
+      if (await executableExists(candidate, platform)) {
+        return candidate;
+      }
     }
   }
   return null;
+}
+
+function getPathDirs(probe?: LspProbeEnv): readonly string[] {
+  const env = probe?.env ?? process.env;
+  const platform = probe?.platform ?? process.platform;
+  const sep = platform === 'win32' ? ';' : delimiter;
+  const raw = env.PATH ?? env.Path ?? '';
+  return raw.split(sep).filter(Boolean);
+}
+
+async function findExecutableInPath(
+  binaryName: string,
+  probe?: LspProbeEnv,
+): Promise<string | null> {
+  return findExecutableInDirs(binaryName, getPathDirs(probe), probe?.platform ?? process.platform);
 }
 
 export async function findNearestRoot(options: {
@@ -82,8 +115,15 @@ export async function findNearestRoot(options: {
   readonly projectRoot: string;
   readonly includeMarkers: readonly string[];
   readonly excludeMarkers?: readonly string[];
+  readonly fallbackToProjectRoot?: boolean;
 }): Promise<string | null> {
-  const { absoluteFilePath, projectRoot, includeMarkers, excludeMarkers = [] } = options;
+  const {
+    absoluteFilePath,
+    projectRoot,
+    includeMarkers,
+    excludeMarkers = [],
+    fallbackToProjectRoot = true,
+  } = options;
   const normalizedProjectRoot = resolve(projectRoot);
   let current = dirname(resolve(absoluteFilePath));
 
@@ -117,31 +157,26 @@ export async function findNearestRoot(options: {
     current = parent;
   }
 
-  return normalizedProjectRoot;
+  return fallbackToProjectRoot ? normalizedProjectRoot : null;
 }
 
 async function detectExternalTypeScriptServer(
   root: string,
   projectRoot: string,
+  probe?: LspProbeEnv,
 ): Promise<{ command: string; args: readonly string[] } | null> {
-  const binSuffix = process.platform === 'win32' ? '.cmd' : '';
-  const localCandidates = [
-    join(root, 'node_modules', '.bin', `typescript-language-server${binSuffix}`),
-    join(projectRoot, 'node_modules', '.bin', `typescript-language-server${binSuffix}`),
-    join(root, 'node_modules', '.bin', `vtsls${binSuffix}`),
-    join(projectRoot, 'node_modules', '.bin', `vtsls${binSuffix}`),
-  ];
+  const platform = probe?.platform ?? process.platform;
+  const localDirs = [join(root, 'node_modules', '.bin'), join(projectRoot, 'node_modules', '.bin')];
 
-  for (const candidate of localCandidates) {
-    if (await executableExists(candidate)) {
-      return { command: candidate, args: ['--stdio'] };
-    }
+  for (const binary of ['typescript-language-server', 'vtsls']) {
+    const localMatch = await findExecutableInDirs(binary, localDirs, platform);
+    if (localMatch) return { command: localMatch, args: ['--stdio'] };
   }
 
-  const globalTsLs = await findExecutableInPath('typescript-language-server');
+  const globalTsLs = await findExecutableInPath('typescript-language-server', probe);
   if (globalTsLs) return { command: globalTsLs, args: ['--stdio'] };
 
-  const globalVtsls = await findExecutableInPath('vtsls');
+  const globalVtsls = await findExecutableInPath('vtsls', probe);
   if (globalVtsls) return { command: globalVtsls, args: ['--stdio'] };
 
   return null;
@@ -168,7 +203,7 @@ async function detectBuiltinTypeScript7Lsp(): Promise<{
   return null;
 }
 
-export function createTypeScriptServerAdapter(): LspServerAdapter {
+export function createTypeScriptServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   return {
     id: 'typescript',
     languageIds: TS_JS_LANGUAGE_IDS,
@@ -181,7 +216,7 @@ export function createTypeScriptServerAdapter(): LspServerAdapter {
         excludeMarkers: ['deno.json', 'deno.jsonc'],
       }),
     async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
-      const external = await detectExternalTypeScriptServer(root, projectRoot);
+      const external = await detectExternalTypeScriptServer(root, projectRoot, probe);
       if (external) {
         return {
           serverId: 'typescript',
@@ -208,6 +243,159 @@ export function createTypeScriptServerAdapter(): LspServerAdapter {
   };
 }
 
-export function createDefaultLspAdapters(): readonly LspServerAdapter[] {
-  return [createTypeScriptServerAdapter()];
+function getPythonProbeDirs(root: string, projectRoot: string, probe?: LspProbeEnv): string[] {
+  const platform = probe?.platform ?? process.platform;
+  const venvBinDir = platform === 'win32' ? 'Scripts' : 'bin';
+  const env = probe?.env ?? process.env;
+  const dirs: string[] = [];
+
+  if (env.VIRTUAL_ENV) {
+    dirs.push(join(env.VIRTUAL_ENV, venvBinDir));
+  }
+  for (const base of [root, projectRoot]) {
+    dirs.push(join(base, '.venv', venvBinDir), join(base, 'venv', venvBinDir));
+  }
+  dirs.push(...getPathDirs(probe));
+  return dirs;
+}
+
+export function createPythonServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+  const platform = probe?.platform ?? process.platform;
+  return {
+    id: 'python',
+    languageIds: PYTHON_LANGUAGE_IDS,
+    extensions: PYTHON_EXTENSIONS,
+    resolveRoot: (absoluteFilePath, projectRoot) =>
+      findNearestRoot({
+        absoluteFilePath,
+        projectRoot,
+        includeMarkers: [
+          'pyproject.toml',
+          'pyrightconfig.json',
+          'setup.py',
+          'setup.cfg',
+          'requirements.txt',
+        ],
+      }),
+    async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
+      const dirs = getPythonProbeDirs(root, projectRoot, probe);
+      const candidates: ReadonlyArray<{ readonly bin: string; readonly args: readonly string[] }> = [
+        { bin: 'basedpyright-langserver', args: ['--stdio'] },
+        { bin: 'pyright-langserver', args: ['--stdio'] },
+        { bin: 'pylsp', args: [] },
+      ];
+      for (const candidate of candidates) {
+        const match = await findExecutableInDirs(candidate.bin, dirs, platform);
+        if (match) {
+          return {
+            serverId: 'python',
+            backend: 'stdio',
+            languageIds: PYTHON_LANGUAGE_IDS,
+            root,
+            command: match,
+            args: candidate.args,
+          };
+        }
+      }
+      return null;
+    },
+  };
+}
+
+function getGoProbeDirs(probe?: LspProbeEnv): string[] {
+  const env = probe?.env ?? process.env;
+  const home = probe?.homeDir ?? homedir();
+  const platform = probe?.platform ?? process.platform;
+  const sep = platform === 'win32' ? ';' : delimiter;
+  const dirs = [...getPathDirs(probe)];
+
+  const rawGoPath = env.GOPATH ?? '';
+  for (const entry of rawGoPath.split(sep).filter(Boolean)) {
+    dirs.push(join(entry, 'bin'));
+  }
+  if (home) {
+    dirs.push(join(home, 'go', 'bin'));
+  }
+  return dirs;
+}
+
+export function createGoServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+  const platform = probe?.platform ?? process.platform;
+  return {
+    id: 'go',
+    languageIds: GO_LANGUAGE_IDS,
+    extensions: GO_EXTENSIONS,
+    async resolveRoot(absoluteFilePath, projectRoot): Promise<string | null> {
+      // Two-pass upward scan: Go workspace root (go.work) takes precedence over inner module go.mod.
+      const workspaceRoot = await findNearestRoot({
+        absoluteFilePath,
+        projectRoot,
+        includeMarkers: ['go.work'],
+        fallbackToProjectRoot: false,
+      });
+      if (workspaceRoot) return workspaceRoot;
+      return findNearestRoot({
+        absoluteFilePath,
+        projectRoot,
+        includeMarkers: ['go.mod'],
+      });
+    },
+    async resolveSpawn(root): Promise<LspServerSpawnSpec | null> {
+      const match = await findExecutableInDirs('gopls', getGoProbeDirs(probe), platform);
+      if (!match) return null;
+      return {
+        serverId: 'go',
+        backend: 'stdio',
+        languageIds: GO_LANGUAGE_IDS,
+        root,
+        command: match,
+        args: [],
+      };
+    },
+  };
+}
+
+function getRustProbeDirs(probe?: LspProbeEnv): string[] {
+  const home = probe?.homeDir ?? homedir();
+  const dirs = [...getPathDirs(probe)];
+  if (home) {
+    dirs.push(join(home, '.cargo', 'bin'));
+  }
+  return dirs;
+}
+
+export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+  const platform = probe?.platform ?? process.platform;
+  return {
+    id: 'rust',
+    languageIds: RUST_LANGUAGE_IDS,
+    extensions: RUST_EXTENSIONS,
+    resolveRoot: (absoluteFilePath, projectRoot) =>
+      findNearestRoot({
+        absoluteFilePath,
+        projectRoot,
+        includeMarkers: ['Cargo.toml'],
+      }),
+    async resolveSpawn(root): Promise<LspServerSpawnSpec | null> {
+      const match = await findExecutableInDirs('rust-analyzer', getRustProbeDirs(probe), platform);
+      if (!match) return null;
+      return {
+        serverId: 'rust',
+        backend: 'stdio',
+        languageIds: RUST_LANGUAGE_IDS,
+        root,
+        command: match,
+        args: [],
+      };
+    },
+  };
+}
+
+export function createDefaultLspAdapters(probe?: LspProbeEnv): readonly LspServerAdapter[] {
+  return [
+    createTypeScriptServerAdapter(probe),
+    createPythonServerAdapter(probe),
+    createGoServerAdapter(probe),
+    createRustServerAdapter(probe),
+  ];
 }

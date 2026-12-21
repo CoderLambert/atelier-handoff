@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-20T08:05:00-08:00
+ * @updated 2026-12-20T16:35:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -505,7 +505,7 @@ export async function createStdioLspClient(options: {
         await connection.sendNotification(DidOpenTextDocumentNotification.type, {
           textDocument: {
             uri: uriForRelative(relativePath),
-            languageId: languageIdForPath(relativePath),
+            languageId: languageIdForPath(relativePath) ?? spec.languageIds[0] ?? 'plaintext',
             version: 1,
             text,
           },
@@ -547,7 +547,7 @@ export async function createStdioLspClient(options: {
       await connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: {
           uri,
-          languageId: languageIdForPath(relativePath),
+          languageId: languageIdForPath(relativePath) ?? spec.languageIds[0] ?? 'plaintext',
           version: nextVersion,
           text: content,
         },
