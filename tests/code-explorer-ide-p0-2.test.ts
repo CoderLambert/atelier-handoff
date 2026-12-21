@@ -306,4 +306,11 @@ test('Batch P0-2 static contracts: WorkspaceSearchSurface RPC, CSS classes, and 
       `CSS class .${cls} used in WorkspaceSearchSurface.tsx is missing in styles.css`,
     );
   }
+
+  // 4. Regression guard: .ce-search-group inside flex-column .ce-search-results must never shrink/squash
+  assert.match(
+    cssSrc,
+    /\.ce-search-group\s*\{[^}]*flex-shrink:\s*0;/u,
+    '.ce-search-group must declare flex-shrink: 0 to prevent vertical squashing in .ce-search-results',
+  );
 });
