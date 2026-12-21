@@ -5,7 +5,7 @@
  * `lucide-react` icons, and scoped CSS injected via `<style data-atelier-plugin="community.git-release-pilot">`.
  */
 import type { ComponentType, FormEvent, KeyboardEvent, MouseEvent } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -31,6 +31,8 @@ import type {
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import stylesText from './styles.css';
+import { createPendingDiffStore, parseOpenDiffArgs } from './diff-request-store';
+import { GitSidebarSlot } from './GitSidebarSlot';
 import type {
   ActiveTab,
   ChangelogPreviewResult,
@@ -108,10 +110,20 @@ function copyText(text: string): Promise<void> {
   return Promise.reject(new Error('Clipboard unavailable'));
 }
 
-let cleanupStyles: (() => void) | null = null;
+let activeCleanup: (() => void) | null = null;
 
-export function activate(sdk: AtelierHostSDK): void {
-  cleanupStyles = injectStyles();
+export function activate(sdk: AtelierHostSDK): () => void {
+  activeCleanup?.();
+  const disposeStyles = injectStyles();
+  const pendingDiffStore = createPendingDiffStore();
+  const disposeAll = () => {
+    pendingDiffStore.clear();
+    disposeStyles();
+    if (activeCleanup === disposeAll) {
+      activeCleanup = null;
+    }
+  };
+  activeCleanup = disposeAll;
 
   const DiffBlock = sdk.ui.components.DiffBlock as ComponentType<AtelierHostDiffBlockProps>;
   const Button = sdk.ui.components.Button as ComponentType<AtelierHostButtonProps>;
@@ -124,6 +136,18 @@ export function activate(sdk: AtelierHostSDK): void {
       resourceKey: 'release-pilot',
       title: 'Git Release Pilot',
     });
+  };
+
+  const openDiffSurface = (filePath?: string) => {
+    const cleanPath = typeof filePath === 'string' ? filePath.trim() : '';
+    pendingDiffStore.publish(cleanPath);
+    sdk.ui.openSurface({
+      surfaceId: 'release-pilot',
+      resourceKey: 'release-pilot',
+      title: 'Git Release Pilot',
+      params: cleanPath ? { path: cleanPath, tab: 'composer' } : { tab: 'composer' },
+    });
+    return { opened: true, path: cleanPath || null };
   };
 
   /* ── 1. Status Bar Slot ── */
@@ -196,17 +220,27 @@ export function activate(sdk: AtelierHostSDK): void {
   }
 
   /* ── 2. Main Surface: Commit Composer + Release Notes Studio ── */
-  function ReleasePilotSurface({ refreshSeq, projectId }: PluginSurfaceRenderProps) {
+  function ReleasePilotSurface({ refreshSeq, projectId, params }: PluginSurfaceRenderProps) {
+    const initialDiffPath = useMemo(() => {
+      const fromParams = parseOpenDiffArgs(params).path;
+      if (fromParams) return fromParams;
+      return pendingDiffStore.getLatest()?.path ?? '';
+    }, [params]);
+
     const [activeTab, setActiveTab] = useState<ActiveTab>('composer');
     const [branch, setBranch] = useState('HEAD');
     const [files, setFiles] = useState<GitFileStatus[]>([]);
     const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
-    const [activeFilePath, setActiveFilePath] = useState('');
+    const [activeFilePath, setActiveFilePath] = useState(initialDiffPath);
     const [diffText, setDiffText] = useState('');
     const [loadingOverview, setLoadingOverview] = useState(false);
     const [loadingDiff, setLoadingDiff] = useState(false);
     const [error, setError] = useState('');
     const [localRefresh, setLocalRefresh] = useState(0);
+
+    const overviewGenRef = useRef(0);
+    const changelogGenRef = useRef(0);
+    const explicitDiffPathRef = useRef(initialDiffPath);
 
     // Commit Composer state
     const [commitType, setCommitType] = useState<CommitTypeKey>('feat');
@@ -224,11 +258,34 @@ export function activate(sdk: AtelierHostSDK): void {
     const [writingChangelog, setWritingChangelog] = useState(false);
     const [copiedMarkdown, setCopiedMarkdown] = useState(false);
 
+    useEffect(() => {
+      const applyReq = (path: string) => {
+        explicitDiffPathRef.current = path;
+        setActiveTab('composer');
+        setActiveFilePath(path);
+        setLocalRefresh((n) => n + 1);
+      };
+      return pendingDiffStore.subscribe((req) => {
+        applyReq(req.path);
+      });
+    }, []);
+
+    useEffect(() => {
+      const paramPath = parseOpenDiffArgs(params).path;
+      if (paramPath) {
+        explicitDiffPathRef.current = paramPath;
+        setActiveTab('composer');
+        setActiveFilePath(paramPath);
+      }
+    }, [params]);
+
     const loadOverview = useCallback(async () => {
+      const gen = ++overviewGenRef.current;
       setLoadingOverview(true);
       setError('');
       try {
         const res = await sdk.worker.call<GitOverviewResult>('git.overview', { limit: 30 });
+        if (overviewGenRef.current !== gen) return;
         const nextFiles = Array.isArray(res?.files) ? res.files : [];
         setBranch(res?.branch || 'HEAD');
         setFiles(nextFiles);
@@ -245,18 +302,35 @@ export function activate(sdk: AtelierHostSDK): void {
         });
 
         setActiveFilePath((prev) => {
-          if (prev && nextFiles.some((f) => f.path === prev)) return prev;
+          if (
+            prev &&
+            (nextFiles.some((f) => f.path === prev) || explicitDiffPathRef.current === prev)
+          ) {
+            return prev;
+          }
           return nextFiles[0]?.path || '';
         });
       } catch (err) {
+        if (overviewGenRef.current !== gen) return;
         setError(getErrorMessage(err));
       } finally {
-        setLoadingOverview(false);
+        if (overviewGenRef.current === gen) {
+          setLoadingOverview(false);
+        }
       }
     }, []);
 
     useEffect(() => {
+      overviewGenRef.current += 1;
+      changelogGenRef.current += 1;
+      setSelectedPaths(new Set());
+      setDiffText('');
+      setError('');
       void loadOverview();
+      return () => {
+        overviewGenRef.current += 1;
+        changelogGenRef.current += 1;
+      };
     }, [loadOverview, refreshSeq, localRefresh, projectId]);
 
     useEffect(() => {
@@ -280,6 +354,7 @@ export function activate(sdk: AtelierHostSDK): void {
     }, [activeTab, activeFilePath, refreshSeq, localRefresh, projectId]);
 
     const loadChangelogPreview = useCallback(async () => {
+      const gen = ++changelogGenRef.current;
       setLoadingChangelog(true);
       setError('');
       try {
@@ -287,15 +362,19 @@ export function activate(sdk: AtelierHostSDK): void {
           version: releaseVersion,
           limit: commitLimit,
         });
+        if (changelogGenRef.current !== gen) return;
         setChangelogMarkdown(String(res?.markdown ?? ''));
         setChangelogCounts(
           res?.groupCounts && typeof res.groupCounts === 'object' ? res.groupCounts : {},
         );
         setChangelogTotal(Number(res?.totalCommits || 0));
       } catch (err) {
+        if (changelogGenRef.current !== gen) return;
         setError(getErrorMessage(err));
       } finally {
-        setLoadingChangelog(false);
+        if (changelogGenRef.current === gen) {
+          setLoadingChangelog(false);
+        }
       }
     }, [releaseVersion, commitLimit]);
 
@@ -441,7 +520,7 @@ export function activate(sdk: AtelierHostSDK): void {
     const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
 
     return (
-      <div className="grp-surface">
+      <div data-plugin-id={PLUGIN_ID} className="grp-surface">
         {/* Top Header & Tab Switcher */}
         <div className="grp-header">
           <div className="grp-header-left">
@@ -781,6 +860,38 @@ export function activate(sdk: AtelierHostSDK): void {
     );
   }
 
+  /* ── 3. Workbench Left Sidebar Slot (ide-sidebar) ── */
+  function ReleaseSidebarSlot({ projectId }: PluginSlotRenderProps) {
+    return (
+      <GitSidebarSlot
+        pluginId={PLUGIN_ID}
+        projectId={projectId}
+        sdk={sdk}
+        Button={Button}
+        Input={Input}
+        commitTypes={COMMIT_TYPES}
+        getStatusBadge={gitStatusBadge}
+        getErrorMessage={getErrorMessage}
+        onOpenDiff={(path) => {
+          openDiffSurface(path);
+        }}
+        onOpenStudio={openPilotSurface}
+      />
+    );
+  }
+
+  sdk.ui.registerSlot({
+    id: 'git-changes',
+    slot: 'ide-sidebar',
+    title: 'Source Control',
+    label: 'Git',
+    icon: 'git-branch',
+    order: 30,
+    keepAlive: true,
+    projectScoped: true,
+    render: ReleaseSidebarSlot,
+  });
+
   sdk.ui.registerSlot({
     id: 'release-status',
     slot: 'status-bar',
@@ -792,6 +903,7 @@ export function activate(sdk: AtelierHostSDK): void {
     id: 'release-pilot',
     title: 'Git Release Pilot',
     singleton: true,
+    hostGroup: 'ide-main',
     render: ReleasePilotSurface,
   });
 
@@ -800,9 +912,20 @@ export function activate(sdk: AtelierHostSDK): void {
     title: 'Git Release Pilot: Open Commit & Release Studio',
     run: () => openPilotSurface(),
   });
+
+  sdk.ui.registerCommand({
+    id: 'open-diff',
+    title: 'Git Release Pilot: Open File Diff',
+    run: (args?: unknown) => {
+      const { path } = parseOpenDiffArgs(args);
+      return openDiffSurface(path);
+    },
+  });
+
+  return disposeAll;
 }
 
 export function deactivate(): void {
-  cleanupStyles?.();
-  cleanupStyles = null;
+  activeCleanup?.();
+  activeCleanup = null;
 }

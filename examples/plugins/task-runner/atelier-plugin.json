@@ -13,7 +13,8 @@
     "onSlot:terminal-sidebar",
     "onCommand:open-console",
     "onSlashCommand:run",
-    "onSlashCommand:fix-fail"
+    "onSlashCommand:fix-fail",
+    "onSlot:ide-bottom-panel"
   ],
   "trustLevel": "trusted-host",
   "icon": "terminal-square",
@@ -56,6 +57,16 @@
         "id": "terminal-tasks",
         "title": "Tasks",
         "order": 10
+      },
+      {
+        "slot": "ide-bottom-panel",
+        "id": "workbench-tasks",
+        "title": "Tasks",
+        "label": "Tasks",
+        "icon": "clipboard-list",
+        "order": 40,
+        "keepAlive": true,
+        "projectScoped": true
       }
     ],
     "commands": [

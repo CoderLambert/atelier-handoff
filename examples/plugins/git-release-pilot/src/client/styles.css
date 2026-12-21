@@ -74,11 +74,18 @@
 }
 
 /* Main Surface Layout */
+[data-plugin-id='community.git-release-pilot'].grp-surface,
 [data-plugin-id='community.git-release-pilot'] .grp-surface {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
   min-height: 0;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  overflow: auto;
 }
 
 [data-plugin-id='community.git-release-pilot'] .grp-header {
@@ -509,5 +516,170 @@
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* ── Workbench ide-sidebar Slot (Compact Source Control) ── */
+[data-plugin-id='community.git-release-pilot'].grp-sidebar-root,
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: transparent;
+  color: var(--grp-fg);
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--grp-border);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+  font-size: 11.5px;
+  font-family: var(--grp-font-mono);
+  color: var(--grp-fg);
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-branch-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--grp-border);
+  background: color-mix(in srgb, var(--grp-muted-bg) 55%, transparent);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count,
+[data-plugin-id='community.git-release-pilot'] .grp-files-count,
+[data-plugin-id='community.git-release-pilot'] .grp-pill {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-count {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--grp-muted-fg);
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-error {
+  margin: 6px 8px 0;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row {
+  padding: 4px 5px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-row:focus-visible {
+  outline: 2px solid var(--grp-primary);
+  outline-offset: -1px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-meta .grp-row-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 68%;
+  font-weight: 500;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-file-dir {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 10.5px;
+  color: var(--grp-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--grp-border);
+  background: color-mix(in srgb, var(--grp-muted-bg) 45%, transparent);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-chip-btn--compact {
+  padding: 1px 6px;
+  font-size: 10.5px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-subject {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  font-size: 11.5px;
+}
+
+[data-plugin-id='community.git-release-pilot'] .grp-sidebar-submit {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.git-release-pilot'] .grp-spin {
+    animation: none;
+  }
+
+  [data-plugin-id='community.git-release-pilot'] .grp-status-btn,
+  [data-plugin-id='community.git-release-pilot'] .grp-tab,
+  [data-plugin-id='community.git-release-pilot'] .grp-row,
+  [data-plugin-id='community.git-release-pilot'] .grp-chip-btn {
+    transition: none;
   }
 }

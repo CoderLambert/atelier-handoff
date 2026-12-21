@@ -73,6 +73,7 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
   };
 
   let aliveGlobal = true;
+  let projectGen = 0;
   let cleanupWorkerEvents: (() => void) | null = null;
 
   function emitStore(): void {
@@ -147,25 +148,32 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
   }
 
   async function refreshTasks(): Promise<void> {
+    const gen = projectGen;
     state.discovering = true;
     emitStore();
     try {
       const res = await sdk.worker.call<DiscoverResponse>('tasks.discover', {});
+      if (!aliveGlobal || gen !== projectGen) return;
       state.tasks = Array.isArray(res?.tasks) ? res.tasks : [];
       state.error = '';
     } catch (err) {
+      if (!aliveGlobal || gen !== projectGen) return;
       state.error = toErrorMessage(err);
     } finally {
-      state.discovering = false;
-      emitStore();
+      if (aliveGlobal && gen === projectGen) {
+        state.discovering = false;
+        emitStore();
+      }
     }
   }
 
   async function refreshHistory(): Promise<void> {
+    const gen = projectGen;
     try {
       const res = await sdk.worker.call<HistoryResponse>('tasks.history', {
         limit: MAX_HISTORY_RUNS,
       });
+      if (!aliveGlobal || gen !== projectGen) return;
       const runs = Array.isArray(res?.runs) ? res.runs : [];
       state.runs = runs;
       state.activeRunId = res?.activeRunId ?? null;
@@ -179,8 +187,10 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
   }
 
   async function loadPinnedCommands(projectId: string | null): Promise<void> {
+    const gen = projectGen;
     try {
       const item = await sdk.storage.get('pinned-commands', scopeKey(projectId));
+      if (!aliveGlobal || gen !== projectGen) return;
       const raw = item?.value;
       const list: DiscoveredTask[] = Array.isArray(raw)
         ? raw.filter(
@@ -188,12 +198,13 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
               Boolean(x) &&
               typeof x === 'object' &&
               typeof (x as { command?: unknown }).command === 'string' &&
-              ((x as { command: string }).command.trim().length > 0),
+              (x as { command: string }).command.trim().length > 0,
           )
         : [];
       state.pinnedCommands = list;
       emitStore();
     } catch {
+      if (!aliveGlobal || gen !== projectGen) return;
       state.pinnedCommands = [];
       emitStore();
     }
@@ -330,7 +341,15 @@ export function createTaskStore(sdk: AtelierHostSDK): TaskStoreController {
   function ensureProjectLoaded(projectId: string | null): void {
     const normalized = projectId || null;
     if (state.projectId !== normalized) {
+      projectGen += 1;
       state.projectId = normalized;
+      state.tasks = [];
+      state.runs = [];
+      state.activeRunId = null;
+      state.selectedRunId = null;
+      state.pinnedCommands = [];
+      state.error = '';
+      emitStore();
       void refreshTasks();
       void refreshHistory();
       void loadPinnedCommands(normalized);

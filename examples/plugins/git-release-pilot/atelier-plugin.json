@@ -12,7 +12,9 @@
     "onCommand:open-pilot",
     "onSlashCommand:review",
     "onSlashCommand:commit-msg",
-    "onSlashCommand:changelog"
+    "onSlashCommand:changelog",
+    "onSlot:ide-sidebar",
+    "onCommand:open-diff"
   ],
   "trustLevel": "trusted-host",
   "icon": "folder-git-2",
@@ -36,10 +38,21 @@
         "title": "Git Release Pilot",
         "icon": "folder-git-2",
         "singleton": true,
-        "supportsSplit": false
+        "supportsSplit": false,
+        "hostGroup": "ide-main"
       }
     ],
     "slots": [
+      {
+        "slot": "ide-sidebar",
+        "id": "git-changes",
+        "title": "Source Control",
+        "label": "Git",
+        "icon": "git-branch",
+        "order": 30,
+        "keepAlive": true,
+        "projectScoped": true
+      },
       {
         "slot": "status-bar",
         "id": "release-status",
@@ -51,6 +64,10 @@
       {
         "id": "open-pilot",
         "title": "Git Release Pilot: Open Commit & Release Studio"
+      },
+      {
+        "id": "open-diff",
+        "title": "Git Release Pilot: Open File Diff"
       }
     ],
     "slashCommands": [

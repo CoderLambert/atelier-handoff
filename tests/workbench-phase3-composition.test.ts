@@ -1,0 +1,194 @@
+/**
+ * @file Phase 3 多插件工作台混排闭环与跨插件命令协作测试。
+ * @implementation 验证 git-release-pilot（ide-sidebar + open-diff + ide-main hostGroup）与 task-runner（ide-bottom-panel）的 manifest 契约、多插件槽位排序、零插件间直接 import、以及 code-explorer-ide 与 git-release-pilot:open-diff 的命令委托与降级契约。
+ * @updated 2026-12-20T21:24:00-08:00
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  executeOpenDiffDelegation,
+  GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
+} from '../examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.ts';
+import {
+  createPendingDiffStore,
+  parseOpenDiffArgs,
+} from '../examples/plugins/git-release-pilot/src/client/diff-request-store.ts';
+import { externalPluginManifestSchema } from '../shared/plugins/external-manifest.ts';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function loadManifest(pluginDir: string) {
+  const filePath = path.join(REPO_ROOT, 'examples', 'plugins', pluginDir, 'atelier-plugin.json');
+  const raw: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  const parsed = externalPluginManifestSchema.safeParse(raw);
+  assert.equal(
+    parsed.success,
+    true,
+    `${pluginDir} manifest must be valid: ${parsed.success ? '' : parsed.error.message}`,
+  );
+  return parsed.data;
+}
+
+test('Phase 3 manifests declare ide-sidebar, ide-bottom-panel, ide-main hostGroup, and open-diff command', () => {
+  const codeExplorer = loadManifest('code-explorer-ide');
+  const gitPilot = loadManifest('git-release-pilot');
+  const taskRunner = loadManifest('task-runner');
+
+  // git-release-pilot
+  assert.ok(gitPilot.activationEvents?.includes('onSlot:ide-sidebar'));
+  assert.ok(gitPilot.activationEvents?.includes('onCommand:open-diff'));
+
+  const releaseSurface = gitPilot.contributes.surfaces?.find((s) => s.id === 'release-pilot');
+  assert.ok(releaseSurface, 'release-pilot surface must exist');
+  assert.equal(releaseSurface.hostGroup, 'ide-main');
+
+  const gitSidebarSlot = gitPilot.contributes.slots?.find(
+    (s) => s.slot === 'ide-sidebar' && s.id === 'git-changes',
+  );
+  assert.ok(gitSidebarSlot, 'git-changes ide-sidebar slot must exist');
+  assert.equal(gitSidebarSlot.icon, 'git-branch');
+  assert.equal(gitSidebarSlot.order, 30);
+  assert.equal(gitSidebarSlot.keepAlive, true);
+  assert.equal(gitSidebarSlot.projectScoped, true);
+
+  const openDiffCmd = gitPilot.contributes.commands?.find((c) => c.id === 'open-diff');
+  assert.ok(openDiffCmd, 'open-diff command must be declared');
+
+  // task-runner
+  assert.ok(taskRunner.activationEvents?.includes('onSlot:ide-bottom-panel'));
+  const tasksPanelSlot = taskRunner.contributes.slots?.find(
+    (s) => s.slot === 'ide-bottom-panel' && s.id === 'workbench-tasks',
+  );
+  assert.ok(tasksPanelSlot, 'workbench-tasks ide-bottom-panel slot must exist');
+  assert.equal(tasksPanelSlot.icon, 'clipboard-list');
+  assert.equal(tasksPanelSlot.order, 40);
+  assert.equal(tasksPanelSlot.keepAlive, true);
+  assert.equal(tasksPanelSlot.projectScoped, true);
+
+  // Multi-plugin ordering across ide-sidebar (10 < 20 < 30)
+  const fileTreeOrder =
+    codeExplorer.contributes.slots?.find((s) => s.slot === 'ide-sidebar' && s.id === 'file-tree')
+      ?.order ?? 999;
+  const searchOrder =
+    codeExplorer.contributes.slots?.find(
+      (s) => s.slot === 'ide-sidebar' && s.id === 'workspace-search',
+    )?.order ?? 999;
+  assert.ok(fileTreeOrder < searchOrder && searchOrder < (gitSidebarSlot.order ?? 0));
+
+  // Multi-plugin ordering across ide-bottom-panel (Problems 10 < Terminal 30 < Tasks 40)
+  const problemsOrder =
+    codeExplorer.contributes.slots?.find(
+      (s) => s.slot === 'ide-bottom-panel' && s.id === 'problems',
+    )?.order ?? 999;
+  assert.ok(problemsOrder < 30 && 30 < (tasksPanelSlot.order ?? 0));
+});
+
+test('parseOpenDiffArgs and PendingDiffStore parse args, notify subscribers, and clear deterministically', () => {
+  assert.deepEqual(parseOpenDiffArgs({ path: '  src/app.ts  ' }), { path: 'src/app.ts' });
+  assert.deepEqual(parseOpenDiffArgs('src/main.ts'), { path: 'src/main.ts' });
+  assert.deepEqual(parseOpenDiffArgs({ path: 123 }), { path: '' });
+  assert.deepEqual(parseOpenDiffArgs(null), { path: '' });
+
+  const store = createPendingDiffStore();
+  assert.equal(store.getLatest(), null);
+
+  const received: Array<{ path: string; seq: number }> = [];
+  const unsub = store.subscribe((req) => received.push({ path: req.path, seq: req.seq }));
+
+  const r1 = store.publish(' src/a.ts ');
+  assert.deepEqual(r1, { path: 'src/a.ts', seq: 1 });
+  assert.deepEqual(store.getLatest(), r1);
+  assert.deepEqual(received, [{ path: 'src/a.ts', seq: 1 }]);
+
+  unsub();
+  store.publish('src/b.ts');
+  assert.equal(received.length, 1);
+
+  store.clear();
+  assert.equal(store.getLatest(), null);
+});
+
+test('code-explorer-ide open-diff delegation routes target path to git-release-pilot and degrades cleanly when disabled', async () => {
+  const openedSurfaces: Array<{ surfaceId: string; params?: Record<string, unknown> }> = [];
+  const toasts: Array<{ message: string; tone?: string }> = [];
+  const diffStore = createPendingDiffStore();
+  let registered = true;
+
+  const executeHostCommand = async (qualifiedId: string, args?: unknown) => {
+    if (!registered || qualifiedId !== GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND) {
+      return { ok: false as const, reason: 'unavailable' as const };
+    }
+    const { path: targetPath } = parseOpenDiffArgs(args);
+    diffStore.publish(targetPath);
+    openedSurfaces.push({
+      surfaceId: 'release-pilot',
+      params: targetPath ? { path: targetPath, tab: 'composer' } : { tab: 'composer' },
+    });
+    return { ok: true as const, data: { opened: true, path: targetPath || null } };
+  };
+
+  // Active plugin: succeeds and routes target path
+  const okOutcome = await executeOpenDiffDelegation(
+    executeHostCommand,
+    (opts) => toasts.push({ message: opts.message, tone: opts.tone }),
+    'frontend/src/App.tsx',
+  );
+  assert.deepEqual(okOutcome, { ok: true });
+  assert.equal(toasts.length, 0);
+  assert.deepEqual(diffStore.getLatest(), { path: 'frontend/src/App.tsx', seq: 1 });
+  assert.deepEqual(openedSurfaces, [
+    {
+      surfaceId: 'release-pilot',
+      params: { path: 'frontend/src/App.tsx', tab: 'composer' },
+    },
+  ]);
+
+  // Disabled / unregistered plugin: degrades cleanly without throwing
+  registered = false;
+  const unavailableOutcome = await executeOpenDiffDelegation(
+    executeHostCommand,
+    (opts) => toasts.push({ message: opts.message, tone: opts.tone }),
+    'frontend/src/App.tsx',
+  );
+  assert.deepEqual(unavailableOutcome, { ok: false, reason: 'unavailable' });
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0]?.tone, 'info');
+});
+
+test('Phase 3 plugins enforce zero direct cross-plugin imports and scoped theme-safe CSS contracts', () => {
+  const plugins = ['code-explorer-ide', 'git-release-pilot', 'task-runner'] as const;
+  for (const plugin of plugins) {
+    const srcDir = path.join(REPO_ROOT, 'examples', 'plugins', plugin, 'src', 'client');
+    const files = fs.readdirSync(srcDir).filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'));
+    for (const file of files) {
+      const content = fs.readFileSync(path.join(srcDir, file), 'utf-8');
+      for (const other of plugins) {
+        if (other === plugin) continue;
+        assert.ok(
+          !content.includes(`/${other}/`),
+          `${plugin}/${file} must not import directly from sibling plugin ${other}`,
+        );
+      }
+    }
+  }
+
+  // Verify CSS scoping and reduced-motion/tabular-nums guardrails in Phase 3 stylesheets
+  const grpCss = fs.readFileSync(
+    path.join(REPO_ROOT, 'examples/plugins/git-release-pilot/src/client/styles.css'),
+    'utf-8',
+  );
+  assert.ok(grpCss.includes("[data-plugin-id='community.git-release-pilot'].grp-sidebar-root"));
+  assert.ok(grpCss.includes('font-variant-numeric: tabular-nums'));
+  assert.ok(grpCss.includes('@media (prefers-reduced-motion: reduce)'));
+
+  const trCss = fs.readFileSync(
+    path.join(REPO_ROOT, 'examples/plugins/task-runner/src/client/styles.css'),
+    'utf-8',
+  );
+  assert.ok(trCss.includes("[data-plugin-id='community.task-runner'].tr-workbench-panel-root"));
+  assert.ok(trCss.includes('font-variant-numeric: tabular-nums'));
+  assert.ok(trCss.includes('@media (prefers-reduced-motion: reduce)'));
+});

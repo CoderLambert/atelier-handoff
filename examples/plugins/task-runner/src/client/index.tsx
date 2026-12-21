@@ -15,15 +15,7 @@ import type {
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
-import {
-  CheckCircle2,
-  Clock,
-  Loader2,
-  RefreshCw,
-  Square,
-  Terminal,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, RefreshCw, Square, Terminal, XCircle } from 'lucide-react';
 import stylesText from './styles.css';
 import { HistoryListPane, OutputViewport, TaskListPane } from './components';
 import { createTaskStore, type TaskStoreController } from './store';
@@ -132,9 +124,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         data-tone={tone}
         onClick={openConsoleSurface}
         title={
-          latestRun
-            ? `Open Task Runner Console (${latestRun.command})`
-            : 'Open Task Runner Console'
+          latestRun ? `Open Task Runner Console (${latestRun.command})` : 'Open Task Runner Console'
         }
       >
         {tone === 'running' && <Loader2 size={12} className="tr-spin" aria-hidden="true" />}
@@ -225,13 +215,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
             />
           )}
 
-          <OutputViewport
-            run={selectedRun}
-            compact={false}
-            actions={actions}
-            ui={ui}
-            sdk={sdk}
-          />
+          <OutputViewport run={selectedRun} compact={false} actions={actions} ui={ui} sdk={sdk} />
         </div>
       </div>
     );
@@ -258,6 +242,44 @@ export function activate(sdk: AtelierHostSDK): () => void {
     title: 'Tasks',
     order: 10,
     render: TerminalTasksSidebarSlot,
+  });
+
+  function WorkbenchTasksPanelSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
+    const store = useTaskStore(projectId);
+    const selectedRun =
+      store.runs.find((r) => r.runId === store.selectedRunId) || store.runs[0] || null;
+
+    return (
+      <div data-plugin-id={PLUGIN_ID} className="tr-scope tr-workbench-panel-root">
+        <TaskListPane
+          projectId={projectId}
+          store={store}
+          actions={actions}
+          ui={ui}
+          widthClass="tr-list-pane-panel"
+        />
+        <OutputViewport
+          run={selectedRun}
+          compact
+          onExpand={openConsoleSurface}
+          actions={actions}
+          ui={ui}
+          sdk={sdk}
+        />
+      </div>
+    );
+  }
+
+  sdk.ui.registerSlot({
+    id: 'workbench-tasks',
+    slot: 'ide-bottom-panel',
+    title: 'Tasks',
+    label: 'Tasks',
+    icon: 'clipboard-list',
+    order: 40,
+    keepAlive: true,
+    projectScoped: true,
+    render: WorkbenchTasksPanelSlot,
   });
 
   sdk.ui.registerSlot({
