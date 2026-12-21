@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-21T08:38:00-08:00
+ * @updated 2026-12-21T10:35:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -78,6 +78,29 @@ const completionProvidersByMonaco = new WeakMap<
   Map<string, RegisteredCompletionProviderEntry>
 >();
 
+const delegatedCompletionServerIds = new Map<string, number>();
+
+export function registerDelegatedCompletionServer(serverId: string): Monaco.IDisposable {
+  delegatedCompletionServerIds.set(serverId, (delegatedCompletionServerIds.get(serverId) ?? 0) + 1);
+  let disposed = false;
+  return {
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      const next = (delegatedCompletionServerIds.get(serverId) ?? 0) - 1;
+      if (next <= 0) {
+        delegatedCompletionServerIds.delete(serverId);
+      } else {
+        delegatedCompletionServerIds.set(serverId, next);
+      }
+    },
+  };
+}
+
+export function isCompletionServerDelegated(serverId: string): boolean {
+  return (delegatedCompletionServerIds.get(serverId) ?? 0) > 0;
+}
+
 export function getDefaultCompletionTriggerCharacters(lang: string): readonly string[] {
   return DEFAULT_TRIGGER_CHARACTERS_BY_LANGUAGE[lang] ?? ['.'];
 }
@@ -119,7 +142,11 @@ function registerLanguageCompletionProvider(
           },
           ac.signal,
         );
-        if (token.isCancellationRequested || result.items.length === 0) return null;
+        const visibleItems =
+          delegatedCompletionServerIds.size > 0
+            ? result.items.filter((raw) => !raw.serverId || !delegatedCompletionServerIds.has(raw.serverId))
+            : result.items;
+        if (token.isCancellationRequested || visibleItems.length === 0) return null;
         const word = model.getWordUntilPosition(position);
         const defaultRange: Monaco.IRange = {
           startLineNumber: position.lineNumber,
@@ -127,7 +154,7 @@ function registerLanguageCompletionProvider(
           endLineNumber: position.lineNumber,
           endColumn: word.endColumn,
         };
-        const suggestions = result.items.map((raw) => {
+        const suggestions = visibleItems.map((raw) => {
           const mapped = mapLspCompletionItemToMonaco(monaco, raw, defaultRange);
           completionRawItems.set(mapped, {
             projectId: ctx.projectId,

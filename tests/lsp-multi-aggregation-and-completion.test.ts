@@ -1,7 +1,7 @@
 /**
  * @file 验证多 LSP 聚合路由、按 serverId 分桶合并诊断、双水位补全超时熔断、补全解析与签名提示。
  * @implementation 使用双 mock LspBackendClient 覆盖同文件多适配器并行调度、分桶互不清空、慢路 350ms 软超时取消与停用清理，零外部进程依赖。
- * @updated 2026-12-21T03:26:00-08:00
+ * @updated 2026-12-21T10:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -342,6 +342,77 @@ test('multi-LSP completion soft-timeout aborts slow server, resolves additionalT
     assert.ok(hover?.contents.includes('---'));
     assert.ok(hover?.contents.includes('.flex { display: flex; }'));
 
+    await manager.disposeAll();
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});
+
+test('LspManager reports starting state in getStatus and emits onServerStateChange transitions', async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'atelier-lsp-state-'));
+  try {
+    await writeFile(join(projectRoot, 'App.tsx'), 'export const App = () => <div />;\n', 'utf8');
+    const transitions: Array<{ projectId: string; serverId: string; state: string }> = [];
+    let releaseSpawn!: () => void;
+    let triggerBroken!: (reason: string) => void;
+    const spawnGate = new Promise<void>((resolve) => {
+      releaseSpawn = resolve;
+    });
+
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'p1' ? projectRoot : null),
+      onServerStateChange: (ev) => transitions.push(ev),
+      adapters: [
+        makeAdapter('tailwindcss', 50),
+        {
+          id: 'uninstalled-lsp',
+          priority: 60,
+          languageIds: ['typescriptreact'],
+          extensions: ['.tsx'],
+          async resolveRoot(_abs, root) {
+            return root;
+          },
+          async resolveSpawn() {
+            return null;
+          },
+        },
+      ],
+      createStdioClient: async ({ spec, projectId, onDiagnostics, onBroken }) => {
+        triggerBroken = onBroken;
+        await spawnGate;
+        return createMockClient(
+          { serverId: spec.serverId },
+          projectId,
+          projectRoot,
+          onDiagnostics,
+        ).client;
+      },
+    });
+
+    const syncPromise = manager.syncDocument('p1', 'App.tsx', 'export const App = () => <div />;\n', 1);
+    await new Promise((r) => setTimeout(r, 20));
+
+    const duringSpawn = manager.getStatus('p1');
+    assert.equal(duringSpawn.servers.length, 1);
+    assert.equal(duringSpawn.servers[0]?.serverId, 'tailwindcss');
+    assert.equal(duringSpawn.servers[0]?.state, 'starting');
+
+    releaseSpawn();
+    await syncPromise;
+
+    const afterReady = manager.getStatus('p1');
+    assert.equal(afterReady.servers.length, 1);
+    assert.equal(afterReady.servers[0]?.state, 'ready');
+
+    triggerBroken('process exited');
+    const afterBroken = manager.getStatus('p1');
+    assert.equal(afterBroken.servers.length, 1);
+    assert.equal(afterBroken.servers[0]?.state, 'broken');
+
+    assert.deepEqual(
+      transitions.map((t) => `${t.serverId}:${t.state}`),
+      ['tailwindcss:starting', 'tailwindcss:ready', 'tailwindcss:broken'],
+    );
     await manager.disposeAll();
   } finally {
     await rm(projectRoot, { recursive: true, force: true });

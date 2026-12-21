@@ -1,7 +1,7 @@
 /**
  * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与多行词法预过滤 + 文档色值装饰器）。
  * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，支持多行 cva/cn 嵌套与动态 classFunctions 配置的独立 serverId='tailwindcss' CompletionItemProvider（含 completionItem/resolve 释义弹窗与色值预览）以及 DocumentColorProvider 行内色块预览。
- * @updated 2026-12-21T10:18:00-08:00
+ * @updated 2026-12-21T10:34:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getLspCompletion, getLspDocumentColors, resolveLspCompletionItem } from '@/api/lsp';
@@ -10,6 +10,7 @@ import {
   mapLspCompletionItemToMonaco,
   mapLspTextEditsToMonaco,
 } from '../monaco-lsp-completion-mappers';
+import { registerDelegatedCompletionServer } from '../monaco-lsp-bridge';
 import type { MonacoClientExtension } from './types';
 
 export const TAILWIND_TRIGGER_CHARACTERS: readonly string[] = [
@@ -403,8 +404,11 @@ export const tailwindCssExtension: MonacoClientExtension = {
       );
     }
 
+    const delegatedCompletionDisposable = registerDelegatedCompletionServer('tailwindcss');
+
     return {
       dispose() {
+        delegatedCompletionDisposable.dispose();
         settingsSub.dispose();
         providerDisposable.dispose();
         for (const d of colorProviderDisposables) {

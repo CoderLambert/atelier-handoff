@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T08:47:00-08:00
+ * @updated 2026-12-21T10:35:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -28,7 +28,12 @@ import {
 } from '@shared/editor-extensions';
 import type { LspPathEntry } from '@shared/lsp';
 import { MonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
-import { attachModelToBackendLsp, partitionWorkspaceEditByOpenModels } from './monaco-lsp-bridge';
+import {
+  attachModelToBackendLsp,
+  partitionWorkspaceEditByOpenModels,
+  isCompletionServerDelegated,
+  syncLspCompletionTriggerCharacters,
+} from './monaco-lsp-bridge';
 import {
   mapLspCompletionItemToMonaco,
   mapLspSignatureHelpToMonaco,
@@ -2099,4 +2104,113 @@ test('Tailwind context supports multi-line cva objects and custom classFunctions
   const customFns = parseFrontendClassFunctions('cn, cx, myTw');
   assert.equal(isTailwindCompletionContext('const cls = cx("bg-blue-', 'typescriptreact', '-', customFns), true);
   assert.equal(isTailwindCompletionContext('const cls = unknownFn("bg-blue-', 'typescriptreact', '-', customFns), false);
+});
+
+test('generic LSP bridge skips tailwindcss completions while tailwindCssExtension is active (no 2x duplicates)', async () => {
+  assert.equal(isCompletionServerDelegated('tailwindcss'), false);
+
+  const harness = createFakeMonacoHarness();
+  const { model } = createFakeModel('<div className="accent-" />', 'typescript');
+  (model as unknown as { getWordUntilPosition: () => { startColumn: number; endColumn: number } }).getWordUntilPosition =
+    () => ({ startColumn: 17, endColumn: 24 });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.includes('/api/bootstrap')) {
+      return new Response(JSON.stringify({ csrfToken: 'test-csrf' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (url.includes('/api/projects/') && url.includes('/lsp/completion')) {
+      return new Response(
+        JSON.stringify({
+          isIncomplete: false,
+          items: [
+            { label: 'accent-fuchsia-400', kind: 16, serverId: 'tailwindcss' },
+            { label: 'Array', kind: 8, serverId: 'typescript' },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    if (url.includes('/lsp/sync')) {
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(JSON.stringify({ diagnostics: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  syncLspCompletionTriggerCharacters(harness.monaco, {
+    projectId: 'proj-dedupe',
+    totalErrors: 0,
+    totalWarnings: 0,
+    servers: [],
+  });
+  const bridgeHandle = attachModelToBackendLsp(
+    harness.monaco,
+    model,
+    {
+      projectId: 'proj-dedupe',
+      filePath: 'src/App.tsx',
+      manageDiagnostics: false,
+    },
+    {
+      syncDocument: async () => {},
+      closeDocument: async () => {},
+    },
+  );
+
+  const twHandle = tailwindCssExtension.activate({
+    monaco: harness.monaco,
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+  });
+
+  try {
+    assert.equal(isCompletionServerDelegated('tailwindcss'), true);
+    const bridgeProvider = harness.completionProviders.find(
+      (entry) => entry.language === 'typescript' && !entry.disposed,
+    )?.provider;
+    assert.ok(bridgeProvider, 'bridge provider should be registered for typescript');
+
+    const token = {
+      isCancellationRequested: false,
+      onCancellationRequested: () => ({ dispose() {} }),
+    } as unknown as Monaco.CancellationToken;
+    const position = { lineNumber: 1, column: 24 } as Monaco.Position;
+    const context = { triggerKind: 0 } as Monaco.languages.CompletionContext;
+
+    const whileActive = await bridgeProvider.provideCompletionItems(model, position, context, token);
+    assert.ok(whileActive);
+    assert.deepEqual(
+      whileActive.suggestions.map((s) => s.label),
+      ['Array'],
+      'bridge must filter out serverId=tailwindcss items when tailwindCssExtension is active',
+    );
+
+    twHandle.dispose();
+    twHandle.dispose(); // idempotent double-dispose
+    assert.equal(isCompletionServerDelegated('tailwindcss'), false);
+
+    const afterDispose = await bridgeProvider.provideCompletionItems(model, position, context, token);
+    assert.ok(afterDispose);
+    assert.deepEqual(
+      afterDispose.suggestions.map((s) => s.label),
+      ['accent-fuchsia-400', 'Array'],
+      'bridge should pass through all items once tailwindCssExtension is disposed',
+    );
+  } finally {
+    twHandle.dispose();
+    bridgeHandle.dispose();
+    globalThis.fetch = originalFetch;
+  }
 });

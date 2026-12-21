@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-21T10:15:00-08:00
+ * @updated 2026-12-21T10:34:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -65,7 +65,19 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     options.completionHardTimeoutMs ?? DEFAULT_COMPLETION_HARD_TIMEOUT_MS;
   const stdioFactory = options.createStdioClient ?? createStdioLspClient;
   const emitDiagnostics = options.emitDiagnostics ?? (() => undefined);
+  const onServerStateChange = options.onServerStateChange ?? (() => undefined);
   const isServerEnabled = options.isServerEnabled ?? (() => true);
+  const notifyServerStateChange = (
+    projectId: string,
+    serverId: string,
+    state: LspServerStatus['state'],
+  ): void => {
+    try {
+      onServerStateChange({ projectId, serverId, state });
+    } catch {
+      // Ignore state listener errors.
+    }
+  };
 
   const clients = new Map<string, ActiveClientRecord>();
   const spawning = new Map<
@@ -73,6 +85,10 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     {
       readonly projectId: string;
       readonly serverId: string;
+      backend: 'stdio' | 'ts-native';
+      started: boolean;
+      readonly root: string;
+      readonly languageIds: readonly string[];
       readonly promise: Promise<LspBackendClient | null>;
     }
   >();
@@ -109,6 +125,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         if (now - rec.lastActivityAt >= idleTimeoutMs) {
           clients.delete(key);
           clearAndEmitServerBuckets(rec.projectId, rec.client.serverId);
+          notifyServerStateChange(rec.projectId, rec.client.serverId, 'idle');
           void rec.client.dispose();
         }
       }
@@ -187,19 +204,30 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     const spawnEpoch = getProjectEpoch(projectId);
     const spawnServerEpoch = getServerEpoch(projectId, adapter.id);
     const spawnSettingsRev = settingsRevisions.get(adapter.id) ?? 0;
+    const relRoot = relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.';
     const isStaleSpawn = (): boolean =>
       managerDisposed ||
       getProjectEpoch(projectId) !== spawnEpoch ||
       getServerEpoch(projectId, adapter.id) !== spawnServerEpoch;
     let resolvedBackend: 'stdio' | 'ts-native' = 'stdio';
+    let emittedStarting = false;
+    let finalState: LspServerStatus['state'] | null = null;
     let spawnPromise: Promise<LspBackendClient | null> | undefined;
     spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
+        await Promise.resolve();
         const spec = await adapter.resolveSpawn(nearestRoot, projectRoot, absoluteFilePath, projectId);
         if (!spec || isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
           return null;
         }
         resolvedBackend = spec.backend;
+        const currentEntry = spawning.get(key);
+        if (currentEntry && currentEntry.promise === spawnPromise) {
+          currentEntry.backend = spec.backend;
+          currentEntry.started = true;
+        }
+        emittedStarting = true;
+        notifyServerStateChange(projectId, adapter.id, 'starting');
 
         const client = await stdioFactory({
           spec,
@@ -223,11 +251,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
               projectId,
               serverId: spec.serverId,
               backend: spec.backend,
-              root: relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.',
+              root: relRoot,
               languageIds: spec.languageIds,
               failedAt: Date.now(),
               reason,
             });
+            notifyServerStateChange(projectId, spec.serverId, 'broken');
           },
         });
 
@@ -237,6 +266,9 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         }
 
         clients.set(key, { projectId, client, lastActivityAt: Date.now() });
+        if (spawning.get(key)?.promise === spawnPromise) spawning.delete(key);
+        finalState = 'ready';
+        notifyServerStateChange(projectId, adapter.id, 'ready');
         if (
           (settingsRevisions.get(adapter.id) ?? 0) !== spawnSettingsRev &&
           adapter.resolveSettings
@@ -248,25 +280,39 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         }
         return client;
       } catch (error) {
+        if (spawning.get(key)?.promise === spawnPromise) spawning.delete(key);
         if (!isStaleSpawn()) {
           const reason = error instanceof Error ? error.message : String(error);
           broken.set(key, {
             projectId,
             serverId: adapter.id,
             backend: resolvedBackend,
-            root: relative(projectRoot, nearestRoot).replace(/\\/gu, '/') || '.',
+            root: relRoot,
             languageIds: adapter.languageIds,
             failedAt: Date.now(),
             reason,
           });
+          finalState = 'broken';
+          notifyServerStateChange(projectId, adapter.id, 'broken');
         }
         return null;
       } finally {
         if (spawning.get(key)?.promise === spawnPromise) spawning.delete(key);
+        if (emittedStarting && finalState === null && !isStaleSpawn()) {
+          notifyServerStateChange(projectId, adapter.id, 'idle');
+        }
       }
     })();
 
-    spawning.set(key, { projectId, serverId: adapter.id, promise: spawnPromise });
+    spawning.set(key, {
+      projectId,
+      serverId: adapter.id,
+      backend: resolvedBackend,
+      started: false,
+      root: relRoot,
+      languageIds: adapter.languageIds,
+      promise: spawnPromise,
+    });
     return spawnPromise;
   };
 
@@ -340,6 +386,19 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         servers.push(status);
         totalErrors += status.errorCount;
         totalWarnings += status.warningCount;
+      }
+
+      for (const [key, s] of spawning.entries()) {
+        if (s.projectId !== projectId || !s.started || clients.has(key)) continue;
+        servers.push({
+          serverId: s.serverId,
+          backend: s.backend,
+          languageIds: [...s.languageIds],
+          root: s.root,
+          state: 'starting',
+          errorCount: 0,
+          warningCount: 0,
+        });
       }
 
       for (const b of broken.values()) {
@@ -581,7 +640,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         triggerCharacter: queryOptions.triggerCharacter,
         softTimeoutMs: completionSoftTimeoutMs,
         hardTimeoutMs: queryOptions.serverId
-          ? Math.max(completionHardTimeoutMs, 4_500)
+          ? Math.max(completionHardTimeoutMs, 6_000)
           : completionHardTimeoutMs,
         signal: queryOptions.signal,
       });
