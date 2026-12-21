@@ -1,7 +1,7 @@
 /**
  * @file Tailwind CSS v3/v4 语言服务适配器。
  * @implementation 识别 Tailwind v3 配置文件与 v4 CSS/@tailwindcss 依赖，按 workspace → managed → system-path 顺序安全解析并以 process.execPath 启动 @tailwindcss/language-server。
- * @updated 2026-12-21T04:04:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 import { access, readFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -96,6 +96,26 @@ export async function isTailwindProjectRoot(root: string): Promise<boolean> {
   return false;
 }
 
+export const DEFAULT_TAILWIND_LSP_SETTINGS: Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+> = {
+  tailwindCSS: {
+    validate: true,
+    hovers: true,
+    suggestions: true,
+    colorDecorators: true,
+    classAttributes: ['class', 'className', 'ngClass', 'class:list'],
+    classFunctions: ['cn', 'clsx', 'cva', 'tw', 'twMerge', 'twJoin'],
+    includeLanguages: {
+      typescript: 'javascript',
+      typescriptreact: 'javascriptreact',
+    },
+  },
+  editor: {
+    tabSize: 2,
+  },
+};
+
 export interface TailwindAdapterOptions {
   readonly dataDir: string;
   readonly probe?: LspProbeEnv;
@@ -141,6 +161,7 @@ export function createTailwindCssServerAdapter(options: TailwindAdapterOptions):
         root,
         command: resolved.command,
         args: [...resolved.args, '--stdio'],
+        defaultSettings: DEFAULT_TAILWIND_LSP_SETTINGS,
       };
     },
   };

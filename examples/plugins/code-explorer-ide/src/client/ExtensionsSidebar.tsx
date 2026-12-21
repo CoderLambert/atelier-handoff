@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
  * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
- * @updated 2026-12-21T06:45:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type {
@@ -544,23 +544,26 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                 <div className="ce-ext-card-desc">{description}</div>
 
                 <div className="ce-ext-card-footer">
-                  <div className="ce-ext-status" data-tone={tone}>
-                    <span className="ce-ext-status-dot" />
-                    <span className="ce-ext-status-text">{statusLabel}</span>
-                    {item.resolvedVersion && (
-                      <span className="ce-ext-version">v{item.resolvedVersion}</span>
+                  <div className="ce-ext-footer-meta">
+                    <div className="ce-ext-status" data-tone={tone}>
+                      <span className="ce-ext-status-dot" />
+                      <span className="ce-ext-status-text">{statusLabel}</span>
+                      {item.resolvedVersion && (
+                        <span className="ce-ext-version">v{item.resolvedVersion}</span>
+                      )}
+                    </div>
+                    {item.manifest.installable && item.resolvedSource && (
+                      <span className="ce-ext-lang-tag">
+                        {item.resolvedSource === 'workspace'
+                          ? t('extensions.sourceWorkspace')
+                          : item.resolvedSource === 'managed'
+                            ? t('extensions.sourceManaged')
+                            : t('extensions.sourceSystemPath')}
+                      </span>
                     )}
                   </div>
 
-                  {item.manifest.installable && item.resolvedSource && (
-                    <span className="ce-ext-lang-tag">
-                      {item.resolvedSource === 'workspace'
-                        ? t('extensions.sourceWorkspace')
-                        : item.resolvedSource === 'managed'
-                          ? t('extensions.sourceManaged')
-                          : t('extensions.sourceSystemPath')}
-                    </span>
-                  )}
+                  <div className="ce-ext-footer-actions">
                   {item.manifest.installable &&
                     (item.installState === 'not-installed' ||
                       item.installState === 'failed' ||
@@ -628,6 +631,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                       {t('extensions.restart')}
                     </button>
                   )}
+                  </div>
                 </div>
 
                 {scope === 'project' && projectId && (

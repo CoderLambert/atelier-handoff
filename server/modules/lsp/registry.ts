@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主 LSP 多语言服务适配器注册表与 NearestRoot 根目录发现算法。
  * @implementation 支持 TypeScript/JS（外部 TS LS + 内置 TS7 原生兜底）、Python（basedpyright/pyright/pylsp）、Go（gopls，支持 go.work 工作区优先）与 Rust（rust-analyzer），并加固跨平台可执行文件探测。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 import { access, readFile, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -377,9 +377,11 @@ export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
         projectRoot,
         includeMarkers: ['Cargo.toml'],
       }),
-    async resolveSpawn(root): Promise<LspServerSpawnSpec | null> {
+    async resolveSpawn(root, _projectRoot, absoluteFilePath): Promise<LspServerSpawnSpec | null> {
       const match = await findExecutableInDirs('rust-analyzer', getRustProbeDirs(probe), platform);
       if (!match) return null;
+      const hasCargoToml = await fileExists(join(root, 'Cargo.toml'));
+      const standalone = !hasCargoToml && Boolean(absoluteFilePath);
       return {
         serverId: 'rust',
         backend: 'stdio',
@@ -387,6 +389,12 @@ export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
         root,
         command: match,
         args: [],
+        ...(standalone && absoluteFilePath
+          ? {
+              initializationOptions: { detachedFiles: [absoluteFilePath] },
+              defaultSettings: { 'rust-analyzer': { detachedFiles: [absoluteFilePath] } },
+            }
+          : {}),
       };
     },
   };

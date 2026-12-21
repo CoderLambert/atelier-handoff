@@ -1,7 +1,7 @@
 /**
  * @file 维护前后端共享的 LSP 语言标识与文件扩展名映射契约。
  * @implementation 零 Node 依赖纯逻辑模块，供服务端 LSP 适配器注册表与前端 Monaco 桥接共同消费，消除语言白名单漂移。
- * @updated 2026-12-20T16:33:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 
 export const TS_JS_EXTENSIONS = [
@@ -39,6 +39,10 @@ export const BACKEND_LSP_LANGUAGE_IDS = [
 export const MONACO_BACKEND_LSP_LANGUAGES = [
   'typescript',
   'javascript',
+  'html',
+  'css',
+  'scss',
+  'less',
   'python',
   'go',
   'rust',
@@ -57,6 +61,11 @@ const EXTENSION_TO_LSP_LANGUAGE_ID: Readonly<Record<string, string>> = {
   '.jsx': 'javascriptreact',
   '.py': 'python',
   '.pyi': 'python',
+  '.html': 'html',
+  '.htm': 'html',
+  '.css': 'css',
+  '.scss': 'scss',
+  '.less': 'less',
   '.go': 'go',
   '.rs': 'rust',
 };

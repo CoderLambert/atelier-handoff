@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-21T06:17:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -192,7 +192,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     let spawnPromise: Promise<LspBackendClient | null> | undefined;
     spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
-        const spec = await adapter.resolveSpawn(nearestRoot, projectRoot);
+        const spec = await adapter.resolveSpawn(nearestRoot, projectRoot, absoluteFilePath);
         if (!spec || isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
           return null;
         }

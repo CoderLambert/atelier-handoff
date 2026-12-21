@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T06:17:00-08:00
+ * @updated 2026-12-21T08:06:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -18,6 +18,7 @@ import {
   CodeActionRequest,
   CompletionRequest,
   CompletionResolveRequest,
+  ConfigurationRequest,
   DefinitionRequest,
   DidChangeTextDocumentNotification,
   DidCloseTextDocumentNotification,
@@ -33,10 +34,14 @@ import {
   PrepareRenameRequest,
   PublishDiagnosticsNotification,
   ReferencesRequest,
+  RegistrationRequest,
   RenameRequest,
+  ShowMessageRequest,
   ShutdownRequest,
   SignatureHelpRequest,
   SignatureHelpTriggerKind,
+  UnregistrationRequest,
+  WorkDoneProgressCreateRequest,
   type Diagnostic as ProtocolDiagnostic,
   type Hover as ProtocolHover,
   type Location as ProtocolLocation,
@@ -413,8 +418,6 @@ export async function createStdioLspClient(options: {
     }
   });
 
-  connection.listen();
-
   let supportsPullDiagnostics = false;
   let supportsDocumentSymbols = false;
   let supportsCompletion = false;
@@ -423,6 +426,60 @@ export async function createStdioLspClient(options: {
   let supportsCodeAction = false;
   let supportsRename = false;
   let supportsPrepareRename = false;
+
+  const lookupConfigSection = (section?: string): unknown => {
+    const settings = spec.defaultSettings;
+    if (!settings) return {};
+    if (!section) return settings;
+    if (section in settings) return settings[section] ?? {};
+    const parts = section.split('.');
+    let cursor: unknown = settings;
+    for (const part of parts) {
+      if (typeof cursor !== 'object' || cursor === null || !(part in cursor)) {
+        return {};
+      }
+      cursor = (cursor as Record<string, unknown>)[part];
+    }
+    return cursor ?? {};
+  };
+
+  connection.onRequest(ConfigurationRequest.type, (params) => {
+    const items = Array.isArray(params?.items) ? params.items : [];
+    return items.map((item) => lookupConfigSection(item?.section));
+  });
+
+  connection.onRequest(RegistrationRequest.type, (params) => {
+    const registrations = Array.isArray(params?.registrations) ? params.registrations : [];
+    for (const reg of registrations) {
+      const method = reg?.method;
+      const opts =
+        typeof reg?.registerOptions === 'object' && reg.registerOptions !== null
+          ? (reg.registerOptions as Record<string, unknown>)
+          : undefined;
+      if (method === 'textDocument/completion') {
+        supportsCompletion = true;
+        if (opts?.resolveProvider) supportsCompletionResolve = true;
+      } else if (method === 'textDocument/signatureHelp') {
+        supportsSignatureHelp = true;
+      } else if (method === 'textDocument/codeAction') {
+        supportsCodeAction = true;
+      } else if (method === 'textDocument/documentSymbol') {
+        supportsDocumentSymbols = true;
+      } else if (method === 'textDocument/diagnostic') {
+        supportsPullDiagnostics = true;
+      } else if (method === 'textDocument/rename') {
+        supportsRename = true;
+        if (opts?.prepareProvider) supportsPrepareRename = true;
+      }
+    }
+  });
+
+  connection.onRequest(UnregistrationRequest.type, () => undefined);
+  connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
+  connection.onRequest(ShowMessageRequest.type, () => null);
+
+  connection.listen();
+
   try {
     const rootUri = pathToFileURL(spec.root).href;
     const initResult = await sendCancellableRequest(
@@ -433,7 +490,14 @@ export async function createStdioLspClient(options: {
             processId: process.pid,
             rootUri,
             workspaceFolders: [{ uri: rootUri, name: spec.serverId }],
+            ...(spec.initializationOptions
+              ? { initializationOptions: spec.initializationOptions }
+              : {}),
             capabilities: {
+              workspace: {
+                configuration: true,
+                workspaceFolders: true,
+              },
               textDocument: {
                 synchronization: {
                   didSave: true,

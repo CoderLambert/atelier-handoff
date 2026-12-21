@@ -2892,10 +2892,41 @@
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ext-card-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-lang-tag {
+  font-size: 10px;
+  line-height: 1.35;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ce-muted);
+  color: var(--ce-muted-fg);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-ext-status {
@@ -2943,6 +2974,7 @@
   height: 22px;
   padding: 0 7px;
   font-size: 10px;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
