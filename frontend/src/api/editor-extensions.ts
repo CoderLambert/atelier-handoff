@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主编辑器扩展管理的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 EditorExtensionsClientStore 与 sdk.workbench.editorExtensions 桥接复用。
- * @updated 2026-12-21T03:30:00-08:00
+ * @updated 2026-12-21T06:51:00-08:00
  */
 import {
   editorExtensionRuntimeItemSchema,
@@ -12,6 +12,7 @@ import {
   type SetEditorExtensionEnabledRequest,
   type UpdateEditorExtensionSettingsRequest,
 } from '@shared/editor-extensions';
+import { z } from 'zod';
 import { api } from './client';
 
 export function listEditorExtensions(
@@ -83,4 +84,33 @@ export function uninstallEditorExtension(
     signal,
     schema: editorExtensionRuntimeItemSchema,
   });
+}
+
+const gitLineBlameSchema = z.object({
+  oid: z.string(),
+  shortOid: z.string(),
+  author: z.string(),
+  authorTimeMs: z.number(),
+  summary: z.string(),
+  uncommitted: z.boolean(),
+});
+
+const gitLineBlameResponseSchema = z.object({
+  blame: gitLineBlameSchema.nullable(),
+});
+
+export type GitLineBlame = z.infer<typeof gitLineBlameSchema>;
+
+export async function getGitLineBlame(
+  projectId: string,
+  path: string,
+  line: number,
+  signal?: AbortSignal,
+): Promise<GitLineBlame | null> {
+  const qs = `path=${encodeURIComponent(path)}&line=${encodeURIComponent(String(line))}`;
+  const res = await api(`/api/projects/${encodeURIComponent(projectId)}/git/blame?${qs}`, {
+    signal,
+    schema: gitLineBlameResponseSchema,
+  });
+  return res.blame;
 }

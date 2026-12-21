@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T06:45:00-08:00
+ * @updated 2026-12-21T06:51:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1531,4 +1531,89 @@ test('M4: jsonSchemasExtension registers offline schemas on monaco.json.jsonDefa
   disposable.dispose();
   assert.equal(options.schemas?.length, 1);
   assert.equal(options.schemas?.[0]?.uri, customSchema.uri);
+});
+
+test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decoration, and cleans up on dispose', async () => {
+  const { createInlineGitBlameExtension, formatInlineGitBlame } = await import(
+    './extensions/inline-git-blame'
+  );
+  const now = 1_700_000_000_000 + 3 * 86_400_000;
+  assert.equal(
+    formatInlineGitBlame(
+      {
+        oid: 'a'.repeat(40),
+        shortOid: 'aaaaaaa',
+        author: 'Alice',
+        authorTimeMs: 1_700_000_000_000,
+        summary: 'feat: add inline blame',
+        uncommitted: false,
+      },
+      now,
+    ),
+    'Alice, 3d ago • feat: add inline blame',
+  );
+  assert.equal(
+    formatInlineGitBlame(
+      {
+        oid: '0'.repeat(40),
+        shortOid: '0000000',
+        author: 'Not Committed Yet',
+        authorTimeMs: now,
+        summary: '',
+        uncommitted: true,
+      },
+      now,
+    ),
+    'You, Uncommitted changes',
+  );
+
+  const rendered: string[][] = [];
+  let mountCb:
+    | ((
+        editor: import('monaco-editor').editor.IStandaloneCodeEditor,
+      ) => import('monaco-editor').IDisposable)
+    | undefined;
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 5,
+    fetchBlame: async (_pid, _path, line) => ({
+      oid: 'b'.repeat(40),
+      shortOid: 'bbbbbbb',
+      author: 'Bob',
+      authorTimeMs: Date.now() - 120_000,
+      summary: `line ${line} update`,
+      uncommitted: false,
+    }),
+  });
+  const extSub = ext.activate({
+    monaco: {} as typeof import('monaco-editor'),
+    getActiveModelContext: () => ({ projectId: 'p1', filePath: 'src/app.ts' }),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountCb = cb;
+      return { dispose() {} };
+    },
+  });
+  const fakeModel = {
+    isDisposed: () => false,
+    getVersionId: () => 1,
+    getLineCount: () => 10,
+    getLineMaxColumn: () => 20,
+    onDidChangeContent: () => ({ dispose() {} }),
+  };
+  const fakeEditor = {
+    getModel: () => fakeModel,
+    getPosition: () => ({ lineNumber: 4, column: 1 }),
+    deltaDecorations: (_old: string[], next: Array<{ options?: { after?: { content?: string } } }>) => {
+      rendered.push(next.map((d) => d.options?.after?.content ?? ''));
+      return next.map((_, i) => `b-${i}`);
+    },
+  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const editorSub = mountCb?.(fakeEditor);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(rendered.some((items) => items.length === 1 && items[0]?.includes('Bob')));
+  editorSub?.dispose();
+  assert.deepEqual(rendered[rendered.length - 1], []);
+  extSub.dispose();
 });

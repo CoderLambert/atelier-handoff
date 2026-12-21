@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
  * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理。
- * @updated 2026-12-16T05:50:00-08:00
+ * @updated 2026-12-21T06:51:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -27,7 +27,7 @@ import {
   readGitHistory,
   readGitStatus,
 } from '#server/modules/git/index.js';
-import { readCommitSummary } from '#server/modules/git/index.js';
+import { readCommitSummary, readGitLineBlame } from '#server/modules/git/index.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { streamGitChanges } from './changes.js';
@@ -103,6 +103,11 @@ export function readProjectGit(
     // Fallback also probes the project repository before reporting an unknown Git path.
     const git = await LocalGit.open(project.path, signal);
     if (parts.length === 4) return json(res, await worktrees.overview(project, git, signal));
+    if (parts.length === 5 && section === 'blame') {
+      const path = gitPath.parse(url.searchParams.get('path'));
+      const line = z.coerce.number().int().min(1).max(1_000_000).parse(url.searchParams.get('line'));
+      return json(res, { blame: await readGitLineBlame(git, path, line, signal) });
+    }
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));
       const offset = z.coerce

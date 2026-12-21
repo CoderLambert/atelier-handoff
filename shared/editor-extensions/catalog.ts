@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置编辑器扩展元数据目录（Built-in Catalog 单一真相源）。
  * @implementation 声明 M1 首批内置前端扩展、多语言 LSP 开关项与 M2 托管安装的 Tailwind CSS 语言服务（含白名单包元数据），保持零 Node/React 依赖。
- * @updated 2026-12-21T06:31:00-08:00
+ * @updated 2026-12-21T06:51:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
@@ -331,6 +331,30 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
     recommendWhen: {
       anyFiles: ['package.json', 'tsconfig.json', 'atelier-plugin.json'],
     },
+  },
+  {
+    id: 'builtin.inline-git-blame',
+    kind: 'monaco-feature',
+    nameKey: 'editorExtensions.items.inlineGitBlame.name',
+    descriptionKey: 'editorExtensions.items.inlineGitBlame.description',
+    languages: [
+      'typescript',
+      'typescriptreact',
+      'javascript',
+      'javascriptreact',
+      'css',
+      'scss',
+      'less',
+      'html',
+      'json',
+      'python',
+      'go',
+      'rust',
+      'markdown',
+      'yaml',
+    ],
+    defaultEnabled: true,
+    installable: false,
   },
 ] as const;
 

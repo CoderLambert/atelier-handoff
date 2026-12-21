@@ -263,7 +263,9 @@ var EN_MESSAGES = {
   "editorExtensions.items.todoHighlight.name": "TODO / FIXME Highlight",
   "editorExtensions.items.todoHighlight.description": "Subtle semantic highlights for TODO, FIXME, BUG, HACK, and NOTE comment tags.",
   "editorExtensions.items.jsonSchemas.name": "Built-in JSON Schemas",
-  "editorExtensions.items.jsonSchemas.description": "Offline validation and completions for package.json, tsconfig.json, and atelier-plugin.json."
+  "editorExtensions.items.jsonSchemas.description": "Offline validation and completions for package.json, tsconfig.json, and atelier-plugin.json.",
+  "editorExtensions.items.inlineGitBlame.name": "Inline Git Blame",
+  "editorExtensions.items.inlineGitBlame.description": "Subtle end-of-line author, relative time, and commit summary for the active cursor line."
 };
 var ZH_MESSAGES = {
   // Explorer & File Tree
@@ -472,7 +474,9 @@ var ZH_MESSAGES = {
   "editorExtensions.items.todoHighlight.name": "TODO / FIXME \u6CE8\u91CA\u9AD8\u4EAE",
   "editorExtensions.items.todoHighlight.description": "\u4EE5\u8BED\u4E49\u4E3B\u9898\u8272\u5F31\u9AD8\u4EAE TODO\u3001FIXME\u3001BUG\u3001HACK \u4E0E NOTE \u6CE8\u91CA\u6807\u8BB0\u3002",
   "editorExtensions.items.jsonSchemas.name": "\u5185\u7F6E\u79BB\u7EBF JSON Schema",
-  "editorExtensions.items.jsonSchemas.description": "\u4E3A package.json\u3001tsconfig.json \u4E0E atelier-plugin.json \u63D0\u4F9B\u79BB\u7EBF\u5B57\u6BB5\u8865\u5168\u4E0E\u6821\u9A8C\u3002"
+  "editorExtensions.items.jsonSchemas.description": "\u4E3A package.json\u3001tsconfig.json \u4E0E atelier-plugin.json \u63D0\u4F9B\u79BB\u7EBF\u5B57\u6BB5\u8865\u5168\u4E0E\u6821\u9A8C\u3002",
+  "editorExtensions.items.inlineGitBlame.name": "\u884C\u5C3E Git Blame \u5F31\u63D0\u793A",
+  "editorExtensions.items.inlineGitBlame.description": "\u5728\u5F53\u524D\u5149\u6807\u884C\u5C3E\u4EE5\u514B\u5236\u5F31\u8272\u8C03\u5C55\u793A\u6700\u8FD1\u63D0\u4EA4\u8005\u3001\u76F8\u5BF9\u65F6\u95F4\u4E0E\u63D0\u4EA4\u6458\u8981\u3002"
 };
 var PLUGIN_I18N_DICTIONARIES = {
   en: EN_MESSAGES,
