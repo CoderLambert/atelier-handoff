@@ -1,11 +1,12 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-21T03:18:00-08:00
+ * @updated 2026-12-21T06:17:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type {
+  LspCodeAction,
   LspCompletionItem,
   LspCompletionList,
   LspDiagnostic,
@@ -592,6 +593,57 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       );
       for (const result of results) {
         if (result && result.signatures.length > 0) return result;
+      }
+      return null;
+    },
+
+    async getCodeActions(projectId, relativePath, range, queryOptions = {}) {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const candidates = activeClients.filter(
+        (client): client is LspBackendClient & {
+          getCodeActions: NonNullable<LspBackendClient['getCodeActions']>;
+        } => typeof client.getCodeActions === 'function',
+      );
+      if (candidates.length === 0) return [];
+      const lists = await Promise.all(
+        candidates.map((client) =>
+          client
+            .getCodeActions(normalizedRelative, range, {
+              only: queryOptions.only,
+              signal: queryOptions.signal,
+            })
+            .catch(() => [] as readonly LspCodeAction[]),
+        ),
+      );
+      return lists.flat();
+    },
+
+    async prepareRename(projectId, relativePath, line, column, signal) {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      for (const client of activeClients) {
+        if (typeof client.prepareRename !== 'function') continue;
+        const result = await client
+          .prepareRename(normalizedRelative, line, column, signal)
+          .catch(() => null);
+        if (result) return result;
+      }
+      return null;
+    },
+
+    async renameSymbol(projectId, relativePath, line, column, newName, signal) {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      for (const client of activeClients) {
+        if (typeof client.renameSymbol !== 'function') continue;
+        const result = await client
+          .renameSymbol(normalizedRelative, line, column, newName, signal)
+          .catch(() => null);
+        if (result && result.changes.length > 0) return result;
       }
       return null;
     },

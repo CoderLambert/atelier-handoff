@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主 LSP 诊断、语义导航、补全/签名提示、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
  * @implementation 统一使用工作区相对路径与 1-based 行列号，供服务端、前端 sdk.workbench.diagnostics、Monaco 适配层与 Agent MCP 工具复用，保持零 Node/React 依赖。
- * @updated 2026-12-21T06:10:00-08:00
+ * @updated 2026-12-21T06:16:00-08:00
  */
 import { z } from 'zod';
 
@@ -249,3 +249,53 @@ export const lspFormatResponseSchema = z.looseObject({
   edits: z.array(lspTextEditSchema),
 });
 export type LspFormatResponse = z.infer<typeof lspFormatResponseSchema>;
+
+export const lspWorkspaceFileEditSchema = z.looseObject({
+  path: z.string().trim().min(1).max(1000),
+  edits: z.array(lspTextEditSchema),
+});
+export type LspWorkspaceFileEdit = z.infer<typeof lspWorkspaceFileEditSchema>;
+
+export const lspWorkspaceEditSchema = z.looseObject({
+  changes: z.array(lspWorkspaceFileEditSchema),
+});
+export type LspWorkspaceEdit = z.infer<typeof lspWorkspaceEditSchema>;
+
+export const lspCodeActionSchema = z.looseObject({
+  title: z.string(),
+  kind: z.string().optional(),
+  isPreferred: z.boolean().optional(),
+  edit: lspWorkspaceEditSchema.optional(),
+  serverId: z.string().optional(),
+});
+export type LspCodeAction = z.infer<typeof lspCodeActionSchema>;
+
+export const lspCodeActionRequestSchema = z.object({
+  path: z.string().trim().min(1).max(1000),
+  range: lspRangeSchema,
+  only: z.array(z.string()).max(16).optional(),
+});
+export type LspCodeActionRequest = z.infer<typeof lspCodeActionRequestSchema>;
+
+export const lspPrepareRenameResponseSchema = z.looseObject({
+  range: lspRangeSchema,
+  placeholder: z.string().optional(),
+});
+export type LspPrepareRenameResponse = z.infer<typeof lspPrepareRenameResponseSchema>;
+
+export const lspRenameRequestSchema = lspPositionRequestSchema.extend({
+  newName: z.string().trim().min(1).max(200),
+});
+export type LspRenameRequest = z.infer<typeof lspRenameRequestSchema>;
+
+export const lspApplyWorkspaceEditRequestSchema = z.object({
+  changes: z.array(lspWorkspaceFileEditSchema).max(200),
+  excludePaths: z.array(z.string().trim().min(1).max(1000)).max(200).optional(),
+});
+export type LspApplyWorkspaceEditRequest = z.infer<typeof lspApplyWorkspaceEditRequestSchema>;
+
+export const lspApplyWorkspaceEditResponseSchema = z.looseObject({
+  appliedPaths: z.array(z.string()),
+  skippedPaths: z.array(z.string()),
+});
+export type LspApplyWorkspaceEditResponse = z.infer<typeof lspApplyWorkspaceEditResponseSchema>;

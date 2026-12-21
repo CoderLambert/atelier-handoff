@@ -1,0 +1,282 @@
+/**
+ * @file 规范化 LSP WorkspaceEdit / CodeAction / PrepareRename 并提供受控跨文件磁盘原子应用。
+ * @implementation 严格将 file:// URI 校验并转为工作区相对路径，拒绝越界路径；按逆序安全应用多区间 TextEdit，并通过 saveProjectFile 原子写盘以避免破坏已打开 Tab。
+ * @updated 2026-12-21T06:16:00-08:00
+ */
+import { readFile } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type {
+  LspApplyWorkspaceEditResponse,
+  LspCodeAction,
+  LspPrepareRenameResponse,
+  LspRange,
+  LspTextEdit,
+  LspWorkspaceEdit,
+  LspWorkspaceFileEdit,
+} from '#shared/lsp/index.js';
+import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
+import { resolveProjectPath } from '#server/infra/attachments/files.js';
+import { saveProjectFile } from './file-save.js';
+
+interface ProtocolPosLike {
+  readonly line?: number;
+  readonly character?: number;
+}
+
+interface ProtocolRangeLike {
+  readonly start?: ProtocolPosLike;
+  readonly end?: ProtocolPosLike;
+}
+
+interface ProtocolTextEditLike {
+  readonly range?: ProtocolRangeLike;
+  readonly newText?: string;
+}
+
+interface ProtocolTextDocumentEditLike {
+  readonly textDocument?: { readonly uri?: string };
+  readonly edits?: readonly ProtocolTextEditLike[];
+}
+
+interface ProtocolWorkspaceEditLike {
+  readonly changes?: Readonly<Record<string, readonly ProtocolTextEditLike[]>>;
+  readonly documentChanges?: readonly unknown[];
+}
+
+interface ProtocolCodeActionLike {
+  readonly title?: string;
+  readonly kind?: string;
+  readonly isPreferred?: boolean;
+  readonly edit?: ProtocolWorkspaceEditLike;
+}
+
+function normalizeProtocolRange(range?: ProtocolRangeLike): LspRange | null {
+  if (!range?.start || !range?.end) return null;
+  if (
+    typeof range.start.line !== 'number' ||
+    typeof range.start.character !== 'number' ||
+    typeof range.end.line !== 'number' ||
+    typeof range.end.character !== 'number'
+  ) {
+    return null;
+  }
+  const line = Math.max(1, range.start.line + 1);
+  const column = Math.max(1, range.start.character + 1);
+  const endLine = Math.max(line, range.end.line + 1);
+  const endColumn =
+    endLine === line
+      ? Math.max(column, range.end.character + 1)
+      : Math.max(1, range.end.character + 1);
+  return { line, column, endLine, endColumn };
+}
+
+function normalizeProtocolTextEdits(rawEdits: readonly ProtocolTextEditLike[]): LspTextEdit[] {
+  const out: LspTextEdit[] = [];
+  for (const raw of rawEdits) {
+    if (typeof raw?.newText !== 'string') continue;
+    const range = normalizeProtocolRange(raw.range);
+    if (!range) continue;
+    out.push({ range, newText: raw.newText });
+  }
+  return out;
+}
+
+function uriToProjectRelativePath(uri: string, projectRoot: string): string | null {
+  if (!uri.startsWith('file://')) return null;
+  let absPath: string;
+  try {
+    absPath = resolve(fileURLToPath(uri));
+  } catch {
+    return null;
+  }
+  const resolvedRoot = resolve(projectRoot);
+  if (!isPathInside(resolvedRoot, absPath) && !pathsEqual(resolvedRoot, absPath)) {
+    return null;
+  }
+  const rel = relative(resolvedRoot, absPath).replace(/\\/gu, '/');
+  if (!rel || rel.startsWith('..')) return null;
+  return rel;
+}
+
+export function normalizeProtocolWorkspaceEdit(
+  raw: unknown,
+  projectRoot: string,
+): LspWorkspaceEdit | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as ProtocolWorkspaceEditLike;
+  const byPath = new Map<string, LspTextEdit[]>();
+
+  const pushEdits = (uri: string, rawEdits: readonly ProtocolTextEditLike[]) => {
+    const rel = uriToProjectRelativePath(uri, projectRoot);
+    if (!rel) return;
+    const normalized = normalizeProtocolTextEdits(rawEdits);
+    if (normalized.length === 0) return;
+    const existing = byPath.get(rel);
+    if (existing) {
+      existing.push(...normalized);
+    } else {
+      byPath.set(rel, normalized);
+    }
+  };
+
+  if (record.changes && typeof record.changes === 'object') {
+    for (const [uri, rawEdits] of Object.entries(record.changes)) {
+      if (Array.isArray(rawEdits)) {
+        pushEdits(uri, rawEdits);
+      }
+    }
+  }
+
+  if (Array.isArray(record.documentChanges)) {
+    for (const entry of record.documentChanges) {
+      if (!entry || typeof entry !== 'object') continue;
+      const docEdit = entry as ProtocolTextDocumentEditLike;
+      if (typeof docEdit.textDocument?.uri === 'string' && Array.isArray(docEdit.edits)) {
+        pushEdits(docEdit.textDocument.uri, docEdit.edits);
+      }
+    }
+  }
+
+  if (byPath.size === 0) return null;
+  const changes: LspWorkspaceFileEdit[] = [];
+  for (const [path, edits] of byPath.entries()) {
+    changes.push({ path, edits });
+  }
+  return { changes };
+}
+
+export function normalizeProtocolCodeActions(
+  raw: unknown,
+  projectRoot: string,
+  serverId: string,
+): LspCodeAction[] {
+  if (!Array.isArray(raw)) return [];
+  const actions: LspCodeAction[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const ca = item as ProtocolCodeActionLike;
+    if (typeof ca.title !== 'string' || !ca.title.trim()) continue;
+    const edit = ca.edit ? normalizeProtocolWorkspaceEdit(ca.edit, projectRoot) : null;
+    // Only surface actions that carry concrete workspace edits (commands without edits are not executable here).
+    if (!edit) continue;
+    actions.push({
+      title: ca.title.trim(),
+      ...(typeof ca.kind === 'string' && ca.kind ? { kind: ca.kind } : {}),
+      ...(typeof ca.isPreferred === 'boolean' ? { isPreferred: ca.isPreferred } : {}),
+      edit,
+      serverId,
+    });
+  }
+  return actions;
+}
+
+export function normalizeProtocolPrepareRename(raw: unknown): LspPrepareRenameResponse | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as {
+    readonly range?: ProtocolRangeLike;
+    readonly placeholder?: string;
+    readonly start?: ProtocolPosLike;
+    readonly end?: ProtocolPosLike;
+  };
+  if (record.range) {
+    const range = normalizeProtocolRange(record.range);
+    if (!range) return null;
+    return {
+      range,
+      ...(typeof record.placeholder === 'string' ? { placeholder: record.placeholder } : {}),
+    };
+  }
+  const directRange = normalizeProtocolRange(record);
+  if (!directRange) return null;
+  return { range: directRange };
+}
+
+function lineOffsetsOf(content: string): number[] {
+  const offsets: number[] = [0];
+  for (let i = 0; i < content.length; i += 1) {
+    if (content[i] === '\n') {
+      offsets.push(i + 1);
+    }
+  }
+  return offsets;
+}
+
+function positionToOffset(content: string, offsets: readonly number[], line: number, column: number): number {
+  const lineIdx = Math.max(0, Math.min(offsets.length - 1, line - 1));
+  const lineStart = offsets[lineIdx] ?? 0;
+  const nextLineStart = offsets[lineIdx + 1];
+  const lineEnd =
+    nextLineStart !== undefined
+      ? content[nextLineStart - 2] === '\r'
+        ? nextLineStart - 2
+        : nextLineStart - 1
+      : content.length;
+  return Math.max(lineStart, Math.min(lineEnd, lineStart + Math.max(0, column - 1)));
+}
+
+/**
+ * Applies a set of non-overlapping 1-based LspTextEdits to a string cleanly in reverse order.
+ */
+export function applyTextEditsToContent(content: string, edits: readonly LspTextEdit[]): string {
+  if (edits.length === 0) return content;
+  const offsets = lineOffsetsOf(content);
+  const resolved = edits
+    .map((edit) => ({
+      start: positionToOffset(content, offsets, edit.range.line, edit.range.column),
+      end: positionToOffset(content, offsets, edit.range.endLine, edit.range.endColumn),
+      newText: edit.newText,
+    }))
+    .sort((a, b) => b.start - a.start || b.end - a.end);
+
+  let next = content;
+  let lastStart = Number.POSITIVE_INFINITY;
+  for (const edit of resolved) {
+    if (edit.end > lastStart) {
+      // Skip overlapping edit rather than corrupting file content.
+      continue;
+    }
+    next = next.slice(0, edit.start) + edit.newText + next.slice(edit.end);
+    lastStart = edit.start;
+  }
+  return next;
+}
+
+export async function applyWorkspaceEditToDisk(options: {
+  readonly projectRoot: string;
+  readonly changes: readonly LspWorkspaceFileEdit[];
+  readonly excludePaths?: readonly string[];
+  readonly notifySaved?: (relativePath: string, content: string) => Promise<void>;
+}): Promise<LspApplyWorkspaceEditResponse> {
+  const excluded = new Set(
+    (options.excludePaths ?? []).map((p) => p.replace(/\\/gu, '/').replace(/^\/+/u, '')),
+  );
+  const appliedPaths: string[] = [];
+  const skippedPaths: string[] = [];
+
+  for (const change of options.changes) {
+    const normalizedPath = change.path.replace(/\\/gu, '/').replace(/^\/+/u, '');
+    if (excluded.has(normalizedPath) || change.edits.length === 0) {
+      skippedPaths.push(normalizedPath);
+      continue;
+    }
+
+    const absPath = await resolveProjectPath(options.projectRoot, normalizedPath);
+    const original = await readFile(absPath, 'utf8');
+    const updated = applyTextEditsToContent(original, change.edits);
+    if (updated === original) {
+      skippedPaths.push(normalizedPath);
+      continue;
+    }
+
+    const saved = await saveProjectFile({
+      projectRoot: options.projectRoot,
+      relativePath: normalizedPath,
+      content: updated,
+    });
+    appliedPaths.push(saved.path);
+    await options.notifySaved?.(saved.path, updated).catch(() => undefined);
+  }
+
+  return { appliedPaths, skippedPaths };
+}

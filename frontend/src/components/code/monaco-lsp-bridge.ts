@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-21T06:13:00-08:00
+ * @updated 2026-12-21T06:18:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -12,16 +12,22 @@ import {
   type LspDiagnostic,
   type LspDocumentSymbol,
   type LspLocation,
+  type LspWorkspaceEdit,
+  type LspWorkspaceFileEdit,
 } from '@shared/lsp';
 import {
+  applyLspWorkspaceEdit,
   closeLspDocument,
   formatLspDocument,
+  getLspCodeActions,
   getLspCompletion,
   getLspDefinition,
   getLspDiagnostics,
   getLspDocumentSymbols,
   getLspHover,
   getLspSignatureHelp,
+  prepareLspRename,
+  renameLspSymbol,
   resolveLspCompletionItem,
   syncLspDocument,
 } from '@/api/lsp';
@@ -289,6 +295,46 @@ function resolveModelProjectAndPath(
   return { projectId, filePath };
 }
 
+export function partitionWorkspaceEditByOpenModels(
+  monaco: Pick<typeof Monaco, 'Uri' | 'editor'>,
+  projectId: string,
+  edit: LspWorkspaceEdit,
+): {
+  readonly openEdits: Monaco.languages.IWorkspaceTextEdit[];
+  readonly closedChanges: LspWorkspaceFileEdit[];
+} {
+  const openModels = typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
+  const openUriSet = new Set(openModels.map((m) => m.uri.toString()));
+  const openEdits: Monaco.languages.IWorkspaceTextEdit[] = [];
+  const closedChanges: LspWorkspaceFileEdit[] = [];
+
+  for (const fileEdit of edit.changes) {
+    const normalized = fileEdit.path.replace(/^\/+/u, '');
+    const uri = monaco.Uri.parse(`atelier://${encodeURIComponent(projectId)}/${normalized}`);
+    if (openUriSet.has(uri.toString())) {
+      for (const te of fileEdit.edits) {
+        openEdits.push({
+          resource: uri,
+          versionId: undefined,
+          textEdit: {
+            range: {
+              startLineNumber: te.range.line,
+              startColumn: te.range.column,
+              endLineNumber: te.range.endLine,
+              endColumn: te.range.endColumn,
+            },
+            text: te.newText,
+          },
+        });
+      }
+    } else {
+      closedChanges.push(fileEdit);
+    }
+  }
+
+  return { openEdits, closedChanges };
+}
+
 export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
   if (providersRegistered) return;
   providersRegistered = true;
@@ -478,6 +524,136 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
         }
       },
     });
+  }
+
+  if (typeof monaco.languages.registerCodeActionProvider === 'function') {
+    for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+      monaco.languages.registerCodeActionProvider(lang, {
+        async provideCodeActions(model, range, context, token) {
+          const ctx = modelContexts.get(model);
+          if (!ctx) return { actions: [], dispose: () => {} };
+          const ac = new AbortController();
+          const cancelSub = token.onCancellationRequested(() => ac.abort());
+          try {
+            await ctx.flushSyncNow();
+            if (token.isCancellationRequested || model.isDisposed()) {
+              return { actions: [], dispose: () => {} };
+            }
+            const rawActions = await getLspCodeActions(
+              ctx.projectId,
+              {
+                path: ctx.filePath,
+                range: {
+                  line: range.startLineNumber,
+                  column: range.startColumn,
+                  endLine: range.endLineNumber,
+                  endColumn: range.endColumn,
+                },
+                ...(context.only ? { only: [context.only] } : {}),
+              },
+              ac.signal,
+            );
+            if (token.isCancellationRequested) return { actions: [], dispose: () => {} };
+            const mapped: Monaco.languages.CodeAction[] = [];
+            for (const act of rawActions) {
+              if (!act.edit) continue;
+              const { openEdits } = partitionWorkspaceEditByOpenModels(
+                monaco,
+                ctx.projectId,
+                act.edit,
+              );
+              if (openEdits.length === 0) continue;
+              mapped.push({
+                title: act.title,
+                ...(act.kind ? { kind: act.kind } : {}),
+                ...(act.isPreferred !== undefined ? { isPreferred: act.isPreferred } : {}),
+                edit: { edits: openEdits },
+              });
+            }
+            return { actions: mapped, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          } finally {
+            cancelSub.dispose();
+          }
+        },
+      });
+    }
+  }
+
+  if (typeof monaco.languages.registerRenameProvider === 'function') {
+    for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+      monaco.languages.registerRenameProvider(lang, {
+        async resolveRenameLocation(model, position, token) {
+          const ctx = modelContexts.get(model);
+          if (!ctx) return { range: new monaco.Range(1, 1, 1, 1), text: '', rejectReason: 'LSP not attached' };
+          const ac = new AbortController();
+          const cancelSub = token.onCancellationRequested(() => ac.abort());
+          try {
+            await ctx.flushSyncNow();
+            if (token.isCancellationRequested || model.isDisposed()) return null;
+            const prepared = await prepareLspRename(
+              ctx.projectId,
+              { path: ctx.filePath, line: position.lineNumber, column: position.column },
+              ac.signal,
+            );
+            if (!prepared) return null;
+            const targetRange = {
+              startLineNumber: prepared.range.line,
+              startColumn: prepared.range.column,
+              endLineNumber: prepared.range.endLine,
+              endColumn: prepared.range.endColumn,
+            };
+            const text =
+              prepared.placeholder ??
+              (typeof model.getValueInRange === 'function' ? model.getValueInRange(targetRange) : '');
+            return { range: targetRange, text };
+          } catch {
+            return null;
+          } finally {
+            cancelSub.dispose();
+          }
+        },
+        async provideRenameEdits(model, position, newName, token) {
+          const ctx = modelContexts.get(model);
+          if (!ctx) return { edits: [] };
+          const ac = new AbortController();
+          const cancelSub = token.onCancellationRequested(() => ac.abort());
+          try {
+            await ctx.flushSyncNow();
+            if (token.isCancellationRequested || model.isDisposed()) return { edits: [] };
+            const edit = await renameLspSymbol(
+              ctx.projectId,
+              {
+                path: ctx.filePath,
+                line: position.lineNumber,
+                column: position.column,
+                newName,
+              },
+              ac.signal,
+            );
+            if (!edit || token.isCancellationRequested) return { edits: [] };
+            const { openEdits, closedChanges } = partitionWorkspaceEditByOpenModels(
+              monaco,
+              ctx.projectId,
+              edit,
+            );
+            if (closedChanges.length > 0) {
+              await applyLspWorkspaceEdit(
+                ctx.projectId,
+                { changes: closedChanges },
+                ac.signal,
+              );
+            }
+            return { edits: openEdits };
+          } catch {
+            return { edits: [] };
+          } finally {
+            cancelSub.dispose();
+          }
+        },
+      });
+    }
   }
 
   if (typeof monaco.languages.registerDocumentFormattingEditProvider === 'function') {

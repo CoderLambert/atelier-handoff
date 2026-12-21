@@ -8,7 +8,9 @@ import { dirname, posix } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
+  lspApplyWorkspaceEditRequestSchema,
   lspCloseDocumentRequestSchema,
+  lspCodeActionRequestSchema,
   lspCompletionRequestSchema,
   lspCompletionResolveRequestSchema,
   lspDocumentSymbolsRequestSchema,
@@ -16,6 +18,7 @@ import {
   lspPathEntriesRequestSchema,
   lspPositionRequestSchema,
   lspReferencesRequestSchema,
+  lspRenameRequestSchema,
   lspSeveritySchema,
   lspSignatureHelpRequestSchema,
   lspSyncDocumentRequestSchema,
@@ -25,6 +28,7 @@ import {
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import {
+  applyWorkspaceEditToDisk,
   formatProjectDocument,
   MAX_EDITABLE_FILE_BYTES,
   saveProjectFile,
@@ -247,6 +251,66 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       const input = lspSyncDocumentRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
       await lsp.syncDocument(projectId, input.path, input.content, input.version);
       return json(res, { ok: true });
+    }
+
+    if (action === 'code-actions' && method === 'POST') {
+      const input = lspCodeActionRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const actions = await lsp.getCodeActions(projectId, input.path, input.range, {
+          only: input.only,
+          signal,
+        });
+        return json(res, { actions });
+      });
+    }
+
+    if (action === 'prepare-rename' && method === 'POST') {
+      const input = lspPositionRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const prepared = await lsp.prepareRename(
+          projectId,
+          input.path,
+          input.line,
+          input.column,
+          signal,
+        );
+        return json(res, { prepared });
+      });
+    }
+
+    if (action === 'rename' && method === 'POST') {
+      const input = lspRenameRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const edit = await lsp.renameSymbol(
+          projectId,
+          input.path,
+          input.line,
+          input.column,
+          input.newName,
+          signal,
+        );
+        return json(res, { edit });
+      });
+    }
+
+    if (action === 'apply-workspace-edit' && method === 'POST') {
+      if (isShuttingDown()) {
+        throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
+      }
+      const projectRoot = resolveProjectRoot(projectId);
+      if (!projectRoot) {
+        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+      }
+      const input = lspApplyWorkspaceEditRequestSchema.parse(
+        await body(req, MAX_CONTENT_BODY_BYTES),
+      );
+      const result = await applyWorkspaceEditToDisk({
+        projectRoot,
+        changes: input.changes,
+        excludePaths: input.excludePaths,
+        notifySaved: (relPath, content) => lsp.notifySaved(projectId, relPath, content),
+      });
+      return json(res, result);
     }
 
     if (action === 'format' && method === 'POST') {

@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T03:20:00-08:00
+ * @updated 2026-12-21T06:17:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import {
   type MessageConnection,
 } from 'vscode-jsonrpc/node';
 import {
+  CodeActionRequest,
   CompletionRequest,
   CompletionResolveRequest,
   DefinitionRequest,
@@ -29,8 +30,10 @@ import {
   HoverRequest,
   InitializeRequest,
   InitializedNotification,
+  PrepareRenameRequest,
   PublishDiagnosticsNotification,
   ReferencesRequest,
+  RenameRequest,
   ShutdownRequest,
   SignatureHelpRequest,
   SignatureHelpTriggerKind,
@@ -58,6 +61,11 @@ import {
   toProtocolCompletionItem,
 } from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
+import {
+  normalizeProtocolCodeActions,
+  normalizeProtocolPrepareRename,
+  normalizeProtocolWorkspaceEdit,
+} from './workspace-edit.js';
 import { languageIdForPath } from './registry.js';
 import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
 
@@ -412,6 +420,9 @@ export async function createStdioLspClient(options: {
   let supportsCompletion = false;
   let supportsCompletionResolve = false;
   let supportsSignatureHelp = false;
+  let supportsCodeAction = false;
+  let supportsRename = false;
+  let supportsPrepareRename = false;
   try {
     const rootUri = pathToFileURL(spec.root).href;
     const initResult = await sendCancellableRequest(
@@ -463,6 +474,17 @@ export async function createStdioLspClient(options: {
                     },
                   },
                 },
+                codeAction: {
+                  codeActionLiteralSupport: {
+                    codeActionKind: {
+                      valueSet: ['quickfix', 'refactor', 'source', 'source.organizeImports', 'source.fixAll'],
+                    },
+                  },
+                  isPreferredSupport: true,
+                },
+                rename: {
+                  prepareSupport: true,
+                },
               },
             },
           },
@@ -479,6 +501,12 @@ export async function createStdioLspClient(options: {
       typeof completionCap === 'object' && completionCap !== null && completionCap.resolveProvider,
     );
     supportsSignatureHelp = Boolean(initResult.capabilities?.signatureHelpProvider);
+    supportsCodeAction = Boolean(initResult.capabilities?.codeActionProvider);
+    const renameCap = initResult.capabilities?.renameProvider;
+    supportsRename = Boolean(renameCap);
+    supportsPrepareRename = Boolean(
+      typeof renameCap === 'object' && renameCap !== null && renameCap.prepareProvider,
+    );
     await connection.sendNotification(InitializedNotification.type, {});
     state = 'ready';
   } catch (error) {
@@ -895,6 +923,71 @@ export async function createStdioLspClient(options: {
         reqOptions.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
       );
       return normalizeSignatureHelp(raw);
+    },
+
+    async getCodeActions(relativePath, range, reqOptions = {}) {
+      if (!supportsCodeAction || disposed) return [];
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            CodeActionRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              range: {
+                start: { line: Math.max(0, range.line - 1), character: Math.max(0, range.column - 1) },
+                end: { line: Math.max(0, range.endLine - 1), character: Math.max(0, range.endColumn - 1) },
+              },
+              context: {
+                diagnostics: [],
+                ...(reqOptions.only && reqOptions.only.length > 0 ? { only: [...reqOptions.only] } : {}),
+              },
+            },
+            token,
+          ),
+        reqOptions.signal,
+        DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeProtocolCodeActions(raw, projectRoot, spec.serverId);
+    },
+
+    async prepareRename(relativePath, line, column, signal) {
+      if (!supportsPrepareRename || disposed) return null;
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            PrepareRenameRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+        DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeProtocolPrepareRename(raw);
+    },
+
+    async renameSymbol(relativePath, line, column, newName, signal) {
+      if (!supportsRename || disposed) return null;
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            RenameRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+              newName,
+            },
+            token,
+          ),
+        signal,
+        DEFAULT_REQUEST_TIMEOUT_MS,
+      );
+      return normalizeProtocolWorkspaceEdit(raw, projectRoot);
     },
 
     getStatus() {

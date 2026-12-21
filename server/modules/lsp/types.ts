@@ -1,9 +1,10 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
  * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
- * @updated 2026-12-21T03:15:00-08:00
+ * @updated 2026-12-21T06:17:00-08:00
  */
 import type {
+  LspCodeAction,
   LspCompletionItem,
   LspCompletionList,
   LspCompletionTriggerKind,
@@ -13,10 +14,13 @@ import type {
   LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspPrepareRenameResponse,
+  LspRange,
   LspServerStatus,
   LspSeverity,
   LspSignatureHelp,
   LspStatusSummary,
+  LspWorkspaceEdit,
 } from '#shared/lsp/index.js';
 
 export interface LspBackendClient {
@@ -83,6 +87,24 @@ export interface LspBackendClient {
       readonly timeoutMs?: number;
     },
   ): Promise<LspSignatureHelp | null>;
+  getCodeActions?(
+    relativePath: string,
+    range: LspRange,
+    options?: { readonly only?: readonly string[]; readonly signal?: AbortSignal },
+  ): Promise<readonly LspCodeAction[]>;
+  prepareRename?(
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<LspPrepareRenameResponse | null>;
+  renameSymbol?(
+    relativePath: string,
+    line: number,
+    column: number,
+    newName: string,
+    signal?: AbortSignal,
+  ): Promise<LspWorkspaceEdit | null>;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }
@@ -191,6 +213,27 @@ export interface LspManager {
       readonly signal?: AbortSignal;
     },
   ): Promise<LspSignatureHelp | null>;
+  getCodeActions(
+    projectId: string,
+    relativePath: string,
+    range: LspRange,
+    options?: { readonly only?: readonly string[]; readonly signal?: AbortSignal },
+  ): Promise<readonly LspCodeAction[]>;
+  prepareRename(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    signal?: AbortSignal,
+  ): Promise<LspPrepareRenameResponse | null>;
+  renameSymbol(
+    projectId: string,
+    relativePath: string,
+    line: number,
+    column: number,
+    newName: string,
+    signal?: AbortSignal,
+  ): Promise<LspWorkspaceEdit | null>;
   syncDocument(
     projectId: string,
     relativePath: string,

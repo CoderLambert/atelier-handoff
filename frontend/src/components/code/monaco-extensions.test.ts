@@ -18,7 +18,7 @@ import {
 } from '@shared/editor-extensions';
 import type { LspPathEntry } from '@shared/lsp';
 import { MonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
-import { attachModelToBackendLsp } from './monaco-lsp-bridge';
+import { attachModelToBackendLsp, partitionWorkspaceEditByOpenModels } from './monaco-lsp-bridge';
 import {
   mapLspCompletionItemToMonaco,
   mapLspSignatureHelpToMonaco,
@@ -1399,4 +1399,35 @@ test('M3: MonacoModeCoordinator yields builtin formatting and runFormatOnSave en
       }),
   });
   assert.equal(savedTimeout, 'const c=3\n');
+});
+
+test('M3: partitionWorkspaceEditByOpenModels separates open Monaco tabs from closed disk files', () => {
+  const openUri = 'atelier://proj-1/src/open.ts';
+  const fakeMonaco = {
+    Uri: {
+      parse: (raw: string) => ({ toString: () => raw }),
+    },
+    editor: {
+      getModels: () => [{ uri: { toString: () => openUri } }],
+    },
+  } as unknown as Pick<typeof Monaco, 'Uri' | 'editor'>;
+
+  const { openEdits, closedChanges } = partitionWorkspaceEditByOpenModels(fakeMonaco, 'proj-1', {
+    changes: [
+      {
+        path: 'src/open.ts',
+        edits: [{ range: { line: 2, column: 3, endLine: 2, endColumn: 6 }, newText: 'nextName' }],
+      },
+      {
+        path: 'src/closed.ts',
+        edits: [{ range: { line: 5, column: 1, endLine: 5, endColumn: 4 }, newText: 'nextName' }],
+      },
+    ],
+  });
+
+  assert.equal(openEdits.length, 1);
+  assert.equal(openEdits[0]?.resource.toString(), openUri);
+  assert.equal(openEdits[0]?.textEdit.text, 'nextName');
+  assert.equal(closedChanges.length, 1);
+  assert.equal(closedChanges[0]?.path, 'src/closed.ts');
 });

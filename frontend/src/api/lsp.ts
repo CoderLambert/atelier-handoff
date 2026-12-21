@@ -1,10 +1,12 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-21T06:12:00-08:00
+ * @updated 2026-12-21T06:18:00-08:00
  */
 import { z } from 'zod';
 import {
+  lspApplyWorkspaceEditResponseSchema,
+  lspCodeActionSchema,
   lspCompletionItemSchema,
   lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
@@ -13,9 +15,15 @@ import {
   lspHoverResultSchema,
   lspLocationSchema,
   lspPathEntriesResponseSchema,
+  lspPrepareRenameResponseSchema,
   lspSignatureHelpSchema,
   lspStatusSummarySchema,
+  lspWorkspaceEditSchema,
   saveProjectFileResponseSchema,
+  type LspApplyWorkspaceEditRequest,
+  type LspApplyWorkspaceEditResponse,
+  type LspCodeAction,
+  type LspCodeActionRequest,
   type LspCompletionItem,
   type LspCompletionList,
   type LspCompletionTriggerKind,
@@ -26,9 +34,12 @@ import {
   type LspHoverResult,
   type LspLocation,
   type LspPathEntry,
+  type LspPrepareRenameResponse,
+  type LspRenameRequest,
   type LspSeverity,
   type LspSignatureHelp,
   type LspStatusSummary,
+  type LspWorkspaceEdit,
   type SaveProjectFileRequest,
   type SaveProjectFileResponse,
 } from '@shared/lsp';
@@ -52,6 +63,18 @@ const lspCompletionResolveResponseSchema = z.looseObject({
 
 const lspSignatureHelpResponseSchema = z.looseObject({
   signatureHelp: lspSignatureHelpSchema.nullable(),
+});
+
+const lspCodeActionsResponseSchema = z.looseObject({
+  actions: z.array(lspCodeActionSchema),
+});
+
+const lspPrepareRenameWrapSchema = z.looseObject({
+  prepared: lspPrepareRenameResponseSchema.nullable(),
+});
+
+const lspRenameWrapSchema = z.looseObject({
+  edit: lspWorkspaceEditSchema.nullable(),
 });
 
 const lspOkResponseSchema = z.looseObject({
@@ -230,6 +253,61 @@ export async function syncLspDocument(
     body: request,
     signal,
     schema: lspOkResponseSchema,
+  });
+}
+
+export async function getLspCodeActions(
+  projectId: string,
+  request: LspCodeActionRequest,
+  signal?: AbortSignal,
+): Promise<readonly LspCodeAction[]> {
+  const res = await api(`${projectLspBase(projectId)}/code-actions`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCodeActionsResponseSchema,
+  });
+  return res.actions;
+}
+
+export async function prepareLspRename(
+  projectId: string,
+  request: { readonly path: string; readonly line: number; readonly column: number },
+  signal?: AbortSignal,
+): Promise<LspPrepareRenameResponse | null> {
+  const res = await api(`${projectLspBase(projectId)}/prepare-rename`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspPrepareRenameWrapSchema,
+  });
+  return res.prepared;
+}
+
+export async function renameLspSymbol(
+  projectId: string,
+  request: LspRenameRequest,
+  signal?: AbortSignal,
+): Promise<LspWorkspaceEdit | null> {
+  const res = await api(`${projectLspBase(projectId)}/rename`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspRenameWrapSchema,
+  });
+  return res.edit;
+}
+
+export function applyLspWorkspaceEdit(
+  projectId: string,
+  request: LspApplyWorkspaceEditRequest,
+  signal?: AbortSignal,
+): Promise<LspApplyWorkspaceEditResponse> {
+  return api(`${projectLspBase(projectId)}/apply-workspace-edit`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspApplyWorkspaceEditResponseSchema,
   });
 }
 

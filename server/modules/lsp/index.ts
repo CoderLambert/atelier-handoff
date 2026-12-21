@@ -10,3 +10,4 @@ export * from './manager.js';
 export * from './registry.js';
 export * from './tailwindcss-adapter.js';
 export * from './types.js';
+export * from './workspace-edit.js';
