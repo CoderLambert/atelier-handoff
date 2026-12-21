@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T04:10:00-08:00
+ * @updated 2026-12-21T08:13:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -23,6 +23,7 @@ import {
   editorTabsPersistenceKey,
   EMPTY_EDITOR_TABS_STATE,
   findDirtyTabsByPrefix,
+  getEditorTab,
   hydrateEditorTabs,
   markTabLoaded,
   markTabSaved,
@@ -53,7 +54,9 @@ import {
   type BottomDrawerTab,
   type CodeExplorerActions,
   type EditorTabsActions,
+  type FileStatResponse,
   type ProjectDiagnosticsSnapshot,
+  type ReadFileResponse,
   type ReferencesPanelActions,
   type ReferencesQueryState,
   type WorkspaceSearchActions,
@@ -480,6 +483,7 @@ export function activate(sdk: AtelierHostSDK): void {
       };
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
+      ensureAiTouchedChannel(projectId);
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -527,6 +531,62 @@ export function activate(sdk: AtelierHostSDK): void {
   const aiTouchedSubscribedScopes = new Set<string>();
   const aiTouchedRevisions = new Map<string, number>();
   const aiTouchedUnsubscribers = new Map<string, () => void>();
+  const externalSyncGens = new Map<string, number>();
+
+  const syncCleanTabsFromDisk = (projectId: string | null, rawPaths: readonly string[]): void => {
+    if (tabsStoreDisposed || !Array.isArray(rawPaths) || rawPaths.length === 0) return;
+    const key = scopeKey(projectId);
+    const uniquePaths = new Set<string>();
+    for (const raw of rawPaths) {
+      if (typeof raw !== 'string') continue;
+      const normalized = raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+      if (normalized) uniquePaths.add(normalized);
+    }
+    if (uniquePaths.size === 0) return;
+
+    const currentTabs = getTabsState(projectId);
+    for (const filePath of uniquePaths) {
+      const tab = getEditorTab(currentTabs, filePath);
+      if (!tab || tab.isDirty) continue;
+
+      const genKey = `${key}::${filePath}`;
+      const nextGen = (externalSyncGens.get(genKey) ?? 0) + 1;
+      externalSyncGens.set(genKey, nextGen);
+
+      void Promise.allSettled([
+        sdk.worker.call<ReadFileResponse>('fs.readFile', { path: filePath }, { projectId }),
+        sdk.worker.call<FileStatResponse>('fs.stat', { path: filePath }, { projectId }),
+      ]).then(([readRes, statRes]) => {
+        if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+        if (readRes.status !== 'fulfilled') return;
+        const latestTab = getEditorTab(getTabsState(projectId), filePath);
+        if (!latestTab || latestTab.isDirty) return;
+
+        const freshContent = String(readRes.value?.content ?? '');
+        const st = statRes.status === 'fulfilled' ? statRes.value : undefined;
+        const mtimeMs =
+          typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined;
+        const fileSize = st?.size !== undefined ? Number(st.size) || 0 : undefined;
+
+        if (
+          latestTab.loaded &&
+          latestTab.savedContent === freshContent &&
+          mtimeMs === latestTab.mtimeMs
+        ) {
+          return;
+        }
+        updateTabsState(projectId, (prev) => {
+          const live = getEditorTab(prev, filePath);
+          if (!live || live.isDirty) return prev;
+          return markTabLoaded(prev, filePath, freshContent, {
+            mtimeMs,
+            fileSize,
+            forceReload: false,
+          });
+        });
+      });
+    }
+  };
 
   const bumpAiTouchedRev = (key: string): number => {
     const next = (aiTouchedRevisions.get(key) ?? 0) + 1;
@@ -565,11 +625,16 @@ export function activate(sdk: AtelierHostSDK): void {
             if (evt.event !== 'workspace.aiTouched') return;
             const payload = evt.payload as {
               readonly files?: readonly AiTouchedFileEntry[];
+              readonly latestPaths?: readonly string[];
             } | null;
             const files = payload?.files;
             if (Array.isArray(files)) {
               bumpAiTouchedRev(key);
               aiTouchedStore.update(projectId, () => files);
+            }
+            const latestPaths = payload?.latestPaths;
+            if (Array.isArray(latestPaths) && latestPaths.length > 0) {
+              syncCleanTabsFromDisk(projectId, latestPaths);
             }
           },
           { projectId },
@@ -593,6 +658,7 @@ export function activate(sdk: AtelierHostSDK): void {
     aiTouchedFetchedScopes.clear();
     aiTouchedSubscribedScopes.clear();
     aiTouchedRevisions.clear();
+    externalSyncGens.clear();
     aiTouchedStore.clear();
     for (const unsub of aiTouchedUnsubscribers.values()) {
       try {

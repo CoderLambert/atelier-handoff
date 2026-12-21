@@ -7654,6 +7654,7 @@ function activate(sdk) {
       };
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
+      ensureAiTouchedChannel(projectId);
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -7688,6 +7689,51 @@ function activate(sdk) {
   const aiTouchedSubscribedScopes = /* @__PURE__ */ new Set();
   const aiTouchedRevisions = /* @__PURE__ */ new Map();
   const aiTouchedUnsubscribers = /* @__PURE__ */ new Map();
+  const externalSyncGens = /* @__PURE__ */ new Map();
+  const syncCleanTabsFromDisk = (projectId, rawPaths) => {
+    if (tabsStoreDisposed || !Array.isArray(rawPaths) || rawPaths.length === 0) return;
+    const key = scopeKey(projectId);
+    const uniquePaths = /* @__PURE__ */ new Set();
+    for (const raw of rawPaths) {
+      if (typeof raw !== "string") continue;
+      const normalized = raw.replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
+      if (normalized) uniquePaths.add(normalized);
+    }
+    if (uniquePaths.size === 0) return;
+    const currentTabs = getTabsState(projectId);
+    for (const filePath of uniquePaths) {
+      const tab = getEditorTab(currentTabs, filePath);
+      if (!tab || tab.isDirty) continue;
+      const genKey = `${key}::${filePath}`;
+      const nextGen = (externalSyncGens.get(genKey) ?? 0) + 1;
+      externalSyncGens.set(genKey, nextGen);
+      void Promise.allSettled([
+        sdk.worker.call("fs.readFile", { path: filePath }, { projectId }),
+        sdk.worker.call("fs.stat", { path: filePath }, { projectId })
+      ]).then(([readRes, statRes]) => {
+        if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+        if (readRes.status !== "fulfilled") return;
+        const latestTab = getEditorTab(getTabsState(projectId), filePath);
+        if (!latestTab || latestTab.isDirty) return;
+        const freshContent = String(readRes.value?.content ?? "");
+        const st = statRes.status === "fulfilled" ? statRes.value : void 0;
+        const mtimeMs = typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs) ? st.mtimeMs : void 0;
+        const fileSize = st?.size !== void 0 ? Number(st.size) || 0 : void 0;
+        if (latestTab.loaded && latestTab.savedContent === freshContent && mtimeMs === latestTab.mtimeMs) {
+          return;
+        }
+        updateTabsState(projectId, (prev) => {
+          const live = getEditorTab(prev, filePath);
+          if (!live || live.isDirty) return prev;
+          return markTabLoaded(prev, filePath, freshContent, {
+            mtimeMs,
+            fileSize,
+            forceReload: false
+          });
+        });
+      });
+    }
+  };
   const bumpAiTouchedRev = (key) => {
     const next = (aiTouchedRevisions.get(key) ?? 0) + 1;
     aiTouchedRevisions.set(key, next);
@@ -7720,6 +7766,10 @@ function activate(sdk) {
             bumpAiTouchedRev(key);
             aiTouchedStore.update(projectId, () => files);
           }
+          const latestPaths = payload?.latestPaths;
+          if (Array.isArray(latestPaths) && latestPaths.length > 0) {
+            syncCleanTabsFromDisk(projectId, latestPaths);
+          }
         },
         { projectId }
       ).then((unsub) => {
@@ -7739,6 +7789,7 @@ function activate(sdk) {
     aiTouchedFetchedScopes.clear();
     aiTouchedSubscribedScopes.clear();
     aiTouchedRevisions.clear();
+    externalSyncGens.clear();
     aiTouchedStore.clear();
     for (const unsub of aiTouchedUnsubscribers.values()) {
       try {
