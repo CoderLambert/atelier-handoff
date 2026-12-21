@@ -247,6 +247,12 @@ const EN_MESSAGES = {
   'editorExtensions.items.pathIntellisense.name': 'Path IntelliSense',
   'editorExtensions.items.pathIntellisense.description':
     'Relative file and directory path completions inside imports and strings.',
+  'editorExtensions.items.todoHighlight.name': 'TODO / FIXME Highlight',
+  'editorExtensions.items.todoHighlight.description':
+    'Subtle semantic highlights for TODO, FIXME, BUG, HACK, and NOTE comment tags.',
+  'editorExtensions.items.jsonSchemas.name': 'Built-in JSON Schemas',
+  'editorExtensions.items.jsonSchemas.description':
+    'Offline validation and completions for package.json, tsconfig.json, and atelier-plugin.json.',
 } as const;
 
 export type PluginMessageKey = keyof typeof EN_MESSAGES;
@@ -473,6 +479,12 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.pathIntellisense.name': '相对路径智能补全',
   'editorExtensions.items.pathIntellisense.description':
     '在 import/路径字符串内输入 ./ 或 ../ 时自动补全工作区文件与目录。',
+  'editorExtensions.items.todoHighlight.name': 'TODO / FIXME 注释高亮',
+  'editorExtensions.items.todoHighlight.description':
+    '以语义主题色弱高亮 TODO、FIXME、BUG、HACK 与 NOTE 注释标记。',
+  'editorExtensions.items.jsonSchemas.name': '内置离线 JSON Schema',
+  'editorExtensions.items.jsonSchemas.description':
+    '为 package.json、tsconfig.json 与 atelier-plugin.json 提供离线字段补全与校验。',
 };
 
 export const PLUGIN_I18N_DICTIONARIES: Readonly<

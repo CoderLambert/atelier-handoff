@@ -257,7 +257,11 @@ var EN_MESSAGES = {
   "editorExtensions.items.biome.name": "Biome Formatter",
   "editorExtensions.items.biome.description": "Fast formatting for TS/JS, JSON, and CSS using workspace or system Biome.",
   "editorExtensions.items.pathIntellisense.name": "Path IntelliSense",
-  "editorExtensions.items.pathIntellisense.description": "Relative file and directory path completions inside imports and strings."
+  "editorExtensions.items.pathIntellisense.description": "Relative file and directory path completions inside imports and strings.",
+  "editorExtensions.items.todoHighlight.name": "TODO / FIXME Highlight",
+  "editorExtensions.items.todoHighlight.description": "Subtle semantic highlights for TODO, FIXME, BUG, HACK, and NOTE comment tags.",
+  "editorExtensions.items.jsonSchemas.name": "Built-in JSON Schemas",
+  "editorExtensions.items.jsonSchemas.description": "Offline validation and completions for package.json, tsconfig.json, and atelier-plugin.json."
 };
 var ZH_MESSAGES = {
   // Explorer & File Tree
@@ -460,7 +464,11 @@ var ZH_MESSAGES = {
   "editorExtensions.items.biome.name": "Biome \u4EE3\u7801\u683C\u5F0F\u5316",
   "editorExtensions.items.biome.description": "\u4F7F\u7528\u5DE5\u4F5C\u533A\u6216\u672C\u673A Biome \u9AD8\u901F\u683C\u5F0F\u5316 TS/JS\u3001JSON \u4E0E CSS\u3002",
   "editorExtensions.items.pathIntellisense.name": "\u76F8\u5BF9\u8DEF\u5F84\u667A\u80FD\u8865\u5168",
-  "editorExtensions.items.pathIntellisense.description": "\u5728 import/\u8DEF\u5F84\u5B57\u7B26\u4E32\u5185\u8F93\u5165 ./ \u6216 ../ \u65F6\u81EA\u52A8\u8865\u5168\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E0E\u76EE\u5F55\u3002"
+  "editorExtensions.items.pathIntellisense.description": "\u5728 import/\u8DEF\u5F84\u5B57\u7B26\u4E32\u5185\u8F93\u5165 ./ \u6216 ../ \u65F6\u81EA\u52A8\u8865\u5168\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E0E\u76EE\u5F55\u3002",
+  "editorExtensions.items.todoHighlight.name": "TODO / FIXME \u6CE8\u91CA\u9AD8\u4EAE",
+  "editorExtensions.items.todoHighlight.description": "\u4EE5\u8BED\u4E49\u4E3B\u9898\u8272\u5F31\u9AD8\u4EAE TODO\u3001FIXME\u3001BUG\u3001HACK \u4E0E NOTE \u6CE8\u91CA\u6807\u8BB0\u3002",
+  "editorExtensions.items.jsonSchemas.name": "\u5185\u7F6E\u79BB\u7EBF JSON Schema",
+  "editorExtensions.items.jsonSchemas.description": "\u4E3A package.json\u3001tsconfig.json \u4E0E atelier-plugin.json \u63D0\u4F9B\u79BB\u7EBF\u5B57\u6BB5\u8865\u5168\u4E0E\u6821\u9A8C\u3002"
 };
 var PLUGIN_I18N_DICTIONARIES = {
   en: EN_MESSAGES,

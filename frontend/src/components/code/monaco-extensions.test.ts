@@ -1431,3 +1431,71 @@ test('M3: partitionWorkspaceEditByOpenModels separates open Monaco tabs from clo
   assert.equal(closedChanges.length, 1);
   assert.equal(closedChanges[0]?.path, 'src/closed.ts');
 });
+
+test('M4: scanTodoHighlights detects comment markers with semantic kinds and ignores plain identifiers', async () => {
+  const { scanTodoHighlights } = await import('./extensions/todo-highlight');
+  const sample = [
+    '// TODO: wire retry backoff',
+    '/* FIXME(auth): handle expired token */',
+    '# NOTE: python comment',
+    'const todoItem = "not a comment";',
+    'const label = "HACK: inline marker";',
+    '/** @param x BUG: off by one */',
+  ].join('\n');
+  const hits = scanTodoHighlights(sample);
+  assert.equal(hits.length, 5);
+  assert.equal(hits[0]?.kind, 'todo');
+  assert.equal(hits[0]?.lineNumber, 1);
+  assert.equal(hits[1]?.kind, 'fixme');
+  assert.equal(hits[1]?.lineNumber, 2);
+  assert.equal(hits[2]?.kind, 'note');
+  assert.equal(hits[2]?.lineNumber, 3);
+  assert.equal(hits[3]?.kind, 'hack');
+  assert.equal(hits[3]?.lineNumber, 5);
+  assert.equal(hits[4]?.kind, 'fixme');
+  assert.equal(hits[4]?.lineNumber, 6);
+});
+
+test('M4: jsonSchemasExtension registers offline schemas and restores previous options on dispose', async () => {
+  const { jsonSchemasExtension, BUILTIN_OFFLINE_JSON_SCHEMAS } = await import('./extensions/json-schemas');
+  const customSchema = {
+    uri: 'https://example.com/custom.json',
+    fileMatch: ['custom.json'],
+    schema: { type: 'object' },
+  };
+  let options: { validate?: boolean; allowComments?: boolean; schemas?: readonly typeof customSchema[] } = {
+    validate: true,
+    allowComments: false,
+    schemas: [customSchema],
+  };
+  const mockMonaco = {
+    languages: {
+      json: {
+        jsonDefaults: {
+          get diagnosticsOptions() {
+            return options;
+          },
+          setDiagnosticsOptions(next: typeof options) {
+            options = next;
+          },
+        },
+      },
+    },
+  };
+
+  const disposable = jsonSchemasExtension.activate({
+    monaco: mockMonaco as typeof import('monaco-editor'),
+    getActiveModelContext: () => undefined,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+  });
+
+  assert.equal(options.schemas?.length, 1 + BUILTIN_OFFLINE_JSON_SCHEMAS.length);
+  assert.equal(options.schemas?.[0]?.uri, customSchema.uri);
+  assert.equal(options.allowComments, false);
+
+  disposable.dispose();
+  assert.equal(options.schemas?.length, 1);
+  assert.equal(options.schemas?.[0]?.uri, customSchema.uri);
+});
