@@ -79,7 +79,7 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
         type="button"
         className="ce-btn"
         onClick={() => actions.openDiffSurface('')}
-        title="Open Git Inspector"
+        title="Open Git Diff"
       >
         <GitBranch size={12} aria-hidden="true" />
         <span className="ce-status-branch">{offline ? 'IDE offline' : branch}</span>

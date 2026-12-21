@@ -111,9 +111,9 @@ export function CodeViewerSurface({
     const projectSwitched = prevProjectIdRef.current !== projectId;
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
+      refQueryGenRef.current += 1;
       setPendingClosePath(null);
       setConflict(null);
-      setReferencesState(null);
       return;
     }
     if (!paramPath) return;
@@ -457,7 +457,7 @@ export function CodeViewerSurface({
         });
       }
     },
-    [projectId, sdk],
+    [projectId, sdk, setDrawerTab, setReferencesState],
   );
 
   const canSave = Boolean(

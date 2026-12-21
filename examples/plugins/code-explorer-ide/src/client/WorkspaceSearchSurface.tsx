@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区代码搜索视图（同时适配 ide-sidebar 与 ide-main 槽位）。
- * @implementation 按 projectId 隔离搜索结果并用请求代次防并发串台；采用可换行紧凑布局适配 200-380px 窄侧栏，点击结果行直达对应文件与行列号。
- * @updated 2026-12-20T20:29:00-08:00
+ * @implementation 通过项目级共享 Store 按 projectId 分桶保存搜索词、选项与结果，并用请求代次防并发串台；采用可换行紧凑布局适配 200-380px 窄侧栏，点击结果行直达对应文件与行列号。
+ * @updated 2026-12-20T20:33:00-08:00
  */
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,19 +22,14 @@ export function WorkspaceSearchSurface({
   actions,
   variant = 'surface',
 }: WorkspaceSearchSurfaceProps) {
-  const [query, setQuery] = useState('');
-  const [caseSensitive, setCaseSensitive] = useState(false);
-  const [useRegex, setUseRegex] = useState(false);
+  const searchPanel = actions.useWorkspaceSearch(projectId);
+  const { query, caseSensitive, useRegex, result, error } = searchPanel.state;
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<SearchResult | null>(null);
-  const [error, setError] = useState('');
   const searchGenRef = useRef(0);
 
-  // Isolate search results per projectId and invalidate any in-flight search request.
+  // Invalidate any in-flight search request when switching projects; cached per-project state is restored automatically.
   useEffect(() => {
     searchGenRef.current += 1;
-    setResult(null);
-    setError('');
     setLoading(false);
   }, [projectId]);
 
@@ -44,7 +39,7 @@ export function WorkspaceSearchSurface({
     if (!q) return;
     const gen = ++searchGenRef.current;
     setLoading(true);
-    setError('');
+    searchPanel.setError('');
     try {
       const res = await sdk.worker.call<SearchResult>('search.grep', {
         query: q,
@@ -53,10 +48,10 @@ export function WorkspaceSearchSurface({
         maxMatches: 100,
       });
       if (searchGenRef.current !== gen) return;
-      setResult(res);
+      searchPanel.setResult(res);
     } catch (err) {
       if (searchGenRef.current !== gen) return;
-      setError(err instanceof Error ? err.message : String(err));
+      searchPanel.setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (searchGenRef.current === gen) {
         setLoading(false);
@@ -85,7 +80,7 @@ export function WorkspaceSearchSurface({
           type="text"
           className="ce-input ce-input--search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => searchPanel.setQuery(e.target.value)}
           placeholder="Search workspace files..."
           aria-label="Search workspace files"
           spellCheck={false}
@@ -96,7 +91,7 @@ export function WorkspaceSearchSurface({
             className="ce-btn ce-btn-outline"
             data-active={caseSensitive}
             aria-pressed={caseSensitive}
-            onClick={() => setCaseSensitive((v) => !v)}
+            onClick={() => searchPanel.setCaseSensitive(!caseSensitive)}
             title="Match case"
           >
             Aa
@@ -106,7 +101,7 @@ export function WorkspaceSearchSurface({
             className="ce-btn ce-btn-outline"
             data-active={useRegex}
             aria-pressed={useRegex}
-            onClick={() => setUseRegex((v) => !v)}
+            onClick={() => searchPanel.setUseRegex(!useRegex)}
             title="Use regular expression"
           >
             .*

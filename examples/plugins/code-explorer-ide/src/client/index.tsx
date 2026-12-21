@@ -28,6 +28,7 @@ import {
 } from './editor-tabs-store';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
+import { ProjectScopedStore } from './project-scoped-store';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
   CODE_EDITOR_RESOURCE_KEY,
@@ -41,6 +42,8 @@ import {
   type ProjectDiagnosticsSnapshot,
   type ReferencesPanelActions,
   type ReferencesQueryState,
+  type WorkspaceSearchActions,
+  type WorkspaceSearchState,
 } from './types';
 
 function injectStyles(): () => void {
@@ -75,6 +78,14 @@ interface ProjectReferencesPanelState {
 const EMPTY_REFERENCES_PANEL: ProjectReferencesPanelState = {
   activeTab: 'problems',
   referencesState: null,
+};
+
+const EMPTY_WORKSPACE_SEARCH: WorkspaceSearchState = {
+  query: '',
+  caseSensitive: false,
+  useRegex: false,
+  result: null,
+  error: '',
 };
 
 export function activate(sdk: AtelierHostSDK): void {
@@ -321,62 +332,113 @@ export function activate(sdk: AtelierHostSDK): void {
     );
   }
 
-  /* ── Shared Project-Scoped Problems/References Panel Store ── */
-  const refsByProject = new Map<string, ProjectReferencesPanelState>();
-  const refsListeners = new Set<
-    (changedScope: string, next: ProjectReferencesPanelState) => void
-  >();
-
-  function getRefsPanelState(projectId: string | null): ProjectReferencesPanelState {
-    return refsByProject.get(scopeKey(projectId)) ?? EMPTY_REFERENCES_PANEL;
-  }
-
-  function updateRefsPanelState(
-    projectId: string | null,
-    updater: (prev: ProjectReferencesPanelState) => ProjectReferencesPanelState,
-  ): void {
-    const scope = scopeKey(projectId);
-    const prev = refsByProject.get(scope) ?? EMPTY_REFERENCES_PANEL;
-    const next = updater(prev);
-    if (next === prev) return;
-    refsByProject.set(scope, next);
-    for (const listener of refsListeners) listener(scope, next);
-  }
+  /* ── Shared Project-Scoped Problems/References & Workspace Search Stores ── */
+  const refsStore = new ProjectScopedStore<ProjectReferencesPanelState>(EMPTY_REFERENCES_PANEL);
+  const searchStore = new ProjectScopedStore<WorkspaceSearchState>(EMPTY_WORKSPACE_SEARCH);
 
   function useReferencesPanel(projectId: string | null): ReferencesPanelActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<ProjectReferencesPanelState>(() =>
-      getRefsPanelState(projectId),
-    );
+    const [state, setState] = useState<ProjectReferencesPanelState>(() => refsStore.get(projectId));
 
     useEffect(() => {
       let alive = true;
-      setState(getRefsPanelState(projectId));
-      const listener = (changedScope: string, next: ProjectReferencesPanelState) => {
+      setState(refsStore.get(projectId));
+      return refsStore.subscribe((changedScope, next) => {
         if (alive && changedScope === scope) setState(next);
-      };
-      refsListeners.add(listener);
-      return () => {
-        alive = false;
-        refsListeners.delete(listener);
-      };
+      });
     }, [projectId, scope]);
+
+    const setActiveTab = useCallback(
+      (tab: BottomDrawerTab) => {
+        refsStore.update(projectId, (prev) =>
+          prev.activeTab === tab ? prev : { ...prev, activeTab: tab },
+        );
+      },
+      [projectId],
+    );
+
+    const setReferencesState = useCallback(
+      (nextRefs: ReferencesQueryState | null) => {
+        refsStore.update(projectId, (prev) => ({
+          ...prev,
+          referencesState: nextRefs,
+        }));
+      },
+      [projectId],
+    );
 
     return useMemo<ReferencesPanelActions>(
       () => ({
         activeTab: state.activeTab,
         referencesState: state.referencesState,
-        setActiveTab: (tab) =>
-          updateRefsPanelState(projectId, (prev) =>
-            prev.activeTab === tab ? prev : { ...prev, activeTab: tab },
-          ),
-        setReferencesState: (nextRefs) =>
-          updateRefsPanelState(projectId, (prev) => ({
-            ...prev,
-            referencesState: nextRefs,
-          })),
+        setActiveTab,
+        setReferencesState,
       }),
-      [projectId, state],
+      [state.activeTab, state.referencesState, setActiveTab, setReferencesState],
+    );
+  }
+
+  function useWorkspaceSearch(projectId: string | null): WorkspaceSearchActions {
+    const scope = scopeKey(projectId);
+    const [state, setState] = useState<WorkspaceSearchState>(() => searchStore.get(projectId));
+
+    useEffect(() => {
+      let alive = true;
+      setState(searchStore.get(projectId));
+      return searchStore.subscribe((changedScope, next) => {
+        if (alive && changedScope === scope) setState(next);
+      });
+    }, [projectId, scope]);
+
+    const setQuery = useCallback(
+      (query: string) => {
+        searchStore.update(projectId, (prev) => (prev.query === query ? prev : { ...prev, query }));
+      },
+      [projectId],
+    );
+
+    const setCaseSensitive = useCallback(
+      (caseSensitive: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.caseSensitive === caseSensitive ? prev : { ...prev, caseSensitive },
+        );
+      },
+      [projectId],
+    );
+
+    const setUseRegex = useCallback(
+      (useRegex: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.useRegex === useRegex ? prev : { ...prev, useRegex },
+        );
+      },
+      [projectId],
+    );
+
+    const setResult = useCallback(
+      (result: WorkspaceSearchState['result']) => {
+        searchStore.update(projectId, (prev) => ({ ...prev, result }));
+      },
+      [projectId],
+    );
+
+    const setError = useCallback(
+      (error: string) => {
+        searchStore.update(projectId, (prev) => (prev.error === error ? prev : { ...prev, error }));
+      },
+      [projectId],
+    );
+
+    return useMemo<WorkspaceSearchActions>(
+      () => ({
+        state,
+        setQuery,
+        setCaseSensitive,
+        setUseRegex,
+        setResult,
+        setError,
+      }),
+      [state, setQuery, setCaseSensitive, setUseRegex, setResult, setError],
     );
   }
 
@@ -385,8 +447,8 @@ export function activate(sdk: AtelierHostSDK): void {
     pinnedListeners.clear();
     tabsByProject.clear();
     tabsListeners.clear();
-    refsByProject.clear();
-    refsListeners.clear();
+    refsStore.clear();
+    searchStore.clear();
   });
 
   const actions: CodeExplorerActions = {
@@ -426,6 +488,7 @@ export function activate(sdk: AtelierHostSDK): void {
     useProjectDiagnostics,
     useEditorTabs,
     useReferencesPanel,
+    useWorkspaceSearch,
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
@@ -499,6 +562,7 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'branch-status',
       slot: 'status-bar',
+      title: 'Repository Status',
       order: 30,
       render: renderBranchStatus,
     }),

@@ -12,6 +12,7 @@ import {
   executeOpenDiffDelegation,
   GIT_RELEASE_PILOT_OPEN_DIFF_COMMAND,
 } from '../examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.js';
+import { ProjectScopedStore } from '../examples/plugins/code-explorer-ide/src/client/project-scoped-store.js';
 import {
   aggregateDiagnosticsByTreePath,
   mergeFileDiagnostics,
@@ -282,4 +283,32 @@ test('executeOpenDiffDelegation delegates to git-release-pilot and degrades clea
   assert.deepEqual(errRes, { ok: false, reason: 'error' });
   assert.equal(toasts.length, 3);
   assert.equal(toasts[2]?.tone, 'error');
+});
+
+test('ProjectScopedStore isolates state across projects and clears deterministically on deactivate', () => {
+  const store = new ProjectScopedStore<{ readonly query: string; readonly count: number }>({
+    query: '',
+    count: 0,
+  });
+  const events: Array<{ scope: string; query: string }> = [];
+  const unsub = store.subscribe((scope, next) => events.push({ scope, query: next.query }));
+
+  store.update('proj-a', () => ({ query: 'foo', count: 3 }));
+  store.update('proj-b', () => ({ query: 'bar', count: 1 }));
+
+  assert.deepEqual(store.get('proj-a'), { query: 'foo', count: 3 });
+  assert.deepEqual(store.get('proj-b'), { query: 'bar', count: 1 });
+  assert.deepEqual(store.get('proj-c'), { query: '', count: 0 });
+  assert.equal(events.length, 2);
+
+  unsub();
+  store.clear();
+  assert.deepEqual(store.get('proj-a'), { query: '', count: 0 });
+
+  // Regression guard: CodeViewerSurface must not wipe the target project's shared referencesState on project switch.
+  const codeViewerSrc = readFileSync(
+    resolve(process.cwd(), 'examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx'),
+    'utf8',
+  );
+  assert.equal(codeViewerSrc.includes('setReferencesState(null)'), false);
 });

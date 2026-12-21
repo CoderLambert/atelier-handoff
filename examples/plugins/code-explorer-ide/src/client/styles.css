@@ -409,7 +409,7 @@
   padding: 2px 4px;
 }
 
-/* ── Surfaces (CodeViewer, Git Inspector, Search) ── */
+/* ── Surfaces (CodeViewer, Search) ── */
 [data-plugin-id='community.code-explorer-ide'].ce-surface {
   display: flex;
   flex-direction: column;
@@ -440,91 +440,6 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {
   font-size: 11px;
   color: var(--ce-muted-fg);
-  font-family: var(--ce-font-mono);
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-branch-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--ce-muted-fg);
-  font-family: var(--ce-font-mono);
-}
-
-/* ── Git Inspector Split ── */
-[data-plugin-id='community.code-explorer-ide'] .ce-diff-split {
-  display: flex;
-  gap: 10px;
-  min-height: 0;
-  align-items: flex-start;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-diff-files {
-  width: 210px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 30vh;
-  overflow-y: auto;
-  border-right: 1px solid var(--ce-border);
-  padding-right: 8px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-diff-pane {
-  flex: 1;
-  min-width: 0;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 30vh;
-  overflow-y: auto;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border-radius: var(--ce-radius);
-  border: 1px solid var(--ce-border);
-  background: var(--ce-card);
-  font-size: 12px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-sha {
-  font-family: var(--ce-font-mono);
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--ce-muted);
-  color: var(--ce-muted-fg);
-  flex-shrink: 0;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-msg {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-meta {
-  font-size: 11px;
-  color: var(--ce-muted-fg);
-  flex-shrink: 0;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-commit-date {
-  font-size: 11px;
-  color: var(--ce-muted-fg);
-  flex-shrink: 0;
   font-family: var(--ce-font-mono);
 }
 
@@ -589,6 +504,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
   padding: 4px 8px;
   background: var(--ce-muted);
   font-size: 11px;

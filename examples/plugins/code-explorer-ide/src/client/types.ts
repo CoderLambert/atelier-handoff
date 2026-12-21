@@ -46,21 +46,6 @@ export interface GitStatusResponse {
   readonly files?: readonly GitStatusFile[];
 }
 
-export interface GitDiffResponse {
-  readonly diff?: string;
-}
-
-export interface GitCommit {
-  readonly oid?: string;
-  readonly summary?: string;
-  readonly author?: string;
-  readonly authoredAt?: string;
-}
-
-export interface GitLogResponse {
-  readonly commits?: readonly GitCommit[];
-}
-
 export interface SearchMatch {
   readonly path: string;
   readonly line: number;
@@ -138,6 +123,23 @@ export interface ReferencesPanelActions {
   readonly setReferencesState: (state: ReferencesQueryState | null) => void;
 }
 
+export interface WorkspaceSearchState {
+  readonly query: string;
+  readonly caseSensitive: boolean;
+  readonly useRegex: boolean;
+  readonly result: SearchResult | null;
+  readonly error: string;
+}
+
+export interface WorkspaceSearchActions {
+  readonly state: WorkspaceSearchState;
+  readonly setQuery: (query: string) => void;
+  readonly setCaseSensitive: (value: boolean) => void;
+  readonly setUseRegex: (value: boolean) => void;
+  readonly setResult: (result: SearchResult | null) => void;
+  readonly setError: (error: string) => void;
+}
+
 export interface CodeExplorerActions {
   readonly openFileSurface: (
     filePath: string,
@@ -153,6 +155,7 @@ export interface CodeExplorerActions {
   readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
+  readonly useWorkspaceSearch: (projectId: string | null) => WorkspaceSearchActions;
 }
 
 export function scopeKey(projectId: string | null): string {
