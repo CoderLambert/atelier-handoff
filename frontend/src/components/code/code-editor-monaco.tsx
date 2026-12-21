@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T17:16:00-08:00
+ * @updated 2026-12-20T22:50:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -230,7 +230,7 @@ export default function CodeEditorMonaco({
       style={{
         width: '100%',
         height: typeof height === 'number' ? `${height}px` : height,
-        minHeight: '240px',
+        minHeight: height === '100%' ? 0 : '240px',
         position: 'relative',
       }}
     >

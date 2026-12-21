@@ -562,8 +562,8 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {
-  flex: 1 1 auto;
-  min-height: 260px;
+  flex: 1 1 0;
+  min-height: 0;
   border: 1px solid var(--ce-border);
   border-radius: var(--ce-radius);
   overflow: hidden;

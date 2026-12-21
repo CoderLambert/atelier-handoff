@@ -1,7 +1,7 @@
 /**
  * @file 将内置 PTY 终端模块（atelier.terminal）桥接到工作台 ide-bottom-panel 槽位。
  * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，并在无活跃会话时展示清晰引导态。
- * @updated 2026-12-20T19:28:00-08:00
+ * @updated 2026-12-20T22:50:00-08:00
  */
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import type { PluginSlotRenderProps } from '@shared/plugins';
@@ -9,6 +9,7 @@ import type { PanelInstance, SessionPanelTarget } from '@/panel-sdk';
 import { useUiTranslation } from '@/i18n';
 import { workbenchPluginBridge } from './host-sdk/workbench-bridge';
 import type { BuiltinPluginSlotBridgeContext } from './types';
+import { workbenchNavigationStore } from './workbench/workbench-navigation-store';
 
 const LazyTerminalPanel = lazy(() => import('@features/terminal'));
 
@@ -68,9 +69,22 @@ function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
     builtinTerminalSlotContext.getSnapshot,
     builtinTerminalSlotContext.getSnapshot,
   );
+  const navState = useSyncExternalStore(
+    workbenchNavigationStore.subscribe,
+    workbenchNavigationStore.getSnapshot,
+    workbenchNavigationStore.getSnapshot,
+  );
   const bridgeCtx = workbenchPluginBridge.getActiveContext();
-  const resolvedSessionId = ctx.sessionId ?? bridgeCtx.sessionId;
-  const resolvedProjectId = projectId ?? ctx.projectId ?? bridgeCtx.projectId;
+  const resolvedProjectId =
+    projectId ?? ctx.projectId ?? bridgeCtx.projectId ?? navState.originContext?.projectId ?? null;
+  const originSessionId =
+    navState.originContext?.sessionId &&
+    (!resolvedProjectId ||
+      !navState.originContext.projectId ||
+      navState.originContext.projectId === resolvedProjectId)
+      ? navState.originContext.sessionId
+      : null;
+  const resolvedSessionId = ctx.sessionId ?? bridgeCtx.sessionId ?? originSessionId;
 
   if (!resolvedSessionId || !resolvedProjectId) {
     return (

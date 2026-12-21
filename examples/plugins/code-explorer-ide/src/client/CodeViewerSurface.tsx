@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-20T22:12:00-08:00
+ * @updated 2026-12-20T22:50:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -158,6 +158,9 @@ export function CodeViewerSurface({
     };
   }, []);
 
+  const isLoadedRef = useRef(isLoaded);
+  isLoadedRef.current = isLoaded;
+
   // Load file content from disk only when the active tab is not yet loaded or explicitly reloaded.
   useEffect(() => {
     const isExplicitReload = reloadNonce !== lastReloadNonceRef.current;
@@ -170,7 +173,7 @@ export function CodeViewerSurface({
       return;
     }
 
-    if (isLoaded && !isExplicitReload) {
+    if (isLoadedRef.current && !isExplicitReload) {
       setStreaming(false);
       setStatPending(false);
       setError('');
@@ -215,13 +218,10 @@ export function CodeViewerSurface({
             onChunk: (chunk) => {
               if (!alive) return;
               chunks.push(String(chunk));
-              editorTabs.markLoaded(filePath, chunks.join(''), { forceReload: true });
             },
             onEnd: () => {
               if (!alive) return;
-              if (chunks.length === 0) {
-                editorTabs.markLoaded(filePath, '', { forceReload: true });
-              }
+              editorTabs.markLoaded(filePath, chunks.join(''), { forceReload: true });
               setStreaming(false);
             },
             onError: (err) => {
@@ -261,7 +261,7 @@ export function CodeViewerSurface({
       subscription?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, isLoaded, reloadNonce, projectId, sdk]);
+  }, [filePath, reloadNonce, projectId, sdk]);
 
   const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
