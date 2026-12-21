@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T04:26:00-08:00
+ * @updated 2026-12-21T04:38:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import assert from 'node:assert/strict';
@@ -474,4 +474,73 @@ test('tailwindcss lexical pre-filter gates trigger characters and CSSDataV1 incl
   ]) {
     assert.equal(directiveNames.has(name), true, `missing ${name}`);
   }
+});
+
+test('emmet expands h1>.css>li*3, includes digit triggerCharacters, and ignores JS globals like Math.floor', () => {
+  const expanded = expandEmmetAbbreviation('h1>.css>li*3', { isJsx: true, isStyle: false });
+  assert.ok(expanded);
+  assert.ok(expanded.includes('<h1>'));
+  assert.ok(
+    expanded.includes('<span className="css">') || expanded.includes('<div className="css">'),
+  );
+  assert.equal((expanded.match(/<li>/gu) ?? []).length, 3);
+
+  assert.equal(expandEmmetAbbreviation('Math.floor', { isJsx: true, isStyle: false }), null);
+  assert.equal(expandEmmetAbbreviation('Promise.all', { isJsx: true, isStyle: false }), null);
+  assert.equal(expandEmmetAbbreviation('Object.keys', { isJsx: true, isStyle: false }), null);
+
+  const { monaco, completionProviders } = createFakeMonacoHarness();
+  const host = new MonacoExtensionHost([emmetExtension], () => ({
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+  }));
+  host.syncSnapshot(monaco, buildSnapshot({ [emmetExtension.id]: true }));
+  const tsxProvider = completionProviders.find(
+    (entry) => entry.language === 'typescript' && !entry.disposed,
+  )?.provider;
+  assert.ok(tsxProvider);
+  assert.ok(tsxProvider.triggerCharacters?.includes('3'));
+  assert.ok(tsxProvider.triggerCharacters?.includes('*'));
+  host.disposeAll();
+});
+
+test('MonacoExtensionHost skips uninstalled installable extensions and isolates activation failures', () => {
+  const { monaco } = createFakeMonacoHarness();
+  let tailwindActivated = 0;
+  const fakeTailwindExt = {
+    id: 'lsp.tailwindcss',
+    activate() {
+      tailwindActivated += 1;
+      return { dispose() {} };
+    },
+  };
+  const brokenExt = {
+    id: 'builtin.jsx-auto-close',
+    activate() {
+      throw new Error('simulated activation failure');
+    },
+  };
+  const host = new MonacoExtensionHost([fakeTailwindExt, brokenExt, emmetExtension], () => ({
+    projectId: 'proj-1',
+    filePath: 'src/App.tsx',
+  }));
+
+  const snap = buildSnapshot({
+    'lsp.tailwindcss': true,
+    'builtin.jsx-auto-close': true,
+    [emmetExtension.id]: true,
+  });
+  const notInstalledSnap: EditorExtensionsSnapshot = {
+    ...snap,
+    items: snap.items.map((item) =>
+      item.manifest.id === 'lsp.tailwindcss' ? { ...item, installState: 'not-installed' } : item,
+    ),
+  };
+
+  host.syncSnapshot(monaco, notInstalledSnap);
+  assert.equal(tailwindActivated, 0);
+  assert.equal(host.isExtensionActive('lsp.tailwindcss'), false);
+  assert.equal(host.isExtensionActive('builtin.jsx-auto-close'), false);
+  assert.equal(host.isExtensionActive(emmetExtension.id), true);
+  host.disposeAll();
 });

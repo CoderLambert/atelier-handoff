@@ -1,12 +1,15 @@
 /**
  * @file Tailwind CSS v3/v4 前端 Monaco 扩展（CSSDataV1 指令注入 + 独立触发符补全与词法预过滤）。
  * @implementation 使用 monaco-editor 0.58 顶层 monaco.css.cssDefaults 注入 v3/v4 @ 指令以消除假告警，并注册独立的 serverId='tailwindcss' CompletionItemProvider，对空格/-/: /[ 触发符执行有界 8 行词法预过滤。
- * @updated 2026-12-21T04:06:00-08:00
+ * @updated 2026-12-21T04:34:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getLspCompletion, resolveLspCompletionItem } from '@/api/lsp';
 import type { LspCompletionItem } from '@shared/lsp';
-import { mapLspCompletionItemToMonaco } from '../monaco-lsp-completion-mappers';
+import {
+  mapLspCompletionItemToMonaco,
+  mapLspTextEditsToMonaco,
+} from '../monaco-lsp-completion-mappers';
 import type { MonacoClientExtension } from './types';
 
 export const TAILWIND_TRIGGER_CHARACTERS: readonly string[] = [
@@ -120,10 +123,16 @@ function getLookbackText(model: Monaco.editor.ITextModel, position: Monaco.Posit
 }
 
 interface CssDefaultsLike {
+  readonly options?: {
+    readonly data?: {
+      readonly useDefaultDataProvider?: boolean;
+      readonly dataProviders?: Record<string, unknown>;
+    };
+  };
   setOptions?: (options: {
     data?: {
       useDefaultDataProvider?: boolean;
-      dataProviders?: Record<string, typeof TAILWIND_V3_V4_CSS_DATA>;
+      dataProviders?: Record<string, unknown>;
     };
   }) => void;
 }
@@ -148,10 +157,12 @@ export const tailwindCssExtension: MonacoClientExtension = {
     const { monaco } = ctx;
     const cssDefaults = getCssDefaults(monaco);
     if (cssDefaults?.setOptions) {
+      const existingData = cssDefaults.options?.data;
       cssDefaults.setOptions({
         data: {
-          useDefaultDataProvider: true,
+          useDefaultDataProvider: existingData?.useDefaultDataProvider ?? true,
           dataProviders: {
+            ...(existingData?.dataProviders ?? {}),
             tailwindcss: TAILWIND_V3_V4_CSS_DATA,
           },
         },
@@ -238,6 +249,9 @@ export const tailwindCssExtension: MonacoClientExtension = {
             if (resolved.documentation) {
               item.documentation = { value: resolved.documentation };
             }
+            if (resolved.additionalTextEdits && resolved.additionalTextEdits.length > 0) {
+              item.additionalTextEdits = mapLspTextEditsToMonaco(resolved.additionalTextEdits);
+            }
             return item;
           } catch {
             return item;
@@ -250,10 +264,13 @@ export const tailwindCssExtension: MonacoClientExtension = {
       dispose() {
         providerDisposable.dispose();
         if (cssDefaults?.setOptions) {
+          const existingData = cssDefaults.options?.data;
+          const nextProviders = { ...(existingData?.dataProviders ?? {}) };
+          delete nextProviders.tailwindcss;
           cssDefaults.setOptions({
             data: {
-              useDefaultDataProvider: true,
-              dataProviders: {},
+              useDefaultDataProvider: existingData?.useDefaultDataProvider ?? true,
+              dataProviders: nextProviders,
             },
           });
         }

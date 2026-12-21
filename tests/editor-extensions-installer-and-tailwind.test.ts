@@ -1,7 +1,7 @@
 /**
  * @file 编辑器扩展 M2 托管安装器、安全入口解析器与 Tailwind CSS v3/v4 适配器单测。
  * @implementation 覆盖 USTAR 安全解包（拦截路径穿越与软链）、SHA-512 校验、镜像自动回退、工作区 JS 入口安全解析、Tailwind v3/v4 探测与服务安装/卸载闭环。
- * @updated 2026-12-21T04:05:00-08:00
+ * @updated 2026-12-21T04:38:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
+  assertSafeExternalHttpsUrl,
   createEditorExtensionService,
   extractTarGzSafely,
   installManagedExtensionPackage,
@@ -164,7 +165,7 @@ test('installManagedExtensionPackage falls back to npmmirror, writes receipt, an
         );
       }
       if (url === 'https://cdn.example.com/tailwindcss-ls-0.14.2.tgz') {
-        return new Response(tarball, { status: 200 });
+        return new Response(new Uint8Array(tarball), { status: 200 });
       }
       return new Response('not found', { status: 404 });
     };
@@ -240,5 +241,95 @@ test('Tailwind v3/v4 adapter detects config files, v4 deps, and @import "tailwin
     assert.equal(await adapter.resolveRoot(join(plain, 'src', 'App.tsx'), plain), null);
   } finally {
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('extractTarGzSafely supports PAX extended headers and GNU LongLink paths over 100 bytes', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-tar-long-'));
+  try {
+    const paxLongPath =
+      'package/dist/nested/very/deep/directory/structure/exceeding/one-hundred-bytes/for-pax-extended-header-entry.js';
+    const paxLine = `path=${paxLongPath}\n`;
+    const paxRecordLen =
+      Buffer.byteLength(paxLine) + String(Buffer.byteLength(paxLine) + 4).length + 1;
+    const paxRecord = `${paxRecordLen} ${paxLine}`;
+
+    const gnuLongPath =
+      'package/dist/nested/very/deep/directory/structure/exceeding/one-hundred-bytes/for-gnu-longlink-entry.js';
+
+    const tarGz = buildSyntheticTarGz([
+      { name: 'PaxHeader/entry', content: paxRecord, typeFlag: 120 },
+      { name: 'truncated-name-placeholder', content: 'export const pax = 1;' },
+      { name: '././@LongLink', content: `${gnuLongPath}\0`, typeFlag: 76 },
+      { name: 'truncated-gnu-placeholder', content: 'export const gnu = 2;' },
+    ]);
+
+    const dest = join(dir, 'out');
+    const count = await extractTarGzSafely(tarGz, dest);
+    assert.equal(count, 2);
+    assert.equal(
+      await readFile(join(dest, paxLongPath.replace(/^package\//u, '')), 'utf8'),
+      'export const pax = 1;',
+    );
+    assert.equal(
+      await readFile(join(dest, gnuLongPath.replace(/^package\//u, '')), 'utf8'),
+      'export const gnu = 2;',
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('tarball installer blocks SSRF URLs and unbundled runtime dependencies', async () => {
+  assert.throws(() => assertSafeExternalHttpsUrl('http://registry.npmjs.org', 'Registry'), /HTTPS/);
+  assert.throws(() => assertSafeExternalHttpsUrl('https://127.0.0.1/pkg', 'Registry'), /内网/);
+  assert.throws(
+    () => assertSafeExternalHttpsUrl('https://169.254.169.254/latest', 'Tarball'),
+    /内网/,
+  );
+  assert.throws(() => assertSafeExternalHttpsUrl('https://localhost:8443/pkg', 'Registry'), /内网/);
+
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-dep-check-'));
+  try {
+    const tarballWithDeps = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'demo-pkg',
+          version: '1.0.0',
+          bin: { demo: 'bin/demo.js' },
+          dependencies: { 'some-unbundled-dep': '^1.0.0' },
+        }),
+      },
+      { name: 'package/bin/demo.js', content: 'console.log(1);' },
+    ]);
+    const integrity = `sha512-${createHash('sha512').update(tarballWithDeps).digest('base64')}`;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/latest')) {
+        return new Response(
+          JSON.stringify({
+            version: '1.0.0',
+            dist: { tarball: 'https://cdn.example.com/demo.tgz', integrity },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(new Uint8Array(tarballWithDeps), { status: 200 });
+    };
+
+    await assert.rejects(
+      () =>
+        installManagedExtensionPackage({
+          dataDir,
+          extensionId: 'lsp.demo',
+          spec: { packageName: 'demo-pkg', binName: 'demo' },
+          registryMode: 'npmjs',
+          fetchImpl: mockFetch,
+        }),
+      /未内置的运行时依赖/,
+    );
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
   }
 });

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T04:10:00-08:00
+ * @updated 2026-12-21T04:37:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -194,6 +194,8 @@ const EN_MESSAGES = {
   'extensions.sourceWorkspace': 'Workspace',
   'extensions.sourceManaged': 'Managed',
   'extensions.sourceSystemPath': 'System',
+  'extensions.settings': 'Settings',
+  'extensions.save': 'Save',
   'editorExtensions.items.tailwindcss.name': 'Tailwind CSS LSP',
   'editorExtensions.items.tailwindcss.description':
     'Class completions, hover previews, and v3/v4 directives for Tailwind CSS.',
@@ -404,6 +406,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.sourceWorkspace': '工作区',
   'extensions.sourceManaged': '托管',
   'extensions.sourceSystemPath': '系统',
+  'extensions.settings': '设置',
+  'extensions.save': '保存',
   'editorExtensions.items.tailwindcss.name': 'Tailwind CSS 语言服务',
   'editorExtensions.items.tailwindcss.description':
     '提供 Tailwind CSS 类名补全、悬停预览及 v3/v4 指令支持。',

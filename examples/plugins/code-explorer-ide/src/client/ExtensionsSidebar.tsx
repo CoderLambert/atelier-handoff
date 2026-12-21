@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
- * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、LSP 运行状态与重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
- * @updated 2026-12-21T04:10:00-08:00
+ * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
+ * @updated 2026-12-21T04:37:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import type {
@@ -109,6 +109,16 @@ export function filterExtensionItems(
   });
 }
 
+type SettingField = NonNullable<EditorExtensionRuntimeItem['manifest']['settingsSchema']>[number];
+
+function resolveSettingValue(
+  item: EditorExtensionRuntimeItem,
+  field: SettingField,
+): unknown {
+  const raw = item.effectiveSettings[field.key];
+  return raw !== undefined ? raw : field.defaultValue;
+}
+
 export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const { locale, t } = usePluginI18n();
   const dict = PLUGIN_I18N_DICTIONARIES[locale];
@@ -122,6 +132,8 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [scope, setScope] = useState<EditorExtensionScope>('global');
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+  const [expandedSettingsId, setExpandedSettingsId] = useState<string | null>(null);
+  const [draftInputs, setDraftInputs] = useState<Readonly<Record<string, string>>>({});
 
   const resolveManifestText = useCallback(
     (key: string): string => (isPluginMessageKey(key, dict) ? t(key) : key),
@@ -205,6 +217,17 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
     }
   }, []);
 
+  const applyUpdatedItem = useCallback((updated: EditorExtensionRuntimeItem) => {
+    setSnapshot((prev) =>
+      prev
+        ? {
+            ...prev,
+            items: prev.items.map((it) => (it.manifest.id === updated.manifest.id ? updated : it)),
+          }
+        : prev,
+    );
+  }, []);
+
   const handleSetEnabled = useCallback(
     (extensionId: string, targetScope: EditorExtensionScope, enabled: boolean | null) => {
       if (!extApi) return;
@@ -216,16 +239,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
           projectId: projectId ?? null,
         });
         if (res.ok) {
-          setSnapshot((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map((it) =>
-                    it.manifest.id === res.data.manifest.id ? res.data : it,
-                  ),
-                }
-              : prev,
-          );
+          applyUpdatedItem(res.data);
         } else {
           sdk.ui.toast({
             message: res.message ?? t('extensions.actionFailed'),
@@ -235,7 +249,31 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         }
       });
     },
-    [extApi, projectId, sdk.ui, t, withBusy],
+    [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
+  );
+
+  const handleUpdateSetting = useCallback(
+    (extensionId: string, key: string, value: unknown) => {
+      if (!extApi) return;
+      void withBusy(extensionId, async () => {
+        const res = await extApi.updateSettings({
+          extensionId,
+          scope,
+          projectId: projectId ?? null,
+          patch: { [key]: value },
+        });
+        if (res.ok) {
+          applyUpdatedItem(res.data);
+        } else {
+          sdk.ui.toast({
+            message: res.message ?? t('extensions.actionFailed'),
+            tone: 'error',
+            durationMs: 2600,
+          });
+        }
+      });
+    },
+    [applyUpdatedItem, extApi, projectId, scope, sdk.ui, t, withBusy],
   );
 
   const handleInstall = useCallback(
@@ -244,16 +282,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       void withBusy(extensionId, async () => {
         const res = await extApi.install({ extensionId, projectId });
         if (res.ok) {
-          setSnapshot((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map((it) =>
-                    it.manifest.id === res.data.manifest.id ? res.data : it,
-                  ),
-                }
-              : prev,
-          );
+          applyUpdatedItem(res.data);
         } else {
           sdk.ui.toast({
             message: res.message ?? t('extensions.actionFailed'),
@@ -263,7 +292,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         }
       });
     },
-    [extApi, projectId, sdk.ui, t, withBusy],
+    [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
   );
 
   const handleUninstall = useCallback(
@@ -273,16 +302,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       void withBusy(extensionId, async () => {
         const res = await extApi.uninstall({ extensionId, projectId });
         if (res.ok) {
-          setSnapshot((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map((it) =>
-                    it.manifest.id === res.data.manifest.id ? res.data : it,
-                  ),
-                }
-              : prev,
-          );
+          applyUpdatedItem(res.data);
         } else {
           sdk.ui.toast({
             message: res.message ?? t('extensions.actionFailed'),
@@ -292,7 +312,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         }
       });
     },
-    [extApi, projectId, sdk.ui, t, withBusy],
+    [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
   );
 
   const handleRestart = useCallback(
@@ -301,16 +321,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       void withBusy(extensionId, async () => {
         const res = await extApi.restart({ extensionId, projectId });
         if (res.ok) {
-          setSnapshot((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  items: prev.items.map((it) =>
-                    it.manifest.id === res.data.manifest.id ? res.data : it,
-                  ),
-                }
-              : prev,
-          );
+          applyUpdatedItem(res.data);
           sdk.ui.toast({
             message: t('extensions.restarted'),
             tone: 'info',
@@ -325,7 +336,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         }
       });
     },
-    [extApi, projectId, sdk.ui, t, withBusy],
+    [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
   );
 
   const items = snapshot?.items ?? [];
@@ -484,6 +495,9 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
             const tone = getStatusTone(item);
             const statusLabel = t(getRuntimeLabelKey(item));
             const isLsp = item.manifest.kind === 'lsp-server';
+            const schema = item.manifest.settingsSchema ?? [];
+            const hasSettings = schema.length > 0;
+            const settingsExpanded = expandedSettingsId === id;
 
             return (
               <div key={id} className="ce-ext-card" data-enabled={item.effectiveEnabled}>
@@ -541,7 +555,6 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                         : item.resolvedSource === 'managed'
                           ? t('extensions.sourceManaged')
                           : t('extensions.sourceSystemPath')}
-                      {item.resolvedVersion ? ` v${item.resolvedVersion}` : ''}
                     </span>
                   )}
                   {item.manifest.installable &&
@@ -591,6 +604,16 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                         {t('extensions.uninstall')}
                       </button>
                     ))}
+                  {hasSettings && (
+                    <button
+                      type="button"
+                      className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                      aria-expanded={settingsExpanded}
+                      onClick={() => setExpandedSettingsId(settingsExpanded ? null : id)}
+                    >
+                      {t('extensions.settings')}
+                    </button>
+                  )}
                   {isLsp && projectId && item.effectiveEnabled && (
                     <button
                       type="button"
@@ -630,6 +653,119 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                         >
                           {t(opt.labelKey)}
                         </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {hasSettings && settingsExpanded && (
+                  <div className="ce-ext-settings">
+                    {schema.map((field) => {
+                      const fieldLabel = resolveManifestText(field.labelKey);
+                      const fieldDesc = field.descriptionKey
+                        ? resolveManifestText(field.descriptionKey)
+                        : '';
+                      const currentValue = resolveSettingValue(item, field);
+                      const draftKey = `${id}:${field.key}`;
+
+                      if (field.type === 'boolean') {
+                        const checked = Boolean(currentValue);
+                        return (
+                          <div key={field.key} className="ce-ext-setting-field">
+                            <div className="ce-ext-setting-row">
+                              <span className="ce-ext-setting-label">{fieldLabel}</span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={checked}
+                                aria-label={fieldLabel}
+                                disabled={busy}
+                                className="ce-ext-switch"
+                                data-checked={checked}
+                                onClick={() => handleUpdateSetting(id, field.key, !checked)}
+                              >
+                                <span className="ce-ext-switch-thumb" />
+                              </button>
+                            </div>
+                            {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
+                          </div>
+                        );
+                      }
+
+                      if (
+                        field.type === 'enum' &&
+                        field.enumValues &&
+                        field.enumValues.length > 0
+                      ) {
+                        const activeEnum = String(currentValue ?? '');
+                        return (
+                          <div key={field.key} className="ce-ext-setting-field">
+                            <span className="ce-ext-setting-label">{fieldLabel}</span>
+                            {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
+                            <div
+                              className="ce-ext-enum-group"
+                              role="radiogroup"
+                              aria-label={fieldLabel}
+                            >
+                              {field.enumValues.map((option) => {
+                                const active = activeEnum === option;
+                                return (
+                                  <button
+                                    key={option}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={active}
+                                    disabled={busy}
+                                    className="ce-ext-enum-btn"
+                                    data-active={active}
+                                    onClick={() => handleUpdateSetting(id, field.key, option)}
+                                  >
+                                    {option}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      const currentText = String(currentValue ?? '');
+                      const draftText =
+                        draftInputs[draftKey] !== undefined ? draftInputs[draftKey] : currentText;
+
+                      return (
+                        <div key={field.key} className="ce-ext-setting-field">
+                          <span className="ce-ext-setting-label">{fieldLabel}</span>
+                          {fieldDesc && <div className="ce-ext-setting-desc">{fieldDesc}</div>}
+                          <div className="ce-ext-setting-input-row">
+                            <input
+                              type={field.type === 'number' ? 'number' : 'text'}
+                              className="ce-input ce-ext-setting-input"
+                              aria-label={fieldLabel}
+                              value={draftText}
+                              min={field.min}
+                              max={field.max}
+                              onChange={(ev) =>
+                                setDraftInputs((prev) => ({
+                                  ...prev,
+                                  [draftKey]: ev.target.value,
+                                }))
+                              }
+                            />
+                            <button
+                              type="button"
+                              className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                              disabled={busy || draftText === currentText}
+                              onClick={() => {
+                                const nextVal =
+                                  field.type === 'number' ? Number(draftText) : draftText.trim();
+                                handleUpdateSetting(id, field.key, nextVal);
+                              }}
+                            >
+                              {t('extensions.save')}
+                            </button>
+                          </div>
+                        </div>
                       );
                     })}
                   </div>

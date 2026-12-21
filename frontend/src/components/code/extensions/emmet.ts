@@ -1,7 +1,7 @@
 /**
  * @file 基于官方 emmet（emmetio/emmet，与 VS Code 内置 Emmet 同源）的 Monaco 扩展适配器（builtin.emmet）。
  * @implementation 复用官方 extract/expand/resolveConfig 处理 HTML、JSX/TSX（className、自定义组件、分组、^ 爬升、隐式标签、$ 编号）与完整 CSS/SCSS/LESS 缩写展开；支持补全弹窗与无冲突 Tab 键展开（保留行首缩进与 Snippet 占位符），停用时完整 dispose。
- * @updated 2026-12-21T04:24:00-08:00
+ * @updated 2026-12-21T04:34:00-08:00
  */
 import expandAbbreviation, { extract, resolveConfig } from 'emmet';
 import type * as Monaco from 'monaco-editor';
@@ -9,8 +9,31 @@ import type { MonacoClientExtension } from './types';
 
 const MARKUP_LANGUAGES = ['html', 'typescript', 'javascript'] as const;
 const STYLE_LANGUAGES = ['css', 'scss', 'less'] as const;
-const MARKUP_TRIGGERS = ['>', '.', '#', '*', '+', '}', ']', ':', '^', ')'] as const;
-const STYLE_TRIGGERS = [':', '-'] as const;
+const MARKUP_TRIGGERS = [
+  '>',
+  '.',
+  '#',
+  '*',
+  '+',
+  '}',
+  ']',
+  ':',
+  '^',
+  ')',
+  '$',
+  '!',
+  '0',
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+] as const;
+const STYLE_TRIGGERS = [':', '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 const KNOWN_MARKUP_TAGS = new Set([
   'a',
@@ -116,23 +139,65 @@ function buildStyleConfig(lang: string) {
   });
 }
 
+const JS_BUILTIN_GLOBALS = new Set([
+  'Array',
+  'BigInt',
+  'Boolean',
+  'Date',
+  'Error',
+  'Function',
+  'Intl',
+  'JSON',
+  'Map',
+  'Math',
+  'Number',
+  'Object',
+  'Promise',
+  'Proxy',
+  'React',
+  'Reflect',
+  'RegExp',
+  'Set',
+  'String',
+  'Symbol',
+  'URL',
+  'WeakMap',
+  'WeakSet',
+]);
+
 function shouldAllowJsxAbbreviation(abbr: string): boolean {
   if (!abbr) return false;
-  // Require at least one Emmet operator (., #, >, +, *, [, {, ^, () in JSX/TSX
   if (!/[.#>+*[{^()]/u.test(abbr)) return false;
-  // Avoid hijacking relative import paths like ./utils or ../foo
   if (/^\.\.?\//u.test(abbr) || /[.#]\//u.test(abbr)) return false;
-  // Avoid expanding plain JS property access like `obj.bar` unless it is a selector (`.cls`),
-  // contains structural Emmet operators (`>`, `+`, `*`, `^`, `(`, `[`, `{`, `#`),
-  // starts with an uppercase React component (`Card.p-4`), or targets a known HTML tag (`div.hero`).
   if (!/^[.#]/u.test(abbr) && !/[>+*[{^()#]/u.test(abbr)) {
     const head = abbr.split('.')[0] ?? '';
+    if (JS_BUILTIN_GLOBALS.has(head)) return false;
     const isUpperComponent = /^[A-Z][A-Za-z0-9]*$/u.test(head);
     if (!isUpperComponent && !KNOWN_MARKUP_TAGS.has(head)) {
       return false;
     }
   }
   return true;
+}
+
+function isInsideCssDeclarationBlock(
+  model: Monaco.editor.ITextModel,
+  position: Monaco.Position,
+): boolean {
+  const startLine = Math.max(1, position.lineNumber - 40);
+  const before = model.getValueInRange({
+    startLineNumber: startLine,
+    startColumn: 1,
+    endLineNumber: position.lineNumber,
+    endColumn: position.column,
+  });
+  let depth = 0;
+  for (let i = 0; i < before.length; i += 1) {
+    const ch = before[i];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') depth = Math.max(0, depth - 1);
+  }
+  return depth > 0;
 }
 
 export function expandEmmetAbbreviation(
@@ -243,7 +308,7 @@ export const emmetExtension: MonacoClientExtension = {
                     value: `\`\`\`html\n${stripSnippetPlaceholders(expanded)}\n\`\`\``,
                   },
                   filterText: extracted.token,
-                  preselect: true,
+                  preselect: !isJsx || /[>#*+^()]/u.test(extracted.token),
                   insertText: expanded,
                   insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                   sortText: `0_emmet_${extracted.token}`,
@@ -266,6 +331,7 @@ export const emmetExtension: MonacoClientExtension = {
         monaco.languages.registerCompletionItemProvider(lang, {
           triggerCharacters: [...STYLE_TRIGGERS],
           provideCompletionItems(model, position) {
+            if (!isInsideCssDeclarationBlock(model, position)) return null;
             const lineText = model.getLineContent(position.lineNumber);
             const extracted = extractEmmet(lineText, position.column, true);
             if (!extracted) return null;
@@ -306,11 +372,12 @@ export const emmetExtension: MonacoClientExtension = {
         label: 'Emmet: Expand Abbreviation',
         keybindings: [monaco.KeyCode.Tab],
         precondition:
-          'editorTextFocus && !editorTabMovesFocus && !inSnippetMode && !suggestWidgetVisible',
+          'editorTextFocus && !editorTabMovesFocus && !editorHasSelection && !inSnippetMode && !suggestWidgetVisible',
         run(ed) {
           const model = ed.getModel();
           const position = ed.getPosition();
-          if (!model || !position) {
+          const selection = ed.getSelection();
+          if (!model || !position || (selection && !selection.isEmpty())) {
             ed.trigger('emmet', 'tab', null);
             return;
           }
@@ -318,6 +385,10 @@ export const emmetExtension: MonacoClientExtension = {
           const isStyle = lang === 'css' || lang === 'scss' || lang === 'less';
           const isMarkup = lang === 'html' || isJsxCapableModel(model);
           if (!isStyle && !isMarkup) {
+            ed.trigger('emmet', 'tab', null);
+            return;
+          }
+          if (isStyle && !isInsideCssDeclarationBlock(model, position)) {
             ed.trigger('emmet', 'tab', null);
             return;
           }
@@ -334,15 +405,15 @@ export const emmetExtension: MonacoClientExtension = {
             ed.trigger('emmet', 'tab', null);
             return;
           }
-          const leadingIndent = /^\s*/u.exec(lineText)?.[0] ?? '';
-          const indented = indentMultilineText(expanded, leadingIndent);
           const snippetController = getSnippetController(ed);
           if (snippetController?.insert) {
             const overwriteBefore = position.column - extracted.startColumn;
             const overwriteAfter = Math.max(0, extracted.endColumn - position.column);
-            snippetController.insert(indented, { overwriteBefore, overwriteAfter });
+            snippetController.insert(expanded, { overwriteBefore, overwriteAfter });
             return;
           }
+          const leadingIndent = /^\s*/u.exec(lineText)?.[0] ?? '';
+          const indented = indentMultilineText(expanded, leadingIndent);
           const range = new monaco.Range(
             position.lineNumber,
             extracted.startColumn,

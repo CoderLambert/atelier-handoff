@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排 4 项内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T04:06:00-08:00
+ * @updated 2026-12-21T04:34:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -92,8 +92,12 @@ export class MonacoExtensionHost {
     >();
     for (const ext of snapshot.items) {
       if (this.registry.has(ext.manifest.id)) {
+        const isAvailable =
+          !ext.manifest.installable ||
+          ext.installState === 'installed' ||
+          ext.installState === 'workspace-local';
         desiredMap.set(ext.manifest.id, {
-          enabled: ext.effectiveEnabled,
+          enabled: ext.effectiveEnabled && isAvailable,
           settings: ext.effectiveSettings,
         });
       }
@@ -199,8 +203,16 @@ export class MonacoExtensionHost {
       },
     };
 
-    record.mainDisposable = extension.activate(ctx);
-    this.active.set(extension.id, record);
+    try {
+      record.mainDisposable = extension.activate(ctx);
+      this.active.set(extension.id, record);
+    } catch {
+      for (const editor of [...record.editorDisposables.keys()]) {
+        this.disposeEditorForRecord(record, editor);
+      }
+      record.mountCallbacks.clear();
+      record.settingsListeners.clear();
+    }
   }
 
   private deactivate(extensionId: string): void {
