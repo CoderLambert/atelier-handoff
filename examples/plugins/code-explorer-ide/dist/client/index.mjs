@@ -4208,7 +4208,9 @@ function WorkspaceSearchSurface({
   const [replacing, setReplacing] = useState6(false);
   const [pendingReplaceAll, setPendingReplaceAll] = useState6(null);
   const [replaceSummary, setReplaceSummary] = useState6("");
+  const [executedParams, setExecutedParams] = useState6(null);
   const searchGenRef = useRef5(0);
+  const confirmCancelRef = useRef5(null);
   const editorTabsRef = useRef5(editorTabs);
   editorTabsRef.current = editorTabs;
   useEffect5(() => {
@@ -4217,6 +4219,7 @@ function WorkspaceSearchSurface({
     setReplacing(false);
     setPendingReplaceAll(null);
     setReplaceSummary("");
+    setExecutedParams(null);
     return () => {
       searchGenRef.current += 1;
     };
@@ -4228,6 +4231,20 @@ function WorkspaceSearchSurface({
     }
     return set;
   }, [editorTabs.state.tabs]);
+  const isResultStale = Boolean(
+    result && executedParams && (executedParams.query !== query.trim() || executedParams.caseSensitive !== caseSensitive || executedParams.wholeWord !== wholeWord || executedParams.useRegex !== useRegex || executedParams.includePattern !== includePattern.trim() || executedParams.excludePattern !== excludePattern.trim())
+  );
+  useEffect5(() => {
+    if (isResultStale && pendingReplaceAll) {
+      setPendingReplaceAll(null);
+    }
+  }, [isResultStale, pendingReplaceAll]);
+  useEffect5(() => {
+    if (!pendingReplaceAll) return;
+    requestAnimationFrame(() => {
+      confirmCancelRef.current?.focus();
+    });
+  }, [pendingReplaceAll]);
   const executeSearch = useCallback4(
     async (explicitQuery) => {
       const q = (explicitQuery ?? query).trim();
@@ -4247,6 +4264,14 @@ function WorkspaceSearchSurface({
           maxMatches: 120
         });
         if (searchGenRef.current !== gen) return;
+        setExecutedParams({
+          query: q,
+          caseSensitive,
+          wholeWord,
+          useRegex,
+          includePattern: includePattern.trim(),
+          excludePattern: excludePattern.trim()
+        });
         searchPanel.setResult(res);
       } catch (err) {
         if (searchGenRef.current !== gen) return;
@@ -4280,6 +4305,22 @@ function WorkspaceSearchSurface({
     async (options) => {
       const q = query.trim();
       if (!q || replacing || options.paths.length === 0) return;
+      const liveDirtySet = new Set(
+        editorTabsRef.current.state.tabs.filter((t) => t.isDirty).map((t) => t.path)
+      );
+      const liveSkip = new Set(options.skipPaths ?? []);
+      const livePaths = [];
+      for (const p of options.paths) {
+        if (liveDirtySet.has(p)) liveSkip.add(p);
+        else livePaths.push(p);
+      }
+      if (livePaths.length === 0) {
+        const msg = "Skipped replace: all target files have unsaved changes in the editor.";
+        setPendingReplaceAll(null);
+        setReplaceSummary(msg);
+        sdk.ui.toast({ message: msg, tone: "warning", durationMs: 2800 });
+        return;
+      }
       const gen = ++searchGenRef.current;
       setReplacing(true);
       setPendingReplaceAll(null);
@@ -4291,8 +4332,8 @@ function WorkspaceSearchSurface({
           caseSensitive,
           wholeWord,
           regex: useRegex,
-          paths: options.paths,
-          skipPaths: options.skipPaths,
+          paths: livePaths,
+          skipPaths: [...liveSkip],
           singleMatch: options.singleMatch
         });
         if (searchGenRef.current !== gen) return;
@@ -4450,9 +4491,9 @@ function WorkspaceSearchSurface({
               {
                 type: "button",
                 className: "ce-btn ce-btn-outline ce-search-replace-all-btn",
-                disabled: replacing || loading || grouped.length === 0 || !query.trim(),
+                disabled: replacing || loading || grouped.length === 0 || !query.trim() || isResultStale,
                 onClick: handleRequestReplaceAll,
-                title: "Replace all matches in shown files",
+                title: isResultStale ? "Search options changed \u2014 run Search again before replacing" : "Replace all matches in shown files",
                 children: [
                   /* @__PURE__ */ jsx7(ReplaceAll, { size: 12, "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx7("span", { children: "Replace All" })
@@ -4585,6 +4626,7 @@ function WorkspaceSearchSurface({
                 /* @__PURE__ */ jsx7(
                   "button",
                   {
+                    ref: confirmCancelRef,
                     type: "button",
                     className: "ce-btn ce-btn-outline",
                     disabled: replacing,
@@ -4611,7 +4653,7 @@ function WorkspaceSearchSurface({
         ),
         error && /* @__PURE__ */ jsx7("div", { className: "ce-error", role: "alert", children: error }),
         replaceSummary && !error && /* @__PURE__ */ jsx7("div", { className: "ce-search-replace-status", role: "status", children: replaceSummary }),
-        result ? /* @__PURE__ */ jsx7("div", { className: "ce-search-summary", children: `${totalMatches} match(es) in ${grouped.length} file(s) \xB7 scanned ${result.scannedFiles || 0} file(s)${result.truncated ? " (capped)" : ""}` }) : /* @__PURE__ */ jsx7("div", { className: "ce-search-summary", children: "Tip: Click any match to open that file at the matching line." }),
+        result ? /* @__PURE__ */ jsx7("div", { className: "ce-search-summary", children: `${totalMatches} match(es) in ${grouped.length} file(s) \xB7 scanned ${result.scannedFiles || 0} file(s)${result.truncated ? " (capped)" : ""}${isResultStale ? " \xB7 inputs changed, re-run Search to replace" : ""}` }) : /* @__PURE__ */ jsx7("div", { className: "ce-search-summary", children: "Tip: Click any match to open that file at the matching line." }),
         /* @__PURE__ */ jsx7("div", { className: "ce-search-results", children: grouped.map(([filePath, list]) => {
           const isFileDirty = dirtyTabSet.has(filePath);
           return /* @__PURE__ */ jsxs6("div", { className: "ce-search-group", children: [
@@ -4632,7 +4674,7 @@ function WorkspaceSearchSurface({
                   {
                     type: "button",
                     className: "ce-icon-btn ce-icon-btn--sm",
-                    disabled: replacing || isFileDirty,
+                    disabled: replacing || isFileDirty || isResultStale,
                     title: isFileDirty ? "Save unsaved changes in editor before replacing" : `Replace all in ${basename(filePath)}`,
                     "aria-label": `Replace all in ${filePath}`,
                     onClick: () => handleReplaceSingleFile(filePath),
@@ -4665,7 +4707,7 @@ function WorkspaceSearchSurface({
                 {
                   type: "button",
                   className: "ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn",
-                  disabled: replacing || isFileDirty,
+                  disabled: replacing || isFileDirty || isResultStale,
                   title: isFileDirty ? "Save unsaved changes in editor before replacing" : `Replace match at line ${m.line}`,
                   "aria-label": `Replace match at ${m.path}:${m.line}`,
                   onClick: () => handleReplaceSingleMatch(m),

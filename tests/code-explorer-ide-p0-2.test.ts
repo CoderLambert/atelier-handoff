@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-2 的全局搜索增强（wholeWord/glob 过滤）与安全替换（单条/单文件/多文件、CRLF 保留、二进制/脏标签跳过与静态护栏）。
  * @implementation 覆盖 search-utils.mjs 纯函数单测、真实 worker IPC search.grep/search.replace 集成单测，以及 WorkspaceSearchSurface CSS/RPC/零原生弹窗静态契约。
- * @updated 2026-12-20T22:58:00-08:00
+ * @updated 2026-12-20T23:02:00-08:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -12,6 +12,7 @@ import {
   buildSearchRegex,
   compileGlobPattern,
   createPathFilter,
+  findAllLineMatches,
   findFirstLineMatch,
   parseGlobPatterns,
   replaceInContent,
@@ -30,6 +31,11 @@ test('search-utils glob parser and path filter support braces, wildcards, direct
   assert.equal(tsMatcher('src/app.ts'), true);
   assert.equal(tsMatcher('src/View.tsx'), true);
   assert.equal(tsMatcher('src/app.js'), false);
+
+  const nestedBrace = compileGlobPattern('*.{ts,{js,mjs}}');
+  assert.equal(nestedBrace('a.ts'), true);
+  assert.equal(nestedBrace('a.mjs'), true);
+  assert.equal(nestedBrace('a.css'), false);
 
   const dirMatcher = compileGlobPattern('src/utils/');
   assert.equal(dirMatcher('src/utils/math.ts'), true);
@@ -77,6 +83,13 @@ test('search-utils wholeWord matching and CRLF/LF-preserving replacement handle 
   });
   assert.equal(regexRes.replacements, 2);
   assert.equal(regexRes.content, 'call(b, a)\ncall(d, c)\n');
+
+  // findAllLineMatches returns every occurrence on the same line
+  const multiHits = findAllLineMatches('foo and foo + foo', wholeRe);
+  assert.deepEqual(
+    multiHits.map((h) => h.column),
+    [1, 9, 15],
+  );
 
   // Single-match replacement targets only the requested line & column
   const singleRes = replaceInContent('foo and foo\nfoo again\n', {

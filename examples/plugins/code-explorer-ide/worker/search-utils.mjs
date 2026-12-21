@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE Worker 零依赖全局搜索与替换纯函数工具集。
  * @implementation 提供支持逗号分隔与花括号分组的轻量 glob 过滤、Unicode 词边界全词匹配正则构造，以及严格保留原始 CRLF/LF 行尾符的单条与全文件安全替换引擎。
- * @updated 2026-12-20T22:55:00-08:00
+ * @updated 2026-12-20T23:02:00-08:00
  */
 
 function escapeRegexLiteral(text) {
@@ -64,12 +64,21 @@ function globSegmentToRegex(pattern) {
       continue;
     }
     if (ch === '{') {
-      const closeIdx = pattern.indexOf('}', i + 1);
+      let depth = 1;
+      let closeIdx = -1;
+      for (let j = i + 1; j < pattern.length; j += 1) {
+        if (pattern[j] === '{') depth += 1;
+        else if (pattern[j] === '}') {
+          depth -= 1;
+          if (depth === 0) {
+            closeIdx = j;
+            break;
+          }
+        }
+      }
       if (closeIdx > i + 1) {
-        const alternatives = pattern
-          .slice(i + 1, closeIdx)
-          .split(',')
-          .map((alt) => globSegmentToRegex(alt.trim()))
+        const alternatives = parseGlobPatterns(pattern.slice(i + 1, closeIdx))
+          .map((alt) => globSegmentToRegex(alt))
           .filter(Boolean);
         if (alternatives.length > 0) {
           out += `(?:${alternatives.join('|')})`;
@@ -159,17 +168,32 @@ export function buildSearchRegex({
 }
 
 /**
- * Find the first match on a line using a global RegExp, safely guarding zero-length matches.
+ * Find all non-empty matches on a line using a global RegExp, safely advancing past zero-length hits.
+ */
+export function findAllLineMatches(lineText, matcher) {
+  matcher.lastIndex = 0;
+  const hits = [];
+  let m;
+  while ((m = matcher.exec(lineText)) !== null) {
+    if (m[0].length === 0) {
+      if (m.index >= lineText.length) break;
+      matcher.lastIndex = m.index + 1;
+      continue;
+    }
+    hits.push({
+      column: m.index + 1,
+      matchText: m[0],
+      matchLength: m[0].length,
+    });
+  }
+  return hits;
+}
+
+/**
+ * Find the first non-empty match on a line using a global RegExp.
  */
 export function findFirstLineMatch(lineText, matcher) {
-  matcher.lastIndex = 0;
-  const m = matcher.exec(lineText);
-  if (!m) return null;
-  return {
-    column: m.index + 1,
-    matchText: m[0],
-    matchLength: m[0].length,
-  };
+  return findAllLineMatches(lineText, matcher)[0] ?? null;
 }
 
 function applyMatchReplacement(matchedText, lineMatcher, replacement, isRegex) {

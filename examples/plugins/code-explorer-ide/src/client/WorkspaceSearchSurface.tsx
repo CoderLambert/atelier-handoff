@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-20T22:58:00-08:00
+ * @updated 2026-12-20T23:02:00-08:00
  */
 import type { FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -99,7 +99,16 @@ export function WorkspaceSearchSurface({
   const [replacing, setReplacing] = useState(false);
   const [pendingReplaceAll, setPendingReplaceAll] = useState<PendingReplaceAll | null>(null);
   const [replaceSummary, setReplaceSummary] = useState('');
+  const [executedParams, setExecutedParams] = useState<{
+    readonly query: string;
+    readonly caseSensitive: boolean;
+    readonly wholeWord: boolean;
+    readonly useRegex: boolean;
+    readonly includePattern: string;
+    readonly excludePattern: string;
+  } | null>(null);
   const searchGenRef = useRef(0);
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
 
@@ -110,6 +119,7 @@ export function WorkspaceSearchSurface({
     setReplacing(false);
     setPendingReplaceAll(null);
     setReplaceSummary('');
+    setExecutedParams(null);
     return () => {
       searchGenRef.current += 1;
     };
@@ -122,6 +132,30 @@ export function WorkspaceSearchSurface({
     }
     return set;
   }, [editorTabs.state.tabs]);
+
+  const isResultStale = Boolean(
+    result &&
+    executedParams &&
+    (executedParams.query !== query.trim() ||
+      executedParams.caseSensitive !== caseSensitive ||
+      executedParams.wholeWord !== wholeWord ||
+      executedParams.useRegex !== useRegex ||
+      executedParams.includePattern !== includePattern.trim() ||
+      executedParams.excludePattern !== excludePattern.trim()),
+  );
+
+  useEffect(() => {
+    if (isResultStale && pendingReplaceAll) {
+      setPendingReplaceAll(null);
+    }
+  }, [isResultStale, pendingReplaceAll]);
+
+  useEffect(() => {
+    if (!pendingReplaceAll) return;
+    requestAnimationFrame(() => {
+      confirmCancelRef.current?.focus();
+    });
+  }, [pendingReplaceAll]);
 
   const executeSearch = useCallback(
     async (explicitQuery?: string) => {
@@ -142,6 +176,14 @@ export function WorkspaceSearchSurface({
           maxMatches: 120,
         });
         if (searchGenRef.current !== gen) return;
+        setExecutedParams({
+          query: q,
+          caseSensitive,
+          wholeWord,
+          useRegex,
+          includePattern: includePattern.trim(),
+          excludePattern: excludePattern.trim(),
+        });
         searchPanel.setResult(res);
       } catch (err) {
         if (searchGenRef.current !== gen) return;
@@ -188,6 +230,24 @@ export function WorkspaceSearchSurface({
       const q = query.trim();
       if (!q || replacing || options.paths.length === 0) return;
 
+      // Re-check live dirty tabs immediately before writing to avoid TOCTOU overwrite races.
+      const liveDirtySet = new Set(
+        editorTabsRef.current.state.tabs.filter((t) => t.isDirty).map((t) => t.path),
+      );
+      const liveSkip = new Set(options.skipPaths ?? []);
+      const livePaths: string[] = [];
+      for (const p of options.paths) {
+        if (liveDirtySet.has(p)) liveSkip.add(p);
+        else livePaths.push(p);
+      }
+      if (livePaths.length === 0) {
+        const msg = 'Skipped replace: all target files have unsaved changes in the editor.';
+        setPendingReplaceAll(null);
+        setReplaceSummary(msg);
+        sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
+        return;
+      }
+
       const gen = ++searchGenRef.current;
       setReplacing(true);
       setPendingReplaceAll(null);
@@ -199,8 +259,8 @@ export function WorkspaceSearchSurface({
           caseSensitive,
           wholeWord,
           regex: useRegex,
-          paths: options.paths,
-          skipPaths: options.skipPaths,
+          paths: livePaths,
+          skipPaths: [...liveSkip],
           singleMatch: options.singleMatch,
         });
         if (searchGenRef.current !== gen) return;
@@ -365,9 +425,15 @@ export function WorkspaceSearchSurface({
             <button
               type="button"
               className="ce-btn ce-btn-outline ce-search-replace-all-btn"
-              disabled={replacing || loading || grouped.length === 0 || !query.trim()}
+              disabled={
+                replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
+              }
               onClick={handleRequestReplaceAll}
-              title="Replace all matches in shown files"
+              title={
+                isResultStale
+                  ? 'Search options changed — run Search again before replacing'
+                  : 'Replace all matches in shown files'
+              }
             >
               <ReplaceAll size={12} aria-hidden="true" />
               <span>Replace All</span>
@@ -499,6 +565,7 @@ export function WorkspaceSearchSurface({
           )}
           <div className="ce-replace-confirm-actions">
             <button
+              ref={confirmCancelRef}
               type="button"
               className="ce-btn ce-btn-outline"
               disabled={replacing}
@@ -537,7 +604,7 @@ export function WorkspaceSearchSurface({
 
       {result ? (
         <div className="ce-search-summary">
-          {`${totalMatches} match(es) in ${grouped.length} file(s) · scanned ${result.scannedFiles || 0} file(s)${result.truncated ? ' (capped)' : ''}`}
+          {`${totalMatches} match(es) in ${grouped.length} file(s) · scanned ${result.scannedFiles || 0} file(s)${result.truncated ? ' (capped)' : ''}${isResultStale ? ' · inputs changed, re-run Search to replace' : ''}`}
         </div>
       ) : (
         <div className="ce-search-summary">
@@ -566,7 +633,7 @@ export function WorkspaceSearchSurface({
                     <button
                       type="button"
                       className="ce-icon-btn ce-icon-btn--sm"
-                      disabled={replacing || isFileDirty}
+                      disabled={replacing || isFileDirty || isResultStale}
                       title={
                         isFileDirty
                           ? 'Save unsaved changes in editor before replacing'
@@ -600,7 +667,7 @@ export function WorkspaceSearchSurface({
                     <button
                       type="button"
                       className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
-                      disabled={replacing || isFileDirty}
+                      disabled={replacing || isFileDirty || isResultStale}
                       title={
                         isFileDirty
                           ? 'Save unsaved changes in editor before replacing'

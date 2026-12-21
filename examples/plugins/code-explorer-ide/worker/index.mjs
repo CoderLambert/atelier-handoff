@@ -12,7 +12,7 @@
 import {
   buildSearchRegex,
   createPathFilter,
-  findFirstLineMatch,
+  findAllLineMatches,
   replaceInContent,
 } from './search-utils.mjs';
 
@@ -211,10 +211,10 @@ async function searchWorkspace(options) {
       if (content.includes('\u0000')) continue;
 
       const lines = content.replace(/\r\n/gu, '\n').split('\n');
-      for (let i = 0; i < lines.length; i += 1) {
+      for (let i = 0; i < lines.length && matches.length < maxMatches; i += 1) {
         const lineText = lines[i];
-        const hit = findFirstLineMatch(lineText, matcher);
-        if (hit && hit.matchLength > 0) {
+        const hits = findAllLineMatches(lineText, matcher);
+        for (const hit of hits) {
           matches.push({
             path: entryPath,
             line: i + 1,
@@ -261,6 +261,8 @@ async function replaceWorkspace(options) {
   );
 
   let targetPaths = [];
+  let truncated = false;
+  let truncatedReason = null;
   if (Array.isArray(options?.paths) && options.paths.length > 0) {
     const seen = new Set();
     for (const rawPath of options.paths) {
@@ -282,6 +284,8 @@ async function replaceWorkspace(options) {
       maxFiles: Number(options?.maxFiles) || 400,
     });
     targetPaths = [...new Set(scan.matches.map((m) => m.path))];
+    truncated = Boolean(scan.truncated);
+    truncatedReason = scan.truncatedReason ?? null;
   }
 
   const replacedFiles = [];
@@ -358,6 +362,8 @@ async function replaceWorkspace(options) {
     replacedFiles,
     totalReplacements,
     skippedFiles,
+    truncated,
+    truncatedReason,
   };
 }
 
