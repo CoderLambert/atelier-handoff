@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 TrustedHostPluginLoader 冷启耗时/诊断快照与 PluginErrorBoundary 重试状态恢复机制。
  * @implementation 覆盖 deferred/active/failed/incompatible 状态诊断、可控时钟冷启计时、超长错误截断、摘要升级重置旧指标与卸载裁剪，以及错误边界重试计数递增与 pluginId 切换复位。
- * @updated 2026-12-20T04:59:00-08:00
+ * @updated 2026-12-21T05:06:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -271,4 +271,54 @@ test('subscribeCircuitCountdown skips expired timestamps, ticks while active, an
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(activeTicks, settledTicks);
   unsubActive();
+});
+
+test('TrustedHostPluginLoader records explicit inactiveReason for project override, unapproved digest, and policy off', async () => {
+  const loader = new TrustedHostPluginLoader({
+    registry: new TrustedPluginContributionRegistry(),
+    surfaceRegistry: new PluginSurfaceRegistry(),
+    toastStore: new HostToastStore(),
+    onRequestReload: () => undefined,
+    importModule: async () => ({ activate: () => undefined }),
+  });
+
+  const projectDisabledPlugin = makePlugin('community.project-off', {
+    activationEvents: ['onSlot:ide-sidebar'],
+  });
+  const unapprovedPlugin: InstalledExternalPlugin = {
+    ...makePlugin('community.unapproved', {
+      activationEvents: ['onSlot:ide-sidebar'],
+    }),
+    trustedApprovedDigest: null,
+  };
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+    targets: [
+      { plugin: projectDisabledPlugin, enabled: false, enabledInAnyScope: true },
+      { plugin: unapprovedPlugin, enabled: true, enabledInAnyScope: true },
+    ],
+  });
+
+  const projectDiag = loader.getPluginDiagnostics('community.project-off');
+  assert.equal(projectDiag.state, 'inactive');
+  assert.equal(projectDiag.inactiveReason, 'disabled-in-project');
+
+  const unapprovedDiag = loader.getPluginDiagnostics('community.unapproved');
+  assert.equal(unapprovedDiag.state, 'inactive');
+  assert.equal(unapprovedDiag.inactiveReason, 'unapproved-digest');
+
+  await loader.sync({
+    allowTrustedHostPlugins: false,
+    activeProjectId: 'proj-1',
+    isStreamingRun: false,
+    targets: [{ plugin: projectDisabledPlugin, enabled: true, enabledInAnyScope: true }],
+  });
+  const policyDiag = loader.getPluginDiagnostics('community.project-off');
+  assert.equal(policyDiag.state, 'inactive');
+  assert.equal(policyDiag.inactiveReason, 'policy-disabled');
+
+  await loader.disposeAll();
 });

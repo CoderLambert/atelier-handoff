@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-21T04:51:00-08:00
+ * @updated 2026-12-21T05:06:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -13,6 +13,7 @@ import {
   type AtelierTrustedPluginModule,
   type InstalledExternalPlugin,
   type PluginClientDiagnostics,
+  type PluginClientInactiveReason,
   type PluginClientLifecycleState,
 } from '@shared/plugins';
 import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
@@ -120,6 +121,7 @@ export class TrustedHostPluginLoader {
   private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
   private readonly failedDigests = new Map<string, string>();
+  private readonly inactiveReasonById = new Map<string, PluginClientInactiveReason>();
   private readonly incompatibleById = new Map<
     string,
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
@@ -226,6 +228,14 @@ export class TrustedHostPluginLoader {
     } else {
       state = 'inactive';
     }
+    const inactiveReason: PluginClientInactiveReason | null =
+      state === 'inactive'
+        ? this.inflight.has(pluginId)
+          ? 'loading'
+          : !this.syncedOnce
+            ? 'not-synced'
+            : (this.inactiveReasonById.get(pluginId) ?? null)
+        : null;
     return {
       pluginId,
       state,
@@ -233,6 +243,7 @@ export class TrustedHostPluginLoader {
       activationCount: metrics?.activationCount ?? 0,
       lastError: metrics?.lastError ?? null,
       incompatibleReason: incompatible?.reason ?? null,
+      inactiveReason,
     };
   }
 
@@ -323,8 +334,28 @@ export class TrustedHostPluginLoader {
     const targetById = new Map<string, TrustedPluginSyncTarget>();
     const desiredById = new Map<string, InstalledExternalPlugin>();
     this.incompatibleById.clear();
+    this.inactiveReasonById.clear();
     for (const target of input.targets) {
       targetById.set(target.plugin.id, target);
+      if (!input.allowTrustedHostPlugins) {
+        this.inactiveReasonById.set(target.plugin.id, 'policy-disabled');
+        continue;
+      }
+      if (!target.plugin.manifest.uiBundle) {
+        this.inactiveReasonById.set(target.plugin.id, 'missing-ui-bundle');
+        continue;
+      }
+      if (!isApprovedTrustedHost(target.plugin)) {
+        this.inactiveReasonById.set(target.plugin.id, 'unapproved-digest');
+        continue;
+      }
+      if (!target.enabled) {
+        this.inactiveReasonById.set(
+          target.plugin.id,
+          target.enabledInAnyScope ? 'disabled-in-project' : 'disabled',
+        );
+        continue;
+      }
       if (input.allowTrustedHostPlugins && target.enabled && isApprovedTrustedHost(target.plugin)) {
         const engineCompat = checkAtelierEngineCompatibility(
           this.hostVersion,
@@ -462,6 +493,7 @@ export class TrustedHostPluginLoader {
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
     this.incompatibleById.clear();
+    this.inactiveReasonById.clear();
     this.demandedPluginIds.clear();
     this.triggeredEvents.clear();
     this.clientMetrics.clear();

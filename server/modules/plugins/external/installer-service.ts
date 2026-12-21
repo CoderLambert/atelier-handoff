@@ -1,7 +1,7 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-19T10:30:00-08:00
+ * @updated 2026-12-21T05:06:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -331,13 +331,18 @@ export function createExternalPluginInstallerService(
         : `local:${existing.source.path}`;
 
     const latestPreview = await preview(sourceUrl, signal);
+    const needsTrustApprovalRepair =
+      existing.trustLevel === 'trusted-host' &&
+      (!existing.trustedApprovedDigest ||
+        existing.trustedApprovedDigest !== existing.packageDigest);
     const hasUpdate =
-      existing.source.kind === 'github' && latestPreview.source.kind === 'github'
+      needsTrustApprovalRepair ||
+      (existing.source.kind === 'github' && latestPreview.source.kind === 'github'
         ? existing.source.commitSha !== latestPreview.source.commitSha
         : existing.manifest.version !== latestPreview.manifest.version ||
           existing.packageDigest !== latestPreview.packageDigest ||
           existing.installDir !==
-            join(pluginsRootDir, pluginId, `local-${latestPreview.packageDigest.slice(0, 16)}`);
+            join(pluginsRootDir, pluginId, `local-${latestPreview.packageDigest.slice(0, 16)}`));
 
     return {
       pluginId,
@@ -455,7 +460,13 @@ export function createExternalPluginInstallerService(
         }
 
         const nextPreview = checked.preview;
-        if (checked.addedPermissions.length > 0 || nextPreview.trustEscalation) {
+        const needsTrustApproval =
+          nextPreview.trustLevel === 'trusted-host' && nextPreview.requiresTrustedHostApproval;
+        if (
+          checked.addedPermissions.length > 0 ||
+          nextPreview.trustEscalation ||
+          needsTrustApproval
+        ) {
           needsConfirmationCount += 1;
           results.push({
             pluginId: item.id,
@@ -467,7 +478,9 @@ export function createExternalPluginInstallerService(
             trustEscalation: nextPreview.trustEscalation,
             reason: nextPreview.trustEscalation
               ? '插件提权为受信宿主扩展，需手动预览并确认。'
-              : `插件新增权限（${checked.addedPermissions.join(', ')}），需手动预览并确认。`,
+              : needsTrustApproval
+                ? '受信宿主摘要未审批，请点击「检查更新」重新确认授权。'
+                : `插件新增权限（${checked.addedPermissions.join(', ')}），需手动预览并确认。`,
           });
           continue;
         }
