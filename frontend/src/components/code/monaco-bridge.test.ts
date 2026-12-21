@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
  * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
- * @updated 2026-12-20T15:56:00-08:00
+ * @updated 2026-12-20T16:43:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -67,6 +67,10 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(isBackendLspFile('src/App.tsx'), true);
   assert.equal(isBackendLspFile('scripts/build.mts'), true);
   assert.equal(isBackendLspFile('worker/index.mjs'), true);
+  assert.equal(isBackendLspFile('services/ml/train.py'), true);
+  assert.equal(isBackendLspFile('services/ml/types.pyi'), true);
+  assert.equal(isBackendLspFile('cmd/server/main.go'), true);
+  assert.equal(isBackendLspFile('crates/core/src/lib.rs'), true);
   assert.equal(isBackendLspFile('package.json'), false);
   assert.equal(isBackendLspFile('styles.css'), false);
   assert.equal(isBackendLspFile('index.html'), false);
@@ -77,6 +81,9 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(mapFilePathToMonacoLanguage('styles.scss'), 'scss');
   assert.equal(mapFilePathToMonacoLanguage('index.html'), 'html');
   assert.equal(mapFilePathToMonacoLanguage('README.md'), 'markdown');
+  assert.equal(mapFilePathToMonacoLanguage('pkg/stubs.pyi'), 'python');
+  assert.equal(mapFilePathToMonacoLanguage('cmd/main.go'), 'go');
+  assert.equal(mapFilePathToMonacoLanguage('src/lib.rs'), 'rust');
   assert.equal(mapFilePathToMonacoLanguage('unknown.xyz'), 'plaintext');
 
   const fakeMonaco: MarkerSeverityLike = {

@@ -12,6 +12,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import {
   basename,
   fileAccentClass,
@@ -40,6 +41,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [gitFiles, setGitFiles] = useState<readonly GitStatusFile[]>([]);
   const [error, setError] = useState('');
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
+  const { diagnostics } = actions.useProjectDiagnostics(projectId);
+  const treeDiagnostics = useMemo(
+    () => aggregateDiagnosticsByTreePath(diagnostics),
+    [diagnostics],
+  );
 
   const gitMap = useMemo(() => {
     const map = new Map<string, GitStatusFile>();
@@ -167,6 +173,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           continue;
         }
         const hasDirtyChild = dirtyDirs.has(entryPath);
+        const dirDiag = treeDiagnostics.byDir.get(entryPath);
         nodes.push(
           <button
             key={entryPath}
@@ -187,6 +194,26 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               <Folder size={13} className="ce-folder-icon" aria-hidden="true" />
             )}
             <span className="ce-row-label">{entry.name}</span>
+            {dirDiag && (dirDiag.errors > 0 || dirDiag.warnings > 0) && (
+              <span className="ce-tree-diag-badges">
+                {dirDiag.errors > 0 && (
+                  <span
+                    className="ce-tree-diag-badge ce-tree-diag-badge--error"
+                    title={`${dirDiag.errors} errors`}
+                  >
+                    {dirDiag.errors}
+                  </span>
+                )}
+                {dirDiag.warnings > 0 && (
+                  <span
+                    className="ce-tree-diag-badge ce-tree-diag-badge--warning"
+                    title={`${dirDiag.warnings} warnings`}
+                  >
+                    {dirDiag.warnings}
+                  </span>
+                )}
+              </span>
+            )}
             {hasDirtyChild && (
               <span className="ce-dot ce-dot--warning" title="Contains modified files" />
             )}
@@ -197,6 +224,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         if (!matchesFilter) continue;
         const gitInfo = gitMap.get(entryPath);
         const badge = gitInfo ? gitStatusBadge(gitInfo) : null;
+        const fileDiag = treeDiagnostics.byFile.get(entryPath);
         const isPinned = pinned.includes(entryPath);
         nodes.push(
           <div
@@ -205,11 +233,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
             style={{ paddingLeft: `${depth * 12 + 18}px` }}
             role="button"
             tabIndex={0}
-            onClick={() => actions.openFileSurface(entryPath)}
+            onClick={() => actions.openFileSurface(entryPath, undefined, undefined, projectId)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                actions.openFileSurface(entryPath);
+                actions.openFileSurface(entryPath, undefined, undefined, projectId);
               }
             }}
             title={entryPath}
@@ -234,6 +262,26 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 <Pin size={11} aria-hidden="true" />
               </button>
             </span>
+            {fileDiag && (fileDiag.errors > 0 || fileDiag.warnings > 0) && (
+              <span className="ce-tree-diag-badges">
+                {fileDiag.errors > 0 && (
+                  <span
+                    className="ce-tree-diag-badge ce-tree-diag-badge--error"
+                    title={`${fileDiag.errors} errors`}
+                  >
+                    {fileDiag.errors}
+                  </span>
+                )}
+                {fileDiag.warnings > 0 && (
+                  <span
+                    className="ce-tree-diag-badge ce-tree-diag-badge--warning"
+                    title={`${fileDiag.warnings} warnings`}
+                  >
+                    {fileDiag.warnings}
+                  </span>
+                )}
+              </span>
+            )}
             {badge && <span className={`ce-pill ce-pill--${badge.tone}`}>{badge.code}</span>}
           </div>,
         );

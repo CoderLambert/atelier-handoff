@@ -1,7 +1,7 @@
 /**
- * @file Code Explorer IDE 源码编辑器 Surface：集成宿主可编辑 Monaco CodeEditor、乐观锁保存、409 冲突恢复与实时 Problems 抽屉。
- * @implementation 通过 sdk.ui.components.CodeEditor 启用可编辑保存与后端 TS/JS LSP 诊断/定义跳转/Hover，具备流式加载保护、代际竞态守卫与旧宿主降级只读 CodeViewer。
- * @updated 2026-12-20T15:57:00-08:00
+ * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与 Problems/References 双视图抽屉。
+ * @implementation 通过 singleton surface + EditorTabBar 避免嵌套双标签栏，切换标签与 refreshSeq 均不丢失未保存改动，支持 Shift+F12 / 右键查找引用与非阻塞脏标签关闭确认。
+ * @updated 2026-12-20T16:42:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostSDK,
   AtelierHostWorkerStreamSubscription,
-  LspDiagnostic,
+  LspLocation,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import {
@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Check,
   Copy,
+  Crosshair,
   ExternalLink,
   FileDiff,
   Pin,
@@ -25,8 +26,17 @@ import {
   Save,
   WrapText,
 } from 'lucide-react';
-import { ProblemsDrawer } from './ProblemsDrawer';
+import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
+import { getEditorTab } from './editor-tabs-store';
+import { EditorTabBar } from './EditorTabBar';
 import {
+  ProblemsDrawer,
+  type BottomDrawerTab,
+  type ReferencesQueryState,
+} from './ProblemsDrawer';
+import {
+  basename,
+  CODE_EDITOR_RESOURCE_KEY,
   copyText,
   formatBytes,
   inferLanguage,
@@ -42,6 +52,7 @@ export interface CodeViewerSurfaceProps extends PluginSurfaceRenderProps {
 }
 
 interface ConflictState {
+  readonly path: string;
   readonly message: string;
   readonly currentMtimeMs?: number;
 }
@@ -57,43 +68,61 @@ export function CodeViewerSurface({
   const CodeEditor = sdk.ui.components.CodeEditor as
     ComponentType<AtelierHostCodeEditorProps> | undefined;
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
-  const filePath = String(params?.path || resourceKey || '');
-  const initialHighlight = Number(params?.highlightLine) || 0;
-  const initialColumn = Number(params?.highlightColumn) || 1;
 
-  const [savedContent, setSavedContent] = useState('');
-  const [content, setContent] = useState('');
-  const [mtimeMs, setMtimeMs] = useState<number | undefined>(undefined);
+  const paramPath = String(
+    params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
+  );
+  const paramHighlightLine = Number(params?.highlightLine) || 0;
+  const paramHighlightColumn = Number(params?.highlightColumn) || 1;
+
+  const editorTabs = actions.useEditorTabs(projectId);
+  const { diagnostics, truncated: diagnosticsTruncated } = actions.useProjectDiagnostics(projectId);
+  const [pinned, togglePin] = actions.usePinnedFiles(projectId);
+
   const [streaming, setStreaming] = useState(false);
   const [statPending, setStatPending] = useState(false);
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
-  const [fileSize, setFileSize] = useState(0);
+  const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const [wrapLines, setWrapLines] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
-  const [localRefresh, setLocalRefresh] = useState(0);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
   const [cursor, setCursor] = useState<{ readonly line: number; readonly column: number }>({
-    line: initialHighlight > 0 ? initialHighlight : 1,
-    column: initialColumn,
+    line: paramHighlightLine > 0 ? paramHighlightLine : 1,
+    column: paramHighlightColumn,
   });
-  const [revealTarget, setRevealTarget] = useState<{
-    readonly line: number;
-    readonly column: number;
-    readonly seq: number;
-  } | null>(
-    initialHighlight > 0 ? { line: initialHighlight, column: initialColumn, seq: 1 } : null,
-  );
-  const [diagnostics, setDiagnostics] = useState<readonly LspDiagnostic[]>([]);
-  const [problemsOpen, setProblemsOpen] = useState(false);
-  const [pinned, togglePin] = actions.usePinnedFiles(projectId);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<BottomDrawerTab>('problems');
+  const [referencesState, setReferencesState] = useState<ReferencesQueryState | null>(null);
+
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadGenRef = useRef(0);
+  const refQueryGenRef = useRef(0);
   const savingRef = useRef(false);
   const savedInCurrentLoadRef = useRef(false);
+  const lastReloadNonceRef = useRef(0);
 
-  const isPinned = pinned.includes(filePath);
-  const isDirty = content !== savedContent;
+  // Sync incoming openSurface params into the multi-tab store without wiping dirty drafts.
+  useEffect(() => {
+    if (!paramPath) return;
+    editorTabs.openTab(
+      paramPath,
+      paramHighlightLine > 0 ? paramHighlightLine : undefined,
+      paramHighlightColumn > 0 ? paramHighlightColumn : undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramPath, paramHighlightLine, paramHighlightColumn, refreshSeq, projectId]);
+
+  const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
+  const filePath = activeTab?.path ?? '';
+  const content = activeTab?.draftContent ?? '';
+  const isDirty = activeTab?.isDirty ?? false;
+  const mtimeMs = activeTab?.mtimeMs;
+  const fileSize = activeTab?.fileSize ?? 0;
+  const isLoaded = activeTab?.loaded ?? false;
+  const isPinned = Boolean(filePath && pinned.includes(filePath));
+  const activeConflict = conflict && conflict.path === filePath ? conflict : null;
 
   useEffect(() => {
     return () => {
@@ -101,32 +130,35 @@ export function CodeViewerSurface({
     };
   }, []);
 
+  // Load file content from disk only when the active tab is not yet loaded or explicitly reloaded.
   useEffect(() => {
-    if (initialHighlight > 0) {
-      setRevealTarget((prev) => ({
-        line: initialHighlight,
-        column: initialColumn,
-        seq: (prev?.seq ?? 0) + 1,
-      }));
-    }
-  }, [initialColumn, initialHighlight, filePath]);
+    const isExplicitReload = reloadNonce !== lastReloadNonceRef.current;
+    lastReloadNonceRef.current = reloadNonce;
 
-  // Load file content and mtimeMs for optimistic locking.
-  useEffect(() => {
+    if (!filePath) {
+      setStreaming(false);
+      setStatPending(false);
+      setError('');
+      return;
+    }
+
+    if (isLoaded && !isExplicitReload) {
+      setStreaming(false);
+      setStatPending(false);
+      setError('');
+      return;
+    }
+
     loadGenRef.current += 1;
     const currentGen = loadGenRef.current;
     savedInCurrentLoadRef.current = false;
     savingRef.current = false;
     setSaving(false);
 
-    if (!filePath) return;
     let alive = true;
     let subscription: AtelierHostWorkerStreamSubscription | null = null;
     const chunks: string[] = [];
-    setSavedContent('');
-    setContent('');
-    setMtimeMs(undefined);
-    setConflict(null);
+    setConflict((prev) => (prev?.path === filePath ? null : prev));
     setError('');
     setStreaming(true);
     setStatPending(true);
@@ -135,10 +167,11 @@ export function CodeViewerSurface({
       .call<FileStatResponse>('fs.stat', { path: filePath })
       .then((st) => {
         if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
-        if (st?.size !== undefined) setFileSize(Number(st.size) || 0);
-        if (typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)) {
-          setMtimeMs(st.mtimeMs);
-        }
+        editorTabs.updateStat(filePath, {
+          fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
+          mtimeMs:
+            typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined,
+        });
       })
       .catch(() => undefined)
       .finally(() => {
@@ -154,12 +187,14 @@ export function CodeViewerSurface({
             onChunk: (chunk) => {
               if (!alive) return;
               chunks.push(String(chunk));
-              const joined = chunks.join('');
-              setContent(joined);
-              setSavedContent(joined);
+              editorTabs.markLoaded(filePath, chunks.join(''), { forceReload: true });
             },
             onEnd: () => {
-              if (alive) setStreaming(false);
+              if (!alive) return;
+              if (chunks.length === 0) {
+                editorTabs.markLoaded(filePath, '', { forceReload: true });
+              }
+              setStreaming(false);
             },
             onError: (err) => {
               if (alive) {
@@ -181,9 +216,7 @@ export function CodeViewerSurface({
             path: filePath,
           });
           if (alive) {
-            const text = String(fallback?.content ?? '');
-            setContent(text);
-            setSavedContent(text);
+            editorTabs.markLoaded(filePath, String(fallback?.content ?? ''), { forceReload: true });
             setStreaming(false);
           }
         } catch (err) {
@@ -199,359 +232,535 @@ export function CodeViewerSurface({
       alive = false;
       subscription?.cancel();
     };
-  }, [filePath, refreshSeq, localRefresh, projectId, sdk]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filePath, isLoaded, reloadNonce, projectId, sdk]);
 
-  // Subscribe to live LSP diagnostics for the active project.
-  useEffect(() => {
-    setDiagnostics([]);
-    const diagApi = sdk.workbench?.diagnostics;
-    if (!diagApi || !projectId) return;
-    let alive = true;
-
-    const refreshDiagnostics = async () => {
-      const res = await diagApi.list({ projectId, limit: 200 });
-      if (alive && res.ok) {
-        setDiagnostics(res.data.diagnostics);
-      }
-    };
-    void refreshDiagnostics();
-
-    const off = diagApi.onDidChange(
-      (event) => {
-        if (!alive) return;
-        setDiagnostics((prev) => {
-          const others = prev.filter((item) => item.path !== event.path);
-          return [...others, ...event.diagnostics];
-        });
-      },
-      { projectId },
-    );
-
-    return () => {
-      alive = false;
-      off();
-    };
-  }, [projectId, sdk]);
-
-  const fileDiagnostics = useMemo(
-    () => diagnostics.filter((item) => item.path === filePath),
-    [diagnostics, filePath],
+  const diagSummary = useMemo(
+    () => aggregateDiagnosticsByTreePath(diagnostics),
+    [diagnostics],
   );
 
-  const diagCounts = useMemo(() => {
-    let errors = 0;
-    let warnings = 0;
-    for (const item of diagnostics) {
-      if (item.severity === 'error') errors += 1;
-      else if (item.severity === 'warning') warnings += 1;
-    }
-    return { errors, warnings };
-  }, [diagnostics]);
+  const fileDiagnostics = useMemo(
+    () => (filePath ? diagnostics.filter((item) => item.path === filePath) : []),
+    [diagnostics, filePath],
+  );
 
   const lineCount = useMemo(
     () => (content ? content.replace(/\r\n/gu, '\n').split('\n').length : 0),
     [content],
   );
 
-  const handleSave = useCallback(
-    async (textToSave: string, forceOverwrite = false) => {
+  const saveTabContent = useCallback(
+    async (targetPath: string, textToSave: string, forceOverwrite = false): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
-      if (!saveFn || !filePath || streaming || statPending || savingRef.current) return;
+      const targetTab = getEditorTab(editorTabs.state, targetPath);
+      if (!saveFn || !targetPath || savingRef.current) return false;
+      if (targetPath === filePath && (streaming || statPending)) return false;
+
       const saveGen = loadGenRef.current;
       savingRef.current = true;
       setSaving(true);
-      setConflict(null);
+      setConflict((prev) => (prev?.path === targetPath ? null : prev));
       try {
         const res = await saveFn({
-          projectId,
-          path: filePath,
+          path: targetPath,
           content: textToSave,
-          ...(!forceOverwrite && mtimeMs !== undefined ? { expectedMtimeMs: mtimeMs } : {}),
+          ...(forceOverwrite || targetTab?.mtimeMs === undefined
+            ? {}
+            : { expectedMtimeMs: targetTab.mtimeMs }),
+          projectId,
         });
-        if (loadGenRef.current !== saveGen) return;
+        if (targetPath === filePath && loadGenRef.current !== saveGen) return false;
         if (res.ok) {
-          savedInCurrentLoadRef.current = true;
-          setSavedContent(textToSave);
-          setMtimeMs(res.data.mtimeMs);
-          setFileSize(res.data.bytesWritten);
-          setConflict(null);
+          if (targetPath === filePath) savedInCurrentLoadRef.current = true;
+          editorTabs.markSaved(targetPath, textToSave, {
+            mtimeMs: res.data.mtimeMs,
+            fileSize: res.data.bytesWritten,
+          });
           sdk.ui.toast({
-            message: `Saved ${filePath}`,
-            tone: 'success',
+            message: `Saved ${basename(targetPath)}`,
+            tone: 'info',
             durationMs: 1800,
           });
-        } else if (res.reason === 'conflict') {
-          const currentMtime =
-            typeof res.details?.currentMtimeMs === 'number'
-              ? res.details.currentMtimeMs
-              : undefined;
+          return true;
+        }
+        if (res.reason === 'conflict') {
           setConflict({
+            path: targetPath,
             message:
               res.message ||
-              'File was modified externally since it was loaded. Reload or overwrite?',
-            currentMtimeMs: currentMtime,
+              'File was modified on disk (for example by an Agent or external tool).',
+            currentMtimeMs:
+              typeof res.details?.currentMtimeMs === 'number'
+                ? res.details.currentMtimeMs
+                : undefined,
           });
-        } else {
-          sdk.ui.toast({
-            message: res.message || `Failed to save ${filePath}`,
-            tone: 'error',
-            durationMs: 2800,
-          });
+          return false;
         }
-      } catch (err) {
-        if (loadGenRef.current !== saveGen) return;
         sdk.ui.toast({
-          message: err instanceof Error ? err.message : `Failed to save ${filePath}`,
+          message: res.message || `Failed to save ${basename(targetPath)}`,
           tone: 'error',
-          durationMs: 2800,
+          durationMs: 3200,
         });
+        return false;
+      } catch (err) {
+        if (targetPath === filePath && loadGenRef.current !== saveGen) return false;
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : 'Failed to save file',
+          tone: 'error',
+          durationMs: 3200,
+        });
+        return false;
       } finally {
-        if (loadGenRef.current === saveGen) {
-          savingRef.current = false;
-          setSaving(false);
-        }
+        savingRef.current = false;
+        setSaving(false);
       }
     },
-    [filePath, mtimeMs, projectId, sdk, statPending, streaming],
+    [editorTabs, filePath, projectId, sdk, statPending, streaming],
   );
 
-  const handleCopyMention = () => {
-    void copyText(`@${filePath}`)
+  const handleSave = useCallback(
+    async (textToSave: string, forceOverwrite = false) => {
+      if (!filePath) return;
+      await saveTabContent(filePath, textToSave, forceOverwrite);
+    },
+    [filePath, saveTabContent],
+  );
+
+  const handleRequestCloseTab = useCallback(
+    (targetPath: string) => {
+      const targetTab = getEditorTab(editorTabs.state, targetPath);
+      if (targetTab?.isDirty) {
+        setPendingClosePath(targetPath);
+        if (targetPath !== filePath) {
+          editorTabs.setActiveTab(targetPath);
+        }
+        return;
+      }
+      if (pendingClosePath === targetPath) setPendingClosePath(null);
+      editorTabs.closeTab(targetPath);
+    },
+    [editorTabs, filePath, pendingClosePath],
+  );
+
+  const handleSaveAndClose = useCallback(async () => {
+    if (!pendingClosePath) return;
+    const targetTab = getEditorTab(editorTabs.state, pendingClosePath);
+    if (!targetTab) {
+      setPendingClosePath(null);
+      return;
+    }
+    const ok = await saveTabContent(pendingClosePath, targetTab.draftContent, false);
+    if (ok) {
+      editorTabs.closeTab(pendingClosePath);
+      setPendingClosePath(null);
+    }
+  }, [editorTabs, pendingClosePath, saveTabContent]);
+
+  const handleDiscardAndClose = useCallback(() => {
+    if (!pendingClosePath) return;
+    editorTabs.closeTab(pendingClosePath);
+    setPendingClosePath(null);
+  }, [editorTabs, pendingClosePath]);
+
+  const handleCopyPath = () => {
+    if (!filePath) return;
+    void copyText(filePath)
       .then(() => {
         setCopiedPath(true);
-        sdk.ui.toast({
-          message: `Copied @${filePath}`,
-          tone: 'success',
-          durationMs: 1600,
-        });
         if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopiedPath(false), 1500);
+        copyTimerRef.current = setTimeout(() => setCopiedPath(false), 1600);
       })
       .catch(() => undefined);
   };
 
-  if (error) {
-    return (
-      <div data-plugin-id={PLUGIN_ID} className="ce-surface">
-        <div className="ce-error">{error}</div>
-      </div>
-    );
-  }
+  const handleOpenLocation = useCallback(
+    (location: LspLocation) => {
+      if (!location.path) return;
+      editorTabs.openTab(location.path, location.line, location.column);
+      setCursor({ line: location.line, column: location.column });
+    },
+    [editorTabs],
+  );
+
+  const handleFindReferences = useCallback(
+    async (request: { readonly path: string; readonly line: number; readonly column: number }) => {
+      const diagApi = sdk.workbench?.diagnostics;
+      if (!diagApi || !projectId || !request.path) return;
+
+      refQueryGenRef.current += 1;
+      const queryGen = refQueryGenRef.current;
+
+      setDrawerTab('references');
+      setDrawerOpen(true);
+      setReferencesState({
+        path: request.path,
+        line: request.line,
+        column: request.column,
+        loading: true,
+        locations: [],
+      });
+
+      try {
+        const res = await diagApi.getReferences({
+          path: request.path,
+          line: request.line,
+          column: request.column,
+          includeDeclaration: true,
+          projectId,
+        });
+        if (refQueryGenRef.current !== queryGen) return;
+        if (res.ok) {
+          setReferencesState({
+            path: request.path,
+            line: request.line,
+            column: request.column,
+            loading: false,
+            locations: res.data,
+          });
+        } else {
+          setReferencesState({
+            path: request.path,
+            line: request.line,
+            column: request.column,
+            loading: false,
+            error: res.message || 'Language server unavailable for references.',
+            locations: [],
+          });
+        }
+      } catch (err) {
+        if (refQueryGenRef.current !== queryGen) return;
+        setReferencesState({
+          path: request.path,
+          line: request.line,
+          column: request.column,
+          loading: false,
+          error: err instanceof Error ? err.message : 'Failed to fetch references.',
+          locations: [],
+        });
+      }
+    },
+    [projectId, sdk],
+  );
+
+  const canSave = Boolean(typeof sdk.workbench?.files?.saveContent === 'function' && CodeEditor && filePath);
+  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
+  const language = inferLanguage(filePath);
+  const pendingCloseTab = pendingClosePath
+    ? getEditorTab(editorTabs.state, pendingClosePath)
+    : undefined;
 
   return (
-    <div data-plugin-id={PLUGIN_ID} className="ce-surface ce-surface--editor">
-      <div className="ce-toolbar">
-        <div className="ce-toolbar-group">
-          {isDirty && (
-            <span className="ce-dirty-pill" title="Unsaved changes (Cmd/Ctrl+S to save)">
-              <span className="ce-dirty-dot" aria-hidden="true" />
-              Unsaved
-            </span>
-          )}
-          <span className="ce-meta-mono">
-            {`${lineCount} lines${fileSize ? ` · ${formatBytes(fileSize)}` : ''} · Ln ${cursor.line}, Col ${cursor.column}${streaming ? ' · loading…' : ''}`}
-          </span>
+    <div className="ce-surface" data-plugin-id={PLUGIN_ID}>
+      <EditorTabBar
+        tabs={editorTabs.state.tabs}
+        activePath={editorTabs.state.activePath}
+        diagnosticsByFile={diagSummary.byFile}
+        onSelectTab={(targetPath) => {
+          setPendingClosePath(null);
+          editorTabs.setActiveTab(targetPath);
+        }}
+        onRequestCloseTab={handleRequestCloseTab}
+      />
+
+      {!filePath ? (
+        <div className="ce-empty-editor">
+          Select a file from the Code Explorer sidebar to start viewing or editing.
         </div>
-
-        <div className="ce-toolbar-group">
-          <button
-            type="button"
-            className={`ce-btn ${isDirty ? 'ce-btn-primary' : 'ce-btn-outline'}`}
-            disabled={!isDirty || streaming || statPending || saving || !sdk.workbench?.files?.saveContent}
-            onClick={() => void handleSave(content)}
-            title="Save file (Cmd/Ctrl+S)"
-          >
-            <Save size={12} aria-hidden="true" />
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline ce-diag-trigger"
-            data-active={problemsOpen}
-            onClick={() => setProblemsOpen((v) => !v)}
-            title="Toggle Problems panel"
-          >
-            <span
-              className={`ce-diag-count ${diagCounts.errors > 0 ? 'ce-diag-count--error' : ''}`}
-            >
-              <AlertCircle size={12} aria-hidden="true" />
-              {diagCounts.errors}
-            </span>
-            <span
-              className={`ce-diag-count ${diagCounts.warnings > 0 ? 'ce-diag-count--warning' : ''}`}
-            >
-              <AlertTriangle size={12} aria-hidden="true" />
-              {diagCounts.warnings}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            data-active={wrapLines}
-            onClick={() => setWrapLines((v) => !v)}
-            title="Toggle word wrap"
-          >
-            <WrapText size={12} aria-hidden="true" />
-            Wrap
-          </button>
-
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            data-active={isPinned}
-            onClick={() => togglePin(filePath)}
-            title={isPinned ? 'Unpin file' : 'Pin file'}
-          >
-            <Pin size={12} aria-hidden="true" />
-            {isPinned ? 'Pinned' : 'Pin'}
-          </button>
-
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            onClick={handleCopyMention}
-            title="Copy @path for chat prompt"
-          >
-            {copiedPath ? (
-              <Check size={12} aria-hidden="true" />
-            ) : (
-              <Copy size={12} aria-hidden="true" />
-            )}
-            @path
-          </button>
-
-          {sdk.workbench?.files?.openPreview && (
-            <button
-              type="button"
-              className="ce-btn ce-btn-outline"
-              disabled={!filePath}
-              onClick={() => {
-                void sdk.workbench.files
-                  .openPreview({
+      ) : (
+        <>
+          <div className="ce-toolbar">
+            <div className="ce-toolbar-group" style={{ minWidth: 0, flex: 1 }}>
+              <span className="ce-path" title={filePath}>
+                {filePath}
+              </span>
+              {isDirty && (
+                <span className="ce-pill ce-pill--warning" title="Unsaved changes">
+                  Modified
+                </span>
+              )}
+              <span className="ce-pill ce-pill--muted">{language}</span>
+              <span className="ce-pill ce-pill--muted">{formatBytes(fileSize)}</span>
+              {streaming && <span className="ce-pill ce-pill--info">Streaming...</span>}
+            </div>
+            <div className="ce-toolbar-group">
+              {canSave && (
+                <button
+                  type="button"
+                  className="ce-btn ce-btn--primary"
+                  disabled={!isDirty || saving || streaming || statPending}
+                  onClick={() => void handleSave(content, false)}
+                  title="Save changes (Cmd/Ctrl+S)"
+                >
+                  <Save size={12} aria-hidden="true" />
+                  <span>{saving ? 'Saving...' : 'Save'}</span>
+                </button>
+              )}
+              {canFindRefs && (
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() =>
+                    void handleFindReferences({
+                      path: filePath,
+                      line: cursor.line,
+                      column: cursor.column,
+                    })
+                  }
+                  title="Find semantic references at cursor (Shift+F12)"
+                >
+                  <Crosshair size={12} aria-hidden="true" />
+                  <span>Refs</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="ce-btn"
+                data-active={drawerOpen && drawerTab === 'problems'}
+                onClick={() => {
+                  if (drawerOpen && drawerTab === 'problems') {
+                    setDrawerOpen(false);
+                  } else {
+                    setDrawerTab('problems');
+                    setDrawerOpen(true);
+                  }
+                }}
+                title="Toggle Problems panel"
+              >
+                <AlertCircle
+                  size={12}
+                  className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
+                  aria-hidden="true"
+                />
+                <span>{diagSummary.totalErrors}</span>
+                <AlertTriangle
+                  size={12}
+                  className={
+                    diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined
+                  }
+                  aria-hidden="true"
+                />
+                <span>{diagSummary.totalWarnings}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                data-active={wrapLines}
+                onClick={() => setWrapLines((v) => !v)}
+                title="Toggle line wrap"
+              >
+                <WrapText size={12} aria-hidden="true" />
+                <span>Wrap</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                data-active={isPinned}
+                onClick={() => togglePin(filePath)}
+                title={isPinned ? 'Unpin file' : 'Pin file'}
+              >
+                <Pin size={12} aria-hidden="true" />
+                <span>{isPinned ? 'Pinned' : 'Pin'}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                onClick={() => actions.openDiffSurface(filePath)}
+                title="Inspect Git diff for this file"
+              >
+                <FileDiff size={12} aria-hidden="true" />
+                <span>Diff</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                onClick={handleCopyPath}
+                title="Copy relative file path"
+              >
+                {copiedPath ? (
+                  <Check size={12} aria-hidden="true" />
+                ) : (
+                  <Copy size={12} aria-hidden="true" />
+                )}
+                <span>{copiedPath ? 'Copied' : 'Path'}</span>
+              </button>
+              <button
+                type="button"
+                className="ce-btn"
+                onClick={() =>
+                  void sdk.workbench.files.openPreview({
                     path: filePath,
                     line: cursor.line,
                   })
-                  .catch(() => undefined);
+                }
+                title="Open in host file preview drawer"
+              >
+                <ExternalLink size={12} aria-hidden="true" />
+                <span>Host</span>
+              </button>
+              <button
+                type="button"
+                className="ce-icon-btn"
+                onClick={() => setReloadNonce((n) => n + 1)}
+                title="Reload file from disk"
+                aria-label="Reload file from disk"
+              >
+                <RefreshCw size={12} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {pendingCloseTab && (
+            <div
+              className="ce-close-confirm-bar"
+              role="alertdialog"
+              aria-label="Unsaved changes confirmation"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setPendingClosePath(null);
+                }
               }}
-              title="Open in Workbench File Preview"
             >
-              <ExternalLink size={12} aria-hidden="true" />
-              Preview
-            </button>
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>
+                  {`Save changes to ${basename(pendingCloseTab.path)} before closing?`}
+                </span>
+              </div>
+              <div className="ce-toolbar-group">
+                {canSave && (
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn--primary"
+                    disabled={saving}
+                    onClick={() => void handleSaveAndClose()}
+                  >
+                    Save & Close
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ce-btn ce-btn--danger"
+                  disabled={saving}
+                  onClick={handleDiscardAndClose}
+                >
+                  Discard & Close
+                </button>
+                <button
+                  type="button"
+                  className="ce-btn"
+                  disabled={saving}
+                  onClick={() => setPendingClosePath(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
           )}
 
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline"
-            onClick={() => actions.openDiffSurface(filePath)}
-            title="Inspect Git diff for this file"
-          >
-            <FileDiff size={12} aria-hidden="true" />
-            Diff
-          </button>
+          {activeConflict && (
+            <div className="ce-conflict-banner" role="alert">
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{activeConflict.message}</span>
+              </div>
+              <div className="ce-toolbar-group">
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() => {
+                    setConflict(null);
+                    setReloadNonce((n) => n + 1);
+                  }}
+                >
+                  Reload from Disk
+                </button>
+                <button
+                  type="button"
+                  className="ce-btn ce-btn--danger"
+                  disabled={saving}
+                  onClick={() => void handleSave(content, true)}
+                >
+                  Overwrite Anyway
+                </button>
+                <button type="button" className="ce-btn" onClick={() => setConflict(null)}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
 
-          <button
-            type="button"
-            className="ce-icon-btn"
-            onClick={() => setLocalRefresh((n) => n + 1)}
-            title="Reload file from disk"
-            aria-label="Reload file from disk"
-          >
-            <RefreshCw size={12} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+          {error ? (
+            <div className="ce-error-box">{error}</div>
+          ) : (
+            <div className="ce-code-viewer-wrap">
+              {CodeEditor ? (
+                <CodeEditor
+                  value={content}
+                  filePath={filePath}
+                  language={language}
+                  projectId={projectId}
+                  readOnly={streaming || statPending}
+                  wrapLines={wrapLines}
+                  minimap={false}
+                  height="100%"
+                  revealLine={activeTab?.revealLine}
+                  revealColumn={activeTab?.revealColumn}
+                  revealSeq={activeTab?.revealSeq}
+                  diagnostics={fileDiagnostics}
+                  onChange={(nextValue) => {
+                    editorTabs.updateDraft(filePath, nextValue);
+                    if (activeConflict) setConflict(null);
+                  }}
+                  onSave={(nextValue) => handleSave(nextValue, false)}
+                  onOpenLocation={handleOpenLocation}
+                  onCursorChange={setCursor}
+                  onFindReferences={(req) => void handleFindReferences(req)}
+                />
+              ) : (
+                <CodeViewer
+                  code={content}
+                  language={language}
+                  filePath={filePath}
+                  showLineNumbers
+                  wrapLines={wrapLines}
+                  maxHeightClassName="max-h-full"
+                />
+              )}
+            </div>
+          )}
 
-      {conflict && (
-        <div className="ce-conflict-banner" role="alert">
-          <div className="ce-conflict-copy">
-            <AlertTriangle size={14} aria-hidden="true" />
-            <span>{conflict.message}</span>
-          </div>
-          <div className="ce-toolbar-group">
-            <button
-              type="button"
-              className="ce-btn ce-btn-outline"
-              onClick={() => {
-                setConflict(null);
-                setLocalRefresh((n) => n + 1);
-              }}
-            >
-              Reload from disk
-            </button>
-            <button
-              type="button"
-              className="ce-btn ce-btn-danger"
-              disabled={saving}
-              onClick={() => void handleSave(content, true)}
-            >
-              Overwrite anyway
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className="ce-editor-shell">
-        {CodeEditor ? (
-          <CodeEditor
-            value={content}
-            filePath={filePath}
-            language={inferLanguage(filePath)}
-            projectId={projectId}
-            readOnly={streaming || statPending}
-            wrapLines={wrapLines}
-            minimap={false}
-            height="100%"
-            revealLine={revealTarget?.line}
-            revealColumn={revealTarget?.column}
-            revealSeq={revealTarget?.seq}
-            diagnostics={fileDiagnostics}
-            onChange={(next) => setContent(next)}
-            onSave={(next) => handleSave(next)}
-            onCursorChange={(pos) => setCursor(pos)}
-            onOpenLocation={(loc) => {
-              if (loc.path === filePath) {
-                setRevealTarget((prev) => ({
-                  line: loc.line,
-                  column: loc.column,
-                  seq: (prev?.seq ?? 0) + 1,
-                }));
-              } else {
-                actions.openFileSurface(loc.path, loc.line, loc.column);
+          {drawerOpen && (
+            <ProblemsDrawer
+              activeTab={drawerTab}
+              onChangeTab={setDrawerTab}
+              diagnostics={diagnostics}
+              diagnosticsTruncated={diagnosticsTruncated}
+              currentFilePath={filePath}
+              referencesState={referencesState}
+              onSelectDiagnostic={(diag) =>
+                handleOpenLocation({
+                  path: diag.path,
+                  line: diag.line,
+                  column: diag.column,
+                  endLine: diag.endLine,
+                  endColumn: diag.endColumn,
+                })
               }
-            }}
-          />
-        ) : (
-          <CodeViewer
-            code={content}
-            language={inferLanguage(filePath)}
-            filePath={filePath}
-            wrapLines={wrapLines}
-            highlightLines={initialHighlight > 0 ? [initialHighlight] : []}
-            maxHeightClassName="max-h-[60vh]"
-          />
-        )}
-      </div>
+              onSelectReference={handleOpenLocation}
+              onClose={() => setDrawerOpen(false)}
+            />
+          )}
 
-      {problemsOpen && (
-        <ProblemsDrawer
-          diagnostics={diagnostics}
-          currentFilePath={filePath}
-          onClose={() => setProblemsOpen(false)}
-          onSelectDiagnostic={(item) => {
-            if (item.path === filePath) {
-              setRevealTarget((prev) => ({
-                line: item.line,
-                column: item.column,
-                seq: (prev?.seq ?? 0) + 1,
-              }));
-            } else {
-              actions.openFileSurface(item.path, item.line, item.column);
-            }
-          }}
-        />
+          <div className="ce-meta-row">
+            <span>{`Ln ${cursor.line}, Col ${cursor.column}`}</span>
+            <span>{`${lineCount} lines`}</span>
+            <span>{`${fileDiagnostics.length} file diagnostics`}</span>
+            {mtimeMs ? <span>{`Updated ${new Date(mtimeMs).toLocaleTimeString()}`}</span> : null}
+            <span>{isDirty ? 'Unsaved draft (Cmd/Ctrl+S)' : 'Synced'}</span>
+          </div>
+        </>
       )}
     </div>
   );

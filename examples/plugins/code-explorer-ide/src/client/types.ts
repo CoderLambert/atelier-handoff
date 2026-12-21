@@ -1,6 +1,15 @@
+/**
+ * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
+ * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
+ * @updated 2026-12-20T16:40:00-08:00
+ */
+import type { LspDiagnostic } from '@atelier/plugin-sdk';
+import type { EditorTabsState } from './editor-tabs-store';
+
 export const PLUGIN_ID = 'community.code-explorer-ide';
 export const STYLE_ATTR = 'data-atelier-plugin';
 export const PINNED_STORAGE_KEY = 'pinned-files';
+export const CODE_EDITOR_RESOURCE_KEY = 'code-editor';
 
 export interface DirEntry {
   readonly name: string;
@@ -78,17 +87,47 @@ export interface GitBadgeInfo {
   readonly tone: 'success' | 'destructive' | 'info' | 'warning';
 }
 
+export interface ProjectDiagnosticsSnapshot {
+  readonly diagnostics: readonly LspDiagnostic[];
+  readonly truncated: boolean;
+}
+
+export interface EditorTabsActions {
+  readonly state: EditorTabsState;
+  readonly openTab: (filePath: string, revealLine?: number, revealColumn?: number) => void;
+  readonly setActiveTab: (filePath: string) => void;
+  readonly markLoaded: (
+    filePath: string,
+    content: string,
+    options?: { readonly mtimeMs?: number; readonly fileSize?: number; readonly forceReload?: boolean },
+  ) => void;
+  readonly updateStat: (
+    filePath: string,
+    options: { readonly mtimeMs?: number; readonly fileSize?: number },
+  ) => void;
+  readonly updateDraft: (filePath: string, nextDraft: string) => void;
+  readonly markSaved: (
+    filePath: string,
+    savedContent: string,
+    options?: { readonly mtimeMs?: number; readonly fileSize?: number },
+  ) => void;
+  readonly closeTab: (filePath: string) => void;
+}
+
 export interface CodeExplorerActions {
   readonly openFileSurface: (
     filePath: string,
     highlightLine?: number,
     highlightColumn?: number,
+    projectId?: string | null,
   ) => void;
   readonly openDiffSurface: (filePath?: string) => void;
   readonly openSearchSurface: () => void;
   readonly usePinnedFiles: (
     projectId: string | null,
   ) => readonly [readonly string[], (filePath: string) => void];
+  readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
+  readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
 }
 
 export function scopeKey(projectId: string | null): string {
@@ -97,7 +136,7 @@ export function scopeKey(projectId: string | null): string {
 
 export function inferLanguage(filePath: string): string {
   const lower = String(filePath || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts'))
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts') || lower.endsWith('.cts'))
     return 'typescript';
   if (
     lower.endsWith('.js') ||
@@ -107,21 +146,21 @@ export function inferLanguage(filePath: string): string {
   ) {
     return 'javascript';
   }
-  if (lower.endsWith('.json')) return 'json';
+  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'json';
   if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'css';
   if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
-  if (lower.endsWith('.py')) return 'python';
+  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
   if (lower.endsWith('.rs')) return 'rust';
   if (lower.endsWith('.go')) return 'go';
   if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
   if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
-  if (lower.endsWith('.html')) return 'html';
+  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
   return 'text';
 }
 
 export function fileAccentClass(name: string): string {
   const lower = String(name || '').toLowerCase();
-  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts'))
+  if (lower.endsWith('.ts') || lower.endsWith('.tsx') || lower.endsWith('.mts') || lower.endsWith('.cts'))
     return 'ce-file-icon--ts';
   if (
     lower.endsWith('.js') ||
@@ -131,11 +170,12 @@ export function fileAccentClass(name: string): string {
   ) {
     return 'ce-file-icon--js';
   }
-  if (lower.endsWith('.json')) return 'ce-file-icon--json';
+  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'ce-file-icon--json';
   if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'ce-file-icon--css';
   if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'ce-file-icon--md';
-  if (lower.endsWith('.py')) return 'ce-file-icon--py';
+  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'ce-file-icon--py';
   if (lower.endsWith('.rs')) return 'ce-file-icon--rs';
+  if (lower.endsWith('.go')) return 'ce-file-icon--go';
   return 'ce-file-icon--default';
 }
 

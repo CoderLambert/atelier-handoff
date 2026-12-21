@@ -1,32 +1,58 @@
 /**
- * @file 渲染 Code Explorer IDE 的可折叠 Problems（问题）面板，按文件分组展示实时 LSP 诊断并支持一键跳转定位。
- * @implementation 遵循 Operate 紧凑密度与无障碍规范，支持 All/Errors/Warnings 过滤、roving tabIndex 键盘导航、Escape 关闭与 tabular-nums 行列号。
- * @updated 2026-12-20T15:57:00-08:00
+ * @file 渲染 Code Explorer IDE 的底部双视图抽屉（Problems 问题面板 + References 引用面板）。
+ * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持 Problems/References 视图切换、All/Errors/Warnings 严重度筛选、roving tabIndex 键盘导航、Escape 关闭与 tabular-nums 行列号。
+ * @updated 2026-12-20T16:40:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
-import type { LspDiagnostic } from '@atelier/plugin-sdk';
-import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
+import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
+import { AlertCircle, AlertTriangle, Crosshair, Info, X } from 'lucide-react';
+
+export type BottomDrawerTab = 'problems' | 'references';
+
+export interface ReferencesQueryState {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly loading: boolean;
+  readonly error?: string;
+  readonly locations: readonly LspLocation[];
+}
 
 export interface ProblemsDrawerProps {
+  readonly activeTab: BottomDrawerTab;
+  readonly onChangeTab: (tab: BottomDrawerTab) => void;
   readonly diagnostics: readonly LspDiagnostic[];
+  readonly diagnosticsTruncated?: boolean;
   readonly currentFilePath: string;
+  readonly referencesState: ReferencesQueryState | null;
   readonly onSelectDiagnostic: (diagnostic: LspDiagnostic) => void;
+  readonly onSelectReference: (location: LspLocation) => void;
   readonly onClose: () => void;
 }
 
 type ProblemFilter = 'all' | 'error' | 'warning';
 
+const DRAWER_TABS: readonly BottomDrawerTab[] = ['problems', 'references'];
 const FILTER_ORDER: readonly ProblemFilter[] = ['all', 'error', 'warning'];
 
 export function ProblemsDrawer({
+  activeTab,
+  onChangeTab,
   diagnostics,
+  diagnosticsTruncated = false,
   currentFilePath,
+  referencesState,
   onSelectDiagnostic,
+  onSelectReference,
   onClose,
 }: ProblemsDrawerProps) {
   const [filter, setFilter] = useState<ProblemFilter>('all');
-  const tabRefs = useRef<Record<ProblemFilter, HTMLButtonElement | null>>({
+  const drawerTabRefs = useRef<Record<BottomDrawerTab, HTMLButtonElement | null>>({
+    problems: null,
+    references: null,
+  });
+  const filterTabRefs = useRef<Record<ProblemFilter, HTMLButtonElement | null>>({
     all: null,
     error: null,
     warning: null,
@@ -42,7 +68,7 @@ export function ProblemsDrawer({
     return { total: diagnostics.length, errors, warnings };
   }, [diagnostics]);
 
-  const grouped = useMemo(() => {
+  const groupedDiagnostics = useMemo(() => {
     const filtered =
       filter === 'all' ? diagnostics : diagnostics.filter((item) => item.severity === filter);
     const map = new Map<string, LspDiagnostic[]>();
@@ -58,7 +84,42 @@ export function ProblemsDrawer({
     });
   }, [currentFilePath, diagnostics, filter]);
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const groupedReferences = useMemo(() => {
+    const locs = referencesState?.locations ?? [];
+    const map = new Map<string, LspLocation[]>();
+    for (const loc of locs) {
+      const list = map.get(loc.path) ?? [];
+      list.push(loc);
+      map.set(loc.path, list);
+    }
+    return [...map.entries()].sort(([a], [b]) => {
+      if (a === currentFilePath) return -1;
+      if (b === currentFilePath) return 1;
+      return a.localeCompare(b);
+    });
+  }, [currentFilePath, referencesState]);
+
+  const handleDrawerTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = DRAWER_TABS.indexOf(activeTab);
+    if (currentIndex < 0) return;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % DRAWER_TABS.length;
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (currentIndex - 1 + DRAWER_TABS.length) % DRAWER_TABS.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = DRAWER_TABS.length - 1;
+
+    if (nextIndex !== null) {
+      event.preventDefault();
+      const nextTab = DRAWER_TABS[nextIndex];
+      if (nextTab) {
+        onChangeTab(nextTab);
+        drawerTabRefs.current[nextTab]?.focus();
+      }
+    }
+  };
+
+  const handleFilterKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = FILTER_ORDER.indexOf(filter);
     if (currentIndex < 0) return;
     let nextIndex: number | null = null;
@@ -73,13 +134,16 @@ export function ProblemsDrawer({
       const nextFilter = FILTER_ORDER[nextIndex];
       if (nextFilter) {
         setFilter(nextFilter);
-        tabRefs.current[nextFilter]?.focus();
+        filterTabRefs.current[nextFilter]?.focus();
       }
     }
   };
 
-  const tabLabels: Record<ProblemFilter, string> = {
-    all: `All (${counts.total})`,
+  const refCount = referencesState?.locations.length ?? 0;
+  const problemTotalLabel = diagnosticsTruncated ? `${counts.total}+` : String(counts.total);
+
+  const filterLabels: Record<ProblemFilter, string> = {
+    all: `All (${problemTotalLabel})`,
     error: `Errors (${counts.errors})`,
     warning: `Warnings (${counts.warnings})`,
   };
@@ -87,7 +151,7 @@ export function ProblemsDrawer({
   return (
     <section
       className="ce-problems-drawer"
-      aria-label="Problems"
+      aria-label="Diagnostics and References"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -97,91 +161,177 @@ export function ProblemsDrawer({
     >
       <div className="ce-problems-header">
         <div className="ce-toolbar-group">
-          <span className="ce-problems-title">Problems</span>
           <div
             className="ce-tabs"
             role="tablist"
-            aria-label="Filter problems by severity"
-            onKeyDown={handleTabKeyDown}
+            aria-label="Bottom panel view"
+            onKeyDown={handleDrawerTabKeyDown}
           >
-            {FILTER_ORDER.map((tab) => {
-              const active = filter === tab;
-              return (
-                <button
-                  key={tab}
-                  ref={(el) => {
-                    tabRefs.current[tab] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`ce-problems-tab-${tab}`}
-                  aria-selected={active}
-                  aria-controls="ce-problems-tabpanel"
-                  tabIndex={active ? 0 : -1}
-                  className="ce-btn"
-                  data-active={active}
-                  onClick={() => setFilter(tab)}
-                >
-                  {tabLabels[tab]}
-                </button>
-              );
-            })}
+            <button
+              ref={(el) => {
+                drawerTabRefs.current.problems = el;
+              }}
+              type="button"
+              role="tab"
+              id="ce-drawer-tab-problems"
+              aria-selected={activeTab === 'problems'}
+              aria-controls="ce-drawer-tabpanel"
+              tabIndex={activeTab === 'problems' ? 0 : -1}
+              className="ce-btn"
+              data-active={activeTab === 'problems'}
+              onClick={() => onChangeTab('problems')}
+            >
+              {`Problems (${problemTotalLabel})`}
+            </button>
+            <button
+              ref={(el) => {
+                drawerTabRefs.current.references = el;
+              }}
+              type="button"
+              role="tab"
+              id="ce-drawer-tab-references"
+              aria-selected={activeTab === 'references'}
+              aria-controls="ce-drawer-tabpanel"
+              tabIndex={activeTab === 'references' ? 0 : -1}
+              className="ce-btn"
+              data-active={activeTab === 'references'}
+              onClick={() => onChangeTab('references')}
+            >
+              {`References (${refCount})`}
+            </button>
           </div>
+
+          {activeTab === 'problems' && (
+            <div
+              className="ce-tabs"
+              role="tablist"
+              aria-label="Filter problems by severity"
+              onKeyDown={handleFilterKeyDown}
+            >
+              {FILTER_ORDER.map((tab) => {
+                const active = filter === tab;
+                return (
+                  <button
+                    key={tab}
+                    ref={(el) => {
+                      filterTabRefs.current[tab] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`ce-problems-tab-${tab}`}
+                    aria-selected={active}
+                    aria-controls="ce-drawer-tabpanel"
+                    tabIndex={active ? 0 : -1}
+                    className="ce-btn"
+                    data-active={active}
+                    onClick={() => setFilter(tab)}
+                  >
+                    {filterLabels[tab]}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {activeTab === 'references' && referencesState && (
+            <span className="ce-problems-origin" title={referencesState.path}>
+              {`${referencesState.path}:${referencesState.line}:${referencesState.column}`}
+            </span>
+          )}
         </div>
+
         <button
           type="button"
           className="ce-icon-btn"
           onClick={onClose}
-          title="Close Problems panel (Esc)"
-          aria-label="Close Problems panel"
+          title="Close panel (Esc)"
+          aria-label="Close panel"
         >
           <X size={12} aria-hidden="true" />
         </button>
       </div>
 
       <div
-        id="ce-problems-tabpanel"
+        id="ce-drawer-tabpanel"
         role="tabpanel"
-        aria-labelledby={`ce-problems-tab-${filter}`}
+        aria-labelledby={
+          activeTab === 'problems' ? 'ce-drawer-tab-problems' : 'ce-drawer-tab-references'
+        }
         className="ce-problems-list"
       >
-        {grouped.length === 0 ? (
-          <div className="ce-problems-empty">No problems detected in this filter.</div>
+        {activeTab === 'problems' ? (
+          groupedDiagnostics.length === 0 ? (
+            <div className="ce-problems-empty">No problems detected in this filter.</div>
+          ) : (
+            groupedDiagnostics.map(([path, items]) => (
+              <div key={path} className="ce-problems-group">
+                <div className="ce-problems-group-header">
+                  <span className="ce-problems-path">{path}</span>
+                  <span className="ce-pill ce-pill--muted">{items.length}</span>
+                </div>
+                {items.map((item, idx) => (
+                  <button
+                    key={`${item.path}:${item.line}:${item.column}:${idx}`}
+                    type="button"
+                    className="ce-problems-item"
+                    onClick={() => onSelectDiagnostic(item)}
+                  >
+                    <span
+                      className={`ce-problems-icon ce-problems-icon--${item.severity}`}
+                      aria-hidden="true"
+                    >
+                      {item.severity === 'error' ? (
+                        <AlertCircle size={13} />
+                      ) : item.severity === 'warning' ? (
+                        <AlertTriangle size={13} />
+                      ) : (
+                        <Info size={13} />
+                      )}
+                    </span>
+                    <span className="ce-problems-message">{item.message}</span>
+                    {(item.source || item.code !== undefined) && (
+                      <span className="ce-problems-code">
+                        {[item.source, item.code !== undefined ? String(item.code) : '']
+                          .filter(Boolean)
+                          .join(' ')}
+                      </span>
+                    )}
+                    <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
+                  </button>
+                ))}
+              </div>
+            ))
+          )
+        ) : !referencesState ? (
+          <div className="ce-problems-empty">
+            Place the cursor on a symbol and press Shift+F12 (or click References) to list all
+            semantic references.
+          </div>
+        ) : referencesState.loading ? (
+          <div className="ce-problems-empty">Searching semantic references...</div>
+        ) : referencesState.error ? (
+          <div className="ce-problems-empty">{referencesState.error}</div>
+        ) : groupedReferences.length === 0 ? (
+          <div className="ce-problems-empty">No references found for this symbol.</div>
         ) : (
-          grouped.map(([path, items]) => (
+          groupedReferences.map(([path, locs]) => (
             <div key={path} className="ce-problems-group">
               <div className="ce-problems-group-header">
                 <span className="ce-problems-path">{path}</span>
-                <span className="ce-pill ce-pill--muted">{items.length}</span>
+                <span className="ce-pill ce-pill--muted">{locs.length}</span>
               </div>
-              {items.map((item, idx) => (
+              {locs.map((loc, idx) => (
                 <button
-                  key={`${item.path}:${item.line}:${item.column}:${idx}`}
+                  key={`${loc.path}:${loc.line}:${loc.column}:${idx}`}
                   type="button"
-                  className="ce-problems-item"
-                  onClick={() => onSelectDiagnostic(item)}
+                  className="ce-ref-item"
+                  onClick={() => onSelectReference(loc)}
                 >
-                  <span
-                    className={`ce-problems-icon ce-problems-icon--${item.severity}`}
-                    aria-hidden="true"
-                  >
-                    {item.severity === 'error' ? (
-                      <AlertCircle size={13} />
-                    ) : item.severity === 'warning' ? (
-                      <AlertTriangle size={13} />
-                    ) : (
-                      <Info size={13} />
-                    )}
+                  <Crosshair size={12} className="ce-ref-icon" aria-hidden="true" />
+                  <span className="ce-problems-message">
+                    {`${loc.path} — line ${loc.line}, col ${loc.column}`}
                   </span>
-                  <span className="ce-problems-message">{item.message}</span>
-                  {(item.source || item.code !== undefined) && (
-                    <span className="ce-problems-code">
-                      {[item.source, item.code !== undefined ? String(item.code) : '']
-                        .filter(Boolean)
-                        .join(' ')}
-                    </span>
-                  )}
-                  <span className="ce-problems-loc">{`${item.line}:${item.column}`}</span>
+                  <span className="ce-problems-loc">{`${loc.line}:${loc.column}`}</span>
                 </button>
               ))}
             </div>

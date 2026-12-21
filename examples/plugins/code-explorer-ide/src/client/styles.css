@@ -857,3 +857,222 @@
     transition: none;
   }
 }
+
+/* ── Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {
+  color: #0284c7;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {
+  color: #38bdf8;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px 2px 0;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--ce-border);
+  scrollbar-width: thin;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {
+  background: var(--ce-card);
+  border-color: var(--ce-border);
+  box-shadow: inset 0 2px 0 var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 9px;
+  border: none;
+  background: transparent;
+  color: var(--ce-muted-fg);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] .ce-editor-tab {
+  color: var(--ce-fg);
+  font-weight: 550;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tab-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ce-warning);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {
+  background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);
+  color: #b91c1c;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {
+  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
+  color: #92400e;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {
+  color: #fca5a5;
+}
+
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,
+:is(.dark, [data-theme='dark']) [data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {
+  color: #fcd34d;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ce-muted-fg);
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:hover {
+  background: var(--ce-muted);
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-close-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));
+  border-radius: var(--ce-radius);
+  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-empty-editor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 220px;
+  font-size: 13px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-problems-origin {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 280px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ref-icon {
+  color: var(--ce-primary);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {
+    transition: none;
+  }
+}

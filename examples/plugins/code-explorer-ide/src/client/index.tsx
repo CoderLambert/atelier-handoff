@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+/**
+ * @file Code Explorer IDE 插件入口：注册单实例多标签编辑器、文件树、状态栏与共享诊断/标签 Store。
+ * @implementation 通过 singleton code-viewer 避免与宿主标签栏嵌套，并为文件树、编辑器与状态栏提供单订阅项目级诊断 Store。
+ * @updated 2026-12-20T16:40:00-08:00
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AtelierHostSDK,
   PluginSlotRenderProps,
@@ -7,16 +12,29 @@ import type {
 import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
+import { mergeFileDiagnostics } from './diagnostics-tree-counts';
+import {
+  closeEditorTab,
+  EMPTY_EDITOR_TABS_STATE,
+  markTabLoaded,
+  markTabSaved,
+  openOrActivateTab,
+  updateTabDraft,
+  updateTabStat,
+  type EditorTabsState,
+} from './editor-tabs-store';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { GitInspectorSurface } from './GitInspectorSurface';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
-  basename,
+  CODE_EDITOR_RESOURCE_KEY,
   PINNED_STORAGE_KEY,
   PLUGIN_ID,
   scopeKey,
   STYLE_ATTR,
   type CodeExplorerActions,
+  type EditorTabsActions,
+  type ProjectDiagnosticsSnapshot,
 } from './types';
 
 function injectStyles(): () => void {
@@ -37,6 +55,11 @@ function injectStyles(): () => void {
 
 let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
+
+const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
+  diagnostics: [],
+  truncated: false,
+};
 
 export function activate(sdk: AtelierHostSDK): void {
   cleanupStyles = injectStyles();
@@ -112,12 +135,179 @@ export function activate(sdk: AtelierHostSDK): void {
     return [pinned, toggle] as const;
   }
 
+  /* ── Shared Project-Scoped Diagnostics Store (single subscription per project) ── */
+  interface ProjectDiagChannel {
+    snapshot: ProjectDiagnosticsSnapshot;
+    listeners: Set<(snap: ProjectDiagnosticsSnapshot) => void>;
+    unsubscribe: (() => void) | null;
+    disposed: boolean;
+  }
+
+  const diagChannels = new Map<string, ProjectDiagChannel>();
+
+  function getOrCreateDiagChannel(projectId: string): ProjectDiagChannel {
+    const existing = diagChannels.get(projectId);
+    if (existing) return existing;
+
+    const channel: ProjectDiagChannel = {
+      snapshot: EMPTY_DIAGNOSTICS,
+      listeners: new Set(),
+      unsubscribe: null,
+      disposed: false,
+    };
+    diagChannels.set(projectId, channel);
+
+    const diagApi = sdk.workbench?.diagnostics;
+    if (diagApi) {
+      void diagApi
+        .list({ projectId, limit: 200 })
+        .then((res) => {
+          if (channel.disposed || !res.ok) return;
+          channel.snapshot = {
+            diagnostics: res.data.diagnostics,
+            truncated: Boolean(res.data.truncated),
+          };
+          for (const listener of channel.listeners) listener(channel.snapshot);
+        })
+        .catch(() => undefined);
+
+      channel.unsubscribe = diagApi.onDidChange(
+        (event) => {
+          if (channel.disposed) return;
+          channel.snapshot = {
+            diagnostics: mergeFileDiagnostics(
+              channel.snapshot.diagnostics,
+              event.path,
+              event.diagnostics,
+            ),
+            truncated: channel.snapshot.truncated,
+          };
+          for (const listener of channel.listeners) listener(channel.snapshot);
+        },
+        { projectId },
+      );
+    }
+
+    return channel;
+  }
+
+  function releaseDiagChannelIfIdle(projectId: string): void {
+    const channel = diagChannels.get(projectId);
+    if (!channel || channel.listeners.size > 0) return;
+    channel.disposed = true;
+    channel.unsubscribe?.();
+    channel.unsubscribe = null;
+    diagChannels.delete(projectId);
+  }
+
+  cleanupDisposables.push(() => {
+    for (const channel of diagChannels.values()) {
+      channel.disposed = true;
+      channel.unsubscribe?.();
+    }
+    diagChannels.clear();
+  });
+
+  function useProjectDiagnostics(projectId: string | null): ProjectDiagnosticsSnapshot {
+    const [snapshot, setSnapshot] = useState<ProjectDiagnosticsSnapshot>(() =>
+      projectId ? (diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS) : EMPTY_DIAGNOSTICS,
+    );
+
+    useEffect(() => {
+      if (!projectId) {
+        setSnapshot(EMPTY_DIAGNOSTICS);
+        return;
+      }
+      const channel = getOrCreateDiagChannel(projectId);
+      setSnapshot(channel.snapshot);
+      const listener = (next: ProjectDiagnosticsSnapshot) => setSnapshot(next);
+      channel.listeners.add(listener);
+      return () => {
+        channel.listeners.delete(listener);
+        releaseDiagChannelIfIdle(projectId);
+      };
+    }, [projectId]);
+
+    return snapshot;
+  }
+
+  /* ── Shared Project-Scoped Multi-Tab Editor Store ── */
+  const tabsByProject = new Map<string, EditorTabsState>();
+  const tabsListeners = new Set<(changedScope: string, next: EditorTabsState) => void>();
+
+  function getTabsState(projectId: string | null): EditorTabsState {
+    return tabsByProject.get(scopeKey(projectId)) ?? EMPTY_EDITOR_TABS_STATE;
+  }
+
+  function updateTabsState(
+    projectId: string | null,
+    updater: (prev: EditorTabsState) => EditorTabsState,
+  ): void {
+    const scope = scopeKey(projectId);
+    const prev = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
+    const next = updater(prev);
+    if (next === prev) return;
+    tabsByProject.set(scope, next);
+    for (const listener of tabsListeners) listener(scope, next);
+  }
+
+  function useEditorTabs(projectId: string | null): EditorTabsActions {
+    const scope = scopeKey(projectId);
+    const [state, setState] = useState<EditorTabsState>(() => getTabsState(projectId));
+
+    useEffect(() => {
+      let alive = true;
+      setState(getTabsState(projectId));
+      const listener = (changedScope: string, next: EditorTabsState) => {
+        if (alive && changedScope === scope) setState(next);
+      };
+      tabsListeners.add(listener);
+      return () => {
+        alive = false;
+        tabsListeners.delete(listener);
+      };
+    }, [projectId, scope]);
+
+    return useMemo<EditorTabsActions>(
+      () => ({
+        state,
+        openTab: (filePath, revealLine, revealColumn) =>
+          updateTabsState(projectId, (prev) =>
+            openOrActivateTab(prev, filePath, revealLine, revealColumn),
+          ),
+        setActiveTab: (filePath) =>
+          updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
+        markLoaded: (filePath, content, options) =>
+          updateTabsState(projectId, (prev) => markTabLoaded(prev, filePath, content, options)),
+        updateStat: (filePath, options) =>
+          updateTabsState(projectId, (prev) => updateTabStat(prev, filePath, options)),
+        updateDraft: (filePath, nextDraft) =>
+          updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
+        markSaved: (filePath, savedContent, options) =>
+          updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
+        closeTab: (filePath) =>
+          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
+      }),
+      [projectId, state],
+    );
+  }
+
   const actions: CodeExplorerActions = {
-    openFileSurface(filePath: string, highlightLine?: number, highlightColumn?: number) {
+    openFileSurface(
+      filePath: string,
+      highlightLine?: number,
+      highlightColumn?: number,
+      projectId?: string | null,
+    ) {
+      if (projectId !== undefined) {
+        updateTabsState(projectId, (prev) =>
+          openOrActivateTab(prev, filePath, highlightLine, highlightColumn),
+        );
+      }
       sdk.ui.openSurface({
         surfaceId: 'code-viewer',
-        resourceKey: filePath,
-        title: basename(filePath),
+        resourceKey: CODE_EDITOR_RESOURCE_KEY,
+        title: 'Code Editor',
         params: {
           path: filePath,
           ...(highlightLine ? { highlightLine } : {}),
@@ -141,6 +331,8 @@ export function activate(sdk: AtelierHostSDK): void {
       });
     },
     usePinnedFiles,
+    useProjectDiagnostics,
+    useEditorTabs,
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
@@ -179,7 +371,8 @@ export function activate(sdk: AtelierHostSDK): void {
     }),
     sdk.ui.registerSurface({
       id: 'code-viewer',
-      title: 'Code Preview',
+      title: 'Code Editor',
+      singleton: true,
       render: renderCodeViewer,
     }),
     sdk.ui.registerSurface({
