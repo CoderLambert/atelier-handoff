@@ -4,7 +4,7 @@
  * Uses host-provided React 19 + AtelierHostSDK UI primitives (`Button`, `Badge`, `Input`, `DiffBlock`),
  * `lucide-react` icons, and scoped CSS injected via `<style data-atelier-plugin="community.git-release-pilot">`.
  */
-import type { ComponentType, FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { ComponentType, FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -224,7 +224,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const initialDiffPath = useMemo(() => {
       const fromParams = parseOpenDiffArgs(params).path;
       if (fromParams) return fromParams;
-      return pendingDiffStore.consume(projectId)?.path ?? '';
+      return pendingDiffStore.getLatest(projectId)?.path ?? '';
     }, [params, projectId]);
 
     const [activeTab, setActiveTab] = useState<ActiveTab>('composer');
@@ -238,6 +238,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const [error, setError] = useState('');
     const [localRefresh, setLocalRefresh] = useState(0);
 
+    const projectGenRef = useRef(0);
     const overviewGenRef = useRef(0);
     const changelogGenRef = useRef(0);
     const explicitDiffPathRef = useRef(initialDiffPath);
@@ -263,6 +264,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 
     useEffect(() => {
       return () => {
+        projectGenRef.current += 1;
         if (copyTimerRef.current) {
           clearTimeout(copyTimerRef.current);
           copyTimerRef.current = null;
@@ -284,11 +286,19 @@ export function activate(sdk: AtelierHostSDK): () => void {
     useEffect(() => {
       const paramPath = parseOpenDiffArgs(params).path;
       if (paramPath) {
+        pendingDiffStore.consume(projectId);
         explicitDiffPathRef.current = paramPath;
         setActiveTab('composer');
         setActiveFilePath(paramPath);
+        return;
       }
-    }, [params]);
+      const pending = pendingDiffStore.consume(projectId);
+      if (pending) {
+        explicitDiffPathRef.current = pending.path;
+        setActiveTab('composer');
+        setActiveFilePath(pending.path);
+      }
+    }, [params, projectId]);
 
     const loadOverview = useCallback(async () => {
       const gen = ++overviewGenRef.current;
@@ -339,8 +349,13 @@ export function activate(sdk: AtelierHostSDK): () => void {
       changelogGenRef.current += 1;
       if (prevProjectIdRef.current !== projectId) {
         prevProjectIdRef.current = projectId;
+        projectGenRef.current += 1;
         explicitDiffPathRef.current = '';
         initializedSelectionRef.current = false;
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = null;
+        }
         setBranch('HEAD');
         setFiles([]);
         setSelectedPaths(new Set());
@@ -349,6 +364,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
         setError('');
         setCommitSubject('');
         setCommitScope('');
+        setCommitting(false);
+        setWritingChangelog(false);
+        setCopiedMarkdown(false);
         setChangelogMarkdown('');
         setChangelogCounts({});
         setChangelogTotal(0);
@@ -444,6 +462,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         });
         return;
       }
+      const gen = projectGenRef.current;
       setCommitting(true);
       setError('');
       try {
@@ -452,6 +471,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
           paths,
           message: formattedCommitMessage,
         });
+        if (projectGenRef.current !== gen) return;
         const shortOid = String(res?.oid || '').slice(0, 7);
         sdk.ui.toast({
           message: shortOid
@@ -465,6 +485,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         initializedSelectionRef.current = false;
         setLocalRefresh((n) => n + 1);
       } catch (err) {
+        if (projectGenRef.current !== gen) return;
         const msg = getErrorMessage(err);
         setError(msg);
         sdk.ui.toast({
@@ -474,7 +495,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
           durationMs: 3600,
         });
       } finally {
-        setCommitting(false);
+        if (projectGenRef.current === gen) {
+          setCommitting(false);
+        }
       }
     };
 
@@ -504,6 +527,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
     };
 
     const handleWriteChangelog = async () => {
+      const gen = projectGenRef.current;
       setWritingChangelog(true);
       setError('');
       try {
@@ -512,6 +536,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
           limit: commitLimit,
           markdown: changelogMarkdown,
         });
+        if (projectGenRef.current !== gen) return;
         sdk.ui.toast({
           message: res?.created
             ? `Created CHANGELOG.md (${res.version || releaseVersion})`
@@ -521,6 +546,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         });
         setLocalRefresh((n) => n + 1);
       } catch (err) {
+        if (projectGenRef.current !== gen) return;
         const msg = getErrorMessage(err);
         setError(msg);
         sdk.ui.toast({
@@ -530,24 +556,15 @@ export function activate(sdk: AtelierHostSDK): () => void {
           durationMs: 3600,
         });
       } finally {
-        setWritingChangelog(false);
+        if (projectGenRef.current === gen) {
+          setWritingChangelog(false);
+        }
       }
     };
 
     const groupBadges = useMemo(() => {
       return Object.entries(changelogCounts).filter(([, count]) => Number(count) > 0);
     }, [changelogCounts]);
-
-    const handleFileRowKeyDown = (e: KeyboardEvent<HTMLDivElement>, filePath: string) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        setActiveFilePath(filePath);
-      }
-    };
-
-    const handleCheckboxClick = (e: MouseEvent<HTMLInputElement>) => {
-      e.stopPropagation();
-    };
 
     const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
 
@@ -711,24 +728,25 @@ export function activate(sdk: AtelierHostSDK): () => void {
                       return (
                         <div
                           key={file.path}
-                          className="grp-row"
+                          className="grp-row grp-sidebar-row"
                           data-active={activeFilePath === file.path}
-                          role="button"
-                          tabIndex={0}
-                          onClick={() => setActiveFilePath(file.path)}
-                          onKeyDown={(e) => handleFileRowKeyDown(e, file.path)}
-                          title={`${file.path} (${badge.label})`}
                         >
                           <input
                             type="checkbox"
                             className="grp-checkbox"
                             checked={checked}
-                            onClick={handleCheckboxClick}
                             onChange={() => toggleFileSelection(file.path)}
                             aria-label={`Select ${file.path} for commit`}
                           />
-                          <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
-                          <span className="grp-row-path">{file.path}</span>
+                          <button
+                            type="button"
+                            className="grp-sidebar-file-btn"
+                            onClick={() => setActiveFilePath(file.path)}
+                            title={`${file.path} (${badge.label})`}
+                          >
+                            <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
+                            <span className="grp-row-path">{file.path}</span>
+                          </button>
                         </div>
                       );
                     })

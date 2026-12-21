@@ -972,7 +972,7 @@ function activate(sdk) {
     const initialDiffPath = useMemo3(() => {
       const fromParams = parseOpenDiffArgs(params).path;
       if (fromParams) return fromParams;
-      return pendingDiffStore.consume(projectId)?.path ?? "";
+      return pendingDiffStore.getLatest(projectId)?.path ?? "";
     }, [params, projectId]);
     const [activeTab, setActiveTab] = useState2("composer");
     const [branch, setBranch] = useState2("HEAD");
@@ -984,6 +984,7 @@ function activate(sdk) {
     const [loadingDiff, setLoadingDiff] = useState2(false);
     const [error, setError] = useState2("");
     const [localRefresh, setLocalRefresh] = useState2(0);
+    const projectGenRef = useRef2(0);
     const overviewGenRef = useRef2(0);
     const changelogGenRef = useRef2(0);
     const explicitDiffPathRef = useRef2(initialDiffPath);
@@ -1004,6 +1005,7 @@ function activate(sdk) {
     const [copiedMarkdown, setCopiedMarkdown] = useState2(false);
     useEffect2(() => {
       return () => {
+        projectGenRef.current += 1;
         if (copyTimerRef.current) {
           clearTimeout(copyTimerRef.current);
           copyTimerRef.current = null;
@@ -1023,11 +1025,19 @@ function activate(sdk) {
     useEffect2(() => {
       const paramPath = parseOpenDiffArgs(params).path;
       if (paramPath) {
+        pendingDiffStore.consume(projectId);
         explicitDiffPathRef.current = paramPath;
         setActiveTab("composer");
         setActiveFilePath(paramPath);
+        return;
       }
-    }, [params]);
+      const pending = pendingDiffStore.consume(projectId);
+      if (pending) {
+        explicitDiffPathRef.current = pending.path;
+        setActiveTab("composer");
+        setActiveFilePath(pending.path);
+      }
+    }, [params, projectId]);
     const loadOverview = useCallback2(async () => {
       const gen = ++overviewGenRef.current;
       setLoadingOverview(true);
@@ -1070,8 +1080,13 @@ function activate(sdk) {
       changelogGenRef.current += 1;
       if (prevProjectIdRef.current !== projectId) {
         prevProjectIdRef.current = projectId;
+        projectGenRef.current += 1;
         explicitDiffPathRef.current = "";
         initializedSelectionRef.current = false;
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = null;
+        }
         setBranch("HEAD");
         setFiles([]);
         setSelectedPaths(/* @__PURE__ */ new Set());
@@ -1080,6 +1095,9 @@ function activate(sdk) {
         setError("");
         setCommitSubject("");
         setCommitScope("");
+        setCommitting(false);
+        setWritingChangelog(false);
+        setCopiedMarkdown(false);
         setChangelogMarkdown("");
         setChangelogCounts({});
         setChangelogTotal(0);
@@ -1163,6 +1181,7 @@ function activate(sdk) {
         });
         return;
       }
+      const gen = projectGenRef.current;
       setCommitting(true);
       setError("");
       try {
@@ -1171,6 +1190,7 @@ function activate(sdk) {
           paths,
           message: formattedCommitMessage
         });
+        if (projectGenRef.current !== gen) return;
         const shortOid = String(res?.oid || "").slice(0, 7);
         sdk.ui.toast({
           message: shortOid ? `Committed ${shortOid}: ${formattedCommitMessage}` : `Committed: ${formattedCommitMessage}`,
@@ -1182,6 +1202,7 @@ function activate(sdk) {
         initializedSelectionRef.current = false;
         setLocalRefresh((n) => n + 1);
       } catch (err) {
+        if (projectGenRef.current !== gen) return;
         const msg = getErrorMessage(err);
         setError(msg);
         sdk.ui.toast({
@@ -1191,7 +1212,9 @@ function activate(sdk) {
           durationMs: 3600
         });
       } finally {
-        setCommitting(false);
+        if (projectGenRef.current === gen) {
+          setCommitting(false);
+        }
       }
     };
     const handleCopyChangelog = () => {
@@ -1217,6 +1240,7 @@ function activate(sdk) {
       });
     };
     const handleWriteChangelog = async () => {
+      const gen = projectGenRef.current;
       setWritingChangelog(true);
       setError("");
       try {
@@ -1225,6 +1249,7 @@ function activate(sdk) {
           limit: commitLimit,
           markdown: changelogMarkdown
         });
+        if (projectGenRef.current !== gen) return;
         sdk.ui.toast({
           message: res?.created ? `Created CHANGELOG.md (${res.version || releaseVersion})` : `Updated CHANGELOG.md (${res?.version || releaseVersion})`,
           tone: "success",
@@ -1232,6 +1257,7 @@ function activate(sdk) {
         });
         setLocalRefresh((n) => n + 1);
       } catch (err) {
+        if (projectGenRef.current !== gen) return;
         const msg = getErrorMessage(err);
         setError(msg);
         sdk.ui.toast({
@@ -1241,21 +1267,14 @@ function activate(sdk) {
           durationMs: 3600
         });
       } finally {
-        setWritingChangelog(false);
+        if (projectGenRef.current === gen) {
+          setWritingChangelog(false);
+        }
       }
     };
     const groupBadges = useMemo3(() => {
       return Object.entries(changelogCounts).filter(([, count]) => Number(count) > 0);
     }, [changelogCounts]);
-    const handleFileRowKeyDown = (e, filePath) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        setActiveFilePath(filePath);
-      }
-    };
-    const handleCheckboxClick = (e) => {
-      e.stopPropagation();
-    };
     const isRefreshing = loadingOverview || loadingDiff || loadingChangelog;
     return /* @__PURE__ */ jsxs2("div", { "data-plugin-id": PLUGIN_ID, className: "grp-surface", children: [
       /* @__PURE__ */ jsxs2("div", { className: "grp-header", children: [
@@ -1414,13 +1433,8 @@ function activate(sdk) {
                 return /* @__PURE__ */ jsxs2(
                   "div",
                   {
-                    className: "grp-row",
+                    className: "grp-row grp-sidebar-row",
                     "data-active": activeFilePath === file.path,
-                    role: "button",
-                    tabIndex: 0,
-                    onClick: () => setActiveFilePath(file.path),
-                    onKeyDown: (e) => handleFileRowKeyDown(e, file.path),
-                    title: `${file.path} (${badge.label})`,
                     children: [
                       /* @__PURE__ */ jsx2(
                         "input",
@@ -1428,13 +1442,23 @@ function activate(sdk) {
                           type: "checkbox",
                           className: "grp-checkbox",
                           checked,
-                          onClick: handleCheckboxClick,
                           onChange: () => toggleFileSelection(file.path),
                           "aria-label": `Select ${file.path} for commit`
                         }
                       ),
-                      /* @__PURE__ */ jsx2("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
-                      /* @__PURE__ */ jsx2("span", { className: "grp-row-path", children: file.path })
+                      /* @__PURE__ */ jsxs2(
+                        "button",
+                        {
+                          type: "button",
+                          className: "grp-sidebar-file-btn",
+                          onClick: () => setActiveFilePath(file.path),
+                          title: `${file.path} (${badge.label})`,
+                          children: [
+                            /* @__PURE__ */ jsx2("span", { className: `grp-pill ${badge.toneClass}`, children: badge.code }),
+                            /* @__PURE__ */ jsx2("span", { className: "grp-row-path", children: file.path })
+                          ]
+                        }
+                      )
                     ]
                   },
                   file.path
