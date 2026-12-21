@@ -166,7 +166,12 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
         }),
       ]);
     }
-    if (ac.signal.aborted || model.isDisposed() || model.getVersionId() !== versionBefore) {
+    if (
+      ac.signal.aborted ||
+      model.isDisposed() ||
+      editor.getModel() !== model ||
+      model.getVersionId() !== versionBefore
+    ) {
       return editor.getValue();
     }
 
@@ -188,6 +193,7 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
       !ac.signal.aborted &&
       response.edits.length > 0 &&
       !model.isDisposed() &&
+      editor.getModel() === model &&
       model.getVersionId() === versionBefore
     ) {
       const monacoEdits = (mapLspTextEditsToMonaco(response.edits) ?? []).map((edit) => ({

@@ -1,12 +1,11 @@
 /**
  * @file 规范化 LSP WorkspaceEdit / CodeAction / PrepareRename 并提供受控跨文件磁盘原子应用。
  * @implementation 严格将 file:// URI 校验并转为工作区相对路径，拒绝越界路径；按逆序安全应用多区间 TextEdit，并通过 saveProjectFile 原子写盘以避免破坏已打开 Tab。
- * @updated 2026-12-21T06:16:00-08:00
+ * @updated 2026-12-21T06:30:00-08:00
  */
 import { lstat, readFile } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, posix, relative, resolve } from 'node:path';
 import { AppError } from '#shared/errors.js';
-import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
   LspApplyWorkspaceEditResponse,
@@ -245,11 +244,15 @@ export function applyTextEditsToContent(content: string, edits: readonly LspText
 }
 
 function assertSafeRelativeWorkspacePath(rawPath: string): string {
-  const trimmed = rawPath.trim();
-  if (!trimmed || trimmed.startsWith('/') || /^[A-Za-z]:/u.test(trimmed) || isAbsolute(trimmed)) {
+  const slashed = rawPath.trim().replace(/\\/gu, '/');
+  if (!slashed || slashed.startsWith('/') || /^[A-Za-z]:/u.test(slashed) || isAbsolute(slashed)) {
     throw new AppError('INVALID_INPUT', `不允许对绝对路径执行工作区编辑：${rawPath}`, 400);
   }
-  return trimmed.replace(/\\/gu, '/');
+  const normalized = posix.normalize(slashed);
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.startsWith('../')) {
+    throw new AppError('INVALID_INPUT', `不允许对越界路径执行工作区编辑：${rawPath}`, 400);
+  }
+  return normalized;
 }
 
 export async function applyWorkspaceEditToDisk(options: {
@@ -259,10 +262,28 @@ export async function applyWorkspaceEditToDisk(options: {
   readonly notifySaved?: (relativePath: string, content: string) => Promise<void>;
 }): Promise<LspApplyWorkspaceEditResponse> {
   const excluded = new Set(
-    (options.excludePaths ?? []).map((p) => p.replace(/\\/gu, '/').replace(/^\/+/u, '')),
+    (options.excludePaths ?? []).map((p) =>
+      posix.normalize(p.trim().replace(/\\/gu, '/').replace(/^\/+/u, '')),
+    ),
   );
   const appliedPaths: string[] = [];
   const skippedPaths: string[] = [];
+
+  // Deduplicate and merge edits per normalized path so Phase 2 writes each file at most once.
+  const mergedChanges = new Map<string, LspTextEdit[]>();
+  for (const change of options.changes) {
+    const normalizedPath = assertSafeRelativeWorkspacePath(change.path);
+    if (excluded.has(normalizedPath) || change.edits.length === 0) {
+      skippedPaths.push(normalizedPath);
+      continue;
+    }
+    const existing = mergedChanges.get(normalizedPath);
+    if (existing) {
+      existing.push(...change.edits);
+    } else {
+      mergedChanges.set(normalizedPath, [...change.edits]);
+    }
+  }
 
   // Phase 1: Pre-flight validate and read all target files before writing anything to disk.
   const prepared: Array<{
@@ -271,17 +292,11 @@ export async function applyWorkspaceEditToDisk(options: {
     readonly expectedMtimeMs: number;
   }> = [];
 
-  for (const change of options.changes) {
-    const normalizedPath = assertSafeRelativeWorkspacePath(change.path);
-    if (excluded.has(normalizedPath) || change.edits.length === 0) {
-      skippedPaths.push(normalizedPath);
-      continue;
-    }
-
+  for (const [normalizedPath, edits] of mergedChanges) {
     const absPath = await resolveProjectPath(options.projectRoot, normalizedPath);
     const info = await lstat(absPath);
     const original = await readFile(absPath, 'utf8');
-    const updated = applyTextEditsToContent(original, change.edits);
+    const updated = applyTextEditsToContent(original, edits);
     if (updated === original) {
       skippedPaths.push(normalizedPath);
       continue;

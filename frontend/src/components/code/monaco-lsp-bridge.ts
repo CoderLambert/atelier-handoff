@@ -646,7 +646,6 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
                 { changes: closedChanges },
                 ac.signal,
               );
-              if (token.isCancellationRequested) return { edits: [] };
             }
             return { edits: openEdits };
           } catch (error) {
