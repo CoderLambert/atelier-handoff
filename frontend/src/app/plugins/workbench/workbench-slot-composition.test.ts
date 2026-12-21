@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase 1 宿主工作台槽位混用底座的契约、状态生命周期、跨插件总线与静态守卫。
  * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token/表单控件静态守卫。
- * @updated 2026-12-20T19:35:00-08:00
+ * @updated 2026-12-20T23:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +43,13 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
 
 describe('Phase 1 shared plugin slot & surface contracts', () => {
   it('exposes the 4 new workbench host slots, icons, and ide-main hostGroup', () => {
-    for (const slot of ['session-topbar', 'ide-sidebar', 'ide-main', 'ide-bottom-panel'] as const) {
+    for (const slot of [
+      'session-topbar',
+      'ide-header-actions',
+      'ide-sidebar',
+      'ide-main',
+      'ide-bottom-panel',
+    ] as const) {
       assert.ok(pluginSlotIds.includes(slot), `missing slot ${slot}`);
     }
     for (const icon of ['code-2', 'search', 'git-branch', 'panel-bottom'] as const) {
@@ -82,6 +88,14 @@ describe('Phase 1 shared plugin slot & surface contracts', () => {
       order: 10,
     });
     assert.equal(topbarSlot.success, true);
+
+    const headerActionsSlot = externalSlotSchema.safeParse({
+      id: 'quick-open',
+      slot: 'ide-header-actions',
+      title: 'Quick Open',
+      order: 10,
+    });
+    assert.equal(headerActionsSlot.success, true);
 
     const ideSurface = externalSurfaceSchema.safeParse({
       id: 'editor',

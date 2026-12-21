@@ -1,7 +1,7 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-20T19:28:00-08:00
+ * @updated 2026-12-20T23:38:00-08:00
  */
 import {
   type ComponentType,
@@ -124,6 +124,11 @@ export function WorkbenchShell({
     () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
     () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
   );
+  const headerActionItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-header-actions'),
+    () => trustedPluginRegistry.getSlotItems('ide-header-actions'),
+  );
   const mainSurfaceSnapshot = useSyncExternalStore(
     pluginSurfaceRegistry.subscribe,
     () => pluginSurfaceRegistry.getHostGroupSnapshot('ide-main'),
@@ -141,6 +146,7 @@ export function WorkbenchShell({
     void trustedPluginLoader.activateByEvent('onSlot:ide-sidebar');
     void trustedPluginLoader.activateByEvent('onSlot:ide-main');
     void trustedPluginLoader.activateByEvent('onSlot:ide-bottom-panel');
+    void trustedPluginLoader.activateByEvent('onSlot:ide-header-actions');
   }, [visible]);
 
   const activeSidebarKey = resolveActiveSlotKey(sidebarItems, navState.activeSidebarKey);
@@ -484,6 +490,30 @@ export function WorkbenchShell({
           ) : null}
         </div>
         <div className="wb-header-right">
+          {headerActionItems.length > 0 ? (
+            <div className="wb-header-slot-items" data-plugin-slot="ide-header-actions">
+              {headerActionItems.map((item) => {
+                const key = buildSlotItemKey(item.pluginId, item.id);
+                const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
+                const mountKey = item.projectScoped ? `${key}:${projectId ?? 'global'}` : key;
+                return (
+                  <PluginErrorBoundary
+                    key={mountKey}
+                    pluginId={item.pluginId}
+                    compact={true}
+                    onDisablePlugin={handleDisablePlugin}
+                  >
+                    <Contribution
+                      pluginId={item.pluginId}
+                      slotId="ide-header-actions"
+                      contributionId={item.id}
+                      projectId={projectId}
+                    />
+                  </PluginErrorBoundary>
+                );
+              })}
+            </div>
+          ) : null}
           <Button
             type="button"
             size="icon-xs"

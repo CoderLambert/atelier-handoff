@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T23:21:00-08:00
+ * @updated 2026-12-20T23:44:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -34,6 +34,7 @@ import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
+import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
   CODE_EDITOR_RESOURCE_KEY,
@@ -69,6 +70,7 @@ function injectStyles(): () => void {
 
 let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
+const quickOpenListeners = new Set<() => void>();
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
@@ -687,6 +689,12 @@ export function activate(sdk: AtelierHostSDK): void {
     useEditorTabs,
     useReferencesPanel,
     useWorkspaceSearch,
+    subscribeQuickOpen(listener) {
+      quickOpenListeners.add(listener);
+      return () => {
+        quickOpenListeners.delete(listener);
+      };
+    },
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
@@ -708,6 +716,10 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const renderBranchStatus = (props: PluginSlotRenderProps) => (
     <BranchStatusBar {...props} sdk={sdk} actions={actions} />
+  );
+
+  const renderQuickOpen = (props: PluginSlotRenderProps) => (
+    <QuickOpenPalette {...props} sdk={sdk} actions={actions} />
   );
 
   const renderCodeViewer = (props: PluginSurfaceRenderProps) => (
@@ -764,6 +776,13 @@ export function activate(sdk: AtelierHostSDK): void {
       order: 30,
       render: renderBranchStatus,
     }),
+    sdk.ui.registerSlot({
+      id: 'quick-open',
+      slot: 'ide-header-actions',
+      title: 'Quick Open',
+      order: 10,
+      render: renderQuickOpen,
+    }),
     sdk.ui.registerSurface({
       id: 'code-viewer',
       title: 'Code Editor',
@@ -790,10 +809,24 @@ export function activate(sdk: AtelierHostSDK): void {
       title: 'Code Explorer: Search in Workspace',
       run: () => actions.openSearchSurface(),
     }),
+    sdk.ui.registerCommand({
+      id: 'quick-open',
+      title: 'Code Explorer: Quick Open File',
+      run: () => {
+        for (const listener of quickOpenListeners) {
+          try {
+            listener();
+          } catch {
+            // isolate individual listener errors
+          }
+        }
+      },
+    }),
   );
 }
 
 export function deactivate(): void {
+  quickOpenListeners.clear();
   for (const dispose of cleanupDisposables) {
     try {
       dispose();

@@ -133,6 +133,48 @@ function sortDirEntries(entries) {
   });
 }
 
+async function listAllFiles(options) {
+  const maxFiles = Math.max(1, Math.min(10000, Number(options?.maxFiles) || 5000));
+  const queue = [''];
+  const files = [];
+  let truncated = false;
+
+  while (queue.length > 0 && files.length < maxFiles) {
+    const currentDir = queue.shift();
+    let entries;
+    try {
+      entries = await hostCall('fs', 'readdir', { path: currentDir });
+    } catch {
+      continue;
+    }
+    const sorted = sortDirEntries(entries);
+    for (const entry of sorted) {
+      if (files.length >= maxFiles) {
+        truncated = true;
+        break;
+      }
+      const name = String(entry?.name || '');
+      if (!name) continue;
+      const entryPath = currentDir ? `${currentDir}/${name}` : name;
+      const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
+      if (isDir) {
+        if (!IGNORED_DIRS.has(name)) queue.push(entryPath);
+        continue;
+      }
+      files.push(entryPath);
+    }
+  }
+  if (!truncated && queue.length > 0 && files.length >= maxFiles) {
+    truncated = true;
+  }
+
+  return {
+    files,
+    truncated,
+    totalCount: files.length,
+  };
+}
+
 async function searchWorkspace(options) {
   const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
   if (!rawQuery) {
@@ -380,6 +422,10 @@ async function handleRpc(method, params) {
   switch (method) {
     case 'ping':
       return { ok: true, pluginId: 'community.code-explorer-ide', recentToolCalls };
+
+    case 'fs.listAllFiles': {
+      return await listAllFiles(input);
+    }
 
     case 'fs.listDir':
     case 'tools.listFiles': {

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-20T23:21:00-08:00
+ * @updated 2026-12-20T23:44:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +25,9 @@ import {
   FileDiff,
   Pin,
   RefreshCw,
+  Replace,
   Save,
+  Search,
   WrapText,
 } from 'lucide-react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -83,6 +85,12 @@ export function CodeViewerSurface({
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const [wrapLines, setWrapLines] = useState(false);
+  const [editorActionRequest, setEditorActionRequest] = useState<
+    { readonly action: 'find' | 'replace'; readonly seq: number } | undefined
+  >(undefined);
+  const triggerEditorAction = useCallback((action: 'find' | 'replace') => {
+    setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
   const [copiedPath, setCopiedPath] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
@@ -576,6 +584,31 @@ export function CodeViewerSurface({
 
               <span className="ce-toolbar-divider" aria-hidden="true" />
 
+              {CodeEditor && (
+                <>
+                  <button
+                    type="button"
+                    className="ce-icon-btn"
+                    onClick={() => triggerEditorAction('find')}
+                    title="Find in file (Cmd/Ctrl+F)"
+                    aria-label="Find in file"
+                  >
+                    <Search size={12} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-icon-btn"
+                    disabled={streaming || statPending}
+                    onClick={() => triggerEditorAction('replace')}
+                    title="Find and replace in file (Cmd/Ctrl+H)"
+                    aria-label="Find and replace in file"
+                  >
+                    <Replace size={12} aria-hidden="true" />
+                  </button>
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
+              )}
+
               <button
                 type="button"
                 className="ce-btn"
@@ -748,6 +781,7 @@ export function CodeViewerSurface({
                   revealLine={activeTab?.revealLine}
                   revealColumn={activeTab?.revealColumn}
                   revealSeq={activeTab?.revealSeq}
+                  editorActionRequest={editorActionRequest}
                   diagnostics={fileLspDiagnostics}
                   onChange={(nextValue) => {
                     editorTabs.updateDraft(filePath, nextValue);

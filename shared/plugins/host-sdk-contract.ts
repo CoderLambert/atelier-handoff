@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-20T23:21:00-08:00
+ * @updated 2026-12-20T23:38:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
@@ -207,6 +207,11 @@ export interface AtelierHostCodeEditorProps {
   }) => void;
   /** Emits client-side Monaco markers (e.g. JSON/CSS/HTML worker diagnostics) excluding backend LSP markers. */
   readonly onMarkersChange?: (markers: readonly LspDiagnostic[]) => void;
+  /** Optional imperative editor action trigger (increment seq to re-trigger). */
+  readonly editorActionRequest?: {
+    readonly action: 'find' | 'replace';
+    readonly seq: number;
+  };
 }
 
 export interface AtelierHostSchemaViewerProps {

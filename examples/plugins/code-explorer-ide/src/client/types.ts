@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-20T23:21:00-08:00
+ * @updated 2026-12-20T23:44:00-08:00
  */
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
@@ -20,6 +20,12 @@ export interface DirEntry {
 export interface ListDirResponse {
   readonly dir?: string;
   readonly entries?: readonly DirEntry[];
+}
+
+export interface ListAllFilesResponse {
+  readonly files?: readonly string[];
+  readonly truncated?: boolean;
+  readonly totalCount?: number;
 }
 
 export interface FileStatResponse {
@@ -240,6 +246,7 @@ export interface CodeExplorerActions {
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
   readonly useWorkspaceSearch: (projectId: string | null) => WorkspaceSearchActions;
+  readonly subscribeQuickOpen: (listener: () => void) => () => void;
 }
 
 export function scopeKey(projectId: string | null): string {

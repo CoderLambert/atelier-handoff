@@ -2151,3 +2151,251 @@
   text-decoration: none;
   margin-left: 2px;
 }
+
+/* ── P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) ── */
+[data-plugin-id='community.code-explorer-ide'].ce-qo-anchor {
+  display: inline-flex;
+  align-items: center;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--ce-border);
+  border-radius: 6px;
+  background: var(--ce-card);
+  color: var(--ce-muted-fg);
+  font-size: 11.5px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:hover {
+  background: var(--ce-hover);
+  color: var(--ce-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:focus-visible {
+  outline: 2px solid var(--ce-primary);
+  outline-offset: 1px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger-label {
+  font-weight: 500;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px;
+  border: 1px solid var(--ce-border);
+  border-radius: 4px;
+  background: var(--ce-muted);
+  color: var(--ce-muted-fg);
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+[data-plugin-id='community.code-explorer-ide'].ce-qo-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 64px 16px 24px;
+  background: color-mix(in srgb, var(--ce-fg) 22%, transparent);
+  backdrop-filter: blur(2px);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-dialog {
+  width: min(620px, 100%);
+  max-height: min(520px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ce-border);
+  border-radius: 10px;
+  background: var(--ce-card);
+  color: var(--ce-fg);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--ce-fg) 20%, transparent);
+  overflow: hidden;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ce-border);
+  background: var(--ce-bg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-icon {
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-input::placeholder {
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);
+  border-radius: 3px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ce-fg);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item:hover {
+  background: var(--ce-hover);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item[data-selected='true'] {
+  background: var(--ce-active);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-icon {
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-name {
+  font-weight: 550;
+  color: var(--ce-fg);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-dir {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-hit {
+  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);
+  color: var(--ce-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+  font-weight: 600;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-pin-icon {
+  color: var(--ce-primary);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-git-badge {
+  font-family: var(--ce-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ce-warning);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-empty,
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-status {
+  padding: 20px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-status--error {
+  color: var(--ce-destructive);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--ce-border);
+  background: var(--ce-bg);
+  font-size: 11px;
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {
+    transition: none;
+  }
+}

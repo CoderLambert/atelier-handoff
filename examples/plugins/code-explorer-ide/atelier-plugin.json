@@ -18,7 +18,9 @@
     "onSlashCommand:explain",
     "onSlashCommand:repo-summary",
     "onSlashCommand:search",
-    "onSlashCommand:commits"
+    "onSlashCommand:commits",
+    "onSlot:ide-header-actions",
+    "onCommand:quick-open"
   ],
   "trustLevel": "trusted-host",
   "icon": "layers",
@@ -91,6 +93,12 @@
         "id": "branch-status",
         "title": "Repository Status",
         "order": 30
+      },
+      {
+        "slot": "ide-header-actions",
+        "id": "quick-open",
+        "title": "Quick Open",
+        "order": 10
       }
     ],
     "commands": [
@@ -101,6 +109,10 @@
       {
         "id": "open-search",
         "title": "Code Explorer: Search in Workspace"
+      },
+      {
+        "id": "quick-open",
+        "title": "Code Explorer: Quick Open File"
       }
     ],
     "slashCommands": [

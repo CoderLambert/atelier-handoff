@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T23:21:00-08:00
+ * @updated 2026-12-20T23:38:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -40,6 +40,7 @@ export default function CodeEditorMonaco({
   onCursorChange,
   onFindReferences,
   onMarkersChange,
+  editorActionRequest,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -51,6 +52,7 @@ export default function CodeEditorMonaco({
   const onMarkersChangeRef = useRef(onMarkersChange);
   const filePathRef = useRef(filePath);
   const readOnlyRef = useRef(readOnly);
+  const lastActionSeqRef = useRef(0);
 
   onSaveRef.current = onSave;
   onOpenLocationRef.current = onOpenLocation;
@@ -144,6 +146,26 @@ export default function CodeEditorMonaco({
       mapLspDiagnosticsToMarkers(monaco, diagnostics),
     );
   }, [diagnostics, monacoInstance]);
+
+  // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !editorActionRequest || editorActionRequest.seq <= 0) return;
+    if (lastActionSeqRef.current === editorActionRequest.seq) return;
+    lastActionSeqRef.current = editorActionRequest.seq;
+    if (editorActionRequest.action === 'replace' && readOnlyRef.current) return;
+    const actionId =
+      editorActionRequest.action === 'replace'
+        ? 'editor.action.startFindReplaceAction'
+        : 'actions.find';
+    editor.focus();
+    const action = editor.getAction(actionId);
+    if (action) {
+      void action.run();
+    } else {
+      editor.trigger('atelier', actionId, null);
+    }
+  }, [editorActionRequest]);
 
   // Reveal target line/column when requested (Problems click, search match, Go-to-Definition).
   useEffect(() => {
