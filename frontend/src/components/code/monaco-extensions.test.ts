@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T04:38:00-08:00
+ * @updated 2026-12-21T05:34:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import assert from 'node:assert/strict';
@@ -18,7 +18,14 @@ import {
   mapLspCompletionItemToMonaco,
   mapLspSignatureHelpToMonaco,
 } from './monaco-lsp-completion-mappers';
-import { emmetExtension, expandEmmetAbbreviation } from './extensions/emmet';
+import {
+  detectHtmlEmbeddedMode,
+  emmetExtension,
+  expandEmmetAbbreviation,
+  isInSuppressedContext,
+  isInsideCssDeclarationBlock,
+  resolveModelIndent,
+} from './extensions/emmet';
 import { detectOpeningTagForAutoClose, jsxAutoCloseExtension } from './extensions/jsx-auto-close';
 import {
   PATH_INTELLISENSE_EXTENSION_ID,
@@ -543,4 +550,172 @@ test('MonacoExtensionHost skips uninstalled installable extensions and isolates 
   assert.equal(host.isExtensionActive('builtin.jsx-auto-close'), false);
   assert.equal(host.isExtensionActive(emmetExtension.id), true);
   host.disposeAll();
+});
+
+test('emmet P0: context guards, HTML embedded <style>/<script> routing, dynamic indent, and settings toggles', async () => {
+  function makeMultilineModel(
+    content: string,
+    languageId: string,
+    path: string,
+    options: { insertSpaces: boolean; tabSize: number } = { insertSpaces: true, tabSize: 2 },
+  ): Monaco.editor.ITextModel {
+    const lines = content.split('\n');
+    const stub = {
+      getLanguageId: () => languageId,
+      getOptions: () => options,
+      getLineContent: (lineNumber: number) => lines[lineNumber - 1] ?? '',
+      getValueInRange: (range: Monaco.IRange) => {
+        const out: string[] = [];
+        for (let ln = range.startLineNumber; ln <= range.endLineNumber; ln += 1) {
+          const raw = lines[ln - 1] ?? '';
+          const s = ln === range.startLineNumber ? Math.max(0, range.startColumn - 1) : 0;
+          const e = ln === range.endLineNumber ? Math.max(0, range.endColumn - 1) : raw.length;
+          out.push(raw.slice(s, e));
+        }
+        return out.join('\n');
+      },
+      uri: { toString: () => `atelier://proj-1${path}`, path },
+    };
+    return stub as unknown as Monaco.editor.ITextModel;
+  }
+
+  // 1. Lexical context guards: comments, strings, open tag attributes suppressed; JSX children allowed
+  const tsxModel = makeMultilineModel(
+    [
+      'export function Demo() {',
+      '  // ul>li*2',
+      '  const s = "div.card";',
+      '  return (',
+      '    <div className="a.b">',
+      '      h1>li*3',
+      '    </div>',
+      '  );',
+      '}',
+    ].join('\n'),
+    'typescript',
+    '/src/Demo.tsx',
+  );
+  assert.equal(isInSuppressedContext(tsxModel, 2, 6, { isJsx: true, isStyle: false }), true);
+  assert.equal(isInSuppressedContext(tsxModel, 3, 14, { isJsx: true, isStyle: false }), true);
+  assert.equal(isInSuppressedContext(tsxModel, 5, 21, { isJsx: true, isStyle: false }), true);
+  assert.equal(isInSuppressedContext(tsxModel, 6, 7, { isJsx: true, isStyle: false }), false);
+
+  // 2. CSS block guard ignores braces inside comments and strings
+  const cssModel = makeMultilineModel(
+    [
+      '/* { fake open brace */',
+      '.outside',
+      '.card {',
+      '  content: "}";',
+      '  db!',
+      '}',
+    ].join('\n'),
+    'css',
+    '/src/app.css',
+  );
+  assert.equal(
+    isInsideCssDeclarationBlock(cssModel, { lineNumber: 2, column: 9 } as Monaco.Position),
+    false,
+  );
+  assert.equal(
+    isInsideCssDeclarationBlock(cssModel, { lineNumber: 5, column: 6 } as Monaco.Position),
+    true,
+  );
+  assert.equal(
+    expandEmmetAbbreviation('db!', { isJsx: false, isStyle: true, language: 'css' }),
+    'display: block !important;',
+  );
+  assert.equal(
+    expandEmmetAbbreviation('w100%', { isJsx: false, isStyle: true, language: 'css' }),
+    'width: 100%;',
+  );
+
+  // 3. HTML embedded <style> / <script> detection
+  const htmlModel = makeMultilineModel(
+    [
+      '<html>',
+      '  <style>',
+      '    .box { df }',
+      '  </style>',
+      '  <script>',
+      '    const x = ul>li;',
+      '  </script>',
+      '  <body>',
+      '    div.ok',
+      '  </body>',
+      '</html>',
+    ].join('\n'),
+    'html',
+    '/index.html',
+  );
+  assert.equal(
+    detectHtmlEmbeddedMode(htmlModel, { lineNumber: 3, column: 14 } as Monaco.Position),
+    'style',
+  );
+  assert.equal(
+    detectHtmlEmbeddedMode(htmlModel, { lineNumber: 6, column: 20 } as Monaco.Position),
+    'script',
+  );
+  assert.equal(
+    detectHtmlEmbeddedMode(htmlModel, { lineNumber: 9, column: 11 } as Monaco.Position),
+    'markup',
+  );
+
+  // 4. Dynamic model indent (4 spaces & Tab)
+  const fourSpaceModel = makeMultilineModel('div>span', 'html', '/a.html', {
+    insertSpaces: true,
+    tabSize: 4,
+  });
+  const tabModel = makeMultilineModel('div>span', 'html', '/b.html', {
+    insertSpaces: false,
+    tabSize: 2,
+  });
+  assert.equal(resolveModelIndent(fourSpaceModel), '    ');
+  assert.equal(resolveModelIndent(tabModel), '\t');
+  const expanded4 = expandEmmetAbbreviation('ul>li*2', {
+    isJsx: false,
+    isStyle: false,
+    indent: resolveModelIndent(fourSpaceModel),
+  });
+  assert.ok(expanded4?.includes('\n    <li>'));
+
+  // 5. showAbbreviationSuggestions setting toggle disables completion suggestions live
+  const { monaco, completionProviders } = createFakeMonacoHarness();
+  let currentSettings: Record<string, unknown> = {
+    triggerExpansionOnTab: true,
+    showAbbreviationSuggestions: true,
+  };
+  let settingsListener: ((next: Readonly<Record<string, unknown>>) => void) | undefined;
+  const disposable = emmetExtension.activate({
+    monaco,
+    getActiveModelContext: () => undefined,
+    getSettings: () => currentSettings,
+    onDidChangeSettings: (fn) => {
+      settingsListener = fn;
+      return { dispose() {} };
+    },
+    onDidMountEditor: () => ({ dispose() {} }),
+  });
+
+  const tsProvider = completionProviders.find((p) => p.language === 'typescript')?.provider;
+  assert.ok(tsProvider);
+  const resOn = await tsProvider.provideCompletionItems(
+    tsxModel,
+    { lineNumber: 6, column: 14 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  );
+  assert.equal(resOn?.suggestions.length, 1);
+
+  currentSettings = { triggerExpansionOnTab: true, showAbbreviationSuggestions: false };
+  settingsListener?.(currentSettings);
+  const resOff = await tsProvider.provideCompletionItems(
+    tsxModel,
+    { lineNumber: 6, column: 14 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  );
+  assert.equal(resOff, null);
+
+  disposable.dispose();
 });

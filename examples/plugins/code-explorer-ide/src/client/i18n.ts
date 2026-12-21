@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T04:37:00-08:00
+ * @updated 2026-12-21T05:34:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -203,6 +203,12 @@ const EN_MESSAGES = {
   'editorExtensions.settings.registryMode.description':
     'Package registry source for zero-npm managed installs.',
   'editorExtensions.settings.customRegistryUrl.label': 'Custom Registry URL',
+  'editorExtensions.settings.emmetTriggerOnTab.label': 'Trigger Expansion on Tab',
+  'editorExtensions.settings.emmetTriggerOnTab.description':
+    'Expand Emmet abbreviations directly when pressing Tab outside selections and suggest popups.',
+  'editorExtensions.settings.emmetShowSuggestions.label': 'Show Abbreviation Suggestions',
+  'editorExtensions.settings.emmetShowSuggestions.description':
+    'Show Emmet abbreviation completions in the autocomplete popup.',
   'editorExtensions.settings.customRegistryUrl.description':
     'Optional registry URL when Registry Mirror is set to custom.',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
@@ -416,6 +422,12 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.settings.customRegistryUrl.label': '自定义镜像地址',
   'editorExtensions.settings.customRegistryUrl.description':
     '当镜像源模式设为 custom 时使用的包仓库地址。',
+  'editorExtensions.settings.emmetTriggerOnTab.label': 'Tab 键直接展开缩写',
+  'editorExtensions.settings.emmetTriggerOnTab.description':
+    '在无选区且补全弹窗未打开时，按 Tab 键直接展开 Emmet 缩写。',
+  'editorExtensions.settings.emmetShowSuggestions.label': '在补全弹窗中显示缩写建议',
+  'editorExtensions.settings.emmetShowSuggestions.description':
+    '在自动补全列表中展示 Emmet 缩写候选项与展开预览。',
   'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
   'editorExtensions.items.typescript.description':
     '为 TS/JS 提供实时诊断、补全、签名提示、悬停与符号导航。',
