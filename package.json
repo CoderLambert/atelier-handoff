@@ -150,7 +150,10 @@
     "packages/markdown"
   ],
   "allowScripts": {
-    "node-pty@1.1.0": true
+    "node-pty@1.1.0": true,
+    "@swc/core@1.16.22": true,
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.28.2": true
   },
   "overrides": {
     "cross-spawn": "^7.1.2",
