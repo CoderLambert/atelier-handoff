@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-21T00:36:00-08:00
+ * @updated 2026-12-21T02:06:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -198,23 +198,23 @@ export default function CodeEditorMonaco({
       void onSaveRef.current?.(currentValue);
     });
 
-    editor.addAction({
-      id: 'atelier.findReferences',
-      label: getTranslator('plugins')('code.findReferences'),
-      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
-      contextMenuGroupId: 'navigation',
-      contextMenuOrder: 1.5,
-      run(ed) {
-        const cb = onFindReferencesRef.current;
-        const activePath = filePathRef.current;
-        const pos = ed.getPosition();
-        if (cb && activePath && pos) {
-          cb({ path: activePath, line: pos.lineNumber, column: pos.column });
-          return;
-        }
-        ed.trigger('atelier', 'editor.action.referenceSearch.trigger', null);
-      },
-    });
+    if (onFindReferencesRef.current) {
+      editor.addAction({
+        id: 'atelier.findReferences',
+        label: getTranslator('plugins')('code.findReferences'),
+        keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 1.5,
+        run(ed) {
+          const cb = onFindReferencesRef.current;
+          const activePath = filePathRef.current;
+          const pos = ed.getPosition();
+          if (cb && activePath && pos) {
+            cb({ path: activePath, line: pos.lineNumber, column: pos.column });
+          }
+        },
+      });
+    }
 
     editor.onDidChangeCursorPosition((ev) => {
       onCursorChangeRef.current?.({

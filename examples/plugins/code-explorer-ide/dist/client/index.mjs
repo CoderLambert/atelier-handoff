@@ -1110,6 +1110,7 @@ var X = createLucideIcon(__iconData33);
 var PLUGIN_ID = "community.code-explorer-ide";
 var STYLE_ATTR = "data-atelier-plugin";
 var PINNED_STORAGE_KEY = "pinned-files";
+var OPEN_TABS_STORAGE_KEY = "open-tabs";
 var CODE_EDITOR_RESOURCE_KEY = "code-editor";
 function scopeKey(projectId) {
   return projectId ? `project:${projectId}` : "global";
@@ -1526,6 +1527,64 @@ function computeTabDisambiguation(paths) {
     }
   }
   return result;
+}
+function serializeEditorTabs(state) {
+  const paths = state.tabs.map((tab) => tab.path).slice(0, MAX_OPEN_EDITOR_TABS);
+  const activePath = state.activePath && paths.includes(state.activePath) ? state.activePath : paths[paths.length - 1] ?? null;
+  return { paths, activePath };
+}
+function editorTabsPersistenceKey(state) {
+  const persisted = serializeEditorTabs(state);
+  return JSON.stringify(persisted);
+}
+function parsePersistedEditorTabs(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw;
+  if (!Array.isArray(candidate.paths)) return null;
+  const paths = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of candidate.paths) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    paths.push(trimmed);
+    if (paths.length >= MAX_OPEN_EDITOR_TABS) break;
+  }
+  const rawActive = typeof candidate.activePath === "string" ? candidate.activePath.trim() : "";
+  const activePath = rawActive && paths.includes(rawActive) ? rawActive : paths[paths.length - 1] ?? null;
+  return { paths, activePath };
+}
+function hydrateEditorTabs(current, persisted) {
+  if (persisted.paths.length === 0) return current;
+  const existingByPath = /* @__PURE__ */ new Map();
+  for (const tab of current.tabs) {
+    existingByPath.set(tab.path, tab);
+  }
+  const restoredPrefix = [];
+  const added = /* @__PURE__ */ new Set();
+  for (const p of persisted.paths) {
+    if (added.has(p) || existingByPath.has(p)) continue;
+    added.add(p);
+    restoredPrefix.push({
+      path: p,
+      savedContent: "",
+      draftContent: "",
+      fileSize: 0,
+      loaded: false,
+      isDirty: false,
+      revealSeq: 0
+    });
+  }
+  if (restoredPrefix.length === 0) {
+    if (current.activePath) return current;
+    const fallbackActive = persisted.activePath && existingByPath.has(persisted.activePath) ? persisted.activePath : current.tabs[current.tabs.length - 1]?.path ?? null;
+    return fallbackActive === current.activePath ? current : { tabs: current.tabs, activePath: fallbackActive };
+  }
+  const combined = [...restoredPrefix, ...current.tabs];
+  const capped = combined.length <= MAX_OPEN_EDITOR_TABS ? combined : combined.slice(combined.length - MAX_OPEN_EDITOR_TABS);
+  const activePath = current.activePath && capped.some((t) => t.path === current.activePath) ? current.activePath : persisted.activePath && capped.some((t) => t.path === persisted.activePath) ? persisted.activePath : capped[capped.length - 1]?.path ?? null;
+  return { tabs: capped, activePath };
 }
 
 // examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx
@@ -6671,8 +6730,61 @@ function activate(sdk) {
   }
   const tabsByProject = /* @__PURE__ */ new Map();
   const tabsListeners = /* @__PURE__ */ new Set();
+  const tabsHydratedScopes = /* @__PURE__ */ new Set();
+  const tabsAutoOpenedScopes = /* @__PURE__ */ new Set();
+  const tabsLoadPromises = /* @__PURE__ */ new Map();
+  let tabsStoreDisposed = false;
   function getTabsState(projectId) {
     return tabsByProject.get(scopeKey(projectId)) ?? EMPTY_EDITOR_TABS_STATE;
+  }
+  function persistTabsState(scope, state) {
+    if (tabsStoreDisposed) return;
+    const payload = serializeEditorTabs(state);
+    void Promise.resolve(sdk.storage?.put?.(OPEN_TABS_STORAGE_KEY, payload, scope)).catch(
+      () => void 0
+    );
+  }
+  function loadPersistedTabs(projectId) {
+    const scope = scopeKey(projectId);
+    if (tabsHydratedScopes.has(scope)) return Promise.resolve();
+    const existingPromise = tabsLoadPromises.get(scope);
+    if (existingPromise) return existingPromise;
+    const task = (async () => {
+      try {
+        const item = await sdk.storage?.get?.(OPEN_TABS_STORAGE_KEY, scope);
+        if (tabsStoreDisposed) return;
+        const persisted = parsePersistedEditorTabs(item?.value);
+        tabsHydratedScopes.add(scope);
+        const current = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
+        if (persisted && persisted.paths.length > 0) {
+          const hadLocalTabs = current.tabs.length > 0;
+          const merged = hydrateEditorTabs(current, persisted);
+          if (merged !== current) {
+            tabsByProject.set(scope, merged);
+            for (const listener of tabsListeners) listener(scope, merged);
+          }
+          if (hadLocalTabs) {
+            persistTabsState(scope, merged);
+          } else if (merged.activePath && !tabsAutoOpenedScopes.has(scope)) {
+            tabsAutoOpenedScopes.add(scope);
+            sdk.ui.openSurface({
+              surfaceId: "code-viewer",
+              resourceKey: CODE_EDITOR_RESOURCE_KEY,
+              title: "Code Editor",
+              params: { path: merged.activePath }
+            });
+          }
+        } else if (current.tabs.length > 0) {
+          persistTabsState(scope, current);
+        }
+      } catch {
+        tabsHydratedScopes.add(scope);
+      } finally {
+        tabsLoadPromises.delete(scope);
+      }
+    })();
+    tabsLoadPromises.set(scope, task);
+    return task;
   }
   function updateTabsState(projectId, updater) {
     const scope = scopeKey(projectId);
@@ -6681,6 +6793,13 @@ function activate(sdk) {
     if (next === prev) return;
     tabsByProject.set(scope, next);
     for (const listener of tabsListeners) listener(scope, next);
+    if (editorTabsPersistenceKey(prev) !== editorTabsPersistenceKey(next)) {
+      if (tabsHydratedScopes.has(scope)) {
+        persistTabsState(scope, next);
+      } else {
+        void loadPersistedTabs(projectId);
+      }
+    }
   }
   function useEditorTabs(projectId) {
     const scope = scopeKey(projectId);
@@ -6692,6 +6811,7 @@ function activate(sdk) {
         if (alive && changedScope === scope) setState(next);
       };
       tabsListeners.add(listener);
+      void loadPersistedTabs(projectId);
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -6986,8 +7106,12 @@ function activate(sdk) {
   cleanupDisposables.push(() => {
     pinnedByProject.clear();
     pinnedListeners.clear();
+    tabsStoreDisposed = true;
     tabsByProject.clear();
     tabsListeners.clear();
+    tabsHydratedScopes.clear();
+    tabsAutoOpenedScopes.clear();
+    tabsLoadPromises.clear();
     refsStore.clear();
     searchStore.clear();
   });

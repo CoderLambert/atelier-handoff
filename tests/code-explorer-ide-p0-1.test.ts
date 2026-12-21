@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE Batch P0-1 的多标签路径迁移、文件树键盘导航、Worker CRUD 语义与静态护栏契约。
  * @implementation 覆盖 renameTabPath/closeTabsByPrefix/findDirtyTabsByPrefix、flattenVisibleTree/resolveTreeKeyAction/validateEntryName/remapPinnedPaths、真实 worker IPC CRUD 校验及 CSS/RPC/零原生弹窗静态契约。
- * @updated 2026-12-20T22:30:00-08:00
+ * @updated 2026-12-21T02:08:00-08:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -10,12 +10,16 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
   closeTabsByPrefix,
+  editorTabsPersistenceKey,
   EMPTY_EDITOR_TABS_STATE,
   findDirtyTabsByPrefix,
   getEditorTab,
+  hydrateEditorTabs,
   markTabLoaded,
   openOrActivateTab,
+  parsePersistedEditorTabs,
   renameTabPath,
+  serializeEditorTabs,
   updateTabDraft,
 } from '../examples/plugins/code-explorer-ide/src/client/editor-tabs-store.js';
 import {
@@ -409,4 +413,60 @@ test('Batch P0-1 static contracts: RPC coverage, CSS class coverage, zero native
     viewerSrc.includes("sdk.ui.focusSlot?.('ide-bottom-panel', 'problems')"),
     'CodeViewerSurface must focus host ide-bottom-panel via sdk.ui.focusSlot',
   );
+});
+
+test('editor-tabs-store serializes, parses, and race-safely hydrates persisted tabs', () => {
+  let state = EMPTY_EDITOR_TABS_STATE;
+  state = openOrActivateTab(state, 'shared/actions/browser.ts');
+  state = openOrActivateTab(state, 'shared/actions/git.ts');
+  state = markTabLoaded(state, 'shared/actions/git.ts', 'const a = 1;');
+
+  const keyBeforeDraft = editorTabsPersistenceKey(state);
+  const withDraft = updateTabDraft(state, 'shared/actions/git.ts', 'const a = 2;');
+  assert.equal(editorTabsPersistenceKey(withDraft), keyBeforeDraft);
+
+  const serialized = serializeEditorTabs(withDraft);
+  assert.deepEqual(serialized, {
+    paths: ['shared/actions/browser.ts', 'shared/actions/git.ts'],
+    activePath: 'shared/actions/git.ts',
+  });
+
+  const parsed = parsePersistedEditorTabs({
+    paths: [
+      'shared/actions/browser.ts',
+      '',
+      42,
+      'shared/actions/git.ts',
+      'shared/actions/browser.ts',
+    ],
+    activePath: 'shared/actions/browser.ts',
+  });
+  assert.deepEqual(parsed, {
+    paths: ['shared/actions/browser.ts', 'shared/actions/git.ts'],
+    activePath: 'shared/actions/browser.ts',
+  });
+  assert.equal(parsePersistedEditorTabs(null), null);
+  assert.equal(parsePersistedEditorTabs({ paths: 'not-array' }), null);
+
+  // Clean cold restore: restores order and persisted activePath with loaded=false.
+  const restored = hydrateEditorTabs(EMPTY_EDITOR_TABS_STATE, parsed!);
+  assert.deepEqual(
+    restored.tabs.map((t) => t.path),
+    ['shared/actions/browser.ts', 'shared/actions/git.ts'],
+  );
+  assert.equal(restored.activePath, 'shared/actions/browser.ts');
+  assert.equal(restored.tabs[0]?.loaded, false);
+
+  // Race-safe hydration: user already opened a file with a dirty draft before storage resolved.
+  let racing = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/new.ts');
+  racing = markTabLoaded(racing, 'src/new.ts', 'v1');
+  racing = updateTabDraft(racing, 'src/new.ts', 'v2');
+  const merged = hydrateEditorTabs(racing, parsed!);
+  assert.deepEqual(
+    merged.tabs.map((t) => t.path),
+    ['shared/actions/browser.ts', 'shared/actions/git.ts', 'src/new.ts'],
+  );
+  assert.equal(merged.activePath, 'src/new.ts');
+  assert.equal(getEditorTab(merged, 'src/new.ts')?.draftContent, 'v2');
+  assert.equal(getEditorTab(merged, 'src/new.ts')?.isDirty, true);
 });

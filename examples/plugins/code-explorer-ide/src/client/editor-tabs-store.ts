@@ -1,7 +1,7 @@
 /**
  * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
  * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-21T02:07:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -332,4 +332,105 @@ export function computeTabDisambiguation(paths: readonly string[]): ReadonlyMap<
     }
   }
   return result;
+}
+
+export interface PersistedEditorTabs {
+  readonly paths: readonly string[];
+  readonly activePath: string | null;
+}
+
+export function serializeEditorTabs(state: EditorTabsState): PersistedEditorTabs {
+  const paths = state.tabs.map((tab) => tab.path).slice(0, MAX_OPEN_EDITOR_TABS);
+  const activePath =
+    state.activePath && paths.includes(state.activePath)
+      ? state.activePath
+      : (paths[paths.length - 1] ?? null);
+  return { paths, activePath };
+}
+
+export function editorTabsPersistenceKey(state: EditorTabsState): string {
+  const persisted = serializeEditorTabs(state);
+  return JSON.stringify(persisted);
+}
+
+export function parsePersistedEditorTabs(raw: unknown): PersistedEditorTabs | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { readonly paths?: unknown; readonly activePath?: unknown };
+  if (!Array.isArray(candidate.paths)) return null;
+
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  for (const item of candidate.paths) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    paths.push(trimmed);
+    if (paths.length >= MAX_OPEN_EDITOR_TABS) break;
+  }
+
+  const rawActive = typeof candidate.activePath === 'string' ? candidate.activePath.trim() : '';
+  const activePath =
+    rawActive && paths.includes(rawActive) ? rawActive : (paths[paths.length - 1] ?? null);
+
+  return { paths, activePath };
+}
+
+/**
+ * 将持久化的标签列表合并回内存状态：
+ * - 若当前尚无打开标签，则完整恢复持久化顺序与 activePath（loaded=false，待激活时按需加载磁盘内容）；
+ * - 若异步恢复完成前用户已手动打开新标签，则保留现有标签与焦点，将未打开的持久化标签前置合并，避免覆盖用户操作。
+ */
+export function hydrateEditorTabs(
+  current: EditorTabsState,
+  persisted: PersistedEditorTabs,
+): EditorTabsState {
+  if (persisted.paths.length === 0) return current;
+
+  const existingByPath = new Map<string, EditorTabEntry>();
+  for (const tab of current.tabs) {
+    existingByPath.set(tab.path, tab);
+  }
+
+  const restoredPrefix: EditorTabEntry[] = [];
+  const added = new Set<string>();
+  for (const p of persisted.paths) {
+    if (added.has(p) || existingByPath.has(p)) continue;
+    added.add(p);
+    restoredPrefix.push({
+      path: p,
+      savedContent: '',
+      draftContent: '',
+      fileSize: 0,
+      loaded: false,
+      isDirty: false,
+      revealSeq: 0,
+    });
+  }
+
+  if (restoredPrefix.length === 0) {
+    if (current.activePath) return current;
+    const fallbackActive =
+      persisted.activePath && existingByPath.has(persisted.activePath)
+        ? persisted.activePath
+        : (current.tabs[current.tabs.length - 1]?.path ?? null);
+    return fallbackActive === current.activePath
+      ? current
+      : { tabs: current.tabs, activePath: fallbackActive };
+  }
+
+  const combined = [...restoredPrefix, ...current.tabs];
+  const capped =
+    combined.length <= MAX_OPEN_EDITOR_TABS
+      ? combined
+      : combined.slice(combined.length - MAX_OPEN_EDITOR_TABS);
+
+  const activePath =
+    current.activePath && capped.some((t) => t.path === current.activePath)
+      ? current.activePath
+      : persisted.activePath && capped.some((t) => t.path === persisted.activePath)
+        ? persisted.activePath
+        : (capped[capped.length - 1]?.path ?? null);
+
+  return { tabs: capped, activePath };
 }

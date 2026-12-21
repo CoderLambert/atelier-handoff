@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T01:28:00-08:00
+ * @updated 2026-12-21T02:07:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -20,12 +20,16 @@ import {
   closeEditorTab,
   closeOtherTabs,
   closeTabsByPrefix,
+  editorTabsPersistenceKey,
   EMPTY_EDITOR_TABS_STATE,
   findDirtyTabsByPrefix,
+  hydrateEditorTabs,
   markTabLoaded,
   markTabSaved,
   openOrActivateTab,
+  parsePersistedEditorTabs,
   renameTabPath,
+  serializeEditorTabs,
   updateTabDraft,
   updateTabStat,
   type EditorTabsState,
@@ -38,6 +42,7 @@ import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
   CODE_EDITOR_RESOURCE_KEY,
+  OPEN_TABS_STORAGE_KEY,
   PINNED_STORAGE_KEY,
   PLUGIN_ID,
   scopeKey,
@@ -377,12 +382,69 @@ export function activate(sdk: AtelierHostSDK): void {
     return snapshot;
   }
 
-  /* ── Shared Project-Scoped Multi-Tab Editor Store ── */
+  /* ── Shared Project-Scoped Multi-Tab Editor Store (persisted in sdk.storage per project) ── */
   const tabsByProject = new Map<string, EditorTabsState>();
   const tabsListeners = new Set<(changedScope: string, next: EditorTabsState) => void>();
+  const tabsHydratedScopes = new Set<string>();
+  const tabsAutoOpenedScopes = new Set<string>();
+  const tabsLoadPromises = new Map<string, Promise<void>>();
+  let tabsStoreDisposed = false;
 
   function getTabsState(projectId: string | null): EditorTabsState {
     return tabsByProject.get(scopeKey(projectId)) ?? EMPTY_EDITOR_TABS_STATE;
+  }
+
+  function persistTabsState(scope: string, state: EditorTabsState): void {
+    if (tabsStoreDisposed) return;
+    const payload = serializeEditorTabs(state);
+    void Promise.resolve(sdk.storage?.put?.(OPEN_TABS_STORAGE_KEY, payload, scope)).catch(
+      () => undefined,
+    );
+  }
+
+  function loadPersistedTabs(projectId: string | null): Promise<void> {
+    const scope = scopeKey(projectId);
+    if (tabsHydratedScopes.has(scope)) return Promise.resolve();
+    const existingPromise = tabsLoadPromises.get(scope);
+    if (existingPromise) return existingPromise;
+
+    const task = (async () => {
+      try {
+        const item = await sdk.storage?.get?.(OPEN_TABS_STORAGE_KEY, scope);
+        if (tabsStoreDisposed) return;
+        const persisted = parsePersistedEditorTabs(item?.value);
+        tabsHydratedScopes.add(scope);
+        const current = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
+        if (persisted && persisted.paths.length > 0) {
+          const hadLocalTabs = current.tabs.length > 0;
+          const merged = hydrateEditorTabs(current, persisted);
+          if (merged !== current) {
+            tabsByProject.set(scope, merged);
+            for (const listener of tabsListeners) listener(scope, merged);
+          }
+          if (hadLocalTabs) {
+            persistTabsState(scope, merged);
+          } else if (merged.activePath && !tabsAutoOpenedScopes.has(scope)) {
+            tabsAutoOpenedScopes.add(scope);
+            sdk.ui.openSurface({
+              surfaceId: 'code-viewer',
+              resourceKey: CODE_EDITOR_RESOURCE_KEY,
+              title: 'Code Editor',
+              params: { path: merged.activePath },
+            });
+          }
+        } else if (current.tabs.length > 0) {
+          persistTabsState(scope, current);
+        }
+      } catch {
+        tabsHydratedScopes.add(scope);
+      } finally {
+        tabsLoadPromises.delete(scope);
+      }
+    })();
+
+    tabsLoadPromises.set(scope, task);
+    return task;
   }
 
   function updateTabsState(
@@ -395,6 +457,14 @@ export function activate(sdk: AtelierHostSDK): void {
     if (next === prev) return;
     tabsByProject.set(scope, next);
     for (const listener of tabsListeners) listener(scope, next);
+
+    if (editorTabsPersistenceKey(prev) !== editorTabsPersistenceKey(next)) {
+      if (tabsHydratedScopes.has(scope)) {
+        persistTabsState(scope, next);
+      } else {
+        void loadPersistedTabs(projectId);
+      }
+    }
   }
 
   function useEditorTabs(projectId: string | null): EditorTabsActions {
@@ -408,6 +478,7 @@ export function activate(sdk: AtelierHostSDK): void {
         if (alive && changedScope === scope) setState(next);
       };
       tabsListeners.add(listener);
+      void loadPersistedTabs(projectId);
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -750,8 +821,12 @@ export function activate(sdk: AtelierHostSDK): void {
   cleanupDisposables.push(() => {
     pinnedByProject.clear();
     pinnedListeners.clear();
+    tabsStoreDisposed = true;
     tabsByProject.clear();
     tabsListeners.clear();
+    tabsHydratedScopes.clear();
+    tabsAutoOpenedScopes.clear();
+    tabsLoadPromises.clear();
     refsStore.clear();
     searchStore.clear();
   });

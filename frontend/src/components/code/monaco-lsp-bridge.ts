@@ -1,21 +1,22 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
- * @implementation 将 LspDiagnostic 转换为 Monaco 标记、以单例方式为 TS/JS/Python/Go/Rust 注册 Definition/References/Hover Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
- * @updated 2026-12-20T23:21:00-08:00
+ * @implementation 将 LspDiagnostic 与 LspDocumentSymbol 转换为 Monaco 标记/大纲结构、以单例方式为 TS/JS/Python/Go/Rust 注册 Definition/Hover/DocumentSymbol Provider、按源模型拦截跨文件跳转并支持 250ms 防抖草稿同步与关闭释放。
+ * @updated 2026-12-21T02:05:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
   isBackendLspSupported,
   MONACO_BACKEND_LSP_LANGUAGES,
   type LspDiagnostic,
+  type LspDocumentSymbol,
   type LspLocation,
 } from '@shared/lsp';
 import {
   closeLspDocument,
   getLspDefinition,
   getLspDiagnostics,
+  getLspDocumentSymbols,
   getLspHover,
-  getLspReferences,
   syncLspDocument,
 } from '@/api/lsp';
 import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
@@ -158,6 +159,61 @@ export function mapMonacoMarkersToLspDiagnostics(
   return results;
 }
 
+/**
+ * Converts flattened depth-annotated backend LSP document symbols (1-based SymbolKind)
+ * into Monaco's hierarchical DocumentSymbol tree (0-based SymbolKind) for Go to Symbol.
+ */
+export function mapLspDocumentSymbolsToMonaco(
+  symbols: readonly LspDocumentSymbol[],
+): Monaco.languages.DocumentSymbol[] {
+  const roots: Monaco.languages.DocumentSymbol[] = [];
+  const stack: Array<{ depth: number; node: Monaco.languages.DocumentSymbol }> = [];
+
+  for (const sym of symbols) {
+    const startLineNumber = Math.max(1, sym.line);
+    const startColumn = Math.max(1, sym.column);
+    const endLineNumber = Math.max(startLineNumber, sym.endLine);
+    const endColumn =
+      endLineNumber === startLineNumber
+        ? Math.max(startColumn, sym.endColumn)
+        : Math.max(1, sym.endColumn);
+    const range: Monaco.IRange = {
+      startLineNumber,
+      startColumn,
+      endLineNumber,
+      endColumn,
+    };
+    const selectionRange: Monaco.IRange = {
+      startLineNumber,
+      startColumn,
+      endLineNumber: startLineNumber,
+      endColumn: endLineNumber === startLineNumber ? endColumn : startColumn,
+    };
+    const node: Monaco.languages.DocumentSymbol = {
+      name: sym.name,
+      detail: sym.detail ?? '',
+      kind: Math.max(0, Math.min(25, sym.kind - 1)) as Monaco.languages.SymbolKind,
+      tags: [],
+      range,
+      selectionRange,
+      children: [],
+    };
+    const depth = Math.max(0, sym.depth);
+    while (stack.length > 0 && (stack[stack.length - 1]?.depth ?? 0) >= depth) {
+      stack.pop();
+    }
+    const parent = stack[stack.length - 1]?.node;
+    if (parent?.children) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+    stack.push({ depth, node });
+  }
+
+  return roots;
+}
+
 function buildLocationUri(monaco: typeof Monaco, projectId: string, filePath: string): Monaco.Uri {
   const normalized = filePath.replace(/^\/+/u, '');
   return monaco.Uri.from({
@@ -178,7 +234,7 @@ function toMonacoLocations(
       startLineNumber: Math.max(1, loc.line),
       startColumn: Math.max(1, loc.column),
       endLineNumber: Math.max(loc.line, loc.endLine),
-      endColumn: Math.max(1, loc.endColumn),
+      endColumn: Math.max(loc.column, loc.endColumn),
     },
   }));
 }
@@ -210,27 +266,22 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
       },
     });
 
-    monaco.languages.registerReferenceProvider(lang, {
-      async provideReferences(model, position, refContext, token) {
+    monaco.languages.registerDocumentSymbolProvider(lang, {
+      async provideDocumentSymbols(model, token) {
         const ctx = modelContexts.get(model);
-        if (!ctx) return null;
+        if (!ctx) return [];
         const ac = new AbortController();
         const cancelSub = token.onCancellationRequested(() => ac.abort());
         try {
-          const locations = await getLspReferences(
+          const symbols = await getLspDocumentSymbols(
             ctx.projectId,
-            {
-              path: ctx.filePath,
-              line: position.lineNumber,
-              column: position.column,
-              includeDeclaration: refContext.includeDeclaration,
-            },
+            { path: ctx.filePath },
             ac.signal,
           );
-          if (token.isCancellationRequested || locations.length === 0) return null;
-          return toMonacoLocations(monaco, ctx.projectId, locations);
+          if (token.isCancellationRequested || symbols.length === 0) return [];
+          return mapLspDocumentSymbolsToMonaco(symbols);
         } catch {
-          return null;
+          return [];
         } finally {
           cancelSub.dispose();
         }

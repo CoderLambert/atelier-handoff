@@ -1,3 +1,8 @@
+/**
+ * @file 验证客户端静态资源服务的 MIME 白名单（含字体与 worker）、缓存头、CSP 与路径逃逸防护。
+ * @implementation 启动临时 createApp 实例测试哈希静态资源（JS/TTF/WOFF）、PDF worker 与越界/符号链接 404 隔离。
+ * @updated 2026-12-21T02:09:00-08:00
+ */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

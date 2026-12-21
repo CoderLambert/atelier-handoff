@@ -1,7 +1,7 @@
 /**
- * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
- * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
- * @updated 2026-12-21T01:49:00-08:00
+ * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/符号/语言映射纯逻辑。
+ * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射、诊断 Marker 边界保护与 DocumentSymbol 树转换（零双重断言）。
+ * @updated 2026-12-21T02:05:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import {
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
+  mapLspDocumentSymbolsToMonaco,
   mapMonacoMarkersToLspDiagnostics,
   type MarkerSeverityLike,
 } from './monaco-lsp-bridge';
@@ -186,4 +187,49 @@ test('mapMonacoMarkersToLspDiagnostics maps client worker markers and excludes b
   assert.equal(mapped[0]?.column, 15);
   assert.equal(mapped[0]?.code, '768');
   assert.equal(mapped[0]?.source, 'json');
+});
+
+test('mapLspDocumentSymbolsToMonaco converts 1-based LSP kinds and nests children by depth', () => {
+  const tree = mapLspDocumentSymbolsToMonaco([
+    {
+      name: 'ClientService',
+      detail: 'class',
+      kind: 5, // LSP Class -> Monaco Class (4)
+      line: 10,
+      column: 1,
+      endLine: 40,
+      endColumn: 2,
+      depth: 0,
+    },
+    {
+      name: 'fetchData',
+      detail: '() => Promise<void>',
+      kind: 6, // LSP Method -> Monaco Method (5)
+      line: 14,
+      column: 3,
+      endLine: 24,
+      endColumn: 4,
+      depth: 1,
+    },
+    {
+      name: 'helperFn',
+      kind: 12, // LSP Function -> Monaco Function (11)
+      line: 45,
+      column: 1,
+      endLine: 50,
+      endColumn: 2,
+      depth: 0,
+    },
+  ]);
+
+  assert.equal(tree.length, 2);
+  assert.equal(tree[0]?.name, 'ClientService');
+  assert.equal(tree[0]?.kind, 4);
+  assert.equal(tree[0]?.children?.length, 1);
+  assert.equal(tree[0]?.children?.[0]?.name, 'fetchData');
+  assert.equal(tree[0]?.children?.[0]?.kind, 5);
+  assert.equal(tree[0]?.children?.[0]?.selectionRange.startLineNumber, 14);
+  assert.equal(tree[1]?.name, 'helperFn');
+  assert.equal(tree[1]?.kind, 11);
+  assert.equal(tree[1]?.children?.length, 0);
 });
