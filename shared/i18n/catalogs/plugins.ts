@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-20T04:59:00-08:00
+ * @updated 2026-12-20T17:16:00-08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -408,6 +408,8 @@ export const plugins = {
   'code.treeItems': ['{{count}} 项', '{{count}} items'],
   'code.treeKeys': ['{{count}} 个键', '{{count}} keys'],
   'code.treeMore': ['… 其余 {{count}} 项未展开', '… +{{count}} more'],
+  'code.loadingEditor': ['正在加载代码编辑器…', 'Loading code editor…'],
+  'code.findReferences': ['查找引用', 'Find References'],
   'schema.doc': ['文档', 'Schema'],
   'schema.raw': ['JSON', 'JSON'],
   'schema.readOnly': ['只读', 'readOnly'],

@@ -279,11 +279,12 @@ export function createPythonServerAdapter(probe?: LspProbeEnv): LspServerAdapter
       }),
     async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
       const dirs = getPythonProbeDirs(root, projectRoot, probe);
-      const candidates: ReadonlyArray<{ readonly bin: string; readonly args: readonly string[] }> = [
-        { bin: 'basedpyright-langserver', args: ['--stdio'] },
-        { bin: 'pyright-langserver', args: ['--stdio'] },
-        { bin: 'pylsp', args: [] },
-      ];
+      const candidates: ReadonlyArray<{ readonly bin: string; readonly args: readonly string[] }> =
+        [
+          { bin: 'basedpyright-langserver', args: ['--stdio'] },
+          { bin: 'pyright-langserver', args: ['--stdio'] },
+          { bin: 'pylsp', args: [] },
+        ];
       for (const candidate of candidates) {
         const match = await findExecutableInDirs(candidate.bin, dirs, platform);
         if (match) {

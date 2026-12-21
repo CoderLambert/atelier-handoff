@@ -58,13 +58,10 @@ test('shared/lsp/languages resolves TS/JS/Python/Go/Rust language IDs and reject
   assert.equal(isBackendLspSupported(undefined, 'python'), true);
   assert.equal(isBackendLspSupported(undefined, 'go'), true);
   assert.equal(isBackendLspSupported(undefined, 'rust'), true);
-  assert.deepEqual([...MONACO_BACKEND_LSP_LANGUAGES], [
-    'typescript',
-    'javascript',
-    'python',
-    'go',
-    'rust',
-  ]);
+  assert.deepEqual(
+    [...MONACO_BACKEND_LSP_LANGUAGES],
+    ['typescript', 'javascript', 'python', 'go', 'rust'],
+  );
 });
 
 test('Python adapter resolves NearestRoot and prefers .venv basedpyright over PATH pyright/pylsp', async () => {

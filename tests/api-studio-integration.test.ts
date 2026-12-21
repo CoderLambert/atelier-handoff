@@ -499,8 +499,14 @@ paths:
           insertToComposer: async () => ({ ok: true, data: undefined }),
         },
         diagnostics: {
-          getStatus: async () => ({ ok: true, data: { projectId, servers: [], totalErrors: 0, totalWarnings: 0 } }),
-          list: async () => ({ ok: true, data: { projectId, total: 0, diagnostics: [], truncated: false } }),
+          getStatus: async () => ({
+            ok: true,
+            data: { projectId, servers: [], totalErrors: 0, totalWarnings: 0 },
+          }),
+          list: async () => ({
+            ok: true,
+            data: { projectId, total: 0, diagnostics: [], truncated: false },
+          }),
           getDefinition: async () => ({ ok: true, data: [] }),
           getReferences: async () => ({ ok: true, data: [] }),
           getHover: async () => ({ ok: true, data: null }),

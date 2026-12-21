@@ -1,12 +1,13 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端 TS/JS/Python/Go/Rust LSP 诊断/定义/引用/Hover 桥接，并内置 Cmd/Ctrl+S 只读保护保存与行号定位。
- * @updated 2026-12-20T16:46:00-08:00
+ * @updated 2026-12-20T17:16:00-08:00
  */
 import { useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
+import { getTranslator } from '@/i18n';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import {
@@ -140,7 +141,7 @@ export default function CodeEditorMonaco({
 
     editor.addAction({
       id: 'atelier.findReferences',
-      label: 'Find References',
+      label: getTranslator('plugins')('code.findReferences'),
       keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
       contextMenuGroupId: 'navigation',
       contextMenuOrder: 1.5,

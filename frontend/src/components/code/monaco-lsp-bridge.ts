@@ -22,8 +22,6 @@ import { subscribeLspDiagnostics } from '@/app/lsp/events-bus';
 
 export const ATELIER_LSP_MARKER_OWNER = 'atelier-lsp';
 
-
-
 export interface MonacoModelLspContext {
   readonly projectId: string;
   readonly filePath: string;
@@ -234,7 +232,9 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
 
       // Prefer the initiating editor's own handler so split editors never clobber each other.
       const sourceModel = source?.getModel();
-      const sourceHandler = sourceModel ? modelContexts.get(sourceModel)?.onOpenLocation : undefined;
+      const sourceHandler = sourceModel
+        ? modelContexts.get(sourceModel)?.onOpenLocation
+        : undefined;
       const fallbackHandlers = openLocationHandlers.get(projectId);
       const fallbackHandler = fallbackHandlers
         ? [...fallbackHandlers][fallbackHandlers.size - 1]

@@ -776,7 +776,8 @@ process.stdin.on('data', (chunk) => {
       setTimeout(() => ac.abort(), 30);
       await assert.rejects(
         () => hangingPromise,
-        (err: unknown) => err instanceof AppError && err.code === 'LSP_ABORTED' && err.status === 499,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'LSP_ABORTED' && err.status === 499,
       );
     } finally {
       await manager.disposeAll();
