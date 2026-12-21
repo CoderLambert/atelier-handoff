@@ -34,6 +34,7 @@ import type {
   LspLocation,
   LspSeverity,
   LspStatusSummary,
+  ReadProjectFileResponse,
   SaveProjectFileResponse,
 } from '../lsp/index.js';
 
@@ -425,6 +426,11 @@ export interface OpenFilePreviewRequest {
   readonly column?: number;
 }
 
+export interface ReadWorkspaceFileRequest {
+  readonly path: string;
+  readonly projectId?: string | null;
+}
+
 export interface SaveWorkspaceFileRequest {
   readonly path: string;
   readonly content: string;
@@ -434,6 +440,9 @@ export interface SaveWorkspaceFileRequest {
 
 export interface AtelierHostWorkbenchFilesApi {
   openPreview(request: OpenFilePreviewRequest): Promise<WorkbenchActionResult>;
+  readContent?(
+    request: ReadWorkspaceFileRequest,
+  ): Promise<WorkbenchActionResult<ReadProjectFileResponse>>;
   saveContent(
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>>;

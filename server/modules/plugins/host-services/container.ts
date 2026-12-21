@@ -8,6 +8,7 @@ import type { ExternalPluginPermission } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import type {
   HostServiceContainer,
+  PluginFsListFilesOptions,
   PluginFsSearchOptions,
   PluginFsWatchEvent,
   PluginHostServiceBindings,
@@ -145,6 +146,12 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.search
             ? bindings.fs.search(projectId, options)
+            : Promise.resolve(null);
+        },
+        listAllFiles: (options?: PluginFsListFilesOptions) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.listAllFiles
+            ? bindings.fs.listAllFiles(projectId, options)
             : Promise.resolve(null);
         },
         watch: (relativePath: string, onEvent: (event: PluginFsWatchEvent) => void) => {

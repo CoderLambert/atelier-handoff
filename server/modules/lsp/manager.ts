@@ -172,7 +172,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     const absolutePath = await resolveProjectPath(
       projectRoot,
       relativePath,
-      allowMissing ? { create: true } : undefined,
+      allowMissing ? { create: true } : { allowReadOnlyDependencies: true },
     );
     const normalizedRelative = relative(projectRoot, absolutePath).replace(/\\/gu, '/');
     return { absolutePath, normalizedRelative };

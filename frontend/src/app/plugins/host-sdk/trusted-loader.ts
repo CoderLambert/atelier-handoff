@@ -858,6 +858,7 @@ export class TrustedHostPluginLoader {
           if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
           return workbenchPluginBridge.openFilePreview(request);
         },
+        readContent: (request) => diagnosticsBridge.readFileContent(request),
         saveContent: (request) => diagnosticsBridge.saveFileContent(request),
       }),
       git: Object.freeze<AtelierHostSDK['workbench']['git']>({

@@ -16,6 +16,7 @@ import {
 } from 'vscode-jsonrpc/node';
 import {
   CodeActionRequest,
+  CodeActionResolveRequest,
   CompletionRequest,
   CompletionResolveRequest,
   ConfigurationRequest,
@@ -72,6 +73,10 @@ import {
 } from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
 import { createLspFileWatcherBridge } from './file-watcher.js';
+import {
+  buildSupplementalTsQuickFixes,
+  hasUnusedImportDiagnostic,
+} from './ts-quickfixes.js';
 import {
   normalizeProtocolCodeActions,
   normalizeProtocolPrepareRename,
@@ -444,6 +449,7 @@ export async function createStdioLspClient(options: {
   };
   let supportsSignatureHelp = false;
   let supportsCodeAction = false;
+  let supportsCodeActionResolve = false;
   let supportsRename = false;
   let supportsPrepareRename = false;
 
@@ -660,13 +666,24 @@ export async function createStdioLspClient(options: {
                       valueSet: [
                         'quickfix',
                         'refactor',
+                        'refactor.extract',
+                        'refactor.inline',
+                        'refactor.rewrite',
                         'source',
                         'source.organizeImports',
+                        'source.organizeImports.ts',
+                        'source.removeUnusedImports.ts',
+                        'source.sortImports.ts',
                         'source.fixAll',
+                        'source.fixAll.ts',
                       ],
                     },
                   },
                   isPreferredSupport: true,
+                  dataSupport: true,
+                  resolveSupport: {
+                    properties: ['edit'],
+                  },
                 },
                 rename: {
                   prepareSupport: true,
@@ -692,7 +709,11 @@ export async function createStdioLspClient(options: {
       recordTriggerCharacters(completionCap.triggerCharacters);
     }
     supportsSignatureHelp = Boolean(initResult.capabilities?.signatureHelpProvider);
-    supportsCodeAction = Boolean(initResult.capabilities?.codeActionProvider);
+    const codeActionCap = initResult.capabilities?.codeActionProvider;
+    supportsCodeAction = Boolean(codeActionCap);
+    supportsCodeActionResolve = Boolean(
+      typeof codeActionCap === 'object' && codeActionCap !== null && codeActionCap.resolveProvider,
+    );
     const renameCap = initResult.capabilities?.renameProvider;
     supportsRename = Boolean(renameCap);
     supportsPrepareRename = Boolean(
@@ -1198,9 +1219,8 @@ export async function createStdioLspClient(options: {
     async getCodeActions(relativePath, range, reqOptions = {}) {
       if (!supportsCodeAction || disposed) return [];
       await ensureFileOpened(relativePath);
-      const cached = diagnosticsByFile.get(relativePath) ?? [];
-      const matchingDiagnostics: ProtocolDiagnostic[] = cached
-        .filter(
+      const filterMatching = (items: readonly LspDiagnostic[]) =>
+        items.filter(
           (diag) =>
             !(
               diag.endLine < range.line ||
@@ -1208,43 +1228,85 @@ export async function createStdioLspClient(options: {
               (diag.endLine === range.line && diag.endColumn < range.column) ||
               (diag.line === range.endLine && diag.column > range.endColumn)
             ),
-        )
-        .map((diag) => ({
-          range: {
-            start: { line: Math.max(0, diag.line - 1), character: Math.max(0, diag.column - 1) },
-            end: {
-              line: Math.max(0, diag.endLine - 1),
-              character: Math.max(0, diag.endColumn - 1),
-            },
+        );
+
+      let cached: readonly LspDiagnostic[] = diagnosticsByFile.get(relativePath) ?? [];
+      let matchingLspDiagnostics = filterMatching(cached);
+      if (matchingLspDiagnostics.length === 0 && supportsPullDiagnostics && !disposed) {
+        cached = await pullDiagnostics(relativePath, DEFAULT_REQUEST_TIMEOUT_MS, reqOptions.signal).catch(
+          () => cached,
+        );
+        matchingLspDiagnostics = filterMatching(cached);
+      }
+
+      const matchingDiagnostics: ProtocolDiagnostic[] = matchingLspDiagnostics.map((diag) => ({
+        range: {
+          start: { line: Math.max(0, diag.line - 1), character: Math.max(0, diag.column - 1) },
+          end: {
+            line: Math.max(0, diag.endLine - 1),
+            character: Math.max(0, diag.endColumn - 1),
           },
-          severity:
-            diag.severity === 'error'
-              ? 1
-              : diag.severity === 'warning'
-                ? 2
-                : diag.severity === 'info'
-                  ? 3
-                  : 4,
-          message: diag.message,
-          ...(diag.code !== undefined ? { code: diag.code } : {}),
-          ...(diag.source ? { source: diag.source } : {}),
-        }));
+        },
+        severity:
+          diag.severity === 'error'
+            ? 1
+            : diag.severity === 'warning'
+              ? 2
+              : diag.severity === 'info'
+                ? 3
+                : 4,
+        message: diag.message,
+        ...(diag.code !== undefined ? { code: diag.code } : {}),
+        ...(diag.source ? { source: diag.source } : {}),
+      }));
+
+      const lspRange = {
+        start: {
+          line: Math.max(0, range.line - 1),
+          character: Math.max(0, range.column - 1),
+        },
+        end: {
+          line: Math.max(0, range.endLine - 1),
+          character: Math.max(0, range.endColumn - 1),
+        },
+      };
+
+      const resolveLazyActions = async (rawList: unknown): Promise<unknown> => {
+        if (!Array.isArray(rawList) || !supportsCodeActionResolve || disposed) return rawList;
+        let unresolvedBudget = 8;
+        const resolved = await Promise.all(
+          rawList.map(async (item) => {
+            if (!item || typeof item !== 'object') return item;
+            const rec = item as Record<string, unknown>;
+            if (rec['edit'] || rec['command']) return item;
+            if (unresolvedBudget <= 0) return item;
+            unresolvedBudget -= 1;
+            try {
+              return await sendCancellableRequest(
+                (token) =>
+                  connection.sendRequest(
+                    CodeActionResolveRequest.type,
+                    item as Parameters<typeof connection.sendRequest>[1],
+                    token,
+                  ),
+                reqOptions.signal,
+                3_000,
+              );
+            } catch {
+              return item;
+            }
+          }),
+        );
+        return resolved;
+      };
+
       const raw = await sendCancellableRequest(
         (token) =>
           connection.sendRequest(
             CodeActionRequest.type,
             {
               textDocument: { uri: uriForRelative(relativePath) },
-              range: {
-                start: {
-                  line: Math.max(0, range.line - 1),
-                  character: Math.max(0, range.column - 1),
-                },
-                end: {
-                  line: Math.max(0, range.endLine - 1),
-                  character: Math.max(0, range.endColumn - 1),
-                },
-              },
+              range: lspRange,
               context: {
                 diagnostics: matchingDiagnostics,
                 ...(reqOptions.only && reqOptions.only.length > 0
@@ -1257,7 +1319,58 @@ export async function createStdioLspClient(options: {
         reqOptions.signal,
         DEFAULT_REQUEST_TIMEOUT_MS,
       );
-      return normalizeProtocolCodeActions(raw, projectRoot, spec.serverId);
+      const resolvedRaw = await resolveLazyActions(raw);
+      const actions = normalizeProtocolCodeActions(resolvedRaw, projectRoot, spec.serverId);
+
+      const wantsQuickFix =
+        !reqOptions.only ||
+        reqOptions.only.length === 0 ||
+        reqOptions.only.some((kind) => kind === 'quickfix' || kind.startsWith('quickfix.'));
+
+      if (spec.serverId === 'typescript' && wantsQuickFix && matchingLspDiagnostics.length > 0) {
+        const docText = openDocuments.get(relativePath)?.text ?? '';
+        let serverSourceActions: ReturnType<typeof normalizeProtocolCodeActions> | undefined;
+        if (docText && hasUnusedImportDiagnostic(docText, matchingLspDiagnostics)) {
+          const rawSource = await sendCancellableRequest(
+            (token) =>
+              connection.sendRequest(
+                CodeActionRequest.type,
+                {
+                  textDocument: { uri: uriForRelative(relativePath) },
+                  range: lspRange,
+                  context: {
+                    diagnostics: matchingDiagnostics,
+                    only: ['source.removeUnusedImports.ts', 'source.organizeImports.ts'],
+                  },
+                },
+                token,
+              ),
+            reqOptions.signal,
+            3_000,
+          ).catch(() => null);
+          if (rawSource) {
+            const resolvedSource = await resolveLazyActions(rawSource);
+            serverSourceActions = normalizeProtocolCodeActions(
+              resolvedSource,
+              projectRoot,
+              spec.serverId,
+            );
+          }
+        }
+        const supplemental = buildSupplementalTsQuickFixes({
+          serverId: spec.serverId,
+          relativePath,
+          documentText: docText,
+          diagnostics: matchingLspDiagnostics,
+          existingActions: actions,
+          serverSourceActions,
+        });
+        if (supplemental.length > 0) {
+          return [...actions, ...supplemental];
+        }
+      }
+
+      return actions;
     },
 
     async prepareRename(relativePath, line, column, signal) {

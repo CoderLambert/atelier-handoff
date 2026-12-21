@@ -20,6 +20,7 @@ import {
   lspSignatureHelpSchema,
   lspStatusSummarySchema,
   lspWorkspaceEditSchema,
+  readProjectFileResponseSchema,
   saveProjectFileResponseSchema,
   type LspApplyWorkspaceEditRequest,
   type LspApplyWorkspaceEditResponse,
@@ -43,6 +44,7 @@ import {
   type LspStatusSummary,
   type LspWorkspaceEdit,
   type SaveProjectFileRequest,
+  type ReadProjectFileResponse,
   type SaveProjectFileResponse,
 } from '@shared/lsp';
 import { api } from './client';
@@ -355,6 +357,19 @@ export async function closeLspDocument(
     body: request,
     signal,
     schema: lspOkResponseSchema,
+  });
+}
+
+export function readProjectFileContent(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<ReadProjectFileResponse> {
+  const qs = new URLSearchParams({ path: request.path });
+  return api(`/api/projects/${encodeURIComponent(projectId)}/file?${qs.toString()}`, {
+    method: 'GET',
+    signal,
+    schema: readProjectFileResponseSchema,
   });
 }
 

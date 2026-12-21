@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { relative, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type {
+  PluginFsListFilesResult,
   PluginFsSearchMatch,
   PluginFsSearchOptions,
   PluginFsSearchResult,
@@ -365,6 +366,125 @@ export async function runRipgrepSearch(
           truncatedReason,
           engine: 'ripgrep',
         });
+        return;
+      }
+      finish(null);
+    });
+  });
+}
+
+export interface RipgrepListFilesParams {
+  readonly projectRoot: string;
+  readonly maxFiles?: number;
+  readonly rgCommand?: string;
+  readonly timeoutMs?: number;
+  readonly isPathAllowed?: (relativePath: string) => boolean;
+}
+
+const DEFAULT_MAX_LIST_FILES = 5_000;
+const HARD_MAX_LIST_FILES = 20_000;
+
+export function runRipgrepListFiles(
+  params: RipgrepListFilesParams,
+): Promise<PluginFsListFilesResult | null> {
+  const maxFiles = Math.max(
+    1,
+    Math.min(HARD_MAX_LIST_FILES, Math.floor(params.maxFiles ?? DEFAULT_MAX_LIST_FILES)),
+  );
+  const timeoutMs = Math.max(500, params.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const rgCommand = params.rgCommand ?? 'rg';
+  const args = ['--files', '--hidden', '--no-messages'];
+  for (const glob of DEFAULT_EXCLUDED_GLOBS) {
+    args.push(`--glob=${glob}`);
+  }
+  args.push('--', '.');
+
+  return new Promise((resolvePromise) => {
+    let settled = false;
+    let totalBytes = 0;
+    let truncated = false;
+    let remainder = '';
+    const files: string[] = [];
+    const decoder = new StringDecoder('utf8');
+
+    const child = spawn(rgCommand, args, {
+      cwd: params.projectRoot,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    const killChild = () => {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // Ignore already-exited child.
+      }
+    };
+
+    const finish = (result: PluginFsListFilesResult | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolvePromise(result);
+    };
+
+    const timer = setTimeout(() => {
+      truncated = true;
+      killChild();
+      finish({ files, truncated: true, engine: 'ripgrep' });
+    }, timeoutMs);
+    timer.unref?.();
+
+    const processLine = (rawLine: string) => {
+      const trimmed = rawLine.replace(/\r$/u, '').trim();
+      if (!trimmed) return;
+      const absPath = resolve(params.projectRoot, trimmed);
+      const relPosix = relative(params.projectRoot, absPath).split(sep).join('/');
+      if (!relPosix || relPosix.startsWith('../') || relPosix === '..') return;
+      if (params.isPathAllowed && !params.isPathAllowed(relPosix)) return;
+      if (files.length >= maxFiles) {
+        truncated = true;
+        killChild();
+        return;
+      }
+      files.push(relPosix);
+    };
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_STDOUT_BYTES) {
+        truncated = true;
+        killChild();
+        finish({ files, truncated: true, engine: 'ripgrep' });
+        return;
+      }
+      const text = remainder + decoder.write(chunk);
+      const lines = text.split('\n');
+      remainder = lines.pop() ?? '';
+      for (const line of lines) {
+        processLine(line);
+        if (truncated) break;
+      }
+    });
+
+    child.stderr.on('data', () => undefined);
+
+    child.on('error', () => {
+      finish(null);
+    });
+
+    child.on('close', (code) => {
+      if (settled) return;
+      const tail = remainder + decoder.end();
+      if (tail.trim() && !truncated) {
+        for (const line of tail.split('\n')) {
+          processLine(line);
+          if (truncated) break;
+        }
+      }
+      if (truncated || code === 0 || code === 1) {
+        finish({ files, truncated, engine: 'ripgrep' });
         return;
       }
       finish(null);

@@ -60,6 +60,8 @@ export {
   type CreateHostServiceContainerOptions,
   type HostServiceContainer,
   type PluginFsDirEntry,
+  type PluginFsListFilesOptions,
+  type PluginFsListFilesResult,
   type PluginFsSearchMatch,
   type PluginFsSearchOptions,
   type PluginFsSearchResult,

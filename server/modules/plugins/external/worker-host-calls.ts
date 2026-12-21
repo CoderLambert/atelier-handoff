@@ -112,6 +112,12 @@ export function createWorkerHostCallSession(options: {
           maxMatches: optionalNumberField(params, 'maxMatches'),
         });
       }
+      if (method === 'listAllFiles') {
+        if (!scoped.fs.listAllFiles) return null;
+        return scoped.fs.listAllFiles({
+          maxFiles: optionalNumberField(params, 'maxFiles'),
+        });
+      }
       if (method === 'writeFile') {
         return scoped.fs.writeFile(
           requireStringField(params, 'path'),

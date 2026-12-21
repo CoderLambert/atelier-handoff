@@ -6,7 +6,11 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { watch as chokidarWatch, type FSWatcher } from 'chokidar';
-import { runRipgrepSearch } from './ripgrep-search.js';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { runRipgrepListFiles, runRipgrepSearch } from './ripgrep-search.js';
+
+const execFileAsync = promisify(execFile);
 import {
   chmod,
   lstat,
@@ -23,7 +27,11 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import { pluginIdSchema } from '#shared/plugins/index.js';
 import type { Project } from '#shared/types.js';
-import { isSensitiveProjectParts, resolveProjectPath } from '#server/infra/attachments/files.js';
+import {
+  isSensitiveProjectParts,
+  resolveProjectPath,
+  resolveProjectReadTarget,
+} from '#server/infra/attachments/files.js';
 import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
 import { canonicalPathAsync, isPathInside } from '#server/infra/platform/path.js';
 import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
@@ -37,6 +45,8 @@ import {
   createHostServiceContainer,
   type HostServiceContainer,
   type PluginFsDirEntry,
+  type PluginFsListFilesOptions,
+  type PluginFsListFilesResult,
   type PluginFsSearchOptions,
   type PluginFsSearchResult,
   type PluginFsStatResult,
@@ -222,8 +232,10 @@ export function createPluginHostFsAdapter(options: {
   return {
     async readFile(projectId: string, relativePath: string): Promise<string> {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const target = await resolveProjectPath(root, relativePath);
-      const handle = await openReadOnly(target);
+      const { openPath } = await resolveProjectReadTarget(root, relativePath, {
+        allowReadOnlyDependencies: true,
+      });
+      const handle = await openReadOnly(openPath, { noFollow: true });
       try {
         const info = await handle.stat();
         if (!info.isFile()) {
@@ -269,8 +281,11 @@ export function createPluginHostFsAdapter(options: {
 
     async stat(projectId: string, relativePath: string): Promise<PluginFsStatResult> {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const target = await resolveProjectPath(root, relativePath, { anyType: true });
-      const info = await lstat(target);
+      const { openPath } = await resolveProjectReadTarget(root, relativePath, {
+        anyType: true,
+        allowReadOnlyDependencies: true,
+      });
+      const info = await lstat(openPath);
       return {
         isFile: info.isFile(),
         isDirectory: info.isDirectory(),
@@ -296,6 +311,100 @@ export function createPluginHostFsAdapter(options: {
         isPathAllowed: (relPath) =>
           !isSensitiveProjectParts(relPath.split('/').filter(Boolean), { directory: false }),
       });
+    },
+
+    async listAllFiles(
+      projectId: string,
+      options?: PluginFsListFilesOptions,
+    ): Promise<PluginFsListFilesResult> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const maxFiles = Math.max(1, Math.min(20_000, Math.floor(options?.maxFiles ?? 5_000)));
+      const isAllowed = (relPath: string) =>
+        !isSensitiveProjectParts(relPath.split('/').filter(Boolean), { directory: false });
+
+      // 1. Primary: ripgrep --files (native, respects .gitignore, ~15-40ms).
+      const rgResult = await runRipgrepListFiles({
+        projectRoot: root,
+        maxFiles,
+        isPathAllowed: isAllowed,
+      });
+      if (rgResult) return rgResult;
+
+      // 2. Fallback: git ls-files --cached --others --exclude-standard (respects .gitignore).
+      try {
+        const { stdout } = await execFileAsync(
+          'git',
+          ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+          { cwd: root, maxBuffer: 8 * 1024 * 1024, timeout: 5_000, windowsHide: true },
+        );
+        const files: string[] = [];
+        let truncated = false;
+        for (const rawEntry of stdout.split('\0')) {
+          const entry = rawEntry.trim();
+          if (!entry) continue;
+          const relPosix = entry.split(sep).join('/');
+          if (!isAllowed(relPosix)) continue;
+          if (files.length >= maxFiles) {
+            truncated = true;
+            break;
+          }
+          files.push(relPosix);
+        }
+        return { files, truncated, engine: 'git' };
+      } catch {
+        // Not a git repo or git unavailable -> parallel host-side walk.
+      }
+
+      // 3. Last resort: bounded-concurrency host-side readdir (zero per-dir IPC overhead).
+      const files: string[] = [];
+      let truncated = false;
+      const queue: Array<{ absDir: string; relDir: string; depth: number }> = [
+        { absDir: root, relDir: '', depth: 0 },
+      ];
+      const MAX_DEPTH = 14;
+      const CONCURRENCY = 16;
+
+      while (queue.length > 0 && !truncated) {
+        const batch = queue.splice(0, CONCURRENCY);
+        const settled = await Promise.all(
+          batch.map(async (item) => {
+            try {
+              const entries = await readdir(item.absDir, { withFileTypes: true });
+              return { item, entries };
+            } catch {
+              return { item, entries: [] };
+            }
+          }),
+        );
+        for (const { item, entries } of settled) {
+          if (truncated) break;
+          for (const entry of entries) {
+            if (entry.isSymbolicLink()) continue;
+            const relPosix = item.relDir ? `${item.relDir}/${entry.name}` : entry.name;
+            const parts = relPosix.split('/').filter(Boolean);
+            if (isSensitiveProjectParts(parts, { directory: entry.isDirectory() })) continue;
+            if (entry.isDirectory()) {
+              if (item.depth < MAX_DEPTH) {
+                queue.push({
+                  absDir: join(item.absDir, entry.name),
+                  relDir: relPosix,
+                  depth: item.depth + 1,
+                });
+              }
+            } else if (entry.isFile()) {
+              if (files.length >= maxFiles) {
+                truncated = true;
+                break;
+              }
+              files.push(relPosix);
+            }
+          }
+        }
+      }
+      if (!truncated && queue.length > 0 && files.length >= maxFiles) {
+        truncated = true;
+      }
+      return { files, truncated, engine: 'walk' };
     },
 
     async watch(

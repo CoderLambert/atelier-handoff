@@ -237,6 +237,14 @@ export const saveProjectFileResponseSchema = z.looseObject({
 });
 export type SaveProjectFileResponse = z.infer<typeof saveProjectFileResponseSchema>;
 
+export const readProjectFileResponseSchema = z.looseObject({
+  path: z.string(),
+  text: z.string(),
+  mtimeMs: z.number().finite().nonnegative(),
+  readOnly: z.boolean().optional(),
+});
+export type ReadProjectFileResponse = z.infer<typeof readProjectFileResponseSchema>;
+
 export const lspFormatRequestSchema = z.object({
   path: z.string().trim().min(1).max(1000),
   content: z

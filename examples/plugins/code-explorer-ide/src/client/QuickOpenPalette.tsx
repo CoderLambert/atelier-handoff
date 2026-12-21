@@ -27,6 +27,13 @@ export interface QuickOpenPaletteProps extends PluginSlotRenderProps {
   readonly actions: CodeExplorerActions;
 }
 
+interface WorkspaceIndexCacheEntry {
+  readonly files: readonly string[];
+  readonly truncated: boolean;
+}
+
+const workspaceIndexCache = new Map<string, WorkspaceIndexCacheEntry>();
+
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || '');
 
@@ -87,32 +94,59 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
 
   const loadWorkspaceIndex = useCallback(async () => {
     const gen = ++fetchGenRef.current;
-    setLoading(true);
+    const cached = projectId ? workspaceIndexCache.get(projectId) : undefined;
+    if (cached) {
+      setFiles([...cached.files]);
+      setTruncated(cached.truncated);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError('');
+
+    // Fetch git status independently so it never delays displaying workspace files.
+    void sdk.worker
+      .call<GitStatusResponse>('git.status', {})
+      .then((gitRes) => {
+        if (gen !== fetchGenRef.current) return;
+        const nextGit = new Map<string, string>();
+        if (Array.isArray(gitRes?.files)) {
+          for (const entry of gitRes.files as readonly GitStatusFile[]) {
+            const p = String(entry?.path || '').trim();
+            const st = String(entry?.workingTreeStatus || entry?.indexStatus || '').trim();
+            if (p && st) nextGit.set(p, st);
+          }
+        }
+        setGitMap(nextGit);
+      })
+      .catch(() => undefined);
+
     try {
-      const [filesRes, gitRes] = await Promise.all([
-        sdk.worker.call<ListAllFilesResponse>('fs.listAllFiles', { maxFiles: 5000 }),
-        sdk.worker.call<GitStatusResponse>('git.status', {}).catch(() => null),
-      ]);
+      const filesRes = await sdk.worker.call<ListAllFilesResponse>('fs.listAllFiles', {
+        maxFiles: 5000,
+      });
       if (gen !== fetchGenRef.current) return;
-      setFiles(Array.isArray(filesRes?.files) ? filesRes.files : []);
-      setTruncated(Boolean(filesRes?.truncated));
-      const nextGit = new Map<string, string>();
-      if (Array.isArray(gitRes?.files)) {
-        for (const entry of gitRes.files as readonly GitStatusFile[]) {
-          const p = String(entry?.path || '').trim();
-          const st = String(entry?.workingTreeStatus || entry?.indexStatus || '').trim();
-          if (p && st) nextGit.set(p, st);
+      const nextFiles = Array.isArray(filesRes?.files) ? filesRes.files : [];
+      const nextTruncated = Boolean(filesRes?.truncated);
+      setFiles(nextFiles);
+      setTruncated(nextTruncated);
+      if (projectId) {
+        workspaceIndexCache.delete(projectId);
+        workspaceIndexCache.set(projectId, { files: nextFiles, truncated: nextTruncated });
+        if (workspaceIndexCache.size > 16) {
+          const oldestKey = workspaceIndexCache.keys().next().value;
+          if (oldestKey !== undefined) workspaceIndexCache.delete(oldestKey);
         }
       }
-      setGitMap(nextGit);
     } catch (err) {
       if (gen !== fetchGenRef.current) return;
-      setError(err instanceof Error ? err.message : 'Failed to list workspace files');
+      if (!cached) {
+        setError(err instanceof Error ? err.message : 'Failed to list workspace files');
+      }
     } finally {
       if (gen === fetchGenRef.current) setLoading(false);
     }
-  }, [sdk]);
+  }, [projectId, sdk]);
 
   const openPalette = useCallback(() => {
     setOpen(true);

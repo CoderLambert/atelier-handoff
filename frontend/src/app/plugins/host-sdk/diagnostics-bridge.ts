@@ -5,11 +5,12 @@
  */
 import type {
   AtelierHostWorkbenchDiagnosticsApi,
+  ReadWorkspaceFileRequest,
   SaveWorkspaceFileRequest,
   WorkbenchActionFailureReason,
   WorkbenchActionResult,
 } from '@shared/plugins';
-import type { SaveProjectFileResponse } from '@shared/lsp';
+import type { ReadProjectFileResponse, SaveProjectFileResponse } from '@shared/lsp';
 import { ApiError } from '@/api/client';
 import {
   closeLspDocument,
@@ -19,6 +20,7 @@ import {
   getLspHover,
   getLspReferences,
   getLspStatus,
+  readProjectFileContent,
   saveProjectFileContent,
   syncLspDocument,
 } from '@/api/lsp';
@@ -38,6 +40,7 @@ export interface WorkbenchDiagnosticsBridgeDeps {
     readonly getDocumentSymbols?: typeof getLspDocumentSymbols;
     readonly syncDocument?: typeof syncLspDocument;
     readonly closeDocument?: typeof closeLspDocument;
+    readonly readFile?: typeof readProjectFileContent;
     readonly saveFile?: typeof saveProjectFileContent;
     readonly subscribe?: typeof subscribeLspDiagnostics;
   };
@@ -73,6 +76,9 @@ function mapApiErrorToFailure<TData = undefined>(error: unknown): WorkbenchActio
 
 export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridgeDeps): {
   readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
+  readonly readFileContent: (
+    request: ReadWorkspaceFileRequest,
+  ) => Promise<WorkbenchActionResult<ReadProjectFileResponse>>;
   readonly saveFileContent: (
     request: SaveWorkspaceFileRequest,
   ) => Promise<WorkbenchActionResult<SaveProjectFileResponse>>;
@@ -86,6 +92,7 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
     getDocumentSymbols: deps.client?.getDocumentSymbols ?? getLspDocumentSymbols,
     syncDocument: deps.client?.syncDocument ?? syncLspDocument,
     closeDocument: deps.client?.closeDocument ?? closeLspDocument,
+    readFile: deps.client?.readFile ?? readProjectFileContent,
     saveFile: deps.client?.saveFile ?? saveProjectFileContent,
     subscribe: deps.client?.subscribe ?? subscribeLspDiagnostics,
   };
@@ -233,6 +240,15 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
     },
   });
 
+  const readFileContent = (
+    request: ReadWorkspaceFileRequest,
+  ): Promise<WorkbenchActionResult<ReadProjectFileResponse>> =>
+    runGuarded(
+      request.projectId,
+      (projectId) => apiClient.readFile(projectId, { path: request.path }, deps.signal),
+      { verifyActiveProjectOnResolve: false },
+    );
+
   const saveFileContent = (
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>> =>
@@ -253,5 +269,5 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
       { verifyActiveProjectOnResolve: false },
     );
 
-  return { diagnostics, saveFileContent };
+  return { diagnostics, readFileContent, saveFileContent };
 }

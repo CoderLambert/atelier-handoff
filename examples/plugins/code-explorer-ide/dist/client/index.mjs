@@ -2059,6 +2059,9 @@ function EditorTabBar({
 
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
 import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+function isDependencyReadOnlyPath(filePath) {
+  return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, "/"));
+}
 function CodeViewerSurface({
   resourceKey,
   params,
@@ -2079,6 +2082,7 @@ function CodeViewerSurface({
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const [streaming, setStreaming] = useState3(false);
   const [statPending, setStatPending] = useState3(false);
+  const [readOnlyPaths, setReadOnlyPaths] = useState3(() => /* @__PURE__ */ new Set());
   const [saving, setSaving] = useState3(false);
   const [conflict, setConflict] = useState3(null);
   const [pendingClosePath, setPendingClosePath] = useState3(null);
@@ -2196,6 +2200,7 @@ function CodeViewerSurface({
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
       refQueryGenRef.current += 1;
+      setReadOnlyPaths(/* @__PURE__ */ new Set());
       setPendingClosePath(null);
       setConflict(null);
       return;
@@ -2262,16 +2267,58 @@ function CodeViewerSurface({
     setError("");
     setStreaming(true);
     setStatPending(true);
-    void sdk.worker.call("fs.stat", { path: filePath }).then((st) => {
-      if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
-      editorTabs.updateStat(filePath, {
-        fileSize: st?.size !== void 0 ? Number(st.size) || 0 : void 0,
-        mtimeMs: typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs) ? st.mtimeMs : void 0
-      });
-    }).catch(() => void 0).finally(() => {
-      if (alive && loadGenRef.current === currentGen) setStatPending(false);
-    });
+    const directReadFn = sdk.workbench?.files?.readContent;
     const load = async () => {
+      if (typeof directReadFn === "function") {
+        try {
+          const res = await directReadFn({ path: filePath, projectId });
+          if (!alive || loadGenRef.current !== currentGen) return;
+          if (res.ok && res.data) {
+            const text = String(res.data.text ?? "");
+            const byteSize = new TextEncoder().encode(text).byteLength;
+            editorTabs.markLoaded(filePath, text, { forceReload: true });
+            if (!savedInCurrentLoadRef.current) {
+              editorTabs.updateStat(filePath, {
+                fileSize: byteSize,
+                mtimeMs: typeof res.data.mtimeMs === "number" && Number.isFinite(res.data.mtimeMs) ? res.data.mtimeMs : void 0
+              });
+            }
+            if (res.data.readOnly) {
+              setReadOnlyPaths((prev) => {
+                if (prev.has(filePath)) return prev;
+                const next = new Set(prev);
+                next.add(filePath);
+                return next;
+              });
+            }
+            setStreaming(false);
+            setStatPending(false);
+            return;
+          }
+          if (!res.ok) {
+            if (res.reason === "aborted") return;
+            setStreaming(false);
+            setStatPending(false);
+            setError(res.message || "Failed to read file");
+            return;
+          }
+        } catch (err) {
+          if (!alive || loadGenRef.current !== currentGen) return;
+          setStreaming(false);
+          setStatPending(false);
+          setError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+      void sdk.worker.call("fs.stat", { path: filePath }).then((st) => {
+        if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
+        editorTabs.updateStat(filePath, {
+          fileSize: st?.size !== void 0 ? Number(st.size) || 0 : void 0,
+          mtimeMs: typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs) ? st.mtimeMs : void 0
+        });
+      }).catch(() => void 0).finally(() => {
+        if (alive && loadGenRef.current === currentGen) setStatPending(false);
+      });
       try {
         const sub = await sdk.worker.openStream(
           "stream.readFileChunks",
@@ -2347,7 +2394,7 @@ function CodeViewerSurface({
     async (targetPath, textToSave, forceOverwrite = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
-      if (!saveFn || !targetPath || savingRef.current) return false;
+      if (!saveFn || !targetPath || savingRef.current || isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath)) return false;
       if (targetPath === filePath && (streaming || statPending)) return false;
       const saveGen = loadGenRef.current;
       savingRef.current = true;
@@ -2401,7 +2448,7 @@ function CodeViewerSurface({
         setSaving(false);
       }
     },
-    [editorTabs, filePath, projectId, sdk, statPending, streaming]
+    [editorTabs, filePath, projectId, readOnlyPaths, sdk, statPending, streaming]
   );
   const handleSave = useCallback2(
     async (textToSave, forceOverwrite = false) => {
@@ -2514,8 +2561,11 @@ function CodeViewerSurface({
     },
     [focusBottomPanel, projectId, sdk, setReferencesState]
   );
+  const isReadOnlyFile = Boolean(
+    filePath && (isDependencyReadOnlyPath(filePath) || readOnlyPaths.has(filePath))
+  );
   const canSave = Boolean(
-    typeof sdk.workbench?.files?.saveContent === "function" && CodeEditor && filePath
+    !isReadOnlyFile && typeof sdk.workbench?.files?.saveContent === "function" && CodeEditor && filePath
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
   const language = inferLanguage(filePath);
@@ -2883,7 +2933,7 @@ function CodeViewerSurface({
           filePath,
           language,
           projectId,
-          readOnly: streaming || statPending,
+          readOnly: streaming || statPending || isReadOnlyFile,
           wrapLines,
           minimap: false,
           height: "100%",
@@ -6613,6 +6663,7 @@ function rankQuickOpenCandidates(input) {
 
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
 import { jsx as jsx9, jsxs as jsxs8 } from "react/jsx-runtime";
+var workspaceIndexCache = /* @__PURE__ */ new Map();
 var IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || "");
 function isWorkbenchVisibleInDom() {
   if (typeof document === "undefined") return false;
@@ -6658,16 +6709,17 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
   }, [projectId]);
   const loadWorkspaceIndex = useCallback7(async () => {
     const gen = ++fetchGenRef.current;
-    setLoading(true);
+    const cached = projectId ? workspaceIndexCache.get(projectId) : void 0;
+    if (cached) {
+      setFiles([...cached.files]);
+      setTruncated(cached.truncated);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError("");
-    try {
-      const [filesRes, gitRes] = await Promise.all([
-        sdk.worker.call("fs.listAllFiles", { maxFiles: 5e3 }),
-        sdk.worker.call("git.status", {}).catch(() => null)
-      ]);
+    void sdk.worker.call("git.status", {}).then((gitRes) => {
       if (gen !== fetchGenRef.current) return;
-      setFiles(Array.isArray(filesRes?.files) ? filesRes.files : []);
-      setTruncated(Boolean(filesRes?.truncated));
       const nextGit = /* @__PURE__ */ new Map();
       if (Array.isArray(gitRes?.files)) {
         for (const entry of gitRes.files) {
@@ -6677,13 +6729,33 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
         }
       }
       setGitMap(nextGit);
+    }).catch(() => void 0);
+    try {
+      const filesRes = await sdk.worker.call("fs.listAllFiles", {
+        maxFiles: 5e3
+      });
+      if (gen !== fetchGenRef.current) return;
+      const nextFiles = Array.isArray(filesRes?.files) ? filesRes.files : [];
+      const nextTruncated = Boolean(filesRes?.truncated);
+      setFiles(nextFiles);
+      setTruncated(nextTruncated);
+      if (projectId) {
+        workspaceIndexCache.delete(projectId);
+        workspaceIndexCache.set(projectId, { files: nextFiles, truncated: nextTruncated });
+        if (workspaceIndexCache.size > 16) {
+          const oldestKey = workspaceIndexCache.keys().next().value;
+          if (oldestKey !== void 0) workspaceIndexCache.delete(oldestKey);
+        }
+      }
     } catch (err) {
       if (gen !== fetchGenRef.current) return;
-      setError(err instanceof Error ? err.message : "Failed to list workspace files");
+      if (!cached) {
+        setError(err instanceof Error ? err.message : "Failed to list workspace files");
+      }
     } finally {
       if (gen === fetchGenRef.current) setLoading(false);
     }
-  }, [sdk]);
+  }, [projectId, sdk]);
   const openPalette = useCallback7(() => {
     setOpen(true);
     setQuery("");

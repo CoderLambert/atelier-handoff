@@ -210,38 +210,62 @@ function sortDirEntries(entries) {
 
 async function listAllFiles(options) {
   const maxFiles = Math.max(1, Math.min(10000, Number(options?.maxFiles) || 5000));
+  // Fast path: single host-side ripgrep/git/parallel-walk IPC call (~15-40ms instead of 300+ serial IPCs).
+  try {
+    const fast = await hostCall('fs', 'listAllFiles', { maxFiles });
+    if (fast && Array.isArray(fast.files)) {
+      return {
+        files: fast.files,
+        truncated: Boolean(fast.truncated),
+        totalCount: fast.files.length,
+      };
+    }
+  } catch {
+    // Older host without fs.listAllFiles -> fall back to parallelized BFS below.
+  }
+
   const queue = [''];
-  let queueIndex = 0;
   const files = [];
   let truncated = false;
+  const CONCURRENCY = 8;
 
-  while (queueIndex < queue.length && files.length < maxFiles) {
-    const currentDir = queue[queueIndex++];
-    let entries;
-    try {
-      entries = await hostCall('fs', 'readdir', { path: currentDir });
-    } catch (err) {
-      if (currentDir === '') throw err;
-      continue;
-    }
-    const sorted = sortDirEntries(entries);
-    for (const entry of sorted) {
-      if (files.length >= maxFiles) {
-        truncated = true;
-        break;
-      }
-      const name = String(entry?.name || '');
-      if (!name) continue;
-      const entryPath = currentDir ? `${currentDir}/${name}` : name;
-      const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
-      if (isDir) {
-        if (!IGNORED_DIRS.has(name)) queue.push(entryPath);
+  while (queue.length > 0 && files.length < maxFiles) {
+    const batch = queue.splice(0, CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (currentDir) => {
+        try {
+          const entries = await hostCall('fs', 'readdir', { path: currentDir });
+          return { currentDir, entries, err: null };
+        } catch (err) {
+          return { currentDir, entries: null, err };
+        }
+      }),
+    );
+    for (const { currentDir, entries, err } of results) {
+      if (err) {
+        if (currentDir === '') throw err;
         continue;
       }
-      files.push(entryPath);
+      const sorted = sortDirEntries(entries);
+      for (const entry of sorted) {
+        if (files.length >= maxFiles) {
+          truncated = true;
+          break;
+        }
+        const name = String(entry?.name || '');
+        if (!name) continue;
+        const entryPath = currentDir ? `${currentDir}/${name}` : name;
+        const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
+        if (isDir) {
+          if (!IGNORED_DIRS.has(name)) queue.push(entryPath);
+          continue;
+        }
+        files.push(entryPath);
+      }
+      if (truncated) break;
     }
   }
-  if (!truncated && queueIndex < queue.length && files.length >= maxFiles) {
+  if (!truncated && queue.length > 0 && files.length >= maxFiles) {
     truncated = true;
   }
 

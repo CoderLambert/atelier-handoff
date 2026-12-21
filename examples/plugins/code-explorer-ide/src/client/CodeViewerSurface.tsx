@@ -62,6 +62,10 @@ interface ConflictState {
   readonly currentMtimeMs?: number;
 }
 
+function isDependencyReadOnlyPath(filePath: string): boolean {
+  return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, '/'));
+}
+
 export function CodeViewerSurface({
   resourceKey,
   params,
@@ -86,6 +90,7 @@ export function CodeViewerSurface({
 
   const [streaming, setStreaming] = useState(false);
   const [statPending, setStatPending] = useState(false);
+  const [readOnlyPaths, setReadOnlyPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
@@ -263,6 +268,7 @@ export function CodeViewerSurface({
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
       refQueryGenRef.current += 1;
+      setReadOnlyPaths(new Set());
       setPendingClosePath(null);
       setConflict(null);
       return;
@@ -341,22 +347,71 @@ export function CodeViewerSurface({
     setStreaming(true);
     setStatPending(true);
 
-    void sdk.worker
-      .call<FileStatResponse>('fs.stat', { path: filePath })
-      .then((st) => {
-        if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
-        editorTabs.updateStat(filePath, {
-          fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
-          mtimeMs:
-            typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined,
-        });
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (alive && loadGenRef.current === currentGen) setStatPending(false);
-      });
+    const directReadFn = sdk.workbench?.files?.readContent;
 
     const load = async () => {
+      // Fast path: direct HTTP GET /api/projects/:id/file via Host SDK (~2-5ms, never blocked by worker IPC queue).
+      if (typeof directReadFn === 'function') {
+        try {
+          const res = await directReadFn({ path: filePath, projectId });
+          if (!alive || loadGenRef.current !== currentGen) return;
+          if (res.ok && res.data) {
+            const text = String(res.data.text ?? '');
+            const byteSize = new TextEncoder().encode(text).byteLength;
+            editorTabs.markLoaded(filePath, text, { forceReload: true });
+            if (!savedInCurrentLoadRef.current) {
+              editorTabs.updateStat(filePath, {
+                fileSize: byteSize,
+                mtimeMs:
+                  typeof res.data.mtimeMs === 'number' && Number.isFinite(res.data.mtimeMs)
+                    ? res.data.mtimeMs
+                    : undefined,
+              });
+            }
+            if (res.data.readOnly) {
+              setReadOnlyPaths((prev) => {
+                if (prev.has(filePath)) return prev;
+                const next = new Set(prev);
+                next.add(filePath);
+                return next;
+              });
+            }
+            setStreaming(false);
+            setStatPending(false);
+            return;
+          }
+          if (!res.ok) {
+            if (res.reason === 'aborted') return;
+            setStreaming(false);
+            setStatPending(false);
+            setError(res.message || 'Failed to read file');
+            return;
+          }
+        } catch (err) {
+          if (!alive || loadGenRef.current !== currentGen) return;
+          setStreaming(false);
+          setStatPending(false);
+          setError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+
+      // Fallback path for older hosts without sdk.workbench.files.readContent.
+      void sdk.worker
+        .call<FileStatResponse>('fs.stat', { path: filePath })
+        .then((st) => {
+          if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
+          editorTabs.updateStat(filePath, {
+            fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
+            mtimeMs:
+              typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined,
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (alive && loadGenRef.current === currentGen) setStatPending(false);
+        });
+
       try {
         const sub = await sdk.worker.openStream<string>(
           'stream.readFileChunks',
@@ -439,7 +494,7 @@ export function CodeViewerSurface({
     async (targetPath: string, textToSave: string, forceOverwrite = false): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
-      if (!saveFn || !targetPath || savingRef.current) return false;
+      if (!saveFn || !targetPath || savingRef.current || isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath)) return false;
       if (targetPath === filePath && (streaming || statPending)) return false;
 
       const saveGen = loadGenRef.current;
@@ -501,7 +556,7 @@ export function CodeViewerSurface({
         setSaving(false);
       }
     },
-    [editorTabs, filePath, projectId, sdk, statPending, streaming],
+    [editorTabs, filePath, projectId, readOnlyPaths, sdk, statPending, streaming],
   );
 
   const handleSave = useCallback(
@@ -627,8 +682,14 @@ export function CodeViewerSurface({
     [focusBottomPanel, projectId, sdk, setReferencesState],
   );
 
+  const isReadOnlyFile = Boolean(
+    filePath && (isDependencyReadOnlyPath(filePath) || readOnlyPaths.has(filePath)),
+  );
   const canSave = Boolean(
-    typeof sdk.workbench?.files?.saveContent === 'function' && CodeEditor && filePath,
+    !isReadOnlyFile &&
+      typeof sdk.workbench?.files?.saveContent === 'function' &&
+      CodeEditor &&
+      filePath,
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
   const language = inferLanguage(filePath);
@@ -1002,7 +1063,7 @@ export function CodeViewerSurface({
                   filePath={filePath}
                   language={language}
                   projectId={projectId}
-                  readOnly={streaming || statPending}
+                  readOnly={streaming || statPending || isReadOnlyFile}
                   wrapLines={wrapLines}
                   minimap={false}
                   height="100%"

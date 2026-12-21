@@ -55,6 +55,16 @@ export interface PluginFsSearchResult {
   readonly engine: 'ripgrep';
 }
 
+export interface PluginFsListFilesOptions {
+  readonly maxFiles?: number;
+}
+
+export interface PluginFsListFilesResult {
+  readonly files: readonly string[];
+  readonly truncated: boolean;
+  readonly engine: 'ripgrep' | 'git' | 'walk';
+}
+
 export interface PluginResourceScope {
   readonly projectId?: string;
   readonly shouldAffectProject?: (projectId: string) => boolean;
@@ -65,6 +75,7 @@ export interface PluginHostFsPort {
   readdir(projectId: string, relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(projectId: string, relativePath: string): Promise<PluginFsStatResult>;
   search?(projectId: string, options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
+  listAllFiles?(projectId: string, options?: PluginFsListFilesOptions): Promise<PluginFsListFilesResult>;
   watch(
     pluginId: string,
     projectId: string,
@@ -240,6 +251,7 @@ export interface ScopedPluginFsFacade {
   readdir(relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(relativePath: string): Promise<PluginFsStatResult>;
   search?(options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
+  listAllFiles?(options?: PluginFsListFilesOptions): Promise<PluginFsListFilesResult | null>;
   watch(
     relativePath: string,
     onEvent: (event: PluginFsWatchEvent) => void,
