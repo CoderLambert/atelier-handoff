@@ -352,7 +352,7 @@ export function PluginSurfaceTabs({ projectId, dockPosition, className }: Plugin
                 size="xs"
                 variant="ghost"
                 className="shrink-0 whitespace-nowrap"
-                onClick={() => pluginSurfaceRegistry.closeAllTabs()}
+                onClick={() => pluginSurfaceRegistry.closeAllTabs('dock')}
               >
                 {t('surface.closeAll')}
               </Button>

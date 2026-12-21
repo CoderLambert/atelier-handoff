@@ -1,13 +1,15 @@
 /**
  * @file 维护 Tier 2 插件的多标签工作区 Surface 定义与打开状态存储。
- * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；限制最大并发打开标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
- * @updated 2026-12-20T19:24:00-08:00
+ * @implementation 按 { pluginId, surfaceId, resourceKey } 唯一键去重，重复打开同一资源自动聚焦并递增 refreshSeq；按 hostGroup / dock 独立维护激活标签与关闭/驱逐作用域，限制每组最大并发标签数防 DOM 无界膨胀，并在插件停用或卸载时确定性关闭全部关联标签页并通知宿主恢复焦点。
+ * @updated 2026-12-20T19:58:00-08:00
  */
 import type {
   OpenPluginSurfaceRequest,
   PluginSurfaceHostGroup,
   PluginSurfaceRegistration,
 } from '@shared/plugins';
+
+export type PluginSurfaceScope = PluginSurfaceHostGroup | 'dock';
 
 export interface RegisteredPluginSurface extends PluginSurfaceRegistration {
   readonly pluginId: string;
@@ -41,6 +43,10 @@ function definitionKey(pluginId: string, surfaceId: string): string {
   return `${pluginId}::${surfaceId}`;
 }
 
+function scopeOfTab(tab: PluginSurfaceTab): PluginSurfaceScope {
+  return tab.hostGroup ?? 'dock';
+}
+
 export function buildSurfaceTabKey(
   pluginId: string,
   surfaceId: string,
@@ -54,6 +60,7 @@ export class PluginSurfaceRegistry {
   private readonly pendingOpens = new Map<string, OpenPluginSurfaceRequest>();
   private tabs: PluginSurfaceTab[] = [];
   private activeTabKey: string | null = null;
+  private readonly activeTabKeyByScope = new Map<PluginSurfaceScope, string>();
   private snapshot: PluginSurfaceSnapshot = EMPTY_SNAPSHOT;
   private dockSnapshotCache: PluginSurfaceSnapshot | null = null;
   private readonly groupSnapshots = new Map<PluginSurfaceHostGroup, PluginSurfaceSnapshot>();
@@ -179,6 +186,7 @@ export class PluginSurfaceRegistry {
         ...this.tabs.slice(existingIndex + 1),
       ];
       this.activeTabKey = tabKey;
+      this.activeTabKeyByScope.set(scopeOfTab(updated), tabKey);
       this.commit(false);
       return tabKey;
     }
@@ -194,22 +202,33 @@ export class PluginSurfaceRegistry {
       ...(request.params !== undefined ? { params: Object.freeze({ ...request.params }) } : {}),
       refreshSeq: 1,
     });
+    const scope = scopeOfTab(created);
     let baseTabs = this.tabs;
-    if (baseTabs.length >= MAX_PLUGIN_SURFACE_TABS) {
-      const evictIndex = baseTabs.findIndex((tab) => tab.key !== this.activeTabKey);
-      const targetIndex = evictIndex >= 0 ? evictIndex : 0;
-      baseTabs = [...baseTabs.slice(0, targetIndex), ...baseTabs.slice(targetIndex + 1)];
+    const scopeTabs = baseTabs.filter((tab) => scopeOfTab(tab) === scope);
+    if (scopeTabs.length >= MAX_PLUGIN_SURFACE_TABS) {
+      const scopedActive = this.activeTabKeyByScope.get(scope);
+      const evictCandidate = scopeTabs.find((tab) => tab.key !== scopedActive) ?? scopeTabs[0];
+      if (evictCandidate) {
+        const targetIndex = baseTabs.findIndex((tab) => tab.key === evictCandidate.key);
+        if (targetIndex >= 0) {
+          baseTabs = [...baseTabs.slice(0, targetIndex), ...baseTabs.slice(targetIndex + 1)];
+        }
+      }
     }
     this.tabs = [...baseTabs, created];
     this.activeTabKey = tabKey;
+    this.activeTabKeyByScope.set(scope, tabKey);
     this.commit(false);
     return tabKey;
   }
 
   focusTab(tabKey: string): void {
-    if (this.activeTabKey === tabKey) return;
-    if (!this.tabs.some((tab) => tab.key === tabKey)) return;
+    const target = this.tabs.find((tab) => tab.key === tabKey);
+    if (!target) return;
+    const scope = scopeOfTab(target);
+    if (this.activeTabKey === tabKey && this.activeTabKeyByScope.get(scope) === tabKey) return;
     this.activeTabKey = tabKey;
+    this.activeTabKeyByScope.set(scope, tabKey);
     this.commit(false);
   }
 
@@ -228,20 +247,21 @@ export class PluginSurfaceRegistry {
     this.removeTabsMatching((tab) => tab.pluginId === pluginId && tab.surfaceId === surfaceId);
   }
 
-  closeOtherTabs(keepTabKey: string, hostGroup?: PluginSurfaceHostGroup): void {
+  closeOtherTabs(keepTabKey: string, scope?: PluginSurfaceScope): void {
     this.removeTabsMatching(
-      (tab) => tab.key !== keepTabKey && (hostGroup === undefined || tab.hostGroup === hostGroup),
+      (tab) => tab.key !== keepTabKey && (scope === undefined || scopeOfTab(tab) === scope),
     );
   }
 
-  closeAllTabs(hostGroup?: PluginSurfaceHostGroup): void {
-    if (hostGroup !== undefined) {
-      this.removeTabsMatching((tab) => tab.hostGroup === hostGroup);
+  closeAllTabs(scope?: PluginSurfaceScope): void {
+    if (scope !== undefined) {
+      this.removeTabsMatching((tab) => scopeOfTab(tab) === scope);
       return;
     }
     if (this.tabs.length === 0) return;
     this.tabs = [];
     this.activeTabKey = null;
+    this.activeTabKeyByScope.clear();
     this.commit(true);
   }
 
@@ -253,9 +273,10 @@ export class PluginSurfaceRegistry {
       this.groupSnapshots.set(hostGroup, EMPTY_SNAPSHOT);
       return EMPTY_SNAPSHOT;
     }
+    const scopedActive = this.activeTabKeyByScope.get(hostGroup);
     const active =
-      this.activeTabKey && groupTabs.some((tab) => tab.key === this.activeTabKey)
-        ? this.activeTabKey
+      scopedActive && groupTabs.some((tab) => tab.key === scopedActive)
+        ? scopedActive
         : (groupTabs[0]?.key ?? null);
     const snap = Object.freeze({
       tabs: Object.freeze(groupTabs),
@@ -272,9 +293,10 @@ export class PluginSurfaceRegistry {
       this.dockSnapshotCache = EMPTY_SNAPSHOT;
       return EMPTY_SNAPSHOT;
     }
+    const scopedActive = this.activeTabKeyByScope.get('dock');
     const active =
-      this.activeTabKey && dockTabs.some((tab) => tab.key === this.activeTabKey)
-        ? this.activeTabKey
+      scopedActive && dockTabs.some((tab) => tab.key === scopedActive)
+        ? scopedActive
         : (dockTabs[0]?.key ?? null);
     this.dockSnapshotCache = Object.freeze({
       tabs: Object.freeze(dockTabs),
@@ -314,6 +336,7 @@ export class PluginSurfaceRegistry {
     if (!hadTabs) return;
     this.tabs = [];
     this.activeTabKey = null;
+    this.activeTabKeyByScope.clear();
     this.commit(true);
   }
 
@@ -322,14 +345,43 @@ export class PluginSurfaceRegistry {
     if (!hadTabs) return false;
 
     const activeIndex = this.tabs.findIndex((tab) => tab.key === this.activeTabKey);
+    const prevScopeActiveIndices = new Map<PluginSurfaceScope, number>();
+    for (const [scope, activeKey] of this.activeTabKeyByScope.entries()) {
+      const scopeTabs = this.tabs.filter((tab) => scopeOfTab(tab) === scope);
+      prevScopeActiveIndices.set(
+        scope,
+        scopeTabs.findIndex((tab) => tab.key === activeKey),
+      );
+    }
+
     const nextTabs = this.tabs.filter((tab) => !predicate(tab));
     if (nextTabs.length === this.tabs.length) return false;
 
     this.tabs = nextTabs;
     if (nextTabs.length === 0) {
       this.activeTabKey = null;
+      this.activeTabKeyByScope.clear();
       this.commit(true);
       return true;
+    }
+
+    const remainingScopes = new Set<PluginSurfaceScope>(nextTabs.map(scopeOfTab));
+    for (const scope of [...this.activeTabKeyByScope.keys()]) {
+      if (!remainingScopes.has(scope)) {
+        this.activeTabKeyByScope.delete(scope);
+      }
+    }
+    for (const scope of remainingScopes) {
+      const scopeTabs = nextTabs.filter((tab) => scopeOfTab(tab) === scope);
+      const currentActive = this.activeTabKeyByScope.get(scope);
+      if (!currentActive || !scopeTabs.some((tab) => tab.key === currentActive)) {
+        const prevIndex = prevScopeActiveIndices.get(scope) ?? 0;
+        const fallbackIndex = Math.min(Math.max(prevIndex, 0), scopeTabs.length - 1);
+        const fallbackTab = scopeTabs[fallbackIndex] ?? scopeTabs[0];
+        if (fallbackTab) {
+          this.activeTabKeyByScope.set(scope, fallbackTab.key);
+        }
+      }
     }
 
     if (!nextTabs.some((tab) => tab.key === this.activeTabKey)) {

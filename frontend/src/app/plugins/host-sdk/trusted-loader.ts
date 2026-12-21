@@ -949,6 +949,7 @@ export class TrustedHostPluginLoader {
         activationCount: sameDigest ? prevMetrics.activationCount : 0,
         lastError: formatDiagnosticError(error),
       });
+      this.clearDeferredCommandStubs(plugin.id);
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);

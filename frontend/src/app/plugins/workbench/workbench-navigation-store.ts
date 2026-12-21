@@ -241,7 +241,8 @@ export class WorkbenchNavigationStore {
 
   setActiveSidebarKey = (key: string | null): void => {
     if (this.snapshot.activeSidebarKey === key && this.snapshot.sidebarOpen) return;
-    this.update({ activeSidebarKey: key, sidebarOpen: true }, true);
+    const openChanged = !this.snapshot.sidebarOpen;
+    this.update({ activeSidebarKey: key, sidebarOpen: true }, openChanged);
   };
 
   setBottomPanelOpen = (open: boolean): void => {
@@ -269,7 +270,8 @@ export class WorkbenchNavigationStore {
 
   setActiveBottomPanelKey = (key: string | null): void => {
     if (this.snapshot.activeBottomPanelKey === key && this.snapshot.bottomPanelOpen) return;
-    this.update({ activeBottomPanelKey: key, bottomPanelOpen: true }, true);
+    const openChanged = !this.snapshot.bottomPanelOpen;
+    this.update({ activeBottomPanelKey: key, bottomPanelOpen: true }, openChanged);
   };
 
   setActiveMainSlotKey = (key: string | null): void => {

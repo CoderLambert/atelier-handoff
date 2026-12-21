@@ -211,10 +211,7 @@ describe('builtinPluginAdapters (atelier.terminal) & syncBuiltinPluginSlots', ()
     const slotRegistry = new TrustedPluginContributionRegistry();
     const env = {
       isDesktopHost: true,
-      supportsNativeExecution: true,
       supportsPtyTerminal: true,
-      supportsLsp: false,
-      supportsExternalPlugins: true,
       supportsNativeBrowser: true,
       supportsLocalGit: true,
       supportsSideChat: true,
@@ -250,10 +247,7 @@ describe('builtinPluginAdapters (atelier.terminal) & syncBuiltinPluginSlots', ()
     const slotRegistry = new TrustedPluginContributionRegistry();
     const noPtyEnv = {
       isDesktopHost: false,
-      supportsNativeExecution: false,
       supportsPtyTerminal: false,
-      supportsLsp: false,
-      supportsExternalPlugins: false,
       supportsNativeBrowser: false,
       supportsLocalGit: false,
       supportsSideChat: false,
@@ -651,5 +645,89 @@ describe('Review regression guards (deferred stub, multi-segment disambiguation,
     );
     assert.ok(shellSrc.includes('hidden={!navState.sidebarOpen}'));
     assert.ok(shellSrc.includes('hidden={!navState.bottomPanelOpen}'));
+  });
+
+  it('isolates dock closeAllTabs and per-scope activeTabKey between dock and ide-main', () => {
+    const surfaces = new PluginSurfaceRegistry();
+    surfaces.registerSurface('atelier.code-explorer', {
+      id: 'editor',
+      title: 'Editor',
+      hostGroup: 'ide-main',
+      render: () => null,
+    });
+    surfaces.registerSurface('atelier.api-studio', {
+      id: 'runner',
+      title: 'API Studio',
+      render: () => null,
+    });
+
+    const mainA = surfaces.openSurface('atelier.code-explorer', {
+      surfaceId: 'editor',
+      resourceKey: 'src/a.ts',
+      title: 'a.ts',
+    });
+    const mainB = surfaces.openSurface('atelier.code-explorer', {
+      surfaceId: 'editor',
+      resourceKey: 'src/b.ts',
+      title: 'b.ts',
+    });
+    assert.equal(surfaces.getHostGroupSnapshot('ide-main').activeTabKey, mainB);
+
+    const dockA = surfaces.openSurface('atelier.api-studio', {
+      surfaceId: 'runner',
+      resourceKey: 'req-1',
+      title: 'Req 1',
+    });
+    const dockB = surfaces.openSurface('atelier.api-studio', {
+      surfaceId: 'runner',
+      resourceKey: 'req-2',
+      title: 'Req 2',
+    });
+    assert.equal(surfaces.getDockSnapshot().activeTabKey, dockB);
+    // Opening dock tabs must NOT reset ide-main activeTabKey back to mainA.
+    assert.equal(surfaces.getHostGroupSnapshot('ide-main').activeTabKey, mainB);
+
+    // Closing all dock tabs must NOT touch ide-main tabs.
+    surfaces.closeAllTabs('dock');
+    assert.equal(surfaces.getDockSnapshot().tabs.length, 0);
+    assert.deepEqual(
+      surfaces.getHostGroupSnapshot('ide-main').tabs.map((tab) => tab.key),
+      [mainA, mainB],
+    );
+    assert.equal(surfaces.getHostGroupSnapshot('ide-main').activeTabKey, mainB);
+    assert.notEqual(dockA, dockB);
+  });
+
+  it('evicts MAX_PLUGIN_SURFACE_TABS per scope without evicting other hostGroups', () => {
+    const surfaces = new PluginSurfaceRegistry();
+    surfaces.registerSurface('atelier.code-explorer', {
+      id: 'editor',
+      title: 'Editor',
+      hostGroup: 'ide-main',
+      render: () => null,
+    });
+    surfaces.registerSurface('atelier.api-studio', {
+      id: 'runner',
+      title: 'API Studio',
+      render: () => null,
+    });
+
+    const dockKey = surfaces.openSurface('atelier.api-studio', {
+      surfaceId: 'runner',
+      resourceKey: 'dock-keep',
+      title: 'Keep Me',
+    });
+    for (let i = 0; i < 18; i++) {
+      surfaces.openSurface('atelier.code-explorer', {
+        surfaceId: 'editor',
+        resourceKey: `src/file-${i}.ts`,
+        title: `file-${i}.ts`,
+      });
+    }
+    assert.equal(surfaces.getHostGroupSnapshot('ide-main').tabs.length, 16);
+    assert.deepEqual(
+      surfaces.getDockSnapshot().tabs.map((tab) => tab.key),
+      [dockKey],
+    );
   });
 });
