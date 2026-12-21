@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T06:58:00-08:00
+ * @updated 2026-12-21T07:22:00-08:00
  */
 import { isTailwindCompletionContext, TAILWIND_V3_V4_CSS_DATA } from './extensions/tailwindcss';
 import {
@@ -1789,4 +1789,45 @@ test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGit
 
   edSub?.dispose();
   extSub.dispose();
+});
+
+test('M4 wiring: contributed-store cold-mounts onto MonacoExtensionHost.bindProject and removes cleanly on unload', async () => {
+  const {
+    setPluginContributedExtensions,
+    removePluginContributedExtensions,
+  } = await import('../../app/editor-extensions/contributed-store');
+  const { MonacoExtensionHost } = await import('../../app/editor-extensions/monaco-extension-host');
+
+  setPluginContributedExtensions('demo.cold', 'sandboxed', [
+    {
+      id: 'cold-snips',
+      kind: 'snippet-pack',
+      name: 'Cold Snippets',
+      languages: ['typescript'],
+      snippets: [{ prefix: 'clog', body: 'console.log($1);' }],
+    },
+  ]);
+
+  let disposed = 0;
+  const mockMonaco = {
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider: () => ({
+        dispose() {
+          disposed += 1;
+        },
+      }),
+    },
+  } as typeof import('monaco-editor');
+
+  const host = new MonacoExtensionHost([]);
+  const sub = host.bindProject(mockMonaco, 'p-cold');
+  assert.equal(host.isExtensionActive('plugin:demo.cold:cold-snips'), true);
+
+  removePluginContributedExtensions('demo.cold');
+  assert.equal(host.isExtensionActive('plugin:demo.cold:cold-snips'), false);
+  assert.equal(disposed, 1);
+
+  sub.dispose();
 });

@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 MonacoExtensionHost 单例生命周期管理器。
  * @implementation 统一编排全部内置前端扩展的热启停与设置变更派发，监听 EditorExtensionsClientStore 快照变化并在停用时完整 dispose 释放监听。
- * @updated 2026-12-21T06:58:00-08:00
+ * @updated 2026-12-21T07:22:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -22,6 +22,7 @@ import { materializeContributedEditorExtension } from '@components/code/extensio
 import type { ValidatedPluginEditorExtension } from '@shared/editor-extensions';
 import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
+import { subscribeContributedEditorExtensions } from './contributed-store';
 
 type SettingsListener = (next: Readonly<Record<string, unknown>>) => void;
 type EditorMountCallback = (editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable;
@@ -160,9 +161,18 @@ export class MonacoExtensionHost {
     const unsubscribe = subscribeEditorExtensionsSnapshot(projectId, (snapshot) => {
       this.syncSnapshot(monaco, snapshot);
     });
+    let contributedDisposable: Monaco.IDisposable | null = null;
+    const unsubscribeContributed = subscribeContributedEditorExtensions((all) => {
+      contributedDisposable?.dispose();
+      contributedDisposable =
+        all.length > 0 ? this.registerContributedExtensions(monaco, all) : null;
+    });
     return {
       dispose() {
         unsubscribe();
+        unsubscribeContributed();
+        contributedDisposable?.dispose();
+        contributedDisposable = null;
       },
     };
   }

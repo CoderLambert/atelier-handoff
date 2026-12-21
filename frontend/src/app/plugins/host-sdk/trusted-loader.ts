@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-21T05:06:00-08:00
+ * @updated 2026-12-21T07:22:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -29,6 +29,10 @@ import {
 } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
+import {
+  removePluginContributedExtensions,
+  setPluginContributedExtensions,
+} from '@/app/editor-extensions/contributed-store';
 import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
@@ -973,6 +977,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
@@ -993,6 +998,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
         if (this.pendingReload) {
@@ -1014,6 +1020,11 @@ export class TrustedHostPluginLoader {
       });
 
       this.clearDeferredCommandStubs(plugin.id);
+      setPluginContributedExtensions(
+        plugin.id,
+        plugin.manifest.trustLevel ?? 'sandboxed',
+        plugin.manifest.contributes.editorExtensions,
+      );
       this.active.set(plugin.id, {
         pluginId: plugin.id,
         digest: plugin.packageDigest,
@@ -1035,6 +1046,7 @@ export class TrustedHostPluginLoader {
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
+        removePluginContributedExtensions(plugin.id);
       this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
       this.notifyStateChange();
@@ -1055,6 +1067,7 @@ export class TrustedHostPluginLoader {
     this.notifyStateChange();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
+    removePluginContributedExtensions(pluginId);
     this.wsClient.closePlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);
 
