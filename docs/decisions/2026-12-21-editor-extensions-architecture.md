@@ -1,7 +1,7 @@
 # ADR: 宿主编辑器扩展体系（5 类正交扩展点、多 LSP 聚合与零 npm 托管安装器）
 
 - **日期**：2026-12-21
-- **状态**：已定稿（待按 M1–M4 分批实施）
+- **状态**：M1 已落地（`feat/editor-extensions-m1` @ `d129e9af`），M2–M4 待分批实施
 - **关联设计规范**：`docs/editor-extensions-architecture.md`
 - **前置 ADR**：
   - `docs/decisions/2026-12-16-workbench-plugin-system.md`
@@ -100,3 +100,11 @@ Phase 2B-2 / 2B-3 已落地离线本地打包的 `monaco-editor@0.58.0`（`CodeE
 - **回退路径**：
   - 任一单个编辑器扩展在项目或全局停用后，`MonacoExtensionHost` 立即 `dispose()` 前端注册句柄，`LspManager` 立即关闭对应 `serverId` 子进程并清空该桶诊断；
   - 整个编辑器扩展子系统不涉及 SQLite 破坏性迁移（配置与托管包均隔离在 `$ATELIER_DATA_DIR/editor-extensions/` 下），极端故障时删除该子目录或回退特性分支即可恢复至纯内置默认 LSP 行为。
+
+---
+
+## 6. M1 实施对齐记录（2026-12-21）
+
+- **`builtin.emmet` 零依赖内置实现**：由于仓库未引入 `emmet-monaco-es`，M1 在 `frontend/src/components/code/extensions/emmet.ts` 落地零依赖内置 `CompletionItemProvider`，支持 HTML / JSX / TSX（`className`）与 CSS 缩写展开，无 `Tab` 键冲突且支持热启停 `dispose()`；后续如需完整 Emmet 语法集可按需替换。
+- **并发与版本隔离加固**：`jsonrpc-client.ts` 分离 LSP 协议 `version` 与 `lastClientVersion`（避免保存后版本自增丢弃后续编辑）；`manager.ts` 增加 per-`(projectId, serverId)` `serverEpochs` 防止重启期间 `spawning` 竞态，并按项目重算全局开关；`settings-store.ts` 通过按文件写入队列串行化并发持久化；`monaco-lsp-bridge.ts` 在同步失败时回滚 `lastSyncedContent`。
+- **数据与词条收敛**：M1 侧栏通过 `sdk.workbench.editorExtensions` 直接消费 `store.ts` 与 SSE 推送，插件双语词条收口于 `examples/plugins/code-explorer-ide/src/client/i18n.ts`，未额外拆分 `frontend/src/use-query/editor-extensions/` 或修改 `shared/i18n/catalogs/`。

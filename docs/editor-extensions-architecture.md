@@ -1,7 +1,7 @@
 # Code Explorer IDE 与宿主编辑器扩展体系架构设计（定稿版）
 
-- **版本**：v2.0（经全仓源码核对与架构评审修订）
-- **基线分支 / 提交**：`feat/code-explorer-p1-outline-ai-i18n` @ `c39fc4a9`
+- **版本**：v2.1（M1 实施对齐版）
+- **实施状态**：M1 已实施于 `feat/editor-extensions-m1`（基于 `feat/code-explorer-p1-outline-ai-i18n` @ `22e2f1f6`，代码提交 `d129e9af`）；M2–M4 待分批推进
 - **关联 ADR**：`docs/decisions/2026-12-21-editor-extensions-architecture.md`
 - **适用范围**：`shared/editor-extensions/`、`shared/lsp/`、`shared/plugins/`、`server/modules/lsp/`、`server/modules/editor-extensions/`、`frontend/src/components/code/`、`frontend/src/app/editor-extensions/`、`examples/plugins/code-explorer-ide/`
 
@@ -23,7 +23,7 @@
 - **严守门禁与文件行数上限**：
   - `shared/` 零 Node / React 依赖；
   - `server/app.ts`（当前 `355 / 360` 行）零新增平铺装配，统一收口于 `server/runtime/lsp-runtime.ts` 与 `buildRuntimeRoutes`；
-  - `frontend/src/` 严格遵守 `check:query`（React 查询入 `frontend/src/use-query/editor-extensions/use-*.ts` 单文件单请求，命令式 API 入 `frontend/src/api/editor-extensions.ts`）；
+  - `frontend/src/` 严格遵守 `check:query`（命令式 API 统一收口于 `frontend/src/api/editor-extensions.ts` 并由 `store.ts` / `sdk.workbench.editorExtensions` 消费；后续若宿主 React 组件直接发起查询则入 `frontend/src/use-query/editor-extensions/use-*.ts` 单文件单请求）；
   - 全链路零 `any`、零 `as never`、零 `!`、零原生 `prompt/confirm/alert/<select>`、CSS 严格走 `--ui-*` / `--ce-*` 令牌兼容 6 套主题。
 
 ---
@@ -347,23 +347,21 @@ M3 接入 `textDocument/rename` 返回结构化 `LspWorkspaceEdit`（按工作�
 
 1. **共享契约层（`shared/`，零 Node/React 依赖）**
    - 新增 `shared/editor-extensions/types.ts`、`shared/editor-extensions/catalog.ts`、`shared/editor-extensions/index.ts`：定义 5 类扩展契约、首批内置 Catalog（TypeScript/Python/Go/Rust LSP 开关项 + Emmet / JSX Auto-Close / Path IntelliSense / React-TS Snippets）与 Zod Schema。
-   - 修改 `shared/lsp/types.ts`：新增 `LspTextEdit`、`LspCompletionItem`（含 `serverId`、`additionalTextEdits`、`insertTextFormat`、`resolveData`）、`LspCompletionList`、`LspSignatureHelp` Schema；`LspDiagnostic` 增加可选 `serverId`。
-   - 修改 `shared/plugins/types.ts` & `shared/plugins/host-sdk-contract.ts`：`pluginIconNames` 增补 `'blocks'`；`AtelierHostWorkbenchApi` 增补 `editorExtensions` 接口。
-   - 修改 `shared/i18n/catalogs/`：同步补齐宿主侧中英文类型化词条。
+   - 修改 `shared/lsp/types.ts`：新增 `LspTextEdit`、`LspCompletionItem`（含 `serverId`、`additionalTextEdits`、`insertTextFormat`、`resolveData`）、`LspCompletionList`、`LspSignatureHelp` 与路径条目 Schema；`LspDiagnostic` 增加可选 `serverId`。
+   - 修改 `shared/plugins/types.ts` & `shared/plugins/host-sdk-contract.ts`：`pluginIconNames` 增补 `'blocks'`；`AtelierHostWorkbenchApi` 增补 `editorExtensions` 接口（M1 面板双语词条完整收口于插件 `src/client/i18n.ts`，未改动 `shared/i18n/catalogs/`）。
 2. **服务端层（`server/`）**
-   - 新增 `server/modules/editor-extensions/`（`settings-store.ts`、`service.ts`、`types.ts`、`index.ts`）：基于 `$ATELIER_DATA_DIR/editor-extensions/` 与 `normalizePluginDataProjectSegment` 实现全局+项目双层原子配置存储与状态快照组装。
-   - 修改 `server/modules/lsp/jsonrpc-client.ts` & `server/modules/lsp/ts-native`（或对应协议转换辅助模块 `completion.ts`）：补齐 `textDocument/completion`、`completionItem/resolve`、`textDocument/signatureHelp` 请求与单调 `version` 同步保护（将补全协议归一化拆入独立 `server/modules/lsp/completion.ts`，防止 `jsonrpc-client.ts` 膨胀）。
-   - 修改 `server/modules/lsp/manager.ts`：升级为 `findAdaptersForPath()` 多适配器并行路由、按 `(relPath, serverId)` 分桶合并诊断、支持按扩展开关动态启停与 `restartServer(projectId, serverId)`。
-   - 修改 `server/runtime/lsp-runtime.ts` & `server/http/lsp/routes.ts`（及新增 `server/http/editor-extensions/routes.ts` 由 `buildRuntimeRoutes` 挂载）：暴露 `/api/projects/:projectId/lsp/{completion,completion-resolve,signature-help}`、路径目录补全辅助查询与 `/api/editor-extensions/*` 路由，广播 `editor-extensions.updated` 瞬态 SSE。
+   - 新增 `server/modules/editor-extensions/`（`settings-store.ts`、`recommender.ts`、`service.ts`、`index.ts`）：基于 `$ATELIER_DATA_DIR/editor-extensions/` 与 `normalizePluginDataProjectSegment` 实现按文件队列串行化的全局+项目双层原子配置存储、项目特征推荐探测与状态快照组装。
+   - 新增 `server/modules/lsp/aggregation.ts` & `server/modules/lsp/completion.ts`，修改 `server/modules/lsp/jsonrpc-client.ts`：补齐 `textDocument/completion`、`completionItem/resolve`、`textDocument/signatureHelp`、软/硬补全超时聚合、按 `(path, serverId)` 分桶诊断，并分离 LSP 协议 `version` 与 `lastClientVersion` 防止保存后误丢客户端编辑。
+   - 修改 `server/modules/lsp/manager.ts`：升级为 `findAdaptersForPath()` 多适配器并行路由、按 `serverEpochs` 防重启期间 `spawning` 竞态、全局/项目级开关同步及并行 `getSignatureHelp`。
+   - 修改 `server/runtime/lsp-runtime.ts`、`server/http/runtime-routes.ts` & `server/http/lsp/routes.ts`（及新增 `server/http/editor-extensions/routes.ts`）：暴露 `/api/projects/:projectId/lsp/{completion,completion-resolve,signature-help,path-entries}` 与 `/api/editor-extensions/*` 路由，广播 `editor-extensions.updated` 瞬态 SSE。
 3. **宿主前端层（`frontend/src/`）**
-   - 新增 `frontend/src/api/editor-extensions.ts` & 扩展 `frontend/src/api/lsp.ts`：强类型 Zod 校验 HTTP 客户端（内部相对导入 `./client`，合规通过 `check:query`）。
-   - 新增 `frontend/src/use-query/editor-extensions/`（按操作拆分为单请求 `use-*.ts` 文件，严守 `check:query`）。
-   - 新增 `frontend/src/app/editor-extensions/`（`events-bus.ts`、`store.ts`、`monaco-extension-host.ts`）与内置特性目录 `frontend/src/components/code/extensions/`（`emmet.ts`、`jsx-auto-close.ts`、`path-intellisense.ts`、`react-snippets.ts`）。
+   - 新增 `frontend/src/api/editor-extensions.ts` & 扩展 `frontend/src/api/lsp.ts`：强类型 Zod 校验 HTTP 客户端（内部相对导入 `./client`，合规通过 `check:query`；M1 由 `store.ts` 与 `sdk.workbench.editorExtensions` 直接消费，无需冗余 `use-query/editor-extensions/` 包装）。
+   - 新增 `frontend/src/app/editor-extensions/`（`events-bus.ts`、`store.ts`、`monaco-extension-host.ts`）与内置特性目录 `frontend/src/components/code/extensions/`（`types.ts`、`emmet.ts`、`jsx-auto-close.ts`、`path-intellisense.ts`、`react-snippets.ts`）。其中 `builtin.emmet` 采用零外部依赖内置 `CompletionItemProvider` 实现（支持 HTML/JSX/TSX `className` 与 CSS 缩写展开，无 `Tab` 键冲突且可干净 `dispose()`，未引入 `emmet-monaco-es`）。
    - 新增 `frontend/src/app/plugins/host-sdk/editor-extensions-bridge.ts` 并接入 `trusted-loader.ts` 与 `icons.ts`（注册 `Blocks` 图标）。
-   - 修改 `frontend/src/components/code/monaco-lsp-bridge.ts` & `code-editor-monaco.tsx`：实现 `flushSyncNow()`、注册 `CompletionItemProvider` 与 `SignatureHelpProvider`、放宽 `atelier-lsp:*` marker owner 过滤并接入 `MonacoExtensionHost`。
+   - 新增 `frontend/src/components/code/monaco-lsp-completion-mappers.ts`，修改 `monaco-lsp-bridge.ts` & `code-editor-monaco.tsx`：实现 `flushSyncNow()`（含失败状态回滚）、注册 `CompletionItemProvider` 与 `SignatureHelpProvider`、放宽 `atelier-lsp:*` marker owner 过滤并接入 `MonacoExtensionHost`。
 4. **Code Explorer IDE 插件层（`examples/plugins/code-explorer-ide/`）**
-   - 修改 `atelier-plugin.json`、`src/client/i18n.ts`、`src/client/index.tsx`：在 `ide-sidebar` 注册 `editor-extensions`（`order: 30`、`icon: 'blocks'`）。
-   - 新增 `src/client/ExtensionsSidebar.tsx`（及对应 `--ce-*` 主题令牌样式）：实现搜索、全部/已启用筛选、全局/项目三态作用域切换、LSP 状态指示与一键重启。
+   - 修改 `atelier-plugin.json`、`src/client/i18n.ts`、`src/client/index.tsx`、`src/client/styles.css`：在 `ide-sidebar` 注册 `editor-extensions`（`order: 30`、`icon: 'blocks'`）。
+   - 新增 `src/client/ExtensionsSidebar.tsx`（及 `--ce-*` / `--ui-*` 语义令牌样式）：实现搜索、全部/已启用/推荐筛选、全局/项目三态作用域切换、LSP 状态指示与一键重启。
 
 ### 8.3 M1 验收方案
 
