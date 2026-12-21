@@ -23,6 +23,78 @@ let hostCallSeq = 0;
 let recentToolCalls = 0;
 const pendingAiToolPaths = new Map();
 let aiTouchedFiles = [];
+const MAX_WATCHED_DIRS = 12;
+const watchedFileSet = new Set();
+const activeDirWatchers = new Map();
+const pendingWatchChanges = new Map();
+let watchFlushTimer = null;
+
+function normalizeWatchedRelPath(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+}
+
+function parentDirOf(relPath) {
+  const idx = relPath.lastIndexOf('/');
+  return idx >= 0 ? relPath.slice(0, idx) : '';
+}
+
+function scheduleFlushWatchChanges() {
+  if (watchFlushTimer) return;
+  watchFlushTimer = setTimeout(() => {
+    watchFlushTimer = null;
+    if (pendingWatchChanges.size === 0) return;
+    const changes = Array.from(pendingWatchChanges.entries()).map(([path, eventType]) => ({
+      path,
+      eventType,
+    }));
+    pendingWatchChanges.clear();
+    emitWorkerEvent('workspace.filesChanged', { changes });
+  }, 120);
+}
+
+async function reconcileWatchedFiles(rawPaths) {
+  watchedFileSet.clear();
+  const neededDirs = new Set();
+  if (Array.isArray(rawPaths)) {
+    for (const raw of rawPaths) {
+      const norm = normalizeWatchedRelPath(raw);
+      if (!norm) continue;
+      watchedFileSet.add(norm);
+      if (neededDirs.size < MAX_WATCHED_DIRS) {
+        neededDirs.add(parentDirOf(norm));
+      }
+    }
+  }
+
+  for (const [dir, subId] of Array.from(activeDirWatchers.entries())) {
+    if (!neededDirs.has(dir)) {
+      activeDirWatchers.delete(dir);
+      try {
+        await hostCall('fs', 'unwatch', { subscriptionId: subId });
+      } catch {
+        // Ignore already-closed watcher handles.
+      }
+    }
+  }
+
+  for (const dir of neededDirs) {
+    if (activeDirWatchers.has(dir)) continue;
+    try {
+      const res = await hostCall('fs', 'watch', { path: dir });
+      if (res && typeof res.subscriptionId === 'string') {
+        activeDirWatchers.set(dir, res.subscriptionId);
+      }
+    } catch {
+      // Directory may not exist yet or watcher quota reached; ignore gracefully.
+    }
+  }
+
+  return {
+    watchedFiles: watchedFileSet.size,
+    watchedDirs: activeDirWatchers.size,
+  };
+}
 
 const IGNORED_DIRS = new Set([
   '.git',
@@ -629,6 +701,10 @@ async function handleRpc(method, params) {
       return { files: aiTouchedFiles };
     }
 
+    case 'fs.setWatchedFiles': {
+      return await reconcileWatchedFiles(input.paths);
+    }
+
     case 'activity.clearAiTouchedFiles': {
       aiTouchedFiles = [];
       pendingAiToolPaths.clear();
@@ -768,6 +844,16 @@ async function handleStreamOpen(streamId, method, params) {
 
 process.on('message', async (msg) => {
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'host-event' && msg.service === 'fs.watch') {
+    const data = msg.data && typeof msg.data === 'object' ? msg.data : null;
+    const changedPath = normalizeWatchedRelPath(data?.path);
+    if (changedPath && watchedFileSet.has(changedPath)) {
+      const eventType = data?.eventType === 'rename' ? 'rename' : 'change';
+      pendingWatchChanges.set(changedPath, eventType);
+      scheduleFlushWatchChanges();
+    }
+    return;
+  }
   if (msg.kind === 'host-result') {
     const entry = pendingHostCalls.get(msg.id);
     if (!entry) return;

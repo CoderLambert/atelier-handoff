@@ -1,10 +1,11 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-20T22:25:00-08:00
+ * @updated 2026-12-21T08:23:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { constants, watch as fsWatch, type FSWatcher } from 'node:fs';
+import { constants } from 'node:fs';
+import { watch as chokidarWatch, type FSWatcher } from 'chokidar';
 import {
   chmod,
   lstat,
@@ -299,18 +300,38 @@ export function createPluginHostFsAdapter(options: {
         );
       }
 
-      const watcher = fsWatch(target, { persistent: false }, (eventType, filename) => {
-        const name = typeof filename === 'string' ? filename : '';
-        const changedAbs = targetIsFile ? target : name ? resolve(target, name) : target;
+      // Reuse chokidar@4 to handle cross-platform atomic save-and-rename without losing inodes.
+      const watcher = chokidarWatch(target, {
+        persistent: false,
+        followSymlinks: false,
+        ignoreInitial: true,
+        depth: 0,
+        atomic: 120,
+        awaitWriteFinish: { stabilityThreshold: 60, pollInterval: 20 },
+        ignored: (candidatePath) => {
+          if (candidatePath === target) return false;
+          const relCandidate = relative(root, candidatePath);
+          const candidateParts = relCandidate.split(sep).filter(Boolean);
+          return (
+            candidateParts.includes('.git') ||
+            candidateParts.includes('node_modules') ||
+            isSensitiveProjectParts(candidateParts)
+          );
+        },
+      });
+
+      const emitIfAllowed = (changedPath: string, eventType: 'change' | 'rename') => {
+        const changedAbs = targetIsFile ? target : resolve(changedPath);
         const rel = relative(root, changedAbs);
         if (!isPathInside(root, changedAbs)) return;
         const parts = rel.split(sep).filter(Boolean);
-        if (isSensitiveProjectParts(parts)) return;
-        onEvent({
-          eventType: eventType === 'rename' ? 'rename' : 'change',
-          path: parts.join('/'),
-        });
-      });
+        if (parts.length === 0 || isSensitiveProjectParts(parts)) return;
+        onEvent({ eventType, path: parts.join('/') });
+      };
+
+      watcher.on('change', (changedPath) => emitIfAllowed(changedPath, 'change'));
+      watcher.on('add', (changedPath) => emitIfAllowed(changedPath, 'rename'));
+      watcher.on('unlink', (changedPath) => emitIfAllowed(changedPath, 'rename'));
 
       const entry = { projectId, watcher };
       bucket.add(entry);
@@ -319,7 +340,7 @@ export function createPluginHostFsAdapter(options: {
       const cleanup = () => {
         if (closed) return;
         closed = true;
-        watcher.close();
+        void watcher.close();
         bucket?.delete(entry);
         if (bucket && bucket.size === 0 && watchersByPlugin.get(pluginId) === bucket) {
           watchersByPlugin.delete(pluginId);

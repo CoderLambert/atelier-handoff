@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-21T08:25:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -206,6 +206,7 @@ export function CodeViewerSurface({
   const isLoaded = activeTab?.loaded ?? false;
   const isPinned = Boolean(filePath && pinned.includes(filePath));
   const activeConflict = conflict && conflict.path === filePath ? conflict : null;
+  const externalChange = !activeConflict ? activeTab?.externalChange : undefined;
 
   useEffect(() => {
     return () => {
@@ -789,6 +790,62 @@ export function CodeViewerSurface({
                   onClick={() => setPendingClosePath(null)}
                 >
                   {t('explorer.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {externalChange === 'modified' && (
+            <div className="ce-conflict-banner" role="alert">
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{t('editor.externalModifiedBanner')}</span>
+              </div>
+              <div className="ce-toolbar-group">
+                <button
+                  type="button"
+                  className="ce-btn ce-btn-primary"
+                  onClick={() => {
+                    editorTabs.clearExternalChange(filePath);
+                    setReloadNonce((n) => n + 1);
+                  }}
+                >
+                  {t('editor.reloadFromDisk')}
+                </button>
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() => editorTabs.clearExternalChange(filePath)}
+                >
+                  {t('editor.keepDraft')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {externalChange === 'deleted' && (
+            <div className="ce-conflict-banner" role="alert">
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{t('editor.externalDeletedBanner')}</span>
+              </div>
+              <div className="ce-toolbar-group">
+                {canSave && (
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn-primary"
+                    disabled={saving}
+                    onClick={() => void handleSave(content, true)}
+                  >
+                    {t('editor.saveToRestore')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() => editorTabs.closeTab(filePath)}
+                >
+                  {t('editor.closeTab')}
                 </button>
               </div>
             </div>

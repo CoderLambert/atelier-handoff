@@ -34,6 +34,7 @@
 
 ## 语言、架构与质量门槛
 
+- **成熟方案优先（禁止闭门造车与敷衍拼凑）**：实现任何非平凡能力（文件监听、文本 Diff、语法解析、LSP/协议接入、编辑器同步、虚拟列表、调度队列、鉴权加密等）前，必须先盘点仓库现有依赖（`package.json`）与业界成熟开源方案/主流 IDE 参考实现，优先复用成熟库（如 `chokidar`、`diff`、`vscode-languageserver-protocol`、`emmet`、`@tanstack/react-query`、`shadcn/ui`）与生产级模式，**严禁**为了省事手写脆弱的临时替代（例如用裸 `fs.watch` 忽略原子写替换、全量 `setValue` 破坏光标与撤销栈、或仅靠单一内部钩子漏掉外部修改）。
 - **严格 TypeScript**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，核心契约单源推导；禁止 `any`、`@ts-nocheck`、`as never` 或放宽编译选项。`npm run check:type-safety`（`scripts/checks/type-safety-legacy.json`）已将 `nonNullAssertions`（`!`）与 `apiLegacy` 清零锁死，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
 - **通用 UI 组件库优先（宿主与插件复用）**：凡属跨功能或插件共用的 UI 渲染与交互能力（如代码/JSON 格式化与高亮、结构树、Diff、基础控件等），一律优先在 `frontend/src/components/` 实现或升级并通过 `sdk.ui.components` 透出，禁止在业务功能或单个插件内重复手写粗糙渲染（详见 `.claude/rules/component-ui.md` 与 `docs/plugin-development.md` 第 7 节）。
 - **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。

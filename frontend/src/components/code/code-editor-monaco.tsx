@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-21T08:23:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -12,6 +12,7 @@ import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-ext
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { runFormatOnSave } from './monaco-mode-coordinator';
+import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
   ATELIER_LSP_MARKER_OWNER,
   attachModelToBackendLsp,
@@ -61,6 +62,7 @@ export default function CodeEditorMonaco({
   const resolvedLanguageRef = useRef<string>('');
   const readOnlyRef = useRef(readOnly);
   const savingRef = useRef(false);
+  const suppressExternalSyncRef = useRef(false);
   const lastActionSeqRef = useRef(0);
 
   onSaveRef.current = onSave;
@@ -152,6 +154,54 @@ export default function CodeEditorMonaco({
       sub.dispose();
     };
   }, [filePath, modelPath, monacoInstance]);
+
+  // Apply external value updates via minimal line-level edits so cursor, scroll, and undo history stay intact.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current ?? monacoInstance;
+    if (!editor || !modelPath) return;
+    const model = editor.getModel();
+    if (!model || model.isDisposed()) return;
+    const expectedUri = monaco.Uri.parse(modelPath).toString();
+    if (model.uri.toString() !== expectedUri) return;
+    const currentText = model.getValue();
+    if (currentText === value) return;
+
+    const edits = computeMinimalLineEdits(currentText, value);
+    if (edits.length === 0) return;
+
+    const scrollTop = editor.getScrollTop();
+    const scrollLeft = editor.getScrollLeft();
+    const selections = editor.getSelections() ?? [];
+
+    suppressExternalSyncRef.current = true;
+    try {
+      model.pushStackElement();
+      model.pushEditOperations(
+        selections,
+        edits.map((edit) => ({
+          range: new monaco.Range(
+            edit.startLineNumber,
+            edit.startColumn,
+            edit.endLineNumber,
+            edit.endColumn,
+          ),
+          text: edit.text,
+          forceMoveMarkers: true,
+        })),
+        () => selections,
+      );
+      model.pushStackElement();
+      editor.setScrollTop(scrollTop);
+      editor.setScrollLeft(scrollLeft);
+    } finally {
+      suppressExternalSyncRef.current = false;
+    }
+
+    if (!readOnlyRef.current) {
+      lspHandleRef.current?.scheduleSync(value);
+    }
+  }, [modelPath, monacoInstance, value]);
 
   // Apply explicit diagnostics prop if caller passes diagnostics directly.
   useEffect(() => {
@@ -389,6 +439,7 @@ export default function CodeEditorMonaco({
         options={editorOptions}
         onMount={handleMount}
         onChange={(next) => {
+          if (suppressExternalSyncRef.current) return;
           const nextValue = next ?? '';
           onChange?.(nextValue);
           if (!readOnly) {

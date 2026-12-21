@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-21T08:25:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -91,6 +91,11 @@ const EN_MESSAGES = {
   'editor.saveAndClose': 'Save & Close',
   'editor.discardAndClose': 'Discard & Close',
   'editor.reloadFromDisk': 'Reload from Disk',
+  'editor.externalModifiedBanner': 'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
+  'editor.externalDeletedBanner': 'This file was deleted or moved on disk.',
+  'editor.keepDraft': 'Keep Draft',
+  'editor.saveToRestore': 'Save to Restore',
+  'editor.closeTab': 'Close Tab',
   'editor.overwriteAnyway': 'Overwrite Anyway',
   'editor.dismiss': 'Dismiss',
   'editor.unsavedPrompt': 'Save changes to {name} before closing?',
@@ -333,6 +338,11 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saveAndClose': '保存并关闭',
   'editor.discardAndClose': '放弃更改并关闭',
   'editor.reloadFromDisk': '从磁盘重载',
+  'editor.externalModifiedBanner': '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
+  'editor.externalDeletedBanner': '该文件已在磁盘上被删除或移动。',
+  'editor.keepDraft': '保留当前草稿',
+  'editor.saveToRestore': '保存以恢复文件',
+  'editor.closeTab': '关闭标签',
   'editor.overwriteAnyway': '强制覆盖',
   'editor.dismiss': '忽略',
   'editor.unsavedPrompt': '关闭前是否保存对 {name} 的更改？',

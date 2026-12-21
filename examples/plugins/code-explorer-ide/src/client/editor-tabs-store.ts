@@ -1,7 +1,7 @@
 /**
  * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
  * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-21T02:07:00-08:00
+ * @updated 2026-12-21T08:25:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -14,6 +14,7 @@ export interface EditorTabEntry {
   readonly fileSize: number;
   readonly loaded: boolean;
   readonly isDirty: boolean;
+  readonly externalChange?: 'modified' | 'deleted';
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq: number;
@@ -122,6 +123,7 @@ export function markTabLoaded(
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
     isDirty: nextDirty,
+    externalChange: undefined,
   };
   return { ...state, tabs: nextTabs };
 }
@@ -181,7 +183,35 @@ export function markTabSaved(
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
     isDirty: false,
+    externalChange: undefined,
   };
+  return { ...state, tabs: nextTabs };
+}
+
+export function markTabExternalChange(
+  state: EditorTabsState,
+  filePath: string,
+  kind: 'modified' | 'deleted',
+): EditorTabsState {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === kind) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: kind };
+  return { ...state, tabs: nextTabs };
+}
+
+export function clearTabExternalChange(
+  state: EditorTabsState,
+  filePath: string,
+): EditorTabsState {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === undefined) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: undefined };
   return { ...state, tabs: nextTabs };
 }
 

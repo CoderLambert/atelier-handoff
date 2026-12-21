@@ -125,6 +125,11 @@ var EN_MESSAGES = {
   "editor.saveAndClose": "Save & Close",
   "editor.discardAndClose": "Discard & Close",
   "editor.reloadFromDisk": "Reload from Disk",
+  "editor.externalModifiedBanner": "This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?",
+  "editor.externalDeletedBanner": "This file was deleted or moved on disk.",
+  "editor.keepDraft": "Keep Draft",
+  "editor.saveToRestore": "Save to Restore",
+  "editor.closeTab": "Close Tab",
   "editor.overwriteAnyway": "Overwrite Anyway",
   "editor.dismiss": "Dismiss",
   "editor.unsavedPrompt": "Save changes to {name} before closing?",
@@ -336,6 +341,11 @@ var ZH_MESSAGES = {
   "editor.saveAndClose": "\u4FDD\u5B58\u5E76\u5173\u95ED",
   "editor.discardAndClose": "\u653E\u5F03\u66F4\u6539\u5E76\u5173\u95ED",
   "editor.reloadFromDisk": "\u4ECE\u78C1\u76D8\u91CD\u8F7D",
+  "editor.externalModifiedBanner": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u5728\u5916\u90E8\u4FEE\u6539\uFF08\u4F8B\u5982 Agent \u6216\u7EC8\u7AEF\uFF09\uFF0C\u5F53\u524D\u6807\u7B7E\u6709\u672A\u4FDD\u5B58\u6539\u52A8\u6216\u8D85\u51FA\u81EA\u52A8\u540C\u6B65\u4F53\u79EF\u4E0A\u9650\u3002",
+  "editor.externalDeletedBanner": "\u8BE5\u6587\u4EF6\u5DF2\u5728\u78C1\u76D8\u4E0A\u88AB\u5220\u9664\u6216\u79FB\u52A8\u3002",
+  "editor.keepDraft": "\u4FDD\u7559\u5F53\u524D\u8349\u7A3F",
+  "editor.saveToRestore": "\u4FDD\u5B58\u4EE5\u6062\u590D\u6587\u4EF6",
+  "editor.closeTab": "\u5173\u95ED\u6807\u7B7E",
   "editor.overwriteAnyway": "\u5F3A\u5236\u8986\u76D6",
   "editor.dismiss": "\u5FFD\u7565",
   "editor.unsavedPrompt": "\u5173\u95ED\u524D\u662F\u5426\u4FDD\u5B58\u5BF9 {name} \u7684\u66F4\u6539\uFF1F",
@@ -1551,7 +1561,8 @@ function markTabLoaded(state, filePath, content, options) {
     mtimeMs: options?.mtimeMs ?? existing.mtimeMs,
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
-    isDirty: nextDirty
+    isDirty: nextDirty,
+    externalChange: void 0
   };
   return { ...state, tabs: nextTabs };
 }
@@ -1594,8 +1605,27 @@ function markTabSaved(state, filePath, savedContent, options) {
     mtimeMs: options?.mtimeMs ?? existing.mtimeMs,
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
-    isDirty: false
+    isDirty: false,
+    externalChange: void 0
   };
+  return { ...state, tabs: nextTabs };
+}
+function markTabExternalChange(state, filePath, kind) {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === kind) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: kind };
+  return { ...state, tabs: nextTabs };
+}
+function clearTabExternalChange(state, filePath) {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === void 0) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: void 0 };
   return { ...state, tabs: nextTabs };
 }
 function closeEditorTab(state, filePath) {
@@ -2103,6 +2133,7 @@ function CodeViewerSurface({
   const isLoaded = activeTab?.loaded ?? false;
   const isPinned = Boolean(filePath && pinned.includes(filePath));
   const activeConflict = conflict && conflict.path === filePath ? conflict : null;
+  const externalChange = !activeConflict ? activeTab?.externalChange : void 0;
   useEffect3(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -2644,6 +2675,62 @@ function CodeViewerSurface({
           ]
         }
       ),
+      externalChange === "modified" && /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-banner", role: "alert", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-copy", children: [
+          /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx3("span", { children: t("editor.externalModifiedBanner") })
+        ] }),
+        /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar-group", children: [
+          /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn ce-btn-primary",
+              onClick: () => {
+                editorTabs.clearExternalChange(filePath);
+                setReloadNonce((n) => n + 1);
+              },
+              children: t("editor.reloadFromDisk")
+            }
+          ),
+          /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              onClick: () => editorTabs.clearExternalChange(filePath),
+              children: t("editor.keepDraft")
+            }
+          )
+        ] })
+      ] }),
+      externalChange === "deleted" && /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-banner", role: "alert", children: [
+        /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-copy", children: [
+          /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
+          /* @__PURE__ */ jsx3("span", { children: t("editor.externalDeletedBanner") })
+        ] }),
+        /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar-group", children: [
+          canSave && /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn ce-btn-primary",
+              disabled: saving,
+              onClick: () => void handleSave(content, true),
+              children: t("editor.saveToRestore")
+            }
+          ),
+          /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              onClick: () => editorTabs.closeTab(filePath),
+              children: t("editor.closeTab")
+            }
+          )
+        ] })
+      ] }),
       activeConflict && /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-banner", role: "alert", children: [
         /* @__PURE__ */ jsxs3("div", { className: "ce-conflict-copy", children: [
           /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 14, "aria-hidden": "true" }),
@@ -7636,6 +7723,7 @@ function activate(sdk) {
     tabsByProject.set(scope, next);
     for (const listener of tabsListeners) listener(scope, next);
     if (editorTabsPersistenceKey(prev) !== editorTabsPersistenceKey(next)) {
+      scheduleWatchPathsSync(projectId, next);
       if (tabsHydratedScopes.has(scope)) {
         persistTabsState(scope, next);
       } else {
@@ -7655,6 +7743,7 @@ function activate(sdk) {
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
       ensureAiTouchedChannel(projectId);
+      scheduleWatchPathsSync(projectId, getTabsState(projectId));
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -7668,6 +7757,7 @@ function activate(sdk) {
           (prev) => openOrActivateTab(prev, filePath, revealLine, revealColumn)
         ),
         setActiveTab: (filePath) => updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
+        clearExternalChange: (filePath) => updateTabsState(projectId, (prev) => clearTabExternalChange(prev, filePath)),
         markLoaded: (filePath, content, options) => updateTabsState(projectId, (prev) => markTabLoaded(prev, filePath, content, options)),
         updateStat: (filePath, options) => updateTabsState(projectId, (prev) => updateTabStat(prev, filePath, options)),
         updateDraft: (filePath, nextDraft) => updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
@@ -7688,9 +7778,24 @@ function activate(sdk) {
   const aiTouchedFetchedScopes = /* @__PURE__ */ new Set();
   const aiTouchedSubscribedScopes = /* @__PURE__ */ new Set();
   const aiTouchedRevisions = /* @__PURE__ */ new Map();
+  const MAX_AUTO_SYNC_FILE_BYTES = 2 * 1024 * 1024;
   const aiTouchedUnsubscribers = /* @__PURE__ */ new Map();
   const externalSyncGens = /* @__PURE__ */ new Map();
-  const syncCleanTabsFromDisk = (projectId, rawPaths) => {
+  const watchSyncTimers = /* @__PURE__ */ new Map();
+  const scheduleWatchPathsSync = (projectId, state) => {
+    if (tabsStoreDisposed) return;
+    const key = scopeKey(projectId);
+    const prevTimer = watchSyncTimers.get(key);
+    if (prevTimer) clearTimeout(prevTimer);
+    const paths = state.tabs.map((t) => t.path);
+    const timer = setTimeout(() => {
+      watchSyncTimers.delete(key);
+      if (tabsStoreDisposed) return;
+      void sdk.worker.call("fs.setWatchedFiles", { paths }, { projectId }).catch(() => void 0);
+    }, 120);
+    watchSyncTimers.set(key, timer);
+  };
+  const syncOpenTabsFromDisk = (projectId, rawPaths) => {
     if (tabsStoreDisposed || !Array.isArray(rawPaths) || rawPaths.length === 0) return;
     const key = scopeKey(projectId);
     const uniquePaths = /* @__PURE__ */ new Set();
@@ -7703,35 +7808,58 @@ function activate(sdk) {
     const currentTabs = getTabsState(projectId);
     for (const filePath of uniquePaths) {
       const tab = getEditorTab(currentTabs, filePath);
-      if (!tab || tab.isDirty) continue;
+      if (!tab) continue;
       const genKey = `${key}::${filePath}`;
       const nextGen = (externalSyncGens.get(genKey) ?? 0) + 1;
       externalSyncGens.set(genKey, nextGen);
-      void Promise.allSettled([
-        sdk.worker.call("fs.readFile", { path: filePath }, { projectId }),
-        sdk.worker.call("fs.stat", { path: filePath }, { projectId })
-      ]).then(([readRes, statRes]) => {
-        if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-        if (readRes.status !== "fulfilled") return;
-        const latestTab = getEditorTab(getTabsState(projectId), filePath);
-        if (!latestTab || latestTab.isDirty) return;
-        const freshContent = String(readRes.value?.content ?? "");
-        const st = statRes.status === "fulfilled" ? statRes.value : void 0;
-        const mtimeMs = typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs) ? st.mtimeMs : void 0;
-        const fileSize = st?.size !== void 0 ? Number(st.size) || 0 : void 0;
-        if (latestTab.loaded && latestTab.savedContent === freshContent && mtimeMs === latestTab.mtimeMs) {
-          return;
-        }
-        updateTabsState(projectId, (prev) => {
-          const live = getEditorTab(prev, filePath);
-          if (!live || live.isDirty) return prev;
-          return markTabLoaded(prev, filePath, freshContent, {
-            mtimeMs,
-            fileSize,
-            forceReload: false
+      void sdk.worker.call("fs.stat", { path: filePath }, { projectId }).then(
+        async (st) => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const liveTab = getEditorTab(getTabsState(projectId), filePath);
+          if (!liveTab) return;
+          const mtimeMs = typeof st?.mtimeMs === "number" && Number.isFinite(st.mtimeMs) ? st.mtimeMs : void 0;
+          const fileSize = st?.size !== void 0 ? Number(st.size) || 0 : 0;
+          if (liveTab.loaded && mtimeMs !== void 0 && liveTab.mtimeMs !== void 0 && Math.abs(mtimeMs - liveTab.mtimeMs) < 1) {
+            return;
+          }
+          if (liveTab.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
+            updateTabsState(
+              projectId,
+              (prev) => markTabExternalChange(prev, filePath, "modified")
+            );
+            return;
+          }
+          const readRes = await sdk.worker.call(
+            "fs.readFile",
+            { path: filePath },
+            { projectId }
+          );
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const freshContent = String(readRes?.content ?? "");
+          updateTabsState(projectId, (prev) => {
+            const latest = getEditorTab(prev, filePath);
+            if (!latest) return prev;
+            if (latest.isDirty) {
+              return markTabExternalChange(prev, filePath, "modified");
+            }
+            if (latest.loaded && latest.savedContent === freshContent && mtimeMs === latest.mtimeMs) {
+              return prev;
+            }
+            return markTabLoaded(prev, filePath, freshContent, {
+              mtimeMs,
+              fileSize,
+              forceReload: false
+            });
           });
-        });
-      });
+        },
+        () => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          updateTabsState(
+            projectId,
+            (prev) => markTabExternalChange(prev, filePath, "deleted")
+          );
+        }
+      );
     }
   };
   const bumpAiTouchedRev = (key) => {
@@ -7759,16 +7887,25 @@ function activate(sdk) {
       aiTouchedSubscribedScopes.add(key);
       void sdk.worker.onEvent(
         (evt) => {
-          if (evt.event !== "workspace.aiTouched") return;
-          const payload = evt.payload;
-          const files = payload?.files;
-          if (Array.isArray(files)) {
-            bumpAiTouchedRev(key);
-            aiTouchedStore.update(projectId, () => files);
+          if (evt.event === "workspace.aiTouched") {
+            const payload = evt.payload;
+            const files = payload?.files;
+            if (Array.isArray(files)) {
+              bumpAiTouchedRev(key);
+              aiTouchedStore.update(projectId, () => files);
+            }
+            const latestPaths = payload?.latestPaths;
+            if (Array.isArray(latestPaths) && latestPaths.length > 0) {
+              syncOpenTabsFromDisk(projectId, latestPaths);
+            }
+            return;
           }
-          const latestPaths = payload?.latestPaths;
-          if (Array.isArray(latestPaths) && latestPaths.length > 0) {
-            syncCleanTabsFromDisk(projectId, latestPaths);
+          if (evt.event === "workspace.filesChanged") {
+            const payload = evt.payload;
+            const changedPaths = (payload?.changes ?? []).map((item) => item?.path).filter((p) => typeof p === "string" && p.length > 0);
+            if (changedPaths.length > 0) {
+              syncOpenTabsFromDisk(projectId, changedPaths);
+            }
           }
         },
         { projectId }
@@ -7790,6 +7927,8 @@ function activate(sdk) {
     aiTouchedSubscribedScopes.clear();
     aiTouchedRevisions.clear();
     externalSyncGens.clear();
+    for (const timer of watchSyncTimers.values()) clearTimeout(timer);
+    watchSyncTimers.clear();
     aiTouchedStore.clear();
     for (const unsub of aiTouchedUnsubscribers.values()) {
       try {
