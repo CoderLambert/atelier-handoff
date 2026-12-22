@@ -1,71 +1,92 @@
-# ADR: 声明式多语言 LSP/DAP 工具注册表与分层插件文档扩展（v3.0 演进）
+# ADR: 声明式多语言 LSP 底座收敛、编译期精品工具锁文件与远期扩展红线（v3.1 定稿）
 
 - **日期**：2026-12-22
-- **状态**：已定稿（待按 M5–M7 分阶段 TDD 实施）
-- **关联设计规范**：`docs/editor-extensions-architecture.md`（v3.0）
+- **状态**：已定稿（当前主线仅实施 M5–M6 纯多语言 LSP 底座；DAP 调试与 Tier 1 `hover-docs` 剥离为远期预留红线）
+- **关联设计规范**：`docs/editor-extensions-architecture.md`（v3.1 可实施 Spec）
 - **前置 ADR**：
   - `docs/decisions/2026-12-21-editor-extensions-architecture.md`（M1–M4 已落地于 `feat/editor-extensions-m1` @ `8fafebd7`）
   - `docs/decisions/2026-12-20-phase2b2-lsp-manager-monaco-editor-and-bridge.md`
+  - `docs/decisions/2026-12-20-phase2b3-multilang-lsp-and-ide-workbench.md`
   - `docs/decisions/2026-12-16-workbench-plugin-system.md`
 
 ---
 
-## 1. 背景与待解决的规模化瓶颈
+## 1. 问题与范围
 
-截至 `feat/editor-extensions-m1`（`8fafebd7`），宿主已完成 M1–M4 编辑器扩展体系、TypeScript 完整 Quick Fix / Refactor（`executeCommand` / `applyEdit` / `CreateFile`），并接入了 11 个社区成熟 LSP（TypeScript、Python/Pyright、Ruff、Go `gopls`、Rust `rust-analyzer`、HTML/CSS/JSON、YAML、C/C++ `clangd`、Java `jdtls`）。但继续扩展更多语言以及接入 DAP（Debug Adapter Protocol）时暴露出三个结构性瓶颈：
+### 1.1 已核实的存量缺陷（源码基线 @ `2bbaf8ff`）
 
-1. **逐语言手写成本线性增长**：每新增一门语言需同步改动 `shared/lsp/languages.ts`、`shared/editor-extensions/catalog.ts`、`server/modules/lsp/community-adapters.ts`、`registry.ts`、`frontend/src/components/code/monaco-lsp-bridge.ts` 与插件 `i18n.ts` 共 6 处。
-2. **原生二进制与多依赖包安装通道单一**：现有 `tarball-installer.ts` 仅支持零运行时依赖的自包含 npm 单包（如 `pyright`、`typescript-language-server`、`@tailwindcss/language-server`），无法直接托管安装 GitHub Release 预编译二进制（`ruff`、`clangd`、`rust-analyzer`、`zls`、`codelldb`）或带多依赖的 npm/Go/Python 工具。
-3. **未来 DAP 与框架级富文档客制化缺乏统一扩展面**：如果为每门语言单独实现调试器会重复走 LSP 的老路；同时，诸如“React 18/19 官方文档精解与直达链接”“团队组件库悬停说明”这类高附加值客制化能力超出纯 LSP 范畴，需要在不破坏 Tier 1 插件沙箱安全的前提下开放声明式扩展点。
+在 M1–M4 及 11 个社区 LSP 落地后，经独立架构与安全复审，核实当前代码与初版 v3.0 草案存在 4 处必须优先清零的存量问题：
 
----
+1. **工作区 `.bin` 直接执行残留（RCE 与 Windows `EINVAL` 隐患）**：`server/modules/lsp/registry.ts`（L102–L108 `detectExternalTypeScriptServer`）仍在扫描 `node_modules/.bin/{typescript-language-server,vtsls}` 并直接交给 `spawn`，绕过了 `resolveWorkspaceNodePackage` 的 `package.json#bin` + `realpath` + `process.execPath` 安全护栏。
+2. **后端 LSP 崩溃时前端内置 Worker 未回退**：`frontend/src/components/code/monaco-mode-coordinator.ts`（L48–L59 `isBackendLspExtensionActive`）仅检查 `effectiveEnabled` 与 `installState`，未判断 `runtimeState === 'broken' || runtimeState === 'unavailable'`，导致后端 HTML/CSS/JSON LSP 异常退出进入冷却期时，前端内置 Worker 仍处于关闭态，形成无诊断无补全真空期。
+3. **SSRF 后置校验与全内存解压上限**：`server/modules/editor-extensions/tarball-installer.ts`（L69–L94、L333–L339）仅检查 URL 字面量主机名且在 `fetch`（默认 `redirect: 'follow'`）响应返回后才校验 `response.url`，无法阻断首跳 SSRF 副作用与 DNS Rebinding（如 `127.0.0.1.nip.io`）；同时 `extractTarGzSafely`（L165–L259）采用全量内存 `Buffer.concat`（`MAX_TARBALL_BYTES = 120 MB`），无法承载 `clangd` / `jdtls` 等 180–450 MB 级原生二进制归档。
+4. **跨项目根标准库 / 依赖 `Go to Definition` 全量丢失**：`server/modules/lsp/jsonrpc-client.ts`（L124–L137 `toProjectRelativePath`）丢弃所有不在 `projectRoot` 内的跳转 `Location`，且 `server/infra/attachments/files.ts` 拒绝读取项目根外部路径，导致 Go 标准库/`GOMODCACHE`、Rust `~/.cargo/registry`/sysroot、Python 外部 `site-packages`、C/C++ `/usr/include` 与 Java `jdt://` 的定义跳转全部返回空。
 
-## 2. 成熟方案复用矩阵（Mature-Solution-First）
+### 1.2 规模化瓶颈与本轮范围裁剪
 
-所有边界问题均优先复用社区或仓库已有成熟方案，严禁手写解析器或重造大而全包管理器：
+继续扩充多语言支持面临两项核心瓶颈：(a) 每新增一门语言需同步修改 `shared/lsp/languages.ts`、Catalog、Adapter、Registry、前端语言推断与插件 `i18n.ts` 共 6 处；(b) 缺少原生预编译二进制流式安装器与 Monaco 未内置小众语言的词法高亮。
 
-| 领域 | 复用的成熟方案 / 依赖 | 替代掉的自研风险 |
-| :--- | :--- | :--- |
-| **多语言工具元数据** | 开源 **`mason-org/mason-registry`** 每日构建产物（`registry.json.zip`） | 避免人工整理与维护 400+ 语言的包名、平台下载链接与二进制入口 |
-| **归档解压与校验** | 仓库已有 **`yauzl@3.4.0`**（ZIP 解压）+ 现有 `tarball-installer.ts`（USTAR/PAX/LongLink + SHA-512/256 + 路径穿越/软链拦截） | 零手写 ZIP 解析器，复用已验证的防逃逸与原子目录切换机制 |
-| **小众语言词法高亮（层 1）** | **`shiki` + `@shikijs/monaco`**（按文件打开懒加载 200+ TextMate 语法） | 避免为 Zig / Vue / Svelte / Prisma / Nix / TOML 手写 Monarch 正则 |
-| **LSP / DAP 协议类型与传输** | 仓库已有 **`vscode-jsonrpc@10.0.2`**、**`vscode-languageserver-protocol@3.18.7`**，M7 引入官方 **`@vscode/debugprotocol`** | 严守微软官方标准协议类型与 JSON-RPC 帧解析 |
-| **调试启动配置** | 官方 **`jsonc-parser`** 直接读写标准 **`.vscode/launch.json`** | 零私有调试配置发明，直接兼容 VS Code 项目生态 |
+**范围裁剪决策（Focus-First）**：
+
+- **纳入当前主线（M5–M6）**：纯多语言 LSP 声明式底座收敛、上述 4 处存量缺陷清零、小众语言受控词法高亮、构建期精品工具锁文件（20–30 门语言）与流式二进制直装器。
+- **剥离归档为远期预留红线（暂不开发）**：通用 DAP 调试运行时（原 M7）与 Tier 1 `hover-docs` 框架富文档扩展。相关安全与协议约束保留在本 ADR 第 5 节与架构文档第 11 节，待独立专题启动时执行。
 
 ---
 
-## 3. 候选路线对比与决策结论
+## 2. 查阅来源与代表性开源实现对比
 
-| 候选路线 | 覆盖能力与维护成本 | 安全边界与架构契合度 | 结论 |
-| :--- | :--- | :--- | :--- |
-| **路线 A（纯宿主声明式 Registry）** | 85% 标准社区语言 LSP/DAP 零代码接入，消费 `mason-registry` | 安全收敛，但无法承载 React 增强文档、团队组件库或私有 DSL | **作为底座采纳** |
-| **路线 B（兼容 VS Code `.vsix` / Open VSX）** | 需维护完整 `vscode.*` Extension Host 垫片，体量重且 Pylance/cpptools 有闭源协议限制 | 与 Atelier 插件体系与 Agent 共享 LSP 事实源冲突 | **继续排除** |
-| **路线 A + C（声明式底座 + 分层插件扩展口）** | 底座 = A；上层开放 Tier 1 静态 `hover-docs` 与 Tier 2 `monaco-feature` | 95% 通用语言零手写 + 5% 框架富文档/私有生态可控扩展，零返工 | **采纳** |
-
-### 核心工程决策（针对 4 大边界情况）
-
-1. **四级安装与探测策略（不造全能包管理器）**：
-   - **L1 零依赖托管直装（首选）**：自包含 npm 包走现有 `tarball-installer.ts`；原生预编译二进制走轻量 `release-installer.ts`（GitHub Release `.tar.gz`/`.zip` + `yauzl` + SHA-256 校验 + 路径穿越/软链拦截 + 原子切换）。
-   - **L2 本机工具链隔离安装（不污染全局）**：多依赖 npm 包（如 `vscode-langservers-extracted`、`yaml-language-server`、`@vue/language-server`）在检测到本机 `npm` 时安装到隔离目录 `dataDir/editor-extensions/packages/<id>/`（`--prefix` + `--no-audit` + `--no-fund`）；Go/Python 工具按本机 `go`（`GOBIN`）或 `uv`/`python -m venv` 隔离安装，统一落盘 `install-receipt.json`。
-   - **L3 工作区本地优先**：`resolveWorkspaceNodePackage`（严禁直接 `spawn node_modules/.bin/*`）与项目 `.venv` 始终优先于托管与全局版本。
-   - **L4 优雅降级**：缺失重型运行时（如 JDK 17+ / Go）时不阻塞编辑，在扩展卡片中展示缺失的前置依赖与按 OS 区分的一键复制安装命令，装完点击“重新检测”即热启。
-2. **「声明式主干 + 具名 Hook」隔离 15% 复杂语言特例**：
-   - `server/modules/lsp/generic-adapter.ts` 提供唯一通用 `createGenericLspAdapter(manifest)`，从 `manifest.launchSpec` 读取 `rootMarkers`、`args`、`initializationOptions`、`defaultSettings`、`workspacePackageName`。
-   - `server/modules/lsp/hooks/` 维护极小的具名 Hook 表，仅开放 3 个正交钩子：`resolveRootOverride`（如 Go `go.work` 优先于内层 `go.mod`）、`prepareSpawn`（如 Java `-data <dataDir>/lsp-cache/jdtls/<hash>`、Rust `detachedFiles`、TS `tsserver`/`ts7-native` 双引擎）、`enrichInitOptions`（如 Vue Volar Hybrid Mode 挂载 `@vue/typescript-plugin`）。
-3. **前端两层分工清晰 + 内置 Worker 自动容错**：
-   - **层 1（词法高亮与基础编辑）**：Monaco 内置 Monarch 语言 + `@shikijs/monaco` 懒加载补齐小众语言高亮；
-   - **层 2（语义智能）**：后端统一 LSP；`MonacoModeCoordinator` 在后端 `lsp.html`/`lsp.css`/`lsp.json` 启用且正常时让权内置 Worker，一旦后端禁用、未安装或进入 `broken` 冷却态自动无损回退内置 Worker。
-4. **Tier 1 安全 `hover-docs` 扩展点（解决 React 等框架客制化文档）**：
-   - 在 `shared/editor-extensions/contributions.ts` 中为 Tier 1（`sandboxed`）新增纯静态 JSON 贡献点 `hover-docs`（零脚本执行、条数与体积封顶、`docUrl` 强制 `https://` 白名单校验、按 `matchDeps` 与语言激活），前端 `contributedHoverDocsExtension` 将中文精解、避坑示例与官方文档链接追加至 Monaco Hover 卡片。
-5. **DAP 调试底座统一复用**：
-   - `editorExtensionKinds` 预留 `'dap-adapter'`；M7 基于 `@vscode/debugprotocol` 实现通用 `DapSessionManager`（支持 `stdio` 与本地回环随机端口 `TCP`），用 `jsonc-parser` 读写 `.vscode/launch.json`（缺失时按项目特征生成标准模板），`preLaunchTask` 复用宿主受控终端/任务通道。
+1. **`mason-org/mason-registry` vs `neovim/nvim-lspconfig`**：
+   - **核实事实**：`mason-registry` 的 `registry.json.zip` 仅描述包下载源（PURL、`asset`、`bin`），**不含** LSP 启动参数（如 `--stdio` / `server`）、`rootMarkers`、标准 `languageId` 与 `defaultSettings`（均位于 `neovim/nvim-lspconfig` 的 `lsp/*.lua`）；且多数 `pkg:github` 条目无 SHA-256 校验和，混杂 Node `zlib` 原生不支持的 `.tar.xz` 及 `pkg:openvsx`（`.vsix`）条目。
+   - **取舍**：放弃运行时动态拉取 400+ `mason-registry`，改为开发维护期脚本辅助生成受控的 20–30 个精品工具锁文件（固化精确平台下载 URL + 实测 SHA-256 + 双语词条）。
+2. **`shikijs/shiki`（`@shikijs/monaco` vs `shiki/core` + `shiki/engine/javascript`）**：
+   - **核实事实**：`@shikijs/monaco` 的 `shikiToMonaco()` 会覆写全局 `monaco.editor.setTheme` 并强依赖内部 TextMate `ColorMap`，与本项目 `frontend/src/components/code/monaco-theme-sync.ts` 基于 CSS 变量动态生成的 `atelier-active`（6 套明暗主题，`rules: []`）直接冲突；同时默认 `oniguruma` 引擎需打包 ~620 KB WASM 并在严格 Electron CSP 下要求 `'wasm-unsafe-eval'`。
+   - **取舍**：严禁使用 `shikiToMonaco`；改用 `shiki/core` + `createJavaScriptRegexEngine()`（纯 JS V8 `RegExp`，0 WASM），仅对 Monaco 无内置 Monarch 的小众语言按需动态导入单语言语法，并通过 Monaco 原生 `ITokensProvider` 映射标准语义 Token 名，交由 `monaco-theme-sync.ts` 统一渲染 6 套主题配色。
+3. **`vuejs/language-tools`（`@vue/language-server` v2/v3 Hybrid Mode）与 `zed-industries/zed`（`crates/project/src/lsp_store.rs`）**：
+   - **核实事实**：现代复合语言服务（如 Volar Hybrid Mode）需要客户端在活跃 LSP 实例间桥接 `tsserver/request` ↔ `tsserver/response`，仅靠静态 `initializationOptions` 无法工作；同时重型服务（`jdtls`、`rust-analyzer`、`ruby-lsp`）首次索引耗时可达 20–45s，且依赖动态 `workspace/didChangeConfiguration` + `workspace/configuration` 同步用户设置。
 
 ---
 
-## 4. 安全红线与回退路径
+## 3. 候选方案对比
 
-- **安全红线不变**：
-  1. 严禁直接 `spawn` 工作区 `node_modules/.bin/*`；工作区 JS 入口一律走 `resolveWorkspaceNodePackage`（`package.json#bin` + `realpath` + `isPathInside` + `process.execPath`）。
-  2. 所有远程下载（npm tarball、GitHub Release、`mason-registry` 索引）强制 HTTPS + SSRF 私网/回环拦截 + SHA-256/512 完整性校验 + 解压路径穿越/软链拦截。
-  3. Tier 1 `sandboxed` 插件严禁声明 `lsp-server` / `dap-adapter` / `formatter` 子进程，`hover-docs` 的 `docUrl` 仅允许 `https://` 且禁止 `javascript:`/`data:` 等协议。
-- **回退路径**：所有托管包与同步索引均隔离在 `$ATELIER_DATA_DIR/editor-extensions/`，无 SQLite 破坏性变更；单一语言或插件停用即可毫秒级 `dispose()` 并恢复内置默认行为。
+| 决策维度               | 被排除方案                                     | 排除原因                                                                                                 | 采纳方案（v3.1）                                                                                                                     |
+| :--------------------- | :--------------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| **多语言工具索引**     | 运行时在线拉取 `mason-registry` 全量 400+ 清单 | 缺启动参数、缺 SHA-256、含 `.xz`/`.vsix`、国内/离线易失败且过不了 `check:i18n`                           | **构建期策展锁文件**（`server/modules/editor-extensions/curated-tools.lock.json`，20–30 个精品工具，100% 离线推荐 + 锁定 SHA-256）   |
+| **多依赖 JS LSP 安装** | L2 调用本机 `npm install --prefix`             | 违背桌面发行包“仅含 `bin/node` 无 `npm`”红线；引入 `postinstall` 供应链风险与 Windows `npm.cmd` `EINVAL` | **砍掉 L2 `npm` 通道**：纯 JS LSP 通过 `companionPackages` 或预打包单包统一收口回 **L1 零 `npm` 直装**；L2 仅留极薄 `uv` / `go` 兜底 |
+| **小众语言前端高亮**   | `@shikijs/monaco` + Oniguruma WASM             | 劫持全局 `setTheme` 击穿 6 套主题；WASM 体积大且触发 CSP 限制                                            | **受控 `shiki/core` + JS Regex 引擎 + 原生 `ITokensProvider`**（仅按需加载未内置小众语言，5,000 行大文件熔断）                       |
+| **前后端锁文件归属**   | 将平台下载 URL 与 SHA-256 全放进 `shared/`     | 撑大前端首屏 Bundle，威胁 Vite `index <= 480 kB` / `workspace <= 300 kB` 硬门禁                          | **关注点物理分离**：`shared/` 仅存轻量语言/设置 Schema；下载 URL 与 SHA-256 锁文件仅驻留 `server/`                                   |
+
+---
+
+## 4. M5–M6 核心工程决策
+
+1. **声明式 `launchSpec` + 4 个正交具名 Hook**：
+   - `shared/editor-extensions/types.ts` 新增纯声明式 `LspLaunchSpec`（含 `initializeTimeoutMs`、`fileExtensions`、`hostExtensions`），驱动 `shared/lsp/languages.ts` 与前端语言映射单源派生。
+   - `server/modules/lsp/generic-adapter.ts` 统一承载 85% 标准语言，仅通过 `server/modules/lsp/hooks/` 开放 4 个具名钩子：`resolveRootOverride`、`prepareSpawn`、`enrichInitOptions` 与运行时协同钩子 **`attachSessionBridge`**（处理跨实例消息转发、`vscode/content` 与虚拟文档读取）。
+2. **受控只读外部依赖 / 标准库跳转闭环**：
+   - `LspLocation` 增补可选 `externalUri` / `displayPath` / `readOnly: true`；服务端仅对当前活跃 LSP 登记的工具链/依赖目录白名单（`realpath` 复核并强制剔除 `~/.ssh`、`~/.aws`、`.env*`、`$ATELIER_DATA_DIR` 等敏感路径）开放只读读取接口，前端以只读 Monaco Tab 打开。
+3. **SSRF DNS 绑定防护与流式 `release-installer.ts`**：
+   - 统一经 `network-guard.ts` 执行 `redirect: 'manual'` 逐跳校验（上限 5 跳）并在底层连接阶段校验 `dns.lookup` 真实解析 IP 非私网/回环，阻断 DNS Rebinding TOCTOU。
+   - `release-installer.ts` 采用流式边下边算 SHA-256 与流式落盘解包（支持 `.tar.gz`、单文件 `.gz`、`.zip`，常驻内存 `< 16 MB`）；覆盖更新与卸载前强制先停止目标 LSP 子进程并等待句柄释放，兼容 Windows 文件锁。
+4. **严守仓库模块与体积红线**：
+   - 存量超限文件（`jsonrpc-client.ts` 1,609 行、`manager.ts` 919 行、`server/app.ts` 355/360 行）零逻辑堆积，新增能力全部拆为 `< 350` 行独立职责子模块；Shiki 动态导入确保主包 `index` / `workspace` 零字节增长且无 `INEFFECTIVE_DYNAMIC_IMPORT`。
+
+---
+
+## 5. 远期预留架构与安全红线（当前不开发，专题启动时强制执行）
+
+1. **通用 DAP 调试运行时红线**：
+   - **工作区信任审批**：首次执行或修改项目内 `.vscode/launch.json`（含 `runtimeExecutable`、`env`、平台块、`preLaunchTask`）必须经宿主统一审批服务明文确认后按内容指纹放行，严防恶意仓库一键 RCE。
+   - **复合会话与反向请求**：`DapSessionManager` 须原生支持父子会话树（承载 `@vscode/js-debug` 的 `startDebugging` 反向请求）与 `runInTerminal`（桥接宿主 `node-pty`）。
+   - **防抢占与整树清理**：回环 TCP 必须绑定 `127.0.0.1:0` 由 stdout 解析端口建连（禁先探口后重绑的 TOCTOU）；停止调试区分 `launch`（`terminateDebuggee: true`）与 `attach`（`false`），超时按 POSIX 进程组 `-pid` / Windows `taskkill /T /F` 清理整棵进程树。
+2. **Tier 1 `hover-docs` 与沙箱可视化扩展红线**：
+   - **精准消歧**：须结合词法前缀过滤（排除非命名空间 `.method` 与对象键 `key:`）及文件头部 `importSources` 匹配，杜绝 `app.use` / `{ cache: true }` / 多库同名 `useForm` 误报。
+   - **零外网追踪信标**：渲染 `IMarkdownString` 强制 `isTrusted: false`，校验与渲染双层剥离 `!\[.*?\]\(.*?\)` 图片语法及内嵌裸链接，防止鼠标悬停触发外网隐私追踪请求。
+
+---
+
+## 6. 验证计划与回退条件
+
+- **验证标准**：
+  1. 全量门禁通过：`npm run format:check`、`npm run check`、`npm run check:plugins`、`npm run desktop:build`（核验 Vite 分包无告警且低于预算）、`npm run check:headers -- --base origin/main`。
+  2. 新增针对性 TDD 单测：覆盖 `.bin` 恶意脚本不触发执行、`broken` 状态自动回退 Monaco 内置 Worker、SSRF 302 跳私网与 DNS 解析私网拦截、流式解压超限中止与 Windows 占用先停后换、项目外标准库只读跳转及敏感路径 `403` 拦截、Shiki 5,000 行大文件熔断与 6 套主题切换。
+- **回退路径**：所有锁文件安装产物与缓存均隔离于 `$ATELIER_DATA_DIR/editor-extensions/`，无 SQLite Schema 变更；单一扩展或 Shiki 词法器停用即可毫秒级 `dispose()` 回退至 M4 基线行为。

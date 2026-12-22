@@ -1,7 +1,7 @@
 # ADR: 宿主编辑器扩展体系（5 类正交扩展点、多 LSP 聚合与零 npm 托管安装器）
 
 - **日期**：2026-12-21
-- **状态**：M1–M4 已落地（`feat/editor-extensions-m1` @ `8fafebd7`）；M5–M7 声明式多语言 LSP/DAP 演进见后续 ADR `docs/decisions/2026-12-22-declarative-lsp-dap-registry-and-hover-docs.md`
+- **状态**：M1–M4 已落地（`feat/editor-extensions-m1` @ `8fafebd7`）；M5–M6 声明式多语言 LSP 底座演进及远期 DAP/插件扩展红线见后续 ADR `docs/decisions/2026-12-22-declarative-lsp-dap-registry-and-hover-docs.md`
 - **关联设计规范**：`docs/editor-extensions-architecture.md`
 - **前置 ADR**：
   - `docs/decisions/2026-12-16-workbench-plugin-system.md`
