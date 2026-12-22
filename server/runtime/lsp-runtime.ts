@@ -58,6 +58,7 @@ export function createLspRuntime(
 
   lspManager = createLspManager({
     resolveProjectRoot,
+    dataDir: resolvedDataDir,
     adapters: [
       ...createDefaultLspAdapters(undefined, {
         dataDir: resolvedDataDir,

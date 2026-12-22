@@ -65,13 +65,15 @@ const EN_MESSAGES = {
   // Code Viewer & Toolbar
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
   'editor.streaming': 'Streaming...',
+  'editor.externalReadOnly': 'External Stdlib (Read-only)',
   'editor.save': 'Save',
   'editor.saving': 'Saving...',
   'editor.saveDirtyTitle': 'Save changes (Cmd/Ctrl+S)',
   'editor.saveCleanTitle': 'All changes saved',
   'editor.format': 'Format',
   'editor.formatTitle': 'Format document (Shift+Alt+F)',
-  'editor.formatMissingInstallable': '{name} is not installed. Click Install in the Extensions sidebar.',
+  'editor.formatMissingInstallable':
+    '{name} is not installed. Click Install in the Extensions sidebar.',
   'editor.formatMissingCli': '{name} not found on PATH. Run: {cmd}',
   'editor.refs': 'Refs',
   'editor.refsTitle': 'Find semantic references at cursor (Shift+F12)',
@@ -95,7 +97,8 @@ const EN_MESSAGES = {
   'editor.saveAndClose': 'Save & Close',
   'editor.discardAndClose': 'Discard & Close',
   'editor.reloadFromDisk': 'Reload from Disk',
-  'editor.externalModifiedBanner': 'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
+  'editor.externalModifiedBanner':
+    'This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?',
   'editor.externalDeletedBanner': 'This file was deleted or moved on disk.',
   'editor.keepDraft': 'Keep Draft',
   'editor.saveToRestore': 'Save to Restore',
@@ -364,6 +367,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   // Code Viewer & Toolbar
   'editor.empty': '从左侧资源管理器中选择文件即可开始浏览或编辑。',
   'editor.streaming': '加载中...',
+  'editor.externalReadOnly': '外部标准库（只读）',
   'editor.save': '保存',
   'editor.saving': '保存中...',
   'editor.saveDirtyTitle': '保存修改 (Cmd/Ctrl+S)',
@@ -394,7 +398,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.saveAndClose': '保存并关闭',
   'editor.discardAndClose': '放弃更改并关闭',
   'editor.reloadFromDisk': '从磁盘重载',
-  'editor.externalModifiedBanner': '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
+  'editor.externalModifiedBanner':
+    '磁盘文件已在外部修改（例如 Agent 或终端），当前标签有未保存改动或超出自动同步体积上限。',
   'editor.externalDeletedBanner': '该文件已在磁盘上被删除或移动。',
   'editor.keepDraft': '保留当前草稿',
   'editor.saveToRestore': '保存以恢复文件',
@@ -586,8 +591,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.ruff.description':
     '使用本机 Ruff（ruff format）高速格式化 Python 代码，兼容 Black 规范。',
   'editorExtensions.items.gofmt.name': 'Go 格式化 (gofmt)',
-  'editorExtensions.items.gofmt.description':
-    '使用 Go 官方工具链 gofmt 格式化 Go 源码。',
+  'editorExtensions.items.gofmt.description': '使用 Go 官方工具链 gofmt 格式化 Go 源码。',
   'editorExtensions.items.rustfmt.name': 'Rust 格式化 (rustfmt)',
   'editorExtensions.items.rustfmt.description':
     '使用 Rust 官方 rustfmt 格式化 Rust 源码（自动遵循 rustfmt.toml）。',

@@ -202,10 +202,7 @@ export function markTabExternalChange(
   return { ...state, tabs: nextTabs };
 }
 
-export function clearTabExternalChange(
-  state: EditorTabsState,
-  filePath: string,
-): EditorTabsState {
+export function clearTabExternalChange(state: EditorTabsState, filePath: string): EditorTabsState {
   const idx = state.tabs.findIndex((t) => t.path === filePath);
   if (idx < 0) return state;
   const existing = state.tabs[idx];
@@ -369,8 +366,15 @@ export interface PersistedEditorTabs {
   readonly activePath: string | null;
 }
 
+export function isTransientExternalTabPath(filePath: string): boolean {
+  return filePath.startsWith('@external/');
+}
+
 export function serializeEditorTabs(state: EditorTabsState): PersistedEditorTabs {
-  const paths = state.tabs.map((tab) => tab.path).slice(0, MAX_OPEN_EDITOR_TABS);
+  const paths = state.tabs
+    .map((tab) => tab.path)
+    .filter((tabPath) => !isTransientExternalTabPath(tabPath))
+    .slice(0, MAX_OPEN_EDITOR_TABS);
   const activePath =
     state.activePath && paths.includes(state.activePath)
       ? state.activePath
@@ -393,7 +397,7 @@ export function parsePersistedEditorTabs(raw: unknown): PersistedEditorTabs | nu
   for (const item of candidate.paths) {
     if (typeof item !== 'string') continue;
     const trimmed = item.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
+    if (!trimmed || isTransientExternalTabPath(trimmed) || seen.has(trimmed)) continue;
     seen.add(trimmed);
     paths.push(trimmed);
     if (paths.length >= MAX_OPEN_EDITOR_TABS) break;

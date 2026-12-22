@@ -4,6 +4,7 @@
  * @updated 2026-12-22T03:46:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import {
   getLanguageTriggerCharacters,
   isBackendLspSupported,
@@ -416,22 +417,21 @@ function mapMonacoTriggerKind(triggerKind: number): LspCompletionTriggerKind {
 
 export { MONACO_FORMATTABLE_LANGUAGES };
 
-function resolveModelProjectAndPath(
-  model: Monaco.editor.ITextModel,
-): {
+function resolveModelProjectAndPath(model: Monaco.editor.ITextModel): {
   readonly projectId: string;
   readonly filePath: string;
   readonly flushSyncNow?: () => Promise<void>;
 } | null {
   const ctx = modelContexts.get(model);
   if (ctx) {
+    if (isExternalVirtualPath(ctx.filePath)) return null;
     return { projectId: ctx.projectId, filePath: ctx.filePath, flushSyncNow: ctx.flushSyncNow };
   }
   const uri = model.uri;
   if (uri.scheme !== 'atelier' || !uri.authority || uri.authority === 'local') return null;
   const projectId = decodeURIComponent(uri.authority);
   const filePath = uri.path.replace(/^\/+/u, '');
-  if (!projectId || !filePath) return null;
+  if (!projectId || !filePath || isExternalVirtualPath(filePath)) return null;
   return { projectId, filePath };
 }
 
@@ -449,8 +449,7 @@ export function partitionWorkspaceEditByOpenModels(
   const closedChanges: LspWorkspaceFileEdit[] = [];
 
   for (const fileEdit of edit.changes) {
-    const normalized = fileEdit.path.replace(/^\/+/u, '');
-    const uri = monaco.Uri.parse(`atelier://${encodeURIComponent(projectId)}/${normalized}`);
+    const uri = buildAtelierModelUri(monaco, projectId, fileEdit.path);
     if (openUriSet.has(uri.toString())) {
       for (const te of fileEdit.edits) {
         openEdits.push({
@@ -849,10 +848,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
     const closedChanges: LspWorkspaceFileEdit[] = [];
 
     for (const fileEdit of res.edit.changes) {
-      const normalized = fileEdit.path.replace(/^\/+/u, '');
-      const uriStr = monaco.Uri.parse(
-        `atelier://${encodeURIComponent(req.projectId)}/${normalized}`,
-      ).toString();
+      const uriStr = buildAtelierModelUri(monaco, req.projectId, fileEdit.path).toString();
       const targetModel = modelByUri.get(uriStr);
       if (targetModel && !targetModel.isDisposed()) {
         openChanges.push({ model: targetModel, fileEdit });

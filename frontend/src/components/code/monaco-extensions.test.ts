@@ -1432,7 +1432,9 @@ test('M3: partitionWorkspaceEditByOpenModels separates open Monaco tabs from clo
   const openUri = 'atelier://proj-1/src/open.ts';
   const fakeMonaco = {
     Uri: {
-      parse: (raw: string) => ({ toString: () => raw }),
+      from: (parts: { scheme: string; authority?: string; path?: string }) => ({
+        toString: () => `${parts.scheme}://${parts.authority ?? ''}${parts.path ?? ''}`,
+      }),
     },
     editor: {
       getModels: () => [{ uri: { toString: () => openUri } }],

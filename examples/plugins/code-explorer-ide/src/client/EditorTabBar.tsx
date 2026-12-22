@@ -5,7 +5,7 @@
  */
 import type { KeyboardEvent } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileCode2, MoreHorizontal, X } from 'lucide-react';
+import { FileCode2, Lock, MoreHorizontal, X } from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
 import { basename, fileAccentClass } from './types';
@@ -34,10 +34,7 @@ export function EditorTabBar({
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const disambiguation = useMemo(
-    () => computeTabDisambiguation(tabs.map((t) => t.path)),
-    [tabs],
-  );
+  const disambiguation = useMemo(() => computeTabDisambiguation(tabs.map((t) => t.path)), [tabs]);
 
   useEffect(() => {
     if (!activePath) return;
@@ -104,6 +101,7 @@ export function EditorTabBar({
           const active = tab.path === activePath;
           const name = basename(tab.path);
           const dirHint = disambiguation.get(tab.path);
+          const isExternalReadOnly = tab.path.startsWith('@external/');
           const diag = diagnosticsByFile.get(tab.path);
           const hasError = (diag?.errors ?? 0) > 0;
           const hasWarning = !hasError && (diag?.warnings ?? 0) > 0;
@@ -139,9 +137,12 @@ export function EditorTabBar({
                   className={`ce-file-icon ${fileAccentClass(name)}`}
                   aria-hidden="true"
                 />
+                {isExternalReadOnly && (
+                  <Lock size={11} className="ce-tab-readonly-icon" aria-label="Read-only" />
+                )}
                 <span className="ce-editor-tab-label">{name}</span>
                 {dirHint && <span className="ce-editor-tab-dir">{dirHint}</span>}
-                {tab.isDirty && (
+                {!isExternalReadOnly && tab.isDirty && (
                   <span className="ce-tab-dirty-dot" title="Unsaved changes" aria-label="Unsaved" />
                 )}
                 {hasError && (

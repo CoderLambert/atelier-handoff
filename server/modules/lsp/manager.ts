@@ -3,7 +3,8 @@
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
  * @updated 2026-12-22T03:51:00-08:00
  */
-import { extname, relative } from 'node:path';
+import { extname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AppError } from '#shared/errors.js';
 import type {
   LspCodeAction,
@@ -27,6 +28,12 @@ import {
   runMultiCompletionWithDualTimeout,
 } from './aggregation.js';
 import { mergeHoverResults } from './completion.js';
+import {
+  collectAllowedExternalReadRoots,
+  createExternalReadRootRegistry,
+  encodeExternalVirtualPath,
+  formatExternalDisplayPath,
+} from './external-locations.js';
 import { createStdioLspClient } from './jsonrpc-client.js';
 import { createDefaultLspAdapters } from './registry.js';
 import type { LspBackendClient, LspManager, LspManagerOptions, LspServerAdapter } from './types.js';
@@ -98,6 +105,9 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const serverEpochs = new Map<string, number>();
   const settingsRevisions = new Map<string, number>();
   const diagnosticBuckets = createDiagnosticsBucketStore();
+  const externalReadRoots = createExternalReadRootRegistry({
+    ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+  });
   let managerDisposed = false;
 
   const getProjectEpoch = (projectId: string): number => projectEpochs.get(projectId) ?? 0;
@@ -247,10 +257,35 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         emittedStarting = true;
         notifyServerStateChange(projectId, adapter.id, 'starting');
 
+        externalReadRoots.registerRoots(
+          projectId,
+          collectAllowedExternalReadRoots({
+            serverId: spec.serverId,
+            root: spec.root,
+            projectRoot,
+          }),
+        );
+
         const client = await stdioFactory({
           spec,
           projectId,
           projectRoot,
+          resolveExternalLocation: async (uri) => {
+            if (!uri.startsWith('file://')) return null;
+            let absPath: string;
+            try {
+              absPath = resolve(fileURLToPath(uri));
+            } catch {
+              return null;
+            }
+            const allowed = await externalReadRoots.isAllowedExternalFile(projectId, absPath);
+            if (!allowed) return null;
+            const virtualPath = encodeExternalVirtualPath(allowed);
+            return {
+              path: virtualPath,
+              displayPath: formatExternalDisplayPath(virtualPath),
+            };
+          },
           onDiagnostics: (event) => {
             if (isStaleSpawn()) return;
             const merged = diagnosticBuckets.setBucket(
@@ -905,9 +940,18 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       );
     },
 
+    registerExternalReadRoots(projectId, roots) {
+      externalReadRoots.registerRoots(projectId, roots);
+    },
+
+    readExternalFile(projectId, virtualPath) {
+      return externalReadRoots.readExternalFile(projectId, virtualPath);
+    },
+
     async disposeProject(projectId) {
       bumpProjectEpoch(projectId);
       diagnosticBuckets.clearProject(projectId);
+      externalReadRoots.clearProject(projectId);
       const disposals: Promise<void>[] = [];
       for (const [key, rec] of clients.entries()) {
         if (rec.projectId === projectId) {
@@ -925,6 +969,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       managerDisposed = true;
       clearInterval(sweepTimer);
       diagnosticBuckets.clearAll();
+      externalReadRoots.clearAll();
       const disposals: Promise<void>[] = [];
       for (const rec of clients.values()) {
         disposals.push(rec.client.dispose());

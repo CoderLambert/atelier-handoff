@@ -84,13 +84,18 @@ import {
   normalizeProtocolWorkspaceEditStrict,
 } from './workspace-edit.js';
 import { languageIdForPath } from './registry.js';
-import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
+import type {
+  LspBackendClient,
+  LspExternalLocationResolution,
+  LspServerSpawnSpec,
+} from './types.js';
 
 const MAX_DIAGNOSTICS_PER_FILE = 200;
 const MAX_DIAGNOSTICS_PER_CLIENT = 2000;
 const MAX_REFERENCES = 100;
 const DIAGNOSTICS_DEBOUNCE_MS = 150;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+const DEFAULT_INITIALIZE_TIMEOUT_MS = 15_000;
 const SHUTDOWN_TIMEOUT_MS = 2_000;
 const DYNAMIC_CAPABILITY_WARMUP_MS = 8_000;
 const DYNAMIC_CAPABILITY_WAIT_MS = 4_000;
@@ -158,11 +163,12 @@ function isLocationLink(
   return 'targetUri' in item;
 }
 
-function normalizeLocations(
+async function normalizeLocations(
   raw: ProtocolLocation | ProtocolLocation[] | ProtocolLocationLink[] | null | undefined,
   projectRoot: string,
   limit: number,
-): LspLocation[] {
+  resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>,
+): Promise<LspLocation[]> {
   if (!raw) return [];
   const items = Array.isArray(raw) ? raw : [raw];
   const results: LspLocation[] = [];
@@ -171,14 +177,30 @@ function normalizeLocations(
     const uri = isLocationLink(item) ? item.targetUri : item.uri;
     const range = isLocationLink(item) ? item.targetSelectionRange : item.range;
     const relPath = toProjectRelativePath(uri, projectRoot);
-    if (!relPath) continue;
-    results.push({
-      path: relPath,
-      line: Math.max(1, range.start.line + 1),
-      column: Math.max(1, range.start.character + 1),
-      endLine: Math.max(1, range.end.line + 1),
-      endColumn: Math.max(1, range.end.character + 1),
-    });
+    if (relPath) {
+      results.push({
+        path: relPath,
+        line: Math.max(1, range.start.line + 1),
+        column: Math.max(1, range.start.character + 1),
+        endLine: Math.max(1, range.end.line + 1),
+        endColumn: Math.max(1, range.end.character + 1),
+      });
+      continue;
+    }
+    if (resolveExternalLocation) {
+      const ext = await resolveExternalLocation(uri);
+      if (ext) {
+        results.push({
+          path: ext.path,
+          displayPath: ext.displayPath,
+          readOnly: true,
+          line: Math.max(1, range.start.line + 1),
+          column: Math.max(1, range.start.character + 1),
+          endLine: Math.max(1, range.end.line + 1),
+          endColumn: Math.max(1, range.end.character + 1),
+        });
+      }
+    }
   }
   return results;
 }
@@ -274,8 +296,10 @@ export async function createStdioLspClient(options: {
   readonly projectRoot: string;
   readonly onDiagnostics: (event: LspDiagnosticsEvent) => void;
   readonly onBroken: (reason: string) => void;
+  readonly resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>;
 }): Promise<LspBackendClient> {
-  const { spec, projectId, projectRoot, onDiagnostics, onBroken } = options;
+  const { spec, projectId, projectRoot, onDiagnostics, onBroken, resolveExternalLocation } =
+    options;
   if (!spec.command) {
     throw new AppError('LSP_UNAVAILABLE', `LSP 适配器「${spec.serverId}」缺少启动命令。`, 503);
   }
@@ -778,7 +802,7 @@ export async function createStdioLspClient(options: {
           token,
         ),
       undefined,
-      DEFAULT_REQUEST_TIMEOUT_MS,
+      spec.initializeTimeoutMs ?? DEFAULT_INITIALIZE_TIMEOUT_MS,
     );
     supportsPullDiagnostics = Boolean(initResult.capabilities?.diagnosticProvider);
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
@@ -1113,7 +1137,7 @@ export async function createStdioLspClient(options: {
           ),
         signal,
       );
-      return normalizeLocations(raw, projectRoot, 32);
+      return normalizeLocations(raw, projectRoot, 32, resolveExternalLocation);
     },
 
     async getReferences(relativePath, line, column, includeDeclaration = true, signal) {
@@ -1131,7 +1155,7 @@ export async function createStdioLspClient(options: {
           ),
         signal,
       );
-      return normalizeLocations(raw, projectRoot, MAX_REFERENCES);
+      return normalizeLocations(raw, projectRoot, MAX_REFERENCES, resolveExternalLocation);
     },
 
     async getHover(relativePath, line, column, signal) {

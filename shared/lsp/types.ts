@@ -30,6 +30,8 @@ export const lspLocationSchema = z.looseObject({
   endLine: z.number().int().min(1),
   endColumn: z.number().int().min(1),
   preview: z.string().optional(),
+  displayPath: z.string().optional(),
+  readOnly: z.boolean().optional(),
 });
 export type LspLocation = z.infer<typeof lspLocationSchema>;
 

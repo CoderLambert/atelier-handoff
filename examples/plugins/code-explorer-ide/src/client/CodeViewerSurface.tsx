@@ -64,6 +64,7 @@ interface ConflictState {
 }
 
 function isDependencyReadOnlyPath(filePath: string): boolean {
+  if (filePath.startsWith('@external/')) return true;
   return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, '/'));
 }
 
@@ -668,10 +669,18 @@ export function CodeViewerSurface({
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
 
-  const pathSegments = useMemo(
-    () => filePath.replace(/\\/gu, '/').split('/').filter(Boolean),
-    [filePath],
-  );
+  const pathSegments = useMemo(() => {
+    if (filePath.startsWith('@external/')) {
+      const rest = filePath
+        .slice('@external/'.length)
+        .replace(/\\/gu, '/')
+        .split('/')
+        .filter(Boolean);
+      const compact = rest.length > 4 ? ['…', ...rest.slice(-4)] : rest;
+      return [t('editor.externalReadOnly'), ...compact];
+    }
+    return filePath.replace(/\\/gu, '/').split('/').filter(Boolean);
+  }, [filePath, t]);
 
   return (
     <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>

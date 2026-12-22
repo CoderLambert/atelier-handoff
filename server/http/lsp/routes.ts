@@ -62,9 +62,23 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
     const projectId = parts[2];
     if (!projectId) return false;
 
+    if (parts.length === 4 && parts[3] === 'file' && method === 'GET') {
+      const pathParam = url.searchParams.get('path');
+      if (pathParam?.startsWith('@external/')) {
+        requireProjectRoot(projectId, '服务正在关闭，暂不允许读取外部依赖文件。');
+        // Silently ignore sessionId: always validate against projectId's external read-only whitelist.
+        const externalDoc = await lsp.readExternalFile(projectId, pathParam);
+        return json(res, externalDoc);
+      }
+      return false;
+    }
+
     if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'content' && method === 'PUT') {
       const projectRoot = requireProjectRoot(projectId, '服务正在关闭，暂不允许保存文件。');
       const input = saveProjectFileRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
+      if (input.path.startsWith('@external/')) {
+        throw new AppError('PATH_DENIED', '外部只读依赖文件禁止保存。', 403);
+      }
       const saved = await saveProjectFile({
         projectRoot,
         relativePath: input.path,

@@ -99,6 +99,7 @@ var EN_MESSAGES = {
   // Code Viewer & Toolbar
   "editor.empty": "Select a file from the Code Explorer sidebar to start viewing or editing.",
   "editor.streaming": "Streaming...",
+  "editor.externalReadOnly": "External Stdlib (Read-only)",
   "editor.save": "Save",
   "editor.saving": "Saving...",
   "editor.saveDirtyTitle": "Save changes (Cmd/Ctrl+S)",
@@ -352,6 +353,7 @@ var ZH_MESSAGES = {
   // Code Viewer & Toolbar
   "editor.empty": "\u4ECE\u5DE6\u4FA7\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u9009\u62E9\u6587\u4EF6\u5373\u53EF\u5F00\u59CB\u6D4F\u89C8\u6216\u7F16\u8F91\u3002",
   "editor.streaming": "\u52A0\u8F7D\u4E2D...",
+  "editor.externalReadOnly": "\u5916\u90E8\u6807\u51C6\u5E93\uFF08\u53EA\u8BFB\uFF09",
   "editor.save": "\u4FDD\u5B58",
   "editor.saving": "\u4FDD\u5B58\u4E2D...",
   "editor.saveDirtyTitle": "\u4FDD\u5B58\u4FEE\u6539 (Cmd/Ctrl+S)",
@@ -1152,8 +1154,20 @@ var __iconData20 = {
 __iconData20.node;
 var ListTree = createLucideIcon(__iconData20);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
 var __iconData21 = {
+  name: "lock",
+  size: 24,
+  node: [
+    ["rect", { width: "18", height: "11", x: "3", y: "11", rx: "2", ry: "2", key: "1w4ew1" }],
+    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
+  ]
+};
+__iconData21.node;
+var Lock = createLucideIcon(__iconData21);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
+var __iconData22 = {
   name: "message-square-plus",
   size: 24,
   node: [
@@ -1168,11 +1182,11 @@ var __iconData21 = {
     ["path", { d: "M9 11h6", key: "1fldmi" }]
   ]
 };
-__iconData21.node;
-var MessageSquarePlus = createLucideIcon(__iconData21);
+__iconData22.node;
+var MessageSquarePlus = createLucideIcon(__iconData22);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
-var __iconData22 = {
+var __iconData23 = {
   name: "pencil",
   size: 24,
   node: [
@@ -1186,11 +1200,11 @@ var __iconData22 = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-__iconData22.node;
-var Pencil = createLucideIcon(__iconData22);
+__iconData23.node;
+var Pencil = createLucideIcon(__iconData23);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
-var __iconData23 = {
+var __iconData24 = {
   name: "pin",
   size: 24,
   node: [
@@ -1204,11 +1218,11 @@ var __iconData23 = {
     ]
   ]
 };
-__iconData23.node;
-var Pin = createLucideIcon(__iconData23);
+__iconData24.node;
+var Pin = createLucideIcon(__iconData24);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData24 = {
+var __iconData25 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -1218,11 +1232,11 @@ var __iconData24 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData24.node;
-var RefreshCw = createLucideIcon(__iconData24);
+__iconData25.node;
+var RefreshCw = createLucideIcon(__iconData25);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
-var __iconData25 = {
+var __iconData26 = {
   name: "replace-all",
   size: 24,
   node: [
@@ -1237,11 +1251,11 @@ var __iconData25 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData25.node;
-var ReplaceAll = createLucideIcon(__iconData25);
+__iconData26.node;
+var ReplaceAll = createLucideIcon(__iconData26);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
-var __iconData26 = {
+var __iconData27 = {
   name: "replace",
   size: 24,
   node: [
@@ -1254,11 +1268,11 @@ var __iconData26 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData26.node;
-var Replace = createLucideIcon(__iconData26);
+__iconData27.node;
+var Replace = createLucideIcon(__iconData27);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData27 = {
+var __iconData28 = {
   name: "save",
   size: 24,
   node: [
@@ -1273,11 +1287,11 @@ var __iconData27 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData27.node;
-var Save = createLucideIcon(__iconData27);
+__iconData28.node;
+var Save = createLucideIcon(__iconData28);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData28 = {
+var __iconData29 = {
   name: "search",
   size: 24,
   node: [
@@ -1285,11 +1299,11 @@ var __iconData28 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData28.node;
-var Search = createLucideIcon(__iconData28);
+__iconData29.node;
+var Search = createLucideIcon(__iconData29);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData29 = {
+var __iconData30 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -1306,11 +1320,11 @@ var __iconData29 = {
   ],
   aliases: ["stars"]
 };
-__iconData29.node;
-var Sparkles = createLucideIcon(__iconData29);
+__iconData30.node;
+var Sparkles = createLucideIcon(__iconData30);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
-var __iconData30 = {
+var __iconData31 = {
   name: "text-wrap",
   size: 24,
   node: [
@@ -1321,11 +1335,11 @@ var __iconData30 = {
   ],
   aliases: ["wrap-text"]
 };
-__iconData30.node;
-var TextWrap = createLucideIcon(__iconData30);
+__iconData31.node;
+var TextWrap = createLucideIcon(__iconData31);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData31 = {
+var __iconData32 = {
   name: "trash",
   size: 24,
   node: [
@@ -1337,11 +1351,11 @@ var __iconData31 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData31.node;
-var Trash = createLucideIcon(__iconData31);
+__iconData32.node;
+var Trash = createLucideIcon(__iconData32);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData32 = {
+var __iconData33 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -1357,11 +1371,11 @@ var __iconData32 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData32.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData32);
+__iconData33.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData33);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData33 = {
+var __iconData34 = {
   name: "x",
   size: 24,
   node: [
@@ -1369,8 +1383,8 @@ var __iconData33 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData33.node;
-var X = createLucideIcon(__iconData33);
+__iconData34.node;
+var X = createLucideIcon(__iconData34);
 
 // shared/lsp/language-descriptors.ts
 var LANGUAGE_DESCRIPTORS = [
@@ -2241,8 +2255,11 @@ function computeTabDisambiguation(paths) {
   }
   return result;
 }
+function isTransientExternalTabPath(filePath) {
+  return filePath.startsWith("@external/");
+}
 function serializeEditorTabs(state) {
-  const paths = state.tabs.map((tab) => tab.path).slice(0, MAX_OPEN_EDITOR_TABS);
+  const paths = state.tabs.map((tab) => tab.path).filter((tabPath) => !isTransientExternalTabPath(tabPath)).slice(0, MAX_OPEN_EDITOR_TABS);
   const activePath = state.activePath && paths.includes(state.activePath) ? state.activePath : paths[paths.length - 1] ?? null;
   return { paths, activePath };
 }
@@ -2259,7 +2276,7 @@ function parsePersistedEditorTabs(raw) {
   for (const item of candidate.paths) {
     if (typeof item !== "string") continue;
     const trimmed = item.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
+    if (!trimmed || isTransientExternalTabPath(trimmed) || seen.has(trimmed)) continue;
     seen.add(trimmed);
     paths.push(trimmed);
     if (paths.length >= MAX_OPEN_EDITOR_TABS) break;
@@ -2316,10 +2333,7 @@ function EditorTabBar({
   const menuWrapRef = useRef(null);
   const menuBtnRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState2(false);
-  const disambiguation = useMemo3(
-    () => computeTabDisambiguation(tabs.map((t) => t.path)),
-    [tabs]
-  );
+  const disambiguation = useMemo3(() => computeTabDisambiguation(tabs.map((t) => t.path)), [tabs]);
   useEffect2(() => {
     if (!activePath) return;
     tabRefs.current.get(activePath)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -2379,6 +2393,7 @@ function EditorTabBar({
           const active = tab.path === activePath;
           const name = basename(tab.path);
           const dirHint = disambiguation.get(tab.path);
+          const isExternalReadOnly = tab.path.startsWith("@external/");
           const diag = diagnosticsByFile.get(tab.path);
           const hasError = (diag?.errors ?? 0) > 0;
           const hasWarning = !hasError && (diag?.warnings ?? 0) > 0;
@@ -2418,9 +2433,10 @@ function EditorTabBar({
                           "aria-hidden": "true"
                         }
                       ),
+                      isExternalReadOnly && /* @__PURE__ */ jsx2(Lock, { size: 11, className: "ce-tab-readonly-icon", "aria-label": "Read-only" }),
                       /* @__PURE__ */ jsx2("span", { className: "ce-editor-tab-label", children: name }),
                       dirHint && /* @__PURE__ */ jsx2("span", { className: "ce-editor-tab-dir", children: dirHint }),
-                      tab.isDirty && /* @__PURE__ */ jsx2("span", { className: "ce-tab-dirty-dot", title: "Unsaved changes", "aria-label": "Unsaved" }),
+                      !isExternalReadOnly && tab.isDirty && /* @__PURE__ */ jsx2("span", { className: "ce-tab-dirty-dot", title: "Unsaved changes", "aria-label": "Unsaved" }),
                       hasError && /* @__PURE__ */ jsx2("span", { className: "ce-tab-diag ce-tab-diag--error", title: `${diag?.errors} errors`, children: diag?.errors }),
                       hasWarning && /* @__PURE__ */ jsx2(
                         "span",
@@ -2509,6 +2525,7 @@ function EditorTabBar({
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
 import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function isDependencyReadOnlyPath(filePath) {
+  if (filePath.startsWith("@external/")) return true;
   return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, "/"));
 }
 function CodeViewerSurface({
@@ -3019,10 +3036,14 @@ function CodeViewerSurface({
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath ? getEditorTab(editorTabs.state, pendingClosePath) : void 0;
-  const pathSegments = useMemo4(
-    () => filePath.replace(/\\/gu, "/").split("/").filter(Boolean),
-    [filePath]
-  );
+  const pathSegments = useMemo4(() => {
+    if (filePath.startsWith("@external/")) {
+      const rest = filePath.slice("@external/".length).replace(/\\/gu, "/").split("/").filter(Boolean);
+      const compact = rest.length > 4 ? ["\u2026", ...rest.slice(-4)] : rest;
+      return [t("editor.externalReadOnly"), ...compact];
+    }
+    return filePath.replace(/\\/gu, "/").split("/").filter(Boolean);
+  }, [filePath, t]);
   return /* @__PURE__ */ jsxs3("div", { className: "ce-surface ce-surface--editor", "data-plugin-id": PLUGIN_ID, children: [
     /* @__PURE__ */ jsx3(
       EditorTabBar,

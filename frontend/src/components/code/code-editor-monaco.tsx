@@ -11,6 +11,7 @@ import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
+import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
@@ -82,13 +83,11 @@ export default function CodeEditorMonaco({
     [filePath, language],
   );
   resolvedLanguageRef.current = resolvedLanguage;
-  const modelPath = useMemo(() => {
-    if (!filePath) return undefined;
-    const normalized = filePath.replace(/^\/+/u, '');
-    return projectId
-      ? `atelier://${encodeURIComponent(projectId)}/${normalized}`
-      : `atelier://local/${normalized}`;
-  }, [filePath, projectId]);
+  const modelUri = useMemo(
+    () => (filePath ? buildAtelierModelUri(monacoInstance, projectId, filePath) : undefined),
+    [filePath, monacoInstance, projectId],
+  );
+  const modelPath = useMemo(() => modelUri?.toString(), [modelUri]);
 
   useEffect(() => {
     return observeAtelierMonacoTheme(monacoInstance);
@@ -109,7 +108,13 @@ export default function CodeEditorMonaco({
     lspHandleRef.current?.dispose();
     lspHandleRef.current = null;
 
-    if (!editor || !projectId || !filePath || !isBackendLspFile(filePath, resolvedLanguage)) {
+    if (
+      !editor ||
+      !projectId ||
+      !filePath ||
+      isExternalVirtualPath(filePath) ||
+      !isBackendLspFile(filePath, resolvedLanguage)
+    ) {
       return;
     }
     const model = editor.getModel();
@@ -134,12 +139,12 @@ export default function CodeEditorMonaco({
   // Bridge client-side Monaco markers (JSON/CSS/HTML workers) up to host Problems/status bar.
   useEffect(() => {
     const monaco = monacoRef.current ?? monacoInstance;
-    if (!filePath || !modelPath) return;
-    const expectedUri = monaco.Uri.parse(modelPath).toString();
+    if (!filePath || !modelUri) return;
+    const expectedUri = modelUri.toString();
     const emitCurrentMarkers = () => {
       const cb = onMarkersChangeRef.current;
       if (!cb) return;
-      const model = monaco.editor.getModel(monaco.Uri.parse(modelPath));
+      const model = monaco.editor.getModel(modelUri);
       if (!model || model.isDisposed()) return;
       const markers = monaco.editor.getModelMarkers({ resource: model.uri });
       cb(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
@@ -153,16 +158,16 @@ export default function CodeEditorMonaco({
     return () => {
       sub.dispose();
     };
-  }, [filePath, modelPath, monacoInstance]);
+  }, [filePath, modelUri, monacoInstance]);
 
   // Apply external value updates via minimal line-level edits so cursor, scroll, and undo history stay intact.
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current ?? monacoInstance;
-    if (!editor || !modelPath) return;
+    if (!editor || !modelUri) return;
     const model = editor.getModel();
     if (!model || model.isDisposed()) return;
-    const expectedUri = monaco.Uri.parse(modelPath).toString();
+    const expectedUri = modelUri.toString();
     if (model.uri.toString() !== expectedUri) return;
     const currentText = model.getValue();
     if (currentText === value) return;
@@ -382,7 +387,7 @@ export default function CodeEditorMonaco({
       if (
         model &&
         !model.isDisposed() &&
-        model.uri.toString() === monaco.Uri.parse(modelPath).toString()
+        model.uri.toString() === (modelUri ? modelUri.toString() : '')
       ) {
         const markers = monaco.editor.getModelMarkers({ resource: model.uri });
         onMarkersChangeRef.current(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));

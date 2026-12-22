@@ -171,8 +171,21 @@ export interface LspServerStateChangeEvent {
   readonly state: LspServerStatus['state'];
 }
 
+export interface LspExternalLocationResolution {
+  readonly path: string;
+  readonly displayPath: string;
+}
+
+export interface LspExternalReadResult {
+  readonly path: string;
+  readonly text: string;
+  readonly mtimeMs: 0;
+  readonly readOnly: true;
+}
+
 export interface LspManagerOptions {
   readonly resolveProjectRoot: (projectId: string) => string | null;
+  readonly dataDir?: string;
   readonly emitDiagnostics?: (event: LspDiagnosticsEvent) => void;
   readonly onServerStateChange?: (event: LspServerStateChangeEvent) => void;
   readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
@@ -188,6 +201,7 @@ export interface LspManagerOptions {
     projectRoot: string;
     onDiagnostics: (event: LspDiagnosticsEvent) => void;
     onBroken: (reason: string) => void;
+    resolveExternalLocation?: (uri: string) => Promise<LspExternalLocationResolution | null>;
   }) => Promise<LspBackendClient>;
 }
 
@@ -305,6 +319,8 @@ export interface LspManager {
   disposeServer?(projectId: string | null, serverId: string): Promise<void>;
   syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
   syncServerSettings?(projectId: string | null, serverId: string): Promise<void>;
+  registerExternalReadRoots(projectId: string, roots: readonly string[]): void;
+  readExternalFile(projectId: string, virtualPath: string): Promise<LspExternalReadResult>;
   disposeProject(projectId: string): Promise<void>;
   disposeAll(): Promise<void>;
 }
