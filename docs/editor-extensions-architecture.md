@@ -1,8 +1,10 @@
 # Code Explorer IDE 与宿主编辑器扩展体系架构设计（定稿版）
 
-- **版本**：v2.1（M1 实施对齐版）
-- **实施状态**：M1 已实施于 `feat/editor-extensions-m1`（基于 `feat/code-explorer-p1-outline-ai-i18n` @ `22e2f1f6`，代码提交 `d129e9af`）；M2–M4 待分批推进
-- **关联 ADR**：`docs/decisions/2026-12-21-editor-extensions-architecture.md`
+- **版本**：v3.0（M1–M4 已落地对齐 + M5–M7 声明式多语言 LSP/DAP 与分层插件生态升级版）
+- **实施状态**：M1–M4、TypeScript 完整 Quick Fix/Refactor（`executeCommand`/`applyEdit`/`CreateFile`）及 11 个社区 LSP 已落地于 `feat/editor-extensions-m1`（@ `8fafebd7`）；M5–M7（声明式 Tool Registry、GitHub Release/`mason-registry` 按需安装、Tier 1 `hover-docs` 与通用 DAP）待按 TDD 分阶段推进
+- **关联 ADR**：
+  - `docs/decisions/2026-12-21-editor-extensions-architecture.md`（M1–M4 基线）
+  - `docs/decisions/2026-12-22-declarative-lsp-dap-registry-and-hover-docs.md`（M5–M7 声明式升级）
 - **适用范围**：`shared/editor-extensions/`、`shared/lsp/`、`shared/plugins/`、`server/modules/lsp/`、`server/modules/editor-extensions/`、`frontend/src/components/code/`、`frontend/src/app/editor-extensions/`、`examples/plugins/code-explorer-ide/`
 
 ---
@@ -376,3 +378,64 @@ M3 接入 `textDocument/rename` 返回结构化 `LspWorkspaceEdit`（按工作�
    - 使用独立临时 `$ATELIER_DATA_DIR` 与独立 Electron `userData` 启动桌面端；
    - 在 `Code Explorer IDE` 打开含 `.tsx` 与 `.css` 的测试项目：验证输入组件名触发补全并自动插入 `import`、函数调用弹出参数签名、JSX 输入 `<div` + `>` 自动补齐 `</div>`、Emmet `div.card>span` 展开；
    - 在左侧 `Extensions` 面板分别测试全局停用与仅当前项目停用 Emmet / TypeScript LSP，确认编辑器能力在当前窗口毫秒级停用与恢复，并在中英文与明暗主题切换下核对无硬编码文案与颜色。
+
+
+---
+
+## 9. 架构演进（M5–M7）：声明式多语言 LSP/DAP 底座（A）与分层扩展口（C）
+
+截至 `feat/editor-extensions-m1`（`8fafebd7`），M1–M4 与 11 个主流社区 LSP 均已落地并通过独立代码复审。为避免后续扩展到 20+ 语言与接入 DAP 调试协议时陷入“每增一门语言改 6 个文件”的维护瓶颈，v3.0 将底座升级为 **「A（声明式 Tool Registry + 通用运行时）+ C（安全分层插件扩展口）」** 统一架构，严格遵循 **Mature-Solution-First**（复用社区成熟元数据与库，绝不重造大而全包管理器，亦不引入 `.vsix` Extension Host）。
+
+### 9.1 成熟方案复用矩阵
+
+| 能力域 | 复用的社区成熟方案 / 仓库已有依赖 | 工程价值 |
+| :--- | :--- | :--- |
+| **多语言工具索引** | 开源 **`mason-org/mason-registry`** 每日构建产物（`registry.json.zip`） | 免费复用 400+ LSP / DAP / Formatter / Linter 的包名、语言映射与平台下载信息，零人工维护清单 |
+| **归档解压与校验** | 仓库已有 **`yauzl@3.4.0`**（ZIP）+ 现有 `tarball-installer.ts`（USTAR/PAX/LongLink + SHA 校验 + 路径穿越/软链拦截） | 零手写 ZIP 解析器，统一安全护栏与原子目录切换 |
+| **前端词法高亮（层 1）** | **`shiki` + `@shikijs/monaco`**（按打开文件懒加载 200+ TextMate 语法） | 补齐 Monaco 内置 Monarch 未覆盖的小众语言（Zig / Vue / Svelte / Prisma / Nix / TOML）高亮，与层 2 后端 LSP 语义分工清晰 |
+| **LSP / DAP 协议层** | 仓库已有 `vscode-jsonrpc@10.0.2` / `vscode-languageserver-protocol@3.18.7`，M7 引入官方 **`@vscode/debugprotocol`** | 严格遵循标准 JSON-RPC 协议，一套客户端覆盖全语言 |
+| **DAP 启动配置** | 官方 **`jsonc-parser`** 读写标准 **`.vscode/launch.json`** | 零私有配置发明，直接兼容 VS Code 项目生态 |
+
+### 9.2 声明式契约扩展与「主干 + 具名 Hook」
+
+1. **统一扩展分类（`shared/editor-extensions/types.ts`）**：
+   - 在 `editorExtensionKinds` 中预留 `'dap-adapter'`，并在 `contributions.ts` 的 Tier 1 (`sandboxed`) 新增 `'hover-docs'`。
+   - 为 `EditorExtensionManifest` 新增可选声明式字段 `launchSpec`（`rootMarkers`、`excludeMarkers`、`args`、`initializationOptions`、`defaultSettings`、`workspacePackageName`、`probeStrategy`）与 `fileExtensions`，使 `shared/lsp/languages.ts` 与前端语言映射可由单一数据源派生。
+2. **通用 `GenericStdioLspAdapter` + 具名特例 Hook（覆盖 85% 零代码 + 15% 隔离特例）**：
+   - `server/modules/lsp/generic-adapter.ts` 实现唯一通用适配器，承担 85% 标准语言的 `NearestRoot`、工作区安全解析（`resolveWorkspaceNodePackage`）、托管包解析、系统 `PATH`/`.venv` 回退与默认配置注入。
+   - `server/modules/lsp/hooks/` 维护极小具名 Hook 表，仅开放 3 个正交钩子隔离 15% 复杂语言特例，不污染通用引擎：
+     - `resolveRootOverride`：Go `go.work` 优先于内层 `go.mod`；
+     - `prepareSpawn`：Java 按项目根哈希隔离 `-data <dataDir>/lsp-cache/jdtls/<hash>`、Rust 无 `Cargo.toml` 注入 `detachedFiles`、TypeScript 切换 `tsserver`/`ts7-native`；
+     - `enrichInitOptions`：Vue Volar Hybrid Mode 向 `typescript-language-server` 注入 `@vue/typescript-plugin`。
+
+### 9.3 四大边界情况的统一工程治理
+
+1. **边界一：非自包含与多运行时工具安装 → 四级安装/探测通道**
+   - **L1 零依赖托管直装（首选）**：自包含 npm 包走现有 `tarball-installer.ts`；原生预编译二进制（`ruff`、`clangd`、`rust-analyzer`、`zls`、`codelldb` 等）走新增轻量 `release-installer.ts`（GitHub Release `.tar.gz`/`.zip` + `yauzl` + SHA-256 校验 + 原子切换）。
+   - **L2 本机工具链隔离安装（不污染全局）**：对带 10+ 依赖的 npm 包（`vscode-langservers-extracted`、`yaml-language-server`、`@vue/language-server`）或 Go/Python 包（`gopls`、`delve`、`debugpy`），当检测到本机存在 `npm` / `go` / `uv` / `python` 时，安装至隔离目录 `$ATELIER_DATA_DIR/editor-extensions/packages/<id>/`（`npm --prefix` / `GOBIN` / 独立 `venv`），写入统一 `install-receipt.json`。
+   - **L3 工作区本地优先**：`resolveWorkspaceNodePackage`（严禁直接 `spawn node_modules/.bin/*`）与项目 `.venv` 始终优先。
+   - **L4 优雅降级**：缺少重型前置依赖（如 JDK 17+ / Go）时不阻塞编辑，在扩展卡片展示缺失提示与按 OS 区分的一键复制安装命令，装完点击“重新检测”即热启。
+2. **边界二：15% 复杂语言协议特例** → 统一收口于 §9.2 具名 Hook 表。
+3. **边界三：前端高亮缺失与内置 Worker 容错**
+   - **层 1（词法高亮）**：Monaco 内置语言 + `@shikijs/monaco` 懒加载补齐小众语言高亮；
+   - **层 2（语义智能）**：`MonacoModeCoordinator` 已按后端 `lsp.html`/`lsp.css`/`lsp.json` 启用状态动态让权内置 `diagnostics`、`completionItems`、`hovers`、`documentSymbols`；后端禁用、未安装或进入 `broken` 冷却态时自动无缝回退 Monaco 内置 Worker。
+4. **边界四：DAP 构建与启动配置**
+   - 读写标准 **`.vscode/launch.json`**（`jsonc-parser`），项目缺失时按特征文件（`package.json` / `pyproject.toml` / `go.mod` / `Cargo.toml`）一键生成最小标准模板；
+   - `preLaunchTask`（如 `cargo build`、`cmake --build`）复用宿主受控终端/任务通道，编译就绪后再拉起调试器；
+   - 基于 `@vscode/debugprotocol` 实现通用 `DapSessionManager`，统一支持 `stdio` 与本机回环随机端口 `TCP` 双传输。
+
+### 9.4 路线 C 安全分层扩展（含 Tier 1 `hover-docs`）
+
+- **Tier 1 `sandboxed` 新增 `hover-docs` 贡献点**（`shared/editor-extensions/contributions.ts`）：
+  - 纯静态 JSON，零脚本执行风险：声明 `languages`、`matchDeps`（如 `['react']`）与符号映射表 `{ summary, details, example, docUrl }`；
+  - 安全校验：条数与总字节数封顶，`docUrl` 严格校验 `https://` 协议（拦截 `javascript:`、`data:`、`file:` 与内网地址）；
+  - 前端新增 `contributedHoverDocsExtension`，在 Monaco Hover 时将中文精解、避坑示例与精准官方文档链接（如 `react.dev`）追加到悬停卡片，内置一份 React 18/19 官方文档增强示例包。
+- **Tier 2 `trusted-host`**：沿用现有受审信任门禁，允许受信任插件注册自定义 `monaco-feature`（自定义 Hover / CodeAction / CodeLens / 专属可视化面板）与经用户显式确认的私有工具链。
+
+### 9.5 M5–M7 演进里程碑（严格 TDD 推进）
+
+| 阶段 | 核心交付范围 | 验收标准 |
+| :--- | :--- | :--- |
+| **M5**<br>声明式 LSP 底座 + 懒加载高亮 | • `EditorExtensionManifest.launchSpec` Schema 与 `dap-adapter` 分类预留<br>• `server/modules/lsp/generic-adapter.ts` + `hooks/`（收敛现有 11 个适配器为声明式配置 + 3 个具名 Hook）<br>• 前端按需接入 `@shikijs/monaco` 补齐小众语言词法高亮 | 新增一门标准语言（如 Zig / TOML）仅需加 1 条 JSON 配置即可完成根目录探测、LSP 启动与前端高亮；现有 71+ LSP 后端与 28+ Monaco 前端测试全绿。 |
+| **M6**<br>`mason-registry` + 多源安装 + Tier 1 `hover-docs` | • `release-installer.ts`（GitHub Release `.tar.gz`/`.zip` + `yauzl` + SHA-256 + 路径防穿越）与 L2 隔离安装通道<br>• `scripts/sync-mason-registry.mts` 消费 `mason-registry` 索引并按项目特征动态推荐<br>• Tier 1 `hover-docs` 契约与 `contributedHoverDocsExtension`（附 React 18/19 官方文档增强示例包） | 打开新语言项目自动推荐并一键隔离安装原生 LSP（如 `ruff`/`zls`）；在 `.tsx` 悬停 `useEffect` 等 React API 时展示中文精解与 `react.dev` 官方文档直达链接。 |
+| **M7**<br>通用 DAP 调试运行时 | • 基于 `@vscode/debugprotocol` 的通用 `DapSessionManager`（`stdio` + 本地回环 `TCP`）<br>• `.vscode/launch.json`（`jsonc-parser`）读取与模板生成 + `preLaunchTask` 联动<br>• Monaco 断点 Gutter、变量树、调用栈与调试控制条（复用 M6 安装器拉取 `debugpy`/`delve`/`codelldb`/`js-debug-adapter`） | 在 Python / Go / Rust / TS 项目中通过标准 `launch.json` 设置断点、单步调试并查看调用栈与变量，零手写单语言调试器。 |
