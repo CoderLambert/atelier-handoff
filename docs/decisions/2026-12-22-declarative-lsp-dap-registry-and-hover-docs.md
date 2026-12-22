@@ -20,7 +20,8 @@
 1. **工作区 `.bin` 直接执行残留（RCE 与 Windows `EINVAL` 隐患）**：`server/modules/lsp/registry.ts`（L102–L108 `detectExternalTypeScriptServer`）仍在扫描 `node_modules/.bin/{typescript-language-server,vtsls}` 并直接交给 `spawn`，绕过了 `resolveWorkspaceNodePackage` 的 `package.json#bin` + `realpath` + `process.execPath` 安全护栏。
 2. **后端 LSP 崩溃时前端内置 Worker 未回退**：`frontend/src/components/code/monaco-mode-coordinator.ts`（L48–L59 `isBackendLspExtensionActive`）仅检查 `effectiveEnabled` 与 `installState`，未判断 `runtimeState === 'broken' || runtimeState === 'unavailable'`，导致后端 HTML/CSS/JSON LSP 异常退出进入冷却期时，前端内置 Worker 仍处于关闭态，形成无诊断无补全真空期。
 3. **SSRF 后置校验与全内存解压上限**：`server/modules/editor-extensions/tarball-installer.ts`（L69–L94、L333–L339）仅检查 URL 字面量主机名且在 `fetch`（默认 `redirect: 'follow'`）响应返回后才校验 `response.url`，无法阻断首跳 SSRF 副作用与 DNS Rebinding（如 `127.0.0.1.nip.io`）；同时 `extractTarGzSafely`（L165–L259）采用全量内存 `Buffer.concat`（`MAX_TARBALL_BYTES = 120 MB`），无法承载 `clangd` / `jdtls` 等 180–450 MB 级原生二进制归档。
-4. **跨项目根标准库 / 依赖 `Go to Definition` 全量丢失**：`server/modules/lsp/jsonrpc-client.ts`（L124–L137 `toProjectRelativePath`）丢弃所有不在 `projectRoot` 内的跳转 `Location`，且 `server/infra/attachments/files.ts` 拒绝读取项目根外部路径，导致 Go 标准库/`GOMODCACHE`、Rust `~/.cargo/registry`/sysroot、Python 外部 `site-packages`、C/C++ `/usr/include` 与 Java `jdt://` 的定义跳转全部返回空。
+4. **跨项目根标准库 / 依赖 `Go to Definition` 全量丢失**：`server/modules/lsp/jsonrpc-client.ts`（L124–L137 `toProjectRelativePath`）丢弃所有不在 `projectRoot` 内的跳转 `Location`，且 `server/infra/attachments/files.ts` 拒绝读取项目根外部路径，导致 Go 标准库/`GOMODCACHE`、Rust `~/.cargo/registry`/sysroot、Python 外部 `site-packages`、C/C++ `/usr/include` 的定义跳转全部返回空。
+5. **桌面发行打包脚本漏列 LSP 运行时依赖**：`scripts/linux/package.mts`（L114 `runtimeRoots`）与 `scripts/windows/package-helpers.mts`（L20 `WINDOWS_RUNTIME_ROOTS`）采用 `bundle: false` 显式拷贝白名单，目前遗漏了 `vscode-jsonrpc` 与 `vscode-languageserver-protocol`（开发态有根 `node_modules` 不报错，打包安装态启动即抛 `ERR_MODULE_NOT_FOUND`）；且打包器仅编译 `server/**/*.ts` 而不拷贝 `server/**/*.json`。
 
 ### 1.2 规模化瓶颈与本轮范围裁剪
 
@@ -48,12 +49,12 @@
 
 ## 3. 候选方案对比
 
-| 决策维度               | 被排除方案                                     | 排除原因                                                                                                 | 采纳方案（v3.1）                                                                                                                     |
-| :--------------------- | :--------------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
-| **多语言工具索引**     | 运行时在线拉取 `mason-registry` 全量 400+ 清单 | 缺启动参数、缺 SHA-256、含 `.xz`/`.vsix`、国内/离线易失败且过不了 `check:i18n`                           | **构建期策展锁文件**（`server/modules/editor-extensions/curated-tools.lock.json`，20–30 个精品工具，100% 离线推荐 + 锁定 SHA-256）   |
-| **多依赖 JS LSP 安装** | L2 调用本机 `npm install --prefix`             | 违背桌面发行包“仅含 `bin/node` 无 `npm`”红线；引入 `postinstall` 供应链风险与 Windows `npm.cmd` `EINVAL` | **砍掉 L2 `npm` 通道**：纯 JS LSP 通过 `companionPackages` 或预打包单包统一收口回 **L1 零 `npm` 直装**；L2 仅留极薄 `uv` / `go` 兜底 |
-| **小众语言前端高亮**   | `@shikijs/monaco` + Oniguruma WASM             | 劫持全局 `setTheme` 击穿 6 套主题；WASM 体积大且触发 CSP 限制                                            | **受控 `shiki/core` + JS Regex 引擎 + 原生 `ITokensProvider`**（仅按需加载未内置小众语言，5,000 行大文件熔断）                       |
-| **前后端锁文件归属**   | 将平台下载 URL 与 SHA-256 全放进 `shared/`     | 撑大前端首屏 Bundle，威胁 Vite `index <= 480 kB` / `workspace <= 300 kB` 硬门禁                          | **关注点物理分离**：`shared/` 仅存轻量语言/设置 Schema；下载 URL 与 SHA-256 锁文件仅驻留 `server/`                                   |
+| 决策维度               | 被排除方案                                                      | 排除原因                                                                                                   | 采纳方案（v3.1）                                                                                                                                          |
+| :--------------------- | :-------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **多语言工具索引**     | 运行时在线拉取 `mason-registry` 全量 400+ 清单                  | 缺启动参数、缺 SHA-256、含 `.xz`/`.vsix`、国内/离线易失败且过不了 `check:i18n`                             | **构建期策展 TypeScript 锁模块**（`server/modules/editor-extensions/curated-tools-lock.ts`，20–30 个精品工具，兼容 `package.mts` 编译且 100% 强哈希校验） |
+| **多依赖 JS LSP 安装** | L2 调用本机 `npm install --prefix`                              | 违背桌面发行包“仅含 `bin/node` 无 `npm`”红线；引入 `postinstall` 供应链风险与 Windows `npm.cmd` `EINVAL`   | **砍掉 L2 `npm` 通道**：纯 JS LSP 通过 `companionPackages` 或预打包单包统一收口回 **L1 零 `npm` 直装**；L2 仅留极薄 `uv` / `go` 兜底                      |
+| **小众语言前端高亮**   | `@shikijs/monaco` + Oniguruma WASM                              | 劫持全局 `setTheme` 击穿 6 套主题；WASM 体积大且触发 CSP 限制                                              | **受控 `shiki/core` + JS Regex 引擎 + 原生 `ITokensProvider`**（仅按需加载未内置小众语言，5,000 行大文件熔断）                                            |
+| **前后端锁文件归属**   | 将平台下载 URL 与 SHA-256 放进 `shared/` 或存为 `server/*.json` | 放 `shared/` 撑大前端首屏包体；存 `server/*.json` 会被 `scripts/linux/package.mts` 漏拷导致安装态 `ENOENT` | **关注点分离 + `.ts` 锁模块**：`shared/lsp` 存底层语言描述符（无环 DAG），下载 URL 与 SHA-256 存 `server/.../curated-tools-lock.ts`                       |
 
 ---
 
@@ -62,8 +63,8 @@
 1. **声明式 `launchSpec` + 4 个正交具名 Hook**：
    - `shared/editor-extensions/types.ts` 新增纯声明式 `LspLaunchSpec`（含 `initializeTimeoutMs`、`fileExtensions`、`hostExtensions`），驱动 `shared/lsp/languages.ts` 与前端语言映射单源派生。
    - `server/modules/lsp/generic-adapter.ts` 统一承载 85% 标准语言，仅通过 `server/modules/lsp/hooks/` 开放 4 个具名钩子：`resolveRootOverride`、`prepareSpawn`、`enrichInitOptions` 与运行时协同钩子 **`attachSessionBridge`**（处理跨实例消息转发、`vscode/content` 与虚拟文档读取）。
-2. **受控只读外部依赖 / 标准库跳转闭环**：
-   - `LspLocation` 增补可选 `externalUri` / `displayPath` / `readOnly: true`；服务端仅对当前活跃 LSP 登记的工具链/依赖目录白名单（`realpath` 复核并强制剔除 `~/.ssh`、`~/.aws`、`.env*`、`$ATELIER_DATA_DIR` 等敏感路径）开放只读读取接口，前端以只读 Monaco Tab 打开。
+2. **受控只读外部依赖 / 标准库跳转闭环（`@external/` 虚拟路径协议）**：
+   - 为无损穿过 Monaco `Location(Uri)` → `registerEditorOpener` → 外部插件 `CodeViewerSurface`（`sdk.workbench.files.readContent`）链路，服务端将命中 `AllowedExternalReadRoots`（`realpath` 复核并强制剔除 `.ssh`/`.aws`/`.env*`/`$ATELIER_DATA_DIR`）的本地 `file://` 目标编码为虚拟路径 `@external/<normalizedAbsPath>`；宿主文件读取层透明路由至只读外部源并返回 `readOnly: true`，`CodeEditorMonaco` 对 `@external/` 自动跳过 `attachModelToBackendLsp`（不发 `didOpen`/`didChange`）。
 3. **SSRF DNS 绑定防护与流式 `release-installer.ts`**：
    - 统一经 `network-guard.ts` 执行 `redirect: 'manual'` 逐跳校验（上限 5 跳）并在底层连接阶段校验 `dns.lookup` 真实解析 IP 非私网/回环，阻断 DNS Rebinding TOCTOU。
    - `release-installer.ts` 采用流式边下边算 SHA-256 与流式落盘解包（支持 `.tar.gz`、单文件 `.gz`、`.zip`，常驻内存 `< 16 MB`）；覆盖更新与卸载前强制先停止目标 LSP 子进程并等待句柄释放，兼容 Windows 文件锁。
