@@ -11,8 +11,8 @@ import { assertSafeExternalHttpsUrl, safeFetchBuffer } from './network-guard.js'
 
 const MAX_TRANSITIVE_PACKAGES = 150;
 const MAX_TOTAL_BYTES = 150 * 1024 * 1024;
-const METADATA_TIMEOUT_MS = 15_000;
-const TARBALL_TIMEOUT_MS = 45_000;
+const METADATA_TIMEOUT_MS = 20_000;
+const TARBALL_TIMEOUT_MS = 60_000;
 const MAX_SINGLE_TARBALL_BYTES = 40 * 1024 * 1024;
 const MAX_CONCURRENCY = 6;
 
@@ -269,12 +269,18 @@ export async function installTransitiveNpmDependencies(
   let totalInstalled = 0;
   let totalBytes = 0;
 
+  let orderedRegistries = [...params.registries];
+  const promoteRegistry = (winner: string) => {
+    if (orderedRegistries[0] === winner) return;
+    orderedRegistries = [winner, ...orderedRegistries.filter((r) => r !== winner)];
+  };
+
   const fetchPackument = (packageName: string): Promise<AbbreviatedPackument> => {
     const cached = packumentCache.get(packageName);
     if (cached) return cached;
     const promise = (async () => {
       let lastErr: unknown = null;
-      for (const registryUrl of params.registries) {
+      for (const registryUrl of [...orderedRegistries]) {
         try {
           const url = `${registryUrl}/${encodePackageName(packageName)}`;
           const { buffer } = await safeFetchBuffer({
@@ -292,6 +298,7 @@ export async function installTransitiveNpmDependencies(
             data.versions &&
             typeof data.versions === 'object'
           ) {
+            promoteRegistry(registryUrl);
             return data;
           }
           throw new Error(`Invalid packument for ${packageName}`);
@@ -463,13 +470,33 @@ export async function installTransitiveNpmDependencies(
           );
         }
 
-        const { buffer: tarGzBuffer } = await safeFetchBuffer({
-          url: tarballUrl,
-          label: '依赖 Tarball 下载地址',
-          timeoutMs: TARBALL_TIMEOUT_MS,
-          maxBytes: MAX_SINGLE_TARBALL_BYTES,
-          fetchImpl: params.fetchImpl,
-        });
+        let tarGzBuffer: Buffer | null = null;
+        let lastTarErr: unknown = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const fetched = await safeFetchBuffer({
+              url: tarballUrl,
+              label: '依赖 Tarball 下载地址',
+              timeoutMs: TARBALL_TIMEOUT_MS,
+              maxBytes: MAX_SINGLE_TARBALL_BYTES,
+              fetchImpl: params.fetchImpl,
+            });
+            tarGzBuffer = fetched.buffer;
+            break;
+          } catch (error) {
+            lastTarErr = error;
+            if (
+              error instanceof AppError &&
+              error.code !== 'UPSTREAM_ERROR' &&
+              error.code !== 'TIMEOUT'
+            ) {
+              throw error;
+            }
+          }
+        }
+        if (!tarGzBuffer) {
+          throw lastTarErr;
+        }
         totalBytes += tarGzBuffer.length;
         if (totalBytes > MAX_TOTAL_BYTES) {
           throw new AppError('INVALID_INPUT', '扩展传递依赖总大小超过安全上限 (150MB)。', 400);

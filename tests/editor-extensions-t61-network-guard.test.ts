@@ -11,6 +11,7 @@ import {
   isOfficialWhitelistedHost,
   isPrivateOrReservedIp,
   safeDownloadStream,
+  safeFetchBuffer,
   shouldUseHttpsProxyForHost,
 } from '#server/modules/editor-extensions/network-guard.js';
 
@@ -135,9 +136,7 @@ test('T6.1: official whitelist channel rejects 302 leaving whitelist and blocks 
 });
 
 test('T6.1: createSafeDnsLookup blocks private IPs and supports Node 24 options.all === true array callback', async () => {
-  const privateLookup = createSafeDnsLookup(async () => [
-    { address: '198.18.0.2', family: 4 },
-  ]);
+  const privateLookup = createSafeDnsLookup(async () => [{ address: '198.18.0.2', family: 4 }]);
 
   await assert.rejects(
     () =>
@@ -150,9 +149,7 @@ test('T6.1: createSafeDnsLookup blocks private IPs and supports Node 24 options.
     /私网或保留地址/,
   );
 
-  const publicLookup = createSafeDnsLookup(async () => [
-    { address: '93.184.216.34', family: 4 },
-  ]);
+  const publicLookup = createSafeDnsLookup(async () => [{ address: '93.184.216.34', family: 4 }]);
 
   const allResult = await new Promise<Array<{ address: string; family: number }>>(
     (resolve, reject) => {
@@ -164,14 +161,12 @@ test('T6.1: createSafeDnsLookup blocks private IPs and supports Node 24 options.
   );
   assert.deepEqual(allResult, [{ address: '93.184.216.34', family: 4 }]);
 
-  const singleResult = await new Promise<{ address: string; family: number }>(
-    (resolve, reject) => {
-      publicLookup('custom-registry.example.com', {}, (err, address, family) => {
-        if (err) reject(err);
-        else resolve({ address: String(address), family: Number(family) });
-      });
-    },
-  );
+  const singleResult = await new Promise<{ address: string; family: number }>((resolve, reject) => {
+    publicLookup('custom-registry.example.com', {}, (err, address, family) => {
+      if (err) reject(err);
+      else resolve({ address: String(address), family: Number(family) });
+    });
+  });
   assert.deepEqual(singleResult, { address: '93.184.216.34', family: 4 });
 });
 
@@ -193,7 +188,10 @@ test('T6.1: custom registry with HTTPS_PROXY uses proxy fetch while enforcing HT
 
   // Even under HTTPS_PROXY, literal private IP or http:// redirect is blocked
   const badRedirectFetch: typeof fetch = async () =>
-    new Response(null, { status: 302, headers: { location: 'http://npm.corp.example.com/insecure' } });
+    new Response(null, {
+      status: 302,
+      headers: { location: 'http://npm.corp.example.com/insecure' },
+    });
   await assert.rejects(
     () =>
       safeDownloadStream({
@@ -219,7 +217,10 @@ test('T6.1 regression: expanded/transition IPv6, NO_PROXY exclusion, HTTP_PROXY-
   }
 
   // NO_PROXY and HTTP_PROXY-only must not bypass DNS pinning
-  assert.equal(shouldUseHttpsProxyForHost({ HTTP_PROXY: 'http://p:8080' }, 'custom.example.com'), false);
+  assert.equal(
+    shouldUseHttpsProxyForHost({ HTTP_PROXY: 'http://p:8080' }, 'custom.example.com'),
+    false,
+  );
   assert.equal(
     shouldUseHttpsProxyForHost(
       { HTTPS_PROXY: 'http://p:8080', NO_PROXY: '.example.com,other.org' },
@@ -257,4 +258,24 @@ test('T6.1 regression: expanded/transition IPv6, NO_PROXY exclusion, HTTP_PROXY-
   assert.equal(secondHopHeaders?.Authorization, undefined);
   assert.equal(secondHopHeaders?.Cookie, undefined);
   assert.equal(secondHopHeaders?.Accept, '*/*');
+});
+
+test('T6.1 regression: official whitelist allows registry.npmmirror.com 302 redirect to cdn.npmmirror.com', async () => {
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://registry.npmmirror.com/')) {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://cdn.npmmirror.com/packages/demo/-/demo-1.0.0.tgz' },
+      });
+    }
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+  };
+  const { buffer, finalUrl } = await safeFetchBuffer({
+    url: 'https://registry.npmmirror.com/demo/-/demo-1.0.0.tgz',
+    label: 'Tarball',
+    fetchImpl,
+  });
+  assert.equal(finalUrl, 'https://cdn.npmmirror.com/packages/demo/-/demo-1.0.0.tgz');
+  assert.equal(buffer.length, 3);
 });

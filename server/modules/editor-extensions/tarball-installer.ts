@@ -389,16 +389,37 @@ export async function installManagedExtensionPackage(
       ? 'native-binary'
       : 'node-script';
 
+    let orderedRegistries = [...registries];
+    const promoteRegistry = (winner: string) => {
+      orderedRegistries = [winner, ...orderedRegistries.filter((r) => r !== winner)];
+    };
+
     const fetchAndExtractPackage = async (
       packageName: string,
       versionTag: string,
       targetDir: string,
     ): Promise<RegistryPackageVersionMeta> => {
       let pkgMeta: RegistryPackageVersionMeta | null = null;
+      let tarGzBuffer: Buffer | null = null;
       let lastError: unknown = null;
-      for (const registryUrl of registries) {
+      for (const registryUrl of orderedRegistries) {
         try {
-          pkgMeta = await fetchPackageVersionMeta(registryUrl, packageName, versionTag, fetchImpl);
+          const metaCandidate = await fetchPackageVersionMeta(
+            registryUrl,
+            packageName,
+            versionTag,
+            fetchImpl,
+          );
+          const fetched = await safeFetchBuffer({
+            url: metaCandidate.tarballUrl,
+            label: 'Tarball 下载地址',
+            timeoutMs: TARBALL_TIMEOUT_MS,
+            maxBytes: MAX_TARBALL_BYTES,
+            fetchImpl,
+          });
+          pkgMeta = metaCandidate;
+          tarGzBuffer = fetched.buffer;
+          promoteRegistry(registryUrl);
           break;
         } catch (error) {
           if (
@@ -411,18 +432,10 @@ export async function installManagedExtensionPackage(
           lastError = error;
         }
       }
-      if (!pkgMeta) {
+      if (!pkgMeta || !tarGzBuffer) {
         const detail = lastError instanceof Error ? lastError.message : String(lastError);
-        throw new AppError('INTERNAL_ERROR', `拉取扩展包元数据失败: ${detail}`, 502);
+        throw new AppError('INTERNAL_ERROR', `拉取扩展包失败: ${detail}`, 502);
       }
-
-      const { buffer: tarGzBuffer } = await safeFetchBuffer({
-        url: pkgMeta.tarballUrl,
-        label: 'Tarball 下载地址',
-        timeoutMs: TARBALL_TIMEOUT_MS,
-        maxBytes: MAX_TARBALL_BYTES,
-        fetchImpl,
-      });
 
       if (!verifySha512Integrity(tarGzBuffer, pkgMeta.integrity)) {
         throw new AppError('INVALID_INPUT', '扩展包 SHA-512 完整性校验失败，已拒绝安装。', 400);
@@ -455,7 +468,7 @@ export async function installManagedExtensionPackage(
     }
     await installTransitiveNpmDependencies({
       stagingDir,
-      registries,
+      registries: orderedRegistries,
       ...(fetchImpl ? { fetchImpl } : {}),
       verifySha512Integrity,
       extractTarGzSafely,

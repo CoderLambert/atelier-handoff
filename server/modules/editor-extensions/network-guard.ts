@@ -16,6 +16,7 @@ export const MAX_REDIRECT_HOPS = 5;
 export const OFFICIAL_WHITELIST_HOSTS: ReadonlySet<string> = new Set([
   'registry.npmjs.org',
   'registry.npmmirror.com',
+  'cdn.npmmirror.com',
   'github.com',
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
@@ -89,7 +90,16 @@ export function isPrivateOrReservedIp(host: string): boolean {
     if (!h) return true;
     const [h0 = 0, h1 = 0, h2 = 0, h3 = 0, h4 = 0, h5 = 0, h6 = 0, h7 = 0] = h;
     // ::/128 and ::1/128
-    if (h0 === 0 && h1 === 0 && h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0 && h6 === 0 && h7 <= 1) {
+    if (
+      h0 === 0 &&
+      h1 === 0 &&
+      h2 === 0 &&
+      h3 === 0 &&
+      h4 === 0 &&
+      h5 === 0 &&
+      h6 === 0 &&
+      h7 <= 1
+    ) {
       return true;
     }
     // ::ffff:0:0/96 (IPv4-mapped) & ::ffff:0:0:0/96 (IPv4-translated RFC 2765)
@@ -100,7 +110,11 @@ export function isPrivateOrReservedIp(host: string): boolean {
       return isPrivateIpv4(hextetsToIpv4(h6, h7));
     }
     // 64:ff9b::/96 (NAT64) & 64:ff9b:1::/48
-    if (h0 === 0x0064 && h1 === 0xff9b && (h2 === 1 || (h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0))) {
+    if (
+      h0 === 0x0064 &&
+      h1 === 0xff9b &&
+      (h2 === 1 || (h2 === 0 && h3 === 0 && h4 === 0 && h5 === 0))
+    ) {
       return h2 === 1 ? true : isPrivateIpv4(hextetsToIpv4(h6, h7));
     }
     // 2002::/16 (6to4)
@@ -192,15 +206,18 @@ export type SafeDnsLookupFn = (
 
 export function createSafeDnsLookup(resolver?: AsyncDnsResolver): SafeDnsLookupFn {
   const resolveAll: AsyncDnsResolver =
-    resolver ??
-    (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
+    resolver ?? (async (hostname: string) => dnsLookup(hostname, { all: true, verbatim: true }));
 
   return (hostname, options, callback) => {
     void resolveAll(hostname)
       .then((records) => {
         if (records.length === 0) {
           callback(
-            new AppError('INVALID_INPUT', `DNS 解析未返回可用地址: ${hostname}`, 400) as NodeJS.ErrnoException,
+            new AppError(
+              'INVALID_INPUT',
+              `DNS 解析未返回可用地址: ${hostname}`,
+              400,
+            ) as NodeJS.ErrnoException,
             '',
           );
           return;
@@ -225,7 +242,11 @@ export function createSafeDnsLookup(resolver?: AsyncDnsResolver): SafeDnsLookupF
         const first = records[0];
         if (!first) {
           callback(
-            new AppError('INVALID_INPUT', `DNS 解析未返回可用地址: ${hostname}`, 400) as NodeJS.ErrnoException,
+            new AppError(
+              'INVALID_INPUT',
+              `DNS 解析未返回可用地址: ${hostname}`,
+              400,
+            ) as NodeJS.ErrnoException,
             '',
           );
           return;
@@ -282,7 +303,13 @@ async function performFetchHop(
 
   if (REDIRECT_STATUSES.has(response.status)) {
     await response.body?.cancel().catch(() => undefined);
-    return { status: response.status, location, contentLength, stream: Readable.from([]), cancel: () => undefined };
+    return {
+      status: response.status,
+      location,
+      contentLength,
+      stream: Readable.from([]),
+      cancel: () => undefined,
+    };
   }
 
   const stream = response.body
@@ -362,11 +389,14 @@ async function performPinnedHttpsHop(
       },
     );
 
-    const deadlineTimer = setTimeout(() => {
-      const err = new AppError('TIMEOUT', `请求超时: ${bareHost}`, 504);
-      activeRes?.destroy(err);
-      req.destroy(err);
-    }, Math.max(1, remainingMs));
+    const deadlineTimer = setTimeout(
+      () => {
+        const err = new AppError('TIMEOUT', `请求超时: ${bareHost}`, 504);
+        activeRes?.destroy(err);
+        req.destroy(err);
+      },
+      Math.max(1, remainingMs),
+    );
 
     req.on('error', (err) => {
       clearTimeout(deadlineTimer);
@@ -472,9 +502,12 @@ export async function safeFetchBuffer(
   const result = await safeDownloadStream(options);
   const chunks: Buffer[] = [];
   let total = 0;
-  const timer = setTimeout(() => {
-    result.stream.destroy(new AppError('TIMEOUT', `${options.label}读取超时。`, 504));
-  }, Math.max(1, deadline - Date.now()));
+  const timer = setTimeout(
+    () => {
+      result.stream.destroy(new AppError('TIMEOUT', `${options.label}读取超时。`, 504));
+    },
+    Math.max(1, deadline - Date.now()),
+  );
   try {
     for await (const chunk of result.stream) {
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
