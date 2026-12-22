@@ -1,10 +1,10 @@
 /**
  * @file 提供 Code Explorer IDE 全局快捷键匹配（Cmd/Ctrl+Shift+F/O）与列表键盘导航（↑/↓/Home/End/Enter/Escape）纯逻辑。
  * @implementation 隔离键盘事件匹配、环形列表索引计算及工作台可见性与编辑器焦点恢复辅助函数，便于无 DOM 单元测试与多视图复用。
- * @updated 2026-12-22T13:15:00-08:00
+ * @updated 2026-12-22T13:28:00-08:00
  */
 
-export type IdeShortcutAction = 'focus-search' | 'focus-outline';
+export type IdeShortcutAction = 'focus-search' | 'focus-replace' | 'focus-outline';
 
 export interface IdeShortcutEventLike {
   readonly metaKey: boolean;
@@ -22,6 +22,7 @@ export function matchIdeShortcut(event: IdeShortcutEventLike): IdeShortcutAction
   if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return null;
   const key = event.key.toLowerCase();
   if (key === 'f') return 'focus-search';
+  if (key === 'h') return 'focus-replace';
   if (key === 'o') return 'focus-outline';
   return null;
 }

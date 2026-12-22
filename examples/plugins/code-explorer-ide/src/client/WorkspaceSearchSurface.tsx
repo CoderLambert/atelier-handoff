@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-22T13:15:00-08:00
+ * @updated 2026-12-22T13:28:00-08:00
  */
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -107,7 +107,10 @@ export function WorkspaceSearchSurface({
 
   const searchGenRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const resultsRef = useRef<HTMLDivElement | null>(null);
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
@@ -237,13 +240,30 @@ export function WorkspaceSearchSurface({
   }, [result, projectId]);
 
   useEffect(() => {
-    return actions.subscribeFocusSearch(() => {
+    return actions.subscribeFocusSearch((opts) => {
       const input = searchInputRef.current;
       if (!input || input.offsetParent === null) return;
+      if (opts?.showReplace) {
+        searchPanel.setShowReplace(true);
+        setPendingReplaceAll(null);
+        if (queryRef.current.trim()) {
+          requestAnimationFrame(() => {
+            const rep = replaceInputRef.current;
+            if (rep && rep.offsetParent !== null) {
+              rep.focus();
+              rep.select();
+            } else {
+              input.focus();
+              input.select();
+            }
+          });
+          return;
+        }
+      }
       input.focus();
       input.select();
     });
-  }, [actions]);
+  }, [actions, searchPanel]);
 
   useEffect(() => {
     if (activeMatchIndex < 0 || !resultsRef.current) return;
@@ -307,7 +327,7 @@ export function WorkspaceSearchSurface({
         else livePaths.push(p);
       }
       if (livePaths.length === 0) {
-        const msg = 'Skipped replace: all target files have unsaved changes in the editor.';
+        const msg = t('search.skippedAllDirty');
         setPendingReplaceAll(null);
         setReplaceSummary(msg);
         sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
@@ -357,15 +377,22 @@ export function WorkspaceSearchSurface({
         ).length;
         const skipNotes: string[] = [];
         if (dirtySkippedSet.size > 0) {
-          skipNotes.push(`skipped ${dirtySkippedSet.size} unsaved file(s)`);
+          skipNotes.push(t('search.skipDirtyNote', { count: dirtySkippedSet.size }));
         }
         if (otherSkippedCount > 0) {
-          skipNotes.push(`skipped ${otherSkippedCount} non-text/unreadable file(s)`);
+          skipNotes.push(t('search.skipOtherNote', { count: otherSkippedCount }));
         }
         const hasSkips = skipNotes.length > 0;
         const msg = hasSkips
-          ? `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s); ${skipNotes.join(', ')}.`
-          : `Replaced ${res.totalReplacements} occurrence(s) in ${res.replacedFiles.length} file(s).`;
+          ? t('search.replacedWithSkips', {
+              count: res.totalReplacements,
+              files: res.replacedFiles.length,
+              notes: skipNotes.join(', '),
+            })
+          : t('search.replacedDone', {
+              count: res.totalReplacements,
+              files: res.replacedFiles.length,
+            });
         setReplaceSummary(msg);
         sdk.ui.toast({
           message: msg,
@@ -445,7 +472,7 @@ export function WorkspaceSearchSurface({
 
   const handleReplaceSingleFile = (filePath: string) => {
     if (dirtyTabSet.has(filePath)) {
-      const msg = `Skipped ${basename(filePath)}: save unsaved changes in the editor before replacing.`;
+      const msg = t('search.skippedSingleDirty', { name: basename(filePath) });
       setReplaceSummary(msg);
       sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
       return;
@@ -455,7 +482,7 @@ export function WorkspaceSearchSurface({
 
   const handleReplaceSingleMatch = (match: SearchMatch) => {
     if (dirtyTabSet.has(match.path)) {
-      const msg = `Skipped ${basename(match.path)}: save unsaved changes in the editor before replacing.`;
+      const msg = t('search.skippedSingleDirty', { name: basename(match.path) });
       setReplaceSummary(msg);
       sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
       return;
@@ -516,6 +543,7 @@ export function WorkspaceSearchSurface({
         {showReplace && (
           <div className="ce-search-row ce-search-row--replace">
             <input
+              ref={replaceInputRef}
               type="text"
               className="ce-input ce-input--replace"
               value={replaceQuery}
@@ -531,11 +559,7 @@ export function WorkspaceSearchSurface({
                 replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
               }
               onClick={handleRequestReplaceAll}
-              title={
-                isResultStale
-                  ? 'Search options changed — run Search again before replacing'
-                  : 'Replace all matches in shown files'
-              }
+              title={isResultStale ? t('search.replaceStaleTitle') : t('search.replaceAllTitle')}
             >
               <ReplaceAll size={12} aria-hidden="true" />
               <span>{t('search.replaceAll')}</span>
@@ -600,7 +624,7 @@ export function WorkspaceSearchSurface({
         {showFilters && (
           <div className="ce-search-filters">
             <label className="ce-search-filter-field">
-              <span className="ce-search-filter-label">Files to include</span>
+              <span className="ce-search-filter-label">{t('search.filesToInclude')}</span>
               <input
                 type="text"
                 className="ce-input ce-input--filter"
@@ -611,7 +635,7 @@ export function WorkspaceSearchSurface({
               />
             </label>
             <label className="ce-search-filter-field">
-              <span className="ce-search-filter-label">Files to exclude</span>
+              <span className="ce-search-filter-label">{t('search.filesToExclude')}</span>
               <input
                 type="text"
                 className="ce-input ce-input--filter"
@@ -629,7 +653,7 @@ export function WorkspaceSearchSurface({
         <div
           className="ce-replace-confirm"
           role="alertdialog"
-          aria-label="Confirm replace all"
+          aria-label={t('search.confirmReplaceAria')}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && !replacing) {
               e.stopPropagation();
@@ -641,26 +665,39 @@ export function WorkspaceSearchSurface({
             <AlertTriangle size={13} className="ce-dialog-warn-icon" aria-hidden="true" />
             <span>
               {pendingReplaceAll.eligiblePaths.length > 0
-                ? `Replace ${pendingReplaceAll.eligibleMatchCount} match(es) in ${pendingReplaceAll.eligiblePaths.length} file(s)?`
-                : 'All matched files have unsaved changes'}
+                ? t('search.confirmReplaceTitle', {
+                    matches: pendingReplaceAll.eligibleMatchCount,
+                    files: pendingReplaceAll.eligiblePaths.length,
+                  })
+                : t('search.confirmReplaceAllDirty')}
             </span>
           </div>
           {pendingReplaceAll.truncated && (
             <p className="ce-replace-confirm-note">
-              {`Search results are capped (${pendingReplaceAll.truncatedReason === 'maxFiles' ? 'max files' : 'max matches'}). Replace All will only modify the ${pendingReplaceAll.eligiblePaths.length} matched file(s) currently listed.`}
+              {t('search.confirmReplaceCapped', {
+                reason:
+                  pendingReplaceAll.truncatedReason === 'maxFiles'
+                    ? t('search.cappedReasonFiles')
+                    : t('search.cappedReasonMatches'),
+                files: pendingReplaceAll.eligiblePaths.length,
+              })}
             </p>
           )}
           {pendingReplaceAll.dirtyPaths.length > 0 && (
             <div className="ce-replace-confirm-dirty">
               <strong>
-                {`Skipping ${pendingReplaceAll.dirtyPaths.length} unsaved open tab(s) — save first to include:`}
+                {t('search.confirmReplaceSkipping', { count: pendingReplaceAll.dirtyPaths.length })}
               </strong>
               <ul className="ce-dialog-dirty-list">
                 {pendingReplaceAll.dirtyPaths.slice(0, 5).map((p) => (
                   <li key={p}>{p}</li>
                 ))}
                 {pendingReplaceAll.dirtyPaths.length > 5 && (
-                  <li>{`... and ${pendingReplaceAll.dirtyPaths.length - 5} more`}</li>
+                  <li>
+                    {t('search.confirmReplaceMore', {
+                      count: pendingReplaceAll.dirtyPaths.length - 5,
+                    })}
+                  </li>
                 )}
               </ul>
             </div>
@@ -686,7 +723,7 @@ export function WorkspaceSearchSurface({
                 })
               }
             >
-              {replacing ? 'Replacing...' : 'Confirm Replace'}
+              {replacing ? t('search.replacing') : t('search.confirmReplaceBtn')}
             </button>
           </div>
         </div>
@@ -706,12 +743,14 @@ export function WorkspaceSearchSurface({
 
       {result ? (
         <div className="ce-search-summary">
-          {`${totalMatches} match(es) in ${grouped.length} file(s) · scanned ${result.scannedFiles || 0} file(s)${result.truncated ? ' (capped)' : ''}${isResultStale ? ' · inputs changed, re-run Search to replace' : ''}`}
+          {`${t('search.summary', {
+            matches: totalMatches,
+            files: grouped.length,
+            scanned: result.scannedFiles || 0,
+          })}${result.truncated ? t('search.summaryCapped') : ''}${isResultStale ? t('search.summaryStale') : ''}`}
         </div>
       ) : (
-        <div className="ce-search-summary">
-          Tip: Click any match to open that file at the matching line.
-        </div>
+        <div className="ce-search-summary">{t('search.tip')}</div>
       )}
 
       <div
@@ -727,11 +766,8 @@ export function WorkspaceSearchSurface({
                 <span className="ce-search-group-path">{filePath}</span>
                 <span className="ce-search-group-right">
                   {isFileDirty && (
-                    <span
-                      className="ce-pill ce-pill--dirty"
-                      title="Has unsaved changes in editor; save before replacing"
-                    >
-                      Unsaved
+                    <span className="ce-pill ce-pill--dirty" title={t('search.unsavedFileTitle')}>
+                      {t('search.unsaved')}
                     </span>
                   )}
                   <span className="ce-pill ce-pill--muted">{list.length}</span>
@@ -742,10 +778,10 @@ export function WorkspaceSearchSurface({
                       disabled={replacing || isFileDirty || isResultStale}
                       title={
                         isFileDirty
-                          ? 'Save unsaved changes in editor before replacing'
-                          : `Replace all in ${basename(filePath)}`
+                          ? t('search.saveBeforeReplaceTitle')
+                          : t('search.replaceInFileTitle', { name: basename(filePath) })
                       }
-                      aria-label={`Replace all in ${filePath}`}
+                      aria-label={t('search.replaceInFileAria', { path: filePath })}
                       onClick={() => handleReplaceSingleFile(filePath)}
                     >
                       <ReplaceAll size={11} aria-hidden="true" />
@@ -789,10 +825,10 @@ export function WorkspaceSearchSurface({
                         disabled={replacing || isFileDirty || isResultStale}
                         title={
                           isFileDirty
-                            ? 'Save unsaved changes in editor before replacing'
-                            : `Replace match at line ${m.line}`
+                            ? t('search.saveBeforeReplaceTitle')
+                            : t('search.replaceMatchTitle', { line: m.line })
                         }
-                        aria-label={`Replace match at ${m.path}:${m.line}`}
+                        aria-label={t('search.replaceMatchAria', { path: m.path, line: m.line })}
                         onClick={() => handleReplaceSingleMatch(m)}
                       >
                         <Replace size={11} aria-hidden="true" />

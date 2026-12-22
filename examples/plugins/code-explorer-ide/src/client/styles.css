@@ -463,19 +463,27 @@
 
 [data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {
   padding: 6px 8px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 [data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {
   flex-direction: column;
   align-items: stretch;
+  min-width: 0;
+  width: 100%;
 }
 
 [data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {
-  flex: none;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
 }
 
 [data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {
-  justify-content: flex-end;
+  justify-content: space-between;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-summary {
@@ -1985,10 +1993,17 @@
   flex-shrink: 0;
 }
 
-[data-plugin-id='community.code-explorer-ide'] .ce-input--replace,
+[data-plugin-id='community.code-explorer-ide'] .ce-input--replace {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-input--filter {
   flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {

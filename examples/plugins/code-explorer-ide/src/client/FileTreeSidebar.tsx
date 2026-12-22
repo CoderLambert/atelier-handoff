@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T13:15:00-08:00
+ * @updated 2026-12-22T13:28:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1472,7 +1472,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               ref={contextMenuRef}
               className="ce-context-menu"
               role="menu"
-              aria-label="File tree actions"
+              aria-label={t('explorer.menuAria')}
               style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
             >
               {contextMenu.isDirectory ? (
@@ -1484,7 +1484,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     onClick={() => void startInlineCreate('create-file', contextMenu.targetPath)}
                   >
                     <FilePlus2 size={13} aria-hidden="true" />
-                    <span>New File...</span>
+                    <span>{t('explorer.menuNewFile')}</span>
                   </button>
                   <button
                     type="button"
@@ -1493,7 +1493,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     onClick={() => void startInlineCreate('create-dir', contextMenu.targetPath)}
                   >
                     <FolderPlus size={13} aria-hidden="true" />
-                    <span>New Folder...</span>
+                    <span>{t('explorer.menuNewFolder')}</span>
                   </button>
                 </>
               ) : (
@@ -1513,7 +1513,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     }}
                   >
                     <FileCode2 size={13} aria-hidden="true" />
-                    <span>Open</span>
+                    <span>{t('explorer.menuOpen')}</span>
                   </button>
                   <button
                     type="button"
@@ -1526,7 +1526,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                   >
                     <Pin size={13} aria-hidden="true" />
                     <span>
-                      {pinned.includes(contextMenu.targetPath) ? 'Unpin File' : 'Pin File'}
+                      {pinned.includes(contextMenu.targetPath)
+                        ? t('explorer.menuUnpinFile')
+                        : t('explorer.menuPinFile')}
                     </span>
                   </button>
                 </>
@@ -1544,7 +1546,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     }
                   >
                     <Pencil size={13} aria-hidden="true" />
-                    <span>Rename</span>
+                    <span>{t('explorer.menuRename')}</span>
                     <span className="ce-context-kbd">F2</span>
                   </button>
                   <button
@@ -1555,7 +1557,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       void copyText(contextMenu.targetPath)
                         .then(() =>
                           sdk.ui.toast({
-                            message: 'Copied relative path',
+                            message: t('explorer.menuCopiedRelativePath'),
                             tone: 'info',
                             durationMs: 1400,
                           }),
@@ -1565,7 +1567,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     }}
                   >
                     <Copy size={13} aria-hidden="true" />
-                    <span>Copy Relative Path</span>
+                    <span>{t('explorer.menuCopyRelativePath')}</span>
                   </button>
                   <div className="ce-context-sep" role="separator" />
                   <button
@@ -1575,7 +1577,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     onClick={() => requestDelete(contextMenu.targetPath, contextMenu.isDirectory)}
                   >
                     <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete</span>
+                    <span>{t('explorer.menuDelete')}</span>
                     <span className="ce-context-kbd">Del</span>
                   </button>
                 </>
@@ -1644,9 +1646,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 <h3 id="ce-confirm-title" className="ce-dialog-title">
                   {pendingConfirm.kind === 'delete'
                     ? pendingConfirm.isDirectory
-                      ? 'Delete folder and its contents?'
-                      : 'Delete file?'
-                    : 'Rename with unsaved drafts?'}
+                      ? t('explorer.dialogDeleteFolderTitle')
+                      : t('explorer.dialogDeleteFileTitle')
+                    : t('explorer.dialogRenameDirtyTitle')}
                 </h3>
               </div>
 
@@ -1654,23 +1656,27 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 {pendingConfirm.kind === 'delete' ? (
                   <>
                     <p className="ce-dialog-text">
-                      This will permanently remove{' '}
-                      <code className="ce-dialog-path">{pendingConfirm.targetPath}</code>
                       {pendingConfirm.isDirectory
-                        ? ' and all nested files from the workspace.'
-                        : ' from the workspace.'}
+                        ? t('explorer.dialogDeleteFolderDesc', { path: pendingConfirm.targetPath })
+                        : t('explorer.dialogDeleteFileDesc', { path: pendingConfirm.targetPath })}
                     </p>
                     {pendingConfirm.dirtyPaths.length > 0 && (
                       <div className="ce-dialog-dirty-box">
                         <strong>
-                          {`${pendingConfirm.dirtyPaths.length} open tab(s) have unsaved changes that will be discarded:`}
+                          {t('explorer.dialogDeleteDirtyWarn', {
+                            count: pendingConfirm.dirtyPaths.length,
+                          })}
                         </strong>
                         <ul className="ce-dialog-dirty-list">
                           {pendingConfirm.dirtyPaths.slice(0, 5).map((p) => (
                             <li key={p}>{p}</li>
                           ))}
                           {pendingConfirm.dirtyPaths.length > 5 && (
-                            <li>{`... and ${pendingConfirm.dirtyPaths.length - 5} more`}</li>
+                            <li>
+                              {t('explorer.dialogMoreItems', {
+                                count: pendingConfirm.dirtyPaths.length - 5,
+                              })}
+                            </li>
                           )}
                         </ul>
                       </div>
@@ -1679,9 +1685,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 ) : (
                   <>
                     <p className="ce-dialog-text">
-                      Renaming <code className="ce-dialog-path">{pendingConfirm.fromPath}</code> to{' '}
-                      <code className="ce-dialog-path">{pendingConfirm.toPath}</code> affects{' '}
-                      {`${pendingConfirm.dirtyPaths.length} unsaved tab(s). Their unsaved drafts will move to the new path.`}
+                      {t('explorer.dialogRenameDirtyDesc', {
+                        from: pendingConfirm.fromPath,
+                        to: pendingConfirm.toPath,
+                        count: pendingConfirm.dirtyPaths.length,
+                      })}
                     </p>
                     <div className="ce-dialog-dirty-box">
                       <ul className="ce-dialog-dirty-list">
@@ -1689,7 +1697,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                           <li key={p}>{p}</li>
                         ))}
                         {pendingConfirm.dirtyPaths.length > 5 && (
-                          <li>{`... and ${pendingConfirm.dirtyPaths.length - 5} more`}</li>
+                          <li>
+                            {t('explorer.dialogMoreItems', {
+                              count: pendingConfirm.dirtyPaths.length - 5,
+                            })}
+                          </li>
                         )}
                       </ul>
                     </div>
@@ -1714,7 +1726,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
                   }}
                 >
-                  Cancel
+                  {t('explorer.cancel')}
                 </button>
                 {pendingConfirm.kind === 'delete' ? (
                   <button
@@ -1725,7 +1737,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       void performDelete(pendingConfirm.targetPath, pendingConfirm.isDirectory)
                     }
                   >
-                    {mutating ? 'Deleting...' : 'Delete Permanently'}
+                    {mutating ? t('explorer.dialogDeleting') : t('explorer.dialogDeleteConfirm')}
                   </button>
                 ) : (
                   <button
@@ -1741,7 +1753,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       )
                     }
                   >
-                    {mutating ? 'Renaming...' : 'Rename & Keep Drafts'}
+                    {mutating ? t('explorer.dialogRenaming') : t('explorer.dialogRenameConfirm')}
                   </button>
                 )}
               </div>

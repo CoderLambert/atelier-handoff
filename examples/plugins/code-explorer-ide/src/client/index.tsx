@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-22T13:15:00-08:00
+ * @updated 2026-12-22T13:28:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -86,7 +86,7 @@ function injectStyles(): () => void {
 let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
 const quickOpenListeners = new Set<() => void>();
-const focusSearchListeners = new Set<() => void>();
+const focusSearchListeners = new Set<(options?: { readonly showReplace?: boolean }) => void>();
 const focusOutlineListeners = new Set<() => void>();
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
@@ -1106,12 +1106,25 @@ export function activate(sdk: AtelierHostSDK): void {
     }
   };
 
-  const triggerFocusSearch = () => {
+  const triggerFocusSearch = (showReplace = false) => {
     const focused = sdk.ui.focusSlot?.('ide-sidebar', 'workspace-search');
     if (!focused) {
       actions.openSearchSurface();
     }
-    emitFocusListeners(focusSearchListeners);
+    const notify = () => {
+      for (const listener of focusSearchListeners) {
+        try {
+          listener({ showReplace });
+        } catch {
+          // isolate individual listener errors
+        }
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(notify);
+    } else {
+      notify();
+    }
   };
 
   const triggerFocusOutline = () => {
@@ -1126,7 +1139,9 @@ export function activate(sdk: AtelierHostSDK): void {
       event.preventDefault();
       event.stopPropagation();
       if (action === 'focus-search') {
-        triggerFocusSearch();
+        triggerFocusSearch(false);
+      } else if (action === 'focus-replace') {
+        triggerFocusSearch(true);
       } else if (action === 'focus-outline') {
         triggerFocusOutline();
       }
@@ -1220,7 +1235,12 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerCommand({
       id: 'open-search',
       title: 'Code Explorer: Search in Workspace',
-      run: () => triggerFocusSearch(),
+      run: () => triggerFocusSearch(false),
+    }),
+    sdk.ui.registerCommand({
+      id: 'open-replace',
+      title: 'Code Explorer: Replace in Workspace',
+      run: () => triggerFocusSearch(true),
     }),
     sdk.ui.registerCommand({
       id: 'focus-outline',

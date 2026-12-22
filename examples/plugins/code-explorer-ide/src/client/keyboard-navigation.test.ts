@@ -1,7 +1,7 @@
 /**
  * @file 验证 Code Explorer IDE 快捷键匹配（Cmd/Ctrl+Shift+F/O）与列表键盘导航（↑/↓/Home/End/Enter/Escape）纯逻辑。
  * @implementation 覆盖修饰键组合、IME 组合态/防重入过滤、空列表边界及环形上下导航状态迁移。
- * @updated 2026-12-22T13:05:00-08:00
+ * @updated 2026-12-22T13:28:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -96,4 +96,41 @@ test('resolveListNavigationKey handles ArrowDown, ArrowUp wrap-around, Home, End
   assert.deepEqual(resolveListNavigationKey('Enter', 1, 3), { action: 'select', nextIndex: 1 });
   assert.deepEqual(resolveListNavigationKey('Escape', 1, 3), { action: 'escape', nextIndex: 1 });
   assert.deepEqual(resolveListNavigationKey('a', 1, 3), { action: 'none', nextIndex: 1 });
+});
+
+test('matchIdeShortcut recognizes Cmd/Ctrl+Shift+H as focus-replace and ignores Cmd+H without Shift', () => {
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'H' }),
+    'focus-replace',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'h' }),
+    'focus-replace',
+  );
+  assert.equal(
+    matchIdeShortcut({ metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'h' }),
+    null,
+  );
+});
+
+test('i18n covers WorkspaceSearch summary/replace and FileTree context menu/dialog strings in zh-CN and en-US', async () => {
+  const { formatPluginMessage } = await import('./i18n');
+  const zhSummary = formatPluginMessage('zh', 'search.summary', {
+    matches: 3,
+    files: 2,
+    scanned: 10,
+  });
+  assert.match(zhSummary, /3/);
+  assert.match(zhSummary, /2/);
+  assert.match(zhSummary, /10/);
+  assert.match(zhSummary, /匹配/);
+
+  const zhInclude = formatPluginMessage('zh', 'search.filesToInclude');
+  assert.equal(zhInclude, '包含的文件');
+
+  const zhMenuNewFile = formatPluginMessage('zh', 'explorer.menuNewFile');
+  assert.equal(zhMenuNewFile, '新建文件...');
+
+  const enMenuCopy = formatPluginMessage('en', 'explorer.menuCopyRelativePath');
+  assert.equal(enMenuCopy, 'Copy Relative Path');
 });
