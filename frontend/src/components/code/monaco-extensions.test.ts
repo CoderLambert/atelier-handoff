@@ -2667,6 +2667,10 @@ test('inlineGitBlame reschedules after async model content hydration and getMode
     await new Promise((r) => setTimeout(r, 45));
     assert.equal(fetchCalls, 1);
     assert.equal(rendered.length, 1);
+    assert.equal(
+      (rendered[0] as { options?: { showIfCollapsed?: boolean } }).options?.showIfCollapsed,
+      true,
+    );
   } finally {
     disposable.dispose();
   }
