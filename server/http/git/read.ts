@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
- * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；行级 blame 在非 Git 项目上静默返回 null。
- * @updated 2026-12-22T12:01:00-08:00
+ * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；概览与行级 blame 在非 Git 项目上静默返回 200。
+ * @updated 2026-12-22T12:15:00-08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -40,6 +40,20 @@ interface GitReadOptions {
   desktopPaired: boolean;
   streams: Set<ServerResponse>;
   isShuttingDown: () => boolean;
+}
+
+async function openProjectGitIfRepository(
+  projectPath: string,
+  signal: AbortSignal,
+): Promise<LocalGit | null> {
+  try {
+    return await LocalGit.open(projectPath, signal);
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'GIT_NOT_REPOSITORY') {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export function readProjectGit(
@@ -100,6 +114,13 @@ export function readProjectGit(
         return json(res, await readFileDiff(git, path, layer, signal));
       }
     }
+    if (parts.length === 4) {
+      const git = await openProjectGitIfRepository(project.path, signal);
+      if (!git) {
+        return json(res, { worktrees: [], branches: [], isRepository: false });
+      }
+      return json(res, { ...(await worktrees.overview(project, git, signal)), isRepository: true });
+    }
     if (parts.length === 5 && section === 'blame') {
       const path = gitPath.parse(url.searchParams.get('path'));
       const line = z.coerce
@@ -108,14 +129,9 @@ export function readProjectGit(
         .min(1)
         .max(1_000_000)
         .parse(url.searchParams.get('line'));
-      let git: LocalGit;
-      try {
-        git = await LocalGit.open(project.path, signal);
-      } catch (error) {
-        if (error instanceof AppError && error.code === 'GIT_NOT_REPOSITORY') {
-          return json(res, { blame: null, isRepository: false });
-        }
-        throw error;
+      const git = await openProjectGitIfRepository(project.path, signal);
+      if (!git) {
+        return json(res, { blame: null, isRepository: false });
       }
       return json(res, {
         blame: await readGitLineBlame(git, path, line, signal),
@@ -124,7 +140,6 @@ export function readProjectGit(
     }
     // Fallback also probes the project repository before reporting an unknown Git path.
     const git = await LocalGit.open(project.path, signal);
-    if (parts.length === 4) return json(res, await worktrees.overview(project, git, signal));
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));
       const offset = z.coerce

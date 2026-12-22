@@ -172,3 +172,72 @@ test('GET /api/projects/:id/git/blame returns 200 { blame: null, isRepository: f
     await rm(nonGitDir, { recursive: true, force: true });
   }
 });
+
+test('GET /api/projects/:id/git returns 200 { worktrees: [], branches: [], isRepository: false } on non-Git project', async () => {
+  const nonGitDir = await mkdtemp(join(tmpdir(), 'atelier-git-overview-nongit-'));
+  try {
+    let statusCode = 0;
+    let body = '';
+    const req = new EventEmitter() as IncomingMessage;
+    const res = Object.assign(new EventEmitter(), {
+      writeHead(code: number) {
+        statusCode = code;
+        return this;
+      },
+      end(chunk?: string | Buffer) {
+        if (chunk) body += String(chunk);
+        return this;
+      },
+    }) as unknown as ServerResponse;
+
+    const store = {
+      directory: nonGitDir,
+      gitCommitOperations: {},
+    } as unknown as CommitPlanStore;
+
+    await readProjectGit(
+      {
+        store,
+        worktrees: {
+          checkout: async () => {
+            throw new Error('unused');
+          },
+          overview: async () => {
+            throw new Error('unused');
+          },
+          resolveLocation: async () => {
+            throw new Error('unused');
+          },
+        },
+        commitAnalyses: {
+          progress: () => {
+            throw new Error('unused');
+          },
+        },
+        desktopPaired: false,
+        streams: new Set(),
+        isShuttingDown: () => false,
+      },
+      {
+        method: 'GET',
+        req,
+        res,
+        url: new URL('http://127.0.0.1/api/projects/p-nongit/git'),
+        parts: ['api', 'projects', 'p-nongit', 'git'],
+      },
+      {
+        id: 'p-nongit',
+        name: 'Non-Git Project',
+        path: nonGitDir,
+        branch: '',
+        available: true,
+        createdAt: new Date().toISOString(),
+      },
+    );
+
+    assert.equal(statusCode, 200);
+    assert.deepEqual(JSON.parse(body), { worktrees: [], branches: [], isRepository: false });
+  } finally {
+    await rm(nonGitDir, { recursive: true, force: true });
+  }
+});

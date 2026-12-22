@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
  * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-16T08:41:00-08:00
+ * @updated 2026-12-22T12:15:00-08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -230,7 +230,8 @@ export function GitBoard({
   }, [refresh]);
 
   const isNotRepository =
-    overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY';
+    overview.data?.isRepository === false ||
+    (overview.error instanceof ApiError && overview.error.code === 'GIT_NOT_REPOSITORY');
   const notifyNotRepository = useCallback(() => {
     showToast(t('workspace.notRepository'), 'error');
   }, [showToast, t]);

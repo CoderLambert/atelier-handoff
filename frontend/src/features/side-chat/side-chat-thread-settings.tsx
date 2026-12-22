@@ -1,7 +1,7 @@
 /**
  * @file 管理单条侧聊的上下文提示及会话操作。
  * @implementation 确认模式、工作树、转正或删除操作，并等待当前会话闲置。
- * @updated 2026-11-30T00:32+08:00
+ * @updated 2026-12-22T12:15:00-08:00
  */
 import { useRef, useState } from 'react';
 import { Ellipsis, GitBranch, ShieldCheck } from 'lucide-react';
@@ -281,11 +281,14 @@ function SideChatWorktree({
   onBusy: (busy: boolean) => void;
 }) {
   const { t } = useUiTranslation('chat');
+  const { t: tGit } = useUiTranslation('git');
   const { overview } = useGitOverview(projectId);
   const create = useCreateSideChatWorktree(parentSessionId, sessionId, projectId);
   if (overview.isPending) return <p role="status">{t('sideChat.loading')}</p>;
   if (overview.isError)
     return <p role="alert">{translateError(overview.error, t('sideChat.actionFailed'))}</p>;
+  if (overview.data.isRepository === false)
+    return <p role="alert">{tGit('errors.notRepository')}</p>;
   return (
     <DevelopmentWorktreeForm
       projectId={projectId}
