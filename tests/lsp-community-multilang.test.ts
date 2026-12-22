@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {chmod, mkdir, mkdtemp, readFile, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -199,14 +199,13 @@ test('adapters: HTML/CSS/JSON/YAML/C++/Java community LSPs resolve roots and bin
   try {
     const projectDir = join(dir, 'proj');
     const binDir = join(dir, 'bin');
-    const localNodeBin = join(projectDir, 'node_modules', '.bin');
     await mkdir(join(projectDir, 'src'), { recursive: true });
     await writeFile(join(projectDir, 'compile_commands.json'), '[]', 'utf8');
     await writeFile(join(projectDir, 'pom.xml'), '<project/>', 'utf8');
 
-    const htmlBin = await createFakeBin(localNodeBin, 'vscode-html-language-server');
-    const cssBin = await createFakeBin(localNodeBin, 'vscode-css-language-server');
-    const jsonBin = await createFakeBin(localNodeBin, 'vscode-json-language-server');
+    const htmlBin = await createFakeBin(binDir, 'vscode-html-language-server');
+    const cssBin = await createFakeBin(binDir, 'vscode-css-language-server');
+    const jsonBin = await createFakeBin(binDir, 'vscode-json-language-server');
     const yamlBin = await createFakeBin(binDir, 'yaml-language-server');
     const clangdBin = await createFakeBin(binDir, 'clangd');
     const jdtlsBin = await createFakeBin(binDir, 'jdtls');
@@ -420,5 +419,96 @@ process.stdin.on('data', (chunk) => {
     await new Promise<void>((r) => server.close(() => r()));
     await manager.disposeAll();
     await rm(workRoot, { recursive: true, force: true });
+  }
+});
+
+test('security & protocol: Node LSP adapters use resolveWorkspaceNodePackage (never .bin/*), block escaping symlinks, pass provideFormatter, and isolate jdtls -data', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-lsp-sec-proto-'));
+  const outside = await mkdtemp(join(tmpdir(), 'atelier-lsp-outside-'));
+  try {
+    const projectDir = join(dir, 'proj');
+    const dataDir = join(dir, 'data');
+    const binDir = join(dir, 'bin');
+    await mkdir(projectDir, { recursive: true });
+    await writeFile(join(projectDir, 'package.json'), '{"name":"demo"}', 'utf8');
+
+    // Stage a real workspace package in node_modules/vscode-langservers-extracted
+    const pkgDir = join(projectDir, 'node_modules', 'vscode-langservers-extracted');
+    await mkdir(join(pkgDir, 'bin'), { recursive: true });
+    await writeFile(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({
+        name: 'vscode-langservers-extracted',
+        version: '4.10.0',
+        bin: {
+          'vscode-html-language-server': 'bin/vscode-html-language-server',
+          'vscode-css-language-server': 'bin/vscode-css-language-server',
+          'vscode-json-language-server': 'bin/vscode-json-language-server',
+        },
+      }),
+      'utf8',
+    );
+    const htmlJs = join(pkgDir, 'bin', 'vscode-html-language-server');
+    const cssJs = join(pkgDir, 'bin', 'vscode-css-language-server');
+    const jsonJs = join(pkgDir, 'bin', 'vscode-json-language-server');
+    await writeFile(htmlJs, '// html ls\n', 'utf8');
+    await writeFile(cssJs, '// css ls\n', 'utf8');
+    await writeFile(jsonJs, '// json ls\n', 'utf8');
+
+    // Also place a decoy untrusted .bin/yaml-language-server script — MUST be ignored
+    const decoyBin = await createFakeBin(join(projectDir, 'node_modules', '.bin'), 'yaml-language-server');
+    assert(decoyBin);
+
+    // Stage jdtls on PATH
+    const jdtlsBin = await createFakeBin(binDir, 'jdtls');
+
+    const probe: LspProbeEnv = { env: { PATH: binDir }, homeDir: dir, platform: 'linux' };
+    const adapters = createDefaultLspAdapters(probe, { dataDir });
+    const byId = new Map(adapters.map((a) => [a.id, a]));
+
+    // HTML/CSS/JSON must resolve via process.execPath + JS entry (NOT .bin/*) and include provideFormatter
+    const htmlSpawn = await byId.get('html')?.resolveSpawn(projectDir, projectDir);
+    assert(htmlSpawn);
+    assert.equal(htmlSpawn.command, process.execPath);
+    assert.equal(htmlSpawn.args?.[0], htmlJs);
+    assert.equal(htmlSpawn.args?.[1], '--stdio');
+    assert.equal(htmlSpawn.initializationOptions?.provideFormatter, true);
+
+    const cssSpawn = await byId.get('css')?.resolveSpawn(projectDir, projectDir);
+    assert(cssSpawn);
+    assert.equal(cssSpawn.command, process.execPath);
+    assert.equal(cssSpawn.initializationOptions?.provideFormatter, true);
+
+    const jsonSpawn = await byId.get('json')?.resolveSpawn(projectDir, projectDir);
+    assert(jsonSpawn);
+    assert.equal(jsonSpawn.command, process.execPath);
+    assert.equal(jsonSpawn.initializationOptions?.provideFormatter, true);
+
+    // Untrusted workspace .bin/yaml-language-server must NOT be executed
+    const yamlSpawn = await byId.get('yaml')?.resolveSpawn(projectDir, projectDir);
+    assert.equal(yamlSpawn, null, 'must never spawn workspace node_modules/.bin/* directly');
+
+    // Replace html entry with an escaping symlink outside projectDir -> must be rejected
+    const evilFile = join(outside, 'evil.js');
+    await writeFile(evilFile, 'evil', 'utf8');
+    await rm(htmlJs);
+    await symlink(evilFile, htmlJs);
+    const blockedHtml = await byId.get('html')?.resolveSpawn(projectDir, projectDir);
+    assert.equal(blockedHtml, null, 'escaping symlink in workspace node_modules must be rejected');
+
+    // Java jdtls must receive isolated -data <dataDir>/lsp-cache/jdtls/<hash>
+    const javaSpawn = await byId.get('java')?.resolveSpawn(projectDir, projectDir);
+    assert(javaSpawn);
+    assert.equal(javaSpawn.command, jdtlsBin);
+    assert.equal(javaSpawn.args?.[0], '-data');
+    assert(javaSpawn.args?.[1]?.startsWith(join(dataDir, 'lsp-cache', 'jdtls')));
+
+    // lsp.css must NOT recommend on bare package.json alone
+    const cssManifest = findBuiltinEditorExtensionByLspServerId('css');
+    assert(cssManifest);
+    assert.equal(cssManifest.recommendWhen?.anyFiles?.includes('package.json'), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
   }
 });

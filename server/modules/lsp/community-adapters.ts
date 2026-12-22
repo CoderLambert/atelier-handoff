@@ -1,9 +1,10 @@
 /**
  * @file 提供社区成熟多语言 LSP 适配器（Ruff、VS Code HTML/CSS/JSON、Red Hat YAML、LLVM clangd、Eclipse JDT LS）。
- * @implementation 纯标准 LSP 协议对接，严禁手写语言分析或 Quick Fix；统一探测项目本地依赖、虚拟环境与系统 PATH，注入各社区 LSP 推荐默认配置。
- * @updated 2026-12-21T22:02:00-08:00
+ * @implementation 纯标准 LSP 协议对接，严禁手写语言分析或 Quick Fix；工作区 Node 依赖严格经 resolveWorkspaceNodePackage (package.json#bin + realpath + isPathInside) 以 process.execPath 启动，严禁直接 spawn 工作区 node_modules/.bin/*。
+ * @updated 2026-12-22T01:00:00-08:00
  */
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
 import {
   CPP_EXTENSIONS,
   CPP_LANGUAGE_IDS,
@@ -20,6 +21,7 @@ import {
   YAML_EXTENSIONS,
   YAML_LANGUAGE_IDS,
 } from '#shared/lsp/index.js';
+import { resolveWorkspaceNodePackage } from '../editor-extensions/index.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
 import {
   findExecutableInDirs,
@@ -29,27 +31,17 @@ import {
   type LspProbeEnv,
 } from './probe-helpers.js';
 
-function getNodeAndPathProbeDirs(root: string, projectRoot: string, probe?: LspProbeEnv): string[] {
-  const dirs = [join(root, 'node_modules', '.bin')];
-  if (projectRoot !== root) {
-    dirs.push(join(projectRoot, 'node_modules', '.bin'));
-  }
-  dirs.push(...getPathDirs(probe));
-  return dirs;
-}
-
 export function createRuffServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   const platform = probe?.platform ?? process.platform;
   return {
     id: 'ruff',
     languageIds: PYTHON_LANGUAGE_IDS,
     extensions: PYTHON_EXTENSIONS,
-    priority: 95,
     resolveRoot: (absoluteFilePath, projectRoot) =>
       findNearestRoot({
         absoluteFilePath,
         projectRoot,
-        includeMarkers: ['ruff.toml', '.ruff.toml', 'pyproject.toml', 'setup.py', 'requirements.txt'],
+        includeMarkers: ['ruff.toml', '.ruff.toml', 'pyproject.toml', 'setup.cfg'],
       }),
     async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
       const dirs = getPythonProbeDirs(root, projectRoot, probe);
@@ -69,10 +61,12 @@ export function createRuffServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
 
 function createNodeStdioLanguageServerAdapter(options: {
   readonly id: string;
+  readonly packageName: string;
   readonly binary: string;
   readonly languageIds: readonly string[];
   readonly extensions: readonly string[];
   readonly rootMarkers: readonly string[];
+  readonly initializationOptions?: Readonly<Record<string, unknown>>;
   readonly defaultSettings?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly probe?: LspProbeEnv;
 }): LspServerAdapter {
@@ -88,16 +82,42 @@ function createNodeStdioLanguageServerAdapter(options: {
         includeMarkers: options.rootMarkers,
       }),
     async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
-      const dirs = getNodeAndPathProbeDirs(root, projectRoot, options.probe);
-      const match = await findExecutableInDirs(options.binary, dirs, platform);
-      if (!match) return null;
+      const searchRoots = projectRoot !== root ? [root, projectRoot] : [root];
+      const workspacePkg = await resolveWorkspaceNodePackage(searchRoots, projectRoot, {
+        packageName: options.packageName,
+        binName: options.binary,
+      });
+      if (workspacePkg) {
+        return {
+          serverId: options.id,
+          backend: 'stdio',
+          languageIds: options.languageIds,
+          root,
+          command: workspacePkg.command,
+          args: [...workspacePkg.args, '--stdio'],
+          ...(options.initializationOptions
+            ? { initializationOptions: options.initializationOptions }
+            : {}),
+          ...(options.defaultSettings ? { defaultSettings: options.defaultSettings } : {}),
+        };
+      }
+
+      const globalMatch = await findExecutableInDirs(
+        options.binary,
+        getPathDirs(options.probe),
+        platform,
+      );
+      if (!globalMatch) return null;
       return {
         serverId: options.id,
         backend: 'stdio',
         languageIds: options.languageIds,
         root,
-        command: match,
+        command: globalMatch,
         args: ['--stdio'],
+        ...(options.initializationOptions
+          ? { initializationOptions: options.initializationOptions }
+          : {}),
         ...(options.defaultSettings ? { defaultSettings: options.defaultSettings } : {}),
       };
     },
@@ -107,10 +127,15 @@ function createNodeStdioLanguageServerAdapter(options: {
 export function createHtmlServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   return createNodeStdioLanguageServerAdapter({
     id: 'html',
+    packageName: 'vscode-langservers-extracted',
     binary: 'vscode-html-language-server',
     languageIds: HTML_LANGUAGE_IDS,
     extensions: HTML_EXTENSIONS,
     rootMarkers: ['package.json', 'index.html'],
+    initializationOptions: {
+      provideFormatter: true,
+      embeddedLanguages: { css: true, javascript: true },
+    },
     defaultSettings: {
       html: {
         format: { enable: true },
@@ -125,10 +150,14 @@ export function createHtmlServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
 export function createCssServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   return createNodeStdioLanguageServerAdapter({
     id: 'css',
+    packageName: 'vscode-langservers-extracted',
     binary: 'vscode-css-language-server',
     languageIds: CSS_LANGUAGE_IDS,
     extensions: CSS_EXTENSIONS,
     rootMarkers: ['package.json'],
+    initializationOptions: {
+      provideFormatter: true,
+    },
     defaultSettings: {
       css: { validate: true, lint: { unknownAtRules: 'ignore' } },
       scss: { validate: true },
@@ -141,10 +170,14 @@ export function createCssServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
 export function createJsonServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   return createNodeStdioLanguageServerAdapter({
     id: 'json',
+    packageName: 'vscode-langservers-extracted',
     binary: 'vscode-json-language-server',
     languageIds: JSON_LANGUAGE_IDS,
     extensions: JSON_EXTENSIONS,
     rootMarkers: ['package.json', 'tsconfig.json'],
+    initializationOptions: {
+      provideFormatter: true,
+    },
     defaultSettings: {
       json: {
         validate: { enable: true },
@@ -158,6 +191,7 @@ export function createJsonServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
 export function createYamlServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   return createNodeStdioLanguageServerAdapter({
     id: 'yaml',
+    packageName: 'yaml-language-server',
     binary: 'yaml-language-server',
     languageIds: YAML_LANGUAGE_IDS,
     extensions: YAML_EXTENSIONS,
@@ -205,7 +239,10 @@ export function createClangdServerAdapter(probe?: LspProbeEnv): LspServerAdapter
   };
 }
 
-export function createJavaServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+export function createJavaServerAdapter(
+  probe?: LspProbeEnv,
+  runtimeOptions?: { readonly dataDir?: string },
+): LspServerAdapter {
   const platform = probe?.platform ?? process.platform;
   return {
     id: 'java',
@@ -231,13 +268,18 @@ export function createJavaServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
       }
       const match = await findExecutableInDirs('jdtls', dirs, platform);
       if (!match) return null;
+      const args: string[] = [];
+      if (runtimeOptions?.dataDir) {
+        const rootHash = createHash('sha256').update(resolve(root)).digest('hex').slice(0, 16);
+        args.push('-data', join(runtimeOptions.dataDir, 'lsp-cache', 'jdtls', rootHash));
+      }
       return {
         serverId: 'java',
         backend: 'stdio',
         languageIds: JAVA_LANGUAGE_IDS,
         root,
         command: match,
-        args: [],
+        args,
       };
     },
   };

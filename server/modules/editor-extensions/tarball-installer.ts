@@ -377,6 +377,7 @@ async function assertNoUnbundledRuntimeDependencies(stagingDir: string): Promise
     parsed.optionalDependencies && typeof parsed.optionalDependencies === 'object'
       ? new Set(Object.keys(parsed.optionalDependencies))
       : new Set<string>();
+  // Allowlisted built-in packages (SHA-512 verified) may mirror platform-only optionalDependencies (e.g. pyright -> fsevents) in dependencies.
   const depNames = Object.keys(parsed.dependencies).filter((dep) => !optionalDeps.has(dep));
   if (depNames.length === 0) return;
 

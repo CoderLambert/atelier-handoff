@@ -14,6 +14,10 @@ export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 2_500;
 interface FormattingModeConfigLike {
   readonly documentFormattingEdits?: boolean;
   readonly documentRangeFormattingEdits?: boolean;
+  readonly diagnostics?: boolean;
+  readonly completionItems?: boolean;
+  readonly hovers?: boolean;
+  readonly documentSymbols?: boolean;
 }
 
 interface ModeConfigDefaultsLike<T extends FormattingModeConfigLike = FormattingModeConfigLike> {
@@ -41,39 +45,69 @@ function getEnabledFormatterLanguages(snapshot: EditorExtensionsSnapshot | null)
   return langs;
 }
 
-function setBuiltinFormattingEnabled<T extends FormattingModeConfigLike>(
+function isBackendLspExtensionActive(
+  snapshot: EditorExtensionsSnapshot | null,
+  extensionId: string,
+): boolean {
+  if (!snapshot) return false;
+  const item = snapshot.items.find((entry) => entry.manifest.id === extensionId);
+  if (!item || item.manifest.kind !== 'lsp-server' || !item.effectiveEnabled) return false;
+  if (!item.manifest.installable) {
+    return item.installState !== 'not-installed' && item.installState !== 'failed';
+  }
+  return item.installState === 'installed' || item.installState === 'workspace-local';
+}
+
+function setBuiltinModeCoordination<T extends FormattingModeConfigLike>(
   defaults: ModeConfigDefaultsLike<T> | undefined,
-  enabled: boolean,
+  formattingEnabled: boolean,
+  languageFeaturesEnabled: boolean,
 ): void {
   if (!defaults || typeof defaults.setModeConfiguration !== 'function') return;
   const prev = defaults.modeConfiguration;
   if (
-    prev?.documentFormattingEdits === enabled &&
-    prev?.documentRangeFormattingEdits === enabled
+    prev?.documentFormattingEdits === formattingEnabled &&
+    prev?.documentRangeFormattingEdits === formattingEnabled &&
+    prev?.diagnostics === languageFeaturesEnabled &&
+    prev?.completionItems === languageFeaturesEnabled &&
+    prev?.hovers === languageFeaturesEnabled &&
+    prev?.documentSymbols === languageFeaturesEnabled
   ) {
     return;
   }
   defaults.setModeConfiguration({
     ...(prev ?? ({} as T)),
-    documentFormattingEdits: enabled,
-    documentRangeFormattingEdits: enabled,
+    documentFormattingEdits: formattingEnabled,
+    documentRangeFormattingEdits: formattingEnabled,
+    diagnostics: languageFeaturesEnabled,
+    completionItems: languageFeaturesEnabled,
+    hovers: languageFeaturesEnabled,
+    documentSymbols: languageFeaturesEnabled,
   });
 }
 
 /**
  * Yields Monaco's built-in CSS/SCSS/LESS/HTML/JSON formatting providers whenever an
- * external formatter (Prettier/Biome) is enabled and available for those languages.
+ * external formatter (Prettier/Biome) is enabled, and yields built-in diagnostics,
+ * completions, hovers, and symbols whenever the corresponding backend LSP is active.
  */
 export function syncMonacoBuiltinFormattingCoordination(
   monaco: typeof Monaco,
   snapshot: EditorExtensionsSnapshot | null,
 ): void {
   const externalLangs = getEnabledFormatterLanguages(snapshot);
-  setBuiltinFormattingEnabled(monaco.css?.cssDefaults, !externalLangs.has('css'));
-  setBuiltinFormattingEnabled(monaco.css?.scssDefaults, !externalLangs.has('scss'));
-  setBuiltinFormattingEnabled(monaco.css?.lessDefaults, !externalLangs.has('less'));
-  setBuiltinFormattingEnabled(monaco.html?.htmlDefaults, !externalLangs.has('html'));
-  setBuiltinFormattingEnabled(monaco.json?.jsonDefaults, !externalLangs.has('json') && !externalLangs.has('jsonc'));
+  const cssLspActive = isBackendLspExtensionActive(snapshot, 'lsp.css');
+  const htmlLspActive = isBackendLspExtensionActive(snapshot, 'lsp.html');
+  const jsonLspActive = isBackendLspExtensionActive(snapshot, 'lsp.json');
+  setBuiltinModeCoordination(monaco.css?.cssDefaults, !externalLangs.has('css'), !cssLspActive);
+  setBuiltinModeCoordination(monaco.css?.scssDefaults, !externalLangs.has('scss'), !cssLspActive);
+  setBuiltinModeCoordination(monaco.css?.lessDefaults, !externalLangs.has('less'), !cssLspActive);
+  setBuiltinModeCoordination(monaco.html?.htmlDefaults, !externalLangs.has('html'), !htmlLspActive);
+  setBuiltinModeCoordination(
+    monaco.json?.jsonDefaults,
+    !externalLangs.has('json') && !externalLangs.has('jsonc'),
+    !jsonLspActive,
+  );
 }
 
 export function inferExtensionLanguageFromPath(
@@ -97,6 +131,9 @@ export function inferExtensionLanguageFromPath(
   if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
   if (lower.endsWith('.go')) return 'go';
   if (lower.endsWith('.rs')) return 'rust';
+  if (lower.endsWith('.c') || lower.endsWith('.h')) return 'c';
+  if (/\.(?:cc|cpp|cxx|hh|hpp|hxx)$/u.test(lower)) return 'cpp';
+  if (lower.endsWith('.java')) return 'java';
   if (lower.endsWith('.toml')) return 'toml';
   if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
   return monacoLanguage || null;

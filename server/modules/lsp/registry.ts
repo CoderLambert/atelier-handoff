@@ -443,6 +443,6 @@ export function createDefaultLspAdapters(
     createJsonServerAdapter(probe),
     createYamlServerAdapter(probe),
     createClangdServerAdapter(probe),
-    createJavaServerAdapter(probe),
+    createJavaServerAdapter(probe, runtimeOptions),
   ];
 }

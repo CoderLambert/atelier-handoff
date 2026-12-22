@@ -287,6 +287,7 @@ export function mapFilePathToMonacoLanguage(filePath?: string, explicitLanguage?
       return 'shell';
     }
     if (lowerExplicit === 'yml') return 'yaml';
+    if (lowerExplicit === 'c++' || lowerExplicit === 'cxx' || lowerExplicit === 'cc') return 'cpp';
     return lowerExplicit;
   }
   const lower = (filePath ?? '').toLowerCase();
@@ -302,6 +303,9 @@ export function mapFilePathToMonacoLanguage(filePath?: string, explicitLanguage?
   if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
   if (lower.endsWith('.rs')) return 'rust';
   if (lower.endsWith('.go')) return 'go';
+  if (lower.endsWith('.c') || lower.endsWith('.h')) return 'c';
+  if (/\.(?:cc|cpp|cxx|hh|hpp|hxx)$/u.test(lower)) return 'cpp';
+  if (lower.endsWith('.java')) return 'java';
   if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
   if (lower.endsWith('.toml')) return 'ini';
   if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';

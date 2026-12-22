@@ -2214,3 +2214,87 @@ test('generic LSP bridge skips tailwindcss completions while tailwindCssExtensio
     globalThis.fetch = originalFetch;
   }
 });
+
+test('review regression: mapFilePathToMonacoLanguage maps C/C++/Java and coordinator yields built-in HTML/CSS/JSON workers when backend LSPs are active', async () => {
+  const { mapFilePathToMonacoLanguage } = await import('./monaco-lsp-bridge');
+  assert.equal(mapFilePathToMonacoLanguage('src/main.c'), 'c');
+  assert.equal(mapFilePathToMonacoLanguage('include/core.h'), 'c');
+  assert.equal(mapFilePathToMonacoLanguage('src/engine.cpp'), 'cpp');
+  assert.equal(mapFilePathToMonacoLanguage('src/engine.hpp'), 'cpp');
+  assert.equal(mapFilePathToMonacoLanguage('src/Main.java'), 'java');
+
+  const { syncMonacoBuiltinFormattingCoordination } = await import('./monaco-mode-coordinator');
+  const configs: Record<string, Record<string, unknown>> = {
+    html: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+    css: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+    scss: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+    less: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+    json: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+  };
+  const makeDefaults = (key: string) => ({
+    get modeConfiguration() {
+      return configs[key];
+    },
+    setModeConfiguration(next: Record<string, unknown>) {
+      configs[key] = next;
+    },
+  });
+  const fakeMonaco = {
+    html: { htmlDefaults: makeDefaults('html') },
+    css: {
+      cssDefaults: makeDefaults('css'),
+      scssDefaults: makeDefaults('scss'),
+      lessDefaults: makeDefaults('less'),
+    },
+    json: { jsonDefaults: makeDefaults('json') },
+  } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[0];
+
+  const makeLspItem = (id: string, languages: string[], enabled: boolean, installState: 'installed' | 'not-installed') => ({
+    manifest: {
+      id,
+      kind: 'lsp-server' as const,
+      languages,
+      installable: false,
+      nameKey: id,
+      descriptionKey: id,
+      lspServerId: id.replace('lsp.', ''),
+    },
+    effectiveEnabled: enabled,
+    installState,
+    effectiveSettings: {},
+  });
+
+  // When lsp.html, lsp.css, lsp.json are active -> built-in diagnostics/completions/hovers/symbols yield
+  syncMonacoBuiltinFormattingCoordination(fakeMonaco, {
+    projectId: 'p1',
+    items: [
+      makeLspItem('lsp.html', ['html'], true, 'installed'),
+      makeLspItem('lsp.css', ['css', 'scss', 'less'], true, 'installed'),
+      makeLspItem('lsp.json', ['json', 'jsonc'], true, 'installed'),
+    ],
+  } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[1]);
+
+  for (const key of ['html', 'css', 'scss', 'less', 'json']) {
+    assert.equal(configs[key]?.diagnostics, false, `${key} built-in diagnostics must yield to backend LSP`);
+    assert.equal(configs[key]?.completionItems, false, `${key} built-in completions must yield to backend LSP`);
+    assert.equal(configs[key]?.hovers, false, `${key} built-in hovers must yield to backend LSP`);
+    assert.equal(configs[key]?.documentSymbols, false, `${key} built-in symbols must yield to backend LSP`);
+  }
+
+  // When backend LSPs are disabled/not-installed -> built-in workers restore automatically
+  syncMonacoBuiltinFormattingCoordination(fakeMonaco, {
+    projectId: 'p1',
+    items: [
+      makeLspItem('lsp.html', ['html'], false, 'installed'),
+      makeLspItem('lsp.css', ['css', 'scss', 'less'], true, 'not-installed'),
+      makeLspItem('lsp.json', ['json', 'jsonc'], false, 'not-installed'),
+    ],
+  } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[1]);
+
+  for (const key of ['html', 'css', 'scss', 'less', 'json']) {
+    assert.equal(configs[key]?.diagnostics, true, `${key} built-in diagnostics must restore`);
+    assert.equal(configs[key]?.completionItems, true, `${key} built-in completions must restore`);
+    assert.equal(configs[key]?.hovers, true, `${key} built-in hovers must restore`);
+    assert.equal(configs[key]?.documentSymbols, true, `${key} built-in symbols must restore`);
+  }
+});

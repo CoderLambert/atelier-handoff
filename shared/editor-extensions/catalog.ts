@@ -218,7 +218,18 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
     defaultEnabled: true,
     installable: false,
     recommendWhen: {
-      anyFiles: ['package.json'],
+      anyFiles: [
+        'postcss.config.js',
+        'postcss.config.cjs',
+        'postcss.config.mjs',
+        'tailwind.config.js',
+        'tailwind.config.ts',
+        'vite.config.ts',
+        'vite.config.js',
+        'next.config.js',
+        'next.config.mjs',
+        'next.config.ts',
+      ],
     },
   },
   {
