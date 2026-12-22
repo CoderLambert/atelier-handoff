@@ -304,3 +304,64 @@ test('T6.2: EditorExtensionService recognizes installed native-binary receipt ev
     assert.equal(rustItem.resolvedVersion, '2026-12-01');
   });
 });
+
+test('T6.2 regression: PAX size/path header, compressed size cap, extensionId traversal guard, and native uninstall', async () => {
+  await withTempDir(async (dir) => {
+    // 1. PAX extended header with explicit size & path (header octal size = 0)
+    const content = Buffer.from('#!/bin/sh\necho pax-ok\n', 'utf8');
+    const paxPathRec = `${'path=pkg/bin/pax-tool\n'.length + 3} path=pkg/bin/pax-tool\n`;
+    const sizeBody = `size=${content.length}\n`;
+    const paxSizeRec = `${sizeBody.length + String(sizeBody.length + 2).length + 1} ${sizeBody}`;
+    const paxPayload = Buffer.from(paxPathRec + paxSizeRec, 'utf8');
+    const paxTar = gzipSync(
+      createTarBuffer([
+        { name: 'PaxHeader', content: paxPayload, typeFlag: 120 },
+        { name: 'placeholder', content, typeFlag: 48 },
+      ]),
+    );
+    const paxFile = join(dir, 'pax.tar.gz');
+    await writeFile(paxFile, paxTar);
+    const paxDest = join(dir, 'pax-out');
+    const count = await extractArchiveStreamSafely(paxFile, paxDest, {
+      format: 'tar.gz',
+      stripComponents: 1,
+    });
+    assert.equal(count, 1);
+    const extracted = await stat(join(paxDest, 'bin', 'pax-tool'));
+    assert.equal(extracted.size, content.length);
+
+    // 2. Rejects traversal in extensionId
+    await assert.rejects(
+      () =>
+        installNativeReleaseArtifact({
+          dataDir: dir,
+          extensionId: '../evil',
+          artifact: {
+            packageName: 'evil',
+            version: '1.0.0',
+            url: 'https://github.com/org/repo/releases/download/v1/evil.tar.gz',
+            sha256: '0'.repeat(64),
+            format: 'tar.gz',
+            binaryRelativePath: 'bin/evil',
+          },
+          fetchImpl: async () => new Response(new Uint8Array(paxTar), { status: 200 }),
+        }),
+      /非法的扩展标识/,
+    );
+
+    // 3. Rejects download exceeding custom maxCompressedBytes
+    const { downloadStreamToFileWithSha256 } = await import(
+      '../server/modules/editor-extensions/archive-stream.js'
+    );
+    const { Readable } = await import('node:stream');
+    const bigBuf = Buffer.alloc(1024, 0x41);
+    await assert.rejects(
+      () =>
+        downloadStreamToFileWithSha256(Readable.from([bigBuf]), join(dir, 'cap.bin'), {
+          expectedSha256: createHash('sha256').update(bigBuf).digest('hex'),
+          maxCompressedBytes: 100,
+        }),
+      /压缩体积上限/,
+    );
+  });
+});

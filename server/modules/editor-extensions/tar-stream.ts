@@ -42,8 +42,14 @@ function parseCString(buffer: Buffer, start: number, length: number): string {
 function parseOctal(buffer: Buffer, start: number, length: number): number {
   const text = parseCString(buffer, start, length).replace(/\0/gu, '').trim();
   if (!text) return 0;
+  if (!/^[0-7]+$/u.test(text)) {
+    throw new AppError('INVALID_INPUT', `Tarball 八进制长度字段非法: ${text}`, 400);
+  }
   const parsed = Number.parseInt(text, 8);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  if (!Number.isSafeInteger(parsed) || parsed < 0) {
+    throw new AppError('INVALID_INPUT', `Tarball 长度字段溢出: ${text}`, 400);
+  }
+  return parsed;
 }
 
 function parsePaxRecords(payload: Buffer): Record<string, string> {
@@ -73,7 +79,12 @@ export async function extractTarGzStream(
   const resolvedDest = resolve(destDir);
   await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
 
-  const gunzip = createReadStream(archivePath).pipe(createGunzip());
+  const fileStream = createReadStream(archivePath);
+  const gunzip = createGunzip();
+  fileStream.on('error', (err) => {
+    gunzip.destroy(err);
+  });
+  fileStream.pipe(gunzip);
   const iter = gunzip[Symbol.asyncIterator]();
   let pending = Buffer.alloc(0);
   let eof = false;
@@ -150,7 +161,7 @@ export async function extractTarGzStream(
   };
 
   let pendingLongPath: string | null = null;
-  let globalPaxPath: string | null = null;
+  let pendingPaxSize: number | null = null;
 
   try {
     while (true) {
@@ -158,34 +169,43 @@ export async function extractTarGzStream(
       if (!header || header.every((byte) => byte === 0)) break;
 
       const namePart = parseCString(header, 0, 100);
-      const size = parseOctal(header, 124, 12);
+      const headerSize = parseOctal(header, 124, 12);
       const typeFlag = header[156] ?? 0;
       const prefixPart = parseCString(header, 345, 155);
-      const padBytes = (TAR_BLOCK_SIZE - (size % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
 
       if (typeFlag === 76 || typeFlag === 120 || typeFlag === 103) {
-        if (size > 64 * 1024) {
+        const metaPad = (TAR_BLOCK_SIZE - (headerSize % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
+        if (headerSize > 64 * 1024) {
           throw new AppError('INVALID_INPUT', 'Tarball 扩展头体积过大。', 400);
         }
-        const metaBuf = await readExact(size);
+        const metaBuf = await readExact(headerSize);
         if (!metaBuf) throw new AppError('INVALID_INPUT', 'Tarball 扩展头不完整。', 400);
-        if (padBytes > 0) await skipExact(padBytes);
+        if (metaPad > 0) await skipExact(metaPad);
         if (typeFlag === 76) {
           const raw = metaBuf.toString('utf8');
           const nullIdx = raw.indexOf('\0');
           pendingLongPath = (nullIdx >= 0 ? raw.slice(0, nullIdx) : raw).trim();
-        } else {
+        } else if (typeFlag === 120) {
           const records = parsePaxRecords(metaBuf);
-          if (records.path) {
-            if (typeFlag === 120) pendingLongPath = records.path;
-            else globalPaxPath = records.path;
+          if (records.path) pendingLongPath = records.path;
+          if (records.size !== undefined) {
+            if (!/^[0-9]+$/u.test(records.size)) {
+              throw new AppError('INVALID_INPUT', `PAX 扩展头 size 非法: ${records.size}`, 400);
+            }
+            const parsedPaxSize = Number.parseInt(records.size, 10);
+            if (!Number.isSafeInteger(parsedPaxSize) || parsedPaxSize < 0) {
+              throw new AppError('INVALID_INPUT', `PAX 扩展头 size 溢出: ${records.size}`, 400);
+            }
+            pendingPaxSize = parsedPaxSize;
           }
         }
         continue;
       }
 
-      const fullName =
-        pendingLongPath ?? globalPaxPath ?? (prefixPart ? `${prefixPart}/${namePart}` : namePart);
+      const size = pendingPaxSize ?? headerSize;
+      pendingPaxSize = null;
+      const padBytes = (TAR_BLOCK_SIZE - (size % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
+      const fullName = pendingLongPath ?? (prefixPart ? `${prefixPart}/${namePart}` : namePart);
       pendingLongPath = null;
 
       if (typeFlag === 50 || typeFlag === 49) {
@@ -216,6 +236,7 @@ export async function extractTarGzStream(
       }
     }
   } finally {
+    fileStream.destroy();
     gunzip.destroy();
   }
 

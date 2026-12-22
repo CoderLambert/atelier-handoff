@@ -369,6 +369,9 @@ export function createEditorExtensionService(
           ? resolved.effectiveSettings.customRegistryUrl
           : undefined;
 
+      if (installingIds.has(manifest.id)) {
+        throw new AppError('CONFLICT', `扩展「${manifest.id}」正在安装中，请稍候。`, 409);
+      }
       installingIds.add(manifest.id);
       lastInstallErrors.delete(manifest.id);
       emitUpdated({

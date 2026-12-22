@@ -97,6 +97,9 @@ export async function installNativeReleaseArtifact(
   options: NativeReleaseInstallOptions,
 ): Promise<InstallReceipt> {
   const { dataDir, extensionId, artifact } = options;
+  if (!/^[a-zA-Z0-9._-]+$/u.test(extensionId) || extensionId.includes('..')) {
+    throw new AppError('INVALID_INPUT', `非法的扩展标识: ${extensionId}`, 400);
+  }
   const lockPath = await acquireReleaseLock(dataDir, extensionId);
   const packagesDir = resolve(join(dataDir, 'editor-extensions', 'packages'));
   const token = randomUUID();

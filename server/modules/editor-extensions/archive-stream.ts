@@ -52,7 +52,7 @@ export async function downloadStreamToFileWithSha256(
     transform(chunk: Buffer, _encoding, callback) {
       total += chunk.length;
       if (total > maxBytes) {
-        callback(new AppError('FILE_TOO_LARGE', '下载归档超过 250 MB 压缩体积上限。', 413));
+        callback(new AppError('FILE_TOO_LARGE', `下载归档超过压缩体积上限（${maxBytes} 字节）。`, 413));
         return;
       }
       hash.update(chunk);
@@ -165,13 +165,14 @@ async function extractZipStream(
       });
 
       zipfile.on('entry', (entry: yauzl.Entry) => {
+        if (settled) return;
         void (async () => {
           const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
           if (unixMode === 0o120000) {
             throw new AppError('INVALID_INPUT', `ZIP 包含不允许的符号链接条目: ${entry.fileName}`, 400);
           }
 
-          const isDir = entry.fileName.endsWith('/');
+          const isDir = entry.fileName.endsWith('/') || entry.fileName.endsWith('\\');
           const relPath = sanitizeArchiveEntryPath(entry.fileName, stripComponents);
           if (!relPath) {
             zipfile.readEntry();
