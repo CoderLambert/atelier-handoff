@@ -1,10 +1,11 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-21T08:25:00-08:00
+ * @updated 2026-12-22T03:46:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveExtensionLanguageId } from '@atelier/plugin-sdk';
 import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
@@ -113,46 +114,7 @@ export function CodeViewerSurface({
     const activePath = editorTabs.state.activePath;
     const extApi = sdk.workbench?.editorExtensions;
     if (!activePath || !extApi) return;
-    const lower = activePath.toLowerCase();
-    const extLang = lower.endsWith('.tsx')
-      ? 'typescriptreact'
-      : lower.endsWith('.jsx')
-        ? 'javascriptreact'
-        : /\.(?:ts|mts|cts)$/u.test(lower)
-          ? 'typescript'
-          : /\.(?:js|mjs|cjs)$/u.test(lower)
-            ? 'javascript'
-            : lower.endsWith('.jsonc')
-              ? 'jsonc'
-              : lower.endsWith('.json')
-                ? 'json'
-                : lower.endsWith('.css')
-                  ? 'css'
-                  : lower.endsWith('.scss')
-                    ? 'scss'
-                    : lower.endsWith('.less')
-                      ? 'less'
-                      : lower.endsWith('.html') || lower.endsWith('.htm')
-                        ? 'html'
-                        : lower.endsWith('.md') || lower.endsWith('.mdx')
-                          ? 'markdown'
-                          : lower.endsWith('.yml') || lower.endsWith('.yaml')
-                            ? 'yaml'
-                            : lower.endsWith('.graphql') || lower.endsWith('.gql')
-                              ? 'graphql'
-                              : lower.endsWith('.py') || lower.endsWith('.pyi')
-                                ? 'python'
-                                : lower.endsWith('.go')
-                                  ? 'go'
-                                  : lower.endsWith('.rs')
-                                    ? 'rust'
-                                    : lower.endsWith('.toml')
-                                      ? 'toml'
-                                      : lower.endsWith('.sh') ||
-                                          lower.endsWith('.bash') ||
-                                          lower.endsWith('.zsh')
-                                        ? 'shell'
-                                        : null;
+    const extLang = resolveExtensionLanguageId(activePath);
     if (!extLang) return;
     const requestedPath = activePath;
     void extApi
@@ -404,7 +366,9 @@ export function CodeViewerSurface({
           editorTabs.updateStat(filePath, {
             fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
             mtimeMs:
-              typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined,
+              typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
+                ? st.mtimeMs
+                : undefined,
           });
         })
         .catch(() => undefined)
@@ -494,7 +458,14 @@ export function CodeViewerSurface({
     async (targetPath: string, textToSave: string, forceOverwrite = false): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
-      if (!saveFn || !targetPath || savingRef.current || isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath)) return false;
+      if (
+        !saveFn ||
+        !targetPath ||
+        savingRef.current ||
+        isDependencyReadOnlyPath(targetPath) ||
+        readOnlyPaths.has(targetPath)
+      )
+        return false;
       if (targetPath === filePath && (streaming || statPending)) return false;
 
       const saveGen = loadGenRef.current;
@@ -687,9 +658,9 @@ export function CodeViewerSurface({
   );
   const canSave = Boolean(
     !isReadOnlyFile &&
-      typeof sdk.workbench?.files?.saveContent === 'function' &&
-      CodeEditor &&
-      filePath,
+    typeof sdk.workbench?.files?.saveContent === 'function' &&
+    CodeEditor &&
+    filePath,
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
   const language = inferLanguage(filePath);

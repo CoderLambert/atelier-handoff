@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
  * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
- * @updated 2026-12-21T04:04:00-08:00
+ * @updated 2026-12-22T03:45:00-08:00
  */
 import { z } from 'zod';
 
@@ -76,9 +76,7 @@ export const editorExtensionCompanionPackageSchema = z.looseObject({
   versionTag: z.string().min(1).optional(),
   targetSubdir: z.string().min(1),
 });
-export type EditorExtensionCompanionPackage = z.infer<
-  typeof editorExtensionCompanionPackageSchema
->;
+export type EditorExtensionCompanionPackage = z.infer<typeof editorExtensionCompanionPackageSchema>;
 
 export const editorExtensionPackageSpecSchema = z.looseObject({
   packageName: z.string().min(1),
@@ -102,6 +100,44 @@ export const editorExtensionRecommendWhenSchema = z.looseObject({
 });
 export type EditorExtensionRecommendWhen = z.infer<typeof editorExtensionRecommendWhenSchema>;
 
+export const lspProbeStrategies = [
+  'node',
+  'python',
+  'go',
+  'rust',
+  'jvm',
+  'c-cpp',
+  'system',
+] as const;
+export type LspProbeStrategy = (typeof lspProbeStrategies)[number];
+export const lspProbeStrategySchema = z.enum(lspProbeStrategies);
+
+export const lspHookIds = ['typescript', 'go', 'rust', 'java', 'vue', 'json-yaml'] as const;
+export type LspHookId = (typeof lspHookIds)[number];
+export const lspHookIdSchema = z.enum(lspHookIds);
+
+export const lspWorkspacePackageSchema = z.looseObject({
+  packageName: z.string().min(1),
+  binName: z.string().min(1),
+  defaultEntryRelativePath: z.string().min(1).optional(),
+});
+export type LspWorkspacePackage = z.infer<typeof lspWorkspacePackageSchema>;
+
+export const lspLaunchSpecSchema = z.looseObject({
+  binary: z.string().min(1),
+  args: z.array(z.string()),
+  rootMarkers: z.array(z.string()),
+  excludeMarkers: z.array(z.string()).optional(),
+  workspacePackage: lspWorkspacePackageSchema.optional(),
+  probeStrategy: lspProbeStrategySchema.optional(),
+  initializeTimeoutMs: z.number().int().positive().optional(),
+  initializationOptions: z.record(z.string(), z.unknown()).optional(),
+  defaultSettings: z.record(z.string(), z.unknown()).optional(),
+  hookId: lspHookIdSchema.optional(),
+  hostExtensions: z.record(z.string(), z.array(z.string())).optional(),
+});
+export type LspLaunchSpec = z.infer<typeof lspLaunchSpecSchema>;
+
 export const editorExtensionManifestSchema = z.looseObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9._-]{1,79}$/u),
   kind: editorExtensionKindSchema,
@@ -113,6 +149,7 @@ export const editorExtensionManifestSchema = z.looseObject({
   lspServerId: z.string().min(1).optional(),
   sourcePluginId: z.string().min(1).optional(),
   packageSpec: editorExtensionPackageSpecSchema.optional(),
+  launchSpec: lspLaunchSpecSchema.optional(),
   recommendWhen: editorExtensionRecommendWhenSchema.optional(),
   installHints: editorExtensionInstallHintsSchema.optional(),
   settingsSchema: z.array(editorExtensionSettingFieldSchema).optional(),

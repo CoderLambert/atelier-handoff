@@ -1,10 +1,11 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
  * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T03:18:00-08:00
+ * @updated 2026-12-22T03:46:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
+import { resolveExtensionLanguageId } from '@shared/lsp';
 import type { LspFormatResponse } from '@shared/lsp';
 import { formatLspDocument } from '@/api/lsp';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
@@ -115,29 +116,7 @@ export function inferExtensionLanguageFromPath(
   filePath?: string,
   monacoLanguage?: string,
 ): string | null {
-  const lower = (filePath ?? '').toLowerCase();
-  if (lower.endsWith('.tsx')) return 'typescriptreact';
-  if (lower.endsWith('.jsx')) return 'javascriptreact';
-  if (/\.(?:ts|mts|cts)$/u.test(lower)) return 'typescript';
-  if (/\.(?:js|mjs|cjs)$/u.test(lower)) return 'javascript';
-  if (lower.endsWith('.jsonc')) return 'jsonc';
-  if (lower.endsWith('.json')) return 'json';
-  if (lower.endsWith('.css')) return 'css';
-  if (lower.endsWith('.scss')) return 'scss';
-  if (lower.endsWith('.less')) return 'less';
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
-  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
-  if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
-  if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
-  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
-  if (lower.endsWith('.go')) return 'go';
-  if (lower.endsWith('.rs')) return 'rust';
-  if (lower.endsWith('.c') || lower.endsWith('.h')) return 'c';
-  if (/\.(?:cc|cpp|cxx|hh|hpp|hxx)$/u.test(lower)) return 'cpp';
-  if (lower.endsWith('.java')) return 'java';
-  if (lower.endsWith('.toml')) return 'toml';
-  if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
-  return monacoLanguage || null;
+  return resolveExtensionLanguageId(filePath, monacoLanguage);
 }
 
 export function shouldFormatOnSave(

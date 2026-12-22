@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
  * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
- * @updated 2026-12-21T10:57:00-08:00
+ * @updated 2026-12-22T03:46:00-08:00
  */
 import type {
   LspCodeAction,
@@ -138,6 +138,7 @@ export interface LspServerAdapter {
   readonly id: string;
   readonly languageIds: readonly string[];
   readonly extensions: readonly string[];
+  readonly filenames?: readonly string[];
   readonly priority?: number;
   resolveRoot(absoluteFilePath: string, projectRoot: string): Promise<string | null>;
   resolveSpawn(
@@ -164,6 +165,7 @@ export interface LspManagerOptions {
   readonly emitDiagnostics?: (event: LspDiagnosticsEvent) => void;
   readonly onServerStateChange?: (event: LspServerStateChangeEvent) => void;
   readonly isServerEnabled?: (projectId: string, serverId: string) => boolean;
+  readonly getHostExtensions?: (projectId: string, serverId: string) => readonly string[];
   readonly adapters?: readonly LspServerAdapter[];
   readonly idleTimeoutMs?: number;
   readonly brokenCooldownMs?: number;

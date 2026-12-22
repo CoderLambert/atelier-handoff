@@ -1,9 +1,9 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-21T08:25:00-08:00
+ * @updated 2026-12-22T03:46:00-08:00
  */
-import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
+import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
@@ -269,34 +269,8 @@ export function scopeKey(projectId: string | null): string {
 }
 
 export function inferLanguage(filePath: string): string {
-  const lower = String(filePath || '').toLowerCase();
-  if (
-    lower.endsWith('.ts') ||
-    lower.endsWith('.tsx') ||
-    lower.endsWith('.mts') ||
-    lower.endsWith('.cts')
-  )
-    return 'typescript';
-  if (
-    lower.endsWith('.js') ||
-    lower.endsWith('.mjs') ||
-    lower.endsWith('.cjs') ||
-    lower.endsWith('.jsx')
-  ) {
-    return 'javascript';
-  }
-  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'json';
-  if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'css';
-  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
-  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
-  if (lower.endsWith('.rs')) return 'rust';
-  if (lower.endsWith('.go')) return 'go';
-  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
-  if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
-  if (lower.endsWith('.graphql') || lower.endsWith('.gql')) return 'graphql';
-  if (lower.endsWith('.toml')) return 'ini';
-  return 'text';
+  const lang = resolveMonacoLanguageId(filePath);
+  return lang === 'plaintext' ? 'text' : lang;
 }
 
 export function fileAccentClass(name: string): string {
@@ -355,13 +329,11 @@ export function basename(filePath: string): string {
   return idx >= 0 ? filePath.slice(idx + 1) : filePath;
 }
 
-export function resolvePlatformInstallHint(
-  hints?: {
-    readonly macos?: string;
-    readonly linux?: string;
-    readonly windows?: string;
-  },
-): string | null {
+export function resolvePlatformInstallHint(hints?: {
+  readonly macos?: string;
+  readonly linux?: string;
+  readonly windows?: string;
+}): string | null {
   if (!hints) return null;
   const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '').toLowerCase() : '';
   if (ua.includes('win')) return hints.windows ?? hints.macos ?? hints.linux ?? null;

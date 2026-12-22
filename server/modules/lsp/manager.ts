@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-21T10:57:00-08:00
+ * @updated 2026-12-22T03:46:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -19,6 +19,7 @@ import type {
   LspSignatureHelp,
   LspStatusSummary,
 } from '#shared/lsp/index.js';
+import { extractFileBasename } from '#shared/lsp/index.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import {
   createDiagnosticsBucketStore,
@@ -154,12 +155,20 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     excludeServerIds?: readonly string[],
   ): readonly LspServerAdapter[] => {
     const ext = extname(filePath).toLowerCase();
-    const excluded = excludeServerIds && excludeServerIds.length > 0 ? new Set(excludeServerIds) : null;
+    const base = extractFileBasename(filePath);
+    const excluded =
+      excludeServerIds && excludeServerIds.length > 0 ? new Set(excludeServerIds) : null;
     const matched = adapters.filter((adapter) => {
-      if (!adapter.extensions.includes(ext)) return false;
       if (serverIdFilter && adapter.id !== serverIdFilter) return false;
       if (excluded && excluded.has(adapter.id)) return false;
-      return isServerEnabled(projectId, adapter.id);
+      if (!isServerEnabled(projectId, adapter.id)) return false;
+      if (ext && adapter.extensions.includes(ext)) return true;
+      if (base && adapter.filenames?.includes(base)) return true;
+      if (ext && options.getHostExtensions) {
+        const extra = options.getHostExtensions(projectId, adapter.id);
+        if (extra.some((candidate) => candidate.toLowerCase() === ext)) return true;
+      }
+      return false;
     });
     return matched.sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
   };
@@ -219,7 +228,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     spawnPromise = (async (): Promise<LspBackendClient | null> => {
       try {
         await Promise.resolve();
-        const spec = await adapter.resolveSpawn(nearestRoot, projectRoot, absoluteFilePath, projectId);
+        const spec = await adapter.resolveSpawn(
+          nearestRoot,
+          projectRoot,
+          absoluteFilePath,
+          projectId,
+        );
         if (!spec || isStaleSpawn() || !isServerEnabled(projectId, adapter.id)) {
           return null;
         }
@@ -326,7 +340,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     serverIdFilter?: string,
     excludeServerIds?: readonly string[],
   ): Promise<LspBackendClient[]> => {
-    const matched = findAdaptersForPath(absoluteFilePath, projectId, serverIdFilter, excludeServerIds);
+    const matched = findAdaptersForPath(
+      absoluteFilePath,
+      projectId,
+      serverIdFilter,
+      excludeServerIds,
+    );
     if (matched.length === 0) return [];
     const settled = await Promise.allSettled(
       matched.map((adapter) =>
@@ -868,8 +887,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       if (!adapter?.resolveSettings) return;
       const matching = [...clients.values()].filter(
         (rec) =>
-          rec.client.serverId === serverId &&
-          (projectId === null || rec.projectId === projectId),
+          rec.client.serverId === serverId && (projectId === null || rec.projectId === projectId),
       );
       if (matching.length === 0) return;
       await Promise.allSettled(

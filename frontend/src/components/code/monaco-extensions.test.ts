@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T03:27:00-08:00
+ * @updated 2026-12-22T03:42:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -2481,4 +2481,18 @@ test('T5.1: syncMonacoBuiltinFormattingCoordination restores built-in workers wh
     false,
     'ready backend lsp.json should keep built-in worker yielded',
   );
+});
+
+test('T5.2: mapFilePathToMonacoLanguage and inferExtensionLanguageFromPath derive from shared/lsp including extensionless filenames', async () => {
+  const { mapFilePathToMonacoLanguage, getDefaultCompletionTriggerCharacters } =
+    await import('./monaco-lsp-bridge');
+  const { inferExtensionLanguageFromPath } = await import('./monaco-mode-coordinator');
+
+  assert.equal(mapFilePathToMonacoLanguage('deploy/Dockerfile'), 'dockerfile');
+  assert.equal(mapFilePathToMonacoLanguage('build/Makefile'), 'makefile');
+  assert.equal(mapFilePathToMonacoLanguage('CMakeLists.txt'), 'cmake');
+  assert.equal(mapFilePathToMonacoLanguage('src/main.zig'), 'zig');
+  assert.equal(inferExtensionLanguageFromPath('deploy/Dockerfile'), 'dockerfile');
+  assert.equal(inferExtensionLanguageFromPath('src/App.tsx'), 'typescriptreact');
+  assert.ok(getDefaultCompletionTriggerCharacters('rust').includes(':'));
 });
