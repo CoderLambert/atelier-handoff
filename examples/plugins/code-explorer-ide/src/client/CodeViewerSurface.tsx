@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-22T12:41:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1095,7 +1095,7 @@ export function CodeViewerSurface({
                 type="button"
                 className="ce-meta-trigger"
                 onClick={() => focusBottomPanel('problems')}
-                title={`Open Problems panel (${fileDiagnostics.length} in current file)`}
+                title={t('editor.openProblemsPanel', { count: fileDiagnostics.length })}
               >
                 <AlertCircle
                   size={11}
@@ -1126,16 +1126,16 @@ export function CodeViewerSurface({
                   title={t('editor.openReferencesPanel')}
                 >
                   <Crosshair size={11} aria-hidden="true" />
-                  <span>{`${referencesState.locations.length} refs`}</span>
+                  <span>{t('editor.refsCount', { count: referencesState.locations.length })}</span>
                 </button>
               )}
-              <span>{`Ln ${cursor.line}, Col ${cursor.column}`}</span>
-              <span>{`${lineCount} lines`}</span>
+              <span>{t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}</span>
+              <span>{t('editor.lineCount', { count: lineCount })}</span>
             </div>
             <div className="ce-meta-group">
-              {mtimeMs ? <span>{`Updated ${new Date(mtimeMs).toLocaleTimeString()}`}</span> : null}
+              {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}
               <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
-                {isDirty ? 'Unsaved · Cmd/Ctrl+S' : 'Synced'}
+                {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}
               </span>
             </div>
           </div>

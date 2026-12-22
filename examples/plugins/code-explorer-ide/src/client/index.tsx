@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-21T08:25:00-08:00
+ * @updated 2026-12-22T12:41:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -13,6 +13,7 @@ import type {
 import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
+import { formatPluginMessage, resolvePluginLocale } from './i18n';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
@@ -1074,12 +1075,16 @@ export function activate(sdk: AtelierHostSDK): void {
     />
   );
 
+  const initialLocale = resolvePluginLocale();
+  const slotLabel = (key: Parameters<typeof formatPluginMessage>[1]) =>
+    formatPluginMessage(initialLocale, key);
+
   cleanupDisposables.push(
     sdk.ui.registerSlot({
       id: 'file-tree',
       slot: 'ide-sidebar',
-      title: 'Explorer',
-      label: 'Explorer',
+      title: slotLabel('slot.explorer'),
+      label: slotLabel('slot.explorer'),
       icon: 'file-text',
       order: 10,
       keepAlive: true,
@@ -1089,8 +1094,8 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'workspace-search',
       slot: 'ide-sidebar',
-      title: 'Search',
-      label: 'Search',
+      title: slotLabel('slot.search'),
+      label: slotLabel('slot.search'),
       icon: 'search',
       order: 20,
       keepAlive: true,
@@ -1100,8 +1105,8 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'editor-extensions',
       slot: 'ide-sidebar',
-      title: 'Extensions',
-      label: 'Extensions',
+      title: slotLabel('slot.extensions'),
+      label: slotLabel('slot.extensions'),
       icon: 'blocks',
       order: 30,
       keepAlive: true,
@@ -1111,8 +1116,8 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'problems',
       slot: 'ide-bottom-panel',
-      title: 'Problems & References',
-      label: 'Problems',
+      title: slotLabel('slot.problemsFull'),
+      label: slotLabel('slot.problems'),
       icon: 'panel-bottom',
       order: 10,
       keepAlive: true,
@@ -1122,20 +1127,20 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'branch-status',
       slot: 'status-bar',
-      title: 'Repository Status',
+      title: slotLabel('slot.branchStatus'),
       order: 30,
       render: renderBranchStatus,
     }),
     sdk.ui.registerSlot({
       id: 'quick-open',
       slot: 'ide-header-actions',
-      title: 'Quick Open',
+      title: slotLabel('slot.quickOpen'),
       order: 10,
       render: renderQuickOpen,
     }),
     sdk.ui.registerSurface({
       id: 'code-viewer',
-      title: 'Code Editor',
+      title: slotLabel('surface.codeViewer'),
       icon: 'file-text',
       singleton: true,
       hostGroup: 'ide-main',
@@ -1143,7 +1148,7 @@ export function activate(sdk: AtelierHostSDK): void {
     }),
     sdk.ui.registerSurface({
       id: 'workspace-search',
-      title: 'Code Search',
+      title: slotLabel('surface.workspaceSearch'),
       icon: 'search',
       singleton: true,
       hostGroup: 'ide-main',

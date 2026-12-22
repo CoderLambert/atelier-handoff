@@ -1,7 +1,7 @@
 /**
  * @file 验证客户端静态资源服务的 MIME 白名单（含字体与 worker）、缓存头、CSP 与路径逃逸防护。
  * @implementation 启动临时 createApp 实例测试哈希静态资源（JS/TTF/WOFF）、PDF worker 与越界/符号链接 404 隔离。
- * @updated 2026-12-21T02:09:00-08:00
+ * @updated 2026-12-22T12:51:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
@@ -22,6 +22,10 @@ test('client server serves hashed Vite assets and confines reads to the build', 
   await mkdir(vendor, { recursive: true });
   await writeFile(join(vendor, 'pdf.worker.min.mjs'), 'export {};');
   await writeFile(join(vendor, 'other.mjs'), 'export {};');
+  await writeFile(
+    join(root, 'dist/client/favicon.svg'),
+    '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+  );
   await writeFile(
     join(root, 'dist/client/index.html'),
     `<script type="module" src="${file}"></script>`,
@@ -52,6 +56,10 @@ test('client server serves hashed Vite assets and confines reads to the build', 
     const woffRes = await fetch(base + woffFont);
     assert.equal(woffRes.status, 200);
     assert.equal(woffRes.headers.get('content-type'), 'font/woff');
+    const favicon = await fetch(base + '/favicon.svg');
+    assert.equal(favicon.status, 200);
+    assert.equal(favicon.headers.get('content-type'), 'image/svg+xml');
+    assert.equal(favicon.headers.get('cache-control'), 'no-cache');
     const worker = await fetch(base + pdfWorker);
     assert.equal(worker.status, 200);
     assert.match(worker.headers.get('content-type') ?? '', /text\/javascript/);

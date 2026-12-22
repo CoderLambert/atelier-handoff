@@ -2741,3 +2741,134 @@ test('inlineGitBlame caches non-Git project on 200 { blame: null, isRepository: 
     disposable.dispose();
   }
 });
+
+test('inlineGitBlame provides hover commit card at end-of-line with copy-hash command and disposes cleanly', async () => {
+  const mod = (await import('./extensions/inline-git-blame')) as Record<string, unknown>;
+  const { createInlineGitBlameExtension } = await import('./extensions/inline-git-blame');
+  const { getModelLspContext } = await import('./monaco-lsp-bridge');
+
+  assert.equal(
+    typeof mod.formatInlineGitBlameHoverMarkdown,
+    'function',
+    'formatInlineGitBlameHoverMarkdown should be exported',
+  );
+  const formatHover = mod.formatInlineGitBlameHoverMarkdown as (
+    blame: {
+      oid: string;
+      shortOid: string;
+      author: string;
+      authorTimeMs: number;
+      summary: string;
+      uncommitted: boolean;
+    },
+    nowMs?: number,
+    locale?: string,
+    options?: { copyCommandId?: string },
+  ) => string;
+
+  const sampleBlame = {
+    oid: 'abcdef1234567890abcdef1234567890abcdef12',
+    shortOid: 'abcdef1',
+    author: 'Alice [Core]',
+    authorTimeMs: Date.UTC(2026, 11, 22, 10, 0, 0),
+    summary: 'fix(ide): handle `non-git` [repo]',
+    uncommitted: false,
+  };
+  const zhCard = formatHover(sampleBlame, Date.UTC(2026, 11, 22, 12, 0, 0), 'zh-CN', {
+    copyCommandId: 'atelier.inlineGitBlame.copyOid',
+  });
+  assert.match(zhCard, /abcdef1/);
+  assert.match(zhCard, /abcdef1234567890abcdef1234567890abcdef12/);
+  assert.match(zhCard, /复制 Hash/);
+  assert.match(zhCard, /command:atelier\.inlineGitBlame\.copyOid/);
+  assert.ok(!zhCard.includes('[repo]'), 'brackets in summary should be escaped');
+
+  const uncommittedZh = formatHover(
+    { ...sampleBlame, uncommitted: true },
+    Date.UTC(2026, 11, 22, 12, 0, 0),
+    'zh-CN',
+  );
+  assert.match(uncommittedZh, /未提交更改/);
+
+  let hoverDisposed = false;
+  let cmdDisposed = false;
+  let registeredProvider:
+    | {
+        provideHover: (
+          m: unknown,
+          pos: { lineNumber: number; column: number },
+        ) => { contents: Array<{ value: string; isTrusted?: boolean }> } | null;
+      }
+    | undefined;
+
+  const model = {
+    uri: { scheme: 'atelier', authority: 'proj-hover', path: '/src/app.ts' },
+    isDisposed: () => false,
+    getVersionId: () => 1,
+    getLineCount: () => 10,
+    getLineMaxColumn: () => 25,
+    onDidChangeContent: () => ({ dispose() {} }),
+  };
+  const editor = {
+    getModel: () => model,
+    getPosition: () => ({ lineNumber: 3, column: 1 }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }),
+    onDidChangeModel: () => ({ dispose() {} }),
+    createDecorationsCollection: () => ({
+      set() {},
+      clear() {},
+    }),
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 10,
+    fetchBlame: async () => ({ blame: sampleBlame, isRepository: true }),
+  });
+
+  const disposable = ext.activate({
+    monaco: {
+      editor: {
+        TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 },
+        registerCommand: () => ({
+          dispose() {
+            cmdDisposed = true;
+          },
+        }),
+      },
+      languages: {
+        registerHoverProvider: (_lang: string, provider: typeof registeredProvider) => {
+          registeredProvider = provider;
+          return {
+            dispose() {
+              hoverDisposed = true;
+            },
+          };
+        },
+      },
+    } as unknown as typeof import('monaco-editor'),
+    getActiveModelContext: (m) => getModelLspContext(m),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => cb(editor),
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 35));
+    assert.ok(registeredProvider, 'hover provider should be registered');
+    // Hovering mid-line should not clutter normal symbol hovers
+    assert.equal(registeredProvider.provideHover(model, { lineNumber: 3, column: 5 }), null);
+    // Hovering on another line should return null
+    assert.equal(registeredProvider.provideHover(model, { lineNumber: 4, column: 25 }), null);
+    // Hovering at end of line (where inline blame hint sits) returns commit card
+    const hover = registeredProvider.provideHover(model, { lineNumber: 3, column: 25 });
+    assert.ok(hover && hover.contents.length === 1);
+    const firstContent = hover.contents[0];
+    assert.ok(firstContent);
+    assert.equal(firstContent.isTrusted, true);
+    assert.match(firstContent.value, /abcdef1/);
+  } finally {
+    disposable.dispose();
+  }
+  assert.equal(hoverDisposed, true);
+  assert.equal(cmdDisposed, true);
+});

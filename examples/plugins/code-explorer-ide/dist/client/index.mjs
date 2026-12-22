@@ -57,6 +57,24 @@ function resolvePluginLocale(rawLang) {
   return "en";
 }
 var EN_MESSAGES = {
+  // Workbench Slots & Surfaces
+  "slot.explorer": "Explorer",
+  "slot.search": "Search",
+  "slot.extensions": "Extensions",
+  "slot.problems": "Problems",
+  "slot.problemsFull": "Problems & References",
+  "slot.branchStatus": "Repository Status",
+  "slot.quickOpen": "Quick Open",
+  "surface.codeViewer": "Code Editor",
+  "surface.workspaceSearch": "Code Search",
+  // Editor Footer Meta
+  "editor.openProblemsPanel": "Open Problems panel ({count} in current file)",
+  "editor.refsCount": "{count} refs",
+  "editor.cursorPosition": "Ln {line}, Col {column}",
+  "editor.lineCount": "{count} lines",
+  "editor.updatedAt": "Updated {time}",
+  "editor.unsavedStatus": "Unsaved \xB7 Cmd/Ctrl+S",
+  "editor.syncedStatus": "Synced",
   // Explorer & File Tree
   "explorer.title": "Explorer",
   "explorer.tabFiles": "Files",
@@ -350,6 +368,24 @@ var EN_MESSAGES = {
   "editorExtensions.items.inlineGitBlame.description": "Subtle end-of-line author, relative time, and commit summary for the active cursor line."
 };
 var ZH_MESSAGES = {
+  // 工作台槽位与视图
+  "slot.explorer": "\u8D44\u6E90\u7BA1\u7406\u5668",
+  "slot.search": "\u641C\u7D22",
+  "slot.extensions": "\u6269\u5C55",
+  "slot.problems": "\u95EE\u9898",
+  "slot.problemsFull": "\u95EE\u9898\u4E0E\u5F15\u7528",
+  "slot.branchStatus": "\u4ED3\u5E93\u72B6\u6001",
+  "slot.quickOpen": "\u5FEB\u901F\u6253\u5F00",
+  "surface.codeViewer": "\u4EE3\u7801\u7F16\u8F91\u5668",
+  "surface.workspaceSearch": "\u4EE3\u7801\u641C\u7D22",
+  // 编辑器底部状态栏
+  "editor.openProblemsPanel": "\u6253\u5F00\u95EE\u9898\u9762\u677F\uFF08\u5F53\u524D\u6587\u4EF6 {count} \u9879\uFF09",
+  "editor.refsCount": "{count} \u5904\u5F15\u7528",
+  "editor.cursorPosition": "\u884C {line}\uFF0C\u5217 {column}",
+  "editor.lineCount": "\u5171 {count} \u884C",
+  "editor.updatedAt": "\u66F4\u65B0\u4E8E {time}",
+  "editor.unsavedStatus": "\u672A\u4FDD\u5B58 \xB7 Cmd/Ctrl+S",
+  "editor.syncedStatus": "\u5DF2\u540C\u6B65",
   // Explorer & File Tree
   "explorer.title": "\u8D44\u6E90\u7BA1\u7406\u5668",
   "explorer.tabFiles": "\u6587\u4EF6",
@@ -3575,7 +3611,7 @@ function CodeViewerSurface({
               type: "button",
               className: "ce-meta-trigger",
               onClick: () => focusBottomPanel("problems"),
-              title: `Open Problems panel (${fileDiagnostics.length} in current file)`,
+              title: t("editor.openProblemsPanel", { count: fileDiagnostics.length }),
               children: [
                 /* @__PURE__ */ jsx3(
                   CircleExclamationPoint,
@@ -3613,16 +3649,16 @@ function CodeViewerSurface({
               title: t("editor.openReferencesPanel"),
               children: [
                 /* @__PURE__ */ jsx3(Crosshair, { size: 11, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: `${referencesState.locations.length} refs` })
+                /* @__PURE__ */ jsx3("span", { children: t("editor.refsCount", { count: referencesState.locations.length }) })
               ]
             }
           ),
-          /* @__PURE__ */ jsx3("span", { children: `Ln ${cursor.line}, Col ${cursor.column}` }),
-          /* @__PURE__ */ jsx3("span", { children: `${lineCount} lines` })
+          /* @__PURE__ */ jsx3("span", { children: t("editor.cursorPosition", { line: cursor.line, column: cursor.column }) }),
+          /* @__PURE__ */ jsx3("span", { children: t("editor.lineCount", { count: lineCount }) })
         ] }),
         /* @__PURE__ */ jsxs3("div", { className: "ce-meta-group", children: [
-          mtimeMs ? /* @__PURE__ */ jsx3("span", { children: `Updated ${new Date(mtimeMs).toLocaleTimeString()}` }) : null,
-          /* @__PURE__ */ jsx3("span", { className: isDirty ? "ce-meta-sync--dirty" : "ce-meta-sync", children: isDirty ? "Unsaved \xB7 Cmd/Ctrl+S" : "Synced" })
+          mtimeMs ? /* @__PURE__ */ jsx3("span", { children: t("editor.updatedAt", { time: new Date(mtimeMs).toLocaleTimeString() }) }) : null,
+          /* @__PURE__ */ jsx3("span", { className: isDirty ? "ce-meta-sync--dirty" : "ce-meta-sync", children: isDirty ? t("editor.unsavedStatus") : t("editor.syncedStatus") })
         ] })
       ] })
     ] })
@@ -9171,12 +9207,14 @@ function activate(sdk) {
       variant: "surface"
     }
   );
+  const initialLocale = resolvePluginLocale();
+  const slotLabel = (key) => formatPluginMessage(initialLocale, key);
   cleanupDisposables.push(
     sdk.ui.registerSlot({
       id: "file-tree",
       slot: "ide-sidebar",
-      title: "Explorer",
-      label: "Explorer",
+      title: slotLabel("slot.explorer"),
+      label: slotLabel("slot.explorer"),
       icon: "file-text",
       order: 10,
       keepAlive: true,
@@ -9186,8 +9224,8 @@ function activate(sdk) {
     sdk.ui.registerSlot({
       id: "workspace-search",
       slot: "ide-sidebar",
-      title: "Search",
-      label: "Search",
+      title: slotLabel("slot.search"),
+      label: slotLabel("slot.search"),
       icon: "search",
       order: 20,
       keepAlive: true,
@@ -9197,8 +9235,8 @@ function activate(sdk) {
     sdk.ui.registerSlot({
       id: "editor-extensions",
       slot: "ide-sidebar",
-      title: "Extensions",
-      label: "Extensions",
+      title: slotLabel("slot.extensions"),
+      label: slotLabel("slot.extensions"),
       icon: "blocks",
       order: 30,
       keepAlive: true,
@@ -9208,8 +9246,8 @@ function activate(sdk) {
     sdk.ui.registerSlot({
       id: "problems",
       slot: "ide-bottom-panel",
-      title: "Problems & References",
-      label: "Problems",
+      title: slotLabel("slot.problemsFull"),
+      label: slotLabel("slot.problems"),
       icon: "panel-bottom",
       order: 10,
       keepAlive: true,
@@ -9219,20 +9257,20 @@ function activate(sdk) {
     sdk.ui.registerSlot({
       id: "branch-status",
       slot: "status-bar",
-      title: "Repository Status",
+      title: slotLabel("slot.branchStatus"),
       order: 30,
       render: renderBranchStatus
     }),
     sdk.ui.registerSlot({
       id: "quick-open",
       slot: "ide-header-actions",
-      title: "Quick Open",
+      title: slotLabel("slot.quickOpen"),
       order: 10,
       render: renderQuickOpen
     }),
     sdk.ui.registerSurface({
       id: "code-viewer",
-      title: "Code Editor",
+      title: slotLabel("surface.codeViewer"),
       icon: "file-text",
       singleton: true,
       hostGroup: "ide-main",
@@ -9240,7 +9278,7 @@ function activate(sdk) {
     }),
     sdk.ui.registerSurface({
       id: "workspace-search",
-      title: "Code Search",
+      title: slotLabel("surface.workspaceSearch"),
       icon: "search",
       singleton: true,
       hostGroup: "ide-main",

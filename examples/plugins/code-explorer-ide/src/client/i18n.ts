@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-22T12:41:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -20,6 +20,26 @@ export function resolvePluginLocale(rawLang?: string | null): PluginLocale {
 }
 
 const EN_MESSAGES = {
+  // Workbench Slots & Surfaces
+  'slot.explorer': 'Explorer',
+  'slot.search': 'Search',
+  'slot.extensions': 'Extensions',
+  'slot.problems': 'Problems',
+  'slot.problemsFull': 'Problems & References',
+  'slot.branchStatus': 'Repository Status',
+  'slot.quickOpen': 'Quick Open',
+  'surface.codeViewer': 'Code Editor',
+  'surface.workspaceSearch': 'Code Search',
+
+  // Editor Footer Meta
+  'editor.openProblemsPanel': 'Open Problems panel ({count} in current file)',
+  'editor.refsCount': '{count} refs',
+  'editor.cursorPosition': 'Ln {line}, Col {column}',
+  'editor.lineCount': '{count} lines',
+  'editor.updatedAt': 'Updated {time}',
+  'editor.unsavedStatus': 'Unsaved · Cmd/Ctrl+S',
+  'editor.syncedStatus': 'Synced',
+
   // Explorer & File Tree
   'explorer.title': 'Explorer',
   'explorer.tabFiles': 'Files',
@@ -372,6 +392,26 @@ const EN_MESSAGES = {
 export type PluginMessageKey = keyof typeof EN_MESSAGES;
 
 const ZH_MESSAGES: Record<PluginMessageKey, string> = {
+  // 工作台槽位与视图
+  'slot.explorer': '资源管理器',
+  'slot.search': '搜索',
+  'slot.extensions': '扩展',
+  'slot.problems': '问题',
+  'slot.problemsFull': '问题与引用',
+  'slot.branchStatus': '仓库状态',
+  'slot.quickOpen': '快速打开',
+  'surface.codeViewer': '代码编辑器',
+  'surface.workspaceSearch': '代码搜索',
+
+  // 编辑器底部状态栏
+  'editor.openProblemsPanel': '打开问题面板（当前文件 {count} 项）',
+  'editor.refsCount': '{count} 处引用',
+  'editor.cursorPosition': '行 {line}，列 {column}',
+  'editor.lineCount': '共 {count} 行',
+  'editor.updatedAt': '更新于 {time}',
+  'editor.unsavedStatus': '未保存 · Cmd/Ctrl+S',
+  'editor.syncedStatus': '已同步',
+
   // Explorer & File Tree
   'explorer.title': '资源管理器',
   'explorer.tabFiles': '文件',
