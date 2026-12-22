@@ -252,6 +252,27 @@ const EN_MESSAGES = {
   'editorExtensions.items.rust.name': 'Rust LSP (rust-analyzer)',
   'editorExtensions.items.rust.description':
     'Semantic diagnostics, completions, and navigation for Cargo crates.',
+  'editorExtensions.items.ruffLsp.name': 'Ruff Python LSP (ruff server)',
+  'editorExtensions.items.ruffLsp.description':
+    'Instant Python lint diagnostics, Quick Fixes, and import sorting via Astral Ruff.',
+  'editorExtensions.items.htmlLsp.name': 'HTML LSP (vscode-html-language-server)',
+  'editorExtensions.items.htmlLsp.description':
+    'Official VS Code HTML completions, hover, validation, and formatting.',
+  'editorExtensions.items.cssLsp.name': 'CSS/SCSS/Less LSP (vscode-css-language-server)',
+  'editorExtensions.items.cssLsp.description':
+    'Official VS Code CSS, SCSS, and Less diagnostics, completions, color swatches, and Quick Fixes.',
+  'editorExtensions.items.jsonLsp.name': 'JSON LSP (vscode-json-language-server)',
+  'editorExtensions.items.jsonLsp.description':
+    'Official VS Code JSON/JSONC schema validation, hover, and completions.',
+  'editorExtensions.items.yamlLsp.name': 'YAML LSP (yaml-language-server)',
+  'editorExtensions.items.yamlLsp.description':
+    'Red Hat YAML language server with SchemaStore validation, hover, and completions.',
+  'editorExtensions.items.clangd.name': 'C/C++ LSP (clangd)',
+  'editorExtensions.items.clangd.description':
+    'Official LLVM clangd with clang-tidy diagnostics, Quick Fixes, and header insertion.',
+  'editorExtensions.items.javaLsp.name': 'Java LSP (Eclipse JDT LS)',
+  'editorExtensions.items.javaLsp.description':
+    'Official Eclipse JDT Language Server for Maven and Gradle Java projects.',
   'editorExtensions.items.emmet.name': 'Emmet',
   'editorExtensions.items.emmet.description':
     'Abbreviation expansion for HTML, JSX/TSX (className), and CSS.',
@@ -525,6 +546,27 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.go.description': '为 Go 模块提供类型检查、补全与引用查找。',
   'editorExtensions.items.rust.name': 'Rust 语言服务 (rust-analyzer)',
   'editorExtensions.items.rust.description': '为 Cargo 工程提供语义诊断、补全与定义导航。',
+  'editorExtensions.items.ruffLsp.name': 'Ruff Python 语言服务 (ruff server)',
+  'editorExtensions.items.ruffLsp.description':
+    '基于 Astral 官方 Ruff 提供极速 Python Lint 诊断、Quick Fix 与自动整理导入。',
+  'editorExtensions.items.htmlLsp.name': 'HTML 语言服务 (vscode-html-language-server)',
+  'editorExtensions.items.htmlLsp.description':
+    '基于 VS Code 官方 HTML 语言服务提供补全、悬停文档与结构校验。',
+  'editorExtensions.items.cssLsp.name': 'CSS/SCSS/Less 语言服务 (vscode-css-language-server)',
+  'editorExtensions.items.cssLsp.description':
+    '基于 VS Code 官方 CSS/SCSS/Less 语言服务提供诊断、补全、色块与快速修复。',
+  'editorExtensions.items.jsonLsp.name': 'JSON 语言服务 (vscode-json-language-server)',
+  'editorExtensions.items.jsonLsp.description':
+    '基于 VS Code 官方 JSON/JSONC 语言服务提供 Schema 校验、悬停提示与补全。',
+  'editorExtensions.items.yamlLsp.name': 'YAML 语言服务 (yaml-language-server)',
+  'editorExtensions.items.yamlLsp.description':
+    '基于 Red Hat 官方 YAML 语言服务提供 SchemaStore 校验、补全与快速修复。',
+  'editorExtensions.items.clangd.name': 'C/C++ 语言服务 (clangd)',
+  'editorExtensions.items.clangd.description':
+    '基于 LLVM 官方 clangd 提供 clang-tidy 诊断、Quick Fix 与头文件自动插入。',
+  'editorExtensions.items.javaLsp.name': 'Java 语言服务 (Eclipse JDT LS)',
+  'editorExtensions.items.javaLsp.description':
+    '基于 Eclipse 官方 JDT 语言服务为 Maven / Gradle 工程提供完整语义分析与重构。',
   'editorExtensions.items.emmet.name': 'Emmet 缩写展开',
   'editorExtensions.items.emmet.description':
     '支持 HTML、JSX/TSX（自动 className）与 CSS 缩写快速展开。',

@@ -53,6 +53,11 @@ const DEFAULT_TRIGGER_CHARACTERS_BY_LANGUAGE: Readonly<Record<string, readonly s
   css: ['.', ':', '-', '"', "'", '/', '@', ' '],
   scss: ['.', ':', '-', '"', "'", '/', '@', '$', ' '],
   less: ['.', ':', '-', '"', "'", '/', '@', ' '],
+  json: ['"', ':', ','],
+  yaml: [':', ' ', '-', '.'],
+  c: ['.', '>', ':', '/'],
+  cpp: ['.', '>', ':', '/'],
+  java: ['.', '@', '#'],
 };
 
 const LSP_LANGUAGE_TO_MONACO: Readonly<Record<string, string>> = {
@@ -64,9 +69,15 @@ const LSP_LANGUAGE_TO_MONACO: Readonly<Record<string, string>> = {
   css: 'css',
   scss: 'scss',
   less: 'less',
+  json: 'json',
+  jsonc: 'json',
+  yaml: 'yaml',
   python: 'python',
   go: 'go',
   rust: 'rust',
+  c: 'c',
+  cpp: 'cpp',
+  java: 'java',
 };
 
 interface RegisteredCompletionProviderEntry {

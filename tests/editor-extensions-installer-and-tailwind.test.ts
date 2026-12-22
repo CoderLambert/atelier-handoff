@@ -562,3 +562,63 @@ test('EditorExtensionService.updateSettings pushes syncServerSettings to LSP bri
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test('installManagedExtensionPackage allows optionalDependencies mirrored in dependencies (e.g. pyright fsevents)', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-opt-dep-test-'));
+  try {
+    const tarball = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'pyright',
+          version: '1.1.414',
+          bin: { 'pyright-langserver': 'langserver.index.js' },
+          dependencies: { fsevents: '~2.3.3' },
+          optionalDependencies: { fsevents: '~2.3.3' },
+        }),
+      },
+      {
+        name: 'package/langserver.index.js',
+        content: '// self-contained pyright bundle\n',
+      },
+    ]);
+    const integrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.startsWith('https://registry.npmjs.org/pyright/')) {
+        return new Response(
+          JSON.stringify({
+            version: '1.1.414',
+            dist: { tarball: 'https://cdn.example.com/pyright-1.1.414.tgz', integrity },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === 'https://cdn.example.com/pyright-1.1.414.tgz') {
+        return new Response(new Uint8Array(tarball), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const receipt = await installManagedExtensionPackage({
+      dataDir,
+      extensionId: 'lsp.python',
+      spec: {
+        packageName: 'pyright',
+        binName: 'pyright-langserver',
+        defaultEntryRelativePath: 'langserver.index.js',
+      },
+      registryMode: 'npmjs',
+      fetchImpl: mockFetch,
+    });
+    assert.equal(receipt.packageName, 'pyright');
+    assert.equal(receipt.entryRelativePath, 'langserver.index.js');
+
+    const resolved = await resolveManagedPackage(dataDir, 'lsp.python');
+    assert.ok(resolved);
+    assert.equal(resolved.source, 'managed');
+    assert.equal(resolved.version, '1.1.414');
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});

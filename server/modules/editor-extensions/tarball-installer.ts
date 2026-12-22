@@ -368,11 +368,16 @@ async function assertNoUnbundledRuntimeDependencies(stagingDir: string): Promise
   }
   const parsed = JSON.parse(raw) as {
     dependencies?: Record<string, unknown>;
+    optionalDependencies?: Record<string, unknown>;
     bundledDependencies?: unknown;
     bundleDependencies?: unknown;
   };
   if (!parsed.dependencies || typeof parsed.dependencies !== 'object') return;
-  const depNames = Object.keys(parsed.dependencies);
+  const optionalDeps =
+    parsed.optionalDependencies && typeof parsed.optionalDependencies === 'object'
+      ? new Set(Object.keys(parsed.optionalDependencies))
+      : new Set<string>();
+  const depNames = Object.keys(parsed.dependencies).filter((dep) => !optionalDeps.has(dep));
   if (depNames.length === 0) return;
 
   const missing: string[] = [];

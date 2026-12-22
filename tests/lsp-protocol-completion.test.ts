@@ -182,13 +182,22 @@ test('rust adapter enables detachedFiles only when Cargo.toml is absent', async 
     assert.ok(standaloneSpec);
     assert.deepEqual(standaloneSpec.initializationOptions, { detachedFiles: [standaloneRs] });
     assert.deepEqual(standaloneSpec.defaultSettings, {
-      'rust-analyzer': { detachedFiles: [standaloneRs] },
+      'rust-analyzer': {
+        check: { command: 'clippy' },
+        imports: { granularity: { group: 'module' } },
+        detachedFiles: [standaloneRs],
+      },
     });
 
     const cargoSpec = await adapter.resolveSpawn(cargoDir, cargoDir, cargoMainRs);
     assert.ok(cargoSpec);
     assert.equal(cargoSpec.initializationOptions, undefined);
-    assert.equal(cargoSpec.defaultSettings, undefined);
+    assert.deepEqual(cargoSpec.defaultSettings, {
+      'rust-analyzer': {
+        check: { command: 'clippy' },
+        imports: { granularity: { group: 'module' } },
+      },
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

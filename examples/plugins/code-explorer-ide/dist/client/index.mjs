@@ -266,6 +266,20 @@ var EN_MESSAGES = {
   "editorExtensions.items.go.description": "Type checking, completions, and references for Go modules.",
   "editorExtensions.items.rust.name": "Rust LSP (rust-analyzer)",
   "editorExtensions.items.rust.description": "Semantic diagnostics, completions, and navigation for Cargo crates.",
+  "editorExtensions.items.ruffLsp.name": "Ruff Python LSP (ruff server)",
+  "editorExtensions.items.ruffLsp.description": "Instant Python lint diagnostics, Quick Fixes, and import sorting via Astral Ruff.",
+  "editorExtensions.items.htmlLsp.name": "HTML LSP (vscode-html-language-server)",
+  "editorExtensions.items.htmlLsp.description": "Official VS Code HTML completions, hover, validation, and formatting.",
+  "editorExtensions.items.cssLsp.name": "CSS/SCSS/Less LSP (vscode-css-language-server)",
+  "editorExtensions.items.cssLsp.description": "Official VS Code CSS, SCSS, and Less diagnostics, completions, color swatches, and Quick Fixes.",
+  "editorExtensions.items.jsonLsp.name": "JSON LSP (vscode-json-language-server)",
+  "editorExtensions.items.jsonLsp.description": "Official VS Code JSON/JSONC schema validation, hover, and completions.",
+  "editorExtensions.items.yamlLsp.name": "YAML LSP (yaml-language-server)",
+  "editorExtensions.items.yamlLsp.description": "Red Hat YAML language server with SchemaStore validation, hover, and completions.",
+  "editorExtensions.items.clangd.name": "C/C++ LSP (clangd)",
+  "editorExtensions.items.clangd.description": "Official LLVM clangd with clang-tidy diagnostics, Quick Fixes, and header insertion.",
+  "editorExtensions.items.javaLsp.name": "Java LSP (Eclipse JDT LS)",
+  "editorExtensions.items.javaLsp.description": "Official Eclipse JDT Language Server for Maven and Gradle Java projects.",
   "editorExtensions.items.emmet.name": "Emmet",
   "editorExtensions.items.emmet.description": "Abbreviation expansion for HTML, JSX/TSX (className), and CSS.",
   "editorExtensions.items.jsxAutoClose.name": "JSX / HTML Auto Close Tag",
@@ -505,6 +519,20 @@ var ZH_MESSAGES = {
   "editorExtensions.items.go.description": "\u4E3A Go \u6A21\u5757\u63D0\u4F9B\u7C7B\u578B\u68C0\u67E5\u3001\u8865\u5168\u4E0E\u5F15\u7528\u67E5\u627E\u3002",
   "editorExtensions.items.rust.name": "Rust \u8BED\u8A00\u670D\u52A1 (rust-analyzer)",
   "editorExtensions.items.rust.description": "\u4E3A Cargo \u5DE5\u7A0B\u63D0\u4F9B\u8BED\u4E49\u8BCA\u65AD\u3001\u8865\u5168\u4E0E\u5B9A\u4E49\u5BFC\u822A\u3002",
+  "editorExtensions.items.ruffLsp.name": "Ruff Python \u8BED\u8A00\u670D\u52A1 (ruff server)",
+  "editorExtensions.items.ruffLsp.description": "\u57FA\u4E8E Astral \u5B98\u65B9 Ruff \u63D0\u4F9B\u6781\u901F Python Lint \u8BCA\u65AD\u3001Quick Fix \u4E0E\u81EA\u52A8\u6574\u7406\u5BFC\u5165\u3002",
+  "editorExtensions.items.htmlLsp.name": "HTML \u8BED\u8A00\u670D\u52A1 (vscode-html-language-server)",
+  "editorExtensions.items.htmlLsp.description": "\u57FA\u4E8E VS Code \u5B98\u65B9 HTML \u8BED\u8A00\u670D\u52A1\u63D0\u4F9B\u8865\u5168\u3001\u60AC\u505C\u6587\u6863\u4E0E\u7ED3\u6784\u6821\u9A8C\u3002",
+  "editorExtensions.items.cssLsp.name": "CSS/SCSS/Less \u8BED\u8A00\u670D\u52A1 (vscode-css-language-server)",
+  "editorExtensions.items.cssLsp.description": "\u57FA\u4E8E VS Code \u5B98\u65B9 CSS/SCSS/Less \u8BED\u8A00\u670D\u52A1\u63D0\u4F9B\u8BCA\u65AD\u3001\u8865\u5168\u3001\u8272\u5757\u4E0E\u5FEB\u901F\u4FEE\u590D\u3002",
+  "editorExtensions.items.jsonLsp.name": "JSON \u8BED\u8A00\u670D\u52A1 (vscode-json-language-server)",
+  "editorExtensions.items.jsonLsp.description": "\u57FA\u4E8E VS Code \u5B98\u65B9 JSON/JSONC \u8BED\u8A00\u670D\u52A1\u63D0\u4F9B Schema \u6821\u9A8C\u3001\u60AC\u505C\u63D0\u793A\u4E0E\u8865\u5168\u3002",
+  "editorExtensions.items.yamlLsp.name": "YAML \u8BED\u8A00\u670D\u52A1 (yaml-language-server)",
+  "editorExtensions.items.yamlLsp.description": "\u57FA\u4E8E Red Hat \u5B98\u65B9 YAML \u8BED\u8A00\u670D\u52A1\u63D0\u4F9B SchemaStore \u6821\u9A8C\u3001\u8865\u5168\u4E0E\u5FEB\u901F\u4FEE\u590D\u3002",
+  "editorExtensions.items.clangd.name": "C/C++ \u8BED\u8A00\u670D\u52A1 (clangd)",
+  "editorExtensions.items.clangd.description": "\u57FA\u4E8E LLVM \u5B98\u65B9 clangd \u63D0\u4F9B clang-tidy \u8BCA\u65AD\u3001Quick Fix \u4E0E\u5934\u6587\u4EF6\u81EA\u52A8\u63D2\u5165\u3002",
+  "editorExtensions.items.javaLsp.name": "Java \u8BED\u8A00\u670D\u52A1 (Eclipse JDT LS)",
+  "editorExtensions.items.javaLsp.description": "\u57FA\u4E8E Eclipse \u5B98\u65B9 JDT \u8BED\u8A00\u670D\u52A1\u4E3A Maven / Gradle \u5DE5\u7A0B\u63D0\u4F9B\u5B8C\u6574\u8BED\u4E49\u5206\u6790\u4E0E\u91CD\u6784\u3002",
   "editorExtensions.items.emmet.name": "Emmet \u7F29\u5199\u5C55\u5F00",
   "editorExtensions.items.emmet.description": "\u652F\u6301 HTML\u3001JSX/TSX\uFF08\u81EA\u52A8 className\uFF09\u4E0E CSS \u7F29\u5199\u5FEB\u901F\u5C55\u5F00\u3002",
   "editorExtensions.items.jsxAutoClose.name": "JSX / HTML \u6807\u7B7E\u81EA\u52A8\u95ED\u5408",
@@ -594,13 +622,13 @@ function usePluginI18n() {
   return { locale, t };
 }
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -613,7 +641,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -632,16 +660,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -653,7 +681,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -666,7 +694,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -719,7 +747,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -734,7 +762,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -747,12 +775,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/context.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -806,7 +834,7 @@ var Icon = forwardRef(
   }
 );
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -823,7 +851,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
 var __iconData = {
   name: "check",
   size: 24,
@@ -832,7 +860,7 @@ var __iconData = {
 __iconData.node;
 var Check = createLucideIcon(__iconData);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
 var __iconData2 = {
   name: "chevron-down",
   size: 24,
@@ -841,7 +869,7 @@ var __iconData2 = {
 __iconData2.node;
 var ChevronDown = createLucideIcon(__iconData2);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
 var __iconData3 = {
   name: "chevron-right",
   size: 24,
@@ -850,7 +878,7 @@ var __iconData3 = {
 __iconData3.node;
 var ChevronRight = createLucideIcon(__iconData3);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
 var __iconData4 = {
   name: "chevrons-down-up",
   size: 24,
@@ -862,7 +890,7 @@ var __iconData4 = {
 __iconData4.node;
 var ChevronsDownUp = createLucideIcon(__iconData4);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
 var __iconData5 = {
   name: "circle-exclamation-point",
   size: 24,
@@ -876,7 +904,7 @@ var __iconData5 = {
 __iconData5.node;
 var CircleExclamationPoint = createLucideIcon(__iconData5);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/copy.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
 var __iconData6 = {
   name: "copy",
   size: 24,
@@ -888,7 +916,7 @@ var __iconData6 = {
 __iconData6.node;
 var Copy = createLucideIcon(__iconData6);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
 var __iconData7 = {
   name: "crosshair",
   size: 24,
@@ -903,7 +931,7 @@ var __iconData7 = {
 __iconData7.node;
 var Crosshair = createLucideIcon(__iconData7);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
 var __iconData8 = {
   name: "ellipsis",
   size: 24,
@@ -917,7 +945,7 @@ var __iconData8 = {
 __iconData8.node;
 var Ellipsis = createLucideIcon(__iconData8);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/external-link.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
 var __iconData9 = {
   name: "external-link",
   size: 24,
@@ -930,7 +958,7 @@ var __iconData9 = {
 __iconData9.node;
 var ExternalLink = createLucideIcon(__iconData9);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
 var __iconData10 = {
   name: "file-code-corner",
   size: 24,
@@ -951,7 +979,7 @@ var __iconData10 = {
 __iconData10.node;
 var FileCodeCorner = createLucideIcon(__iconData10);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/file-code.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
 var __iconData11 = {
   name: "file-code",
   size: 24,
@@ -971,7 +999,7 @@ var __iconData11 = {
 __iconData11.node;
 var FileCode = createLucideIcon(__iconData11);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
 var __iconData12 = {
   name: "file-diff",
   size: 24,
@@ -991,7 +1019,7 @@ var __iconData12 = {
 __iconData12.node;
 var FileDiff = createLucideIcon(__iconData12);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
 var __iconData13 = {
   name: "file-plus-corner",
   size: 24,
@@ -1012,7 +1040,7 @@ var __iconData13 = {
 __iconData13.node;
 var FilePlusCorner = createLucideIcon(__iconData13);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
 var __iconData14 = {
   name: "folder-open",
   size: 24,
@@ -1029,7 +1057,7 @@ var __iconData14 = {
 __iconData14.node;
 var FolderOpen = createLucideIcon(__iconData14);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
 var __iconData15 = {
   name: "folder-plus",
   size: 24,
@@ -1048,7 +1076,7 @@ var __iconData15 = {
 __iconData15.node;
 var FolderPlus = createLucideIcon(__iconData15);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/folder.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
 var __iconData16 = {
   name: "folder",
   size: 24,
@@ -1065,7 +1093,7 @@ var __iconData16 = {
 __iconData16.node;
 var Folder = createLucideIcon(__iconData16);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/funnel.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
 var __iconData17 = {
   name: "funnel",
   size: 24,
@@ -1083,7 +1111,7 @@ var __iconData17 = {
 __iconData17.node;
 var Funnel = createLucideIcon(__iconData17);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
 var __iconData18 = {
   name: "git-branch",
   size: 24,
@@ -1096,7 +1124,7 @@ var __iconData18 = {
 __iconData18.node;
 var GitBranch = createLucideIcon(__iconData18);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/info.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
 var __iconData19 = {
   name: "info",
   size: 24,
@@ -1109,7 +1137,7 @@ var __iconData19 = {
 __iconData19.node;
 var Info = createLucideIcon(__iconData19);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
 var __iconData20 = {
   name: "list-tree",
   size: 24,
@@ -1124,7 +1152,7 @@ var __iconData20 = {
 __iconData20.node;
 var ListTree = createLucideIcon(__iconData20);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
 var __iconData21 = {
   name: "message-square-plus",
   size: 24,
@@ -1143,7 +1171,7 @@ var __iconData21 = {
 __iconData21.node;
 var MessageSquarePlus = createLucideIcon(__iconData21);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/pencil.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
 var __iconData22 = {
   name: "pencil",
   size: 24,
@@ -1161,7 +1189,7 @@ var __iconData22 = {
 __iconData22.node;
 var Pencil = createLucideIcon(__iconData22);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/pin.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
 var __iconData23 = {
   name: "pin",
   size: 24,
@@ -1179,7 +1207,7 @@ var __iconData23 = {
 __iconData23.node;
 var Pin = createLucideIcon(__iconData23);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
 var __iconData24 = {
   name: "refresh-cw",
   size: 24,
@@ -1193,7 +1221,7 @@ var __iconData24 = {
 __iconData24.node;
 var RefreshCw = createLucideIcon(__iconData24);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
 var __iconData25 = {
   name: "replace-all",
   size: 24,
@@ -1212,7 +1240,7 @@ var __iconData25 = {
 __iconData25.node;
 var ReplaceAll = createLucideIcon(__iconData25);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/replace.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
 var __iconData26 = {
   name: "replace",
   size: 24,
@@ -1229,7 +1257,7 @@ var __iconData26 = {
 __iconData26.node;
 var Replace = createLucideIcon(__iconData26);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/save.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
 var __iconData27 = {
   name: "save",
   size: 24,
@@ -1248,7 +1276,7 @@ var __iconData27 = {
 __iconData27.node;
 var Save = createLucideIcon(__iconData27);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/search.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
 var __iconData28 = {
   name: "search",
   size: 24,
@@ -1260,7 +1288,7 @@ var __iconData28 = {
 __iconData28.node;
 var Search = createLucideIcon(__iconData28);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
 var __iconData29 = {
   name: "sparkles",
   size: 24,
@@ -1281,7 +1309,7 @@ var __iconData29 = {
 __iconData29.node;
 var Sparkles = createLucideIcon(__iconData29);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
 var __iconData30 = {
   name: "text-wrap",
   size: 24,
@@ -1296,7 +1324,7 @@ var __iconData30 = {
 __iconData30.node;
 var TextWrap = createLucideIcon(__iconData30);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/trash.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
 var __iconData31 = {
   name: "trash",
   size: 24,
@@ -1312,7 +1340,7 @@ var __iconData31 = {
 __iconData31.node;
 var Trash = createLucideIcon(__iconData31);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
 var __iconData32 = {
   name: "triangle-exclamation-point",
   size: 24,
@@ -1332,7 +1360,7 @@ var __iconData32 = {
 __iconData32.node;
 var TriangleExclamationPoint = createLucideIcon(__iconData32);
 
-// ../../../tmp/atelier-verify/node_modules/lucide-react/dist/esm/icons/x.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
 var __iconData33 = {
   name: "x",
   size: 24,

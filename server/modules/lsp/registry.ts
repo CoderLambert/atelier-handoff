@@ -3,11 +3,10 @@
  * @implementation 支持 TypeScript/JS（外部 TS LS + 内置 TS7 原生兜底）、Python（basedpyright/pyright/pylsp）、Go（gopls，支持 go.work 工作区优先）与 Rust（rust-analyzer），并加固跨平台可执行文件探测。
  * @updated 2026-12-21T08:06:00-08:00
  */
-import { access, readFile, stat } from 'node:fs/promises';
-import { constants as fsConstants } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   GO_EXTENSIONS,
   GO_LANGUAGE_IDS,
@@ -19,9 +18,26 @@ import {
   TS_JS_EXTENSIONS,
   TS_JS_LANGUAGE_IDS,
 } from '#shared/lsp/index.js';
-import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
 import { managedPackageDir, resolveManagedPackage } from '../editor-extensions/index.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
+import {
+  createClangdServerAdapter,
+  createCssServerAdapter,
+  createHtmlServerAdapter,
+  createJavaServerAdapter,
+  createJsonServerAdapter,
+  createRuffServerAdapter,
+  createYamlServerAdapter,
+} from './community-adapters.js';
+import {
+  fileExists,
+  findExecutableInDirs,
+  findExecutableInPath,
+  findNearestRoot,
+  getPathDirs,
+  getPythonProbeDirs,
+  type LspProbeEnv,
+} from './probe-helpers.js';
 
 export {
   GO_EXTENSIONS,
@@ -34,131 +50,16 @@ export {
   TS_JS_LANGUAGE_IDS,
 };
 
-export interface LspProbeEnv {
-  readonly env?: NodeJS.ProcessEnv;
-  readonly homeDir?: string;
-  readonly platform?: NodeJS.Platform;
-}
+export {
+  findExecutableInDirs,
+  findNearestRoot,
+  getPathDirs,
+  getPythonProbeDirs,
+  type LspProbeEnv,
+};
 
 export function languageIdForPath(filePath: string): string | null {
   return resolveLspLanguageId(filePath);
-}
-
-async function fileExists(targetPath: string): Promise<boolean> {
-  try {
-    await access(targetPath, fsConstants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function executableExists(
-  targetPath: string,
-  platform: NodeJS.Platform = process.platform,
-): Promise<boolean> {
-  try {
-    const info = await stat(targetPath);
-    if (!info.isFile()) return false;
-    await access(targetPath, platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function candidateBinaryNames(
-  binaryName: string,
-  platform: NodeJS.Platform = process.platform,
-): readonly string[] {
-  if (platform !== 'win32') return [binaryName];
-  return [`${binaryName}.exe`, `${binaryName}.cmd`, `${binaryName}.bat`, binaryName];
-}
-
-async function findExecutableInDirs(
-  binaryName: string,
-  dirs: readonly string[],
-  platform: NodeJS.Platform = process.platform,
-): Promise<string | null> {
-  const names = candidateBinaryNames(binaryName, platform);
-  const seen = new Set<string>();
-  for (const dir of dirs) {
-    if (!dir) continue;
-    if (seen.has(dir)) continue;
-    seen.add(dir);
-    for (const name of names) {
-      const candidate = join(dir, name);
-      if (await executableExists(candidate, platform)) {
-        return candidate;
-      }
-    }
-  }
-  return null;
-}
-
-function getPathDirs(probe?: LspProbeEnv): readonly string[] {
-  const env = probe?.env ?? process.env;
-  const platform = probe?.platform ?? process.platform;
-  const sep = platform === 'win32' ? ';' : ':';
-  const raw = env.PATH ?? env.Path ?? '';
-  return raw.split(sep).filter(Boolean);
-}
-
-async function findExecutableInPath(
-  binaryName: string,
-  probe?: LspProbeEnv,
-): Promise<string | null> {
-  return findExecutableInDirs(binaryName, getPathDirs(probe), probe?.platform ?? process.platform);
-}
-
-export async function findNearestRoot(options: {
-  readonly absoluteFilePath: string;
-  readonly projectRoot: string;
-  readonly includeMarkers: readonly string[];
-  readonly excludeMarkers?: readonly string[];
-  readonly fallbackToProjectRoot?: boolean;
-}): Promise<string | null> {
-  const {
-    absoluteFilePath,
-    projectRoot,
-    includeMarkers,
-    excludeMarkers = [],
-    fallbackToProjectRoot = true,
-  } = options;
-  const normalizedProjectRoot = resolve(projectRoot);
-  let current = dirname(resolve(absoluteFilePath));
-
-  if (
-    !pathsEqual(current, normalizedProjectRoot) &&
-    !isPathInside(normalizedProjectRoot, current)
-  ) {
-    return null;
-  }
-
-  while (true) {
-    for (const excluded of excludeMarkers) {
-      if (await fileExists(join(current, excluded))) {
-        return null;
-      }
-    }
-    for (const marker of includeMarkers) {
-      if (await fileExists(join(current, marker))) {
-        return current;
-      }
-    }
-    if (pathsEqual(current, normalizedProjectRoot)) break;
-    const parent = dirname(current);
-    if (pathsEqual(parent, current)) break;
-    if (
-      !pathsEqual(parent, normalizedProjectRoot) &&
-      !isPathInside(normalizedProjectRoot, parent)
-    ) {
-      break;
-    }
-    current = parent;
-  }
-
-  return fallbackToProjectRoot ? normalizedProjectRoot : null;
 }
 
 export interface TypeScriptAdapterRuntimeOptions {
@@ -318,23 +219,21 @@ export function createTypeScriptServerAdapter(
   };
 }
 
-function getPythonProbeDirs(root: string, projectRoot: string, probe?: LspProbeEnv): string[] {
-  const platform = probe?.platform ?? process.platform;
-  const venvBinDir = platform === 'win32' ? 'Scripts' : 'bin';
-  const env = probe?.env ?? process.env;
-  const dirs: string[] = [];
+const PYTHON_DEFAULT_SETTINGS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  python: {
+    analysis: {
+      autoImportCompletions: true,
+      autoSearchPaths: true,
+      useLibraryCodeForTypes: true,
+      diagnosticMode: 'openFilesOnly',
+    },
+  },
+};
 
-  if (env.VIRTUAL_ENV) {
-    dirs.push(join(env.VIRTUAL_ENV, venvBinDir));
-  }
-  for (const base of [root, projectRoot]) {
-    dirs.push(join(base, '.venv', venvBinDir), join(base, 'venv', venvBinDir));
-  }
-  dirs.push(...getPathDirs(probe));
-  return dirs;
-}
-
-export function createPythonServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+export function createPythonServerAdapter(
+  probe?: LspProbeEnv,
+  runtimeOptions?: { readonly dataDir?: string },
+): LspServerAdapter {
   const platform = probe?.platform ?? process.platform;
   return {
     id: 'python',
@@ -354,13 +253,14 @@ export function createPythonServerAdapter(probe?: LspProbeEnv): LspServerAdapter
       }),
     async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
       const dirs = getPythonProbeDirs(root, projectRoot, probe);
-      const candidates: ReadonlyArray<{ readonly bin: string; readonly args: readonly string[] }> =
-        [
-          { bin: 'basedpyright-langserver', args: ['--stdio'] },
-          { bin: 'pyright-langserver', args: ['--stdio'] },
-          { bin: 'pylsp', args: [] },
-        ];
-      for (const candidate of candidates) {
+      const primaryCandidates: ReadonlyArray<{
+        readonly bin: string;
+        readonly args: readonly string[];
+      }> = [
+        { bin: 'basedpyright-langserver', args: ['--stdio'] },
+        { bin: 'pyright-langserver', args: ['--stdio'] },
+      ];
+      for (const candidate of primaryCandidates) {
         const match = await findExecutableInDirs(candidate.bin, dirs, platform);
         if (match) {
           return {
@@ -370,8 +270,36 @@ export function createPythonServerAdapter(probe?: LspProbeEnv): LspServerAdapter
             root,
             command: match,
             args: candidate.args,
+            defaultSettings: PYTHON_DEFAULT_SETTINGS,
           };
         }
+      }
+
+      if (runtimeOptions?.dataDir) {
+        const managed = await resolveManagedPackage(runtimeOptions.dataDir, 'lsp.python');
+        if (managed) {
+          return {
+            serverId: 'python',
+            backend: 'stdio',
+            languageIds: PYTHON_LANGUAGE_IDS,
+            root,
+            command: process.execPath,
+            args: [managed.entryPath, '--stdio'],
+            defaultSettings: PYTHON_DEFAULT_SETTINGS,
+          };
+        }
+      }
+
+      const pylsp = await findExecutableInDirs('pylsp', dirs, platform);
+      if (pylsp) {
+        return {
+          serverId: 'python',
+          backend: 'stdio',
+          languageIds: PYTHON_LANGUAGE_IDS,
+          root,
+          command: pylsp,
+          args: [],
+        };
       }
       return null;
     },
@@ -426,6 +354,18 @@ export function createGoServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
         root,
         command: match,
         args: [],
+        defaultSettings: {
+          gopls: {
+            completeUnimported: true,
+            usePlaceholders: true,
+            staticcheck: true,
+            analyses: {
+              unusedparams: true,
+              nilness: true,
+              shadow: true,
+            },
+          },
+        },
       };
     },
   };
@@ -457,6 +397,11 @@ export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
       if (!match) return null;
       const hasCargoToml = await fileExists(join(root, 'Cargo.toml'));
       const standalone = !hasCargoToml && Boolean(absoluteFilePath);
+      const raSettings: Record<string, unknown> = {
+        check: { command: 'clippy' },
+        imports: { granularity: { group: 'module' } },
+        ...(standalone && absoluteFilePath ? { detachedFiles: [absoluteFilePath] } : {}),
+      };
       return {
         serverId: 'rust',
         backend: 'stdio',
@@ -465,11 +410,9 @@ export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
         command: match,
         args: [],
         ...(standalone && absoluteFilePath
-          ? {
-              initializationOptions: { detachedFiles: [absoluteFilePath] },
-              defaultSettings: { 'rust-analyzer': { detachedFiles: [absoluteFilePath] } },
-            }
+          ? { initializationOptions: { detachedFiles: [absoluteFilePath] } }
           : {}),
+        defaultSettings: { 'rust-analyzer': raSettings },
       };
     },
   };
@@ -489,8 +432,17 @@ export function createDefaultLspAdapters(
           }
         : {}),
     }),
-    createPythonServerAdapter(probe),
+    createPythonServerAdapter(probe, {
+      ...(runtimeOptions?.dataDir ? { dataDir: runtimeOptions.dataDir } : {}),
+    }),
+    createRuffServerAdapter(probe),
     createGoServerAdapter(probe),
     createRustServerAdapter(probe),
+    createHtmlServerAdapter(probe),
+    createCssServerAdapter(probe),
+    createJsonServerAdapter(probe),
+    createYamlServerAdapter(probe),
+    createClangdServerAdapter(probe),
+    createJavaServerAdapter(probe),
   ];
 }

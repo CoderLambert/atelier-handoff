@@ -60,7 +60,22 @@ test('shared/lsp/languages resolves TS/JS/Python/Go/Rust language IDs and reject
   assert.equal(isBackendLspSupported(undefined, 'rust'), true);
   assert.deepEqual(
     [...MONACO_BACKEND_LSP_LANGUAGES],
-    ['typescript', 'javascript', 'python', 'go', 'rust'],
+    [
+      'typescript',
+      'javascript',
+      'html',
+      'css',
+      'scss',
+      'less',
+      'json',
+      'yaml',
+      'python',
+      'go',
+      'rust',
+      'c',
+      'cpp',
+      'java',
+    ],
   );
 });
 
@@ -182,11 +197,11 @@ test('Rust adapter resolves Cargo.toml root and probes ~/.cargo/bin/rust-analyze
     assert.equal(spec.command, cargoBin);
     assert.deepEqual([...spec.args], []);
 
-    // Default adapters register all 4 languages
+    // Default adapters register all community LSP servers
     const defaults = createDefaultLspAdapters({ env: { PATH: '' }, homeDir: fakeHome });
     assert.deepEqual(
       defaults.map((a) => a.id),
-      ['typescript', 'python', 'go', 'rust'],
+      ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java'],
     );
   });
 });
