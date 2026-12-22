@@ -15,7 +15,7 @@
 
 ### 1.1 已核实的存量缺陷（源码基线 @ `2bbaf8ff`）
 
-在 M1–M4 及 11 个社区 LSP 落地后，经独立架构与安全复审，核实当前代码与初版 v3.0 草案存在 4 处必须优先清零的存量问题：
+在 M1–M4 及 11 个社区 LSP 落地后，经独立架构与安全复审，核实当前代码与初版 v3.0 草案存在 5 处必须优先清零的存量问题：
 
 1. **工作区 `.bin` 直接执行残留（RCE 与 Windows `EINVAL` 隐患）**：`server/modules/lsp/registry.ts`（L102–L108 `detectExternalTypeScriptServer`）仍在扫描 `node_modules/.bin/{typescript-language-server,vtsls}` 并直接交给 `spawn`，绕过了 `resolveWorkspaceNodePackage` 的 `package.json#bin` + `realpath` + `process.execPath` 安全护栏。
 2. **后端 LSP 崩溃时前端内置 Worker 未回退**：`frontend/src/components/code/monaco-mode-coordinator.ts`（L48–L59 `isBackendLspExtensionActive`）仅检查 `effectiveEnabled` 与 `installState`，未判断 `runtimeState === 'broken' || runtimeState === 'unavailable'`，导致后端 HTML/CSS/JSON LSP 异常退出进入冷却期时，前端内置 Worker 仍处于关闭态，形成无诊断无补全真空期。
@@ -29,7 +29,7 @@
 
 **范围裁剪决策（Focus-First）**：
 
-- **纳入当前主线（M5–M6）**：纯多语言 LSP 声明式底座收敛、上述 4 处存量缺陷清零、小众语言受控词法高亮、构建期精品工具锁文件（20–30 门语言）与流式二进制直装器。
+- **纳入当前主线（M5–M6）**：纯多语言 LSP 声明式底座收敛、上述 5 处存量缺陷清零、小众语言受控词法高亮、构建期精品工具锁文件（20–30 门语言）与流式二进制直装器。
 - **剥离归档为远期预留红线（暂不开发）**：通用 DAP 调试运行时（原 M7）与 Tier 1 `hover-docs` 框架富文档扩展。相关安全与协议约束保留在本 ADR 第 5 节与架构文档第 11 节，待独立专题启动时执行。
 
 ---
@@ -65,7 +65,7 @@
    - `server/modules/lsp/generic-adapter.ts` 统一承载 85% 标准语言，仅通过 `server/modules/lsp/hooks/` 开放 4 个具名钩子：`resolveRootOverride`、`prepareSpawn`、`enrichInitOptions` 与 `attachSessionBridge`。其中 M6 接入 Vue 时**锁定 `@vue/language-server@2.2.x` 单进程模式**（`vue: { hybridMode: false }` + `typescript.tsdk`，注：v3.0+ 已移除非混合模式），不在 M6 编写跨进程 `tsserver/request` 转发。
 2. **受控只读外部依赖 / 标准库跳转闭环（`@external/` 瞬态虚拟路径协议）**：
    - 服务端将命中 `AllowedExternalReadRoots`（`realpath` 复核并强制剔除 `.ssh`/`.aws`/`.env*`/`$ATELIER_DATA_DIR`）的本地 `file://` 目标编码为 `@external/<normalizedPosixAbsPath>`（Windows 盘符统一小写无编码如 `@external/c:/...`）；前端统一改用 `monaco.Uri.from` 封装 `buildAtelierModelUri`（彻底替换易被 `?`/`#` 截断的 `Uri.parse` 拼接）；
-   - 利用 `runtime-routes.ts` 中 `createLspRoutes` 先于 `projectRoute` 的挂载顺序，在 `server/http/lsp/routes.ts` 窄拦截 `GET /api/projects/:projectId/file?path=@external/...`（拒绝 `sessionId` 参数防跨会话绕过，`server/app.ts` 0 改动）；`monaco-lsp-bridge.ts` 对 `@external/` 模型短路返回 `null`（不发任何二次 LSP 请求），且 `editor-tabs-store.ts` 不持久化 `@external/` 瞬态标签，杜绝重启后冷启动 `403` 死标签。
+   - 利用 `runtime-routes.ts` 中 `createLspRoutes` 先于 `projectRoute` 的挂载顺序，在 `server/http/lsp/routes.ts` 窄拦截 `GET /api/projects/:projectId/file?path=@external/...`（静默忽略 `sessionId` 参数、固定按 `projectId` 校验项目白名单，既防跨会话绕过又兼容 worktree/sideChat 会话内正常跳转，`server/app.ts` 0 改动）；`monaco-lsp-bridge.ts` 对 `@external/` 模型短路返回 `null`（不发任何二次 LSP 请求），且 `editor-tabs-store.ts` 不持久化 `@external/` 瞬态标签，杜绝重启后冷启动 `403` 死标签。
 3. **SSRF DNS 绑定防护与流式 `release-installer.ts`**：
    - 统一经 `network-guard.ts` 执行 `redirect: 'manual'` 逐跳校验（上限 5 跳，先 `new URL(location, currentUrl)` 归一化；官方白名单源若 302 跳往非白名单域名直接拒绝；自定义源在无代理直连时经 `node:https` 自定义 `lookup` 绑定已验 IP，存在 `HTTPS_PROXY` 时显式交由企业代理解析并保留 HTTPS + 字面量内网拦截 + 强 SHA-256 校验）。
    - `release-installer.ts` 采用流式边下边算 SHA-256 与流式落盘解包（支持 `.tar.gz`、单文件 `.gz`、`.zip`，常驻内存 `< 16 MB`）；修复 `EditorExtensionService` 现有 `install`/`uninstall` 顺序反置缺陷，强制**先 `await disposeServer` 释放进程句柄再写删磁盘**，彻底兼容 Windows 文件锁。
