@@ -3300,3 +3300,33 @@
   background: color-mix(in srgb, var(--ce-primary) 16%, transparent);
   color: var(--ce-fg);
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--ce-muted);
+  border: 1px solid var(--ce-border);
+  color: var(--ce-muted-fg);
+  font-family: var(--ce-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='function'],
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='method'] {
+  color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-line {
+  font-family: var(--ce-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ce-muted-fg);
+  flex-shrink: 0;
+}

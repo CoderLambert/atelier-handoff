@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T13:28:00-08:00
+ * @updated 2026-12-22T15:50:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -133,7 +133,13 @@ const EN_MESSAGES = {
   // Quick Open
   'quickOpen.trigger': 'Quick Open…',
   'quickOpen.title': 'Quick Open File',
-  'quickOpen.placeholder': 'Search files by name (append :line to jump)…',
+  'quickOpen.placeholder': 'Search files by name (@symbol or :line to jump)…',
+  'quickOpen.symbolsShown': '{count} symbols',
+  'quickOpen.symbolsNoFile': 'Open a file first to search symbols.',
+  'quickOpen.symbolsEmpty': 'No matching symbols in current file.',
+  'quickOpen.goToLinePrompt': 'Type a line number to jump in {path} (e.g. :42)',
+  'quickOpen.clearQuery': 'Clear query',
+  'quickOpen.listFilesFailed': 'Failed to list workspace files',
   'quickOpen.indexing': 'Indexing workspace files…',
   'quickOpen.noMatches': 'No matching files found.',
   'quickOpen.jumpActive': 'Press Enter to jump to line {line} in {path}',
@@ -202,6 +208,8 @@ const EN_MESSAGES = {
   'explorer.menuUnpinFile': 'Unpin File',
   'explorer.menuRename': 'Rename',
   'explorer.menuCopyRelativePath': 'Copy Relative Path',
+  'explorer.toastRenamed': 'Renamed to {name}',
+  'explorer.toastDeleted': 'Deleted {name}',
   'explorer.menuCopiedRelativePath': 'Copied relative path',
   'explorer.menuDelete': 'Delete',
   'explorer.dialogDeleteFolderTitle': 'Delete folder and its contents?',
@@ -561,7 +569,13 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   // Quick Open
   'quickOpen.trigger': '快速打开…',
   'quickOpen.title': '快速打开文件',
-  'quickOpen.placeholder': '输入文件名模糊搜索（支持 :行号 直达）…',
+  'quickOpen.placeholder': '输入文件名模糊搜索（支持 @符号、:行号 直达）…',
+  'quickOpen.symbolsShown': '共 {count} 个符号',
+  'quickOpen.symbolsNoFile': '请先打开一个文件以搜索符号。',
+  'quickOpen.symbolsEmpty': '当前文件中未找到匹配的符号。',
+  'quickOpen.goToLinePrompt': '输入行号跳转到 {path}（例如 :42）',
+  'quickOpen.clearQuery': '清空输入',
+  'quickOpen.listFilesFailed': '获取工作区文件列表失败',
   'quickOpen.indexing': '正在索引工作区文件…',
   'quickOpen.noMatches': '未找到匹配的文件。',
   'quickOpen.jumpActive': '按 Enter 跳转到 {path} 第 {line} 行',
@@ -629,6 +643,8 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'explorer.menuUnpinFile': '取消置顶',
   'explorer.menuRename': '重命名',
   'explorer.menuCopyRelativePath': '复制相对路径',
+  'explorer.toastRenamed': '已重命名为 {name}',
+  'explorer.toastDeleted': '已删除 {name}',
   'explorer.menuCopiedRelativePath': '已复制相对路径',
   'explorer.menuDelete': '删除',
   'explorer.dialogDeleteFolderTitle': '确认删除文件夹及其全部内容？',

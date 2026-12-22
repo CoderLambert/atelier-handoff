@@ -1,13 +1,22 @@
 /**
  * @file Code Explorer IDE Quick Open (⌘P) 模糊匹配、评分排序与 :line:col 解析纯函数模块。
  * @implementation 零外部依赖、纯前端可单测；支持路径/文件名模糊子序列匹配与边界/驼峰加权、已打开/Pinned/Git 变更优先排序，以及 path:line[:col] 直达语法解析。
- * @updated 2026-12-20T23:40:00-08:00
+ * @updated 2026-12-22T15:50:00-08:00
  */
+
+import type { OutlineSymbol } from './outline-utils';
 
 export interface ParsedQuickOpenQuery {
   readonly fileQuery: string;
+  readonly symbolQuery?: string;
   readonly line?: number;
   readonly column?: number;
+}
+
+export interface QuickOpenSymbolItem {
+  readonly symbol: OutlineSymbol;
+  readonly score: number;
+  readonly matchedIndices: readonly number[];
 }
 
 export interface FuzzyMatchResult {
@@ -51,6 +60,9 @@ export interface HighlightSegment {
 export function parseQuickOpenQuery(raw: string): ParsedQuickOpenQuery {
   const trimmed = raw.trim();
   if (!trimmed) return { fileQuery: '' };
+  if (trimmed.startsWith('@')) {
+    return { fileQuery: '', symbolQuery: trimmed.slice(1).trim() };
+  }
 
   const match = /^(.*?):(\d+)(?::(\d+))?$/u.exec(trimmed);
   if (!match) {
@@ -263,4 +275,39 @@ export function rankQuickOpenCandidates(
   });
 
   return scored.slice(0, limit);
+}
+
+export function rankQuickOpenSymbols(
+  symbols: readonly OutlineSymbol[],
+  symbolQuery: string,
+  limit = 100,
+): readonly QuickOpenSymbolItem[] {
+  const cappedLimit = Math.max(1, Math.min(250, limit));
+  const q = symbolQuery.trim();
+  if (!q) {
+    return symbols.slice(0, cappedLimit).map((symbol) => ({
+      symbol,
+      score: 0,
+      matchedIndices: [],
+    }));
+  }
+
+  const scored: QuickOpenSymbolItem[] = [];
+  for (const symbol of symbols) {
+    const match = fuzzyMatchPath(q, symbol.name);
+    if (!match) continue;
+    scored.push({
+      symbol,
+      score: match.score,
+      matchedIndices: match.matchedIndices,
+    });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.symbol.line !== b.symbol.line) return a.symbol.line - b.symbol.line;
+    return a.symbol.name.localeCompare(b.symbol.name);
+  });
+
+  return scored.slice(0, cappedLimit);
 }

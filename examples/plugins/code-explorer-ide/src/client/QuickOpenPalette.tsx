@@ -1,18 +1,22 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
  * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-21T00:42:00-08:00
+ * @updated 2026-12-22T15:52:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
 import { FileCode, Pin, Search, X } from 'lucide-react';
 import { usePluginI18n } from './i18n';
+import { isGoToLineShortcut } from './keyboard-navigation';
+import { extractDocumentSymbols, type OutlineSymbolKind } from './outline-utils';
 import {
   parseQuickOpenQuery,
   rankQuickOpenCandidates,
+  rankQuickOpenSymbols,
   splitHighlightSegments,
   type QuickOpenScoredItem,
+  type QuickOpenSymbolItem,
 } from './quick-open-utils';
 import {
   PLUGIN_ID,
@@ -36,6 +40,18 @@ const workspaceIndexCache = new Map<string, WorkspaceIndexCacheEntry>();
 
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || '');
+
+const SYMBOL_KIND_BADGE: Record<OutlineSymbolKind, string> = {
+  function: 'fn',
+  class: 'cls',
+  interface: 'iface',
+  type: 'type',
+  enum: 'enum',
+  method: 'mtd',
+  const: 'const',
+  heading: 'H',
+  property: 'prop',
+};
 
 function isWorkbenchVisibleInDom(): boolean {
   if (typeof document === 'undefined') return false;
@@ -143,19 +159,22 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     } catch (err) {
       if (gen !== fetchGenRef.current) return;
       if (!cached) {
-        setError(err instanceof Error ? err.message : 'Failed to list workspace files');
+        setError(err instanceof Error ? err.message : t('quickOpen.listFilesFailed'));
       }
     } finally {
       if (gen === fetchGenRef.current) setLoading(false);
     }
   }, [projectId, sdk]);
 
-  const openPalette = useCallback(() => {
-    setOpen(true);
-    setQuery('');
-    setActiveIndex(0);
-    void loadWorkspaceIndex();
-  }, [loadWorkspaceIndex]);
+  const openPalette = useCallback(
+    (initialQuery = '') => {
+      setOpen(true);
+      setQuery(initialQuery);
+      setActiveIndex(0);
+      void loadWorkspaceIndex();
+    },
+    [loadWorkspaceIndex],
+  );
 
   const closePalette = useCallback((restoreFocus: boolean) => {
     setOpen(false);
@@ -186,8 +205,15 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
         if (open) {
           closePalette(true);
         } else {
-          openPalette();
+          openPalette('');
         }
+        return;
+      }
+      if (isGoToLineShortcut(event)) {
+        if (!isWorkbenchVisibleInDom()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openPalette(':');
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -198,8 +224,14 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      if (el.value === ':' || el.value === '@') {
+        el.setSelectionRange(el.value.length, el.value.length);
+      } else {
+        el.select();
+      }
     });
     return () => cancelAnimationFrame(id);
   }, [open]);
@@ -218,27 +250,58 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
   }, [editorTabs.state.tabs]);
 
   const parsedQuery = useMemo(() => parseQuickOpenQuery(query), [query]);
+  const isSymbolMode = parsedQuery.symbolQuery !== undefined;
+  const isLinePromptOnly = !isSymbolMode && query.trim() === ':';
+
+  const activeTab = useMemo(
+    () => editorTabs.state.tabs.find((tab) => tab.path === editorTabs.state.activePath) ?? null,
+    [editorTabs.state.activePath, editorTabs.state.tabs],
+  );
+
+  const activeSymbols = useMemo(() => {
+    if (!isSymbolMode || !activeTab) return [];
+    return extractDocumentSymbols(activeTab.draftContent || activeTab.savedContent, activeTab.path);
+  }, [activeTab, isSymbolMode]);
+
+  const symbolItems = useMemo(
+    () =>
+      isSymbolMode ? rankQuickOpenSymbols(activeSymbols, parsedQuery.symbolQuery ?? '', 100) : [],
+    [activeSymbols, isSymbolMode, parsedQuery.symbolQuery],
+  );
 
   const items = useMemo(
     () =>
-      rankQuickOpenCandidates({
-        files,
-        openPaths,
-        activePath: editorTabs.state.activePath,
-        dirtyPaths,
-        pinnedPaths,
-        gitStatusByPath: gitMap,
-        query,
-        limit: 60,
-      }),
-    [files, openPaths, editorTabs.state.activePath, dirtyPaths, pinnedPaths, gitMap, query],
+      isSymbolMode || isLinePromptOnly
+        ? []
+        : rankQuickOpenCandidates({
+            files,
+            openPaths,
+            activePath: editorTabs.state.activePath,
+            dirtyPaths,
+            pinnedPaths,
+            gitStatusByPath: gitMap,
+            query,
+            limit: 60,
+          }),
+    [
+      isSymbolMode,
+      isLinePromptOnly,
+      files,
+      openPaths,
+      editorTabs.state.activePath,
+      dirtyPaths,
+      pinnedPaths,
+      gitMap,
+      query,
+    ],
   );
 
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);
 
-  const safeActiveIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;
+  const resultCount = isSymbolMode ? symbolItems.length : items.length;
+  const safeActiveIndex = resultCount > 0 ? Math.min(activeIndex, resultCount - 1) : 0;
 
   useEffect(() => {
     if (!open || !listRef.current) return;
@@ -254,7 +317,21 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     [actions, closePalette, parsedQuery.column, parsedQuery.line, projectId],
   );
 
+  const handleSelectSymbol = useCallback(
+    (item: QuickOpenSymbolItem) => {
+      if (!activeTab) return;
+      actions.openFileSurface(activeTab.path, item.symbol.line, item.symbol.column, projectId);
+      closePalette(false);
+    },
+    [actions, activeTab, closePalette, projectId],
+  );
+
   const handleConfirm = useCallback(() => {
+    if (isSymbolMode) {
+      const targetSym = symbolItems[safeActiveIndex] ?? symbolItems[0];
+      if (targetSym) handleSelectSymbol(targetSym);
+      return;
+    }
     // Support `:line` / `:line:col` jump directly in active file when file query is empty.
     if (!parsedQuery.fileQuery && parsedQuery.line && editorTabs.state.activePath) {
       actions.openFileSurface(
@@ -276,11 +353,14 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     closePalette,
     editorTabs.state.activePath,
     handleSelectItem,
+    handleSelectSymbol,
+    isSymbolMode,
     items,
     parsedQuery.column,
     parsedQuery.fileQuery,
     parsedQuery.line,
     projectId,
+    symbolItems,
   ]);
 
   const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -313,25 +393,25 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
     }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((safeActiveIndex + 1) % items.length);
+      if (resultCount > 0) setActiveIndex((safeActiveIndex + 1) % resultCount);
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      if (items.length > 0) setActiveIndex((safeActiveIndex - 1 + items.length) % items.length);
+      if (resultCount > 0) setActiveIndex((safeActiveIndex - 1 + resultCount) % resultCount);
       return;
     }
     if (event.key === 'Home') {
-      if (items.length > 0) {
+      if (resultCount > 0) {
         event.preventDefault();
         setActiveIndex(0);
       }
       return;
     }
     if (event.key === 'End') {
-      if (items.length > 0) {
+      if (resultCount > 0) {
         event.preventDefault();
-        setActiveIndex(items.length - 1);
+        setActiveIndex(resultCount - 1);
       }
       return;
     }
@@ -349,7 +429,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
         ref={triggerRef}
         type="button"
         className="ce-qo-trigger"
-        onClick={openPalette}
+        onClick={() => openPalette('')}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={`${t('quickOpen.title')} (${shortcutLabel})`}
@@ -388,10 +468,10 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   role="combobox"
                   aria-expanded={open}
                   aria-autocomplete="list"
-                  aria-label="Search workspace files"
+                  aria-label={t('quickOpen.title')}
                   aria-controls="ce-qo-listbox"
                   aria-activedescendant={
-                    items[safeActiveIndex] ? `ce-qo-opt-${safeActiveIndex}` : undefined
+                    resultCount > 0 ? `ce-qo-opt-${safeActiveIndex}` : undefined
                   }
                   spellCheck={false}
                 />
@@ -403,8 +483,8 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                       setQuery('');
                       inputRef.current?.focus();
                     }}
-                    aria-label="Clear quick open query"
-                    title="Clear"
+                    aria-label={t('quickOpen.clearQuery')}
+                    title={t('quickOpen.clearQuery')}
                   >
                     <X size={12} aria-hidden="true" />
                   </button>
@@ -423,7 +503,48 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   role="listbox"
                   aria-label="Matching files"
                 >
-                  {loading && items.length === 0 ? (
+                  {isSymbolMode ? (
+                    !activeTab ? (
+                      <div className="ce-qo-empty" role="status">
+                        {t('quickOpen.symbolsNoFile')}
+                      </div>
+                    ) : symbolItems.length === 0 ? (
+                      <div className="ce-qo-empty" role="status">
+                        {t('quickOpen.symbolsEmpty')}
+                      </div>
+                    ) : (
+                      symbolItems.map((symItem, idx) => {
+                        const selected = idx === safeActiveIndex;
+                        return (
+                          <button
+                            key={`${symItem.symbol.kind}:${symItem.symbol.name}:${symItem.symbol.line}`}
+                            id={`ce-qo-opt-${idx}`}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            data-selected={selected ? 'true' : undefined}
+                            className="ce-qo-item"
+                            onMouseEnter={() => setActiveIndex(idx)}
+                            onClick={() => handleSelectSymbol(symItem)}
+                          >
+                            <span className="ce-qo-sym-kind" data-kind={symItem.symbol.kind}>
+                              {SYMBOL_KIND_BADGE[symItem.symbol.kind]}
+                            </span>
+                            <span className="ce-qo-item-main">
+                              <span className="ce-qo-item-name">
+                                {renderHighlighted(symItem.symbol.name, symItem.matchedIndices)}
+                              </span>
+                            </span>
+                            <span className="ce-qo-sym-line">:{symItem.symbol.line}</span>
+                          </button>
+                        );
+                      })
+                    )
+                  ) : isLinePromptOnly && editorTabs.state.activePath ? (
+                    <div className="ce-qo-empty" role="status">
+                      {t('quickOpen.goToLinePrompt', { path: editorTabs.state.activePath })}
+                    </div>
+                  ) : loading && items.length === 0 ? (
                     <div className="ce-qo-empty" role="status">
                       {t('quickOpen.indexing')}
                     </div>
@@ -487,11 +608,13 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
 
               <div className="ce-qo-footer">
                 <span>
-                  {parsedQuery.line
-                    ? t('quickOpen.jumpLine', {
-                        line: `${parsedQuery.line}${parsedQuery.column ? `:${parsedQuery.column}` : ''}`,
-                      })
-                    : `${t('quickOpen.shown', { count: items.length })}${truncated ? t('quickOpen.capped') : ''}`}
+                  {isSymbolMode
+                    ? t('quickOpen.symbolsShown', { count: symbolItems.length })
+                    : parsedQuery.line
+                      ? t('quickOpen.jumpLine', {
+                          line: `${parsedQuery.line}${parsedQuery.column ? `:${parsedQuery.column}` : ''}`,
+                        })
+                      : `${t('quickOpen.shown', { count: items.length })}${truncated ? t('quickOpen.capped') : ''}`}
                 </span>
                 <span className="ce-qo-footer-hints">
                   <kbd className="ce-qo-kbd">↑↓</kbd> {t('quickOpen.hintNav')} ·{' '}
