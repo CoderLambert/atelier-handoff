@@ -9,6 +9,7 @@ import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
+import { getCachedEditorExtensionsSnapshot } from '@/app/editor-extensions/store';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
@@ -248,7 +249,9 @@ export default function CodeEditorMonaco({
             editor,
             projectId: activeProjectId,
             filePath: activeFilePath,
-            snapshot: getSharedMonacoExtensionHost().getLatestSnapshot(),
+            snapshot:
+              getCachedEditorExtensionsSnapshot(activeProjectId) ??
+              getSharedMonacoExtensionHost().getLatestSnapshot(),
             monacoLanguage: resolvedLanguageRef.current,
             flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
           });

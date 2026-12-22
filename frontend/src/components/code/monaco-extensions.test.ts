@@ -2498,3 +2498,87 @@ test('T5.2: mapFilePathToMonacoLanguage and inferExtensionLanguageFromPath deriv
   assert.equal(inferExtensionLanguageFromPath('src/App.tsx'), 'typescriptreact');
   assert.ok(getDefaultCompletionTriggerCharacters('rust').includes(':'));
 });
+
+test('runFormatOnSave formats .sh via shfmt without blocking on slow or hung LSP flushSyncNow', async () => {
+  const shfmtManifest = BUILTIN_EDITOR_EXTENSIONS.find((m) => m.id === 'formatter.shfmt');
+  assert.ok(shfmtManifest);
+
+  const snapshot: EditorExtensionsSnapshot = {
+    projectId: 'proj-sh',
+    updatedAt: '2026-12-22T05:40:00Z',
+    items: [
+      {
+        manifest: shfmtManifest,
+        globalEnabled: true,
+        projectOverride: null,
+        effectiveEnabled: true,
+        recommended: false,
+        installState: 'installed',
+        resolvedSource: 'system-path',
+        effectiveSettings: { formatOnSave: true },
+      },
+    ],
+  };
+
+  assert.equal(
+    shouldFormatOnSave(snapshot, '.agents/skills/agy-review/scripts/agy-review.sh', 'shell'),
+    true,
+  );
+
+  let buffer = 'usage(  ) { echo hi; }\n';
+  let version = 1;
+  let flushCalled = 0;
+  let formatCalled = 0;
+  const fakeModel = {
+    isDisposed: () => false,
+    getVersionId: () => version,
+    getValue: () => buffer,
+    getOptions: () => ({ tabSize: 2, insertSpaces: true }),
+  } as unknown as Monaco.editor.ITextModel;
+  const fakeEditor = {
+    getModel: () => fakeModel,
+    getValue: () => buffer,
+    executeEdits: (_source: string, edits: Monaco.editor.IIdentifiedSingleEditOperation[]) => {
+      if (typeof edits[0]?.text === 'string') {
+        buffer = edits[0].text;
+        version += 1;
+      }
+      return true;
+    },
+  };
+
+  const saved = await runFormatOnSave({
+    editor: fakeEditor,
+    projectId: 'proj-sh',
+    filePath: '.agents/skills/agy-review/scripts/agy-review.sh',
+    snapshot,
+    monacoLanguage: 'shell',
+    timeoutMs: 80,
+    // Simulate a cold-starting or hung bash-language-server sync that never resolves within timeoutMs.
+    flushSyncNow: () => {
+      flushCalled += 1;
+      return new Promise<void>(() => {
+        // intentionally pending longer than timeoutMs
+      });
+    },
+    formatRequest: async (_pid, req) => {
+      formatCalled += 1;
+      assert.equal(req.path, '.agents/skills/agy-review/scripts/agy-review.sh');
+      assert.equal(req.content, 'usage(  ) { echo hi; }\n');
+      return {
+        formatted: true,
+        formatterId: 'formatter.shfmt',
+        edits: [
+          {
+            range: { line: 1, column: 1, endLine: 2, endColumn: 1 },
+            newText: 'usage() {\n  echo hi\n}\n',
+          },
+        ],
+      };
+    },
+  });
+
+  assert.equal(flushCalled, 1);
+  assert.equal(formatCalled, 1);
+  assert.equal(saved, 'usage() {\n  echo hi\n}\n');
+});

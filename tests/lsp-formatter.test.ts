@@ -439,3 +439,50 @@ test('formatProjectDocument routes Python, Go, Rust, TOML, and Shell files to of
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test('formatProjectDocument retries shfmt without -filename when legacy shfmt v2 rejects -filename', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-v2-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-v2-data-'));
+  try {
+    const input = 'usage(  ) { echo hi; }\n';
+    await writeFile(join(root, 'script.sh'), input, 'utf8');
+    const invocations: (readonly string[])[] = [];
+
+    const res = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'script.sh',
+      content: input,
+      tabSize: 2,
+      insertSpaces: true,
+      isExtensionEnabled: () => true,
+      resolveExecutable: async () => ({
+        source: 'system-path',
+        command: '/usr/bin/shfmt',
+        args: [],
+        entryPath: '/usr/bin/shfmt',
+      }),
+      runProcess: async (params) => {
+        invocations.push(params.args);
+        if (params.args.includes('-filename')) {
+          return {
+            ok: false,
+            stdout: '',
+            stderr: 'flag provided but not defined: -filename\n',
+          };
+        }
+        return { ok: true, stdout: 'usage() {\n  echo hi\n}\n' };
+      },
+    });
+
+    assert.equal(res.formatted, true);
+    assert.equal(res.formatterId, 'formatter.shfmt');
+    assert.equal(invocations.length, 2);
+    assert.ok(invocations[0]?.includes('-filename'));
+    assert.deepEqual(invocations[1], ['-i', '2', '-']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});

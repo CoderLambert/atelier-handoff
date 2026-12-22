@@ -1,7 +1,7 @@
 /**
  * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
  * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
- * @updated 2026-12-21T09:16:00-08:00
+ * @updated 2026-12-22T05:45:00-08:00
  */
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -388,7 +388,7 @@ export async function runFormatterSubprocess(params: {
   readonly stdin: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
-}): Promise<{ readonly ok: boolean; readonly stdout: string }> {
+}): Promise<{ readonly ok: boolean; readonly stdout: string; readonly stderr?: string }> {
   if (params.signal?.aborted) {
     return { ok: false, stdout: '' };
   }
@@ -396,7 +396,10 @@ export async function runFormatterSubprocess(params: {
   return new Promise((resolvePromise) => {
     let settled = false;
     const chunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
     let totalBytes = 0;
+    let totalStderrBytes = 0;
+    const MAX_STDERR_BYTES = 4_096;
 
     const child = spawn(params.command, [...params.args], {
       cwd: params.cwd,
@@ -409,7 +412,8 @@ export async function runFormatterSubprocess(params: {
       settled = true;
       clearTimeout(timer);
       params.signal?.removeEventListener('abort', onAbort);
-      resolvePromise({ ok, stdout });
+      const stderr = stderrChunks.length > 0 ? Buffer.concat(stderrChunks).toString('utf8') : undefined;
+      resolvePromise(stderr ? { ok, stdout, stderr } : { ok, stdout });
     };
 
     const killChild = () => {
@@ -442,8 +446,14 @@ export async function runFormatterSubprocess(params: {
       chunks.push(chunk);
     });
 
-    // Drain stderr so child never blocks on pipe buffer.
-    child.stderr.on('data', () => undefined);
+    // Drain stderr while retaining a bounded snippet for CLI compatibility diagnostics.
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (totalStderrBytes < MAX_STDERR_BYTES) {
+        const remaining = MAX_STDERR_BYTES - totalStderrBytes;
+        stderrChunks.push(chunk.length > remaining ? chunk.subarray(0, remaining) : chunk);
+        totalStderrBytes += Math.min(chunk.length, remaining);
+      }
+    });
 
     child.on('error', () => {
       finish(false, '');
@@ -573,7 +583,7 @@ export async function formatProjectDocument(
     });
     if (!resolved) continue;
 
-    let result: { readonly ok: boolean; readonly stdout: string } | null = null;
+    let result: { readonly ok: boolean; readonly stdout: string; readonly stderr?: string } | null = null;
 
     // Fast path: run host-managed Prettier via its official ESM Node API in-process
     // (~15-40ms vs ~800ms cold Node CLI spawn). Workspace Prettier stays isolated in a
@@ -611,6 +621,25 @@ export async function formatProjectDocument(
         timeoutMs,
         signal: options.signal,
       });
+      // Legacy shfmt v2 does not support `-filename`; retry once without it if rejected.
+      if (
+        formatterId === 'formatter.shfmt' &&
+        !result.ok &&
+        result.stderr?.includes('flag provided but not defined: -filename')
+      ) {
+        const fallbackArgs = args.filter((_, idx) => {
+          const filenameIdx = args.indexOf('-filename');
+          return filenameIdx < 0 || (idx !== filenameIdx && idx !== filenameIdx + 1);
+        });
+        result = await runner({
+          command: resolved.command,
+          args: fallbackArgs,
+          cwd: options.projectRoot,
+          stdin: content,
+          timeoutMs,
+          signal: options.signal,
+        });
+      }
     }
 
     if (!result.ok) {

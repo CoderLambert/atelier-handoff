@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
  * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T03:46:00-08:00
+ * @updated 2026-12-22T05:45:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -185,21 +185,11 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
   const timer = setTimeout(() => ac.abort(), timeoutMs);
 
   try {
+    // Formatters receive `contentBefore` directly in the HTTP body and never depend on
+    // LSP document sync. Fire flushSyncNow without blocking so a slow or cold-starting
+    // language server (e.g. bash-language-server) cannot starve the 2.5s format budget.
     if (options.flushSyncNow) {
-      await Promise.race([
-        options.flushSyncNow(),
-        new Promise<void>((resolve) => {
-          ac.signal.addEventListener('abort', () => resolve(), { once: true });
-        }),
-      ]);
-    }
-    if (
-      ac.signal.aborted ||
-      model.isDisposed() ||
-      editor.getModel() !== model ||
-      model.getVersionId() !== versionBefore
-    ) {
-      return model.isDisposed() ? contentBefore : model.getValue();
+      void Promise.resolve(options.flushSyncNow()).catch(() => undefined);
     }
 
     const requestFn = options.formatRequest ?? formatLspDocument;
