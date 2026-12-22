@@ -60,14 +60,15 @@
 
 ## 4. M5–M6 核心工程决策
 
-1. **声明式 `launchSpec` + 4 个正交具名 Hook**：
-   - `shared/editor-extensions/types.ts` 新增纯声明式 `LspLaunchSpec`（含 `initializeTimeoutMs`、`fileExtensions`、`hostExtensions`），驱动 `shared/lsp/languages.ts` 与前端语言映射单源派生。
-   - `server/modules/lsp/generic-adapter.ts` 统一承载 85% 标准语言，仅通过 `server/modules/lsp/hooks/` 开放 4 个具名钩子：`resolveRootOverride`、`prepareSpawn`、`enrichInitOptions` 与运行时协同钩子 **`attachSessionBridge`**（处理跨实例消息转发、`vscode/content` 与虚拟文档读取）。
-2. **受控只读外部依赖 / 标准库跳转闭环（`@external/` 虚拟路径协议）**：
-   - 为无损穿过 Monaco `Location(Uri)` → `registerEditorOpener` → 外部插件 `CodeViewerSurface`（`sdk.workbench.files.readContent`）链路，服务端将命中 `AllowedExternalReadRoots`（`realpath` 复核并强制剔除 `.ssh`/`.aws`/`.env*`/`$ATELIER_DATA_DIR`）的本地 `file://` 目标编码为虚拟路径 `@external/<normalizedAbsPath>`；宿主文件读取层透明路由至只读外部源并返回 `readOnly: true`，`CodeEditorMonaco` 对 `@external/` 自动跳过 `attachModelToBackendLsp`（不发 `didOpen`/`didChange`）。
+1. **声明式 `launchSpec` + 无后缀文件名匹配 + 4 个正交具名 Hook**：
+   - `shared/lsp/language-descriptors.ts` 维护最底层语言描述符（含 `extensions` 与无后缀 DSL 的 `filenames`，覆盖 `Dockerfile`、`Makefile`、`CMakeLists.txt` 等），驱动 `LspManager.findAdaptersForPath`（后缀 + `basename` 双匹配）与前端单源派生。
+   - `server/modules/lsp/generic-adapter.ts` 统一承载 85% 标准语言，仅通过 `server/modules/lsp/hooks/` 开放 4 个具名钩子：`resolveRootOverride`、`prepareSpawn`、`enrichInitOptions` 与 `attachSessionBridge`。其中 M6 接入 Vue 时**锁定 `@vue/language-server@2.2.x` 单进程模式**（`vue: { hybridMode: false }` + `typescript.tsdk`，注：v3.0+ 已移除非混合模式），不在 M6 编写跨进程 `tsserver/request` 转发。
+2. **受控只读外部依赖 / 标准库跳转闭环（`@external/` 瞬态虚拟路径协议）**：
+   - 服务端将命中 `AllowedExternalReadRoots`（`realpath` 复核并强制剔除 `.ssh`/`.aws`/`.env*`/`$ATELIER_DATA_DIR`）的本地 `file://` 目标编码为 `@external/<normalizedPosixAbsPath>`（Windows 盘符统一小写无编码如 `@external/c:/...`）；前端统一改用 `monaco.Uri.from` 封装 `buildAtelierModelUri`（彻底替换易被 `?`/`#` 截断的 `Uri.parse` 拼接）；
+   - 利用 `runtime-routes.ts` 中 `createLspRoutes` 先于 `projectRoute` 的挂载顺序，在 `server/http/lsp/routes.ts` 窄拦截 `GET /api/projects/:projectId/file?path=@external/...`（拒绝 `sessionId` 参数防跨会话绕过，`server/app.ts` 0 改动）；`monaco-lsp-bridge.ts` 对 `@external/` 模型短路返回 `null`（不发任何二次 LSP 请求），且 `editor-tabs-store.ts` 不持久化 `@external/` 瞬态标签，杜绝重启后冷启动 `403` 死标签。
 3. **SSRF DNS 绑定防护与流式 `release-installer.ts`**：
-   - 统一经 `network-guard.ts` 执行 `redirect: 'manual'` 逐跳校验（上限 5 跳）并在底层连接阶段校验 `dns.lookup` 真实解析 IP 非私网/回环，阻断 DNS Rebinding TOCTOU。
-   - `release-installer.ts` 采用流式边下边算 SHA-256 与流式落盘解包（支持 `.tar.gz`、单文件 `.gz`、`.zip`，常驻内存 `< 16 MB`）；覆盖更新与卸载前强制先停止目标 LSP 子进程并等待句柄释放，兼容 Windows 文件锁。
+   - 统一经 `network-guard.ts` 执行 `redirect: 'manual'` 逐跳校验（上限 5 跳，先 `new URL(location, currentUrl)` 归一化；官方白名单源若 302 跳往非白名单域名直接拒绝；自定义源在无代理直连时经 `node:https` 自定义 `lookup` 绑定已验 IP，存在 `HTTPS_PROXY` 时显式交由企业代理解析并保留 HTTPS + 字面量内网拦截 + 强 SHA-256 校验）。
+   - `release-installer.ts` 采用流式边下边算 SHA-256 与流式落盘解包（支持 `.tar.gz`、单文件 `.gz`、`.zip`，常驻内存 `< 16 MB`）；修复 `EditorExtensionService` 现有 `install`/`uninstall` 顺序反置缺陷，强制**先 `await disposeServer` 释放进程句柄再写删磁盘**，彻底兼容 Windows 文件锁。
 4. **严守仓库模块与体积红线**：
    - 存量超限文件（`jsonrpc-client.ts` 1,609 行、`manager.ts` 919 行、`server/app.ts` 355/360 行）零逻辑堆积，新增能力全部拆为 `< 350` 行独立职责子模块；Shiki 动态导入确保主包 `index` / `workspace` 零字节增长且无 `INEFFECTIVE_DYNAMIC_IMPORT`。
 
