@@ -193,7 +193,13 @@ export function buildMonacoThemeData(
   return {
     base: palette.isDark ? 'vs-dark' : 'vs',
     inherit: true,
-    rules: [],
+    rules: [
+      { token: 'comment', foreground: palette.mutedForeground.slice(1, 7), fontStyle: 'italic' },
+      { token: 'type.identifier', foreground: palette.isDark ? '4ec9b0' : '267f99' },
+      { token: 'attribute.name', foreground: palette.isDark ? '9cdcfe' : 'e50000' },
+      { token: 'tag', foreground: palette.isDark ? '569cd6' : '800000' },
+      { token: 'regexp', foreground: palette.isDark ? 'd16969' : '811f3f' },
+    ],
     colors: {
       'editor.background': palette.background,
       'editor.foreground': palette.foreground,

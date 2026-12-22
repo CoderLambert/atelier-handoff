@@ -12,6 +12,7 @@ import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-ext
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
+import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
@@ -100,6 +101,14 @@ export default function CodeEditorMonaco({
       binding.dispose();
     };
   }, [monacoInstance, projectId]);
+
+  // Lazily load pure-JS shiki/core grammar for niche languages without downgrading model languageId.
+  useEffect(() => {
+    if (!isShikiFallbackLanguage(resolvedLanguage)) return;
+    const monaco = monacoRef.current ?? monacoInstance;
+    const model = editorRef.current?.getModel() ?? (modelUri ? monaco.editor.getModel(modelUri) : null);
+    void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, model);
+  }, [modelUri, monacoInstance, resolvedLanguage]);
 
   // Attach / re-attach backend LSP bridge whenever projectId, filePath, language, or diagnostics ownership changes.
   useEffect(() => {

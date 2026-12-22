@@ -6,6 +6,7 @@
 import * as monaco from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
 import { syncAtelierMonacoTheme } from './monaco-theme-sync';
+import { registerNicheMonacoLanguages } from './shiki-monaco';
 
 let initialized = false;
 
@@ -77,6 +78,7 @@ export function ensureMonacoConfigured(): typeof monaco {
   monaco.typescript.typescriptDefaults.setModeConfiguration(DISABLED_BUILTIN_TS_MODE_CONFIG);
   monaco.typescript.javascriptDefaults.setModeConfiguration(DISABLED_BUILTIN_TS_MODE_CONFIG);
 
+  registerNicheMonacoLanguages(monaco);
   syncAtelierMonacoTheme(monaco);
   return monaco;
 }
