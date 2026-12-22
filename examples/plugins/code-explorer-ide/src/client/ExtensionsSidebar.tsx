@@ -668,7 +668,8 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
 
                 {!item.manifest.installable &&
                   item.effectiveEnabled &&
-                  item.installState === 'not-installed' &&
+                  (item.installState === 'not-installed' ||
+                    (isLsp && item.runtimeState === 'unavailable')) &&
                   (() => {
                     const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
                     if (!installCmd) return null;
@@ -686,6 +687,21 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                           onClick={() => handleCopyInstallHint(id, installCmd)}
                         >
                           {isCopied ? t('extensions.copied') : t('extensions.copy')}
+                        </button>
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-copy-btn"
+                          disabled={busy}
+                          title={t('extensions.redetectTitle')}
+                          onClick={() => {
+                            if (isLsp && projectId) {
+                              void handleRestart(id);
+                            } else {
+                              void loadSnapshot();
+                            }
+                          }}
+                        >
+                          {t('extensions.redetect')}
                         </button>
                       </div>
                     );

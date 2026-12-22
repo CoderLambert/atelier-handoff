@@ -190,6 +190,11 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['go'],
     defaultEnabled: true,
     installable: false,
+        installHints: {
+      macos: 'brew install go && go install golang.org/x/tools/gopls@latest',
+      linux: 'sudo apt install -y golang-go && go install golang.org/x/tools/gopls@latest',
+      windows: 'winget install GoLang.Go && go install golang.org/x/tools/gopls@latest',
+    },
     recommendWhen: { anyFiles: ['go.mod', 'go.work'] },
     launchSpec: {
       binary: 'gopls',
@@ -402,6 +407,11 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['java'],
     defaultEnabled: true,
     installable: false,
+        installHints: {
+      macos: 'brew install openjdk@21 jdtls',
+      linux: 'sudo apt install -y openjdk-21-jdk',
+      windows: 'winget install EclipseAdoptium.Temurin.21.JDK',
+    },
     recommendWhen: { anyFiles: ['pom.xml', 'build.gradle', 'build.gradle.kts'] },
     launchSpec: {
       binary: 'jdtls',
@@ -648,6 +658,11 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['kotlin'],
     defaultEnabled: true,
     installable: false,
+        installHints: {
+      macos: 'brew install openjdk@21 kotlin-language-server',
+      linux: 'sudo apt install -y openjdk-21-jdk',
+      windows: 'winget install EclipseAdoptium.Temurin.21.JDK',
+    },
     recommendWhen: { anyFiles: ['build.gradle.kts', 'settings.gradle.kts'] },
     launchSpec: {
       binary: 'kotlin-language-server',

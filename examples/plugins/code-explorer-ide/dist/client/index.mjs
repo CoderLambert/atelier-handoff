@@ -234,6 +234,8 @@ var EN_MESSAGES = {
   "extensions.copy": "Copy",
   "extensions.copied": "Copied",
   "extensions.copyInstallCmd": "Copy install command",
+  "extensions.redetect": "Re-detect",
+  "extensions.redetectTitle": "Re-detect local runtime and restart language server",
   "extensions.sourceWorkspace": "Workspace",
   "extensions.sourceManaged": "Managed",
   "extensions.sourceSystemPath": "System",
@@ -508,6 +510,8 @@ var ZH_MESSAGES = {
   "extensions.copy": "\u590D\u5236",
   "extensions.copied": "\u5DF2\u590D\u5236",
   "extensions.copyInstallCmd": "\u590D\u5236\u5B89\u88C5\u547D\u4EE4",
+  "extensions.redetect": "\u91CD\u65B0\u68C0\u6D4B",
+  "extensions.redetectTitle": "\u91CD\u65B0\u68C0\u6D4B\u672C\u673A\u8FD0\u884C\u65F6\u5E76\u70ED\u542F\u8BED\u8A00\u670D\u52A1",
   "extensions.sourceWorkspace": "\u5DE5\u4F5C\u533A",
   "extensions.sourceManaged": "\u6258\u7BA1",
   "extensions.sourceSystemPath": "\u7CFB\u7EDF",
@@ -4311,7 +4315,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
             )
           ] })
         ] }),
-        !item.manifest.installable && item.effectiveEnabled && item.installState === "not-installed" && (() => {
+        !item.manifest.installable && item.effectiveEnabled && (item.installState === "not-installed" || isLsp && item.runtimeState === "unavailable") && (() => {
           const installCmd = resolvePlatformInstallHint(item.manifest.installHints);
           if (!installCmd) return null;
           const isCopied = copiedHintId === id;
@@ -4326,6 +4330,23 @@ function ExtensionsSidebar({ projectId, sdk }) {
                 title: t("extensions.copyInstallCmd"),
                 onClick: () => handleCopyInstallHint(id, installCmd),
                 children: isCopied ? t("extensions.copied") : t("extensions.copy")
+              }
+            ),
+            /* @__PURE__ */ jsx4(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn ce-btn-outline ce-ext-copy-btn",
+                disabled: busy,
+                title: t("extensions.redetectTitle"),
+                onClick: () => {
+                  if (isLsp && projectId) {
+                    void handleRestart(id);
+                  } else {
+                    void loadSnapshot();
+                  }
+                },
+                children: t("extensions.redetect")
               }
             )
           ] });

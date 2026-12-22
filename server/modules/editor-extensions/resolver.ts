@@ -3,7 +3,7 @@
  * @implementation 严格通过 package.json 的 bin 字段定位 JS 入口并经 realpath + isPathInside 校验，严禁直接 spawn 工作区 node_modules/.bin/* 脚本；托管包读取 install-receipt.json。
  * @updated 2026-12-21T04:04:00-08:00
  */
-import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { access, lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type {
@@ -161,6 +161,65 @@ export async function readInstallReceipt(
   } catch {
     return null;
   }
+}
+
+
+export interface ManagedPackageHealth {
+  readonly status: 'healthy' | 'missing' | 'dangling-symlink' | 'corrupted';
+  readonly entryPath?: string;
+  readonly detail?: string;
+}
+
+async function isDanglingSymlink(filePath: string): Promise<boolean> {
+  try {
+    const info = await lstat(filePath);
+    if (!info.isSymbolicLink()) return false;
+    const resolved = await realpath(filePath).catch(() => null);
+    return resolved === null;
+  } catch {
+    return false;
+  }
+}
+
+export async function checkManagedPackageHealth(
+  dataDir: string,
+  extensionId: string,
+): Promise<ManagedPackageHealth> {
+  const receipt = await readInstallReceipt(dataDir, extensionId);
+  if (!receipt) {
+    return { status: 'missing' };
+  }
+  const pkgRoot = managedPackageDir(dataDir, extensionId);
+  const candidate = resolve(pkgRoot, receipt.entryRelativePath);
+  if (!isPathInside(pkgRoot, candidate)) {
+    return { status: 'corrupted', detail: 'entry path escapes package root' };
+  }
+  if (await isDanglingSymlink(candidate)) {
+    return {
+      status: 'dangling-symlink',
+      entryPath: candidate,
+      detail: '托管可执行入口指向已失效的软链接，可一键重装自愈。',
+    };
+  }
+  // Also check uv venv python interpreter symlink if present
+  const venvPy = join(
+    pkgRoot,
+    'venv',
+    process.platform === 'win32' ? 'Scripts' : 'bin',
+    process.platform === 'win32' ? 'python.exe' : 'python',
+  );
+  if (await isDanglingSymlink(venvPy)) {
+    return {
+      status: 'dangling-symlink',
+      entryPath: venvPy,
+      detail: '隔离虚拟环境的 Python 软链接已失效，可一键重装自愈。',
+    };
+  }
+  const resolved = await resolveManagedPackage(dataDir, extensionId);
+  if (!resolved) {
+    return { status: 'corrupted', entryPath: candidate, detail: 'managed entry is missing or not executable' };
+  }
+  return { status: 'healthy', entryPath: resolved.entryPath };
 }
 
 export async function resolveManagedPackage(
