@@ -2679,3 +2679,65 @@ test('inlineGitBlame reschedules after async model content hydration and getMode
     disposable.dispose();
   }
 });
+
+test('inlineGitBlame caches non-Git project on 200 { blame: null, isRepository: false } and skips further cursor requests', async () => {
+  const { createInlineGitBlameExtension } = await import('./extensions/inline-git-blame');
+  const { getModelLspContext } = await import('./monaco-lsp-bridge');
+
+  const cursorListeners: Array<() => void> = [];
+  let lineNumber = 1;
+  let fetchCalls = 0;
+
+  const model = {
+    uri: { scheme: 'atelier', authority: 'proj-nongit', path: '/index.ts' },
+    isDisposed: () => false,
+    getVersionId: () => 1,
+    getLineCount: () => 20,
+    getLineMaxColumn: () => 24,
+    onDidChangeContent: () => ({ dispose() {} }),
+  };
+  const editor = {
+    getModel: () => model,
+    getPosition: () => ({ lineNumber, column: 1 }),
+    onDidChangeCursorPosition: (cb: () => void) => {
+      cursorListeners.push(cb);
+      return { dispose() {} };
+    },
+    onDidChangeModel: () => ({ dispose() {} }),
+    createDecorationsCollection: () => ({
+      set() {},
+      clear() {},
+    }),
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 10,
+    fetchBlame: async () => {
+      fetchCalls += 1;
+      return { blame: null, isRepository: false };
+    },
+  });
+
+  const disposable = ext.activate({
+    monaco: {
+      editor: { TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 } },
+    } as unknown as typeof import('monaco-editor'),
+    getActiveModelContext: (m) => getModelLspContext(m),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => cb(editor),
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(fetchCalls, 1);
+
+    // Move cursor to another line; non-Git project must not trigger a second request
+    lineNumber = 5;
+    for (const fn of cursorListeners) fn();
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(fetchCalls, 1);
+  } finally {
+    disposable.dispose();
+  }
+});

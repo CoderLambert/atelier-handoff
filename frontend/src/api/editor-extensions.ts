@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主编辑器扩展管理的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 EditorExtensionsClientStore 与 sdk.workbench.editorExtensions 桥接复用。
- * @updated 2026-12-21T06:51:00-08:00
+ * @updated 2026-12-22T12:02:00-08:00
  */
 import {
   editorExtensionRuntimeItemSchema,
@@ -97,9 +97,24 @@ const gitLineBlameSchema = z.object({
 
 const gitLineBlameResponseSchema = z.object({
   blame: gitLineBlameSchema.nullable(),
+  isRepository: z.boolean().optional(),
 });
 
 export type GitLineBlame = z.infer<typeof gitLineBlameSchema>;
+export type GitLineBlameResponse = z.infer<typeof gitLineBlameResponseSchema>;
+
+export async function getGitLineBlameResponse(
+  projectId: string,
+  path: string,
+  line: number,
+  signal?: AbortSignal,
+): Promise<GitLineBlameResponse> {
+  const qs = `path=${encodeURIComponent(path)}&line=${encodeURIComponent(String(line))}`;
+  return api(`/api/projects/${encodeURIComponent(projectId)}/git/blame?${qs}`, {
+    signal,
+    schema: gitLineBlameResponseSchema,
+  });
+}
 
 export async function getGitLineBlame(
   projectId: string,
@@ -107,10 +122,6 @@ export async function getGitLineBlame(
   line: number,
   signal?: AbortSignal,
 ): Promise<GitLineBlame | null> {
-  const qs = `path=${encodeURIComponent(path)}&line=${encodeURIComponent(String(line))}`;
-  const res = await api(`/api/projects/${encodeURIComponent(projectId)}/git/blame?${qs}`, {
-    signal,
-    schema: gitLineBlameResponseSchema,
-  });
+  const res = await getGitLineBlameResponse(projectId, path, line, signal);
   return res.blame;
 }

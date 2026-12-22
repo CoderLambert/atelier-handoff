@@ -1,10 +1,14 @@
 /**
  * @file 提供内置 Inline Git Blame 行尾弱提示扩展（builtin.inline-git-blame）。
- * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，使用克制的 --ui-muted-foreground 弱色调在行尾渲染作者、相对时间与提交摘要，自动缓存、防竞态并在停用时完整清理。
- * @updated 2026-12-22T06:53:00-08:00
+ * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，使用克制的 --ui-muted-foreground 弱色调在行尾渲染作者、相对时间与提交摘要，自动缓存非 Git 项目、防竞态并在停用时完整清理。
+ * @updated 2026-12-22T12:02:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
-import { getGitLineBlame, type GitLineBlame } from '@/api/editor-extensions';
+import {
+  getGitLineBlameResponse,
+  type GitLineBlame,
+  type GitLineBlameResponse,
+} from '@/api/editor-extensions';
 import type { MonacoClientExtension, MonacoExtensionActivationContext } from './types';
 
 const DEBOUNCE_MS = 350;
@@ -84,20 +88,33 @@ function releaseBlameStyles(): void {
   document.getElementById(STYLE_ELEMENT_ID)?.remove();
 }
 
+function normalizeBlameResult(raw: GitLineBlame | GitLineBlameResponse | null): {
+  blame: GitLineBlame | null;
+  isRepository: boolean;
+} {
+  if (raw && 'blame' in raw) {
+    return {
+      blame: raw.blame,
+      isRepository: raw.isRepository !== false,
+    };
+  }
+  return { blame: raw, isRepository: true };
+}
+
 export interface InlineGitBlameOptions {
   readonly fetchBlame?: (
     projectId: string,
     path: string,
     line: number,
     signal?: AbortSignal,
-  ) => Promise<GitLineBlame | null>;
+  ) => Promise<GitLineBlame | GitLineBlameResponse | null>;
   readonly debounceMs?: number;
 }
 
 export function createInlineGitBlameExtension(
   options: InlineGitBlameOptions = {},
 ): MonacoClientExtension {
-  const fetchBlame = options.fetchBlame ?? getGitLineBlame;
+  const fetchBlame = options.fetchBlame ?? getGitLineBlameResponse;
   const debounceMs = options.debounceMs ?? DEBOUNCE_MS;
 
   return {
@@ -215,13 +232,19 @@ export function createInlineGitBlameExtension(
           const ac = new AbortController();
           inflight = ac;
           try {
-            const blame = await fetchBlame(
+            const raw = await fetchBlame(
               modelCtx.projectId,
               modelCtx.filePath,
               lineNumber,
               ac.signal,
             );
             if (ac.signal.aborted || disposed) return;
+            const { blame, isRepository } = normalizeBlameResult(raw);
+            if (!isRepository) {
+              nonGitProjects.add(modelCtx.projectId);
+              clearDecorations();
+              return;
+            }
             if (model.isDisposed() || editor.getModel() !== model) return;
             const versionAfter =
               typeof model.getVersionId === 'function' ? model.getVersionId() : 0;
