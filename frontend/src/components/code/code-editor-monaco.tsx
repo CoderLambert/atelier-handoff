@@ -107,6 +107,7 @@ export default function CodeEditorMonaco({
     if (!isShikiFallbackLanguage(resolvedLanguage)) return;
     const monaco = monacoRef.current ?? monacoInstance;
     const model = editorRef.current?.getModel() ?? (modelUri ? monaco.editor.getModel(modelUri) : null);
+    if (!model || model.isDisposed()) return;
     void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, model);
   }, [modelUri, monacoInstance, resolvedLanguage]);
 
@@ -367,7 +368,17 @@ export default function CodeEditorMonaco({
       });
     });
 
-    if (projectId && filePath && isBackendLspFile(filePath, resolvedLanguage)) {
+    const mountedModel = editor.getModel();
+    if (mountedModel && !mountedModel.isDisposed() && isShikiFallbackLanguage(resolvedLanguage)) {
+      void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, mountedModel);
+    }
+
+    if (
+      projectId &&
+      filePath &&
+      !isExternalVirtualPath(filePath) &&
+      isBackendLspFile(filePath, resolvedLanguage)
+    ) {
       const model = editor.getModel();
       if (model && !model.isDisposed()) {
         lspHandleRef.current?.dispose();

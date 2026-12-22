@@ -26,8 +26,8 @@ const SHIKI_LANG_LOADERS: Record<string, LanguageInput> = {
 };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
-const loadedByMonaco = new WeakMap<object, Set<string>>();
-const inflightByMonaco = new WeakMap<object, Map<string, Promise<ShikiHighlightLoadStatus>>>();
+let loadedByMonaco = new WeakMap<object, Set<string>>();
+let inflightByMonaco = new WeakMap<object, Map<string, Promise<ShikiHighlightLoadStatus>>>();
 
 export function isShikiFallbackLanguage(languageId: string | null | undefined): boolean {
   return typeof languageId === 'string' && SHIKI_FALLBACK_LANGUAGES.has(languageId);
@@ -44,7 +44,10 @@ async function getOrCreateHighlighterCore(): Promise<HighlighterCore> {
         langs: [],
         themes: [],
       }),
-    );
+    ).catch((err) => {
+      highlighterPromise = null;
+      throw err;
+    });
   }
   return highlighterPromise;
 }
@@ -83,6 +86,7 @@ function reTokenizeOpenModels(monaco: typeof Monaco, languageId: string): void {
     if (model.getLanguageId() !== languageId) continue;
     if (shouldSkipShikiForModel(model)) continue;
     if (hasForceTokenization(model)) {
+      // First-paint re-tokenization cap; deeper lines re-tokenize lazily as Monaco scrolls.
       model.forceTokenization(Math.min(model.getLineCount(), 200));
     }
   }
@@ -138,6 +142,8 @@ export async function ensureShikiLanguageHighlighter(
 
 export function resetShikiMonacoForTests(): void {
   highlighterPromise = null;
+  loadedByMonaco = new WeakMap<object, Set<string>>();
+  inflightByMonaco = new WeakMap<object, Map<string, Promise<ShikiHighlightLoadStatus>>>();
 }
 
 export { registerNicheMonacoLanguages } from './register-languages';
