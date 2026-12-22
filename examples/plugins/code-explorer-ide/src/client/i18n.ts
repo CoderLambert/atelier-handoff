@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-21T08:25:00-08:00
+ * @updated 2026-12-22T07:55:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -77,6 +77,7 @@ const EN_MESSAGES = {
   'editor.formatMissingCli': '{name} not found on PATH. Run: {cmd}',
   'editor.refs': 'Refs',
   'editor.refsTitle': 'Find semantic references at cursor (Shift+F12)',
+  'editor.openReferencesPanel': 'Open References panel',
   'editor.findTitle': 'Find in file (Cmd/Ctrl+F)',
   'editor.replaceTitle': 'Find and replace in file (Cmd/Ctrl+H)',
   'editor.wrap': 'Wrap',
@@ -142,17 +143,30 @@ const EN_MESSAGES = {
   'search.noResults': 'No matches found.',
 
   // Problems & References
+  'problems.ariaLabel': 'Diagnostics and References',
+  'problems.viewTabsAria': 'Bottom panel view',
+  'problems.filterAria': 'Filter problems by severity',
   'problems.tabProblems': 'Problems ({count})',
   'problems.tabReferences': 'References ({count})',
+  'problems.filterAll': 'All ({count})',
+  'problems.filterErrors': 'Errors ({count})',
+  'problems.filterWarnings': 'Warnings ({count})',
   'problems.noProblems': 'No problems detected in the workspace.',
+  'problems.noProblemsInFilter': 'No problems detected in this filter.',
+  'problems.searchingReferences': 'Searching semantic references...',
   'problems.noReferences': 'No references found for this symbol.',
   'problems.referencesHint':
     'Place the cursor on a symbol and click Refs (Shift+F12) to inspect references.',
+  'problems.closePanel': 'Close panel',
+  'problems.closePanelTitle': 'Close panel (Esc)',
 
   // Status bar
   'status.openGitDiff': 'Open Git Diff',
+  'status.noGitRepo': 'No Git repo',
+  'status.noGitRepoTitle': 'Current project directory is not a Git repository',
   'status.offline': 'IDE offline',
   'status.changed': '{count} changed',
+  'status.lspDiagnosticsTitle': 'LSP Diagnostics: {errors} errors, {warnings} warnings',
   'status.search': 'Search',
   'status.searchTitle': 'Search across workspace files',
   'status.tools': '{count} tools',
@@ -413,6 +427,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editor.formatMissingCli': '本机未检测到 {name}，可在终端运行：{cmd}',
   'editor.refs': '引用',
   'editor.refsTitle': '查找光标处符号的语义引用 (Shift+F12)',
+  'editor.openReferencesPanel': '打开引用面板',
   'editor.findTitle': '在文件内查找 (Cmd/Ctrl+F)',
   'editor.replaceTitle': '在文件内查找并替换 (Cmd/Ctrl+H)',
   'editor.wrap': '换行',
@@ -478,16 +493,29 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'search.noResults': '未找到匹配结果。',
 
   // Problems & References
+  'problems.ariaLabel': '诊断与引用面板',
+  'problems.viewTabsAria': '底部面板视图',
+  'problems.filterAria': '按严重程度筛选问题',
   'problems.tabProblems': '问题 ({count})',
   'problems.tabReferences': '引用 ({count})',
+  'problems.filterAll': '全部 ({count})',
+  'problems.filterErrors': '错误 ({count})',
+  'problems.filterWarnings': '警告 ({count})',
   'problems.noProblems': '当前工作区未检测到问题。',
+  'problems.noProblemsInFilter': '当前筛选条件下未检测到问题。',
+  'problems.searchingReferences': '正在搜索语义引用...',
   'problems.noReferences': '未找到该符号的引用。',
   'problems.referencesHint': '将光标放在符号上并点击「引用」(Shift+F12) 查看所有引用位置。',
+  'problems.closePanel': '关闭面板',
+  'problems.closePanelTitle': '关闭面板 (Esc)',
 
   // Status bar
   'status.openGitDiff': '打开 Git Diff',
+  'status.noGitRepo': '非 Git 仓库',
+  'status.noGitRepoTitle': '当前项目目录未初始化 Git 仓库',
   'status.offline': 'IDE 离线',
   'status.changed': '{count} 个变更',
+  'status.lspDiagnosticsTitle': 'LSP 诊断：{errors} 个错误，{warnings} 个警告',
   'status.search': '搜索',
   'status.searchTitle': '在工作区文件中全局搜索',
   'status.tools': '{count} 次工具调用',

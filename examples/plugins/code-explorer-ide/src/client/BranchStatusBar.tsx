@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 状态栏插槽：展示当前 Git 分支、脏文件数、实时 LSP 诊断 E/W 计数与搜索入口。
  * @implementation 订阅 sdk.workbench.diagnostics.onDidChange 实时聚合工作区级 Error/Warning 计数，数字统一使用 tabular-nums。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-22T07:55:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -23,6 +23,7 @@ export interface BranchStatusBarProps extends PluginSlotRenderProps {
 export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProps) {
   const { t } = usePluginI18n();
   const [branch, setBranch] = useState('HEAD');
+  const [isGitRepo, setIsGitRepo] = useState(true);
   const [dirtyCount, setDirtyCount] = useState(0);
   const [toolCalls, setToolCalls] = useState(0);
   const [offline, setOffline] = useState(false);
@@ -33,8 +34,10 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
       try {
         const status = await sdk.worker.call<GitStatusResponse>('git.status', {}, { projectId });
         if (!alive) return;
-        setBranch(status?.branch || 'HEAD');
-        setDirtyCount(Array.isArray(status?.files) ? status.files.length : 0);
+        const repoAvailable = status?.isRepository !== false;
+        setIsGitRepo(repoAvailable);
+        setBranch(repoAvailable ? status?.branch || 'HEAD' : '');
+        setDirtyCount(repoAvailable && Array.isArray(status?.files) ? status.files.length : 0);
         setOffline(false);
       } catch {
         if (alive) setOffline(true);
@@ -80,22 +83,25 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
       <button
         type="button"
         className="ce-btn"
+        disabled={!offline && !isGitRepo}
         onClick={() => actions.openDiffSurface('')}
-        title={t('status.openGitDiff')}
+        title={!offline && !isGitRepo ? t('status.noGitRepoTitle') : t('status.openGitDiff')}
       >
         <GitBranch size={12} aria-hidden="true" />
-        <span className="ce-status-branch">{offline ? t('status.offline') : branch}</span>
-        {!offline && (
+        <span className="ce-status-branch">
+          {offline ? t('status.offline') : !isGitRepo ? t('status.noGitRepo') : branch}
+        </span>
+        {!offline && isGitRepo && (
           <span className={dirtyCount > 0 ? 'ce-dot ce-dot--warning' : 'ce-dot ce-dot--success'} />
         )}
-        {!offline && dirtyCount > 0 && (
+        {!offline && isGitRepo && dirtyCount > 0 && (
           <span className="ce-status-dirty">{t('status.changed', { count: dirtyCount })}</span>
         )}
       </button>
 
       <span
         className="ce-status-diag"
-        title={`LSP Diagnostics: ${diagErrors} errors, ${diagWarnings} warnings`}
+        title={t('status.lspDiagnosticsTitle', { errors: diagErrors, warnings: diagWarnings })}
       >
         <span className={`ce-diag-count ${diagErrors > 0 ? 'ce-diag-count--error' : ''}`}>
           <AlertCircle size={11} aria-hidden="true" />

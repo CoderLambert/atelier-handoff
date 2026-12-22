@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-21T08:44:00-08:00
+ * @updated 2026-12-22T07:55:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -653,12 +653,21 @@ export function createPluginHostGitAdapter(options: {
   return {
     async status(projectId: string) {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const git = await LocalGit.open(root);
+      let git: LocalGit;
+      try {
+        git = await LocalGit.open(root);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'GIT_NOT_REPOSITORY') {
+          return { isRepository: false, branch: '', files: [] };
+        }
+        throw error;
+      }
       const [status, branch] = await Promise.all([
         readGitStatus(git),
         git.text(['branch', '--show-current'], { allowExit: [1] }).then((v) => v.trim()),
       ]);
       return {
+        isRepository: true,
         branch,
         files: status.files.map((file) => ({
           path: file.path,

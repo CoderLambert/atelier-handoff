@@ -1,7 +1,7 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-21T00:26:30-08:00
+ * @updated 2026-12-22T07:58:00-08:00
  */
 import {
   type ComponentType,
@@ -34,6 +34,8 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@components/ui/dropdown-menu';
@@ -60,6 +62,12 @@ export interface WorkbenchShellProps {
   readonly visible: boolean;
   readonly projectId: string | null;
   readonly projectName?: string;
+  readonly projects?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly path: string;
+  }[];
+  readonly onSelectProject?: (projectId: string) => void;
   readonly onReturnToChat: () => void;
 }
 
@@ -98,6 +106,8 @@ export function WorkbenchShell({
   visible,
   projectId,
   projectName,
+  projects,
+  onSelectProject,
   onReturnToChat,
 }: WorkbenchShellProps) {
   const { t } = useUiTranslation('plugins');
@@ -486,10 +496,50 @@ export function WorkbenchShell({
             <PanelLeft className="size-3.5" aria-hidden="true" />
           </Button>
           {projectName ? (
-            <span className="wb-project-pill" title={projectName}>
-              <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{projectName}</span>
-            </span>
+            projects && projects.length > 1 && onSelectProject ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="wb-project-pill wb-project-pill--interactive"
+                    title={`${projectName} — ${t('workbench.switchProject')}`}
+                    aria-label={t('workbench.switchProjectMenu')}
+                  >
+                    <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{projectName}</span>
+                    <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-64">
+                  <DropdownMenuRadioGroup
+                    value={projectId ?? ''}
+                    onValueChange={(nextProjectId) => {
+                      if (nextProjectId && nextProjectId !== projectId) {
+                        onSelectProject(nextProjectId);
+                      }
+                    }}
+                  >
+                    {projects.map((item) => (
+                      <DropdownMenuRadioItem
+                        key={item.id}
+                        value={item.id}
+                        className="flex flex-col items-start gap-0.5 py-1.5"
+                      >
+                        <span className="max-w-full truncate font-medium">{item.name}</span>
+                        <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                          {item.path}
+                        </span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span className="wb-project-pill" title={projectName}>
+                <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{projectName}</span>
+              </span>
+            )
           ) : null}
         </div>
         <div className="wb-header-right">

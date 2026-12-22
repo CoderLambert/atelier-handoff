@@ -110,6 +110,7 @@ var EN_MESSAGES = {
   "editor.formatMissingCli": "{name} not found on PATH. Run: {cmd}",
   "editor.refs": "Refs",
   "editor.refsTitle": "Find semantic references at cursor (Shift+F12)",
+  "editor.openReferencesPanel": "Open References panel",
   "editor.findTitle": "Find in file (Cmd/Ctrl+F)",
   "editor.replaceTitle": "Find and replace in file (Cmd/Ctrl+H)",
   "editor.wrap": "Wrap",
@@ -171,15 +172,28 @@ var EN_MESSAGES = {
   "search.emptyPrompt": "Enter a query to search across workspace files.",
   "search.noResults": "No matches found.",
   // Problems & References
+  "problems.ariaLabel": "Diagnostics and References",
+  "problems.viewTabsAria": "Bottom panel view",
+  "problems.filterAria": "Filter problems by severity",
   "problems.tabProblems": "Problems ({count})",
   "problems.tabReferences": "References ({count})",
+  "problems.filterAll": "All ({count})",
+  "problems.filterErrors": "Errors ({count})",
+  "problems.filterWarnings": "Warnings ({count})",
   "problems.noProblems": "No problems detected in the workspace.",
+  "problems.noProblemsInFilter": "No problems detected in this filter.",
+  "problems.searchingReferences": "Searching semantic references...",
   "problems.noReferences": "No references found for this symbol.",
   "problems.referencesHint": "Place the cursor on a symbol and click Refs (Shift+F12) to inspect references.",
+  "problems.closePanel": "Close panel",
+  "problems.closePanelTitle": "Close panel (Esc)",
   // Status bar
   "status.openGitDiff": "Open Git Diff",
+  "status.noGitRepo": "No Git repo",
+  "status.noGitRepoTitle": "Current project directory is not a Git repository",
   "status.offline": "IDE offline",
   "status.changed": "{count} changed",
+  "status.lspDiagnosticsTitle": "LSP Diagnostics: {errors} errors, {warnings} warnings",
   "status.search": "Search",
   "status.searchTitle": "Search across workspace files",
   "status.tools": "{count} tools",
@@ -389,6 +403,7 @@ var ZH_MESSAGES = {
   "editor.formatMissingCli": "\u672C\u673A\u672A\u68C0\u6D4B\u5230 {name}\uFF0C\u53EF\u5728\u7EC8\u7AEF\u8FD0\u884C\uFF1A{cmd}",
   "editor.refs": "\u5F15\u7528",
   "editor.refsTitle": "\u67E5\u627E\u5149\u6807\u5904\u7B26\u53F7\u7684\u8BED\u4E49\u5F15\u7528 (Shift+F12)",
+  "editor.openReferencesPanel": "\u6253\u5F00\u5F15\u7528\u9762\u677F",
   "editor.findTitle": "\u5728\u6587\u4EF6\u5185\u67E5\u627E (Cmd/Ctrl+F)",
   "editor.replaceTitle": "\u5728\u6587\u4EF6\u5185\u67E5\u627E\u5E76\u66FF\u6362 (Cmd/Ctrl+H)",
   "editor.wrap": "\u6362\u884C",
@@ -450,15 +465,28 @@ var ZH_MESSAGES = {
   "search.emptyPrompt": "\u8F93\u5165\u5173\u952E\u8BCD\u5728\u5DE5\u4F5C\u533A\u6E90\u7801\u4E2D\u641C\u7D22\u3002",
   "search.noResults": "\u672A\u627E\u5230\u5339\u914D\u7ED3\u679C\u3002",
   // Problems & References
+  "problems.ariaLabel": "\u8BCA\u65AD\u4E0E\u5F15\u7528\u9762\u677F",
+  "problems.viewTabsAria": "\u5E95\u90E8\u9762\u677F\u89C6\u56FE",
+  "problems.filterAria": "\u6309\u4E25\u91CD\u7A0B\u5EA6\u7B5B\u9009\u95EE\u9898",
   "problems.tabProblems": "\u95EE\u9898 ({count})",
   "problems.tabReferences": "\u5F15\u7528 ({count})",
+  "problems.filterAll": "\u5168\u90E8 ({count})",
+  "problems.filterErrors": "\u9519\u8BEF ({count})",
+  "problems.filterWarnings": "\u8B66\u544A ({count})",
   "problems.noProblems": "\u5F53\u524D\u5DE5\u4F5C\u533A\u672A\u68C0\u6D4B\u5230\u95EE\u9898\u3002",
+  "problems.noProblemsInFilter": "\u5F53\u524D\u7B5B\u9009\u6761\u4EF6\u4E0B\u672A\u68C0\u6D4B\u5230\u95EE\u9898\u3002",
+  "problems.searchingReferences": "\u6B63\u5728\u641C\u7D22\u8BED\u4E49\u5F15\u7528...",
   "problems.noReferences": "\u672A\u627E\u5230\u8BE5\u7B26\u53F7\u7684\u5F15\u7528\u3002",
   "problems.referencesHint": "\u5C06\u5149\u6807\u653E\u5728\u7B26\u53F7\u4E0A\u5E76\u70B9\u51FB\u300C\u5F15\u7528\u300D(Shift+F12) \u67E5\u770B\u6240\u6709\u5F15\u7528\u4F4D\u7F6E\u3002",
+  "problems.closePanel": "\u5173\u95ED\u9762\u677F",
+  "problems.closePanelTitle": "\u5173\u95ED\u9762\u677F (Esc)",
   // Status bar
   "status.openGitDiff": "\u6253\u5F00 Git Diff",
+  "status.noGitRepo": "\u975E Git \u4ED3\u5E93",
+  "status.noGitRepoTitle": "\u5F53\u524D\u9879\u76EE\u76EE\u5F55\u672A\u521D\u59CB\u5316 Git \u4ED3\u5E93",
   "status.offline": "IDE \u79BB\u7EBF",
   "status.changed": "{count} \u4E2A\u53D8\u66F4",
+  "status.lspDiagnosticsTitle": "LSP \u8BCA\u65AD\uFF1A{errors} \u4E2A\u9519\u8BEF\uFF0C{warnings} \u4E2A\u8B66\u544A",
   "status.search": "\u641C\u7D22",
   "status.searchTitle": "\u5728\u5DE5\u4F5C\u533A\u6587\u4EF6\u4E2D\u5168\u5C40\u641C\u7D22",
   "status.tools": "{count} \u6B21\u5DE5\u5177\u8C03\u7528",
@@ -1978,6 +2006,7 @@ import { jsx, jsxs } from "react/jsx-runtime";
 function BranchStatusBar({ projectId, sdk, actions }) {
   const { t } = usePluginI18n();
   const [branch, setBranch] = useState("HEAD");
+  const [isGitRepo, setIsGitRepo] = useState(true);
   const [dirtyCount, setDirtyCount] = useState(0);
   const [toolCalls, setToolCalls] = useState(0);
   const [offline, setOffline] = useState(false);
@@ -1987,8 +2016,10 @@ function BranchStatusBar({ projectId, sdk, actions }) {
       try {
         const status = await sdk.worker.call("git.status", {}, { projectId });
         if (!alive) return;
-        setBranch(status?.branch || "HEAD");
-        setDirtyCount(Array.isArray(status?.files) ? status.files.length : 0);
+        const repoAvailable = status?.isRepository !== false;
+        setIsGitRepo(repoAvailable);
+        setBranch(repoAvailable ? status?.branch || "HEAD" : "");
+        setDirtyCount(repoAvailable && Array.isArray(status?.files) ? status.files.length : 0);
         setOffline(false);
       } catch {
         if (alive) setOffline(true);
@@ -2028,13 +2059,14 @@ function BranchStatusBar({ projectId, sdk, actions }) {
       {
         type: "button",
         className: "ce-btn",
+        disabled: !offline && !isGitRepo,
         onClick: () => actions.openDiffSurface(""),
-        title: t("status.openGitDiff"),
+        title: !offline && !isGitRepo ? t("status.noGitRepoTitle") : t("status.openGitDiff"),
         children: [
           /* @__PURE__ */ jsx(GitBranch, { size: 12, "aria-hidden": "true" }),
-          /* @__PURE__ */ jsx("span", { className: "ce-status-branch", children: offline ? t("status.offline") : branch }),
-          !offline && /* @__PURE__ */ jsx("span", { className: dirtyCount > 0 ? "ce-dot ce-dot--warning" : "ce-dot ce-dot--success" }),
-          !offline && dirtyCount > 0 && /* @__PURE__ */ jsx("span", { className: "ce-status-dirty", children: t("status.changed", { count: dirtyCount }) })
+          /* @__PURE__ */ jsx("span", { className: "ce-status-branch", children: offline ? t("status.offline") : !isGitRepo ? t("status.noGitRepo") : branch }),
+          !offline && isGitRepo && /* @__PURE__ */ jsx("span", { className: dirtyCount > 0 ? "ce-dot ce-dot--warning" : "ce-dot ce-dot--success" }),
+          !offline && isGitRepo && dirtyCount > 0 && /* @__PURE__ */ jsx("span", { className: "ce-status-dirty", children: t("status.changed", { count: dirtyCount }) })
         ]
       }
     ),
@@ -2042,7 +2074,7 @@ function BranchStatusBar({ projectId, sdk, actions }) {
       "span",
       {
         className: "ce-status-diag",
-        title: `LSP Diagnostics: ${diagErrors} errors, ${diagWarnings} warnings`,
+        title: t("status.lspDiagnosticsTitle", { errors: diagErrors, warnings: diagWarnings }),
         children: [
           /* @__PURE__ */ jsxs("span", { className: `ce-diag-count ${diagErrors > 0 ? "ce-diag-count--error" : ""}`, children: [
             /* @__PURE__ */ jsx(CircleExclamationPoint, { size: 11, "aria-hidden": "true" }),
@@ -3578,7 +3610,7 @@ function CodeViewerSurface({
               type: "button",
               className: "ce-meta-trigger",
               onClick: () => focusBottomPanel("references"),
-              title: "Open References panel",
+              title: t("editor.openReferencesPanel"),
               children: [
                 /* @__PURE__ */ jsx3(Crosshair, { size: 11, "aria-hidden": "true" }),
                 /* @__PURE__ */ jsx3("span", { children: `${referencesState.locations.length} refs` })
@@ -5980,7 +6012,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   "data-active": tab === "pinned",
                   onClick: () => setTab("pinned"),
                   children: [
-                    "Pinned",
+                    t("explorer.tabPinned"),
                     pinned.length > 0 && /* @__PURE__ */ jsx6("span", { className: "ce-tab-count", children: pinned.length })
                   ]
                 }
@@ -6831,6 +6863,7 @@ function ProblemsDrawer({
   onClose,
   embedded = false
 }) {
+  const { t } = usePluginI18n();
   const [filter, setFilter] = useState7("all");
   const drawerTabRefs = useRef6({
     problems: null,
@@ -6917,15 +6950,15 @@ function ProblemsDrawer({
   const refCount = referencesState?.locations.length ?? 0;
   const problemTotalLabel = diagnosticsTruncated ? `${counts.total}+` : String(counts.total);
   const filterLabels = {
-    all: `All (${problemTotalLabel})`,
-    error: `Errors (${counts.errors})`,
-    warning: `Warnings (${counts.warnings})`
+    all: t("problems.filterAll", { count: problemTotalLabel }),
+    error: t("problems.filterErrors", { count: counts.errors }),
+    warning: t("problems.filterWarnings", { count: counts.warnings })
   };
   return /* @__PURE__ */ jsxs7(
     "section",
     {
       className: embedded ? "ce-problems-drawer ce-problems-drawer--embedded" : "ce-problems-drawer",
-      "aria-label": "Diagnostics and References",
+      "aria-label": t("problems.ariaLabel"),
       onKeyDown: (event) => {
         if (!embedded && onClose && event.key === "Escape") {
           event.stopPropagation();
@@ -6940,7 +6973,7 @@ function ProblemsDrawer({
               {
                 className: "ce-tabs",
                 role: "tablist",
-                "aria-label": "Bottom panel view",
+                "aria-label": t("problems.viewTabsAria"),
                 onKeyDown: handleDrawerTabKeyDown,
                 children: [
                   /* @__PURE__ */ jsx7(
@@ -6958,7 +6991,7 @@ function ProblemsDrawer({
                       className: "ce-btn",
                       "data-active": activeTab === "problems",
                       onClick: () => onChangeTab("problems"),
-                      children: `Problems (${problemTotalLabel})`
+                      children: t("problems.tabProblems", { count: problemTotalLabel })
                     }
                   ),
                   /* @__PURE__ */ jsx7(
@@ -6976,7 +7009,7 @@ function ProblemsDrawer({
                       className: "ce-btn",
                       "data-active": activeTab === "references",
                       onClick: () => onChangeTab("references"),
-                      children: `References (${refCount})`
+                      children: t("problems.tabReferences", { count: refCount })
                     }
                   )
                 ]
@@ -6987,7 +7020,7 @@ function ProblemsDrawer({
               {
                 className: "ce-tabs",
                 role: "tablist",
-                "aria-label": "Filter problems by severity",
+                "aria-label": t("problems.filterAria"),
                 onKeyDown: handleFilterKeyDown,
                 children: FILTER_ORDER.map((tab) => {
                   const active = filter === tab;
@@ -7028,8 +7061,8 @@ function ProblemsDrawer({
               type: "button",
               className: "ce-icon-btn",
               onClick: onClose,
-              title: "Close panel (Esc)",
-              "aria-label": "Close panel",
+              title: t("problems.closePanelTitle"),
+              "aria-label": t("problems.closePanel"),
               children: /* @__PURE__ */ jsx7(X, { size: 12, "aria-hidden": "true" })
             }
           ) : null
@@ -7041,7 +7074,7 @@ function ProblemsDrawer({
             role: "tabpanel",
             "aria-labelledby": activeTab === "problems" ? "ce-drawer-tab-problems" : "ce-drawer-tab-references",
             className: "ce-problems-list",
-            children: activeTab === "problems" ? groupedDiagnostics.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: "No problems detected in this filter." }) : groupedDiagnostics.map(([path, items]) => {
+            children: activeTab === "problems" ? groupedDiagnostics.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: t("problems.noProblemsInFilter") }) : groupedDiagnostics.map(([path, items]) => {
               const { dir, name } = splitDirAndName(path);
               return /* @__PURE__ */ jsxs7("div", { className: "ce-problems-group", children: [
                 /* @__PURE__ */ jsxs7("div", { className: "ce-problems-group-header", title: path, children: [
@@ -7074,7 +7107,7 @@ function ProblemsDrawer({
                   `${item.path}:${item.line}:${item.column}:${idx}`
                 ))
               ] }, path);
-            }) : !referencesState ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: "Place the cursor on a symbol and press Shift+F12 (or click Refs) to list all semantic references." }) : referencesState.loading ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: "Searching semantic references..." }) : referencesState.error ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: referencesState.error }) : groupedReferences.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: "No references found for this symbol." }) : groupedReferences.map(([path, locs]) => {
+            }) : !referencesState ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: t("problems.referencesHint") }) : referencesState.loading ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: t("problems.searchingReferences") }) : referencesState.error ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: referencesState.error }) : groupedReferences.length === 0 ? /* @__PURE__ */ jsx7("div", { className: "ce-problems-empty", children: t("problems.noReferences") }) : groupedReferences.map(([path, locs]) => {
               const { dir, name } = splitDirAndName(path);
               return /* @__PURE__ */ jsxs7("div", { className: "ce-problems-group", children: [
                 /* @__PURE__ */ jsxs7("div", { className: "ce-problems-group-header", title: path, children: [

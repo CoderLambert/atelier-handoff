@@ -1,7 +1,7 @@
 /**
  * @file 验证 T7 atelier.git 插件的服务端繁忙守卫（409 PLUGIN_BUSY）与作用域豁免语义。
  * @implementation 覆盖 CommitAnalysisSessions.activeSummary 与 registerBuiltinPluginLifecycleHooks 的全局/项目级停用拦截及空闲放行。
- * @updated 2026-12-17T22:20:00+08:00
+ * @updated 2026-12-22T07:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -21,6 +21,7 @@ import {
 } from '#server/modules/git/commit-analysis-sessions.js';
 import { createPluginLifecycleService } from '#server/modules/plugins/index.js';
 import { registerBuiltinPluginLifecycleHooks } from '#server/runtime/plugin-hooks.js';
+import { createPluginHostGitAdapter } from '#server/runtime/plugin-host-services.js';
 import type { TerminalManager } from '#server/modules/terminal/manager.js';
 
 function createMemoryPluginHarness(initial?: PluginPreferences) {
@@ -419,5 +420,55 @@ test('atelier.git checkDisable tracks projectId for DevelopmentWorktrees managed
     releaseClose?.();
     store.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('plugin host git.status degrades cleanly on non-Git project without throwing 500', async () => {
+  const nonGitDir = mkdtempSync(join(tmpdir(), 'atelier-plugin-nongit-'));
+  const gitDir = mkdtempSync(join(tmpdir(), 'atelier-plugin-git-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: gitDir });
+    const adapter = createPluginHostGitAdapter({
+      projects: {
+        getProject: (id: string) =>
+          id === 'p-nongit'
+            ? {
+                id: 'p-nongit',
+                name: 'NonGit',
+                path: nonGitDir,
+                branch: null,
+                available: true,
+                createdAt: '2026-12-22T00:00:00Z',
+              }
+            : id === 'p-git'
+              ? {
+                  id: 'p-git',
+                  name: 'Git',
+                  path: gitDir,
+                  branch: 'main',
+                  available: true,
+                  createdAt: '2026-12-22T00:00:00Z',
+                }
+              : undefined,
+      },
+      worktrees: {
+        activeWriteSummary: () => ({ activeCount: 0, projectIds: [] }),
+        writeCheckout: async () => {
+          throw new Error('not used');
+        },
+      },
+    });
+
+    const nonGitStatus = await adapter.status('p-nongit');
+    assert.equal(nonGitStatus.isRepository, false);
+    assert.equal(nonGitStatus.branch, '');
+    assert.deepEqual(nonGitStatus.files, []);
+
+    const gitStatus = await adapter.status('p-git');
+    assert.equal(gitStatus.isRepository, true);
+    assert.ok(Array.isArray(gitStatus.files));
+  } finally {
+    rmSync(nonGitDir, { recursive: true, force: true });
+    rmSync(gitDir, { recursive: true, force: true });
   }
 });

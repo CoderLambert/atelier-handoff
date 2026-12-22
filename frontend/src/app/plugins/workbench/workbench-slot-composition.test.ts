@@ -785,3 +785,38 @@ describe('Batch P0-1 generic host sdk.ui.focusSlot contract & business-agnostic 
     assert.equal(store.getSnapshot().activeSidebarKey, 'community.sample:sidebar-a');
   });
 });
+
+describe('resolveWorkbenchProjectSwitchTarget', () => {
+  it('picks the latest non-archived session for target project or falls back to draft', async () => {
+    const { resolveWorkbenchProjectSwitchTarget } = await import('./workbench-host-frame');
+    const sessions = [
+      {
+        id: 's-archived',
+        projectId: 'p2',
+        status: 'archived' as const,
+        updatedAt: '2026-12-22T05:00:00Z',
+      },
+      {
+        id: 's-old',
+        projectId: 'p2',
+        status: 'active' as const,
+        updatedAt: '2026-12-22T01:00:00Z',
+      },
+      {
+        id: 's-new',
+        projectId: 'p2',
+        status: 'active' as const,
+        updatedAt: '2026-12-22T04:00:00Z',
+      },
+      { id: 's-p1', projectId: 'p1', status: 'active' as const, updatedAt: '2026-12-22T06:00:00Z' },
+    ];
+    assert.deepEqual(resolveWorkbenchProjectSwitchTarget('p2', sessions), {
+      kind: 'session',
+      sessionId: 's-new',
+    });
+    assert.deepEqual(resolveWorkbenchProjectSwitchTarget('p3', sessions), {
+      kind: 'draft',
+      projectId: 'p3',
+    });
+  });
+});
