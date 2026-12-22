@@ -1,11 +1,21 @@
 /**
  * @file 验证 M5 T5.1 存量安全、句柄释放顺序与桌面发行打包依赖清零。
  * @implementation 覆盖 TS 适配器拦截 node_modules/.bin 恶意脚本并安全解析 package.json#bin、EditorExtensionService 重装与卸载前先 disposeServer 释放进程句柄、以及桌面打包白名单包含 LSP 运行时依赖。
- * @updated 2026-12-22T03:15:00-08:00
+ * @updated 2026-12-22T03:37:00-08:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -285,5 +295,57 @@ test('T5.1: WINDOWS_RUNTIME_ROOTS includes vscode-jsonrpc and vscode-languageser
   assert.ok(
     WINDOWS_RUNTIME_ROOTS.includes('vscode-languageserver-protocol'),
     'WINDOWS_RUNTIME_ROOTS must include vscode-languageserver-protocol',
+  );
+});
+
+test('T5.1: EditorExtensionService.install keeps running LSP server alive when download fails', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-t51-reinstall-fail-'));
+  try {
+    const existingPkgDir = join(dataDir, 'editor-extensions', 'packages', 'lsp.tailwindcss');
+    await mkdir(existingPkgDir, { recursive: true });
+    const oldMarker = join(existingPkgDir, 'old-version-marker.txt');
+    await writeFile(oldMarker, 'v1', 'utf8');
+
+    let disposeCalls = 0;
+    const failingFetch: typeof fetch = async () => new Response('upstream error', { status: 503 });
+
+    const service = createEditorExtensionService({
+      dataDir,
+      resolveProjectRoot: () => null,
+      fetchImpl: failingFetch,
+      getLspBridge: () => ({
+        getStatus: (pid) => ({ projectId: pid, servers: [], totalErrors: 0, totalWarnings: 0 }),
+        disposeServer: async () => {
+          disposeCalls += 1;
+        },
+        restartServer: async () => undefined,
+        syncServerEnabled: async () => undefined,
+      }),
+    });
+
+    await assert.rejects(
+      () => service.install({ extensionId: 'lsp.tailwindcss', projectId: 'proj-1' }),
+      /HTTP 503|拉取扩展包元数据失败/,
+    );
+    assert.equal(
+      disposeCalls,
+      0,
+      'disposeServer must NOT kill the running LSP server if download/verification fails before swap',
+    );
+    assert.equal(await pathExists(oldMarker), true, 'existing package must remain intact');
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('T5.1: Linux scripts/linux/package.mts runtimeRoots includes vscode-jsonrpc and vscode-languageserver-protocol', async () => {
+  const linuxPkgSource = await readFile(join(process.cwd(), 'scripts/linux/package.mts'), 'utf8');
+  const match = /const runtimeRoots\s*=\s*\[([\s\S]*?)\];/u.exec(linuxPkgSource);
+  assert.ok(match, 'scripts/linux/package.mts must declare runtimeRoots array');
+  const roots = Array.from(match[1].matchAll(/'([^']+)'/gu), (m) => m[1]);
+  assert.ok(roots.includes('vscode-jsonrpc'), 'Linux runtimeRoots must include vscode-jsonrpc');
+  assert.ok(
+    roots.includes('vscode-languageserver-protocol'),
+    'Linux runtimeRoots must include vscode-languageserver-protocol',
   );
 });

@@ -1,11 +1,21 @@
 /**
  * @file 零 npm 白名单 Registry Tarball 直装引擎（Node fetch + zlib + SHA-512 + USTAR/PAX/LongLink 解包）。
  * @implementation 支持 npmjs / npmmirror 自动回退、HTTPS 与私网/回环 SSRF 拦截、wx 原子锁与进程存活探测、流式 SHA-512 完整性校验、PAX/GNU LongLink 长路径与路径穿越/软链逃逸拦截、未打包运行时依赖校验以及带回滚的原子目录切换。
- * @updated 2026-12-21T04:36:00-08:00
+ * @updated 2026-12-22T03:37:00-08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
-import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -33,6 +43,7 @@ export interface TarballInstallOptions {
   readonly registryMode?: EditorExtensionRegistryMode;
   readonly customRegistryUrl?: string;
   readonly fetchImpl?: typeof fetch;
+  readonly beforeSwap?: () => Promise<void>;
 }
 
 interface LockPayload {
@@ -483,7 +494,11 @@ export async function installManagedExtensionPackage(
     for (const companion of options.spec.companionPackages ?? []) {
       const companionDir = resolve(stagingDir, companion.targetSubdir);
       if (!isPathInside(stagingDir, companionDir) || companionDir === resolve(stagingDir)) {
-        throw new AppError('INVALID_INPUT', `扩展伴随包目标路径越界: ${companion.targetSubdir}`, 400);
+        throw new AppError(
+          'INVALID_INPUT',
+          `扩展伴随包目标路径越界: ${companion.targetSubdir}`,
+          400,
+        );
       }
       await fetchAndExtractPackage(
         companion.packageName,
@@ -527,6 +542,8 @@ export async function installManagedExtensionPackage(
       encoding: 'utf8',
       mode: 0o600,
     });
+
+    await options.beforeSwap?.();
 
     await mkdir(packagesDir, { recursive: true, mode: 0o700 });
     let backedUp = false;
