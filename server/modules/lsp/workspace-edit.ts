@@ -5,7 +5,7 @@
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { isAbsolute, posix, relative, resolve } from 'node:path';
-import { AppError } from '#shared/errors.js';
+import { AppError, isErrnoException } from '#shared/errors.js';
 import { fileURLToPath } from 'node:url';
 import type {
   LspApplyWorkspaceEditResponse,
@@ -115,6 +115,7 @@ export function normalizeProtocolWorkspaceEditStrict(
   if (!raw || typeof raw !== 'object') return { edit: null, rejectedOutsideRoot: false };
   const record = raw as ProtocolWorkspaceEditLike;
   const byPath = new Map<string, LspTextEdit[]>();
+  const createdPaths = new Set<string>();
   let rejectedOutsideRoot = false;
 
   const pushEdits = (uri: string, rawEdits: readonly ProtocolTextEditLike[]) => {
@@ -144,6 +145,19 @@ export function normalizeProtocolWorkspaceEditStrict(
   if (Array.isArray(record.documentChanges)) {
     for (const entry of record.documentChanges) {
       if (!entry || typeof entry !== 'object') continue;
+      const maybeCreate = entry as { readonly kind?: unknown; readonly uri?: unknown };
+      if (maybeCreate.kind === 'create' && typeof maybeCreate.uri === 'string') {
+        const rel = uriToProjectRelativePath(maybeCreate.uri, projectRoot);
+        if (!rel) {
+          rejectedOutsideRoot = true;
+          continue;
+        }
+        createdPaths.add(rel);
+        if (!byPath.has(rel)) {
+          byPath.set(rel, []);
+        }
+        continue;
+      }
       const docEdit = entry as ProtocolTextDocumentEditLike;
       if (typeof docEdit.textDocument?.uri === 'string' && Array.isArray(docEdit.edits)) {
         pushEdits(docEdit.textDocument.uri, docEdit.edits);
@@ -154,7 +168,11 @@ export function normalizeProtocolWorkspaceEditStrict(
   if (byPath.size === 0) return { edit: null, rejectedOutsideRoot };
   const changes: LspWorkspaceFileEdit[] = [];
   for (const [path, edits] of byPath.entries()) {
-    changes.push({ path, edits });
+    changes.push({
+      path,
+      edits,
+      ...(createdPaths.has(path) ? { createIfMissing: true } : {}),
+    });
   }
   return { edit: { changes }, rejectedOutsideRoot };
 }
@@ -325,11 +343,16 @@ export async function applyWorkspaceEditToDisk(options: {
 
   // Deduplicate and merge edits per normalized path so Phase 2 writes each file at most once.
   const mergedChanges = new Map<string, LspTextEdit[]>();
+  const createIfMissingPaths = new Set<string>();
   for (const change of options.changes) {
     const normalizedPath = assertSafeRelativeWorkspacePath(change.path);
-    if (excluded.has(normalizedPath) || change.edits.length === 0) {
+    const allowCreate = change.createIfMissing === true;
+    if (excluded.has(normalizedPath) || (!allowCreate && change.edits.length === 0)) {
       skippedPaths.push(normalizedPath);
       continue;
+    }
+    if (allowCreate) {
+      createIfMissingPaths.add(normalizedPath);
     }
     const existing = mergedChanges.get(normalizedPath);
     if (existing) {
@@ -343,12 +366,34 @@ export async function applyWorkspaceEditToDisk(options: {
   const prepared: Array<{
     readonly normalizedPath: string;
     readonly updated: string;
-    readonly expectedMtimeMs: number;
+    readonly expectedMtimeMs?: number;
   }> = [];
 
   for (const [normalizedPath, edits] of mergedChanges) {
-    const absPath = await resolveProjectPath(options.projectRoot, normalizedPath);
-    const info = await lstat(absPath);
+    const allowCreate = createIfMissingPaths.has(normalizedPath);
+    const absPath = await resolveProjectPath(
+      options.projectRoot,
+      normalizedPath,
+      allowCreate ? { create: true } : undefined,
+    );
+    let existingInfo: Awaited<ReturnType<typeof lstat>> | null = null;
+    try {
+      existingInfo = await lstat(absPath);
+    } catch (error) {
+      if (!allowCreate || !isErrnoException(error) || error.code !== 'ENOENT') {
+        throw error;
+      }
+    }
+
+    if (existingInfo === null) {
+      const updated = applyTextEditsToContent('', edits);
+      prepared.push({
+        normalizedPath,
+        updated,
+      });
+      continue;
+    }
+
     const original = await readFile(absPath, 'utf8');
     const updated = applyTextEditsToContent(original, edits);
     if (updated === original) {
@@ -358,7 +403,7 @@ export async function applyWorkspaceEditToDisk(options: {
     prepared.push({
       normalizedPath,
       updated,
-      expectedMtimeMs: info.mtimeMs,
+      expectedMtimeMs: existingInfo.mtimeMs,
     });
   }
 
@@ -368,7 +413,7 @@ export async function applyWorkspaceEditToDisk(options: {
       projectRoot: options.projectRoot,
       relativePath: item.normalizedPath,
       content: item.updated,
-      expectedMtimeMs: item.expectedMtimeMs,
+      ...(item.expectedMtimeMs !== undefined ? { expectedMtimeMs: item.expectedMtimeMs } : {}),
     });
     appliedPaths.push(saved.path);
     await options.notifySaved?.(saved.path, item.updated).catch(() => undefined);

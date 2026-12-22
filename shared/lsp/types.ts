@@ -266,6 +266,7 @@ export type LspFormatResponse = z.infer<typeof lspFormatResponseSchema>;
 export const lspWorkspaceFileEditSchema = z.looseObject({
   path: z.string().trim().min(1).max(1000),
   edits: z.array(lspTextEditSchema),
+  createIfMissing: z.boolean().optional(),
 });
 export type LspWorkspaceFileEdit = z.infer<typeof lspWorkspaceFileEditSchema>;
 

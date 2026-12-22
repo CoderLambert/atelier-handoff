@@ -15,7 +15,12 @@ import { createEditorExtensionService } from '#server/modules/editor-extensions/
 import { installManagedExtensionPackage } from '#server/modules/editor-extensions/tarball-installer.js';
 import { createLspManager } from '#server/modules/lsp/manager.js';
 import { createTypeScriptServerAdapter } from '#server/modules/lsp/registry.js';
-import { normalizeProtocolCodeActions } from '#server/modules/lsp/workspace-edit.js';
+import {
+  applyWorkspaceEditToDisk,
+  normalizeProtocolCodeActions,
+  normalizeProtocolWorkspaceEditStrict,
+} from '#server/modules/lsp/workspace-edit.js';
+import { pathToFileURL } from 'node:url';
 import type { LspServerAdapter } from '#server/modules/lsp/types.js';
 
 function createTarGz(files: Record<string, string>): Buffer {
@@ -569,6 +574,195 @@ test('Phase 2: createTypeScriptServerAdapter honors auto/tsserver/ts7-native eng
       { projectId: 'p1', serverId: 'typescript' },
       { projectId: null, serverId: 'typescript' },
     ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 regression: cold-start push-only getCodeActions waits for first publishDiagnostics', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-lsp-cold-push-'));
+  const scriptPath = join(dir, 'push-only-lsp.mjs');
+  const filePath = join(dir, 'demo.ts');
+  await writeFile(filePath, 'export class A implements Greeter {}\n', 'utf8');
+  await writeFile(
+    scriptPath,
+    `
+let buf = Buffer.alloc(0);
+function send(msg) {
+  const body = Buffer.from(JSON.stringify(msg), 'utf8');
+  process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n');
+  process.stdout.write(body);
+}
+process.stdin.on('data', (chunk) => {
+  buf = Buffer.concat([buf, chunk]);
+  while (true) {
+    const idx = buf.indexOf('\\r\\n\\r\\n');
+    if (idx === -1) return;
+    const header = buf.slice(0, idx).toString('utf8');
+    const match = /Content-Length:\\s*(\\d+)/i.exec(header);
+    if (!match) return;
+    const len = Number(match[1]);
+    if (buf.length < idx + 4 + len) return;
+    const payload = JSON.parse(buf.slice(idx + 4, idx + 4 + len).toString('utf8'));
+    buf = buf.slice(idx + 4 + len);
+    if (payload.method === 'initialize') {
+      send({
+        jsonrpc: '2.0',
+        id: payload.id,
+        result: {
+          capabilities: {
+            textDocumentSync: 1,
+            codeActionProvider: true,
+          },
+        },
+      });
+    } else if (payload.method === 'textDocument/didOpen') {
+      const uri = payload.params.textDocument.uri;
+      setTimeout(() => {
+        send({
+          jsonrpc: '2.0',
+          method: 'textDocument/publishDiagnostics',
+          params: {
+            uri,
+            diagnostics: [
+              {
+                range: { start: { line: 0, character: 13 }, end: { line: 0, character: 14 } },
+                severity: 1,
+                code: 2420,
+                source: 'typescript',
+                message: "Class 'A' incorrectly implements interface 'Greeter'.",
+              },
+            ],
+          },
+        });
+      }, 90);
+    } else if (payload.method === 'textDocument/codeAction') {
+      const diags = payload.params?.context?.diagnostics ?? [];
+      const actions = diags.some((d) => String(d.code) === '2420')
+        ? [
+            {
+              title: "Implement interface 'Greeter'",
+              kind: 'quickfix',
+              edit: {
+                changes: {
+                  [payload.params.textDocument.uri]: [
+                    {
+                      range: { start: { line: 0, character: 35 }, end: { line: 0, character: 35 } },
+                      newText: ' greet() { return ""; } ',
+                    },
+                  ],
+                },
+              },
+            },
+          ]
+        : [];
+      send({ jsonrpc: '2.0', id: payload.id, result: actions });
+    } else if (payload.method === 'shutdown') {
+      send({ jsonrpc: '2.0', id: payload.id, result: null });
+    }
+  }
+});
+`,
+    'utf8',
+  );
+
+  const adapter: LspServerAdapter = {
+    serverId: 'typescript',
+    languageIds: ['typescript'],
+    extensions: ['.ts'],
+    resolveRoot: async () => dir,
+    resolveSpawn: async () => ({
+      serverId: 'typescript',
+      backend: 'stdio',
+      languageIds: ['typescript'],
+      root: dir,
+      command: process.execPath,
+      args: [scriptPath],
+    }),
+  };
+
+  const manager = createLspManager({
+    resolveProjectRoot: (id) => (id === 'p1' ? dir : null),
+    adapters: [adapter],
+  });
+  try {
+    await manager.syncDocument('p1', 'demo.ts', 'export class A implements Greeter {}\n');
+    // Immediately request code actions with zero manual delay
+    const actions = await manager.getCodeActions('p1', 'demo.ts', {
+      line: 1,
+      column: 14,
+      endLine: 1,
+      endColumn: 15,
+    });
+    assert.equal(
+      actions.some((a) => a.title === "Implement interface 'Greeter'"),
+      true,
+      `Expected Implement interface quickfix, got: ${actions.map((a) => a.title).join(', ')}`,
+    );
+  } finally {
+    await manager.disposeAll();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2 regression: CreateFile resource operation creates new files safely while preserving pre-flight safety', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-lsp-create-file-'));
+  try {
+    await mkdir(join(dir, 'src'), { recursive: true });
+    await writeFile(join(dir, 'src', 'demo.ts'), 'export class Foo {}\n', 'utf8');
+
+    const newFileUri = pathToFileURL(join(dir, 'src', 'Foo.ts')).href;
+    const demoUri = pathToFileURL(join(dir, 'src', 'demo.ts')).href;
+    const { edit, rejectedOutsideRoot } = normalizeProtocolWorkspaceEditStrict(
+      {
+        documentChanges: [
+          { kind: 'create', uri: newFileUri },
+          {
+            textDocument: { uri: newFileUri },
+            edits: [
+              {
+                range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+                newText: 'export class Foo {}\n',
+              },
+            ],
+          },
+          {
+            textDocument: { uri: demoUri },
+            edits: [
+              {
+                range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } },
+                newText: '',
+              },
+            ],
+          },
+        ],
+      },
+      dir,
+    );
+    assert.equal(rejectedOutsideRoot, false);
+    assert(edit);
+    const created = edit.changes.find((c) => c.path === 'src/Foo.ts');
+    assert.equal(created?.createIfMissing, true);
+
+    const applied = await applyWorkspaceEditToDisk({
+      projectRoot: dir,
+      changes: edit.changes,
+    });
+    assert.deepEqual(applied.appliedPaths.sort(), ['src/Foo.ts', 'src/demo.ts']);
+    assert.equal(await readFile(join(dir, 'src', 'Foo.ts'), 'utf8'), 'export class Foo {}\n');
+    assert.equal(await readFile(join(dir, 'src', 'demo.ts'), 'utf8'), '');
+
+    // Security: CreateFile outside projectRoot must be rejected fail-closed
+    const outsideRes = normalizeProtocolWorkspaceEditStrict(
+      {
+        documentChanges: [
+          { kind: 'create', uri: pathToFileURL(join(dir, '..', 'escape.ts')).href },
+        ],
+      },
+      dir,
+    );
+    assert.equal(outsideRes.rejectedOutsideRoot, true);
+    assert.equal(outsideRes.edit, null);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

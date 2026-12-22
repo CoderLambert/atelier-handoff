@@ -4,6 +4,7 @@
  * @updated 2026-12-21T10:15:00-08:00
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -461,6 +462,7 @@ export async function createStdioLspClient(options: {
         range: { line: number; column: number; endLine: number; endColumn: number };
         newText: string;
       }>;
+      createIfMissing?: boolean;
     }>;
   } | null = null;
   let commandExecutionQueue: Promise<unknown> = Promise.resolve();
@@ -626,9 +628,21 @@ export async function createStdioLspClient(options: {
       };
     }
     for (const fileChange of normalized.changes) {
+      const isNewFileInsertion =
+        !fileChange.createIfMissing &&
+        fileChange.edits.length > 0 &&
+        fileChange.edits.every(
+          (e) =>
+            e.range.line === 1 &&
+            e.range.column === 1 &&
+            e.range.endLine === 1 &&
+            e.range.endColumn === 1,
+        ) &&
+        !existsSync(resolve(projectRoot, fileChange.path));
       activeCommandEditCollector.changes.push({
         path: fileChange.path,
         edits: [...fileChange.edits],
+        ...(fileChange.createIfMissing || isNewFileInsertion ? { createIfMissing: true } : {}),
       });
     }
     return { applied: true };
@@ -654,6 +668,7 @@ export async function createStdioLspClient(options: {
                 applyEdit: true,
                 workspaceEdit: {
                   documentChanges: true,
+                  resourceOperations: ['create'],
                 },
                 executeCommand: { dynamicRegistration: false },
                 configuration: true,
@@ -934,6 +949,58 @@ export async function createStdioLspClient(options: {
     schedulePullDiagnostics(relativePath);
   };
 
+  const waitForDiagnostics: LspBackendClient['waitForDiagnostics'] = async (
+    relativePath,
+    timeoutMs = 3_000,
+    signal,
+  ) => {
+    signal?.throwIfAborted();
+    await ensureFileOpened(relativePath);
+    signal?.throwIfAborted();
+    if (supportsPullDiagnostics) {
+      return pullDiagnostics(relativePath, timeoutMs, signal);
+    }
+    const existing = diagnosticsByFile.get(relativePath);
+    if (existing && !debounceTimers.has(relativePath) && !pendingPushFiles.has(relativePath)) {
+      return existing;
+    }
+    await new Promise<void>((resolveWait, rejectWait) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        const waiters = diagnosticWaiters.get(relativePath);
+        if (waiters) {
+          waiters.delete(onWake);
+          if (waiters.size === 0) diagnosticWaiters.delete(relativePath);
+        }
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onWake = () => {
+        cleanup();
+        resolveWait();
+      };
+      const onAbort = () => {
+        cleanup();
+        rejectWait(new AppError('LSP_ABORTED', 'LSP 诊断等待已取消', 499));
+      };
+      const timer = setTimeout(onWake, Math.max(50, Math.min(timeoutMs, 10_000)));
+      timer.unref?.();
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      let set = diagnosticWaiters.get(relativePath);
+      if (!set) {
+        set = new Set();
+        diagnosticWaiters.set(relativePath, set);
+      }
+      set.add(onWake);
+    });
+    return diagnosticsByFile.get(relativePath) ?? [];
+  };
+
   return {
     serverId: spec.serverId,
     backend: spec.backend,
@@ -997,53 +1064,7 @@ export async function createStdioLspClient(options: {
 
     ensureFileOpened,
 
-    async waitForDiagnostics(relativePath, timeoutMs = 3_000, signal) {
-      signal?.throwIfAborted();
-      await ensureFileOpened(relativePath);
-      signal?.throwIfAborted();
-      if (supportsPullDiagnostics) {
-        return pullDiagnostics(relativePath, timeoutMs, signal);
-      }
-      const existing = diagnosticsByFile.get(relativePath);
-      if (existing && !debounceTimers.has(relativePath) && !pendingPushFiles.has(relativePath)) {
-        return existing;
-      }
-      await new Promise<void>((resolveWait, rejectWait) => {
-        const cleanup = () => {
-          clearTimeout(timer);
-          const waiters = diagnosticWaiters.get(relativePath);
-          if (waiters) {
-            waiters.delete(onWake);
-            if (waiters.size === 0) diagnosticWaiters.delete(relativePath);
-          }
-          signal?.removeEventListener('abort', onAbort);
-        };
-        const onWake = () => {
-          cleanup();
-          resolveWait();
-        };
-        const onAbort = () => {
-          cleanup();
-          rejectWait(new AppError('LSP_ABORTED', 'LSP 诊断等待已取消', 499));
-        };
-        const timer = setTimeout(onWake, Math.max(50, Math.min(timeoutMs, 10_000)));
-        timer.unref?.();
-        if (signal) {
-          if (signal.aborted) {
-            onAbort();
-            return;
-          }
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-        let set = diagnosticWaiters.get(relativePath);
-        if (!set) {
-          set = new Set();
-          diagnosticWaiters.set(relativePath, set);
-        }
-        set.add(onWake);
-      });
-      return diagnosticsByFile.get(relativePath) ?? [];
-    },
+    waitForDiagnostics,
 
     getDiagnostics(relativePath) {
       if (relativePath) {
@@ -1281,11 +1302,19 @@ export async function createStdioLspClient(options: {
 
       let cached: readonly LspDiagnostic[] = diagnosticsByFile.get(relativePath) ?? [];
       let matchingLspDiagnostics = filterMatching(cached);
-      if (matchingLspDiagnostics.length === 0 && supportsPullDiagnostics && !disposed) {
-        cached = await pullDiagnostics(relativePath, DEFAULT_REQUEST_TIMEOUT_MS, reqOptions.signal).catch(
-          () => cached,
-        );
-        matchingLspDiagnostics = filterMatching(cached);
+      if (matchingLspDiagnostics.length === 0 && !disposed) {
+        if (supportsPullDiagnostics) {
+          cached = await pullDiagnostics(
+            relativePath,
+            DEFAULT_REQUEST_TIMEOUT_MS,
+            reqOptions.signal,
+          ).catch(() => cached);
+          matchingLspDiagnostics = filterMatching(cached);
+        } else if (!diagnosticsByFile.has(relativePath) || pendingPushFiles.has(relativePath)) {
+          await waitForDiagnostics(relativePath, 3_000, reqOptions.signal).catch(() => undefined);
+          cached = diagnosticsByFile.get(relativePath) ?? cached;
+          matchingLspDiagnostics = filterMatching(cached);
+        }
       }
 
       const matchingDiagnostics: ProtocolDiagnostic[] = matchingLspDiagnostics.map((diag) => ({
@@ -1449,12 +1478,18 @@ export async function createStdioLspClient(options: {
               newText: string;
             }>
           >();
+          const createPaths = new Set<string>();
           for (const ch of collector.changes) {
+            if (ch.createIfMissing) createPaths.add(ch.path);
             const existing = mergedByPath.get(ch.path);
             if (existing) existing.push(...ch.edits);
             else mergedByPath.set(ch.path, [...ch.edits]);
           }
-          const changes = [...mergedByPath.entries()].map(([path, edits]) => ({ path, edits }));
+          const changes = [...mergedByPath.entries()].map(([path, edits]) => ({
+            path,
+            edits,
+            ...(createPaths.has(path) ? { createIfMissing: true } : {}),
+          }));
           return {
             ...(changes.length > 0 ? { edit: { changes } } : {}),
             ...(result !== undefined && result !== null ? { result } : {}),
