@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-21T10:35:00-08:00
+ * @updated 2026-12-22T03:27:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -2091,19 +2091,30 @@ test('tailwindcss extension registers and disposes DocumentColorProvider and rec
 
 test('Tailwind context supports multi-line cva objects and custom classFunctions', () => {
   const multilineCva = [
-    "const buttonVariants = cva(",
+    'const buttonVariants = cva(',
     "  // don't break on apostrophes in comments",
     '  "inline-flex\\",',
-    "  {",
-    "    variants: {",
-    "      size: {",
+    '  {',
+    '    variants: {',
+    '      size: {',
     "        sm: 'px-2 py-",
   ].join('\n');
   assert.equal(isTailwindCompletionContext(multilineCva, 'typescriptreact', '-'), true);
 
   const customFns = parseFrontendClassFunctions('cn, cx, myTw');
-  assert.equal(isTailwindCompletionContext('const cls = cx("bg-blue-', 'typescriptreact', '-', customFns), true);
-  assert.equal(isTailwindCompletionContext('const cls = unknownFn("bg-blue-', 'typescriptreact', '-', customFns), false);
+  assert.equal(
+    isTailwindCompletionContext('const cls = cx("bg-blue-', 'typescriptreact', '-', customFns),
+    true,
+  );
+  assert.equal(
+    isTailwindCompletionContext(
+      'const cls = unknownFn("bg-blue-',
+      'typescriptreact',
+      '-',
+      customFns,
+    ),
+    false,
+  );
 });
 
 test('generic LSP bridge skips tailwindcss completions while tailwindCssExtension is active (no 2x duplicates)', async () => {
@@ -2111,12 +2122,14 @@ test('generic LSP bridge skips tailwindcss completions while tailwindCssExtensio
 
   const harness = createFakeMonacoHarness();
   const { model } = createFakeModel('<div className="accent-" />', 'typescript');
-  (model as unknown as { getWordUntilPosition: () => { startColumn: number; endColumn: number } }).getWordUntilPosition =
-    () => ({ startColumn: 17, endColumn: 24 });
+  (
+    model as unknown as { getWordUntilPosition: () => { startColumn: number; endColumn: number } }
+  ).getWordUntilPosition = () => ({ startColumn: 17, endColumn: 24 });
 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (url.includes('/api/bootstrap')) {
       return new Response(JSON.stringify({ csrfToken: 'test-csrf' }), {
         status: 200,
@@ -2189,7 +2202,12 @@ test('generic LSP bridge skips tailwindcss completions while tailwindCssExtensio
     const position = { lineNumber: 1, column: 24 } as Monaco.Position;
     const context = { triggerKind: 0 } as Monaco.languages.CompletionContext;
 
-    const whileActive = await bridgeProvider.provideCompletionItems(model, position, context, token);
+    const whileActive = await bridgeProvider.provideCompletionItems(
+      model,
+      position,
+      context,
+      token,
+    );
     assert.ok(whileActive);
     assert.deepEqual(
       whileActive.suggestions.map((s) => s.label),
@@ -2201,7 +2219,12 @@ test('generic LSP bridge skips tailwindcss completions while tailwindCssExtensio
     twHandle.dispose(); // idempotent double-dispose
     assert.equal(isCompletionServerDelegated('tailwindcss'), false);
 
-    const afterDispose = await bridgeProvider.provideCompletionItems(model, position, context, token);
+    const afterDispose = await bridgeProvider.provideCompletionItems(
+      model,
+      position,
+      context,
+      token,
+    );
     assert.ok(afterDispose);
     assert.deepEqual(
       afterDispose.suggestions.map((s) => s.label),
@@ -2225,11 +2248,41 @@ test('review regression: mapFilePathToMonacoLanguage maps C/C++/Java and coordin
 
   const { syncMonacoBuiltinFormattingCoordination } = await import('./monaco-mode-coordinator');
   const configs: Record<string, Record<string, unknown>> = {
-    html: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
-    css: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
-    scss: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
-    less: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
-    json: { documentFormattingEdits: true, diagnostics: true, completionItems: true, hovers: true, documentSymbols: true },
+    html: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
+    css: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
+    scss: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
+    less: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
+    json: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
   };
   const makeDefaults = (key: string) => ({
     get modeConfiguration() {
@@ -2249,7 +2302,12 @@ test('review regression: mapFilePathToMonacoLanguage maps C/C++/Java and coordin
     json: { jsonDefaults: makeDefaults('json') },
   } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[0];
 
-  const makeLspItem = (id: string, languages: string[], enabled: boolean, installState: 'installed' | 'not-installed') => ({
+  const makeLspItem = (
+    id: string,
+    languages: string[],
+    enabled: boolean,
+    installState: 'installed' | 'not-installed',
+  ) => ({
     manifest: {
       id,
       kind: 'lsp-server' as const,
@@ -2275,10 +2333,22 @@ test('review regression: mapFilePathToMonacoLanguage maps C/C++/Java and coordin
   } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[1]);
 
   for (const key of ['html', 'css', 'scss', 'less', 'json']) {
-    assert.equal(configs[key]?.diagnostics, false, `${key} built-in diagnostics must yield to backend LSP`);
-    assert.equal(configs[key]?.completionItems, false, `${key} built-in completions must yield to backend LSP`);
+    assert.equal(
+      configs[key]?.diagnostics,
+      false,
+      `${key} built-in diagnostics must yield to backend LSP`,
+    );
+    assert.equal(
+      configs[key]?.completionItems,
+      false,
+      `${key} built-in completions must yield to backend LSP`,
+    );
     assert.equal(configs[key]?.hovers, false, `${key} built-in hovers must yield to backend LSP`);
-    assert.equal(configs[key]?.documentSymbols, false, `${key} built-in symbols must yield to backend LSP`);
+    assert.equal(
+      configs[key]?.documentSymbols,
+      false,
+      `${key} built-in symbols must yield to backend LSP`,
+    );
   }
 
   // When backend LSPs are disabled/not-installed -> built-in workers restore automatically
@@ -2297,4 +2367,118 @@ test('review regression: mapFilePathToMonacoLanguage maps C/C++/Java and coordin
     assert.equal(configs[key]?.hovers, true, `${key} built-in hovers must restore`);
     assert.equal(configs[key]?.documentSymbols, true, `${key} built-in symbols must restore`);
   }
+});
+
+test('T5.1: syncMonacoBuiltinFormattingCoordination restores built-in workers when backend LSP runtimeState is broken or unavailable', () => {
+  const configs: Record<string, Record<string, unknown>> = {
+    html: {
+      documentFormattingEdits: true,
+      diagnostics: false,
+      completionItems: false,
+      hovers: false,
+      documentSymbols: false,
+    },
+    css: {
+      documentFormattingEdits: true,
+      diagnostics: false,
+      completionItems: false,
+      hovers: false,
+      documentSymbols: false,
+    },
+    scss: {
+      documentFormattingEdits: true,
+      diagnostics: false,
+      completionItems: false,
+      hovers: false,
+      documentSymbols: false,
+    },
+    less: {
+      documentFormattingEdits: true,
+      diagnostics: false,
+      completionItems: false,
+      hovers: false,
+      documentSymbols: false,
+    },
+    json: {
+      documentFormattingEdits: true,
+      diagnostics: true,
+      completionItems: true,
+      hovers: true,
+      documentSymbols: true,
+    },
+  };
+  const makeDefaults = (key: string) => ({
+    get modeConfiguration() {
+      return configs[key];
+    },
+    setModeConfiguration(next: Record<string, unknown>) {
+      configs[key] = next;
+    },
+  });
+  const fakeMonaco = {
+    html: { htmlDefaults: makeDefaults('html') },
+    css: {
+      cssDefaults: makeDefaults('css'),
+      scssDefaults: makeDefaults('scss'),
+      lessDefaults: makeDefaults('less'),
+    },
+    json: { jsonDefaults: makeDefaults('json') },
+  } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[0];
+
+  const makeLspItem = (
+    id: string,
+    languages: string[],
+    runtimeState: 'idle' | 'starting' | 'ready' | 'unavailable' | 'broken',
+  ) => ({
+    manifest: {
+      id,
+      kind: 'lsp-server' as const,
+      languages,
+      installable: false,
+      nameKey: id,
+      descriptionKey: id,
+      lspServerId: id.replace('lsp.', ''),
+    },
+    effectiveEnabled: true,
+    installState: 'installed' as const,
+    runtimeState,
+    effectiveSettings: {},
+  });
+
+  syncMonacoBuiltinFormattingCoordination(fakeMonaco, {
+    projectId: 'p1',
+    items: [
+      makeLspItem('lsp.css', ['css', 'scss', 'less'], 'broken'),
+      makeLspItem('lsp.html', ['html'], 'unavailable'),
+      makeLspItem('lsp.json', ['json', 'jsonc'], 'ready'),
+    ],
+  } as unknown as Parameters<typeof syncMonacoBuiltinFormattingCoordination>[1]);
+
+  for (const key of ['css', 'scss', 'less', 'html']) {
+    assert.equal(
+      configs[key]?.diagnostics,
+      true,
+      `${key} built-in diagnostics must restore when backend LSP is broken/unavailable`,
+    );
+    assert.equal(
+      configs[key]?.completionItems,
+      true,
+      `${key} built-in completions must restore when backend LSP is broken/unavailable`,
+    );
+    assert.equal(
+      configs[key]?.hovers,
+      true,
+      `${key} built-in hovers must restore when backend LSP is broken/unavailable`,
+    );
+    assert.equal(
+      configs[key]?.documentSymbols,
+      true,
+      `${key} built-in symbols must restore when backend LSP is broken/unavailable`,
+    );
+  }
+  assert.equal(
+    configs.json?.diagnostics,
+    false,
+    'ready backend lsp.json should keep built-in worker yielded',
+  );
 });

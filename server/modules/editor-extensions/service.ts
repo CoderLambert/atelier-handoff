@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-21T10:15:00-08:00
+ * @updated 2026-12-22T03:18:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -359,6 +359,10 @@ export function createEditorExtensionService(
       });
 
       try {
+        const bridge = options.getLspBridge?.();
+        if (manifest.lspServerId && bridge?.disposeServer) {
+          await bridge.disposeServer(null, manifest.lspServerId);
+        }
         await installManagedExtensionPackage({
           dataDir: options.dataDir,
           extensionId: manifest.id,
@@ -368,7 +372,6 @@ export function createEditorExtensionService(
           ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
         });
         if (manifest.lspServerId && projectId) {
-          const bridge = options.getLspBridge?.();
           await bridge?.restartServer(projectId, manifest.lspServerId);
         }
       } catch (error) {
@@ -404,8 +407,6 @@ export function createEditorExtensionService(
         );
       }
       const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
-      await uninstallManagedExtensionPackage(options.dataDir, manifest.id);
-      lastInstallErrors.delete(manifest.id);
       if (manifest.lspServerId) {
         const bridge = options.getLspBridge?.();
         if (bridge?.disposeServer) {
@@ -414,6 +415,8 @@ export function createEditorExtensionService(
           await bridge?.syncServerEnabled(null, manifest.lspServerId, false);
         }
       }
+      await uninstallManagedExtensionPackage(options.dataDir, manifest.id);
+      lastInstallErrors.delete(manifest.id);
       emitUpdated({
         projectId: null,
         extensionId: manifest.id,

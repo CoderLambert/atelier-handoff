@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主 LSP 多语言服务适配器注册表与 NearestRoot 根目录发现算法。
  * @implementation 支持 TypeScript/JS（外部 TS LS + 内置 TS7 原生兜底）、Python（basedpyright/pyright/pylsp）、Go（gopls，支持 go.work 工作区优先）与 Rust（rust-analyzer），并加固跨平台可执行文件探测。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-22T03:18:00-08:00
  */
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -18,7 +18,11 @@ import {
   TS_JS_EXTENSIONS,
   TS_JS_LANGUAGE_IDS,
 } from '#shared/lsp/index.js';
-import { managedPackageDir, resolveManagedPackage } from '../editor-extensions/index.js';
+import {
+  managedPackageDir,
+  resolveManagedPackage,
+  resolveWorkspaceNodePackage,
+} from '../editor-extensions/index.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
 import {
   createClangdServerAdapter,
@@ -50,13 +54,7 @@ export {
   TS_JS_LANGUAGE_IDS,
 };
 
-export {
-  findExecutableInDirs,
-  findNearestRoot,
-  getPathDirs,
-  getPythonProbeDirs,
-  type LspProbeEnv,
-};
+export { findExecutableInDirs, findNearestRoot, getPathDirs, getPythonProbeDirs, type LspProbeEnv };
 
 export function languageIdForPath(filePath: string): string | null {
   return resolveLspLanguageId(filePath);
@@ -99,12 +97,25 @@ async function detectExternalTypeScriptServer(
   args: readonly string[];
   initializationOptions?: Readonly<Record<string, unknown>>;
 } | null> {
-  const platform = probe?.platform ?? process.platform;
-  const localDirs = [join(root, 'node_modules', '.bin'), join(projectRoot, 'node_modules', '.bin')];
+  const searchRoots = root === projectRoot ? [root] : [root, projectRoot];
+  const workspaceCandidates = [
+    {
+      packageName: 'typescript-language-server',
+      binName: 'typescript-language-server',
+      defaultEntryRelativePath: 'lib/cli.mjs',
+    },
+    {
+      packageName: '@vtsls/language-server',
+      binName: 'vtsls',
+      defaultEntryRelativePath: 'bin/vtsls.js',
+    },
+  ] as const;
 
-  for (const binary of ['typescript-language-server', 'vtsls']) {
-    const localMatch = await findExecutableInDirs(binary, localDirs, platform);
-    if (localMatch) return { command: localMatch, args: ['--stdio'] };
+  for (const candidate of workspaceCandidates) {
+    const localMatch = await resolveWorkspaceNodePackage(searchRoots, projectRoot, candidate);
+    if (localMatch) {
+      return { command: localMatch.command, args: [...localMatch.args, '--stdio'] };
+    }
   }
 
   if (dataDir) {
@@ -173,10 +184,14 @@ export function createTypeScriptServerAdapter(
         includeMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
         excludeMarkers: ['deno.json', 'deno.jsonc'],
       }),
-    async resolveSpawn(root, projectRoot, _absoluteFilePath, projectId): Promise<LspServerSpawnSpec | null> {
+    async resolveSpawn(
+      root,
+      projectRoot,
+      _absoluteFilePath,
+      projectId,
+    ): Promise<LspServerSpawnSpec | null> {
       const engineRaw = runtimeOptions?.getSettings?.(projectId)?.engine;
-      const engine =
-        engineRaw === 'tsserver' || engineRaw === 'ts7-native' ? engineRaw : 'auto';
+      const engine = engineRaw === 'tsserver' || engineRaw === 'ts7-native' ? engineRaw : 'auto';
 
       if (engine !== 'ts7-native') {
         const external = await detectExternalTypeScriptServer(
