@@ -1,9 +1,27 @@
 /**
  * @file 维护宿主内置 LSP 语言服务扩展目录（单向依赖 shared/editor-extensions/types）。
- * @implementation 声明内置与社区托管 LSP 扩展清单，单文件保持在软行数门禁内。
- * @updated 2026-12-22T03:45:00-08:00
+ * @implementation 声明内置与社区托管 LSP 扩展清单及声明式 launchSpec 启动契约，供服务端 GenericStdioLspAdapter 单源驱动。
+ * @updated 2026-12-22T04:01:00-08:00
  */
-import type { EditorExtensionManifest } from './types.js';
+import type { EditorExtensionManifest, EditorExtensionSettingField } from './types.js';
+
+const REGISTRY_SETTINGS_FIELDS: readonly EditorExtensionSettingField[] = [
+  {
+    key: 'registryMode',
+    type: 'enum',
+    labelKey: 'editorExtensions.settings.registryMode.label',
+    descriptionKey: 'editorExtensions.settings.registryMode.description',
+    defaultValue: 'auto',
+    enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
+  },
+  {
+    key: 'customRegistryUrl',
+    type: 'string',
+    labelKey: 'editorExtensions.settings.customRegistryUrl.label',
+    descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
+    defaultValue: '',
+  },
+];
 
 export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
   {
@@ -31,6 +49,14 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         },
       ],
     },
+    launchSpec: {
+      binary: 'typescript-language-server',
+      args: ['--stdio'],
+      rootMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
+      excludeMarkers: ['deno.json', 'deno.jsonc'],
+      probeStrategy: 'node',
+      hookId: 'typescript',
+    },
     settingsSchema: [
       {
         key: 'engine',
@@ -40,21 +66,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         defaultValue: 'auto',
         enumValues: ['auto', 'tsserver', 'ts7-native'],
       },
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
-      },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
+      ...REGISTRY_SETTINGS_FIELDS,
     ],
   },
   {
@@ -90,21 +102,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       defaultEntryRelativePath: 'bin/tailwindcss-language-server',
     },
     settingsSchema: [
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
-      },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
+      ...REGISTRY_SETTINGS_FIELDS,
       {
         key: 'configFile',
         type: 'string',
@@ -138,23 +136,33 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       binName: 'pyright-langserver',
       defaultEntryRelativePath: 'langserver.index.js',
     },
-    settingsSchema: [
-      {
-        key: 'registryMode',
-        type: 'enum',
-        labelKey: 'editorExtensions.settings.registryMode.label',
-        descriptionKey: 'editorExtensions.settings.registryMode.description',
-        defaultValue: 'auto',
-        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
+    launchSpec: {
+      binary: 'basedpyright-langserver',
+      args: ['--stdio'],
+      fallbackBinaries: [
+        { binary: 'pyright-langserver', args: ['--stdio'], beforeManaged: true },
+        { binary: 'pylsp', args: [], beforeManaged: false, applyDefaultSettings: false },
+      ],
+      rootMarkers: [
+        'pyproject.toml',
+        'pyrightconfig.json',
+        'setup.py',
+        'setup.cfg',
+        'requirements.txt',
+      ],
+      probeStrategy: 'python',
+      defaultSettings: {
+        python: {
+          analysis: {
+            autoImportCompletions: true,
+            autoSearchPaths: true,
+            useLibraryCodeForTypes: true,
+            diagnosticMode: 'openFilesOnly',
+          },
+        },
       },
-      {
-        key: 'customRegistryUrl',
-        type: 'string',
-        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
-        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
-        defaultValue: '',
-      },
-    ],
+    },
+    settingsSchema: [...REGISTRY_SETTINGS_FIELDS],
   },
   {
     id: 'lsp.ruff',
@@ -165,8 +173,12 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['python'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['ruff.toml', '.ruff.toml', 'pyproject.toml'],
+    recommendWhen: { anyFiles: ['ruff.toml', '.ruff.toml', 'pyproject.toml'] },
+    launchSpec: {
+      binary: 'ruff',
+      args: ['server'],
+      rootMarkers: ['ruff.toml', '.ruff.toml', 'pyproject.toml', 'setup.cfg'],
+      probeStrategy: 'python',
     },
   },
   {
@@ -178,8 +190,21 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['go'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['go.mod', 'go.work'],
+    recommendWhen: { anyFiles: ['go.mod', 'go.work'] },
+    launchSpec: {
+      binary: 'gopls',
+      args: [],
+      rootMarkers: ['go.work', 'go.mod'],
+      probeStrategy: 'go',
+      hookId: 'go',
+      defaultSettings: {
+        gopls: {
+          completeUnimported: true,
+          usePlaceholders: true,
+          staticcheck: true,
+          analyses: { unusedparams: true, nilness: true, shadow: true },
+        },
+      },
     },
   },
   {
@@ -191,8 +216,20 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['rust'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['Cargo.toml'],
+    recommendWhen: { anyFiles: ['Cargo.toml'] },
+    launchSpec: {
+      binary: 'rust-analyzer',
+      args: [],
+      rootMarkers: ['Cargo.toml'],
+      probeStrategy: 'rust',
+      initializeTimeoutMs: 45_000,
+      hookId: 'rust',
+      defaultSettings: {
+        'rust-analyzer': {
+          check: { command: 'clippy' },
+          imports: { granularity: { group: 'module' } },
+        },
+      },
     },
   },
   {
@@ -204,8 +241,27 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['html'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['index.html'],
+    recommendWhen: { anyFiles: ['index.html'] },
+    launchSpec: {
+      binary: 'vscode-html-language-server',
+      args: ['--stdio'],
+      rootMarkers: ['package.json', 'index.html'],
+      workspacePackage: {
+        packageName: 'vscode-langservers-extracted',
+        binName: 'vscode-html-language-server',
+      },
+      probeStrategy: 'node',
+      initializationOptions: {
+        provideFormatter: true,
+        embeddedLanguages: { css: true, javascript: true },
+      },
+      defaultSettings: {
+        html: {
+          format: { enable: true },
+          hover: { documentation: true, references: true },
+          validate: { scripts: true, styles: true },
+        },
+      },
     },
   },
   {
@@ -231,6 +287,22 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         'next.config.ts',
       ],
     },
+    launchSpec: {
+      binary: 'vscode-css-language-server',
+      args: ['--stdio'],
+      rootMarkers: ['package.json'],
+      workspacePackage: {
+        packageName: 'vscode-langservers-extracted',
+        binName: 'vscode-css-language-server',
+      },
+      probeStrategy: 'node',
+      initializationOptions: { provideFormatter: true },
+      defaultSettings: {
+        css: { validate: true, lint: { unknownAtRules: 'ignore' } },
+        scss: { validate: true },
+        less: { validate: true },
+      },
+    },
   },
   {
     id: 'lsp.json',
@@ -241,8 +313,21 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['json', 'jsonc'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['package.json', 'tsconfig.json'],
+    recommendWhen: { anyFiles: ['package.json', 'tsconfig.json'] },
+    launchSpec: {
+      binary: 'vscode-json-language-server',
+      args: ['--stdio'],
+      rootMarkers: ['package.json', 'tsconfig.json'],
+      workspacePackage: {
+        packageName: 'vscode-langservers-extracted',
+        binName: 'vscode-json-language-server',
+      },
+      probeStrategy: 'node',
+      hookId: 'json-yaml',
+      initializationOptions: { provideFormatter: true },
+      defaultSettings: {
+        json: { validate: { enable: true }, format: { enable: true } },
+      },
     },
   },
   {
@@ -254,8 +339,17 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['yaml'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['docker-compose.yml', 'docker-compose.yaml', '.github/workflows'],
+    recommendWhen: { anyFiles: ['docker-compose.yml', 'docker-compose.yaml', '.github/workflows'] },
+    launchSpec: {
+      binary: 'yaml-language-server',
+      args: ['--stdio'],
+      rootMarkers: ['.git', 'package.json'],
+      workspacePackage: { packageName: 'yaml-language-server', binName: 'yaml-language-server' },
+      probeStrategy: 'node',
+      hookId: 'json-yaml',
+      defaultSettings: {
+        yaml: { validate: true, hover: true, completion: true, schemaStore: { enable: true } },
+      },
     },
   },
   {
@@ -267,8 +361,12 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['c', 'cpp'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['compile_commands.json', 'CMakeLists.txt', '.clangd'],
+    recommendWhen: { anyFiles: ['compile_commands.json', 'CMakeLists.txt', '.clangd'] },
+    launchSpec: {
+      binary: 'clangd',
+      args: ['--background-index', '--clang-tidy', '--header-insertion=iwyu'],
+      rootMarkers: ['compile_commands.json', '.clangd', 'CMakeLists.txt', 'Makefile'],
+      probeStrategy: 'c-cpp',
     },
   },
   {
@@ -280,8 +378,20 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['java'],
     defaultEnabled: true,
     installable: false,
-    recommendWhen: {
-      anyFiles: ['pom.xml', 'build.gradle', 'build.gradle.kts'],
+    recommendWhen: { anyFiles: ['pom.xml', 'build.gradle', 'build.gradle.kts'] },
+    launchSpec: {
+      binary: 'jdtls',
+      args: [],
+      rootMarkers: [
+        'pom.xml',
+        'build.gradle',
+        'build.gradle.kts',
+        'settings.gradle',
+        'settings.gradle.kts',
+      ],
+      probeStrategy: 'jvm',
+      initializeTimeoutMs: 60_000,
+      hookId: 'java',
     },
   },
 ] as const;

@@ -12,6 +12,7 @@ export interface LspProbeEnv {
   readonly env?: NodeJS.ProcessEnv;
   readonly homeDir?: string;
   readonly platform?: NodeJS.Platform;
+  readonly includeSystemDefaultDirs?: boolean;
 }
 
 export async function fileExists(targetPath: string): Promise<boolean> {

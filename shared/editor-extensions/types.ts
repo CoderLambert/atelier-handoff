@@ -123,9 +123,18 @@ export const lspWorkspacePackageSchema = z.looseObject({
 });
 export type LspWorkspacePackage = z.infer<typeof lspWorkspacePackageSchema>;
 
+export const lspFallbackBinarySchema = z.looseObject({
+  binary: z.string().min(1),
+  args: z.array(z.string()),
+  beforeManaged: z.boolean().optional(),
+  applyDefaultSettings: z.boolean().optional(),
+});
+export type LspFallbackBinary = z.infer<typeof lspFallbackBinarySchema>;
+
 export const lspLaunchSpecSchema = z.looseObject({
   binary: z.string().min(1),
   args: z.array(z.string()),
+  fallbackBinaries: z.array(lspFallbackBinarySchema).optional(),
   rootMarkers: z.array(z.string()),
   excludeMarkers: z.array(z.string()).optional(),
   workspacePackage: lspWorkspacePackageSchema.optional(),

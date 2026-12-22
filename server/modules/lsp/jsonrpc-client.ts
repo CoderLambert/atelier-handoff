@@ -76,10 +76,7 @@ import {
 } from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
 import { createLspFileWatcherBridge } from './file-watcher.js';
-import {
-  buildSupplementalTsQuickFixes,
-  hasUnusedImportDiagnostic,
-} from './ts-quickfixes.js';
+import { buildSupplementalTsQuickFixes, hasUnusedImportDiagnostic } from './ts-quickfixes.js';
 import {
   normalizeProtocolCodeActions,
   normalizeProtocolPrepareRename,
@@ -489,7 +486,10 @@ export async function createStdioLspClient(options: {
     if (initializedAtMs > 0 && Date.now() - initializedAtMs > DYNAMIC_CAPABILITY_WARMUP_MS) {
       return false;
     }
-    const waitMs = Math.max(100, Math.min(Math.floor(timeoutMs * 0.75), DYNAMIC_CAPABILITY_WAIT_MS));
+    const waitMs = Math.max(
+      100,
+      Math.min(Math.floor(timeoutMs * 0.75), DYNAMIC_CAPABILITY_WAIT_MS),
+    );
     return new Promise<boolean>((resolveWait) => {
       const cleanup = () => {
         clearTimeout(timer);
@@ -587,9 +587,7 @@ export async function createStdioLspClient(options: {
   });
 
   connection.onRequest(UnregistrationRequest.type, (params) => {
-    const unregistrations = Array.isArray(params?.unregisterations)
-      ? params.unregisterations
-      : [];
+    const unregistrations = Array.isArray(params?.unregisterations) ? params.unregisterations : [];
     for (const unreg of unregistrations) {
       const method = unreg?.method;
       if (method === 'workspace/didChangeWatchedFiles' && typeof unreg.id === 'string') {
@@ -624,7 +622,8 @@ export async function createStdioLspClient(options: {
     if (normalized.changes.some((c) => existingPaths.has(c.path))) {
       return {
         applied: false,
-        failureReason: 'Sequential applyEdit calls targeting the same file in one command are unsupported',
+        failureReason:
+          'Sequential applyEdit calls targeting the same file in one command are unsupported',
       };
     }
     for (const fileChange of normalized.changes) {
@@ -646,6 +645,14 @@ export async function createStdioLspClient(options: {
       });
     }
     return { applied: true };
+  });
+
+  const disposeSessionBridge = spec.attachSessionBridge?.({
+    connection,
+    serverId: spec.serverId,
+    root: spec.root,
+    projectRoot,
+    projectId,
   });
 
   connection.listen();
@@ -791,6 +798,7 @@ export async function createStdioLspClient(options: {
     state = 'ready';
   } catch (error) {
     disposed = true;
+    disposeSessionBridge?.();
     await fileWatcherBridge.dispose();
     connection.dispose();
     proc.kill();
@@ -1577,6 +1585,7 @@ export async function createStdioLspClient(options: {
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
       notifyCapabilityChange();
       capabilityWaiters.clear();
+      disposeSessionBridge?.();
       await fileWatcherBridge.dispose();
 
       try {

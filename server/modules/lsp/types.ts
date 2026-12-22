@@ -3,6 +3,7 @@
  * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
  * @updated 2026-12-22T03:46:00-08:00
  */
+import type { MessageConnection } from 'vscode-jsonrpc/node';
 import type {
   LspCodeAction,
   LspColorInformation,
@@ -123,6 +124,14 @@ export interface LspBackendClient {
   dispose(): Promise<void>;
 }
 
+export interface LspSessionBridgeContext {
+  readonly connection: MessageConnection;
+  readonly serverId: string;
+  readonly root: string;
+  readonly projectRoot: string;
+  readonly projectId: string;
+}
+
 export interface LspServerSpawnSpec {
   readonly serverId: string;
   readonly backend: 'stdio' | 'ts-native';
@@ -130,8 +139,10 @@ export interface LspServerSpawnSpec {
   readonly root: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  readonly initializeTimeoutMs?: number;
   readonly initializationOptions?: Readonly<Record<string, unknown>>;
   readonly defaultSettings?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly attachSessionBridge?: (context: LspSessionBridgeContext) => (() => void) | void;
 }
 
 export interface LspServerAdapter {
