@@ -5,7 +5,7 @@
  */
 import type { LookupAddress, LookupOptions } from 'node:dns';
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { request as httpsRequest } from 'node:https';
+import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https';
 import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
@@ -321,7 +321,7 @@ async function performPinnedHttpsHop(
         method: 'GET',
         headers,
         servername: sni,
-        lookup: safeLookup as Parameters<typeof httpsRequest>[0]['lookup'],
+        lookup: safeLookup as HttpsRequestOptions['lookup'],
       },
       (res) => {
         activeRes = res;

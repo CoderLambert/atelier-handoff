@@ -23,7 +23,8 @@ import {
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
 import { detectRecommendedExtensions } from './recommender.js';
-import { resolveExtensionExecutable } from './resolver.js';
+import { installNativeReleaseArtifact, type ReleaseArtifactSpec } from './release-installer.js';
+import { resolveExtensionExecutable, resolveManagedPackage } from './resolver.js';
 import { createEditorExtensionSettingsStore } from './settings-store.js';
 import {
   installManagedExtensionPackage,
@@ -44,6 +45,7 @@ export interface EditorExtensionServiceOptions {
   readonly emitUpdated?: (event: EditorExtensionsUpdatedEvent) => void;
   readonly getLspBridge?: () => EditorExtensionLspBridge | null;
   readonly fetchImpl?: typeof fetch;
+  readonly resolveReleaseArtifact?: (extensionId: string) => ReleaseArtifactSpec | null;
 }
 
 export interface EditorExtensionService {
@@ -146,6 +148,21 @@ export function createEditorExtensionService(
           installState = err ? 'failed' : 'not-installed';
           if (err) lastError = err;
         }
+      }
+    } else if (installingIds.has(manifest.id)) {
+      installState = 'installing';
+      resolvedSource = undefined;
+    } else {
+      const managedNative = await resolveManagedPackage(options.dataDir, manifest.id);
+      if (managedNative) {
+        resolvedSource = managedNative.source;
+        resolvedVersion = managedNative.version;
+        installState = 'installed';
+      } else if (options.resolveReleaseArtifact?.(manifest.id)) {
+        resolvedSource = undefined;
+        const err = lastInstallErrors.get(manifest.id);
+        installState = err ? 'failed' : 'not-installed';
+        if (err) lastError = err;
       }
     }
 
@@ -333,7 +350,10 @@ export function createEditorExtensionService(
 
     async install(input) {
       const manifest = requireManifest(input.extensionId);
-      if (!manifest.installable || !manifest.packageSpec) {
+      const releaseArtifact = !manifest.packageSpec
+        ? (options.resolveReleaseArtifact?.(manifest.id) ?? null)
+        : null;
+      if ((!manifest.installable || !manifest.packageSpec) && !releaseArtifact) {
         throw new AppError('INVALID_INPUT', `内置扩展「${manifest.id}」开箱即用，无需安装。`, 400);
       }
       const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
@@ -361,21 +381,31 @@ export function createEditorExtensionService(
       try {
         const bridge = options.getLspBridge?.();
         const serverId = manifest.lspServerId;
-        await installManagedExtensionPackage({
-          dataDir: options.dataDir,
-          extensionId: manifest.id,
-          spec: manifest.packageSpec,
-          registryMode,
-          ...(customRegistryUrl ? { customRegistryUrl } : {}),
-          ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-          ...(serverId && bridge?.disposeServer
-            ? {
-                beforeSwap: async () => {
-                  await bridge.disposeServer?.(null, serverId);
-                },
+        const beforeSwap =
+          serverId && bridge?.disposeServer
+            ? async () => {
+                await bridge.disposeServer?.(null, serverId);
               }
-            : {}),
-        });
+            : undefined;
+        if (releaseArtifact) {
+          await installNativeReleaseArtifact({
+            dataDir: options.dataDir,
+            extensionId: manifest.id,
+            artifact: releaseArtifact,
+            ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+            ...(beforeSwap ? { beforeSwap } : {}),
+          });
+        } else if (manifest.packageSpec) {
+          await installManagedExtensionPackage({
+            dataDir: options.dataDir,
+            extensionId: manifest.id,
+            spec: manifest.packageSpec,
+            registryMode,
+            ...(customRegistryUrl ? { customRegistryUrl } : {}),
+            ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+            ...(beforeSwap ? { beforeSwap } : {}),
+          });
+        }
         if (manifest.lspServerId && projectId) {
           await bridge?.restartServer(projectId, manifest.lspServerId);
         }
@@ -404,7 +434,10 @@ export function createEditorExtensionService(
 
     async uninstall(input) {
       const manifest = requireManifest(input.extensionId);
-      if (!manifest.installable) {
+      const hasManagedNative = !manifest.installable
+        ? Boolean(await resolveManagedPackage(options.dataDir, manifest.id))
+        : false;
+      if (!manifest.installable && !hasManagedNative) {
         throw new AppError(
           'INVALID_INPUT',
           `内置扩展「${manifest.id}」不支持卸载，可直接停用。`,
