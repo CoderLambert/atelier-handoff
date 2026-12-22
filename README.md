@@ -9,7 +9,7 @@
 ![Version](https://img.shields.io/badge/version-0.2.0-111827)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
 ![Electron](https://img.shields.io/badge/Electron-45-47848F)
-![Claude Agent SDK](https://img.shields.io/badge/Claude_Agent_SDK-0.3.332-D97757)
+![Claude Agent SDK](https://img.shields.io/badge/Claude_Agent_SDK-0.3.354-D97757)
 ![Platform](https://img.shields.io/badge/Linux_x64-Verified-2563EB)
 ![Platform](https://img.shields.io/badge/Windows_%2F_macOS-Candidate-6B7280)
 

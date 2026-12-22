@@ -160,7 +160,7 @@ for (const scenario of scenarios)
       'package.json',
     );
     const { version } = z
-      .object({ version: z.literal('0.3.332') })
+      .object({ version: z.literal('0.3.354') })
       .parse(JSON.parse(await readFile(sdkPackage, 'utf8')));
     const directory = await mkdtemp(join(tmpdir(), 'atelier-session-evidence-'));
     const projectPath = join(directory, 'project');

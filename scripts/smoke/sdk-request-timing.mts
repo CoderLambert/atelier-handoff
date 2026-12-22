@@ -36,7 +36,7 @@ const model = 'fixture-sdk-request-timing';
 const sample = 'SYNTHETIC_TIMING_READ_RECEIPT';
 const answer = 'SYNTHETIC_TIMING_STREAM_COMPLETE';
 const sdkVersion = z
-  .object({ version: z.literal('0.3.332') })
+  .object({ version: z.literal('0.3.354') })
   .parse(
     JSON.parse(
       await readFile(

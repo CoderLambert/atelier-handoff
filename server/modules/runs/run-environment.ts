@@ -120,6 +120,8 @@ export class RunEnvironment {
     signal.throwIfAborted();
     this.localSkillPlugins = await mountLocalRunSkills(sdkDirectory, skills, native);
     const env: NodeJS.ProcessEnv = hostEnvironment(process.env);
+    // Auto Mode stops honoring CLAUDE_CODE_AUTO_MODE_SERVER=0 on Feb 16, 2027 (CLI >= 2.1.345).
+    delete env.CLAUDE_CODE_AUTO_MODE_SERVER;
     try {
       this.requestTraces = await openSdkRequestTraces();
     } catch {

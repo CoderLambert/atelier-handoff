@@ -130,14 +130,14 @@ test('selectWindowsRuntimePackageFiles filters node-pty, better-sqlite3, keyring
     await mkdir(cliDir, { recursive: true });
     await writeFile(
       join(cliDir, 'package.json'),
-      '{"name":"@anthropic-ai/claude-agent-sdk-win32-x64","version":"0.3.332"}',
+      '{"name":"@anthropic-ai/claude-agent-sdk-win32-x64","version":"0.3.354"}',
     );
     await writeFile(join(cliDir, 'claude.exe'), 'x');
     await writeFile(join(cliDir, 'README.md'), 'readme');
     await writeFile(join(cliDir, 'LICENSE.md'), 'license');
     const cliSelected = await selectWindowsRuntimePackageFiles(cliDir, {
       name: '@anthropic-ai/claude-agent-sdk-win32-x64',
-      version: '0.3.332',
+      version: '0.3.354',
     });
     assert.deepEqual(cliSelected, ['LICENSE.md', 'README.md', 'claude.exe', 'package.json']);
 
