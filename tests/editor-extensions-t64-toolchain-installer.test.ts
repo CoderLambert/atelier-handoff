@@ -15,6 +15,7 @@ import {
   resolveManagedPackage,
 } from '../server/modules/editor-extensions/resolver.js';
 import { createEditorExtensionService } from '../server/modules/editor-extensions/service.js';
+import { createGenericLspAdapter } from '../server/modules/lsp/generic-adapter.js';
 import {
   installViaGoToolchain,
   installViaUvToolchain,
@@ -182,6 +183,17 @@ test('T6.4: EditorExtensionService wires L2 go toolchain fallback and surfaces d
     const installed = await service.install({ extensionId: 'lsp.go' });
     assert.equal(installed.installState, 'installed');
     assert.equal(installed.resolvedSource, 'managed');
+
+    // Verify GenericStdioLspAdapter resolves managed L2 gopls even when PATH is empty
+    const goManifest = BUILTIN_LSP_EXTENSIONS.find((m) => m.id === 'lsp.go');
+    assert.ok(goManifest);
+    const goAdapter = createGenericLspAdapter(goManifest, {
+      dataDir: dir,
+      probe: { env: { PATH: '' }, homeDir: dir },
+    });
+    const goSpawn = await goAdapter.resolveSpawn(dir, dir);
+    assert.ok(goSpawn, 'GenericStdioLspAdapter must resolve managed L2 gopls');
+    assert.match(goSpawn.command ?? '', /gopls(\.exe)?$/);
 
     // Corrupt managed entry into a dangling symlink and verify list() surfaces recoverable failure
     const pkgDir = managedPackageDir(dir, 'lsp.go');

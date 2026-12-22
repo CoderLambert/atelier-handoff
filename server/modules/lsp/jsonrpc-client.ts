@@ -259,16 +259,24 @@ function sendCancellableRequest<TResult>(
   }
   const tokenSource = new CancellationTokenSource();
   return new Promise<TResult>((resolvePromise, rejectPromise) => {
+    const safeCancel = () => {
+      try {
+        tokenSource.cancel();
+      } catch {
+        // Ignore ConnectionError when the JSON-RPC connection already closed before timeout/abort
+      }
+    };
+
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
-      tokenSource.cancel();
+      safeCancel();
       rejectPromise(new AppError('LSP_TIMEOUT', 'LSP 请求超时。', 504));
     }, timeoutMs);
     timer.unref?.();
 
     const onAbort = () => {
       clearTimeout(timer);
-      tokenSource.cancel();
+      safeCancel();
       rejectPromise(new AppError('LSP_ABORTED', 'LSP 请求已取消。', 499));
     };
     signal?.addEventListener('abort', onAbort, { once: true });

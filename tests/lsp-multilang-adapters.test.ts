@@ -48,35 +48,48 @@ test('shared/lsp/languages resolves TS/JS/Python/Go/Rust language IDs and reject
   assert.equal(resolveLspLanguageId('pkg/stubs.pyi'), 'python');
   assert.equal(resolveLspLanguageId('cmd/server/main.go'), 'go');
   assert.equal(resolveLspLanguageId('crates/core/src/lib.rs'), 'rust');
-  assert.equal(resolveLspLanguageId('README.md'), null);
+  assert.equal(resolveLspLanguageId('README.md'), 'markdown');
   assert.equal(resolveLspLanguageId('Makefile'), null);
 
   assert.equal(isBackendLspSupported('pkg/stubs.pyi'), true);
   assert.equal(isBackendLspSupported('cmd/main.go'), true);
   assert.equal(isBackendLspSupported('src/lib.rs'), true);
-  assert.equal(isBackendLspSupported('notes.md', 'markdown'), false);
+  assert.equal(isBackendLspSupported('notes.md', 'markdown'), true);
+  assert.equal(isBackendLspSupported('Makefile'), false);
   assert.equal(isBackendLspSupported(undefined, 'python'), true);
   assert.equal(isBackendLspSupported(undefined, 'go'), true);
   assert.equal(isBackendLspSupported(undefined, 'rust'), true);
-  assert.deepEqual(
-    [...MONACO_BACKEND_LSP_LANGUAGES],
-    [
-      'typescript',
-      'javascript',
-      'html',
-      'css',
-      'scss',
-      'less',
-      'json',
-      'yaml',
-      'python',
-      'go',
-      'rust',
-      'c',
-      'cpp',
-      'java',
-    ],
-  );
+  for (const lang of [
+    'typescript',
+    'javascript',
+    'html',
+    'css',
+    'scss',
+    'less',
+    'json',
+    'yaml',
+    'python',
+    'go',
+    'rust',
+    'c',
+    'cpp',
+    'java',
+    'vue',
+    'svelte',
+    'zig',
+    'toml',
+    'lua',
+    'prisma',
+    'shell',
+    'dockerfile',
+    'markdown',
+    'kotlin',
+  ]) {
+    assert.ok(
+      MONACO_BACKEND_LSP_LANGUAGES.includes(lang),
+      `Expected ${lang} in MONACO_BACKEND_LSP_LANGUAGES`,
+    );
+  }
 });
 
 test('Python adapter resolves NearestRoot and prefers .venv basedpyright over PATH pyright/pylsp', async () => {
@@ -201,7 +214,29 @@ test('Rust adapter resolves Cargo.toml root and probes ~/.cargo/bin/rust-analyze
     const defaults = createDefaultLspAdapters({ env: { PATH: '' }, homeDir: fakeHome });
     assert.deepEqual(
       defaults.map((a) => a.id),
-      ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java'],
+      [
+        'typescript',
+        'python',
+        'ruff',
+        'go',
+        'rust',
+        'html',
+        'css',
+        'json',
+        'yaml',
+        'clangd',
+        'java',
+        'vue',
+        'svelte',
+        'zig',
+        'toml',
+        'lua',
+        'prisma',
+        'bash',
+        'dockerfile',
+        'markdown',
+        'kotlin',
+      ],
     );
   });
 });

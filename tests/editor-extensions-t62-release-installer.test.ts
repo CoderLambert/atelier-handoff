@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -15,7 +15,10 @@ import {
   MAX_EXTRACTED_BYTES,
 } from '#server/modules/editor-extensions/archive-stream.js';
 import { installNativeReleaseArtifact } from '#server/modules/editor-extensions/release-installer.js';
-import { readInstallReceipt, resolveManagedPackage } from '#server/modules/editor-extensions/resolver.js';
+import {
+  readInstallReceipt,
+  resolveManagedPackage,
+} from '#server/modules/editor-extensions/resolver.js';
 import { createEditorExtensionService } from '#server/modules/editor-extensions/service.js';
 
 async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
@@ -28,7 +31,11 @@ async function withTempDir(fn: (dir: string) => Promise<void>): Promise<void> {
 }
 
 function createTarBuffer(
-  entries: ReadonlyArray<{ readonly name: string; readonly content?: Buffer; readonly typeFlag?: number }>,
+  entries: ReadonlyArray<{
+    readonly name: string;
+    readonly content?: Buffer;
+    readonly typeFlag?: number;
+  }>,
 ): Buffer {
   const blocks: Buffer[] = [];
   for (const entry of entries) {
@@ -39,7 +46,14 @@ function createTarBuffer(
     header.write('0000000\0', 108, 8, 'ascii');
     header.write('0000000\0', 116, 8, 'ascii');
     header.write(`${content.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii');
-    header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii');
+    header.write(
+      `${Math.floor(Date.now() / 1000)
+        .toString(8)
+        .padStart(11, '0')}\0`,
+      136,
+      12,
+      'ascii',
+    );
     header.write('        ', 148, 8, 'ascii');
     header[156] = entry.typeFlag ?? 48; // '0' regular file
     header.write('ustar\0', 257, 6, 'ascii');
@@ -58,7 +72,11 @@ function createTarBuffer(
 }
 
 function createStoredZipBuffer(
-  entries: ReadonlyArray<{ readonly name: string; readonly content: Buffer; readonly externalAttr?: number }>,
+  entries: ReadonlyArray<{
+    readonly name: string;
+    readonly content: Buffer;
+    readonly externalAttr?: number;
+  }>,
 ): Buffer {
   const localParts: Buffer[] = [];
   const centralParts: Buffer[] = [];
@@ -101,7 +119,7 @@ function createStoredZipBuffer(
     central.writeUInt32LE(entry.content.length, 20);
     central.writeUInt32LE(entry.content.length, 24);
     central.writeUInt16LE(nameBuf.length, 28);
-    central.writeUInt32LE(entry.externalAttr ?? ((0o100755 << 16) >>> 0), 38);
+    central.writeUInt32LE(entry.externalAttr ?? (0o100755 << 16) >>> 0, 38);
     central.writeUInt32LE(offset, 42);
     centralParts.push(central, nameBuf);
 
@@ -122,11 +140,14 @@ function createStoredZipBuffer(
 test('T6.2: installNativeReleaseArtifact streams tar.gz with stripComponents, verifies SHA-256, sets 0755, calls beforeSwap, and writes native-binary receipt', async () => {
   await withTempDir(async (dir) => {
     const binBytes = Buffer.from('#!/bin/sh\necho zls-ok\n', 'utf8');
-    const tarGz = gzipSync(createTarBuffer([{ name: 'zls-linux-x86_64/bin/zls', content: binBytes }]));
+    const tarGz = gzipSync(
+      createTarBuffer([{ name: 'zls-linux-x86_64/bin/zls', content: binBytes }]),
+    );
     const sha256 = createHash('sha256').update(tarGz).digest('hex');
 
     const events: string[] = [];
-    const fakeFetch: typeof fetch = async () => new Response(new Uint8Array(tarGz), { status: 200 });
+    const fakeFetch: typeof fetch = async () =>
+      new Response(new Uint8Array(tarGz), { status: 200 });
 
     const receipt = await installNativeReleaseArtifact({
       dataDir: dir,
@@ -200,7 +221,7 @@ test('T6.2: installNativeReleaseArtifact supports single-file .gz and .zip archi
         stripComponents: 1,
         binaryRelativePath: 'my-lsp',
       },
-      fetchImpl: async () => new Response(zipBytes, { status: 200 }),
+      fetchImpl: async () => new Response(new Uint8Array(zipBytes), { status: 200 }),
     });
     assert.equal(zipReceipt.entryRelativePath, 'my-lsp');
 
@@ -218,7 +239,7 @@ test('T6.2: installNativeReleaseArtifact supports single-file .gz and .zip archi
             format: 'zip',
             binaryRelativePath: 'my-lsp',
           },
-          fetchImpl: async () => new Response(zipBytes, { status: 200 }),
+          fetchImpl: async () => new Response(new Uint8Array(zipBytes), { status: 200 }),
         }),
       /SHA-256/,
     );
@@ -246,10 +267,7 @@ test('T6.2: extractArchiveStreamSafely blocks ZipSlip, Tar symlinks, and decompr
 
     // Tar symlink
     const evilTarPath = join(dir, 'evil.tar.gz');
-    await writeFile(
-      evilTarPath,
-      gzipSync(createTarBuffer([{ name: 'link', typeFlag: 50 }])),
-    );
+    await writeFile(evilTarPath, gzipSync(createTarBuffer([{ name: 'link', typeFlag: 50 }])));
     await assert.rejects(
       () => extractArchiveStreamSafely(evilTarPath, join(dir, 'out-tar'), { format: 'tar.gz' }),
       /链接/,
@@ -350,9 +368,8 @@ test('T6.2 regression: PAX size/path header, compressed size cap, extensionId tr
     );
 
     // 3. Rejects download exceeding custom maxCompressedBytes
-    const { downloadStreamToFileWithSha256 } = await import(
-      '../server/modules/editor-extensions/archive-stream.js'
-    );
+    const { downloadStreamToFileWithSha256 } =
+      await import('../server/modules/editor-extensions/archive-stream.js');
     const { Readable } = await import('node:stream');
     const bigBuf = Buffer.alloc(1024, 0x41);
     await assert.rejects(

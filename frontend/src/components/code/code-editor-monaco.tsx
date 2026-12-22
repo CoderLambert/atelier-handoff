@@ -85,7 +85,8 @@ export default function CodeEditorMonaco({
   );
   resolvedLanguageRef.current = resolvedLanguage;
   const modelUri = useMemo(
-    () => (filePath ? buildAtelierModelUri(monacoInstance, projectId, filePath) : undefined),
+    () =>
+      filePath ? buildAtelierModelUri(monacoInstance, projectId ?? undefined, filePath) : undefined,
     [filePath, monacoInstance, projectId],
   );
   const modelPath = useMemo(() => modelUri?.toString(), [modelUri]);
@@ -106,7 +107,8 @@ export default function CodeEditorMonaco({
   useEffect(() => {
     if (!isShikiFallbackLanguage(resolvedLanguage)) return;
     const monaco = monacoRef.current ?? monacoInstance;
-    const model = editorRef.current?.getModel() ?? (modelUri ? monaco.editor.getModel(modelUri) : null);
+    const model =
+      editorRef.current?.getModel() ?? (modelUri ? monaco.editor.getModel(modelUri) : null);
     if (!model || model.isDisposed()) return;
     void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, model);
   }, [modelUri, monacoInstance, resolvedLanguage]);

@@ -175,8 +175,8 @@ async function resolveDefaultSpawnCandidate(params: {
     }
   }
 
-  // 2. L1 Managed package in $ATELIER_DATA_DIR
-  if (context?.dataDir && (manifest.installable || manifest.packageSpec)) {
+  // 2. L1/L2 Managed package in $ATELIER_DATA_DIR
+  if (context?.dataDir) {
     const managed = await resolveManagedPackage(context.dataDir, manifest.id);
     if (managed) {
       return {

@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import {mkdir, mkdtemp, readFile, rm, symlink, writeFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -344,7 +344,6 @@ test('tarball installer blocks SSRF URLs and unbundled runtime dependencies', as
   }
 });
 
-
 test('installManagedExtensionPackage supports native platformPackages binary with chmod 0700 and direct execution', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'atelier-native-bin-'));
   try {
@@ -422,7 +421,10 @@ test('installManagedExtensionPackage supports native platformPackages binary wit
             packageName: '@biomejs/biome',
             binName: 'biome',
             platformPackages: {
-              'unsupported-os-arch': { packageName: '@biomejs/cli-other', binaryRelativePath: 'biome' },
+              'unsupported-os-arch': {
+                packageName: '@biomejs/cli-other',
+                binaryRelativePath: 'biome',
+              },
             },
           },
           registryMode: 'npmjs',
@@ -447,30 +449,33 @@ test('Tailwind v4 primary CSS entry detection, config sanitization, and user ove
     assert.equal(await detectPrimaryTailwindCssEntry(root), 'frontend/src/styles.css');
 
     const autoSettings = await buildTailwindLspSettings(root);
-    assert.deepEqual(
-      (autoSettings.tailwindCSS as { experimental?: unknown }).experimental,
-      { configFile: 'frontend/src/styles.css' },
-    );
+    assert.deepEqual((autoSettings.tailwindCSS as { experimental?: unknown }).experimental, {
+      configFile: 'frontend/src/styles.css',
+    });
 
     // Explicit user overrides take precedence; path traversal is rejected.
     assert.equal(sanitizeTailwindConfigFileSetting('../etc/passwd'), null);
     assert.equal(sanitizeTailwindConfigFileSetting('/abs/styles.css'), null);
     assert.equal(sanitizeTailwindConfigFileSetting('C:/styles.css'), null);
     assert.equal(sanitizeTailwindConfigFileSetting('packages/ui/app.css'), 'packages/ui/app.css');
-    assert.deepEqual(parseTailwindClassFunctionsSetting('cn, cx, myTw, 123bad, foo., a..b'), ['cn', 'cx', 'myTw']);
+    assert.deepEqual(parseTailwindClassFunctionsSetting('cn, cx, myTw, 123bad, foo., a..b'), [
+      'cn',
+      'cx',
+      'myTw',
+    ]);
 
     const overridden = await buildTailwindLspSettings(root, {
       configFile: 'packages/ui/app.css',
       classFunctions: 'cn, cx, twJoin',
     });
-    assert.deepEqual(
-      (overridden.tailwindCSS as { experimental?: unknown }).experimental,
-      { configFile: 'packages/ui/app.css' },
-    );
-    assert.deepEqual(
-      (overridden.tailwindCSS as { classFunctions?: unknown }).classFunctions,
-      ['cn', 'cx', 'twJoin'],
-    );
+    assert.deepEqual((overridden.tailwindCSS as { experimental?: unknown }).experimental, {
+      configFile: 'packages/ui/app.css',
+    });
+    assert.deepEqual((overridden.tailwindCSS as { classFunctions?: unknown }).classFunctions, [
+      'cn',
+      'cx',
+      'twJoin',
+    ]);
 
     // Presence of Tailwind v3 config disables v4 CSS entry auto-override.
     await writeFile(join(root, 'tailwind.config.ts'), 'export default {};\n', 'utf8');
@@ -557,7 +562,10 @@ test('EditorExtensionService.updateSettings pushes syncServerSettings to LSP bri
       patch: { configFile: 'frontend/src/styles.css', classFunctions: 'cn, cx' },
     });
     assert.deepEqual(calls, [{ projectId: 'proj-1', serverId: 'tailwindcss' }]);
-    assert.deepEqual(service.getEffectiveSettings('proj-1', 'lsp.tailwindcss').configFile, 'frontend/src/styles.css');
+    assert.deepEqual(
+      service.getEffectiveSettings('proj-1', 'lsp.tailwindcss').configFile,
+      'frontend/src/styles.css',
+    );
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }
@@ -618,6 +626,121 @@ test('installManagedExtensionPackage allows optionalDependencies mirrored in dep
     assert.ok(resolved);
     assert.equal(resolved.source, 'managed');
     assert.equal(resolved.version, '1.1.414');
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('installManagedExtensionPackage recursively resolves and installs transitive npm dependencies with SHA-512 verification', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-transitive-deps-'));
+  try {
+    const rootTar = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'dockerfile-language-server-nodejs',
+          version: '0.13.0',
+          bin: { 'docker-langserver': 'bin/docker-langserver' },
+          dependencies: { 'dockerfile-language-service': '^0.10.0' },
+        }),
+      },
+      { name: 'package/bin/docker-langserver', content: 'console.log("ok");' },
+    ]);
+    const depTar = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'dockerfile-language-service',
+          version: '0.10.2',
+          dependencies: { 'vscode-languageserver-textdocument': '^1.0.0' },
+        }),
+      },
+      { name: 'package/index.js', content: 'module.exports = {};' },
+    ]);
+    const leafTar = buildSyntheticTarGz([
+      {
+        name: 'package/package.json',
+        content: JSON.stringify({
+          name: 'vscode-languageserver-textdocument',
+          version: '1.0.12',
+        }),
+      },
+      { name: 'package/index.js', content: 'module.exports = {};' },
+    ]);
+    const sha = (buf: Buffer) => `sha512-${createHash('sha512').update(buf).digest('base64')}`;
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/dockerfile-language-server-nodejs/latest')) {
+        return new Response(
+          JSON.stringify({
+            version: '0.13.0',
+            dist: { tarball: 'https://registry.npmjs.org/root.tgz', integrity: sha(rootTar) },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/dockerfile-language-service')) {
+        return new Response(
+          JSON.stringify({
+            'dist-tags': { latest: '0.10.2' },
+            versions: {
+              '0.10.2': {
+                version: '0.10.2',
+                dist: { tarball: 'https://registry.npmjs.org/dep.tgz', integrity: sha(depTar) },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/vscode-languageserver-textdocument')) {
+        return new Response(
+          JSON.stringify({
+            'dist-tags': { latest: '1.0.12' },
+            versions: {
+              '1.0.12': {
+                version: '1.0.12',
+                dist: { tarball: 'https://registry.npmjs.org/leaf.tgz', integrity: sha(leafTar) },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/root.tgz')) return new Response(new Uint8Array(rootTar), { status: 200 });
+      if (url.endsWith('/dep.tgz')) return new Response(new Uint8Array(depTar), { status: 200 });
+      if (url.endsWith('/leaf.tgz')) return new Response(new Uint8Array(leafTar), { status: 200 });
+      return new Response('not found', { status: 404 });
+    };
+
+    const receipt = await installManagedExtensionPackage({
+      dataDir,
+      extensionId: 'lsp.dockerfile',
+      spec: {
+        packageName: 'dockerfile-language-server-nodejs',
+        binName: 'docker-langserver',
+      },
+      registryMode: 'npmjs',
+      fetchImpl: mockFetch,
+    });
+    assert.equal(receipt.packageVersion, '0.13.0');
+    const resolved = await resolveManagedPackage(dataDir, 'lsp.dockerfile');
+    assert.ok(resolved);
+    const leafPkg = JSON.parse(
+      await readFile(
+        join(
+          dataDir,
+          'editor-extensions',
+          'packages',
+          'lsp.dockerfile',
+          'node_modules',
+          'vscode-languageserver-textdocument',
+          'package.json',
+        ),
+        'utf8',
+      ),
+    ) as { version: string };
+    assert.equal(leafPkg.version, '1.0.12');
   } finally {
     await rm(dataDir, { recursive: true, force: true });
   }

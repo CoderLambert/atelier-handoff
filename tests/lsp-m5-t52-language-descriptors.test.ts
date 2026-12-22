@@ -42,6 +42,8 @@ function createStubClient(serverId: string, root: string, projectRoot: string): 
       root,
       state: 'ready',
       diagnosticsCount: 0,
+      errorCount: 0,
+      warningCount: 0,
     }),
     dispose: async () => undefined,
   };

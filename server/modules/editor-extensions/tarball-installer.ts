@@ -26,6 +26,7 @@ import type {
 } from '#shared/editor-extensions/index.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { assertSafeExternalHttpsUrl, safeFetchBuffer } from './network-guard.js';
+import { installTransitiveNpmDependencies } from './npm-dep-resolver.js';
 import { managedPackageDir, readPackageJsonInfo, type InstallReceipt } from './resolver.js';
 
 export { assertSafeExternalHttpsUrl };
@@ -400,7 +401,11 @@ export async function installManagedExtensionPackage(
           pkgMeta = await fetchPackageVersionMeta(registryUrl, packageName, versionTag, fetchImpl);
           break;
         } catch (error) {
-          if (error instanceof AppError && error.code !== 'UPSTREAM_ERROR' && error.code !== 'TIMEOUT') {
+          if (
+            error instanceof AppError &&
+            error.code !== 'UPSTREAM_ERROR' &&
+            error.code !== 'TIMEOUT'
+          ) {
             throw error;
           }
           lastError = error;
@@ -427,7 +432,11 @@ export async function installManagedExtensionPackage(
       return pkgMeta;
     };
 
-    const meta = await fetchAndExtractPackage(targetPackageName, options.spec.versionTag ?? 'latest', stagingDir);
+    const meta = await fetchAndExtractPackage(
+      targetPackageName,
+      options.spec.versionTag ?? 'latest',
+      stagingDir,
+    );
     for (const companion of options.spec.companionPackages ?? []) {
       const companionDir = resolve(stagingDir, companion.targetSubdir);
       if (!isPathInside(stagingDir, companionDir) || companionDir === resolve(stagingDir)) {
@@ -444,6 +453,13 @@ export async function installManagedExtensionPackage(
       );
       await assertNoUnbundledRuntimeDependencies(companionDir);
     }
+    await installTransitiveNpmDependencies({
+      stagingDir,
+      registries,
+      ...(fetchImpl ? { fetchImpl } : {}),
+      verifySha512Integrity,
+      extractTarGzSafely,
+    });
     await assertNoUnbundledRuntimeDependencies(stagingDir);
 
     const pkgInfo = await readPackageJsonInfo(stagingDir, options.spec.binName);

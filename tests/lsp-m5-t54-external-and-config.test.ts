@@ -304,7 +304,7 @@ test('T5.4: createStdioLspClient honors spec.initializeTimeoutMs during slow ini
       onBroken: () => undefined,
     });
     assert.equal(client.state, 'ready');
-    client.updateConfiguration({ gopls: { staticcheck: true } });
+    client.updateConfiguration?.({ gopls: { staticcheck: true } });
     // Wait briefly for stdio notification delivery
     let received: { settings?: { gopls?: { staticcheck?: boolean } } } | null = null;
     for (let i = 0; i < 20; i += 1) {

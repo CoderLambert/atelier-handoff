@@ -853,7 +853,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
     }
     for (const { model: targetModel, fileEdit } of openChanges) {
       if (targetModel.isDisposed()) continue;
-      targetModel.pushUndoStop();
+      targetModel.pushStackElement();
       targetModel.pushEditOperations(
         [],
         fileEdit.edits.map((te) => ({
@@ -867,7 +867,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
         })),
         () => null,
       );
-      targetModel.pushUndoStop();
+      targetModel.pushStackElement();
     }
   };
 

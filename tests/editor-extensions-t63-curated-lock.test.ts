@@ -87,10 +87,17 @@ test('T6.3: every native-release lock artifact uses official HTTPS host and 64-h
     if (entry.installChannel === 'native-release') {
       assert.ok(entry.artifacts, `native-release entry ${entry.extensionId} must define artifacts`);
       const targets = Object.entries(entry.artifacts);
-      assert.ok(targets.length > 0, `native-release entry ${entry.extensionId} has empty artifacts`);
+      assert.ok(
+        targets.length > 0,
+        `native-release entry ${entry.extensionId} has empty artifacts`,
+      );
       for (const [targetKey, artifact] of targets) {
         const parsed = new URL(artifact.url);
-        assert.equal(parsed.protocol, 'https:', `${entry.extensionId}[${targetKey}] must use HTTPS`);
+        assert.equal(
+          parsed.protocol,
+          'https:',
+          `${entry.extensionId}[${targetKey}] must use HTTPS`,
+        );
         assert.equal(
           isOfficialWhitelistedHost(parsed.hostname),
           true,
@@ -110,7 +117,17 @@ test('T6.3: every native-release lock artifact uses official HTTPS host and 64-h
     }
   }
 
-  for (const id of ['lsp.html', 'lsp.css', 'lsp.json', 'lsp.yaml', 'lsp.vue', 'lsp.svelte', 'lsp.prisma', 'lsp.bash', 'lsp.dockerfile']) {
+  for (const id of [
+    'lsp.html',
+    'lsp.css',
+    'lsp.json',
+    'lsp.yaml',
+    'lsp.vue',
+    'lsp.svelte',
+    'lsp.prisma',
+    'lsp.bash',
+    'lsp.dockerfile',
+  ]) {
     const manifest = BUILTIN_LSP_EXTENSIONS.find((m) => m.id === id);
     assert.ok(manifest, `Expected manifest ${id}`);
     assert.equal(manifest.installable, true, `${id} must be L1 installable`);
@@ -148,7 +165,14 @@ test('T6.3: Vue LSP is pinned to @vue/language-server@2.2.x single-process hybri
       root: dir,
       projectRoot: dir,
       projectId: 'p1',
-      spawnSpec: { command: 'node', args: ['vue-language-server', '--stdio'], cwd: dir },
+      spawnSpec: {
+        serverId: 'vue',
+        backend: 'stdio',
+        languageIds: ['vue'],
+        root: dir,
+        command: 'node',
+        args: ['vue-language-server', '--stdio'],
+      },
       runtime: { dataDir: dir },
     })) as Record<string, unknown>;
 
@@ -194,12 +218,10 @@ test('T6.3: language-descriptors covers new languages and EditorExtensionService
 });
 
 test('T6.3 regression: tarball-installer honors pinned packageSpec.versionTag (Vue 2.2.8) and archive-stream supports raw binaries', async () => {
-  const { installManagedExtensionPackage } = await import(
-    '../server/modules/editor-extensions/tarball-installer.js'
-  );
-  const { extractArchiveStreamSafely } = await import(
-    '../server/modules/editor-extensions/archive-stream.js'
-  );
+  const { installManagedExtensionPackage } =
+    await import('../server/modules/editor-extensions/tarball-installer.js');
+  const { extractArchiveStreamSafely } =
+    await import('../server/modules/editor-extensions/archive-stream.js');
   const { readFile } = await import('node:fs/promises');
   const dir = await mkdtemp(join(tmpdir(), 'atelier-t63-reg-'));
   try {
@@ -218,19 +240,19 @@ test('T6.3 regression: tarball-installer honors pinned packageSpec.versionTag (V
     const requestedUrls: string[] = [];
     const vueManifest = BUILTIN_LSP_EXTENSIONS.find((m) => m.id === 'lsp.vue');
     assert.ok(vueManifest?.packageSpec);
-    await assert.rejects(
-      () =>
-        installManagedExtensionPackage({
-          dataDir: dir,
-          extensionId: 'lsp.vue',
-          spec: vueManifest.packageSpec!,
-          registryMode: 'npmjs',
-          fetchImpl: async (input) => {
-            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-            requestedUrls.push(url);
-            return new Response('stop-after-url-check', { status: 500 });
-          },
-        }),
+    await assert.rejects(() =>
+      installManagedExtensionPackage({
+        dataDir: dir,
+        extensionId: 'lsp.vue',
+        spec: vueManifest.packageSpec!,
+        registryMode: 'npmjs',
+        fetchImpl: async (input) => {
+          const url =
+            typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+          requestedUrls.push(url);
+          return new Response('stop-after-url-check', { status: 500 });
+        },
+      }),
     );
     assert.ok(
       requestedUrls.some((u) => u.endsWith('/@vue%2Flanguage-server/2.2.8')),

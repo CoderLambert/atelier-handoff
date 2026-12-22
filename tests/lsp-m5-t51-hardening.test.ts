@@ -342,7 +342,7 @@ test('T5.1: Linux scripts/linux/package.mts runtimeRoots includes vscode-jsonrpc
   const linuxPkgSource = await readFile(join(process.cwd(), 'scripts/linux/package.mts'), 'utf8');
   const match = /const runtimeRoots\s*=\s*\[([\s\S]*?)\];/u.exec(linuxPkgSource);
   assert.ok(match, 'scripts/linux/package.mts must declare runtimeRoots array');
-  const roots = Array.from(match[1].matchAll(/'([^']+)'/gu), (m) => m[1]);
+  const roots = Array.from((match[1] ?? '').matchAll(/'([^']+)'/gu), (m) => m[1]);
   assert.ok(roots.includes('vscode-jsonrpc'), 'Linux runtimeRoots must include vscode-jsonrpc');
   assert.ok(
     roots.includes('vscode-languageserver-protocol'),
