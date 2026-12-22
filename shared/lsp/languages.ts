@@ -1,7 +1,7 @@
 /**
  * @file 基于 shared/lsp/language-descriptors.ts 单源派生 LSP 语言标识、Monaco 语言映射、触发字符与文件后缀/无后缀文件名匹配逻辑。
  * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco 桥接与插件共同消费，彻底消除多处硬编码语言表。
- * @updated 2026-12-22T03:45:00-08:00
+ * @updated 2026-12-22T03:51:00-08:00
  */
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from './language-descriptors.js';
 
@@ -77,8 +77,9 @@ for (const descriptor of LANGUAGE_DESCRIPTORS) {
     }
   }
   for (const filename of descriptor.filenames ?? []) {
-    if (!FILENAME_TO_DESCRIPTOR.has(filename)) {
-      FILENAME_TO_DESCRIPTOR.set(filename, descriptor);
+    const key = filename.toLowerCase();
+    if (!FILENAME_TO_DESCRIPTOR.has(key)) {
+      FILENAME_TO_DESCRIPTOR.set(key, descriptor);
     }
   }
   ALIAS_TO_MONACO.set(descriptor.lspLanguageId.toLowerCase(), descriptor.monacoLanguageId);
@@ -109,7 +110,7 @@ function extractLowerExtensionFromBasename(base: string): string {
 export function resolveLanguageDescriptor(filePath: string): LanguageDescriptor | null {
   const base = extractFileBasename(filePath);
   if (!base) return null;
-  const byFilename = FILENAME_TO_DESCRIPTOR.get(base);
+  const byFilename = FILENAME_TO_DESCRIPTOR.get(base.toLowerCase());
   if (byFilename) return byFilename;
   const ext = extractLowerExtensionFromBasename(base);
   if (!ext) return null;
@@ -127,7 +128,7 @@ export function resolveExtensionLanguageId(filePath?: string, fallback?: string)
     const descriptor = resolveLanguageDescriptor(filePath);
     if (descriptor) return descriptor.lspLanguageId;
   }
-  const normalizedFallback = (fallback ?? '').trim();
+  const normalizedFallback = (fallback ?? '').trim().toLowerCase();
   return normalizedFallback || null;
 }
 

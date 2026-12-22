@@ -1,7 +1,7 @@
 /**
  * @file 维护跨前后端与插件的单源语言描述符表（LSP / Monaco / 无后缀文件名 / 触发字符 / 格式化与词法元数据）。
  * @implementation 处于 shared/lsp 最底层（零 Node/React 依赖、零反向导入 shared/editor-extensions），作为 shared/lsp/languages.ts、前端 Monaco 桥接与插件语言推断的唯一事实来源。
- * @updated 2026-12-22T03:44:00-08:00
+ * @updated 2026-12-22T03:51:00-08:00
  */
 
 export interface LanguageCommentConfig {
@@ -200,7 +200,6 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     lspLanguageId: 'toml',
     monacoLanguageId: 'toml',
     extensions: ['.toml'],
-    aliases: ['ini'],
     formattable: true,
     shikiFallback: true,
     comments: { lineComment: '#' },
@@ -208,6 +207,12 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['{', '}'],
     ],
+  },
+  {
+    lspLanguageId: 'ini',
+    monacoLanguageId: 'ini',
+    extensions: ['.ini'],
+    comments: { lineComment: ';' },
   },
   {
     lspLanguageId: 'makefile',

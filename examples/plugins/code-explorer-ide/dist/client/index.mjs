@@ -1550,7 +1550,6 @@ var LANGUAGE_DESCRIPTORS = [
     lspLanguageId: "toml",
     monacoLanguageId: "toml",
     extensions: [".toml"],
-    aliases: ["ini"],
     formattable: true,
     shikiFallback: true,
     comments: { lineComment: "#" },
@@ -1558,6 +1557,12 @@ var LANGUAGE_DESCRIPTORS = [
       ["[", "]"],
       ["{", "}"]
     ]
+  },
+  {
+    lspLanguageId: "ini",
+    monacoLanguageId: "ini",
+    extensions: [".ini"],
+    comments: { lineComment: ";" }
   },
   {
     lspLanguageId: "makefile",
@@ -1744,8 +1749,9 @@ for (const descriptor of LANGUAGE_DESCRIPTORS) {
     }
   }
   for (const filename of descriptor.filenames ?? []) {
-    if (!FILENAME_TO_DESCRIPTOR.has(filename)) {
-      FILENAME_TO_DESCRIPTOR.set(filename, descriptor);
+    const key = filename.toLowerCase();
+    if (!FILENAME_TO_DESCRIPTOR.has(key)) {
+      FILENAME_TO_DESCRIPTOR.set(key, descriptor);
     }
   }
   ALIAS_TO_MONACO.set(descriptor.lspLanguageId.toLowerCase(), descriptor.monacoLanguageId);
@@ -1773,7 +1779,7 @@ function extractLowerExtensionFromBasename(base) {
 function resolveLanguageDescriptor(filePath) {
   const base = extractFileBasename(filePath);
   if (!base) return null;
-  const byFilename = FILENAME_TO_DESCRIPTOR.get(base);
+  const byFilename = FILENAME_TO_DESCRIPTOR.get(base.toLowerCase());
   if (byFilename) return byFilename;
   const ext = extractLowerExtensionFromBasename(base);
   if (!ext) return null;
@@ -1784,7 +1790,7 @@ function resolveExtensionLanguageId(filePath, fallback) {
     const descriptor = resolveLanguageDescriptor(filePath);
     if (descriptor) return descriptor.lspLanguageId;
   }
-  const normalizedFallback = (fallback ?? "").trim();
+  const normalizedFallback = (fallback ?? "").trim().toLowerCase();
   return normalizedFallback || null;
 }
 function resolveMonacoLanguageId(filePath, explicitLanguage) {

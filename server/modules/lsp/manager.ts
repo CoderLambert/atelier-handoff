@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-22T03:46:00-08:00
+ * @updated 2026-12-22T03:51:00-08:00
  */
 import { extname, relative } from 'node:path';
 import { AppError } from '#shared/errors.js';
@@ -155,7 +155,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     excludeServerIds?: readonly string[],
   ): readonly LspServerAdapter[] => {
     const ext = extname(filePath).toLowerCase();
-    const base = extractFileBasename(filePath);
+    const lowerBase = extractFileBasename(filePath).toLowerCase();
     const excluded =
       excludeServerIds && excludeServerIds.length > 0 ? new Set(excludeServerIds) : null;
     const matched = adapters.filter((adapter) => {
@@ -163,7 +163,8 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       if (excluded && excluded.has(adapter.id)) return false;
       if (!isServerEnabled(projectId, adapter.id)) return false;
       if (ext && adapter.extensions.includes(ext)) return true;
-      if (base && adapter.filenames?.includes(base)) return true;
+      if (lowerBase && adapter.filenames?.some((name) => name.toLowerCase() === lowerBase))
+        return true;
       if (ext && options.getHostExtensions) {
         const extra = options.getHostExtensions(projectId, adapter.id);
         if (extra.some((candidate) => candidate.toLowerCase() === ext)) return true;

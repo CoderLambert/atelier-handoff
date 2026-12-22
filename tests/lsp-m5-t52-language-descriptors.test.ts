@@ -1,7 +1,7 @@
 /**
  * @file 验证 M5 T5.2 无环单源语言描述符表、无后缀 filenames 路由、hostExtensions 条件激活与 LspLaunchSpec 契约。
  * @implementation 覆盖 shared/lsp/language-descriptors 单源派生、Dockerfile/Makefile/CMakeLists.txt 无后缀解析、LspManager.findAdaptersForPath 双匹配与伴生扩展 hostExtensions 门控、Catalog 拆分完整性及 import-boundaries 纯声明豁免。
- * @updated 2026-12-22T03:42:00-08:00
+ * @updated 2026-12-22T03:51:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -235,4 +235,47 @@ test('T5.2: import-boundaries DECLARATIVE_LINE_LIMIT_EXEMPTIONS exempts language
     ),
     'DECLARATIVE_LINE_LIMIT_EXEMPTIONS must exempt server/modules/editor-extensions/curated-tools-lock.ts',
   );
+});
+
+test('T5.2 review regression: ini is not misclassified as toml, filenames match case-insensitively, and fallback is normalized', async () => {
+  assert.equal(sharedLsp.resolveMonacoLanguageId('config.ini', 'ini'), 'ini');
+  assert.equal(sharedLsp.resolveMonacoLanguageId('config.ini'), 'ini');
+  assert.equal(sharedLsp.resolveMonacoLanguageId('deploy/dockerfile'), 'dockerfile');
+  assert.equal(sharedLsp.resolveMonacoLanguageId('build/makefile'), 'makefile');
+  assert.equal(sharedLsp.resolveMonacoLanguageId('C:\\repo\\cmakelists.txt'), 'cmake');
+  assert.equal(sharedLsp.resolveExtensionLanguageId('foo.unknown', 'TypeScript'), 'typescript');
+
+  const projectRoot = await mkdtemp(join(tmpdir(), 'atelier-t52-case-'));
+  try {
+    await writeFile(join(projectRoot, 'dockerfile'), 'FROM alpine\n', 'utf8');
+    const dockerAdapter: LspServerAdapter = {
+      id: 'dockerfile',
+      languageIds: ['dockerfile'],
+      extensions: ['.dockerfile'],
+      filenames: ['Dockerfile', 'Containerfile'],
+      resolveRoot: async (_file, root) => root,
+      resolveSpawn: async (root) => ({
+        serverId: 'dockerfile',
+        backend: 'stdio',
+        languageIds: ['dockerfile'],
+        root,
+        command: 'docker-langserver',
+        args: ['--stdio'],
+      }),
+    };
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'p1' ? projectRoot : null),
+      adapters: [dockerAdapter],
+      createStdioClient: async ({ spec }) =>
+        createStubClient(spec.serverId, spec.root, projectRoot),
+    });
+    try {
+      const hover = await manager.getHover('p1', 'dockerfile', 1, 1);
+      assert.equal(hover?.contents, 'hover:dockerfile');
+    } finally {
+      await manager.disposeAll();
+    }
+  } finally {
+    await rm(projectRoot, { recursive: true, force: true });
+  }
 });
