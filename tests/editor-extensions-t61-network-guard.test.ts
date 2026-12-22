@@ -11,6 +11,7 @@ import {
   isOfficialWhitelistedHost,
   isPrivateOrReservedIp,
   safeDownloadStream,
+  shouldUseHttpsProxyForHost,
 } from '#server/modules/editor-extensions/network-guard.js';
 
 async function readStreamText(stream: NodeJS.ReadableStream): Promise<string> {
@@ -203,4 +204,57 @@ test('T6.1: custom registry with HTTPS_PROXY uses proxy fetch while enforcing HT
       }),
     /HTTPS/,
   );
+});
+
+test('T6.1 regression: expanded/transition IPv6, NO_PROXY exclusion, HTTP_PROXY-only ignore, and cross-origin header stripping', async () => {
+  // Expanded and transition IPv6 private addresses
+  for (const ip of [
+    '0:0:0:0:0:0:0:1',
+    '0:0:0:0:0:ffff:7f00:1',
+    '::ffff:0:127.0.0.1',
+    '64:ff9b::127.0.0.1',
+    '2002:7f00:1::',
+  ]) {
+    assert.equal(isPrivateOrReservedIp(ip), true, `expected ${ip} to be blocked`);
+  }
+
+  // NO_PROXY and HTTP_PROXY-only must not bypass DNS pinning
+  assert.equal(shouldUseHttpsProxyForHost({ HTTP_PROXY: 'http://p:8080' }, 'custom.example.com'), false);
+  assert.equal(
+    shouldUseHttpsProxyForHost(
+      { HTTPS_PROXY: 'http://p:8080', NO_PROXY: '.example.com,other.org' },
+      'custom.example.com',
+    ),
+    false,
+  );
+  assert.equal(
+    shouldUseHttpsProxyForHost(
+      { HTTPS_PROXY: 'http://p:8080', NO_PROXY: 'other.org' },
+      'custom.example.com',
+    ),
+    true,
+  );
+
+  // Cross-origin redirect strips Authorization and Cookie
+  let secondHopHeaders: Record<string, string> | undefined;
+  const headerCheckFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.startsWith('https://github.com/')) {
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://objects.githubusercontent.com/file.tgz' },
+      });
+    }
+    secondHopHeaders = init?.headers as Record<string, string> | undefined;
+    return new Response('ok', { status: 200 });
+  };
+  await safeDownloadStream({
+    url: 'https://github.com/a/b',
+    label: '跨源脱敏',
+    headers: { Authorization: 'Bearer secret', Cookie: 'sid=1', Accept: '*/*' },
+    fetchImpl: headerCheckFetch,
+  });
+  assert.equal(secondHopHeaders?.Authorization, undefined);
+  assert.equal(secondHopHeaders?.Cookie, undefined);
+  assert.equal(secondHopHeaders?.Accept, '*/*');
 });
