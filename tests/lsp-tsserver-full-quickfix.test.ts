@@ -667,7 +667,7 @@ process.stdin.on('data', (chunk) => {
   );
 
   const adapter: LspServerAdapter = {
-    serverId: 'typescript',
+    id: 'typescript',
     languageIds: ['typescript'],
     extensions: ['.ts'],
     resolveRoot: async () => dir,
