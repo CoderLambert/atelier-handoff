@@ -227,9 +227,11 @@ test('T5.4: HTTP lsp/routes narrows GET /api/projects/:id/file?path=@external/..
 test('T5.4: createStdioLspClient honors spec.initializeTimeoutMs during slow initialize handshake', async () => {
   await withTempDir(async (dir) => {
     const slowServerPath = join(dir, 'slow-init-lsp.mjs');
+    const configLogPath = join(dir, 'config-log.json');
     await writeFile(
       slowServerPath,
       [
+        "import { writeFileSync } from 'node:fs';",
         'let buf = Buffer.alloc(0);',
         'function send(msg) {',
         "  const body = Buffer.from(JSON.stringify(msg), 'utf8');",
@@ -251,6 +253,8 @@ test('T5.4: createStdioLspClient honors spec.initializeTimeoutMs during slow ini
         '    buf = buf.subarray(total);',
         "    if (msg.method === 'initialize') {",
         '      setTimeout(() => send({ jsonrpc: "2.0", id: msg.id, result: { capabilities: {} } }), 250);',
+        "    } else if (msg.method === 'workspace/didChangeConfiguration') {",
+        `      writeFileSync(${JSON.stringify(configLogPath)}, JSON.stringify(msg.params));`,
         "    } else if (msg.method === 'shutdown') {",
         '      send({ jsonrpc: "2.0", id: msg.id, result: null });',
         "    } else if (msg.method === 'exit') {",
@@ -300,6 +304,19 @@ test('T5.4: createStdioLspClient honors spec.initializeTimeoutMs during slow ini
       onBroken: () => undefined,
     });
     assert.equal(client.state, 'ready');
+    client.updateConfiguration({ gopls: { staticcheck: true } });
+    // Wait briefly for stdio notification delivery
+    let received: { settings?: { gopls?: { staticcheck?: boolean } } } | null = null;
+    for (let i = 0; i < 20; i += 1) {
+      try {
+        const raw = await import('node:fs/promises').then((m) => m.readFile(configLogPath, 'utf8'));
+        received = JSON.parse(raw) as { settings?: { gopls?: { staticcheck?: boolean } } };
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+    assert.equal(received?.settings?.gopls?.staticcheck, true);
     await client.dispose();
   });
 });

@@ -384,22 +384,13 @@ export function mapLspDocumentSymbolsToMonaco(
   return roots;
 }
 
-function buildLocationUri(monaco: typeof Monaco, projectId: string, filePath: string): Monaco.Uri {
-  const normalized = filePath.replace(/^\/+/u, '');
-  return monaco.Uri.from({
-    scheme: 'atelier',
-    authority: encodeURIComponent(projectId),
-    path: `/${normalized}`,
-  });
-}
-
 function toMonacoLocations(
   monaco: typeof Monaco,
   projectId: string,
   locations: readonly LspLocation[],
 ): Monaco.languages.Location[] {
   return locations.map((loc) => ({
-    uri: buildLocationUri(monaco, projectId, loc.path),
+    uri: buildAtelierModelUri(monaco, projectId, loc.path),
     range: {
       startLineNumber: Math.max(1, loc.line),
       startColumn: Math.max(1, loc.column),

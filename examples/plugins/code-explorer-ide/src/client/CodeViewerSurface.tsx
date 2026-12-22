@@ -663,7 +663,7 @@ export function CodeViewerSurface({
     CodeEditor &&
     filePath,
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
+  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath
     ? getEditorTab(editorTabs.state, pendingClosePath)

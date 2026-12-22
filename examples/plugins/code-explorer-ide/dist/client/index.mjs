@@ -3033,7 +3033,7 @@ function CodeViewerSurface({
   const canSave = Boolean(
     !isReadOnlyFile && typeof sdk.workbench?.files?.saveContent === "function" && CodeEditor && filePath
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
+  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/"));
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath ? getEditorTab(editorTabs.state, pendingClosePath) : void 0;
   const pathSegments = useMemo4(() => {

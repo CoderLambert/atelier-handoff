@@ -3,6 +3,7 @@
  * @implementation 强制 realpath 校验命中项目已登记的工具链只读根目录，无条件拒绝凭证文件/目录与宿主 $ATELIER_DATA_DIR，限制单文件 1 MB 并拦截二进制文件。
  * @updated 2026-12-22T04:10:00-08:00
  */
+import { constants as fsConstants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -207,7 +208,7 @@ export function createExternalReadRootRegistry(options?: {
       } catch {
         continue;
       }
-      if (isPathInside(realRoot, realTarget)) {
+      if (!pathsEqual(realRoot, realTarget) && isPathInside(realRoot, realTarget)) {
         return realTarget;
       }
     }
@@ -253,7 +254,11 @@ export function createExternalReadRootRegistry(options?: {
         );
       }
 
-      const handle = await open(allowedRealPath, 'r');
+      const openFlags =
+        process.platform !== 'win32' && typeof fsConstants.O_NOFOLLOW === 'number'
+          ? fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW
+          : fsConstants.O_RDONLY;
+      const handle = await open(allowedRealPath, openFlags);
       try {
         const info = await handle.stat();
         if (!info.isFile()) {
@@ -266,10 +271,18 @@ export function createExternalReadRootRegistry(options?: {
             413,
           );
         }
-        const buf = await handle.readFile();
-        if (buf.length > MAX_EXTERNAL_FILE_BYTES) {
+        const readCap = MAX_EXTERNAL_FILE_BYTES + 1;
+        const raw = Buffer.allocUnsafe(readCap);
+        let totalRead = 0;
+        while (totalRead < readCap) {
+          const { bytesRead } = await handle.read(raw, totalRead, readCap - totalRead, null);
+          if (bytesRead === 0) break;
+          totalRead += bytesRead;
+        }
+        if (totalRead > MAX_EXTERNAL_FILE_BYTES) {
           throw new AppError('FILE_TOO_LARGE', '外部只读文件超过 1 MB 限制。', 413);
         }
+        const buf = raw.subarray(0, totalRead);
         const sample = buf.subarray(0, Math.min(buf.length, BINARY_SNIFF_BYTES));
         if (sample.includes(0)) {
           throw new AppError('PATH_DENIED', '外部二进制文件不支持以文本方式打开。', 403);
