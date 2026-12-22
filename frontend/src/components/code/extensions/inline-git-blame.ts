@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Inline Git Blame 行尾弱提示扩展（builtin.inline-git-blame）。
  * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，使用克制的 --ui-muted-foreground 弱色调在行尾渲染作者、相对时间与提交摘要，自动缓存、防竞态并在停用时完整清理。
- * @updated 2026-12-21T08:35:00-08:00
+ * @updated 2026-12-22T06:28:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { getGitLineBlame, type GitLineBlame } from '@/api/editor-extensions';
@@ -66,11 +66,12 @@ function retainBlameStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ELEMENT_ID;
   style.textContent = [
+    '.monaco-editor .view-line span.atelier-inline-git-blame,',
     '.atelier-inline-git-blame {',
     '  color: var(--ui-muted-foreground);',
-    '  opacity: 0.62;',
+    '  opacity: 0.72;',
     '  font-style: italic;',
-    '  margin-left: 2.2em;',
+    '  padding-left: 2.2em;',
     '  pointer-events: none;',
     '  user-select: none;',
     '}',
@@ -272,8 +273,7 @@ export function createInlineGitBlameExtension(
           if (model && !model.isDisposed() && typeof model.onDidChangeContent === 'function') {
             contentSub = model.onDidChangeContent(() => {
               lineCache.clear();
-              clearDecorations();
-              cancelPending();
+              scheduleQuery();
             });
           }
           scheduleQuery();

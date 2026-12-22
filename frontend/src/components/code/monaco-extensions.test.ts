@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T03:42:00-08:00
+ * @updated 2026-12-22T06:28:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -2581,4 +2581,93 @@ test('runFormatOnSave formats .sh via shfmt without blocking on slow or hung LSP
   assert.equal(flushCalled, 1);
   assert.equal(formatCalled, 1);
   assert.equal(saved, 'usage() {\n  echo hi\n}\n');
+});
+
+test('inlineGitBlame reschedules after async model content hydration and getModelLspContext resolves non-LSP atelier URIs', async () => {
+  const { createInlineGitBlameExtension } = await import('./extensions/inline-git-blame');
+  const { getModelLspContext } = await import('./monaco-lsp-bridge');
+
+  // 1. Non-LSP model (never passed to attachModelToBackendLsp) still resolves projectId & filePath via atelier:// URI
+  const nonLspModel = {
+    uri: {
+      scheme: 'atelier',
+      authority: encodeURIComponent('proj-docs'),
+      path: '/docs/README.md',
+    },
+  } as unknown as import('monaco-editor').editor.ITextModel;
+  assert.deepEqual(getModelLspContext(nonLspModel), {
+    projectId: 'proj-docs',
+    filePath: 'docs/README.md',
+  });
+
+  // 2. Async file load triggers onDidChangeContent right after mount; blame must reschedule and render
+  let contentListener: (() => void) | null = null;
+  let versionId = 1;
+  let rendered: unknown[] = [];
+  let fetchCalls = 0;
+
+  const model = {
+    uri: { scheme: 'atelier', authority: 'proj-1', path: '/src/app.ts' },
+    isDisposed: () => false,
+    getVersionId: () => versionId,
+    getLineCount: () => 20,
+    getLineMaxColumn: () => 24,
+    onDidChangeContent: (cb: () => void) => {
+      contentListener = cb;
+      return { dispose() {} };
+    },
+  };
+  const editor = {
+    getModel: () => model,
+    getPosition: () => ({ lineNumber: 12, column: 1 }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }),
+    onDidChangeModel: () => ({ dispose() {} }),
+    createDecorationsCollection: () => ({
+      set(next: unknown[]) {
+        rendered = next;
+      },
+      clear() {
+        rendered = [];
+      },
+    }),
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 15,
+    fetchBlame: async () => {
+      fetchCalls += 1;
+      return {
+        oid: '1234567890abcdef1234567890abcdef12345678',
+        shortOid: '1234567',
+        author: 'Alice',
+        authorTimeMs: Date.now() - 3600_000,
+        summary: 'fix: hydrate blame',
+        uncommitted: false,
+      };
+    },
+  });
+
+  const disposable = ext.activate({
+    monaco: {
+      editor: { TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 } },
+    } as unknown as typeof import('monaco-editor'),
+    getActiveModelContext: (m) => getModelLspContext(m),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => cb(editor),
+  });
+
+  try {
+    // Simulate async file content arriving 5ms after mount (canceling initial timer)
+    await new Promise((r) => setTimeout(r, 5));
+    versionId += 1;
+    contentListener?.();
+
+    // Wait for rescheduled debounced query to finish
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(fetchCalls, 1);
+    assert.equal(rendered.length, 1);
+  } finally {
+    disposable.dispose();
+  }
 });
