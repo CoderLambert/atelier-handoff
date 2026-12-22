@@ -1,11 +1,12 @@
 /**
  * @file Code Explorer IDE 工作区全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 支持区分大小写、全词匹配（ab）、正则表达式、include/exclude glob 过滤，以及单条/单文件/全量安全替换；默认跳过未保存脏标签、自动刷新已打开干净标签、截断结果显式提示覆盖范围，全链路零原生弹窗。
- * @updated 2026-12-21T01:02:00-08:00
+ * @updated 2026-12-22T13:15:00-08:00
  */
-import type { FormEvent } from 'react';
+import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePluginI18n } from './i18n';
+import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
@@ -102,8 +103,11 @@ export function WorkspaceSearchSurface({
   const [replacing, setReplacing] = useState(false);
   const [pendingReplaceAll, setPendingReplaceAll] = useState<PendingReplaceAll | null>(null);
   const [replaceSummary, setReplaceSummary] = useState('');
+  const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
 
   const searchGenRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
   const editorTabsRef = useRef(editorTabs);
   editorTabsRef.current = editorTabs;
@@ -161,15 +165,19 @@ export function WorkspaceSearchSurface({
       setPendingReplaceAll(null);
       searchPanel.setError('');
       try {
-        const res = await sdk.worker.call<SearchResult>('search.grep', {
-          query: q,
-          caseSensitive,
-          wholeWord,
-          regex: useRegex,
-          include: includePattern.trim() || undefined,
-          exclude: excludePattern.trim() || undefined,
-          maxMatches: 120,
-        }, { projectId });
+        const res = await sdk.worker.call<SearchResult>(
+          'search.grep',
+          {
+            query: q,
+            caseSensitive,
+            wholeWord,
+            regex: useRegex,
+            include: includePattern.trim() || undefined,
+            exclude: excludePattern.trim() || undefined,
+            maxMatches: 120,
+          },
+          { projectId },
+        );
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(res, {
           query: q,
@@ -207,6 +215,70 @@ export function WorkspaceSearchSurface({
     }
     return [...map.entries()];
   }, [result]);
+
+  const flatMatches = useMemo(() => {
+    const out: SearchMatch[] = [];
+    for (const [, list] of grouped) {
+      for (const m of list) out.push(m);
+    }
+    return out;
+  }, [grouped]);
+
+  const flatMatchIndexByKey = useMemo(() => {
+    const map = new Map<string, number>();
+    flatMatches.forEach((m, idx) => {
+      map.set(`${m.path}:${m.line}:${m.column}`, idx);
+    });
+    return map;
+  }, [flatMatches]);
+
+  useEffect(() => {
+    setActiveMatchIndex(-1);
+  }, [result, projectId]);
+
+  useEffect(() => {
+    return actions.subscribeFocusSearch(() => {
+      const input = searchInputRef.current;
+      if (!input || input.offsetParent === null) return;
+      input.focus();
+      input.select();
+    });
+  }, [actions]);
+
+  useEffect(() => {
+    if (activeMatchIndex < 0 || !resultsRef.current) return;
+    const activeEl = resultsRef.current.querySelector<HTMLElement>('[data-active="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeMatchIndex]);
+
+  const handleSearchKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLElement>, fromInput: boolean) => {
+      if (pendingReplaceAll) return;
+      if (fromInput && event.key === 'Enter' && activeMatchIndex < 0) {
+        return; // Let form submit run search when no result row is highlighted.
+      }
+      const nav = resolveListNavigationKey(event.key, activeMatchIndex, flatMatches.length);
+      if (nav.action === 'move') {
+        event.preventDefault();
+        setActiveMatchIndex(nav.nextIndex);
+      } else if (nav.action === 'select') {
+        const match = flatMatches[nav.nextIndex];
+        if (match) {
+          event.preventDefault();
+          actions.openFileSurface(match.path, match.line, match.column, projectId);
+        }
+      } else if (nav.action === 'escape') {
+        event.preventDefault();
+        if (activeMatchIndex >= 0) {
+          setActiveMatchIndex(-1);
+          searchInputRef.current?.focus();
+        } else {
+          focusMonacoEditorInput();
+        }
+      }
+    },
+    [actions, activeMatchIndex, flatMatches, pendingReplaceAll, projectId],
+  );
 
   const hasActiveFilters = Boolean(includePattern.trim() || excludePattern.trim());
   const totalMatches = result?.matches?.length ?? 0;
@@ -247,16 +319,20 @@ export function WorkspaceSearchSurface({
       setPendingReplaceAll(null);
       searchPanel.setError('');
       try {
-        const res = await sdk.worker.call<SearchReplaceResult>('search.replace', {
-          query: q,
-          replacement: replaceQuery,
-          caseSensitive,
-          wholeWord,
-          regex: useRegex,
-          paths: livePaths,
-          skipPaths: [...liveSkip],
-          singleMatch: options.singleMatch,
-        }, { projectId });
+        const res = await sdk.worker.call<SearchReplaceResult>(
+          'search.replace',
+          {
+            query: q,
+            replacement: replaceQuery,
+            caseSensitive,
+            wholeWord,
+            regex: useRegex,
+            paths: livePaths,
+            skipPaths: [...liveSkip],
+            singleMatch: options.singleMatch,
+          },
+          { projectId },
+        );
         if (searchGenRef.current !== gen) return;
 
         // Reload clean open tabs so savedContent, draftContent, and mtimeMs stay in sync.
@@ -298,15 +374,19 @@ export function WorkspaceSearchSurface({
         });
 
         // Refresh search results after replacement.
-        const refreshed = await sdk.worker.call<SearchResult>('search.grep', {
-          query: q,
-          caseSensitive,
-          wholeWord,
-          regex: useRegex,
-          include: includePattern.trim() || undefined,
-          exclude: excludePattern.trim() || undefined,
-          maxMatches: 120,
-        }, { projectId });
+        const refreshed = await sdk.worker.call<SearchResult>(
+          'search.grep',
+          {
+            query: q,
+            caseSensitive,
+            wholeWord,
+            regex: useRegex,
+            include: includePattern.trim() || undefined,
+            exclude: excludePattern.trim() || undefined,
+            maxMatches: 120,
+          },
+          { projectId },
+        );
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(refreshed, {
           query: q,
@@ -415,12 +495,20 @@ export function WorkspaceSearchSurface({
             )}
           </button>
           <input
+            ref={searchInputRef}
             type="text"
             className="ce-input ce-input--search"
             value={query}
-            onChange={(e) => searchPanel.setQuery(e.target.value)}
+            onChange={(e) => {
+              setActiveMatchIndex(-1);
+              searchPanel.setQuery(e.target.value);
+            }}
+            onKeyDown={(e) => handleSearchKeyDown(e, true)}
             placeholder={t('search.placeholder')}
             aria-label={t('search.placeholder')}
+            aria-activedescendant={
+              activeMatchIndex >= 0 ? `ce-search-match-${activeMatchIndex}` : undefined
+            }
             spellCheck={false}
           />
         </div>
@@ -626,7 +714,11 @@ export function WorkspaceSearchSurface({
         </div>
       )}
 
-      <div className="ce-search-results">
+      <div
+        ref={resultsRef}
+        className="ce-search-results"
+        onKeyDown={(e) => handleSearchKeyDown(e, false)}
+      >
         {grouped.map(([filePath, list]) => {
           const isFileDirty = dirtyTabSet.has(filePath);
           return (
@@ -661,40 +753,54 @@ export function WorkspaceSearchSurface({
                   )}
                 </span>
               </div>
-              {list.map((m) => (
-                <div key={`${m.path}:${m.line}:${m.column}`} className="ce-search-match-row">
-                  <button
-                    type="button"
-                    className="ce-row ce-search-match"
-                    onClick={() => actions.openFileSurface(m.path, m.line, m.column, projectId)}
-                  >
-                    <span className="ce-search-line">{`:${m.line}`}</span>
-                    {renderPreviewWithReplace(
-                      m.preview,
-                      m.matchText,
-                      showReplace,
-                      replaceQuery,
-                      caseSensitive,
-                    )}
-                  </button>
-                  {showReplace && (
+              {list.map((m) => {
+                const matchKey = `${m.path}:${m.line}:${m.column}`;
+                const flatIdx = flatMatchIndexByKey.get(matchKey) ?? -1;
+                const isActive = flatIdx >= 0 && flatIdx === activeMatchIndex;
+                return (
+                  <div key={matchKey} className="ce-search-match-row">
                     <button
+                      id={flatIdx >= 0 ? `ce-search-match-${flatIdx}` : undefined}
                       type="button"
-                      className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
-                      disabled={replacing || isFileDirty || isResultStale}
-                      title={
-                        isFileDirty
-                          ? 'Save unsaved changes in editor before replacing'
-                          : `Replace match at line ${m.line}`
-                      }
-                      aria-label={`Replace match at ${m.path}:${m.line}`}
-                      onClick={() => handleReplaceSingleMatch(m)}
+                      className="ce-row ce-search-match"
+                      data-active={isActive ? 'true' : undefined}
+                      aria-current={isActive ? 'true' : undefined}
+                      onMouseEnter={() => {
+                        if (flatIdx >= 0) setActiveMatchIndex(flatIdx);
+                      }}
+                      onClick={() => {
+                        if (flatIdx >= 0) setActiveMatchIndex(flatIdx);
+                        actions.openFileSurface(m.path, m.line, m.column, projectId);
+                      }}
                     >
-                      <Replace size={11} aria-hidden="true" />
+                      <span className="ce-search-line">{`:${m.line}`}</span>
+                      {renderPreviewWithReplace(
+                        m.preview,
+                        m.matchText,
+                        showReplace,
+                        replaceQuery,
+                        caseSensitive,
+                      )}
                     </button>
-                  )}
-                </div>
-              ))}
+                    {showReplace && (
+                      <button
+                        type="button"
+                        className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
+                        disabled={replacing || isFileDirty || isResultStale}
+                        title={
+                          isFileDirty
+                            ? 'Save unsaved changes in editor before replacing'
+                            : `Replace match at line ${m.line}`
+                        }
+                        aria-label={`Replace match at ${m.path}:${m.line}`}
+                        onClick={() => handleReplaceSingleMatch(m)}
+                      >
+                        <Replace size={11} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           );
         })}

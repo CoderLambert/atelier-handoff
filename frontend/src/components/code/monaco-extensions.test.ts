@@ -2872,3 +2872,130 @@ test('inlineGitBlame provides hover commit card at end-of-line with copy-hash co
   assert.equal(hoverDisposed, true);
   assert.equal(cmdDisposed, true);
 });
+
+test('inlineGitBlame hover card includes View Commit Diff command and invokes onOpenCommitDiff', async () => {
+  const {
+    createInlineGitBlameExtension,
+    formatInlineGitBlameHoverMarkdown,
+    OPEN_COMMIT_DIFF_COMMAND_ID,
+  } = await import('./extensions/inline-git-blame');
+  const { getModelLspContext } = await import('./monaco-lsp-bridge');
+
+  const sampleBlame = {
+    oid: 'abcdef1234567890abcdef1234567890abcdef12',
+    shortOid: 'abcdef1',
+    author: 'Alice',
+    authorTimeMs: Date.UTC(2026, 11, 22, 10, 0, 0),
+    summary: 'feat(ide): add commit diff link',
+    uncommitted: false,
+  };
+
+  const zhCard = formatInlineGitBlameHoverMarkdown(
+    sampleBlame,
+    Date.UTC(2026, 11, 22, 12, 0, 0),
+    'zh-CN',
+    {
+      copyCommandId: 'atelier.inlineGitBlame.copyOid',
+      openDiffCommandId: OPEN_COMMIT_DIFF_COMMAND_ID,
+    },
+  );
+  assert.match(zhCard, /查看提交 Diff/);
+  assert.match(zhCard, /command:atelier\.inlineGitBlame\.openCommitDiff/);
+
+  const enCard = formatInlineGitBlameHoverMarkdown(
+    sampleBlame,
+    Date.UTC(2026, 11, 22, 12, 0, 0),
+    'en-US',
+    {
+      copyCommandId: 'atelier.inlineGitBlame.copyOid',
+      openDiffCommandId: OPEN_COMMIT_DIFF_COMMAND_ID,
+    },
+  );
+  assert.match(enCard, /View Commit Diff/);
+
+  const uncommittedCard = formatInlineGitBlameHoverMarkdown(
+    { ...sampleBlame, uncommitted: true },
+    Date.UTC(2026, 11, 22, 12, 0, 0),
+    'zh-CN',
+    { openDiffCommandId: OPEN_COMMIT_DIFF_COMMAND_ID },
+  );
+  assert.doesNotMatch(uncommittedCard, /查看提交 Diff/);
+
+  const registeredCommands = new Map<string, (accessor: unknown, ...args: unknown[]) => void>();
+  let openDiffDisposed = false;
+  let openedOid: string | null = null;
+  let registeredProvider:
+    | {
+        provideHover: (
+          m: unknown,
+          pos: { lineNumber: number; column: number },
+        ) => { contents: Array<{ value: string; isTrusted?: boolean }> } | null;
+      }
+    | undefined;
+
+  const model = {
+    uri: { scheme: 'atelier', authority: 'proj-diff', path: '/src/app.ts' },
+    isDisposed: () => false,
+    getVersionId: () => 1,
+    getLineCount: () => 10,
+    getLineMaxColumn: () => 25,
+    onDidChangeContent: () => ({ dispose() {} }),
+  };
+  const editor = {
+    getModel: () => model,
+    getPosition: () => ({ lineNumber: 2, column: 1 }),
+    onDidChangeCursorPosition: () => ({ dispose() {} }),
+    onDidChangeModel: () => ({ dispose() {} }),
+    createDecorationsCollection: () => ({ set() {}, clear() {} }),
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const ext = createInlineGitBlameExtension({
+    debounceMs: 10,
+    fetchBlame: async () => ({ blame: sampleBlame, isRepository: true }),
+    onOpenCommitDiff: (oid) => {
+      openedOid = oid;
+    },
+  });
+
+  const disposable = ext.activate({
+    monaco: {
+      editor: {
+        TrackedRangeStickiness: { NeverGrowsWhenTypingAtEdges: 1 },
+        registerCommand: (id: string, handler: (accessor: unknown, ...args: unknown[]) => void) => {
+          registeredCommands.set(id, handler);
+          return {
+            dispose() {
+              if (id === OPEN_COMMIT_DIFF_COMMAND_ID) openDiffDisposed = true;
+            },
+          };
+        },
+      },
+      languages: {
+        registerHoverProvider: (_lang: string, provider: typeof registeredProvider) => {
+          registeredProvider = provider;
+          return { dispose() {} };
+        },
+      },
+    } as unknown as typeof import('monaco-editor'),
+    getActiveModelContext: (m) => getModelLspContext(m),
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => cb(editor),
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 35));
+    assert.ok(registeredProvider);
+    const hover = registeredProvider.provideHover(model, { lineNumber: 2, column: 25 });
+    assert.ok(hover && hover.contents[0]);
+    assert.match(hover.contents[0].value, /atelier\.inlineGitBlame\.openCommitDiff/);
+
+    const handler = registeredCommands.get(OPEN_COMMIT_DIFF_COMMAND_ID);
+    assert.ok(handler, 'openCommitDiff command should be registered');
+    handler(null, sampleBlame.oid);
+    assert.equal(openedOid, sampleBlame.oid);
+  } finally {
+    disposable.dispose();
+  }
+  assert.equal(openDiffDisposed, true);
+});

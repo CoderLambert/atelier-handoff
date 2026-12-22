@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-22T12:41:00-08:00
+ * @updated 2026-12-22T13:15:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -14,6 +14,7 @@ import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
 import { formatPluginMessage, resolvePluginLocale } from './i18n';
+import { isWorkbenchVisibleInDom, matchIdeShortcut } from './keyboard-navigation';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
@@ -85,6 +86,8 @@ function injectStyles(): () => void {
 let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
 const quickOpenListeners = new Set<() => void>();
+const focusSearchListeners = new Set<() => void>();
+const focusOutlineListeners = new Set<() => void>();
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
@@ -584,70 +587,62 @@ export function activate(sdk: AtelierHostSDK): void {
       externalSyncGens.set(genKey, nextGen);
 
       // Stat first: detect external deletion, skip self-save echoes, and guard huge files before reading.
-      void sdk.worker
-        .call<FileStatResponse>('fs.stat', { path: filePath }, { projectId })
-        .then(
-          async (st) => {
-            if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-            const liveTab = getEditorTab(getTabsState(projectId), filePath);
-            if (!liveTab) return;
+      void sdk.worker.call<FileStatResponse>('fs.stat', { path: filePath }, { projectId }).then(
+        async (st) => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const liveTab = getEditorTab(getTabsState(projectId), filePath);
+          if (!liveTab) return;
 
-            const mtimeMs =
-              typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
-                ? st.mtimeMs
-                : undefined;
-            const fileSize = st?.size !== undefined ? Number(st.size) || 0 : 0;
+          const mtimeMs =
+            typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined;
+          const fileSize = st?.size !== undefined ? Number(st.size) || 0 : 0;
 
+          if (
+            liveTab.loaded &&
+            mtimeMs !== undefined &&
+            liveTab.mtimeMs !== undefined &&
+            Math.abs(mtimeMs - liveTab.mtimeMs) < 1
+          ) {
+            return;
+          }
+
+          if (liveTab.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
+            updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'modified'));
+            return;
+          }
+
+          const readRes = await sdk.worker.call<ReadFileResponse>(
+            'fs.readFile',
+            { path: filePath },
+            { projectId },
+          );
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const freshContent = String(readRes?.content ?? '');
+          updateTabsState(projectId, (prev) => {
+            const latest = getEditorTab(prev, filePath);
+            if (!latest) return prev;
+            if (latest.isDirty) {
+              return markTabExternalChange(prev, filePath, 'modified');
+            }
             if (
-              liveTab.loaded &&
-              mtimeMs !== undefined &&
-              liveTab.mtimeMs !== undefined &&
-              Math.abs(mtimeMs - liveTab.mtimeMs) < 1
+              latest.loaded &&
+              latest.savedContent === freshContent &&
+              mtimeMs === latest.mtimeMs
             ) {
-              return;
+              return prev;
             }
-
-            if (liveTab.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
-              updateTabsState(projectId, (prev) =>
-                markTabExternalChange(prev, filePath, 'modified'),
-              );
-              return;
-            }
-
-            const readRes = await sdk.worker.call<ReadFileResponse>(
-              'fs.readFile',
-              { path: filePath },
-              { projectId },
-            );
-            if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-            const freshContent = String(readRes?.content ?? '');
-            updateTabsState(projectId, (prev) => {
-              const latest = getEditorTab(prev, filePath);
-              if (!latest) return prev;
-              if (latest.isDirty) {
-                return markTabExternalChange(prev, filePath, 'modified');
-              }
-              if (
-                latest.loaded &&
-                latest.savedContent === freshContent &&
-                mtimeMs === latest.mtimeMs
-              ) {
-                return prev;
-              }
-              return markTabLoaded(prev, filePath, freshContent, {
-                mtimeMs,
-                fileSize,
-                forceReload: false,
-              });
+            return markTabLoaded(prev, filePath, freshContent, {
+              mtimeMs,
+              fileSize,
+              forceReload: false,
             });
-          },
-          () => {
-            if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
-            updateTabsState(projectId, (prev) =>
-              markTabExternalChange(prev, filePath, 'deleted'),
-            );
-          },
-        );
+          });
+        },
+        () => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'deleted'));
+        },
+      );
     }
   };
 
@@ -750,7 +745,10 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const useAiTouchedFiles = (projectId: string | null): readonly AiTouchedFileEntry[] => {
     const key = scopeKey(projectId);
-    const [entry, setEntry] = useState(() => ({ scope: key, value: aiTouchedStore.get(projectId) }));
+    const [entry, setEntry] = useState(() => ({
+      scope: key,
+      value: aiTouchedStore.get(projectId),
+    }));
     const files = entry.scope === key ? entry.value : aiTouchedStore.get(projectId);
 
     useEffect(() => {
@@ -1029,6 +1027,18 @@ export function activate(sdk: AtelierHostSDK): void {
         quickOpenListeners.delete(listener);
       };
     },
+    subscribeFocusSearch(listener) {
+      focusSearchListeners.add(listener);
+      return () => {
+        focusSearchListeners.delete(listener);
+      };
+    },
+    subscribeFocusOutline(listener) {
+      focusOutlineListeners.add(listener);
+      return () => {
+        focusOutlineListeners.delete(listener);
+      };
+    },
     useAiTouchedFiles,
     clearAiTouchedFiles,
   };
@@ -1078,6 +1088,54 @@ export function activate(sdk: AtelierHostSDK): void {
   const initialLocale = resolvePluginLocale();
   const slotLabel = (key: Parameters<typeof formatPluginMessage>[1]) =>
     formatPluginMessage(initialLocale, key);
+
+  const emitFocusListeners = (listeners: ReadonlySet<() => void>) => {
+    const notify = () => {
+      for (const listener of listeners) {
+        try {
+          listener();
+        } catch {
+          // isolate individual listener errors
+        }
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(notify);
+    } else {
+      notify();
+    }
+  };
+
+  const triggerFocusSearch = () => {
+    const focused = sdk.ui.focusSlot?.('ide-sidebar', 'workspace-search');
+    if (!focused) {
+      actions.openSearchSurface();
+    }
+    emitFocusListeners(focusSearchListeners);
+  };
+
+  const triggerFocusOutline = () => {
+    sdk.ui.focusSlot?.('ide-sidebar', 'file-tree');
+    emitFocusListeners(focusOutlineListeners);
+  };
+
+  if (typeof window !== 'undefined') {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      const action = matchIdeShortcut(event);
+      if (!action || !isWorkbenchVisibleInDom()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (action === 'focus-search') {
+        triggerFocusSearch();
+      } else if (action === 'focus-outline') {
+        triggerFocusOutline();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    cleanupDisposables.push(() => {
+      window.removeEventListener('keydown', onGlobalKeyDown, true);
+    });
+  }
 
   cleanupDisposables.push(
     sdk.ui.registerSlot({
@@ -1162,7 +1220,12 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerCommand({
       id: 'open-search',
       title: 'Code Explorer: Search in Workspace',
-      run: () => actions.openSearchSurface(),
+      run: () => triggerFocusSearch(),
+    }),
+    sdk.ui.registerCommand({
+      id: 'focus-outline',
+      title: 'Code Explorer: Go to Symbol in Outline',
+      run: () => triggerFocusOutline(),
     }),
     sdk.ui.registerCommand({
       id: 'quick-open',
@@ -1182,6 +1245,8 @@ export function activate(sdk: AtelierHostSDK): void {
 
 export function deactivate(): void {
   quickOpenListeners.clear();
+  focusSearchListeners.clear();
+  focusOutlineListeners.clear();
   for (const dispose of cleanupDisposables) {
     try {
       dispose();

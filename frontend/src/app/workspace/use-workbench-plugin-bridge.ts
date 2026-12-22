@@ -1,7 +1,7 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-21T00:36:00-08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -40,6 +40,7 @@ export interface UseWorkbenchPluginBridgeOptions {
       readonly skipAutoLaunch?: boolean;
       readonly tab?: GitPanelTab;
       readonly fileTarget?: GitPanelFileTarget;
+      readonly commitOid?: string;
     },
   ) => { readonly projectId?: string } | void;
   readonly openBrowserUrl?: (url: string, target: 'internal' | 'external') => Promise<void>;
@@ -265,6 +266,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
         }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
+        }
         return { ok: true, data: undefined };
       },
 
@@ -290,10 +294,15 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
                   ...(request.ref ? { ref: request.ref } : {}),
                 },
               }
-            : {}),
+            : request.ref
+              ? { commitOid: request.ref }
+              : {}),
         });
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
+        }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
         }
         return { ok: true, data: undefined };
       },
@@ -332,6 +341,20 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
     };
 
-    return workbenchPluginBridge.register(provider);
+    const disposeProvider = workbenchPluginBridge.register(provider);
+    if (typeof window === 'undefined') {
+      return disposeProvider;
+    }
+    const handleOpenCommitDiff = (event: Event) => {
+      const detail = (event as CustomEvent<{ readonly oid?: unknown }>).detail;
+      const oid = typeof detail?.oid === 'string' ? detail.oid.trim() : '';
+      if (!oid) return;
+      void workbenchPluginBridge.openGitDiff({ ref: oid });
+    };
+    window.addEventListener('atelier:open-git-commit-diff', handleOpenCommitDiff);
+    return () => {
+      window.removeEventListener('atelier:open-git-commit-diff', handleOpenCommitDiff);
+      disposeProvider();
+    };
   }, []);
 }

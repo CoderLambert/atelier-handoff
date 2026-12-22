@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
  * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-17T23:59:00+08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -249,7 +249,12 @@ export function useWorkspacePanel({
     planReturnLayout.current = null;
   }
 
-  function openGit(target?: Project, tab?: GitPanelTab, fileTarget?: GitPanelFileTarget) {
+  function openGit(
+    target?: Project,
+    tab?: GitPanelTab,
+    fileTarget?: GitPanelFileTarget,
+    commitOid?: string,
+  ) {
     if (!pluginEnabled('atelier.git', target?.id) || busyRef.current) return;
     clearPlan();
     setCollapsedPanel(undefined);
@@ -266,8 +271,9 @@ export function useWorkspacePanel({
       linkedTree,
       undefined,
       fileTarget,
+      commitOid,
     );
-    if (reusedSelection && !tab && !fileTarget) return;
+    if (reusedSelection && !tab && !fileTarget && !commitOid) return;
     if (!gitBoard) setExpandedPanel(undefined);
     gitSelection.current = next.selectionId;
     setGitBoard(next);
@@ -277,9 +283,10 @@ export function useWorkspacePanel({
     projects: readonly Project[] = [],
     tab?: GitPanelTab,
     fileTarget?: GitPanelFileTarget,
+    commitOid?: string,
   ): Project | undefined {
     if (busyRef.current) return gitBoard?.project ?? fallback;
-    if (gitBoard && !tab && !fileTarget) {
+    if (gitBoard && !tab && !fileTarget && !commitOid) {
       if (!pluginEnabled('atelier.git', gitBoard.project?.id)) return undefined;
       setCollapsedPanel(undefined);
       return gitBoard.project;
@@ -294,7 +301,7 @@ export function useWorkspacePanel({
     );
     const target = currentGitProject ?? savedProject ?? fallback;
     if (!pluginEnabled('atelier.git', target?.id)) return undefined;
-    openGit(target, tab, fileTarget);
+    openGit(target, tab, fileTarget, commitOid);
     return target;
   }
   function selectGit(selectionId: string, target: Project) {
@@ -528,6 +535,7 @@ export function useWorkspacePanel({
     options?: {
       tab?: GitPanelTab;
       fileTarget?: GitPanelFileTarget;
+      commitOid?: string;
       fallbackProject?: Project;
       projects?: readonly Project[];
       forceProject?: Project;
@@ -540,7 +548,7 @@ export function useWorkspacePanel({
           if (!pluginEnabled('atelier.git', options.forceProject.id) || busyRef.current) {
             return {};
           }
-          openGit(options.forceProject, options.tab, options.fileTarget);
+          openGit(options.forceProject, options.tab, options.fileTarget, options.commitOid);
           return { projectId: options.forceProject.id };
         }
         const resolved = showGit(
@@ -548,6 +556,7 @@ export function useWorkspacePanel({
           options?.projects ?? [],
           options?.tab,
           options?.fileTarget,
+          options?.commitOid,
         );
         return resolved ? { projectId: resolved.id } : {};
       },

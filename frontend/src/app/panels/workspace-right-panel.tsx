@@ -1,7 +1,7 @@
 /**
  * @file 装配工作区右侧面板槽位的具体内容视图。
  * @implementation 按优先级装配 Git（含无损切 Tab 序号）、定时任务、方案预览和路由面板，传入各面板的布局和操作。
- * @updated 2026-12-17T23:59:00+08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
@@ -73,6 +73,7 @@ export function WorkspaceRightPanel({
             initialTab: board.tab,
             tabRequestSeq: board.tabRequestSeq,
             fileRequest: board.fileRequest,
+            commitRequest: board.commitRequest,
             busy: panel.gitBusy,
             onBusy: (busy) => panel.reportGitBusy(board.selectionId, busy),
             onQuoteCode: canQuoteGit ? onQuoteGitCode : undefined,

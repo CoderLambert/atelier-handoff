@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
  * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
- * @updated 2026-12-14T22:22:00-08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import {
   Component,
@@ -60,6 +60,7 @@ export default function GitWorkspace({
   initialTab,
   tabRequestSeq,
   fileRequest,
+  commitRequest,
   layout,
   busy,
   onBusy,
@@ -79,6 +80,10 @@ export default function GitWorkspace({
     readonly ref?: string;
     readonly line?: number;
     readonly column?: number;
+    readonly seq: number;
+  };
+  commitRequest?: {
+    readonly oid: string;
     readonly seq: number;
   };
   layout: PanelLayoutActions;
@@ -245,6 +250,7 @@ export default function GitWorkspace({
               initialTab={initialTab}
               tabRequestSeq={tabRequestSeq}
               fileRequest={fileRequest}
+              commitRequest={commitRequest}
               busy={busy}
               onBusy={onBusy}
               onCreated={onCreated}

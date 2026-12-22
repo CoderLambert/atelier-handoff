@@ -3279,3 +3279,9 @@
     opacity: 0.65;
   }
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-outline-item[data-active='true'],
+[data-plugin-id='community.code-explorer-ide'] .ce-search-match[data-active='true'] {
+  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);
+  color: var(--ce-fg);
+}

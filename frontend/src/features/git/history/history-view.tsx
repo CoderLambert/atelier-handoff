@@ -1,7 +1,7 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-16T05:55:00-08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
@@ -26,6 +26,10 @@ export interface GitHistoryViewProps {
   projectId: string;
   overview: GitOverview;
   tree: GitWorktree;
+  commitRequest?: {
+    readonly oid: string;
+    readonly seq: number;
+  };
   onOpenFile: (file: GitOpenFile) => void;
   diffRenderer?: (
     commitOid: string,
@@ -49,6 +53,7 @@ export function GitHistoryView({
   projectId,
   overview,
   tree,
+  commitRequest,
   onOpenFile,
   diffRenderer,
   feedbackRenderer = defaultFeedbackRenderer,
@@ -62,6 +67,10 @@ export function GitHistoryView({
   const { t, locale } = useUiTranslation('git');
   const [ref, selectRef] = useState<GitBranch>();
   const [selection, selectCommit] = useState<GitCommit>();
+  const [requestedCommitOid, setRequestedCommitOid] = useState<string | undefined>(
+    commitRequest?.oid,
+  );
+  const lastHandledCommitSeq = useRef(commitRequest?.seq ?? 0);
   const detailPane = useRef<HTMLDivElement>(null);
   const detailTrigger = useRef<HTMLElement>(null);
 
@@ -108,7 +117,13 @@ export function GitHistoryView({
   const branch =
     ref && overview.branches.find((item) => item.kind === ref.kind && item.name === ref.name);
   const anchor = branch?.oid ?? tree.head ?? undefined;
-  const commit = selection?.oid;
+  const commit = selection?.oid ?? requestedCommitOid;
+  useEffect(() => {
+    if (!commitRequest || commitRequest.seq <= lastHandledCommitSeq.current) return;
+    lastHandledCommitSeq.current = commitRequest.seq;
+    selectCommit(undefined);
+    setRequestedCommitOid(commitRequest.oid);
+  }, [commitRequest]);
   useEffect(() => {
     if (commit) detailPane.current?.focus({ preventScroll: true });
   }, [commit]);
@@ -124,6 +139,14 @@ export function GitHistoryView({
     () => history.data?.pages.flatMap(({ items }) => items) ?? [],
     [history.data],
   );
+  useEffect(() => {
+    if (!requestedCommitOid || selection?.oid === requestedCommitOid) return;
+    const matched = allCommits.find((item) => item.oid === requestedCommitOid);
+    if (matched) {
+      selectCommit(matched);
+      setRequestedCommitOid(undefined);
+    }
+  }, [allCommits, requestedCommitOid, selection?.oid]);
 
   // 客户端双重保障过滤：防止网络滞后或并发未结算时显示无关提交
   const visibleCommits = useMemo(() => {
@@ -163,11 +186,13 @@ export function GitHistoryView({
   const handleSelectHead = useCallback(() => {
     selectRef(undefined);
     selectCommit(undefined);
+    setRequestedCommitOid(undefined);
   }, []);
 
   const handleSelectBranch = useCallback((b: GitBranch) => {
     selectRef(b);
     selectCommit(undefined);
+    setRequestedCommitOid(undefined);
   }, []);
 
   const compactBranchValue = branch ? `${branch.kind}:${branch.name}` : '__head__';
@@ -202,12 +227,14 @@ export function GitHistoryView({
       if (!item) return;
       detailTrigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setRequestedCommitOid(undefined);
       selectCommit(item);
     },
     [visibleCommits],
   );
   const handleCloseDetail = () => {
     selectCommit(undefined);
+    setRequestedCommitOid(undefined);
     window.requestAnimationFrame(() => detailTrigger.current?.focus({ preventScroll: true }));
   };
 

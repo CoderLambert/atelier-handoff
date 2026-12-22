@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Inline Git Blame 行尾弱提示与悬停提交详情卡片扩展（builtin.inline-git-blame）。
  * @implementation 监听光标行变化并防抖查询服务端单行 Git Blame，在行尾渲染克制弱提示，悬停行尾时通过 Monaco HoverProvider 展示完整提交详情与复制 Hash 操作，自动缓存非 Git 项目并在停用时完整清理。
- * @updated 2026-12-22T12:41:00-08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -16,6 +16,8 @@ const MAX_CACHE_ENTRIES = 128;
 const MAX_SUMMARY_LENGTH = 48;
 const STYLE_ELEMENT_ID = 'atelier-inline-git-blame-styles';
 const COPY_OID_COMMAND_ID = 'atelier.inlineGitBlame.copyOid';
+export const OPEN_COMMIT_DIFF_COMMAND_ID = 'atelier.inlineGitBlame.openCommitDiff';
+export const OPEN_COMMIT_DIFF_EVENT = 'atelier:open-git-commit-diff';
 
 let activeStyleRefCount = 0;
 
@@ -88,7 +90,7 @@ export function formatInlineGitBlameHoverMarkdown(
   blame: GitLineBlame,
   nowMs: number = Date.now(),
   locale?: string,
-  options?: { readonly copyCommandId?: string },
+  options?: { readonly copyCommandId?: string; readonly openDiffCommandId?: string },
 ): string {
   const zh = isChineseLocale(locale);
   if (blame.uncommitted) {
@@ -111,11 +113,20 @@ export function formatInlineGitBlameHoverMarkdown(
   if (summary) {
     lines.push('', summary);
   }
-  const copyArg = encodeURIComponent(JSON.stringify([blame.oid]));
-  const copyLink = options?.copyCommandId
-    ? ` · [${zh ? '复制 Hash' : 'Copy Hash'}](command:${options.copyCommandId}?${copyArg})`
-    : '';
-  lines.push('', `\`${blame.oid}\`${copyLink}`);
+  const oidArg = encodeURIComponent(JSON.stringify([blame.oid]));
+  const actionLinks: string[] = [];
+  if (options?.copyCommandId) {
+    actionLinks.push(
+      `[${zh ? '复制 Hash' : 'Copy Hash'}](command:${options.copyCommandId}?${oidArg})`,
+    );
+  }
+  if (options?.openDiffCommandId) {
+    actionLinks.push(
+      `[${zh ? '查看提交 Diff' : 'View Commit Diff'}](command:${options.openDiffCommandId}?${oidArg})`,
+    );
+  }
+  const suffix = actionLinks.length > 0 ? ` · ${actionLinks.join(' · ')}` : '';
+  lines.push('', `\`${blame.oid}\`${suffix}`);
   return lines.join('\n');
 }
 
@@ -165,6 +176,7 @@ export interface InlineGitBlameOptions {
     signal?: AbortSignal,
   ) => Promise<GitLineBlame | GitLineBlameResponse | null>;
   readonly debounceMs?: number;
+  readonly onOpenCommitDiff?: (oid: string) => void;
 }
 
 export function createInlineGitBlameExtension(
@@ -193,6 +205,25 @@ export function createInlineGitBlameExtension(
             })
           : undefined;
 
+      const openDiffCmdSub =
+        typeof ctx.monaco.editor?.registerCommand === 'function'
+          ? ctx.monaco.editor.registerCommand(
+              OPEN_COMMIT_DIFF_COMMAND_ID,
+              (_accessor, oid?: unknown) => {
+                if (typeof oid !== 'string' || !oid) return;
+                if (options.onOpenCommitDiff) {
+                  options.onOpenCommitDiff(oid);
+                  return;
+                }
+                if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                  window.dispatchEvent(
+                    new CustomEvent(OPEN_COMMIT_DIFF_EVENT, { detail: { oid } }),
+                  );
+                }
+              },
+            )
+          : undefined;
+
       const hoverSub =
         typeof ctx.monaco.languages?.registerHoverProvider === 'function'
           ? ctx.monaco.languages.registerHoverProvider('*', {
@@ -219,6 +250,7 @@ export function createInlineGitBlameExtension(
                     {
                       value: formatInlineGitBlameHoverMarkdown(entry.blame, Date.now(), undefined, {
                         copyCommandId: copyCmdSub ? COPY_OID_COMMAND_ID : undefined,
+                        openDiffCommandId: openDiffCmdSub ? OPEN_COMMIT_DIFF_COMMAND_ID : undefined,
                       }),
                       isTrusted: true,
                     },
@@ -446,6 +478,7 @@ export function createInlineGitBlameExtension(
           mountSub.dispose();
           hoverSub?.dispose();
           copyCmdSub?.dispose();
+          openDiffCmdSub?.dispose();
           nonGitProjects.clear();
           releaseBlameStyles();
         },

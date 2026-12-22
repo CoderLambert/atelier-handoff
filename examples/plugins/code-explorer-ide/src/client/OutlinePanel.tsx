@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的代码大纲（Outline）面板。
  * @implementation 优先通过宿主 LSP documentSymbol 并在不可用时回退正则提取当前激活文件的符号，支持轻量筛选、一键跳转与顶部拖拽/键盘调整面板高度。
- * @updated 2026-12-21T01:48:00-08:00
+ * @updated 2026-12-22T13:15:00-08:00
  */
 import {
   useCallback,
@@ -15,6 +15,7 @@ import {
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import { ChevronDown, ChevronRight, ListTree } from 'lucide-react';
 import { usePluginI18n } from './i18n';
+import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import {
   extractDocumentSymbols,
   mapLspDocumentSymbolsToOutline,
@@ -28,6 +29,7 @@ export interface OutlinePanelProps {
   readonly activeLanguage?: string;
   readonly sdk?: AtelierHostSDK;
   readonly projectId?: string | null;
+  readonly focusRequestSeq?: number;
   readonly onSelectSymbol: (symbol: OutlineSymbol) => void;
 }
 
@@ -82,11 +84,16 @@ export function OutlinePanel({
   activeLanguage,
   sdk,
   projectId,
+  focusRequestSeq = 0,
   onSelectSymbol,
 }: OutlinePanelProps) {
   const { t } = usePluginI18n();
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
+  const filterInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const lastFocusSeqRef = useRef(0);
   const [lspSymbols, setLspSymbols] = useState<readonly OutlineSymbol[] | null>(null);
   const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredOutlineHeight());
   const [resizing, setResizing] = useState(false);
@@ -239,6 +246,57 @@ export function OutlinePanel({
     return allSymbols.filter((sym) => sym.name.toLowerCase().includes(q));
   }, [allSymbols, filter]);
 
+  const safeActiveIndex =
+    filteredSymbols.length > 0
+      ? Math.min(Math.max(activeIndex, 0), filteredSymbols.length - 1)
+      : -1;
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [filter, activePath]);
+
+  useEffect(() => {
+    if (focusRequestSeq <= lastFocusSeqRef.current) return;
+    lastFocusSeqRef.current = focusRequestSeq;
+    setExpanded(true);
+    setActiveIndex(0);
+    const rafId = requestAnimationFrame(() => {
+      filterInputRef.current?.focus();
+      filterInputRef.current?.select();
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [focusRequestSeq]);
+
+  useEffect(() => {
+    if (!expanded || safeActiveIndex < 0 || !listRef.current) return;
+    const activeEl = listRef.current.querySelector<HTMLElement>('[data-active="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, safeActiveIndex]);
+
+  const handleOutlineKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLElement>) => {
+      const nav = resolveListNavigationKey(event.key, safeActiveIndex, filteredSymbols.length);
+      if (nav.action === 'move') {
+        event.preventDefault();
+        setActiveIndex(nav.nextIndex);
+      } else if (nav.action === 'select') {
+        const target = filteredSymbols[nav.nextIndex];
+        if (target) {
+          event.preventDefault();
+          onSelectSymbol(target);
+        }
+      } else if (nav.action === 'escape') {
+        event.preventDefault();
+        if (filter.trim().length > 0) {
+          setFilter('');
+        } else {
+          focusMonacoEditorInput();
+        }
+      }
+    },
+    [filter, filteredSymbols, onSelectSymbol, safeActiveIndex],
+  );
+
   return (
     <section
       ref={sectionRef}
@@ -292,15 +350,20 @@ export function OutlinePanel({
             <div className="ce-outline-empty">{t('outline.noActiveFile')}</div>
           ) : (
             <>
-              {(allSymbols.length > 6 || filter.trim().length > 0) && (
+              {(allSymbols.length > 0 || filter.trim().length > 0) && (
                 <div className="ce-outline-filter-wrap">
                   <input
+                    ref={filterInputRef}
                     type="text"
                     className="ce-outline-filter"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
+                    onKeyDown={handleOutlineKeyDown}
                     placeholder={t('outline.filterPlaceholder')}
                     aria-label={t('outline.filterAria')}
+                    aria-activedescendant={
+                      safeActiveIndex >= 0 ? `ce-outline-opt-${safeActiveIndex}` : undefined
+                    }
                     spellCheck={false}
                   />
                 </div>
@@ -308,17 +371,31 @@ export function OutlinePanel({
               {filteredSymbols.length === 0 ? (
                 <div className="ce-outline-empty">{t('outline.empty')}</div>
               ) : (
-                <div className="ce-outline-list" role="list">
+                <div
+                  ref={listRef}
+                  className="ce-outline-list"
+                  role="listbox"
+                  aria-label={t('outline.title')}
+                  onKeyDown={handleOutlineKeyDown}
+                >
                   {filteredSymbols.map((sym, idx) => {
                     const badge = KIND_BADGE[sym.kind];
+                    const isActive = idx === safeActiveIndex;
                     return (
                       <button
                         key={`${sym.line}:${sym.name}:${idx}`}
+                        id={`ce-outline-opt-${idx}`}
                         type="button"
-                        role="listitem"
+                        role="option"
+                        aria-selected={isActive}
+                        data-active={isActive ? 'true' : undefined}
                         className="ce-outline-item"
                         style={{ paddingLeft: `${8 + sym.depth * 12}px` }}
-                        onClick={() => onSelectSymbol(sym)}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => {
+                          setActiveIndex(idx);
+                          onSelectSymbol(sym);
+                        }}
                         title={t('outline.symbolTitle', { name: sym.name, line: sym.line })}
                       >
                         <span className={`ce-outline-kind ${badge.cls}`} aria-hidden="true">

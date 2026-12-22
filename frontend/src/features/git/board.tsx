@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
  * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-22T12:15:00-08:00
+ * @updated 2026-12-22T13:10:00-08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -66,6 +66,7 @@ export function GitBoard({
   initialTab,
   tabRequestSeq,
   fileRequest,
+  commitRequest,
   busy,
   onBusy,
   onCreated,
@@ -81,6 +82,10 @@ export function GitBoard({
     readonly ref?: string;
     readonly line?: number;
     readonly column?: number;
+    readonly seq: number;
+  };
+  commitRequest?: {
+    readonly oid: string;
     readonly seq: number;
   };
   busy: boolean;
@@ -112,6 +117,7 @@ export function GitBoard({
   const fileStrip = useRef<HTMLDivElement>(null);
   const focusSelectedTab = useRef(false);
   const lastHandledFileSeq = useRef(0);
+  const lastHandledCommitSeq = useRef(0);
   const readerScroll = useRef(new Map<string, GitReaderScroll>());
   const fileTabId = (key: string) => baseId + '-file-' + encodeURIComponent(key);
   const selectedTabId = fileTabs.active ? fileTabId(fileTabs.active) : baseId + '-' + tab;
@@ -166,6 +172,12 @@ export function GitBoard({
           },
     });
   }, [fileRequest, openFile, selectedTree]);
+  useEffect(() => {
+    if (!commitRequest || commitRequest.seq <= lastHandledCommitSeq.current) return;
+    lastHandledCommitSeq.current = commitRequest.seq;
+    setTab('history');
+    setFileTabs((current) => (current.active ? { ...current, active: undefined } : current));
+  }, [commitRequest]);
   const closeFile = (key: string) => {
     readerScroll.current.delete(key);
     focusSelectedTab.current = true;
@@ -517,6 +529,7 @@ export function GitBoard({
             key={tree.id}
             projectId={projectId}
             overview={data}
+            commitRequest={commitRequest}
             onBusy={onBusy}
             tree={tree}
             repoStatus={repoStatus}

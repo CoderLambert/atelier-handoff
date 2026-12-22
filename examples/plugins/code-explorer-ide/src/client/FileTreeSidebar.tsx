@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-22T13:15:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -112,6 +112,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [confirmError, setConfirmError] = useState('');
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
+  const [outlineFocusSeq, setOutlineFocusSeq] = useState(0);
+
+  useEffect(() => {
+    return actions.subscribeFocusOutline(() => {
+      setTab('files');
+      setOutlineFocusSeq((seq) => seq + 1);
+    });
+  }, [actions]);
 
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
@@ -189,7 +197,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       const gen = refreshGenRef.current;
       setLoadingDirs((prev) => new Set(prev).add(dirPath));
       try {
-        const res = await sdk.worker.call<ListDirResponse>('fs.listDir', { dir: dirPath }, { projectId });
+        const res = await sdk.worker.call<ListDirResponse>(
+          'fs.listDir',
+          { dir: dirPath },
+          { projectId },
+        );
         if (refreshGenRef.current !== gen) return [];
         const entries = Array.isArray(res?.entries) ? res.entries : [];
         setDirCache((prev) => ({ ...prev, [dirPath]: entries }));
@@ -247,9 +259,12 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     let unsubEvent: (() => void) | null = null;
     let alive = true;
     void sdk.worker
-      .onEvent((evt) => {
-        if (evt?.event === 'run.completed') void refreshGit();
-      }, { projectId })
+      .onEvent(
+        (evt) => {
+          if (evt?.event === 'run.completed') void refreshGit();
+        },
+        { projectId },
+      )
       .then((fn) => {
         if (alive) unsubEvent = fn;
         else fn?.();
@@ -510,10 +525,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       const gen = refreshGenRef.current;
       setMutating(true);
       try {
-        await sdk.worker.call<DeletePathResponse>('fs.delete', {
-          path: targetPath,
-          recursive: isDirectory,
-        }, { projectId });
+        await sdk.worker.call<DeletePathResponse>(
+          'fs.delete',
+          {
+            path: targetPath,
+            recursive: isDirectory,
+          },
+          { projectId },
+        );
         if (refreshGenRef.current !== gen) return;
         editorTabs.closeByPrefix(targetPath);
         actions.removePinnedByPrefix(projectId, targetPath);
@@ -600,10 +619,14 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     setMutating(true);
     try {
       if (inlineEdit.mode === 'create-file') {
-        const res = await sdk.worker.call<CreateFileResponse>('fs.createFile', {
-          path: targetPath,
-          content: '',
-        }, { projectId });
+        const res = await sdk.worker.call<CreateFileResponse>(
+          'fs.createFile',
+          {
+            path: targetPath,
+            content: '',
+          },
+          { projectId },
+        );
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;
@@ -617,9 +640,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           durationMs: 1800,
         });
       } else {
-        const res = await sdk.worker.call<CreateDirResponse>('fs.createDir', {
-          path: targetPath,
-        }, { projectId });
+        const res = await sdk.worker.call<CreateDirResponse>(
+          'fs.createDir',
+          {
+            path: targetPath,
+          },
+          { projectId },
+        );
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;
@@ -1322,6 +1349,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           }
           sdk={sdk}
           projectId={projectId}
+          focusRequestSeq={outlineFocusSeq}
           onSelectSymbol={(sym) => {
             if (activeFilePath) {
               actions.openFileSurface(activeFilePath, sym.line, sym.column, projectId);
