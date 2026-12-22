@@ -49,7 +49,7 @@ export type {
   LspStatusSummary,
   SaveProjectFileResponse,
 };
-export { resolveExtensionLanguageId, resolveMonacoLanguageId } from '../lsp/index.js';
+export { resolveExtensionLanguageId, resolveMonacoLanguageId } from '../lsp/languages.js';
 import type { PluginStorageItem } from './external-manifest.js';
 import type {
   BuiltinPluginId,
