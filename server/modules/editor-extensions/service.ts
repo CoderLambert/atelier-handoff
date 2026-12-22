@@ -33,6 +33,7 @@ import {
 export interface EditorExtensionLspBridge {
   getStatus(projectId: string): LspStatusSummary;
   restartServer(projectId: string, serverId: string): Promise<void>;
+  disposeServer?(projectId: string | null, serverId: string): Promise<void>;
   syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
   syncServerSettings?(projectId: string | null, serverId: string): Promise<void>;
 }
@@ -254,6 +255,11 @@ export function createEditorExtensionService(
         throw new AppError('INVALID_INPUT', '项目级扩展配置必须指定 projectId。', 400);
       }
 
+      const prevEngine =
+        manifest.id === 'lsp.typescript'
+          ? store.resolveExtensionState(manifest, projectId).effectiveSettings.engine
+          : undefined;
+
       await store.updateSettings({
         extensionId: manifest.id,
         patch: input.patch,
@@ -263,11 +269,21 @@ export function createEditorExtensionService(
 
       if (manifest.lspServerId) {
         const bridge = options.getLspBridge?.();
-        if (bridge?.syncServerSettings) {
-          await bridge.syncServerSettings(
-            input.scope === 'project' ? projectId : null,
-            manifest.lspServerId,
-          );
+        const targetProjectId = input.scope === 'project' ? projectId : null;
+        const nextEngine =
+          manifest.id === 'lsp.typescript'
+            ? store.resolveExtensionState(manifest, projectId).effectiveSettings.engine
+            : undefined;
+        if (manifest.id === 'lsp.typescript' && 'engine' in input.patch) {
+          if (prevEngine !== nextEngine) {
+            if (bridge?.disposeServer) {
+              await bridge.disposeServer(targetProjectId, manifest.lspServerId);
+            } else if (targetProjectId) {
+              await bridge?.restartServer(targetProjectId, manifest.lspServerId);
+            }
+          }
+        } else if (bridge?.syncServerSettings) {
+          await bridge.syncServerSettings(targetProjectId, manifest.lspServerId);
         }
       }
 
@@ -392,7 +408,11 @@ export function createEditorExtensionService(
       lastInstallErrors.delete(manifest.id);
       if (manifest.lspServerId) {
         const bridge = options.getLspBridge?.();
-        await bridge?.syncServerEnabled(null, manifest.lspServerId, false);
+        if (bridge?.disposeServer) {
+          await bridge.disposeServer(null, manifest.lspServerId);
+        } else {
+          await bridge?.syncServerEnabled(null, manifest.lspServerId, false);
+        }
       }
       emitUpdated({
         projectId: null,

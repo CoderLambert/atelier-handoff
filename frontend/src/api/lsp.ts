@@ -12,6 +12,7 @@ import {
   lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
   lspDocumentSymbolSchema,
+  lspExecuteCommandResponseSchema,
   lspFormatResponseSchema,
   lspHoverResultSchema,
   lspLocationSchema,
@@ -32,6 +33,8 @@ import {
   type LspCompletionTriggerKind,
   type LspDiagnosticsListResponse,
   type LspDocumentSymbol,
+  type LspExecuteCommandRequest,
+  type LspExecuteCommandResponse,
   type LspFormatRequest,
   type LspFormatResponse,
   type LspHoverResult,
@@ -276,6 +279,19 @@ export async function syncLspDocument(
     body: request,
     signal,
     schema: lspOkResponseSchema,
+  });
+}
+
+export function executeLspCommand(
+  projectId: string,
+  request: LspExecuteCommandRequest,
+  signal?: AbortSignal,
+): Promise<LspExecuteCommandResponse> {
+  return api(`${projectLspBase(projectId)}/execute-command`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspExecuteCommandResponseSchema,
   });
 }
 

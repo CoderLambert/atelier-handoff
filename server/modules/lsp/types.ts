@@ -13,6 +13,7 @@ import type {
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
+  LspExecuteCommandResponse,
   LspHoverResult,
   LspLocation,
   LspPrepareRenameResponse,
@@ -97,6 +98,11 @@ export interface LspBackendClient {
     range: LspRange,
     options?: { readonly only?: readonly string[]; readonly signal?: AbortSignal },
   ): Promise<readonly LspCodeAction[]>;
+  executeCommand?(
+    command: string,
+    args?: readonly unknown[],
+    signal?: AbortSignal,
+  ): Promise<LspExecuteCommandResponse>;
   prepareRename?(
     relativePath: string,
     line: number,
@@ -252,6 +258,13 @@ export interface LspManager {
     range: LspRange,
     options?: { readonly only?: readonly string[]; readonly signal?: AbortSignal },
   ): Promise<readonly LspCodeAction[]>;
+  executeCommand(
+    projectId: string,
+    relativePath: string,
+    command: string,
+    args?: readonly unknown[],
+    options?: { readonly serverId?: string; readonly signal?: AbortSignal },
+  ): Promise<LspExecuteCommandResponse>;
   prepareRename(
     projectId: string,
     relativePath: string,
@@ -276,6 +289,7 @@ export interface LspManager {
   notifySaved(projectId: string, relativePath: string, content?: string): Promise<void>;
   closeDocument(projectId: string, relativePath: string): Promise<void>;
   restartServer(projectId: string, serverId: string): Promise<void>;
+  disposeServer?(projectId: string | null, serverId: string): Promise<void>;
   syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
   syncServerSettings?(projectId: string | null, serverId: string): Promise<void>;
   disposeProject(projectId: string): Promise<void>;

@@ -59,7 +59,11 @@ export function createLspRuntime(
   lspManager = createLspManager({
     resolveProjectRoot,
     adapters: [
-      ...createDefaultLspAdapters(),
+      ...createDefaultLspAdapters(undefined, {
+        dataDir: resolvedDataDir,
+        getSettings: (extensionId, projectId) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, extensionId),
+      }),
       createTailwindCssServerAdapter({
         dataDir: resolvedDataDir,
         getSettings: (projectId) =>

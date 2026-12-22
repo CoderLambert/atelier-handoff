@@ -71,11 +71,21 @@ export const editorExtensionPlatformPackageSchema = z.looseObject({
 });
 export type EditorExtensionPlatformPackage = z.infer<typeof editorExtensionPlatformPackageSchema>;
 
+export const editorExtensionCompanionPackageSchema = z.looseObject({
+  packageName: z.string().min(1),
+  versionTag: z.string().min(1).optional(),
+  targetSubdir: z.string().min(1),
+});
+export type EditorExtensionCompanionPackage = z.infer<
+  typeof editorExtensionCompanionPackageSchema
+>;
+
 export const editorExtensionPackageSpecSchema = z.looseObject({
   packageName: z.string().min(1),
   binName: z.string().min(1),
   defaultEntryRelativePath: z.string().min(1).optional(),
   platformPackages: z.record(z.string(), editorExtensionPlatformPackageSchema).optional(),
+  companionPackages: z.array(editorExtensionCompanionPackageSchema).optional(),
 });
 export type EditorExtensionPackageSpec = z.infer<typeof editorExtensionPackageSpecSchema>;
 

@@ -9,6 +9,7 @@ import {
   lspApplyWorkspaceEditRequestSchema,
   lspCloseDocumentRequestSchema,
   lspCodeActionRequestSchema,
+  lspExecuteCommandRequestSchema,
   lspCompletionRequestSchema,
   lspCompletionResolveRequestSchema,
   lspDocumentColorsRequestSchema,
@@ -227,6 +228,23 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
           signal,
         });
         return json(res, { actions });
+      });
+    }
+
+    if (action === 'execute-command' && method === 'POST') {
+      const input = lspExecuteCommandRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const result = await lsp.executeCommand(
+          projectId,
+          input.path,
+          input.command,
+          input.arguments,
+          {
+            serverId: input.serverId,
+            signal,
+          },
+        );
+        return json(res, result);
       });
     }
 

@@ -18,6 +18,7 @@ import {
 } from '@shared/lsp';
 import {
   applyLspWorkspaceEdit,
+  executeLspCommand,
   closeLspDocument,
   formatLspDocument,
   getLspCodeActions,
@@ -682,20 +683,76 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
             if (token.isCancellationRequested) return { actions: [], dispose: () => {} };
             const mapped: Monaco.languages.CodeAction[] = [];
             for (const act of rawActions) {
-              if (!act.edit) continue;
-              const { openEdits, closedChanges } = partitionWorkspaceEditByOpenModels(
-                monaco,
-                ctx.projectId,
-                act.edit,
-              );
-              // Skip multi-file actions that require closed-file writes to avoid partial edits.
-              if (openEdits.length === 0 || closedChanges.length > 0) continue;
-              mapped.push({
-                title: act.title,
-                ...(act.kind ? { kind: act.kind } : {}),
-                ...(act.isPreferred !== undefined ? { isPreferred: act.isPreferred } : {}),
-                edit: { edits: openEdits },
-              });
+              if (act.edit) {
+                const { openEdits, closedChanges } = partitionWorkspaceEditByOpenModels(
+                  monaco,
+                  ctx.projectId,
+                  act.edit,
+                );
+                if (openEdits.length === 0 && closedChanges.length === 0) continue;
+                mapped.push({
+                  title: act.title,
+                  ...(act.kind ? { kind: act.kind } : {}),
+                  ...(act.isPreferred !== undefined ? { isPreferred: act.isPreferred } : {}),
+                  ...(openEdits.length > 0 ? { edit: { edits: openEdits } } : {}),
+                  ...(closedChanges.length > 0
+                    ? {
+                        command: {
+                          id: 'atelier.lsp.applyClosedWorkspaceEdit',
+                          title: act.title,
+                          arguments: [
+                            ctx.projectId,
+                            closedChanges,
+                            act.command
+                              ? {
+                                  projectId: ctx.projectId,
+                                  filePath: ctx.filePath,
+                                  serverId: act.serverId,
+                                  command: act.command.command,
+                                  arguments: act.command.arguments,
+                                }
+                              : undefined,
+                          ],
+                        },
+                      }
+                    : act.command
+                      ? {
+                          command: {
+                            id: 'atelier.lsp.executeCodeActionCommand',
+                            title: act.command.title || act.title,
+                            arguments: [
+                              {
+                                projectId: ctx.projectId,
+                                filePath: ctx.filePath,
+                                serverId: act.serverId,
+                                command: act.command.command,
+                                arguments: act.command.arguments,
+                              },
+                            ],
+                          },
+                        }
+                      : {}),
+                });
+              } else if (act.command) {
+                mapped.push({
+                  title: act.title,
+                  ...(act.kind ? { kind: act.kind } : {}),
+                  ...(act.isPreferred !== undefined ? { isPreferred: act.isPreferred } : {}),
+                  command: {
+                    id: 'atelier.lsp.executeCodeActionCommand',
+                    title: act.command.title || act.title,
+                    arguments: [
+                      {
+                        projectId: ctx.projectId,
+                        filePath: ctx.filePath,
+                        serverId: act.serverId,
+                        command: act.command.command,
+                        arguments: act.command.arguments,
+                      },
+                    ],
+                  },
+                });
+              }
             }
             return { actions: mapped, dispose: () => {} };
           } catch {
@@ -818,6 +875,102 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
       },
       });
     }
+  }
+
+  const runCodeActionCommandPayload = async (payload: unknown): Promise<void> => {
+    if (!payload || typeof payload !== 'object') return;
+    const req = payload as {
+      readonly projectId?: string;
+      readonly filePath?: string;
+      readonly serverId?: string;
+      readonly command?: string;
+      readonly arguments?: unknown[];
+    };
+    if (!req.projectId || !req.filePath || !req.command) return;
+    const res = await executeLspCommand(req.projectId, {
+      path: req.filePath,
+      ...(req.serverId ? { serverId: req.serverId } : {}),
+      command: req.command,
+      ...(Array.isArray(req.arguments) ? { arguments: req.arguments } : {}),
+    });
+    if (!res.edit || res.edit.changes.length === 0) return;
+
+    const openModels =
+      typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
+    const modelByUri = new Map(openModels.map((m) => [m.uri.toString(), m]));
+    const openChanges: Array<{ model: Monaco.editor.ITextModel; fileEdit: LspWorkspaceFileEdit }> =
+      [];
+    const closedChanges: LspWorkspaceFileEdit[] = [];
+
+    for (const fileEdit of res.edit.changes) {
+      const normalized = fileEdit.path.replace(/^\/+/u, '');
+      const uriStr = monaco.Uri.parse(
+        `atelier://${encodeURIComponent(req.projectId)}/${normalized}`,
+      ).toString();
+      const targetModel = modelByUri.get(uriStr);
+      if (targetModel && !targetModel.isDisposed()) {
+        openChanges.push({ model: targetModel, fileEdit });
+      } else {
+        closedChanges.push(fileEdit);
+      }
+    }
+
+    if (closedChanges.length > 0) {
+      await applyLspWorkspaceEdit(req.projectId, { changes: closedChanges });
+    }
+    for (const { model: targetModel, fileEdit } of openChanges) {
+      if (targetModel.isDisposed()) continue;
+      targetModel.pushUndoStop();
+      targetModel.pushEditOperations(
+        [],
+        fileEdit.edits.map((te) => ({
+          range: {
+            startLineNumber: te.range.line,
+            startColumn: te.range.column,
+            endLineNumber: te.range.endLine,
+            endColumn: te.range.endColumn,
+          },
+          text: te.newText,
+        })),
+        () => null,
+      );
+      targetModel.pushUndoStop();
+    }
+  };
+
+  if (typeof monaco.editor.registerCommand === 'function') {
+    monaco.editor.registerCommand(
+      'atelier.lsp.applyClosedWorkspaceEdit',
+      async (
+        _accessor,
+        projectIdArg: unknown,
+        closedChangesArg: unknown,
+        followUpCommandArg?: unknown,
+      ) => {
+        if (typeof projectIdArg !== 'string' || !Array.isArray(closedChangesArg)) return;
+        try {
+          await applyLspWorkspaceEdit(projectIdArg, {
+            changes: closedChangesArg as LspWorkspaceFileEdit[],
+          });
+          if (followUpCommandArg) {
+            await runCodeActionCommandPayload(followUpCommandArg);
+          }
+        } catch (error) {
+          console.warn('[LSP] Failed to apply closed workspace edit:', error);
+        }
+      },
+    );
+
+    monaco.editor.registerCommand(
+      'atelier.lsp.executeCodeActionCommand',
+      async (_accessor, payload: unknown) => {
+        try {
+          await runCodeActionCommandPayload(payload);
+        } catch (error) {
+          console.warn('[LSP] Failed to execute code action command:', error);
+        }
+      },
+    );
   }
 
   monaco.editor.registerEditorOpener({

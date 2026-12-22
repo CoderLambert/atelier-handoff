@@ -726,6 +726,22 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       return lists.flat();
     },
 
+    async executeCommand(projectId, relativePath, command, args, execOptions = {}) {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(
+        projectId,
+        projectRoot,
+        absolutePath,
+        execOptions.serverId,
+      );
+      for (const client of activeClients) {
+        if (typeof client.executeCommand !== 'function') continue;
+        return client.executeCommand(command, args, execOptions.signal);
+      }
+      return {};
+    },
+
     async prepareRename(projectId, relativePath, line, column, signal) {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
@@ -786,6 +802,26 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     async restartServer(projectId, serverId) {
       requireProjectRoot(projectId);
       await disposeMatchingClients(projectId, serverId);
+    },
+
+    async disposeServer(projectId, serverId) {
+      if (projectId !== null) {
+        await disposeMatchingClients(projectId, serverId);
+        return;
+      }
+      const affectedProjects = new Set<string>();
+      for (const rec of clients.values()) {
+        if (rec.client.serverId === serverId) affectedProjects.add(rec.projectId);
+      }
+      for (const entry of spawning.values()) {
+        if (entry.serverId === serverId) affectedProjects.add(entry.projectId);
+      }
+      for (const b of broken.values()) {
+        if (b.serverId === serverId) affectedProjects.add(b.projectId);
+      }
+      for (const pid of affectedProjects) {
+        await disposeMatchingClients(pid, serverId);
+      }
     },
 
     async syncServerEnabled(projectId, serverId, enabled) {

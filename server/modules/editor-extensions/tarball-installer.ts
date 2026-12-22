@@ -322,12 +322,13 @@ interface RegistryPackageVersionMeta {
   readonly integrity: string;
 }
 
-async function fetchLatestVersionMeta(
+async function fetchPackageVersionMeta(
   registryUrl: string,
   packageName: string,
+  versionTag: string,
   fetchImpl: typeof fetch,
 ): Promise<RegistryPackageVersionMeta> {
-  const url = `${registryUrl}/${encodePackageNameForRegistry(packageName)}/latest`;
+  const url = `${registryUrl}/${encodePackageNameForRegistry(packageName)}/${encodeURIComponent(versionTag)}`;
   assertSafeExternalHttpsUrl(url, 'Registry 元数据地址');
   const response = await fetchImpl(url, {
     headers: { Accept: 'application/json' },
@@ -424,46 +425,67 @@ export async function installManagedExtensionPackage(
       ? 'native-binary'
       : 'node-script';
 
-    let meta: RegistryPackageVersionMeta | null = null;
-    let lastError: unknown = null;
-    for (const registryUrl of registries) {
-      try {
-        meta = await fetchLatestVersionMeta(registryUrl, targetPackageName, fetchImpl);
-        break;
-      } catch (error) {
-        if (error instanceof AppError) throw error;
-        lastError = error;
+    const fetchAndExtractPackage = async (
+      packageName: string,
+      versionTag: string,
+      targetDir: string,
+    ): Promise<RegistryPackageVersionMeta> => {
+      let pkgMeta: RegistryPackageVersionMeta | null = null;
+      let lastError: unknown = null;
+      for (const registryUrl of registries) {
+        try {
+          pkgMeta = await fetchPackageVersionMeta(registryUrl, packageName, versionTag, fetchImpl);
+          break;
+        } catch (error) {
+          if (error instanceof AppError) throw error;
+          lastError = error;
+        }
       }
-    }
-    if (!meta) {
-      const detail = lastError instanceof Error ? lastError.message : String(lastError);
-      throw new AppError('INTERNAL_ERROR', `拉取扩展包元数据失败: ${detail}`, 502);
-    }
+      if (!pkgMeta) {
+        const detail = lastError instanceof Error ? lastError.message : String(lastError);
+        throw new AppError('INTERNAL_ERROR', `拉取扩展包元数据失败: ${detail}`, 502);
+      }
 
-    assertSafeExternalHttpsUrl(meta.tarballUrl, 'Tarball 下载地址');
-    const tarballRes = await fetchImpl(meta.tarballUrl, {
-      signal: AbortSignal.timeout(TARBALL_TIMEOUT_MS),
-    });
-    if (tarballRes.url) {
-      assertSafeExternalHttpsUrl(tarballRes.url, 'Tarball 重定向地址');
-    }
-    if (!tarballRes.ok) {
-      throw new AppError(
-        'INTERNAL_ERROR',
-        `下载扩展包 Tarball 失败 (HTTP ${tarballRes.status})。`,
-        502,
+      assertSafeExternalHttpsUrl(pkgMeta.tarballUrl, 'Tarball 下载地址');
+      const tarballRes = await fetchImpl(pkgMeta.tarballUrl, {
+        signal: AbortSignal.timeout(TARBALL_TIMEOUT_MS),
+      });
+      if (tarballRes.url) {
+        assertSafeExternalHttpsUrl(tarballRes.url, 'Tarball 重定向地址');
+      }
+      if (!tarballRes.ok) {
+        throw new AppError(
+          'INTERNAL_ERROR',
+          `下载扩展包 Tarball 失败 (HTTP ${tarballRes.status})。`,
+          502,
+        );
+      }
+      const tarGzBuffer = Buffer.from(await tarballRes.arrayBuffer());
+      if (tarGzBuffer.length > MAX_TARBALL_BYTES) {
+        throw new AppError('INVALID_INPUT', '下载的扩展包超出安全体积上限。', 413);
+      }
+
+      if (!verifySha512Integrity(tarGzBuffer, pkgMeta.integrity)) {
+        throw new AppError('INVALID_INPUT', '扩展包 SHA-512 完整性校验失败，已拒绝安装。', 400);
+      }
+
+      await extractTarGzSafely(tarGzBuffer, targetDir);
+      return pkgMeta;
+    };
+
+    const meta = await fetchAndExtractPackage(targetPackageName, 'latest', stagingDir);
+    for (const companion of options.spec.companionPackages ?? []) {
+      const companionDir = resolve(stagingDir, companion.targetSubdir);
+      if (!isPathInside(stagingDir, companionDir) || companionDir === resolve(stagingDir)) {
+        throw new AppError('INVALID_INPUT', `扩展伴随包目标路径越界: ${companion.targetSubdir}`, 400);
+      }
+      await fetchAndExtractPackage(
+        companion.packageName,
+        companion.versionTag ?? 'latest',
+        companionDir,
       );
+      await assertNoUnbundledRuntimeDependencies(companionDir);
     }
-    const tarGzBuffer = Buffer.from(await tarballRes.arrayBuffer());
-    if (tarGzBuffer.length > MAX_TARBALL_BYTES) {
-      throw new AppError('INVALID_INPUT', '下载的扩展包超出安全体积上限。', 413);
-    }
-
-    if (!verifySha512Integrity(tarGzBuffer, meta.integrity)) {
-      throw new AppError('INVALID_INPUT', '扩展包 SHA-512 完整性校验失败，已拒绝安装。', 400);
-    }
-
-    await extractTarGzSafely(tarGzBuffer, stagingDir);
     await assertNoUnbundledRuntimeDependencies(stagingDir);
 
     const pkgInfo = await readPackageJsonInfo(stagingDir, options.spec.binName);

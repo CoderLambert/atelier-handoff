@@ -237,9 +237,12 @@ const EN_MESSAGES = {
   'editorExtensions.settings.tailwindClassFunctions.label': 'Class Helper Functions',
   'editorExtensions.settings.tailwindClassFunctions.description':
     'Comma-separated helper function names for className completion (e.g. cn, clsx, cva, twMerge).',
+  'editorExtensions.settings.tsEngine.label': 'Language Server Engine',
+  'editorExtensions.settings.tsEngine.description':
+    'auto prefers installed TSServer (full VS Code Quick Fixes & Refactors) and falls back to built-in TS7 Native.',
   'editorExtensions.items.typescript.name': 'TypeScript & JavaScript LSP',
   'editorExtensions.items.typescript.description':
-    'Diagnostics, completions, signature help, hover, and symbol navigation for TS/JS.',
+    'Diagnostics, completions, hover, navigation, and full VS Code Quick Fixes & Refactors (installable).',
   'editorExtensions.items.python.name': 'Python LSP',
   'editorExtensions.items.python.description':
     'Static analysis, completions, and go-to-definition for Python projects.',
@@ -510,9 +513,12 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
   'editorExtensions.settings.emmetDefaultLang.description':
     '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',
+  'editorExtensions.settings.tsEngine.label': '语言服务引擎',
+  'editorExtensions.settings.tsEngine.description':
+    'auto 优先使用托管/工作区 TSServer（完整 VS Code Quick Fix 与重构），未安装时自动回退至内置 TS7 Native。',
   'editorExtensions.items.typescript.name': 'TypeScript / JavaScript 语言服务',
   'editorExtensions.items.typescript.description':
-    '为 TS/JS 提供实时诊断、补全、签名提示、悬停与符号导航。',
+    '为 TS/JS 提供实时诊断、补全、悬停导航及一键安装的完整 VS Code Quick Fix 与重构能力。',
   'editorExtensions.items.python.name': 'Python 语言服务',
   'editorExtensions.items.python.description': '为 Python 项目提供静态检查、补全与跳转定义。',
   'editorExtensions.items.go.name': 'Go 语言服务 (gopls)',

@@ -15,6 +15,7 @@ import {
   type MessageConnection,
 } from 'vscode-jsonrpc/node';
 import {
+  ApplyWorkspaceEditRequest,
   CodeActionRequest,
   CodeActionResolveRequest,
   CompletionRequest,
@@ -31,6 +32,7 @@ import {
   DocumentDiagnosticReportKind,
   DocumentDiagnosticRequest,
   DocumentSymbolRequest,
+  ExecuteCommandRequest,
   ExitNotification,
   HoverRequest,
   InitializeRequest,
@@ -81,6 +83,7 @@ import {
   normalizeProtocolCodeActions,
   normalizeProtocolPrepareRename,
   normalizeProtocolWorkspaceEdit,
+  normalizeProtocolWorkspaceEditStrict,
 } from './workspace-edit.js';
 import { languageIdForPath } from './registry.js';
 import type { LspBackendClient, LspServerSpawnSpec } from './types.js';
@@ -450,6 +453,17 @@ export async function createStdioLspClient(options: {
   let supportsSignatureHelp = false;
   let supportsCodeAction = false;
   let supportsCodeActionResolve = false;
+  let supportsExecuteCommand = false;
+  let activeCommandEditCollector: {
+    changes: Array<{
+      path: string;
+      edits: Array<{
+        range: { line: number; column: number; endLine: number; endColumn: number };
+        newText: string;
+      }>;
+    }>;
+  } | null = null;
+  let commandExecutionQueue: Promise<unknown> = Promise.resolve();
   let supportsRename = false;
   let supportsPrepareRename = false;
 
@@ -590,6 +604,35 @@ export async function createStdioLspClient(options: {
   });
   connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
   connection.onRequest(ShowMessageRequest.type, () => null);
+  connection.onRequest(ApplyWorkspaceEditRequest.type, (params) => {
+    if (!activeCommandEditCollector || !params?.edit) {
+      return { applied: false, failureReason: 'No active command execution context' };
+    }
+    const { edit: normalized, rejectedOutsideRoot } = normalizeProtocolWorkspaceEditStrict(
+      params.edit,
+      projectRoot,
+    );
+    if (rejectedOutsideRoot) {
+      return { applied: false, failureReason: 'WorkspaceEdit targeted path outside project root' };
+    }
+    if (!normalized || normalized.changes.length === 0) {
+      return { applied: false, failureReason: 'WorkspaceEdit had no valid project changes' };
+    }
+    const existingPaths = new Set(activeCommandEditCollector.changes.map((c) => c.path));
+    if (normalized.changes.some((c) => existingPaths.has(c.path))) {
+      return {
+        applied: false,
+        failureReason: 'Sequential applyEdit calls targeting the same file in one command are unsupported',
+      };
+    }
+    for (const fileChange of normalized.changes) {
+      activeCommandEditCollector.changes.push({
+        path: fileChange.path,
+        edits: [...fileChange.edits],
+      });
+    }
+    return { applied: true };
+  });
 
   connection.listen();
 
@@ -608,6 +651,11 @@ export async function createStdioLspClient(options: {
               : {}),
             capabilities: {
               workspace: {
+                applyEdit: true,
+                workspaceEdit: {
+                  documentChanges: true,
+                },
+                executeCommand: { dynamicRegistration: false },
                 configuration: true,
                 workspaceFolders: true,
                 didChangeWatchedFiles: {
@@ -714,6 +762,7 @@ export async function createStdioLspClient(options: {
     supportsCodeActionResolve = Boolean(
       typeof codeActionCap === 'object' && codeActionCap !== null && codeActionCap.resolveProvider,
     );
+    supportsExecuteCommand = Boolean(initResult.capabilities?.executeCommandProvider);
     const renameCap = initResult.capabilities?.renameProvider;
     supportsRename = Boolean(renameCap);
     supportsPrepareRename = Boolean(
@@ -1371,6 +1420,54 @@ export async function createStdioLspClient(options: {
       }
 
       return actions;
+    },
+
+    async executeCommand(command, args, signal) {
+      if (disposed || !supportsExecuteCommand || signal?.aborted) return {};
+      const run = async () => {
+        if (disposed || signal?.aborted) return {};
+        const collector: NonNullable<typeof activeCommandEditCollector> = { changes: [] };
+        activeCommandEditCollector = collector;
+        try {
+          const result = await sendCancellableRequest(
+            (token) =>
+              connection.sendRequest(
+                ExecuteCommandRequest.type,
+                {
+                  command,
+                  ...(args && args.length > 0 ? { arguments: [...args] } : {}),
+                },
+                token,
+              ),
+            signal,
+            DEFAULT_REQUEST_TIMEOUT_MS,
+          );
+          const mergedByPath = new Map<
+            string,
+            Array<{
+              range: { line: number; column: number; endLine: number; endColumn: number };
+              newText: string;
+            }>
+          >();
+          for (const ch of collector.changes) {
+            const existing = mergedByPath.get(ch.path);
+            if (existing) existing.push(...ch.edits);
+            else mergedByPath.set(ch.path, [...ch.edits]);
+          }
+          const changes = [...mergedByPath.entries()].map(([path, edits]) => ({ path, edits }));
+          return {
+            ...(changes.length > 0 ? { edit: { changes } } : {}),
+            ...(result !== undefined && result !== null ? { result } : {}),
+          };
+        } finally {
+          if (activeCommandEditCollector === collector) {
+            activeCommandEditCollector = null;
+          }
+        }
+      };
+      const next = commandExecutionQueue.then(run, run);
+      commandExecutionQueue = next.catch(() => undefined);
+      return next;
     },
 
     async prepareRename(relativePath, line, column, signal) {

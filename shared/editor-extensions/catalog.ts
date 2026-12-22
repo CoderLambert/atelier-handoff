@@ -14,11 +14,48 @@ export const BUILTIN_EDITOR_EXTENSIONS: readonly EditorExtensionManifest[] = [
     descriptionKey: 'editorExtensions.items.typescript.description',
     languages: ['typescript', 'typescriptreact', 'javascript', 'javascriptreact'],
     defaultEnabled: true,
-    installable: false,
+    installable: true,
     recommendWhen: {
       anyFiles: ['tsconfig.json', 'jsconfig.json'],
       anyPackageDeps: ['typescript'],
     },
+    packageSpec: {
+      packageName: 'typescript-language-server',
+      binName: 'typescript-language-server',
+      defaultEntryRelativePath: 'lib/cli.mjs',
+      companionPackages: [
+        {
+          packageName: 'typescript',
+          versionTag: '5.9.3',
+          targetSubdir: 'node_modules/typescript',
+        },
+      ],
+    },
+    settingsSchema: [
+      {
+        key: 'engine',
+        type: 'enum',
+        labelKey: 'editorExtensions.settings.tsEngine.label',
+        descriptionKey: 'editorExtensions.settings.tsEngine.description',
+        defaultValue: 'auto',
+        enumValues: ['auto', 'tsserver', 'ts7-native'],
+      },
+      {
+        key: 'registryMode',
+        type: 'enum',
+        labelKey: 'editorExtensions.settings.registryMode.label',
+        descriptionKey: 'editorExtensions.settings.registryMode.description',
+        defaultValue: 'auto',
+        enumValues: ['auto', 'npmjs', 'npmmirror', 'custom'],
+      },
+      {
+        key: 'customRegistryUrl',
+        type: 'string',
+        labelKey: 'editorExtensions.settings.customRegistryUrl.label',
+        descriptionKey: 'editorExtensions.settings.customRegistryUrl.description',
+        defaultValue: '',
+      },
+    ],
   },
   {
     id: 'lsp.tailwindcss',

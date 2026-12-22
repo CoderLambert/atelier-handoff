@@ -20,6 +20,7 @@ import {
   TS_JS_LANGUAGE_IDS,
 } from '#shared/lsp/index.js';
 import { isPathInside, pathsEqual } from '#server/infra/platform/path.js';
+import { managedPackageDir, resolveManagedPackage } from '../editor-extensions/index.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
 
 export {
@@ -160,17 +161,70 @@ export async function findNearestRoot(options: {
   return fallbackToProjectRoot ? normalizedProjectRoot : null;
 }
 
+export interface TypeScriptAdapterRuntimeOptions {
+  readonly dataDir?: string;
+  readonly getSettings?: (projectId?: string) => Readonly<Record<string, unknown>>;
+}
+
+export interface DefaultLspAdapterRuntimeOptions {
+  readonly dataDir?: string;
+  readonly getSettings?: (
+    extensionId: string,
+    projectId?: string,
+  ) => Readonly<Record<string, unknown>>;
+}
+
+async function detectWorkspaceTsServerJs(
+  root: string,
+  projectRoot: string,
+): Promise<string | null> {
+  const dirs = root === projectRoot ? [root] : [root, projectRoot];
+  for (const dir of dirs) {
+    const candidate = join(dir, 'node_modules', 'typescript', 'lib', 'tsserver.js');
+    if (await fileExists(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 async function detectExternalTypeScriptServer(
   root: string,
   projectRoot: string,
   probe?: LspProbeEnv,
-): Promise<{ command: string; args: readonly string[] } | null> {
+  dataDir?: string,
+): Promise<{
+  command: string;
+  args: readonly string[];
+  initializationOptions?: Readonly<Record<string, unknown>>;
+} | null> {
   const platform = probe?.platform ?? process.platform;
   const localDirs = [join(root, 'node_modules', '.bin'), join(projectRoot, 'node_modules', '.bin')];
 
   for (const binary of ['typescript-language-server', 'vtsls']) {
     const localMatch = await findExecutableInDirs(binary, localDirs, platform);
     if (localMatch) return { command: localMatch, args: ['--stdio'] };
+  }
+
+  if (dataDir) {
+    const managed = await resolveManagedPackage(dataDir, 'lsp.typescript');
+    if (managed) {
+      const workspaceTsServer = await detectWorkspaceTsServerJs(root, projectRoot);
+      const managedTsServer = join(
+        managedPackageDir(dataDir, 'lsp.typescript'),
+        'node_modules',
+        'typescript',
+        'lib',
+        'tsserver.js',
+      );
+      const tsserverPath =
+        workspaceTsServer ?? ((await fileExists(managedTsServer)) ? managedTsServer : null);
+      return {
+        command: managed.command,
+        args: [...managed.args, '--stdio'],
+        ...(tsserverPath ? { initializationOptions: { tsserver: { path: tsserverPath } } } : {}),
+      };
+    }
   }
 
   const globalTsLs = await findExecutableInPath('typescript-language-server', probe);
@@ -203,7 +257,10 @@ async function detectBuiltinTypeScript7Lsp(): Promise<{
   return null;
 }
 
-export function createTypeScriptServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
+export function createTypeScriptServerAdapter(
+  probe?: LspProbeEnv,
+  runtimeOptions?: TypeScriptAdapterRuntimeOptions,
+): LspServerAdapter {
   return {
     id: 'typescript',
     languageIds: TS_JS_LANGUAGE_IDS,
@@ -215,18 +272,36 @@ export function createTypeScriptServerAdapter(probe?: LspProbeEnv): LspServerAda
         includeMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
         excludeMarkers: ['deno.json', 'deno.jsonc'],
       }),
-    async resolveSpawn(root, projectRoot): Promise<LspServerSpawnSpec | null> {
-      const external = await detectExternalTypeScriptServer(root, projectRoot, probe);
-      if (external) {
-        return {
-          serverId: 'typescript',
-          backend: 'stdio',
-          languageIds: TS_JS_LANGUAGE_IDS,
+    async resolveSpawn(root, projectRoot, _absoluteFilePath, projectId): Promise<LspServerSpawnSpec | null> {
+      const engineRaw = runtimeOptions?.getSettings?.(projectId)?.engine;
+      const engine =
+        engineRaw === 'tsserver' || engineRaw === 'ts7-native' ? engineRaw : 'auto';
+
+      if (engine !== 'ts7-native') {
+        const external = await detectExternalTypeScriptServer(
           root,
-          command: external.command,
-          args: external.args,
-        };
+          projectRoot,
+          probe,
+          runtimeOptions?.dataDir,
+        );
+        if (external) {
+          return {
+            serverId: 'typescript',
+            backend: 'stdio',
+            languageIds: TS_JS_LANGUAGE_IDS,
+            root,
+            command: external.command,
+            args: external.args,
+            ...(external.initializationOptions
+              ? { initializationOptions: external.initializationOptions }
+              : {}),
+          };
+        }
+        if (engine === 'tsserver') {
+          return null;
+        }
       }
+
       const nativeTs7 = await detectBuiltinTypeScript7Lsp();
       if (nativeTs7) {
         return {
@@ -400,9 +475,20 @@ export function createRustServerAdapter(probe?: LspProbeEnv): LspServerAdapter {
   };
 }
 
-export function createDefaultLspAdapters(probe?: LspProbeEnv): readonly LspServerAdapter[] {
+export function createDefaultLspAdapters(
+  probe?: LspProbeEnv,
+  runtimeOptions?: DefaultLspAdapterRuntimeOptions,
+): readonly LspServerAdapter[] {
   return [
-    createTypeScriptServerAdapter(probe),
+    createTypeScriptServerAdapter(probe, {
+      ...(runtimeOptions?.dataDir ? { dataDir: runtimeOptions.dataDir } : {}),
+      ...(runtimeOptions?.getSettings
+        ? {
+            getSettings: (projectId) =>
+              runtimeOptions.getSettings?.('lsp.typescript', projectId) ?? {},
+          }
+        : {}),
+    }),
     createPythonServerAdapter(probe),
     createGoServerAdapter(probe),
     createRustServerAdapter(probe),

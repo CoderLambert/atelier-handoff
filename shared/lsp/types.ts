@@ -274,14 +274,36 @@ export const lspWorkspaceEditSchema = z.looseObject({
 });
 export type LspWorkspaceEdit = z.infer<typeof lspWorkspaceEditSchema>;
 
+export const lspCommandSchema = z.looseObject({
+  title: z.string(),
+  command: z.string().trim().min(1).max(300),
+  arguments: z.array(z.unknown()).max(32).optional(),
+});
+export type LspCommand = z.infer<typeof lspCommandSchema>;
+
 export const lspCodeActionSchema = z.looseObject({
   title: z.string(),
   kind: z.string().optional(),
   isPreferred: z.boolean().optional(),
   edit: lspWorkspaceEditSchema.optional(),
+  command: lspCommandSchema.optional(),
   serverId: z.string().optional(),
 });
 export type LspCodeAction = z.infer<typeof lspCodeActionSchema>;
+
+export const lspExecuteCommandRequestSchema = z.object({
+  path: z.string().trim().min(1).max(1000),
+  serverId: z.string().trim().min(1).max(100).optional(),
+  command: z.string().trim().min(1).max(300),
+  arguments: z.array(z.unknown()).max(32).optional(),
+});
+export type LspExecuteCommandRequest = z.infer<typeof lspExecuteCommandRequestSchema>;
+
+export const lspExecuteCommandResponseSchema = z.looseObject({
+  edit: lspWorkspaceEditSchema.optional(),
+  result: z.unknown().optional(),
+});
+export type LspExecuteCommandResponse = z.infer<typeof lspExecuteCommandResponseSchema>;
 
 export const lspCodeActionRequestSchema = z.object({
   path: z.string().trim().min(1).max(1000),

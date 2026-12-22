@@ -45,11 +45,19 @@ interface ProtocolWorkspaceEditLike {
   readonly documentChanges?: readonly unknown[];
 }
 
+interface ProtocolCommandLike {
+  readonly title?: string;
+  readonly command?: string;
+  readonly arguments?: readonly unknown[];
+}
+
 interface ProtocolCodeActionLike {
   readonly title?: string;
   readonly kind?: string;
   readonly isPreferred?: boolean;
   readonly edit?: ProtocolWorkspaceEditLike;
+  readonly command?: ProtocolCommandLike | string;
+  readonly arguments?: readonly unknown[];
 }
 
 function normalizeProtocolRange(range?: ProtocolRangeLike): LspRange | null {
@@ -100,17 +108,21 @@ function uriToProjectRelativePath(uri: string, projectRoot: string): string | nu
   return rel;
 }
 
-export function normalizeProtocolWorkspaceEdit(
+export function normalizeProtocolWorkspaceEditStrict(
   raw: unknown,
   projectRoot: string,
-): LspWorkspaceEdit | null {
-  if (!raw || typeof raw !== 'object') return null;
+): { readonly edit: LspWorkspaceEdit | null; readonly rejectedOutsideRoot: boolean } {
+  if (!raw || typeof raw !== 'object') return { edit: null, rejectedOutsideRoot: false };
   const record = raw as ProtocolWorkspaceEditLike;
   const byPath = new Map<string, LspTextEdit[]>();
+  let rejectedOutsideRoot = false;
 
   const pushEdits = (uri: string, rawEdits: readonly ProtocolTextEditLike[]) => {
     const rel = uriToProjectRelativePath(uri, projectRoot);
-    if (!rel) return;
+    if (!rel) {
+      rejectedOutsideRoot = true;
+      return;
+    }
     const normalized = normalizeProtocolTextEdits(rawEdits);
     if (normalized.length === 0) return;
     const existing = byPath.get(rel);
@@ -139,12 +151,19 @@ export function normalizeProtocolWorkspaceEdit(
     }
   }
 
-  if (byPath.size === 0) return null;
+  if (byPath.size === 0) return { edit: null, rejectedOutsideRoot };
   const changes: LspWorkspaceFileEdit[] = [];
   for (const [path, edits] of byPath.entries()) {
     changes.push({ path, edits });
   }
-  return { changes };
+  return { edit: { changes }, rejectedOutsideRoot };
+}
+
+export function normalizeProtocolWorkspaceEdit(
+  raw: unknown,
+  projectRoot: string,
+): LspWorkspaceEdit | null {
+  return normalizeProtocolWorkspaceEditStrict(raw, projectRoot).edit;
 }
 
 export function normalizeProtocolCodeActions(
@@ -159,13 +178,36 @@ export function normalizeProtocolCodeActions(
     const ca = item as ProtocolCodeActionLike;
     if (typeof ca.title !== 'string' || !ca.title.trim()) continue;
     const edit = ca.edit ? normalizeProtocolWorkspaceEdit(ca.edit, projectRoot) : null;
-    // Only surface actions that carry concrete workspace edits (commands without edits are not executable here).
-    if (!edit) continue;
+    let command: { title: string; command: string; arguments?: unknown[] } | null = null;
+    if (typeof ca.command === 'string' && ca.command.trim()) {
+      // Raw LSP Command item (not wrapped in CodeAction)
+      command = {
+        title: ca.title.trim(),
+        command: ca.command.trim(),
+        ...(Array.isArray(ca.arguments) ? { arguments: [...ca.arguments] } : {}),
+      };
+    } else if (
+      ca.command &&
+      typeof ca.command === 'object' &&
+      typeof ca.command.command === 'string' &&
+      ca.command.command.trim()
+    ) {
+      command = {
+        title:
+          typeof ca.command.title === 'string' && ca.command.title.trim()
+            ? ca.command.title.trim()
+            : ca.title.trim(),
+        command: ca.command.command.trim(),
+        ...(Array.isArray(ca.command.arguments) ? { arguments: [...ca.command.arguments] } : {}),
+      };
+    }
+    if (!edit && !command) continue;
     actions.push({
       title: ca.title.trim(),
       ...(typeof ca.kind === 'string' && ca.kind ? { kind: ca.kind } : {}),
       ...(typeof ca.isPreferred === 'boolean' ? { isPreferred: ca.isPreferred } : {}),
-      edit,
+      ...(edit ? { edit } : {}),
+      ...(command ? { command } : {}),
       serverId,
     });
   }
