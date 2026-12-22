@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
  * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
- * @updated 2026-12-21T08:06:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
@@ -186,12 +186,28 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       .catch(() => undefined);
   }, []);
 
+  const tRef = useRef(t);
+  tRef.current = t;
+
   // If projectId becomes unavailable, fall back to global scope cleanly.
   useEffect(() => {
     if (!projectId && scope === 'project') {
       setScope('global');
     }
   }, [projectId, scope]);
+
+  // Clear per-project UI state on project switch and unsaved setting drafts on scope switch.
+  useEffect(() => {
+    setSnapshot(null);
+    setError('');
+    setConfirmUninstallId(null);
+    setExpandedSettingsId(null);
+    setDraftInputs({});
+  }, [projectId]);
+
+  useEffect(() => {
+    setDraftInputs({});
+  }, [scope]);
 
   const loadSnapshot = useCallback(async () => {
     if (!extApi) {
@@ -204,10 +220,10 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
     if (res.ok) {
       setSnapshot(res.data);
     } else {
-      setError(res.message ?? t('extensions.loadError'));
+      setError(res.message ?? tRef.current('extensions.loadError'));
     }
     setLoading(false);
-  }, [extApi, projectId, t]);
+  }, [extApi, projectId]);
 
   useEffect(() => {
     let alive = true;
@@ -223,7 +239,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         setSnapshot(res.data);
         setError('');
       } else {
-        setError(res.message ?? t('extensions.loadError'));
+        setError(res.message ?? tRef.current('extensions.loadError'));
       }
       setLoading(false);
     })();
@@ -244,7 +260,7 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
       alive = false;
       unsubscribe();
     };
-  }, [extApi, projectId, t]);
+  }, [extApi, projectId]);
 
   const withBusy = useCallback(async (extensionId: string, action: () => Promise<void>) => {
     setBusyIds((prev) => {
@@ -310,6 +326,13 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         });
         if (res.ok) {
           applyUpdatedItem(res.data);
+          const draftKey = `${extensionId}:${key}`;
+          setDraftInputs((prev) => {
+            if (!(draftKey in prev)) return prev;
+            const next = { ...prev };
+            delete next[draftKey];
+            return next;
+          });
         } else {
           sdk.ui.toast({
             message: res.message ?? t('extensions.actionFailed'),
@@ -405,28 +428,45 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   );
 
   const items = snapshot?.items ?? [];
-  const activeInstallingIds = useMemo(() => {
-    const ids = new Set<string>(Object.keys(installingSince));
+  const serverInstallingIds = useMemo(() => {
+    const ids = new Set<string>();
     for (const item of items) {
       if (item.installState === 'installing') ids.add(item.manifest.id);
     }
     return ids;
-  }, [installingSince, items]);
+  }, [items]);
 
   useEffect(() => {
-    if (activeInstallingIds.size === 0) return;
     setInstallingSince((prev) => {
       let changed = false;
       const next = { ...prev };
       const ts = Date.now();
-      for (const id of activeInstallingIds) {
+      for (const id of serverInstallingIds) {
         if (!(id in next)) {
           next[id] = ts;
           changed = true;
         }
       }
+      for (const id of Object.keys(next)) {
+        if (!serverInstallingIds.has(id) && !busyIds.has(id)) {
+          delete next[id];
+          changed = true;
+        }
+      }
       return changed ? next : prev;
     });
+  }, [busyIds, serverInstallingIds]);
+
+  const activeInstallingIds = useMemo(() => {
+    const ids = new Set<string>(Object.keys(installingSince));
+    for (const id of serverInstallingIds) {
+      ids.add(id);
+    }
+    return ids;
+  }, [installingSince, serverInstallingIds]);
+
+  useEffect(() => {
+    if (activeInstallingIds.size === 0) return;
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [activeInstallingIds]);

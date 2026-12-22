@@ -1,7 +1,7 @@
 /**
  * @file 验证 T6.4 极薄 L2 go/uv 隔离安装器、resolver 悬空软链健康自检、service 接线与 L4 缺失运行时 UI 引导。
  * @implementation 按 TDD 红绿重构顺序验证 GOBIN/GOTOOLCHAIN=auto/GOPROXY 回退、uv 虚拟环境隔离、InstallReceipt integrity、悬空软链可恢复状态、service L2 接线及侧栏 L4 重新检测按钮契约。
- * @updated 2026-12-22T05:05:00-08:00
+ * @updated 2026-12-22T06:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -228,4 +228,94 @@ test('T6.4: L4 system-runtime manifests define OS installHints and ExtensionsSid
     /<select\b/,
     'ExtensionsSidebar must not use raw native <select>',
   );
+});
+
+test('T6.4 regression: uv shebang rewrite to finalDir, uninstall 409 while installing, and native LSP not-installed state', async () => {
+  await withTempDir(async (dir) => {
+    const mockUvExec: ToolchainExecFn = async (_cmd, args) => {
+      if (args[0] === 'venv') {
+        const venvDir = args[1] ?? '';
+        const binDir = join(venvDir, process.platform === 'win32' ? 'Scripts' : 'bin');
+        await mkdir(binDir, { recursive: true });
+        await writeFile(
+          join(binDir, process.platform === 'win32' ? 'python.exe' : 'python'),
+          '#!/bin/sh\n',
+          'utf8',
+        );
+        return { stdout: '', stderr: '' };
+      }
+      const pythonIdx = args.indexOf('--python');
+      const pythonBin = args[pythonIdx + 1] ?? '';
+      const binDir = join(pythonBin, '..');
+      const toolBin = join(binDir, process.platform === 'win32' ? 'pylsp.exe' : 'pylsp');
+      await writeFile(toolBin, `#!${pythonBin}\nprint("ok")\n`, 'utf8');
+      await chmod(toolBin, 0o755);
+      return { stdout: '', stderr: '' };
+    };
+
+    const receipt = await installViaUvToolchain({
+      dataDir: dir,
+      extensionId: 'lsp.uv-test',
+      packageSpec: 'python-lsp-server==1.12.0',
+      version: '1.12.0',
+      binaryName: 'pylsp',
+      execImpl: mockUvExec,
+    });
+    const finalDir = managedPackageDir(dir, 'lsp.uv-test');
+    if (process.platform !== 'win32') {
+      const content = await readFile(join(finalDir, receipt.entryRelativePath), 'utf8');
+      assert.ok(
+        content.startsWith(`#!${finalDir}/venv/bin/python`),
+        `Expected shebang to point at finalDir, got: ${content.split('\n')[0]}`,
+      );
+      assert.ok(!content.includes('.staging-'), 'Shebang must not reference stagingDir');
+    }
+
+    let releaseInstall!: () => void;
+    const installGate = new Promise<void>((r) => {
+      releaseInstall = r;
+    });
+    let startedResolve!: () => void;
+    const started = new Promise<void>((r) => {
+      startedResolve = r;
+    });
+
+    const slowExec: ToolchainExecFn = async (_cmd, _args, opts) => {
+      startedResolve();
+      await installGate;
+      const gobin = opts.env.GOBIN ?? '';
+      await mkdir(gobin, { recursive: true });
+      const binPath = join(gobin, process.platform === 'win32' ? 'gopls.exe' : 'gopls');
+      await writeFile(binPath, '#!/bin/sh\necho gopls\n', 'utf8');
+      await chmod(binPath, 0o755);
+      return { stdout: '', stderr: '' };
+    };
+
+    const service = createEditorExtensionService({
+      dataDir: dir,
+      resolveProjectRoot: () => null,
+      toolchainExecImpl: slowExec,
+    });
+
+    // Verify native LSPs without binary on PATH are not misreported as 'builtin'
+    const snapBefore = await service.list(null);
+    const kotlinItem = snapBefore.items.find((i) => i.manifest.id === 'lsp.kotlin');
+    assert.ok(kotlinItem);
+    assert.notEqual(kotlinItem.installState, 'builtin');
+
+    // Verify uninstall returns 409 CONFLICT while install is in-flight
+    const installPromise = service.install({ extensionId: 'lsp.go' });
+    await started;
+    await assert.rejects(
+      () => service.uninstall({ extensionId: 'lsp.go' }),
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        (err as { status?: number }).status === 409,
+    );
+    releaseInstall();
+    const installed = await installPromise;
+    assert.equal(installed.installState, 'installed');
+  });
 });

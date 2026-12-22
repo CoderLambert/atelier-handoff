@@ -1,7 +1,7 @@
 /**
  * @file 提供低内存流式 tar.gz 归档解包器与路径安全归一化工具（支持 USTAR、PAX 扩展头与 GNU LongLink）。
  * @implementation 逐块流式解压写入磁盘，按解压字节上限熔断并拦截符号链接、硬链接与路径穿越。
- * @updated 2026-12-22T04:41:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -273,16 +273,29 @@ export async function extractTarXzStream(
       new AppError('INVALID_INPUT', `无法调用系统 xz 解压 .tar.xz 归档: ${err.message}`, 500),
     );
   });
+  let abortedByExtractor = false;
+  const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit) => {
+    child.once('close', (code, signal) => resolveExit({ code, signal }));
+  });
   const count = await extractTarReadableStream(
     child.stdout,
     destDir,
     stripComponents,
     maxExtractedBytes,
     () => {
+      abortedByExtractor = true;
       child.stdout.destroy();
       if (!child.killed) child.kill('SIGKILL');
     },
   );
+  const exit = await exitPromise;
+  if (!abortedByExtractor && exit.code !== 0) {
+    throw new AppError(
+      'INVALID_INPUT',
+      `xz 解压 .tar.xz 归档失败 (exit=${exit.code ?? exit.signal ?? 'unknown'}): ${stderrText.trim() || '未知错误'}`,
+      500,
+    );
+  }
   return count;
 }
 

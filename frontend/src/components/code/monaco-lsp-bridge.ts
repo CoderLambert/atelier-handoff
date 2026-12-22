@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-22T05:45:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
@@ -784,8 +784,10 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
         async provideDocumentFormattingEdits(model, options, token) {
           const target = resolveModelProjectAndPath(model);
           if (!target) return [];
+          const versionBefore = model.getVersionId();
           const ac = new AbortController();
           const cancelSub = token.onCancellationRequested(() => ac.abort());
+          const timeoutId = setTimeout(() => ac.abort(), 2500);
           try {
             if (target.flushSyncNow) {
               void Promise.resolve(target.flushSyncNow()).catch(() => undefined);
@@ -801,11 +803,19 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
               },
               ac.signal,
             );
-            if (token.isCancellationRequested || !result.edits.length) return [];
+            if (
+              token.isCancellationRequested ||
+              model.isDisposed() ||
+              model.getVersionId() !== versionBefore ||
+              !result.edits.length
+            ) {
+              return [];
+            }
             return mapLspTextEditsToMonaco(result.edits);
           } catch {
             return [];
           } finally {
+            clearTimeout(timeoutId);
             cancelSub.dispose();
           }
         },

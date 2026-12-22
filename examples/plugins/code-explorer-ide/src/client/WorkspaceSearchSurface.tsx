@@ -169,7 +169,7 @@ export function WorkspaceSearchSurface({
           include: includePattern.trim() || undefined,
           exclude: excludePattern.trim() || undefined,
           maxMatches: 120,
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(res, {
           query: q,
@@ -256,7 +256,7 @@ export function WorkspaceSearchSurface({
           paths: livePaths,
           skipPaths: [...liveSkip],
           singleMatch: options.singleMatch,
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
 
         // Reload clean open tabs so savedContent, draftContent, and mtimeMs stay in sync.
@@ -306,7 +306,7 @@ export function WorkspaceSearchSurface({
           include: includePattern.trim() || undefined,
           exclude: excludePattern.trim() || undefined,
           maxMatches: 120,
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(refreshed, {
           query: q,

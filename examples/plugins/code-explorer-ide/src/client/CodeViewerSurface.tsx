@@ -231,11 +231,21 @@ export function CodeViewerSurface({
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
       refQueryGenRef.current += 1;
+      lastSyncedParamRef.current = '';
       setReadOnlyPaths(new Set());
       setPendingClosePath(null);
       setConflict(null);
+      setError('');
+      setSelection(null);
+      setStreaming(false);
+      setStatPending(false);
       return;
     }
+    const paramProjectId =
+      typeof params?.projectId === 'string' && params.projectId.trim()
+        ? params.projectId.trim()
+        : null;
+    if (paramProjectId && projectId && paramProjectId !== projectId) return;
     if (!paramPath) return;
     const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
     if (lastSyncedParamRef.current === syncKey) return;
@@ -361,7 +371,7 @@ export function CodeViewerSurface({
 
       // Fallback path for older hosts without sdk.workbench.files.readContent.
       void sdk.worker
-        .call<FileStatResponse>('fs.stat', { path: filePath })
+        .call<FileStatResponse>('fs.stat', { path: filePath }, { projectId })
         .then((st) => {
           if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
           editorTabs.updateStat(filePath, {
@@ -398,6 +408,7 @@ export function CodeViewerSurface({
               }
             },
           },
+          { projectId },
         );
         if (!alive) {
           sub?.cancel();
@@ -407,9 +418,11 @@ export function CodeViewerSurface({
       } catch {
         if (!alive) return;
         try {
-          const fallback = await sdk.worker.call<ReadFileResponse>('fs.readFile', {
-            path: filePath,
-          });
+          const fallback = await sdk.worker.call<ReadFileResponse>(
+            'fs.readFile',
+            { path: filePath },
+            { projectId },
+          );
           if (alive) {
             editorTabs.markLoaded(filePath, String(fallback?.content ?? ''), { forceReload: true });
             setStreaming(false);

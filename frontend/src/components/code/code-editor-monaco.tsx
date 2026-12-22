@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-21T08:23:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -221,19 +221,29 @@ export default function CodeEditorMonaco({
     }
   }, [modelPath, monacoInstance, value]);
 
+  const hadControlledDiagnosticsRef = useRef(false);
+
   // Apply explicit diagnostics prop if caller passes diagnostics directly.
   useEffect(() => {
-    if (!diagnostics) return;
     const editor = editorRef.current;
     const monaco = monacoRef.current ?? monacoInstance;
     const model = editor?.getModel();
     if (!model || model.isDisposed()) return;
+    if (modelPath && model.uri.toString() !== monaco.Uri.parse(modelPath).toString()) return;
+    if (!diagnostics) {
+      if (hadControlledDiagnosticsRef.current) {
+        hadControlledDiagnosticsRef.current = false;
+        monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);
+      }
+      return;
+    }
+    hadControlledDiagnosticsRef.current = true;
     monaco.editor.setModelMarkers(
       model,
       ATELIER_LSP_MARKER_OWNER,
       mapLspDiagnosticsToMarkers(monaco, diagnostics),
     );
-  }, [diagnostics, monacoInstance]);
+  }, [diagnostics, modelPath, monacoInstance]);
 
   const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]) => {
     if (readOnlyRef.current || savingRef.current) return;
@@ -266,7 +276,11 @@ export default function CodeEditorMonaco({
           return;
         }
         lspHandleRef.current?.cancelSync();
-        await onSaveRef.current?.(finalValue);
+        try {
+          await onSaveRef.current?.(finalValue);
+        } catch {
+          lspHandleRef.current?.scheduleSync(finalValue);
+        }
       } finally {
         savingRef.current = false;
       }

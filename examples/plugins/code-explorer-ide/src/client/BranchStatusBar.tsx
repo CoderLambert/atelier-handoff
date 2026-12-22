@@ -31,7 +31,7 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
     let alive = true;
     const refresh = async () => {
       try {
-        const status = await sdk.worker.call<GitStatusResponse>('git.status', {});
+        const status = await sdk.worker.call<GitStatusResponse>('git.status', {}, { projectId });
         if (!alive) return;
         setBranch(status?.branch || 'HEAD');
         setDirtyCount(Array.isArray(status?.files) ? status.files.length : 0);
@@ -56,7 +56,7 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
           }
           void refresh();
         }
-      })
+      }, { projectId })
       .then((fn) => {
         if (alive) unsubEvent = fn;
         else fn?.();

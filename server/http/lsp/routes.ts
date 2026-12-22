@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 LSP 诊断/语义导航/补全/签名提示/相对路径目录列举与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-21T10:57:00-08:00
+ * @updated 2026-12-22T06:05:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -85,7 +85,8 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
         content: input.content,
         expectedMtimeMs: input.expectedMtimeMs,
       });
-      await lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
+      // Non-blocking: disk save must never stall on cold LSP startup (e.g. rust-analyzer / jdtls).
+      void lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
       return json(res, saved);
     }
 

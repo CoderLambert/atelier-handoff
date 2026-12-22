@@ -1,7 +1,7 @@
 /**
  * @file 基于 shared/lsp/language-descriptors.ts 单源派生 LSP 语言标识、Monaco 语言映射、触发字符与文件后缀/无后缀文件名匹配逻辑。
  * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco 桥接与插件共同消费，彻底消除多处硬编码语言表。
- * @updated 2026-12-22T03:51:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from './language-descriptors.js';
 
@@ -48,10 +48,7 @@ export const MONACO_BACKEND_LSP_LANGUAGES: readonly string[] = Array.from(
 );
 
 export const MONACO_FORMATTABLE_LANGUAGES: readonly string[] = Array.from(
-  new Set([
-    ...LANGUAGE_DESCRIPTORS.filter((d) => d.formattable).map((d) => d.monacoLanguageId),
-    'ini',
-  ]),
+  new Set(LANGUAGE_DESCRIPTORS.filter((d) => d.formattable).map((d) => d.monacoLanguageId)),
 );
 
 export const SHIKI_FALLBACK_LANGUAGES: readonly string[] = Array.from(

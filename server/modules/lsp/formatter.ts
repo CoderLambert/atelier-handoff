@@ -1,7 +1,7 @@
 /**
  * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
  * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
- * @updated 2026-12-22T05:45:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -571,6 +571,8 @@ export async function formatProjectDocument(
   const runner = options.runProcess ?? runFormatterSubprocess;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FORMAT_TIMEOUT_MS;
 
+  let lastFailedFormatterId: string | undefined;
+
   for (const formatterId of orderedCandidates) {
     const manifest = getBuiltinEditorExtensionManifest(formatterId);
     if (!manifest?.packageSpec) continue;
@@ -627,10 +629,10 @@ export async function formatProjectDocument(
         !result.ok &&
         result.stderr?.includes('flag provided but not defined: -filename')
       ) {
-        const fallbackArgs = args.filter((_, idx) => {
-          const filenameIdx = args.indexOf('-filename');
-          return filenameIdx < 0 || (idx !== filenameIdx && idx !== filenameIdx + 1);
-        });
+        const filenameIdx = args.indexOf('-filename');
+        const fallbackArgs = args.filter(
+          (_, idx) => filenameIdx < 0 || (idx !== filenameIdx && idx !== filenameIdx + 1),
+        );
         result = await runner({
           command: resolved.command,
           args: fallbackArgs,
@@ -643,7 +645,8 @@ export async function formatProjectDocument(
     }
 
     if (!result.ok) {
-      return { formatted: false, formatterId, edits: [] };
+      lastFailedFormatterId = formatterId;
+      continue;
     }
 
     const edits = computeMinimalDocumentTextEdits(content, result.stdout);
@@ -654,5 +657,7 @@ export async function formatProjectDocument(
     };
   }
 
-  return { formatted: false, edits: [] };
+  return lastFailedFormatterId
+    ? { formatted: false, formatterId: lastFailedFormatterId, edits: [] }
+    : { formatted: false, edits: [] };
 }

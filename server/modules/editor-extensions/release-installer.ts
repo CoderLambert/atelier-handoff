@@ -1,7 +1,7 @@
 /**
  * @file 提供原生预编译二进制语言服务的低内存流式直装器。
  * @implementation 结合 network-guard SSRF 守卫、archive-stream 流式 SHA-256 校验与解包、0o755 可执行赋权、先停进程后原子切换（beforeSwap）与失败零残留回滚。
- * @updated 2026-12-22T04:38:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
@@ -54,7 +54,10 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-async function acquireReleaseLock(dataDir: string, extensionId: string): Promise<string> {
+export async function acquireExtensionInstallLock(
+  dataDir: string,
+  extensionId: string,
+): Promise<string> {
   const locksDir = resolve(join(dataDir, 'editor-extensions', 'locks'));
   await mkdir(locksDir, { recursive: true, mode: 0o700 });
   const lockPath = join(locksDir, `${extensionId}.lock`);
@@ -100,7 +103,7 @@ export async function installNativeReleaseArtifact(
   if (!/^[a-zA-Z0-9._-]+$/u.test(extensionId) || extensionId.includes('..')) {
     throw new AppError('INVALID_INPUT', `非法的扩展标识: ${extensionId}`, 400);
   }
-  const lockPath = await acquireReleaseLock(dataDir, extensionId);
+  const lockPath = await acquireExtensionInstallLock(dataDir, extensionId);
   const packagesDir = resolve(join(dataDir, 'editor-extensions', 'packages'));
   const token = randomUUID();
   const tempArchivePath = join(packagesDir, `.download-${extensionId}-${token}`);

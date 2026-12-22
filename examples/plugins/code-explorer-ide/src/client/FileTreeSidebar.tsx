@@ -189,7 +189,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       const gen = refreshGenRef.current;
       setLoadingDirs((prev) => new Set(prev).add(dirPath));
       try {
-        const res = await sdk.worker.call<ListDirResponse>('fs.listDir', { dir: dirPath });
+        const res = await sdk.worker.call<ListDirResponse>('fs.listDir', { dir: dirPath }, { projectId });
         if (refreshGenRef.current !== gen) return [];
         const entries = Array.isArray(res?.entries) ? res.entries : [];
         setDirCache((prev) => ({ ...prev, [dirPath]: entries }));
@@ -210,13 +210,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         }
       }
     },
-    [sdk],
+    [projectId, sdk],
   );
 
   const refreshGit = useCallback(async () => {
     const gen = refreshGenRef.current;
     try {
-      const status = await sdk.worker.call<GitStatusResponse>('git.status', {});
+      const status = await sdk.worker.call<GitStatusResponse>('git.status', {}, { projectId });
       if (refreshGenRef.current !== gen) return;
       setGitFiles(Array.isArray(status?.files) ? status.files : []);
     } catch {
@@ -224,11 +224,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         setGitFiles([]);
       }
     }
-  }, [sdk]);
+  }, [projectId, sdk]);
 
   const refreshAll = useCallback(() => {
     refreshGenRef.current += 1;
     setDirCache({});
+    setGitFiles([]);
+    setError('');
     setLoadingDirs(new Set());
     setExpanded(new Set(['']));
     setInlineEdit(null);
@@ -247,7 +249,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     void sdk.worker
       .onEvent((evt) => {
         if (evt?.event === 'run.completed') void refreshGit();
-      })
+      }, { projectId })
       .then((fn) => {
         if (alive) unsubEvent = fn;
         else fn?.();
@@ -449,7 +451,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       const gen = refreshGenRef.current;
       setMutating(true);
       try {
-        await sdk.worker.call<RenamePathResponse>('fs.rename', { fromPath, toPath });
+        await sdk.worker.call<RenamePathResponse>('fs.rename', { fromPath, toPath }, { projectId });
         if (refreshGenRef.current !== gen) return;
         editorTabs.renamePath(fromPath, toPath);
         actions.renamePinnedPath(projectId, fromPath, toPath);
@@ -511,7 +513,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         await sdk.worker.call<DeletePathResponse>('fs.delete', {
           path: targetPath,
           recursive: isDirectory,
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         editorTabs.closeByPrefix(targetPath);
         actions.removePinnedByPrefix(projectId, targetPath);
@@ -601,7 +603,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         const res = await sdk.worker.call<CreateFileResponse>('fs.createFile', {
           path: targetPath,
           content: '',
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;
@@ -617,7 +619,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       } else {
         const res = await sdk.worker.call<CreateDirResponse>('fs.createDir', {
           path: targetPath,
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;

@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐、悬空软链健康自检、L1/L2 直装与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-22T05:06:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -29,6 +29,7 @@ import {
   checkManagedPackageHealth,
   resolveExtensionExecutable,
   resolveManagedPackage,
+  resolveSystemPathExecutable,
 } from './resolver.js';
 import { createEditorExtensionSettingsStore } from './settings-store.js';
 import {
@@ -178,11 +179,21 @@ export function createEditorExtensionService(
       } else {
         const health = await checkManagedPackageHealth(options.dataDir, manifest.id);
         const lockEntry = getCuratedToolLockEntry(manifest.id);
+        const systemExe = manifest.launchSpec?.binary
+          ? await resolveSystemPathExecutable(manifest.launchSpec.binary)
+          : null;
         if (health.status === 'dangling-symlink') {
           resolvedSource = undefined;
           installState = 'failed';
           lastError = lastInstallErrors.get(manifest.id) ?? health.detail;
-        } else if (resolveReleaseArtifact(manifest.id) || lockEntry?.toolchain) {
+        } else if (systemExe) {
+          resolvedSource = 'system-path';
+          installState = 'installed';
+        } else if (
+          resolveReleaseArtifact(manifest.id) ||
+          lockEntry?.toolchain ||
+          (manifest.kind === 'lsp-server' && Boolean(manifest.launchSpec?.binary))
+        ) {
           resolvedSource = undefined;
           const err = lastInstallErrors.get(manifest.id);
           installState = err ? 'failed' : 'not-installed';
@@ -489,6 +500,9 @@ export function createEditorExtensionService(
 
     async uninstall(input) {
       const manifest = requireManifest(input.extensionId);
+      if (installingIds.has(manifest.id)) {
+        throw new AppError('CONFLICT', `扩展「${manifest.id}」正在安装中，请稍后再卸载。`, 409);
+      }
       const health = !manifest.installable
         ? await checkManagedPackageHealth(options.dataDir, manifest.id)
         : null;

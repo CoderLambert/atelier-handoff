@@ -1799,10 +1799,7 @@ var MONACO_BACKEND_LSP_LANGUAGES = Array.from(
   new Set(LANGUAGE_DESCRIPTORS.filter((d) => d.backendLsp).map((d) => d.monacoLanguageId))
 );
 var MONACO_FORMATTABLE_LANGUAGES = Array.from(
-  /* @__PURE__ */ new Set([
-    ...LANGUAGE_DESCRIPTORS.filter((d) => d.formattable).map((d) => d.monacoLanguageId),
-    "ini"
-  ])
+  new Set(LANGUAGE_DESCRIPTORS.filter((d) => d.formattable).map((d) => d.monacoLanguageId))
 );
 var SHIKI_FALLBACK_LANGUAGES = Array.from(
   new Set(LANGUAGE_DESCRIPTORS.filter((d) => d.shikiFallback).map((d) => d.monacoLanguageId))
@@ -1954,7 +1951,7 @@ function BranchStatusBar({ projectId, sdk, actions }) {
     let alive = true;
     const refresh = async () => {
       try {
-        const status = await sdk.worker.call("git.status", {});
+        const status = await sdk.worker.call("git.status", {}, { projectId });
         if (!alive) return;
         setBranch(status?.branch || "HEAD");
         setDirtyCount(Array.isArray(status?.files) ? status.files.length : 0);
@@ -1977,7 +1974,7 @@ function BranchStatusBar({ projectId, sdk, actions }) {
         }
         void refresh();
       }
-    }).then((fn) => {
+    }, { projectId }).then((fn) => {
       if (alive) unsubEvent = fn;
       else fn?.();
     }).catch(() => void 0);
@@ -2725,11 +2722,18 @@ function CodeViewerSurface({
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
       refQueryGenRef.current += 1;
+      lastSyncedParamRef.current = "";
       setReadOnlyPaths(/* @__PURE__ */ new Set());
       setPendingClosePath(null);
       setConflict(null);
+      setError("");
+      setSelection(null);
+      setStreaming(false);
+      setStatPending(false);
       return;
     }
+    const paramProjectId = typeof params?.projectId === "string" && params.projectId.trim() ? params.projectId.trim() : null;
+    if (paramProjectId && projectId && paramProjectId !== projectId) return;
     if (!paramPath) return;
     const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
     if (lastSyncedParamRef.current === syncKey) return;
@@ -2835,7 +2839,7 @@ function CodeViewerSurface({
           return;
         }
       }
-      void sdk.worker.call("fs.stat", { path: filePath }).then((st) => {
+      void sdk.worker.call("fs.stat", { path: filePath }, { projectId }).then((st) => {
         if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
         editorTabs.updateStat(filePath, {
           fileSize: st?.size !== void 0 ? Number(st.size) || 0 : void 0,
@@ -2864,7 +2868,8 @@ function CodeViewerSurface({
                 setError(err?.message || "Stream error");
               }
             }
-          }
+          },
+          { projectId }
         );
         if (!alive) {
           sub?.cancel();
@@ -2874,9 +2879,11 @@ function CodeViewerSurface({
       } catch {
         if (!alive) return;
         try {
-          const fallback = await sdk.worker.call("fs.readFile", {
-            path: filePath
-          });
+          const fallback = await sdk.worker.call(
+            "fs.readFile",
+            { path: filePath },
+            { projectId }
+          );
           if (alive) {
             editorTabs.markLoaded(filePath, String(fallback?.content ?? ""), { forceReload: true });
             setStreaming(false);
@@ -3896,11 +3903,23 @@ function ExtensionsSidebar({ projectId, sdk }) {
       }, 1600);
     }).catch(() => void 0);
   }, []);
+  const tRef = useRef3(t);
+  tRef.current = t;
   useEffect4(() => {
     if (!projectId && scope === "project") {
       setScope("global");
     }
   }, [projectId, scope]);
+  useEffect4(() => {
+    setSnapshot(null);
+    setError("");
+    setConfirmUninstallId(null);
+    setExpandedSettingsId(null);
+    setDraftInputs({});
+  }, [projectId]);
+  useEffect4(() => {
+    setDraftInputs({});
+  }, [scope]);
   const loadSnapshot = useCallback3(async () => {
     if (!extApi) {
       setLoading(false);
@@ -3912,10 +3931,10 @@ function ExtensionsSidebar({ projectId, sdk }) {
     if (res.ok) {
       setSnapshot(res.data);
     } else {
-      setError(res.message ?? t("extensions.loadError"));
+      setError(res.message ?? tRef.current("extensions.loadError"));
     }
     setLoading(false);
-  }, [extApi, projectId, t]);
+  }, [extApi, projectId]);
   useEffect4(() => {
     let alive = true;
     if (!extApi) {
@@ -3930,7 +3949,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
         setSnapshot(res.data);
         setError("");
       } else {
-        setError(res.message ?? t("extensions.loadError"));
+        setError(res.message ?? tRef.current("extensions.loadError"));
       }
       setLoading(false);
     })();
@@ -3949,7 +3968,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
       alive = false;
       unsubscribe();
     };
-  }, [extApi, projectId, t]);
+  }, [extApi, projectId]);
   const withBusy = useCallback3(async (extensionId, action) => {
     setBusyIds((prev) => {
       const next = new Set(prev);
@@ -4009,6 +4028,13 @@ function ExtensionsSidebar({ projectId, sdk }) {
         });
         if (res.ok) {
           applyUpdatedItem(res.data);
+          const draftKey = `${extensionId}:${key}`;
+          setDraftInputs((prev) => {
+            if (!(draftKey in prev)) return prev;
+            const next = { ...prev };
+            delete next[draftKey];
+            return next;
+          });
         } else {
           sdk.ui.toast({
             message: res.message ?? t("extensions.actionFailed"),
@@ -4100,27 +4126,42 @@ function ExtensionsSidebar({ projectId, sdk }) {
     [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy]
   );
   const items = snapshot?.items ?? [];
-  const activeInstallingIds = useMemo5(() => {
-    const ids = new Set(Object.keys(installingSince));
+  const serverInstallingIds = useMemo5(() => {
+    const ids = /* @__PURE__ */ new Set();
     for (const item of items) {
       if (item.installState === "installing") ids.add(item.manifest.id);
     }
     return ids;
-  }, [installingSince, items]);
+  }, [items]);
   useEffect4(() => {
-    if (activeInstallingIds.size === 0) return;
     setInstallingSince((prev) => {
       let changed = false;
       const next = { ...prev };
       const ts = Date.now();
-      for (const id of activeInstallingIds) {
+      for (const id of serverInstallingIds) {
         if (!(id in next)) {
           next[id] = ts;
           changed = true;
         }
       }
+      for (const id of Object.keys(next)) {
+        if (!serverInstallingIds.has(id) && !busyIds.has(id)) {
+          delete next[id];
+          changed = true;
+        }
+      }
       return changed ? next : prev;
     });
+  }, [busyIds, serverInstallingIds]);
+  const activeInstallingIds = useMemo5(() => {
+    const ids = new Set(Object.keys(installingSince));
+    for (const id of serverInstallingIds) {
+      ids.add(id);
+    }
+    return ids;
+  }, [installingSince, serverInstallingIds]);
+  useEffect4(() => {
+    if (activeInstallingIds.size === 0) return;
     const timer = setInterval(() => setNowMs(Date.now()), 1e3);
     return () => clearInterval(timer);
   }, [activeInstallingIds]);
@@ -5226,7 +5267,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       const gen = refreshGenRef.current;
       setLoadingDirs((prev) => new Set(prev).add(dirPath));
       try {
-        const res = await sdk.worker.call("fs.listDir", { dir: dirPath });
+        const res = await sdk.worker.call("fs.listDir", { dir: dirPath }, { projectId });
         if (refreshGenRef.current !== gen) return [];
         const entries = Array.isArray(res?.entries) ? res.entries : [];
         setDirCache((prev) => ({ ...prev, [dirPath]: entries }));
@@ -5247,12 +5288,12 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         }
       }
     },
-    [sdk]
+    [projectId, sdk]
   );
   const refreshGit = useCallback5(async () => {
     const gen = refreshGenRef.current;
     try {
-      const status = await sdk.worker.call("git.status", {});
+      const status = await sdk.worker.call("git.status", {}, { projectId });
       if (refreshGenRef.current !== gen) return;
       setGitFiles(Array.isArray(status?.files) ? status.files : []);
     } catch {
@@ -5260,10 +5301,12 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         setGitFiles([]);
       }
     }
-  }, [sdk]);
+  }, [projectId, sdk]);
   const refreshAll = useCallback5(() => {
     refreshGenRef.current += 1;
     setDirCache({});
+    setGitFiles([]);
+    setError("");
     setLoadingDirs(/* @__PURE__ */ new Set());
     setExpanded(/* @__PURE__ */ new Set([""]));
     setInlineEdit(null);
@@ -5280,7 +5323,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     let alive = true;
     void sdk.worker.onEvent((evt) => {
       if (evt?.event === "run.completed") void refreshGit();
-    }).then((fn) => {
+    }, { projectId }).then((fn) => {
       if (alive) unsubEvent = fn;
       else fn?.();
     }).catch(() => void 0);
@@ -5462,7 +5505,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       const gen = refreshGenRef.current;
       setMutating(true);
       try {
-        await sdk.worker.call("fs.rename", { fromPath, toPath });
+        await sdk.worker.call("fs.rename", { fromPath, toPath }, { projectId });
         if (refreshGenRef.current !== gen) return;
         editorTabs.renamePath(fromPath, toPath);
         actions.renamePinnedPath(projectId, fromPath, toPath);
@@ -5523,7 +5566,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         await sdk.worker.call("fs.delete", {
           path: targetPath,
           recursive: isDirectory
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         editorTabs.closeByPrefix(targetPath);
         actions.removePinnedByPrefix(projectId, targetPath);
@@ -5608,7 +5651,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         const res = await sdk.worker.call("fs.createFile", {
           path: targetPath,
           content: ""
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;
@@ -5624,7 +5667,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       } else {
         const res = await sdk.worker.call("fs.createDir", {
           path: targetPath
-        });
+        }, { projectId });
         if (refreshGenRef.current !== gen) return;
         await fetchDir(inlineEdit.parentDir);
         if (refreshGenRef.current !== gen) return;
@@ -7349,7 +7392,7 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
       setLoading(true);
     }
     setError("");
-    void sdk.worker.call("git.status", {}).then((gitRes) => {
+    void sdk.worker.call("git.status", {}, { projectId }).then((gitRes) => {
       if (gen !== fetchGenRef.current) return;
       const nextGit = /* @__PURE__ */ new Map();
       if (Array.isArray(gitRes?.files)) {
@@ -7362,9 +7405,11 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
       setGitMap(nextGit);
     }).catch(() => void 0);
     try {
-      const filesRes = await sdk.worker.call("fs.listAllFiles", {
-        maxFiles: 5e3
-      });
+      const filesRes = await sdk.worker.call(
+        "fs.listAllFiles",
+        { maxFiles: 5e3 },
+        { projectId }
+      );
       if (gen !== fetchGenRef.current) return;
       const nextFiles = Array.isArray(filesRes?.files) ? filesRes.files : [];
       const nextTruncated = Boolean(filesRes?.truncated);
@@ -7800,7 +7845,7 @@ function WorkspaceSearchSurface({
           include: includePattern.trim() || void 0,
           exclude: excludePattern.trim() || void 0,
           maxMatches: 120
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(res, {
           query: q,
@@ -7872,7 +7917,7 @@ function WorkspaceSearchSurface({
           paths: livePaths,
           skipPaths: [...liveSkip],
           singleMatch: options.singleMatch
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
         const currentTabs = editorTabsRef.current;
         for (const replaced of res.replacedFiles ?? []) {
@@ -7915,7 +7960,7 @@ function WorkspaceSearchSurface({
           include: includePattern.trim() || void 0,
           exclude: excludePattern.trim() || void 0,
           maxMatches: 120
-        });
+        }, { projectId });
         if (searchGenRef.current !== gen) return;
         searchPanel.setResult(refreshed, {
           query: q,
@@ -8400,12 +8445,16 @@ function activate(sdk) {
   }
   function usePinnedFiles(projectId) {
     const scope = scopeKey(projectId);
-    const [pinned, setPinned] = useState10(() => pinnedByProject.get(scope) ?? []);
+    const [entry, setEntry] = useState10(() => ({
+      scope,
+      value: pinnedByProject.get(scope) ?? []
+    }));
+    const pinned = entry.scope === scope ? entry.value : pinnedByProject.get(scope) ?? [];
     useEffect9(() => {
       let alive = true;
-      setPinned(pinnedByProject.get(scope) ?? []);
+      setEntry({ scope, value: pinnedByProject.get(scope) ?? [] });
       const onChange = (changedScope, nextList) => {
-        if (alive && changedScope === scope) setPinned(nextList);
+        if (alive && changedScope === scope) setEntry({ scope, value: nextList });
       };
       pinnedListeners.add(onChange);
       void loadPinned(projectId);
@@ -8502,23 +8551,24 @@ function activate(sdk) {
     diagChannels.clear();
   });
   function useProjectDiagnostics(projectId) {
-    const [snapshot, setSnapshot] = useState10(
-      () => projectId ? diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS : EMPTY_DIAGNOSTICS
-    );
+    const scope = scopeKey(projectId);
+    const readCurrent = () => projectId ? diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS : EMPTY_DIAGNOSTICS;
+    const [entry, setEntry] = useState10(() => ({ scope, value: readCurrent() }));
+    const snapshot = entry.scope === scope ? entry.value : readCurrent();
     useEffect9(() => {
       if (!projectId) {
-        setSnapshot(EMPTY_DIAGNOSTICS);
+        setEntry({ scope, value: EMPTY_DIAGNOSTICS });
         return;
       }
       const channel = getOrCreateDiagChannel(projectId);
-      setSnapshot(channel.snapshot);
-      const listener = (next) => setSnapshot(next);
+      setEntry({ scope, value: channel.snapshot });
+      const listener = (next) => setEntry({ scope, value: next });
       channel.listeners.add(listener);
       return () => {
         channel.listeners.delete(listener);
         releaseDiagChannelIfIdle(projectId);
       };
-    }, [projectId]);
+    }, [projectId, scope]);
     return snapshot;
   }
   const tabsByProject = /* @__PURE__ */ new Map();
@@ -8564,7 +8614,7 @@ function activate(sdk) {
               surfaceId: "code-viewer",
               resourceKey: CODE_EDITOR_RESOURCE_KEY,
               title: "Code Editor",
-              params: { path: merged.activePath }
+              params: { path: merged.activePath, ...projectId ? { projectId } : {} }
             });
           }
         } else if (current.tabs.length > 0) {
@@ -8597,12 +8647,13 @@ function activate(sdk) {
   }
   function useEditorTabs(projectId) {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState10(() => getTabsState(projectId));
+    const [entry, setEntry] = useState10(() => ({ scope, value: getTabsState(projectId) }));
+    const state = entry.scope === scope ? entry.value : getTabsState(projectId);
     useEffect9(() => {
       let alive = true;
-      setState(getTabsState(projectId));
+      setEntry({ scope, value: getTabsState(projectId) });
       const listener = (changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       };
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
@@ -8804,14 +8855,13 @@ function activate(sdk) {
   });
   const useAiTouchedFiles = (projectId) => {
     const key = scopeKey(projectId);
-    const [files, setFiles] = useState10(
-      () => aiTouchedStore.get(projectId)
-    );
+    const [entry, setEntry] = useState10(() => ({ scope: key, value: aiTouchedStore.get(projectId) }));
+    const files = entry.scope === key ? entry.value : aiTouchedStore.get(projectId);
     useEffect9(() => {
       ensureAiTouchedChannel(projectId);
-      setFiles(aiTouchedStore.get(projectId));
+      setEntry({ scope: key, value: aiTouchedStore.get(projectId) });
       return aiTouchedStore.subscribe((changedScope, next) => {
-        if (changedScope === key) setFiles(next);
+        if (changedScope === key) setEntry({ scope: key, value: next });
       });
     }, [key, projectId]);
     return files;
@@ -8828,12 +8878,13 @@ function activate(sdk) {
   };
   function useReferencesPanel(projectId) {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState10(() => refsStore.get(projectId));
+    const [entry, setEntry] = useState10(() => ({ scope, value: refsStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : refsStore.get(projectId);
     useEffect9(() => {
       let alive = true;
-      setState(refsStore.get(projectId));
+      setEntry({ scope, value: refsStore.get(projectId) });
       return refsStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
     const setActiveTab = useCallback9(
@@ -8866,12 +8917,13 @@ function activate(sdk) {
   }
   function useWorkspaceSearch(projectId) {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState10(() => searchStore.get(projectId));
+    const [entry, setEntry] = useState10(() => ({ scope, value: searchStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : searchStore.get(projectId);
     useEffect9(() => {
       let alive = true;
-      setState(searchStore.get(projectId));
+      setEntry({ scope, value: searchStore.get(projectId) });
       return searchStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
     const setQuery = useCallback9(
@@ -9025,6 +9077,7 @@ function activate(sdk) {
         title: "Code Editor",
         params: {
           path: filePath,
+          ...projectId ? { projectId } : {},
           ...highlightLine ? { highlightLine } : {},
           ...highlightColumn ? { highlightColumn } : {}
         }

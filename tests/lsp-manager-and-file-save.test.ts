@@ -1,7 +1,7 @@
 /**
  * @file 验证宿主 LSP 管理器、TypeScript 7 原生 LSP 进程协议、乐观锁受控保存与 HTTP 路由契约。
  * @implementation 覆盖真实 TS7 原生 LSP 诊断/定义/引用/悬停、spawning 并发去重、broken 熔断冷却、NearestRoot 与 deno.json 排除、路径越界与符号链接拦截、expectedMtimeMs 冲突检测与原子落盘。
- * @updated 2026-12-20T08:10:00-08:00
+ * @updated 2026-12-22T06:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -861,6 +861,54 @@ test('createLspRuntime streams ephemeral SSE lsp.diagnostics over /api/events wi
       for (const stream of streams) stream.end();
       await lsp.disposeAll();
       await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});
+
+test('disposeProject clears in-flight spawning entries and emits empty diagnostics', async () => {
+  await withTempDir(async (root) => {
+    await writeFile(join(root, 'demo.fake'), 'hello\n', 'utf8');
+    let releaseSpawn!: () => void;
+    const spawnGate = new Promise<void>((r) => {
+      releaseSpawn = r;
+    });
+    const fakeAdapter: LspServerAdapter = {
+      id: 'fake-slow',
+      languageIds: ['fake'],
+      extensions: ['.fake'],
+      resolveRoot: async () => root,
+      resolveSpawn: async () => ({
+        serverId: 'fake-slow',
+        backend: 'stdio',
+        languageIds: ['fake'],
+        root,
+        command: 'stub',
+      }),
+    };
+    const manager = createLspManager({
+      resolveProjectRoot: (id) => (id === 'proj-dispose' ? root : null),
+      adapters: [fakeAdapter],
+      createStdioClient: async () => {
+        await spawnGate;
+        throw new Error('aborted after disposeProject');
+      },
+    });
+    try {
+      const syncPromise = manager.syncDocument('proj-dispose', 'demo.fake', 'hello\n', 1);
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(manager.getStatus('proj-dispose').servers.length, 1);
+      assert.equal(manager.getStatus('proj-dispose').servers[0]?.state, 'starting');
+
+      await manager.disposeProject('proj-dispose');
+      assert.equal(
+        manager.getStatus('proj-dispose').servers.length,
+        0,
+        'disposeProject must clear in-flight spawning entries',
+      );
+      releaseSpawn();
+      await syncPromise;
+    } finally {
+      await manager.disposeAll();
     }
   });
 });

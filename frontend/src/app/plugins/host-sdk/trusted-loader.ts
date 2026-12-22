@@ -328,6 +328,10 @@ export class TrustedHostPluginLoader {
     return results.some(Boolean);
   }
 
+  setActiveProjectId(projectId: string | null): void {
+    this.registry.setActiveProjectId(projectId);
+  }
+
   async sync(input: TrustedPluginSyncInput): Promise<void> {
     const epoch = ++this.syncEpoch;
     const projectChanged =

@@ -106,7 +106,7 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
 
     // Fetch git status independently so it never delays displaying workspace files.
     void sdk.worker
-      .call<GitStatusResponse>('git.status', {})
+      .call<GitStatusResponse>('git.status', {}, { projectId })
       .then((gitRes) => {
         if (gen !== fetchGenRef.current) return;
         const nextGit = new Map<string, string>();
@@ -122,9 +122,11 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
       .catch(() => undefined);
 
     try {
-      const filesRes = await sdk.worker.call<ListAllFilesResponse>('fs.listAllFiles', {
-        maxFiles: 5000,
-      });
+      const filesRes = await sdk.worker.call<ListAllFilesResponse>(
+        'fs.listAllFiles',
+        { maxFiles: 5000 },
+        { projectId },
+      );
       if (gen !== fetchGenRef.current) return;
       const nextFiles = Array.isArray(filesRes?.files) ? filesRes.files : [];
       const nextTruncated = Boolean(filesRes?.truncated);

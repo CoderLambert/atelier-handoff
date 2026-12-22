@@ -226,13 +226,17 @@ export function activate(sdk: AtelierHostSDK): void {
     projectId: string | null,
   ): readonly [readonly string[], (filePath: string) => void] {
     const scope = scopeKey(projectId);
-    const [pinned, setPinned] = useState<readonly string[]>(() => pinnedByProject.get(scope) ?? []);
+    const [entry, setEntry] = useState(() => ({
+      scope,
+      value: pinnedByProject.get(scope) ?? ([] as readonly string[]),
+    }));
+    const pinned = entry.scope === scope ? entry.value : (pinnedByProject.get(scope) ?? []);
 
     useEffect(() => {
       let alive = true;
-      setPinned(pinnedByProject.get(scope) ?? []);
+      setEntry({ scope, value: pinnedByProject.get(scope) ?? [] });
       const onChange = (changedScope: string, nextList: readonly string[]) => {
-        if (alive && changedScope === scope) setPinned(nextList);
+        if (alive && changedScope === scope) setEntry({ scope, value: nextList });
       };
       pinnedListeners.add(onChange);
       void loadPinned(projectId);
@@ -366,24 +370,26 @@ export function activate(sdk: AtelierHostSDK): void {
   });
 
   function useProjectDiagnostics(projectId: string | null): ProjectDiagnosticsSnapshot {
-    const [snapshot, setSnapshot] = useState<ProjectDiagnosticsSnapshot>(() =>
-      projectId ? (diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS) : EMPTY_DIAGNOSTICS,
-    );
+    const scope = scopeKey(projectId);
+    const readCurrent = (): ProjectDiagnosticsSnapshot =>
+      projectId ? (diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS) : EMPTY_DIAGNOSTICS;
+    const [entry, setEntry] = useState(() => ({ scope, value: readCurrent() }));
+    const snapshot = entry.scope === scope ? entry.value : readCurrent();
 
     useEffect(() => {
       if (!projectId) {
-        setSnapshot(EMPTY_DIAGNOSTICS);
+        setEntry({ scope, value: EMPTY_DIAGNOSTICS });
         return;
       }
       const channel = getOrCreateDiagChannel(projectId);
-      setSnapshot(channel.snapshot);
-      const listener = (next: ProjectDiagnosticsSnapshot) => setSnapshot(next);
+      setEntry({ scope, value: channel.snapshot });
+      const listener = (next: ProjectDiagnosticsSnapshot) => setEntry({ scope, value: next });
       channel.listeners.add(listener);
       return () => {
         channel.listeners.delete(listener);
         releaseDiagChannelIfIdle(projectId);
       };
-    }, [projectId]);
+    }, [projectId, scope]);
 
     return snapshot;
   }
@@ -436,7 +442,7 @@ export function activate(sdk: AtelierHostSDK): void {
               surfaceId: 'code-viewer',
               resourceKey: CODE_EDITOR_RESOURCE_KEY,
               title: 'Code Editor',
-              params: { path: merged.activePath },
+              params: { path: merged.activePath, ...(projectId ? { projectId } : {}) },
             });
           }
         } else if (current.tabs.length > 0) {
@@ -476,13 +482,14 @@ export function activate(sdk: AtelierHostSDK): void {
 
   function useEditorTabs(projectId: string | null): EditorTabsActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<EditorTabsState>(() => getTabsState(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: getTabsState(projectId) }));
+    const state = entry.scope === scope ? entry.value : getTabsState(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(getTabsState(projectId));
+      setEntry({ scope, value: getTabsState(projectId) });
       const listener = (changedScope: string, next: EditorTabsState) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       };
       tabsListeners.add(listener);
       void loadPersistedTabs(projectId);
@@ -742,15 +749,14 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const useAiTouchedFiles = (projectId: string | null): readonly AiTouchedFileEntry[] => {
     const key = scopeKey(projectId);
-    const [files, setFiles] = useState<readonly AiTouchedFileEntry[]>(() =>
-      aiTouchedStore.get(projectId),
-    );
+    const [entry, setEntry] = useState(() => ({ scope: key, value: aiTouchedStore.get(projectId) }));
+    const files = entry.scope === key ? entry.value : aiTouchedStore.get(projectId);
 
     useEffect(() => {
       ensureAiTouchedChannel(projectId);
-      setFiles(aiTouchedStore.get(projectId));
+      setEntry({ scope: key, value: aiTouchedStore.get(projectId) });
       return aiTouchedStore.subscribe((changedScope, next) => {
-        if (changedScope === key) setFiles(next);
+        if (changedScope === key) setEntry({ scope: key, value: next });
       });
     }, [key, projectId]);
 
@@ -771,13 +777,14 @@ export function activate(sdk: AtelierHostSDK): void {
 
   function useReferencesPanel(projectId: string | null): ReferencesPanelActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<ProjectReferencesPanelState>(() => refsStore.get(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: refsStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : refsStore.get(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(refsStore.get(projectId));
+      setEntry({ scope, value: refsStore.get(projectId) });
       return refsStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
 
@@ -813,13 +820,14 @@ export function activate(sdk: AtelierHostSDK): void {
 
   function useWorkspaceSearch(projectId: string | null): WorkspaceSearchActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<WorkspaceSearchState>(() => searchStore.get(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: searchStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : searchStore.get(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(searchStore.get(projectId));
+      setEntry({ scope, value: searchStore.get(projectId) });
       return searchStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
 
@@ -986,6 +994,7 @@ export function activate(sdk: AtelierHostSDK): void {
         title: 'Code Editor',
         params: {
           path: filePath,
+          ...(projectId ? { projectId } : {}),
           ...(highlightLine ? { highlightLine } : {}),
           ...(highlightColumn ? { highlightColumn } : {}),
         },

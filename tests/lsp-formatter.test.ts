@@ -1,7 +1,7 @@
 /**
  * @file 验证受控代码格式化执行器（Prettier / Biome 路由、超时保护、停用拦截与路径穿越护栏）。
  * @implementation 使用临时项目目录与受控 mock JS 格式化脚本验证 workspace node_modules 安全解析、biome.json 优先级与失败降级。
- * @updated 2026-12-21T08:36:00-08:00
+ * @updated 2026-12-22T06:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -481,6 +481,46 @@ test('formatProjectDocument retries shfmt without -filename when legacy shfmt v2
     assert.equal(invocations.length, 2);
     assert.ok(invocations[0]?.includes('-filename'));
     assert.deepEqual(invocations[1], ['-i', '2', '-']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument falls back to next candidate formatter when primary candidate fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-fallback-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-fallback-data-'));
+  try {
+    await writeFile(join(root, 'biome.json'), '{}\n', 'utf8');
+    await writeFile(join(root, 'index.ts'), 'const x=1\n', 'utf8');
+    const attempted: string[] = [];
+
+    const res = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'index.ts',
+      content: 'const x=1\n',
+      isExtensionEnabled: () => true,
+      resolveExecutable: async ({ extensionId }) => ({
+        source: 'system-path',
+        command: extensionId,
+        args: [],
+        entryPath: extensionId,
+      }),
+      runProcess: async ({ command }) => {
+        attempted.push(command);
+        if (command === 'formatter.biome') {
+          return { ok: false, stdout: '', stderr: 'biome failed' };
+        }
+        return { ok: true, stdout: 'const x = 1;\n' };
+      },
+    });
+
+    assert.deepEqual(attempted, ['formatter.biome', 'formatter.prettier']);
+    assert.equal(res.formatted, true);
+    assert.equal(res.formatterId, 'formatter.prettier');
+    assert.ok(res.edits.length >= 1);
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(dataDir, { recursive: true, force: true });

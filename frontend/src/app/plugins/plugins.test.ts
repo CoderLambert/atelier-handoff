@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-18T11:30:00+08:00
+ * @updated 2026-12-22T06:15:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -2706,4 +2706,69 @@ test('trusted-host surface with placement="route" derives a dedicated /plugins/$
   assert.ok(defEvents >= 2);
   unsubDefs();
   unsubRoute();
+});
+
+test('project-switch regression: TrustedHostPluginLoader.setActiveProjectId updates active project synchronously before sync()', async () => {
+  const registry = new TrustedPluginContributionRegistry();
+  const surfaces = new PluginSurfaceRegistry();
+  const toasts = new HostToastStore();
+  let capturedContext: { getActiveProjectId(): string | null } | null = null;
+  const digest = 'a'.repeat(64);
+
+  const loader = new TrustedHostPluginLoader({
+    registry,
+    surfaceRegistry: surfaces,
+    toasts,
+    importModule: async () => ({
+      activate: (sdk: { context: { getActiveProjectId(): string | null } }) => {
+        capturedContext = sdk.context;
+        return { dispose: () => {} };
+      },
+    }),
+  });
+
+  loader.setActiveProjectId('proj-A');
+  assert.equal(registry.getActiveProjectId(), 'proj-A');
+
+  const plugin = {
+    id: 'community.sync-proj-test',
+    manifest: {
+      id: 'community.sync-proj-test',
+      name: 'Sync Proj Test',
+      description: 'Tests synchronous activeProjectId sync',
+      version: '1.0.0',
+      apiVersion: 1 as const,
+      trustLevel: 'trusted-host' as const,
+      icon: 'folder-git-2' as const,
+      defaultEnabled: true,
+      uiEntry: 'ui/index.html',
+      uiBundle: 'dist/client/index.mjs',
+      permissions: [],
+      contributes: {},
+    },
+    source: { kind: 'local' as const, path: '/tmp/sync-proj-test' },
+    packageDigest: digest,
+    grantedPermissions: [],
+    trustLevel: 'trusted-host' as const,
+    trustedApprovedAt: '2026-12-22T00:00:00Z',
+    trustedApprovedDigest: digest,
+    installedAt: '2026-12-22T00:00:00Z',
+    updatedAt: '2026-12-22T00:00:00Z',
+    assetBaseUrl: '/plugin-assets/community.sync-proj-test/local',
+    hasServerEntry: false,
+  };
+
+  await loader.sync({
+    allowTrustedHostPlugins: true,
+    targets: [{ plugin, enabled: true }],
+    activeProjectId: 'proj-A',
+    isStreamingRun: false,
+  });
+  assert.ok(capturedContext);
+  assert.equal((capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(), 'proj-A');
+
+  // Switching project synchronously before async sync() must immediately update registry and SDK context
+  loader.setActiveProjectId('proj-B');
+  assert.equal(registry.getActiveProjectId(), 'proj-B');
+  assert.equal((capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(), 'proj-B');
 });

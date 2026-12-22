@@ -1,15 +1,16 @@
 /**
  * @file 极薄 L2 系统工具链（go / uv）隔离安装器，严禁依赖本机 npm。
  * @implementation 支持 go install 隔离 GOBIN + GOTOOLCHAIN=auto + 超时 GOPROXY 回退，以及 uv 隔离虚拟环境安装；全程遵循先停进程后原子切换（beforeSwap）、计算真实 SHA-256 integrity 与失败零残留回滚。
- * @updated 2026-12-22T05:06:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';
+import { acquireExtensionInstallLock } from './release-installer.js';
 import { managedPackageDir, type InstallReceipt } from './resolver.js';
 
 const execFileAsync = promisify(execFile);
@@ -141,15 +142,36 @@ async function atomicSwapWithReceipt(params: {
   return params.receipt;
 }
 
+async function rewriteVenvShebangs(
+  binDir: string,
+  stagingDir: string,
+  finalDir: string,
+): Promise<void> {
+  const entries = await readdir(binDir, { withFileTypes: true }).catch(() => []);
+  const fromPrefix = `#!${stagingDir}`;
+  const toPrefix = `#!${finalDir}`;
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const filePath = join(binDir, entry.name);
+    const buf = await readFile(filePath).catch(() => null);
+    if (!buf || buf.length < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) continue;
+    const newlineIdx = buf.indexOf(0x0a);
+    const firstLine = buf.subarray(0, newlineIdx >= 0 ? newlineIdx : buf.length).toString('utf8');
+    if (!firstLine.startsWith(fromPrefix)) continue;
+    const updatedLine = `${toPrefix}${firstLine.slice(fromPrefix.length)}`;
+    const rest = newlineIdx >= 0 ? buf.subarray(newlineIdx) : Buffer.alloc(0);
+    await writeFile(filePath, Buffer.concat([Buffer.from(updatedLine, 'utf8'), rest]));
+  }
+}
+
 export async function installViaGoToolchain(
   options: GoToolchainInstallOptions,
 ): Promise<InstallReceipt> {
   assertSafeExtensionId(options.extensionId);
+  const lockPath = await acquireExtensionInstallLock(options.dataDir, options.extensionId);
   const packagesRoot = resolve(join(options.dataDir, 'editor-extensions', 'packages'));
-  await mkdir(packagesRoot, { recursive: true, mode: 0o700 });
   const stagingDir = join(packagesRoot, `.staging-${options.extensionId}-${randomUUID()}`);
   const binDir = join(stagingDir, 'bin');
-  await mkdir(binDir, { recursive: true, mode: 0o700 });
 
   const execFn = options.execImpl ?? defaultExec;
   const goBin = options.goBinary ?? 'go';
@@ -160,6 +182,7 @@ export async function installViaGoToolchain(
   const exeName = process.platform === 'win32' ? `${options.binaryName}.exe` : options.binaryName;
 
   try {
+    await mkdir(binDir, { recursive: true, mode: 0o700 });
     const runGoInstall = async (goproxy: string) =>
       execFn(goBin, ['install', options.packageSpec], {
         cwd: stagingDir,
@@ -216,6 +239,7 @@ export async function installViaGoToolchain(
     });
   } finally {
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+    await unlink(lockPath).catch(() => undefined);
   }
 }
 
@@ -223,11 +247,11 @@ export async function installViaUvToolchain(
   options: UvToolchainInstallOptions,
 ): Promise<InstallReceipt> {
   assertSafeExtensionId(options.extensionId);
+  const lockPath = await acquireExtensionInstallLock(options.dataDir, options.extensionId);
   const packagesRoot = resolve(join(options.dataDir, 'editor-extensions', 'packages'));
-  await mkdir(packagesRoot, { recursive: true, mode: 0o700 });
   const stagingDir = join(packagesRoot, `.staging-${options.extensionId}-${randomUUID()}`);
   const venvDir = join(stagingDir, 'venv');
-  await mkdir(stagingDir, { recursive: true, mode: 0o700 });
+  const finalDir = managedPackageDir(options.dataDir, options.extensionId);
 
   const execFn = options.execImpl ?? defaultExec;
   const uvBin = options.uvBinary ?? 'uv';
@@ -239,6 +263,7 @@ export async function installViaUvToolchain(
   const exeName = isWin ? `${options.binaryName}.exe` : options.binaryName;
 
   try {
+    await mkdir(stagingDir, { recursive: true, mode: 0o700 });
     await execFn(uvBin, ['venv', venvDir], {
       cwd: stagingDir,
       env: { ...baseEnv },
@@ -260,6 +285,7 @@ export async function installViaUvToolchain(
       throw new AppError('INVALID_INPUT', `uv pip install 未生成预期可执行文件: ${exeName}`, 500);
     }
     if (!isWin) {
+      await rewriteVenvShebangs(join(venvDir, binSubdir), stagingDir, finalDir);
       await chmod(entryAbs, 0o755);
     }
     const integrity = await computeFileIntegrity(entryAbs);
@@ -285,5 +311,6 @@ export async function installViaUvToolchain(
     });
   } finally {
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+    await unlink(lockPath).catch(() => undefined);
   }
 }

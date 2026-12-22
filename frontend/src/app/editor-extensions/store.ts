@@ -1,7 +1,7 @@
 /**
  * @file 维护前端单一响应式编辑器扩展状态缓存（EditorExtensionsClientStore）。
  * @implementation 按 projectId 缓存扩展快照、订阅 editor-extensions.updated SSE 自动刷新并向已挂载的 MonacoExtensionHost 推送变更，零 React 依赖。
- * @updated 2026-12-21T03:32:00-08:00
+ * @updated 2026-12-22T06:08:00-08:00
  */
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
 import { listEditorExtensions } from '@/api/editor-extensions';
@@ -62,6 +62,11 @@ function ensureSseSubscription(): void {
   sseBound = true;
   subscribeEditorExtensionsUpdated((event) => {
     if (event.projectId === null) {
+      for (const cachedKey of [...snapshots.keys()]) {
+        if (!subscribers.has(cachedKey)) {
+          snapshots.delete(cachedKey);
+        }
+      }
       for (const key of [...subscribers.keys()]) {
         void refreshEditorExtensionsSnapshot(key === GLOBAL_KEY ? null : key);
       }
@@ -70,6 +75,8 @@ function ensureSseSubscription(): void {
     const targetKey = keyForProject(event.projectId);
     if (subscribers.has(targetKey)) {
       void refreshEditorExtensionsSnapshot(event.projectId);
+    } else {
+      snapshots.delete(targetKey);
     }
   });
 }

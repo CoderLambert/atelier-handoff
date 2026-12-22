@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-22T03:51:00-08:00
+ * @updated 2026-12-22T06:05:00-08:00
  */
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -297,9 +297,9 @@ export function createLspManager(options: LspManagerOptions): LspManager {
             emitDiagnostics(merged);
           },
           onBroken: (reason) => {
+            if (isStaleSpawn()) return;
             clients.delete(key);
             clearAndEmitServerBuckets(projectId, spec.serverId);
-            if (isStaleSpawn()) return;
             broken.set(key, {
               projectId,
               serverId: spec.serverId,
@@ -848,7 +848,26 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     async closeDocument(projectId, relativePath) {
       const projectRoot = requireProjectRoot(projectId);
       const { normalizedRelative } = await resolveSafeFile(projectRoot, relativePath, true);
-      const activeForProject = [...clients.values()].filter((rec) => rec.projectId === projectId);
+      const ext = extname(normalizedRelative).toLowerCase();
+      const lowerBase = extractFileBasename(normalizedRelative).toLowerCase();
+      const matchingServerIds = new Set(
+        adapters
+          .filter((adapter) => {
+            if (ext && adapter.extensions.includes(ext)) return true;
+            if (lowerBase && adapter.filenames?.some((name) => name.toLowerCase() === lowerBase)) {
+              return true;
+            }
+            if (ext && options.getHostExtensions) {
+              const extra = options.getHostExtensions(projectId, adapter.id);
+              if (extra.some((candidate) => candidate.toLowerCase() === ext)) return true;
+            }
+            return false;
+          })
+          .map((adapter) => adapter.id),
+      );
+      const activeForProject = [...clients.values()].filter(
+        (rec) => rec.projectId === projectId && matchingServerIds.has(rec.client.serverId),
+      );
       await Promise.allSettled(
         activeForProject.map((rec) => rec.client.closeDocument(normalizedRelative)),
       );
@@ -950,18 +969,29 @@ export function createLspManager(options: LspManagerOptions): LspManager {
 
     async disposeProject(projectId) {
       bumpProjectEpoch(projectId);
-      diagnosticBuckets.clearProject(projectId);
-      externalReadRoots.clearProject(projectId);
+      const affectedServerIds = new Set<string>();
       const disposals: Promise<void>[] = [];
       for (const [key, rec] of clients.entries()) {
         if (rec.projectId === projectId) {
+          affectedServerIds.add(rec.client.serverId);
           clients.delete(key);
           disposals.push(rec.client.dispose());
+        }
+      }
+      for (const [key, entry] of spawning.entries()) {
+        if (entry.projectId === projectId) {
+          affectedServerIds.add(entry.serverId);
+          spawning.delete(key);
         }
       }
       for (const [key, b] of broken.entries()) {
         if (b.projectId === projectId) broken.delete(key);
       }
+      for (const serverId of affectedServerIds) {
+        clearAndEmitServerBuckets(projectId, serverId);
+      }
+      diagnosticBuckets.clearProject(projectId);
+      externalReadRoots.clearProject(projectId);
       await Promise.allSettled(disposals);
     },
 
