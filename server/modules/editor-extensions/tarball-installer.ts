@@ -4,7 +4,6 @@
  * @updated 2026-12-22T03:37:00-08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { isIP } from 'node:net';
 import {
   chmod,
   mkdir,
@@ -26,7 +25,10 @@ import type {
   EditorExtensionRegistryMode,
 } from '#shared/editor-extensions/index.js';
 import { isPathInside } from '#server/infra/platform/path.js';
+import { assertSafeExternalHttpsUrl, safeFetchBuffer } from './network-guard.js';
 import { managedPackageDir, readPackageJsonInfo, type InstallReceipt } from './resolver.js';
+
+export { assertSafeExternalHttpsUrl };
 
 const NPMJS_REGISTRY = 'https://registry.npmjs.org';
 const NPMMIRROR_REGISTRY = 'https://registry.npmmirror.com';
@@ -49,59 +51,6 @@ export interface TarballInstallOptions {
 interface LockPayload {
   readonly pid: number;
   readonly startedAt: number;
-}
-
-function isPrivateOrLoopbackIp(host: string): boolean {
-  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
-  const lower = bare.toLowerCase();
-  const ipVersion = isIP(lower);
-  if (ipVersion === 4) {
-    const parts = lower.split('.').map((p) => Number.parseInt(p, 10));
-    const [a = 0, b = 0] = parts;
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    return false;
-  }
-  if (ipVersion === 6) {
-    if (lower === '::1' || lower === '::') return true;
-    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-    if (/^fe[89ab]/u.test(lower)) return true;
-    if (lower.startsWith('::ffff:')) {
-      return isPrivateOrLoopbackIp(lower.slice('::ffff:'.length));
-    }
-    return false;
-  }
-  return false;
-}
-
-export function assertSafeExternalHttpsUrl(rawUrl: string, label: string): URL {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    throw new AppError('INVALID_INPUT', `${label}不是合法的 URL: ${rawUrl}`, 400);
-  }
-  if (parsed.protocol !== 'https:') {
-    throw new AppError('INVALID_INPUT', `${label}仅允许使用 HTTPS 协议。`, 400);
-  }
-  if (parsed.username || parsed.password) {
-    throw new AppError('INVALID_INPUT', `${label}不允许包含内嵌认证凭据。`, 400);
-  }
-  const hostname = parsed.hostname.toLowerCase();
-  if (
-    !hostname ||
-    hostname === 'localhost' ||
-    hostname.endsWith('.localhost') ||
-    hostname.endsWith('.local') ||
-    hostname.endsWith('.internal') ||
-    isPrivateOrLoopbackIp(hostname)
-  ) {
-    throw new AppError('INVALID_INPUT', `${label}不允许指向回环或内网地址: ${hostname}`, 400);
-  }
-  return parsed;
 }
 
 function resolveRegistryUrls(
@@ -337,21 +286,18 @@ async function fetchPackageVersionMeta(
   registryUrl: string,
   packageName: string,
   versionTag: string,
-  fetchImpl: typeof fetch,
+  fetchImpl?: typeof fetch,
 ): Promise<RegistryPackageVersionMeta> {
   const url = `${registryUrl}/${encodePackageNameForRegistry(packageName)}/${encodeURIComponent(versionTag)}`;
-  assertSafeExternalHttpsUrl(url, 'Registry 元数据地址');
-  const response = await fetchImpl(url, {
+  const { buffer } = await safeFetchBuffer({
+    url,
+    label: 'Registry 元数据地址',
     headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(METADATA_TIMEOUT_MS),
+    timeoutMs: METADATA_TIMEOUT_MS,
+    maxBytes: 4 * 1024 * 1024,
+    fetchImpl,
   });
-  if (response.url) {
-    assertSafeExternalHttpsUrl(response.url, 'Registry 重定向地址');
-  }
-  if (!response.ok) {
-    throw new Error(`Registry ${registryUrl} returned HTTP ${response.status}`);
-  }
-  const data = (await response.json()) as {
+  const data = JSON.parse(buffer.toString('utf8')) as {
     version?: unknown;
     dist?: { tarball?: unknown; integrity?: unknown };
   };
@@ -416,7 +362,7 @@ async function assertNoUnbundledRuntimeDependencies(stagingDir: string): Promise
 export async function installManagedExtensionPackage(
   options: TarballInstallOptions,
 ): Promise<InstallReceipt> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl;
   const registries = resolveRegistryUrls(options.registryMode, options.customRegistryUrl);
   const lockPath = await acquireInstallLock(options.dataDir, options.extensionId);
   const packagesDir = resolve(join(options.dataDir, 'editor-extensions', 'packages'));
@@ -454,7 +400,9 @@ export async function installManagedExtensionPackage(
           pkgMeta = await fetchPackageVersionMeta(registryUrl, packageName, versionTag, fetchImpl);
           break;
         } catch (error) {
-          if (error instanceof AppError) throw error;
+          if (error instanceof AppError && error.code !== 'UPSTREAM_ERROR' && error.code !== 'TIMEOUT') {
+            throw error;
+          }
           lastError = error;
         }
       }
@@ -463,24 +411,13 @@ export async function installManagedExtensionPackage(
         throw new AppError('INTERNAL_ERROR', `拉取扩展包元数据失败: ${detail}`, 502);
       }
 
-      assertSafeExternalHttpsUrl(pkgMeta.tarballUrl, 'Tarball 下载地址');
-      const tarballRes = await fetchImpl(pkgMeta.tarballUrl, {
-        signal: AbortSignal.timeout(TARBALL_TIMEOUT_MS),
+      const { buffer: tarGzBuffer } = await safeFetchBuffer({
+        url: pkgMeta.tarballUrl,
+        label: 'Tarball 下载地址',
+        timeoutMs: TARBALL_TIMEOUT_MS,
+        maxBytes: MAX_TARBALL_BYTES,
+        fetchImpl,
       });
-      if (tarballRes.url) {
-        assertSafeExternalHttpsUrl(tarballRes.url, 'Tarball 重定向地址');
-      }
-      if (!tarballRes.ok) {
-        throw new AppError(
-          'INTERNAL_ERROR',
-          `下载扩展包 Tarball 失败 (HTTP ${tarballRes.status})。`,
-          502,
-        );
-      }
-      const tarGzBuffer = Buffer.from(await tarballRes.arrayBuffer());
-      if (tarGzBuffer.length > MAX_TARBALL_BYTES) {
-        throw new AppError('INVALID_INPUT', '下载的扩展包超出安全体积上限。', 413);
-      }
 
       if (!verifySha512Integrity(tarGzBuffer, pkgMeta.integrity)) {
         throw new AppError('INVALID_INPUT', '扩展包 SHA-512 完整性校验失败，已拒绝安装。', 400);
