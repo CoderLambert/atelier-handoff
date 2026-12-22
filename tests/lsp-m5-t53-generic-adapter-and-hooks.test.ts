@@ -12,7 +12,10 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import type { EditorExtensionManifest } from '#shared/editor-extensions/index.js';
 import { createStdioLspClient } from '#server/modules/lsp/jsonrpc-client.js';
-import { createDefaultLspAdapters } from '#server/modules/lsp/registry.js';
+import {
+  createDefaultLspAdapters,
+  createPythonServerAdapter,
+} from '#server/modules/lsp/registry.js';
 import { resolveToolchainProbeDirs } from '#server/modules/lsp/toolchain-paths.js';
 import { createGenericLspAdapter, deepMergeSettings } from '#server/modules/lsp/generic-adapter.js';
 import { getLspAdapterHook } from '#server/modules/lsp/hooks/index.js';
@@ -327,4 +330,109 @@ test('community-adapters.ts is removed and createDefaultLspAdapters returns all 
     adapters.map((a) => a.id),
     ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java'],
   );
+});
+
+test('T5.3 review regression: pylsp fallback omits pyright defaultSettings in resolveSettings', async () => {
+  await withTempDir(async (dir) => {
+    const binDir = join(dir, 'bin');
+    const projectRoot = join(dir, 'py-app');
+    await mkdir(projectRoot, { recursive: true });
+    await createFakeExecutable(join(binDir, 'pylsp'));
+
+    const adapter = createPythonServerAdapter({
+      env: { PATH: binDir },
+      homeDir: dir,
+      platform: 'linux',
+    });
+    const spawnSpec = await adapter.resolveSpawn(projectRoot, projectRoot, undefined, 'proj-py');
+    assert.ok(spawnSpec);
+    assert.equal(spawnSpec.command, join(binDir, 'pylsp'));
+    assert.equal(spawnSpec.defaultSettings, undefined);
+
+    const resolvedSettings = await adapter.resolveSettings?.(projectRoot, projectRoot, 'proj-py');
+    assert.equal(resolvedSettings, null);
+  });
+});
+
+test('T5.3 review regression: attachSessionBridge setup/dispose errors are safely contained without leaking child processes', async () => {
+  await withTempDir(async (dir) => {
+    const mockServerPath = join(dir, 'mock-lsp.mjs');
+    await writeFile(
+      mockServerPath,
+      [
+        'let buf = Buffer.alloc(0);',
+        'function send(msg) {',
+        "  const body = Buffer.from(JSON.stringify(msg), 'utf8');",
+        '  process.stdout.write(`Content-Length: ${body.length}\\r\\n\\r\\n`);',
+        '  process.stdout.write(body);',
+        '}',
+        "process.stdin.on('data', (chunk) => {",
+        '  buf = Buffer.concat([buf, chunk]);',
+        '  while (true) {',
+        "    const headerEnd = buf.indexOf('\\r\\n\\r\\n');",
+        '    if (headerEnd === -1) break;',
+        "    const header = buf.subarray(0, headerEnd).toString('utf8');",
+        '    const match = /Content-Length:\\s*(\\d+)/i.exec(header);',
+        '    if (!match) break;',
+        '    const len = Number(match[1]);',
+        '    const total = headerEnd + 4 + len;',
+        '    if (buf.length < total) break;',
+        "    const msg = JSON.parse(buf.subarray(headerEnd + 4, total).toString('utf8'));",
+        '    buf = buf.subarray(total);',
+        "    if (msg.method === 'initialize') {",
+        "      send({ jsonrpc: '2.0', id: msg.id, result: { capabilities: {} } });",
+        "    } else if (msg.method === 'shutdown') {",
+        "      send({ jsonrpc: '2.0', id: msg.id, result: null });",
+        "    } else if (msg.method === 'exit') {",
+        '      process.exit(0);',
+        '    }',
+        '  }',
+        '});',
+      ].join('\n'),
+      'utf8',
+    );
+
+    // 1. Setup throw is caught inside try/catch -> LSP_INIT_FAILED
+    await assert.rejects(
+      () =>
+        createStdioLspClient({
+          spec: {
+            serverId: 'test-throw-setup',
+            backend: 'stdio',
+            languageIds: ['json'],
+            root: dir,
+            command: process.execPath,
+            args: [mockServerPath],
+            attachSessionBridge: () => {
+              throw new Error('bridge init boom');
+            },
+          },
+          projectId: 'p1',
+          projectRoot: dir,
+          onDiagnostics: () => undefined,
+          onBroken: () => undefined,
+        }),
+      /LSP 初始化失败/,
+    );
+
+    // 2. Dispose throw does not abort client teardown
+    const client = await createStdioLspClient({
+      spec: {
+        serverId: 'test-throw-dispose',
+        backend: 'stdio',
+        languageIds: ['json'],
+        root: dir,
+        command: process.execPath,
+        args: [mockServerPath],
+        attachSessionBridge: () => () => {
+          throw new Error('bridge dispose boom');
+        },
+      },
+      projectId: 'p1',
+      projectRoot: dir,
+      onDiagnostics: () => undefined,
+      onBroken: () => undefined,
+    });
+    await assert.doesNotReject(() => client.dispose());
+  });
 });

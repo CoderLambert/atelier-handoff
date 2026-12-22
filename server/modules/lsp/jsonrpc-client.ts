@@ -647,17 +647,31 @@ export async function createStdioLspClient(options: {
     return { applied: true };
   });
 
-  const disposeSessionBridge = spec.attachSessionBridge?.({
-    connection,
-    serverId: spec.serverId,
-    root: spec.root,
-    projectRoot,
-    projectId,
-  });
-
-  connection.listen();
+  let disposeSessionBridge: (() => void) | undefined;
+  const safeDisposeSessionBridge = () => {
+    const fn = disposeSessionBridge;
+    disposeSessionBridge = undefined;
+    if (!fn) return;
+    try {
+      fn();
+    } catch {
+      // Ignore session bridge cleanup errors so teardown always completes.
+    }
+  };
 
   try {
+    const bridgeDisposer = spec.attachSessionBridge?.({
+      connection,
+      serverId: spec.serverId,
+      root: spec.root,
+      projectRoot,
+      projectId,
+    });
+    if (typeof bridgeDisposer === 'function') {
+      disposeSessionBridge = bridgeDisposer;
+    }
+
+    connection.listen();
     const rootUri = pathToFileURL(spec.root).href;
     const initResult = await sendCancellableRequest(
       (token) =>
@@ -798,7 +812,7 @@ export async function createStdioLspClient(options: {
     state = 'ready';
   } catch (error) {
     disposed = true;
-    disposeSessionBridge?.();
+    safeDisposeSessionBridge();
     await fileWatcherBridge.dispose();
     connection.dispose();
     proc.kill();
@@ -1585,7 +1599,7 @@ export async function createStdioLspClient(options: {
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
       notifyCapabilityChange();
       capabilityWaiters.clear();
-      disposeSessionBridge?.();
+      safeDisposeSessionBridge();
       await fileWatcherBridge.dispose();
 
       try {

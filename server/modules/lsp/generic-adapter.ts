@@ -221,11 +221,18 @@ export function createGenericLspAdapter(
   const hook = getLspAdapterHook(launchSpec.hookId);
   const { languageIds, extensions, filenames } = deriveLanguageMetadata(manifest.languages);
 
+  const applyDefaultSettingsByScope = new Map<string, boolean>();
+  const scopeKey = (root: string, projectId?: string) => `${projectId ?? ''}::${root}`;
+
   const buildMergedSettings = (
     projectId?: string,
+    includeDefaultSettings = true,
   ): Readonly<Record<string, Readonly<Record<string, unknown>>>> | undefined => {
     const userSettings = context?.getSettings?.(projectId);
-    const merged = deepMergeSettings(launchSpec.defaultSettings, userSettings);
+    const merged = deepMergeSettings(
+      includeDefaultSettings ? launchSpec.defaultSettings : undefined,
+      userSettings,
+    );
     return toTypedSettingsRecord(merged);
   };
 
@@ -246,8 +253,9 @@ export function createGenericLspAdapter(
       });
     },
 
-    async resolveSettings(_root, _projectRoot, projectId) {
-      return buildMergedSettings(projectId) ?? null;
+    async resolveSettings(root, _projectRoot, projectId) {
+      const includeDefaults = applyDefaultSettingsByScope.get(scopeKey(root, projectId)) ?? true;
+      return buildMergedSettings(projectId, includeDefaults) ?? null;
     },
 
     async resolveSpawn(
@@ -263,7 +271,7 @@ export function createGenericLspAdapter(
       };
 
       let candidateSpec: LspServerSpawnSpec | null = null;
-      if (launchSpec.hookId !== 'typescript') {
+      if (!hook?.replacesDefaultProbe) {
         const probed = await resolveDefaultSpawnCandidate({
           manifest,
           launchSpec,
@@ -274,9 +282,8 @@ export function createGenericLspAdapter(
           context,
         });
         if (probed) {
-          const mergedSettings = probed.applyDefaultSettings
-            ? buildMergedSettings(projectId)
-            : undefined;
+          applyDefaultSettingsByScope.set(scopeKey(root, projectId), probed.applyDefaultSettings);
+          const mergedSettings = buildMergedSettings(projectId, probed.applyDefaultSettings);
           candidateSpec = {
             serverId,
             backend: 'stdio',

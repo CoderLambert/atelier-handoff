@@ -14,6 +14,7 @@ export interface LspHookRuntimeContext {
 }
 
 export interface LspAdapterHook {
+  readonly replacesDefaultProbe?: boolean;
   resolveRootOverride?(params: {
     readonly absoluteFilePath: string;
     readonly projectRoot: string;

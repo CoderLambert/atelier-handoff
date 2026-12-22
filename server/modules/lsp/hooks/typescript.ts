@@ -103,6 +103,7 @@ async function detectBuiltinTypeScript7Lsp(): Promise<{
 }
 
 export const typescriptLspHook: LspAdapterHook = {
+  replacesDefaultProbe: true,
   async prepareSpawn({
     root,
     projectRoot,
