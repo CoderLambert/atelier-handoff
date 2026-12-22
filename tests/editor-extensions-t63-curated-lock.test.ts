@@ -101,6 +101,11 @@ test('T6.3: every native-release lock artifact uses official HTTPS host and 64-h
           /^[0-9a-f]{64}$/u,
           `${entry.extensionId}[${targetKey}] sha256 must be 64 lowercase hex chars`,
         );
+        assert.notEqual(
+          artifact.sha256,
+          'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+          `${entry.extensionId}[${targetKey}] must not use empty-file placeholder SHA-256`,
+        );
       }
     }
   }
@@ -114,7 +119,7 @@ test('T6.3: every native-release lock artifact uses official HTTPS host and 64-h
 
   const zigLinux = resolveCuratedReleaseArtifact('lsp.zig', 'linux', 'x64');
   assert.ok(zigLinux);
-  assert.equal(zigLinux.format, 'tar.gz');
+  assert.equal(zigLinux.format, 'tar.xz');
 });
 
 test('T6.3: Vue LSP is pinned to @vue/language-server@2.2.x single-process hybridMode: false + typescript.tsdk', async () => {
@@ -183,6 +188,58 @@ test('T6.3: language-descriptors covers new languages and EditorExtensionService
     const zigItem = snapshot.items.find((i) => i.manifest.id === 'lsp.zig');
     assert.ok(zigItem);
     assert.equal(zigItem.installState, 'not-installed');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('T6.3 regression: tarball-installer honors pinned packageSpec.versionTag (Vue 2.2.8) and archive-stream supports raw binaries', async () => {
+  const { installManagedExtensionPackage } = await import(
+    '../server/modules/editor-extensions/tarball-installer.js'
+  );
+  const { extractArchiveStreamSafely } = await import(
+    '../server/modules/editor-extensions/archive-stream.js'
+  );
+  const { readFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(join(tmpdir(), 'atelier-t63-reg-'));
+  try {
+    // 1. Verify raw binary extraction (marksman)
+    const rawBin = join(dir, 'marksman-linux-x64');
+    await writeFile(rawBin, '#!/bin/sh\necho marksman\n', 'utf8');
+    const outDir = join(dir, 'raw-out');
+    const extracted = await extractArchiveStreamSafely(rawBin, outDir, {
+      format: 'raw',
+      singleFileName: 'marksman',
+    });
+    assert.equal(extracted, 1);
+    assert.equal(await readFile(join(outDir, 'marksman'), 'utf8'), '#!/bin/sh\necho marksman\n');
+
+    // 2. Verify installManagedExtensionPackage requests pinned 2.2.8 metadata URL, not latest
+    const requestedUrls: string[] = [];
+    const vueManifest = BUILTIN_LSP_EXTENSIONS.find((m) => m.id === 'lsp.vue');
+    assert.ok(vueManifest?.packageSpec);
+    await assert.rejects(
+      () =>
+        installManagedExtensionPackage({
+          dataDir: dir,
+          extensionId: 'lsp.vue',
+          spec: vueManifest.packageSpec!,
+          registryMode: 'npmjs',
+          fetchImpl: async (input) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+            requestedUrls.push(url);
+            return new Response('stop-after-url-check', { status: 500 });
+          },
+        }),
+    );
+    assert.ok(
+      requestedUrls.some((u) => u.endsWith('/@vue%2Flanguage-server/2.2.8')),
+      `Expected pinned 2.2.8 request, got: ${requestedUrls.join(', ')}`,
+    );
+    assert.ok(
+      !requestedUrls.some((u) => u.endsWith('/@vue%2Flanguage-server/latest')),
+      'Must never request @vue/language-server/latest when versionTag is pinned',
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

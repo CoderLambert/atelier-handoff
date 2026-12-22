@@ -427,7 +427,7 @@ export async function installManagedExtensionPackage(
       return pkgMeta;
     };
 
-    const meta = await fetchAndExtractPackage(targetPackageName, 'latest', stagingDir);
+    const meta = await fetchAndExtractPackage(targetPackageName, options.spec.versionTag ?? 'latest', stagingDir);
     for (const companion of options.spec.companionPackages ?? []) {
       const companionDir = resolve(stagingDir, companion.targetSubdir);
       if (!isPathInside(stagingDir, companionDir) || companionDir === resolve(stagingDir)) {

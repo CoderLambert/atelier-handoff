@@ -3,7 +3,9 @@
  * @implementation 逐块流式解压写入磁盘，按解压字节上限熔断并拦截符号链接、硬链接与路径穿越。
  * @updated 2026-12-22T04:41:00-08:00
  */
+import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { mkdir } from 'node:fs/promises';
 import { dirname, normalize, resolve } from 'node:path';
 import { createGunzip } from 'node:zlib';
@@ -70,22 +72,17 @@ function parsePaxRecords(payload: Buffer): Record<string, string> {
 }
 
 
-export async function extractTarGzStream(
-  archivePath: string,
+async function extractTarReadableStream(
+  tarStream: Readable,
   destDir: string,
   stripComponents: number,
   maxExtractedBytes: number,
+  onCleanup: () => void,
 ): Promise<number> {
   const resolvedDest = resolve(destDir);
   await mkdir(resolvedDest, { recursive: true, mode: 0o700 });
 
-  const fileStream = createReadStream(archivePath);
-  const gunzip = createGunzip();
-  fileStream.on('error', (err) => {
-    gunzip.destroy(err);
-  });
-  fileStream.pipe(gunzip);
-  const iter = gunzip[Symbol.asyncIterator]();
+  const iter = tarStream[Symbol.asyncIterator]();
   let pending = Buffer.alloc(0);
   let eof = false;
   let totalExtracted = 0;
@@ -236,10 +233,56 @@ export async function extractTarGzStream(
       }
     }
   } finally {
-    fileStream.destroy();
-    gunzip.destroy();
+    onCleanup();
   }
 
   return extractedFiles;
+}
+
+export async function extractTarGzStream(
+  archivePath: string,
+  destDir: string,
+  stripComponents: number,
+  maxExtractedBytes: number,
+): Promise<number> {
+  const fileStream = createReadStream(archivePath);
+  const gunzip = createGunzip();
+  fileStream.on('error', (err) => {
+    gunzip.destroy(err);
+  });
+  fileStream.pipe(gunzip);
+  return extractTarReadableStream(gunzip, destDir, stripComponents, maxExtractedBytes, () => {
+    fileStream.destroy();
+    gunzip.destroy();
+  });
+}
+
+export async function extractTarXzStream(
+  archivePath: string,
+  destDir: string,
+  stripComponents: number,
+  maxExtractedBytes: number,
+): Promise<number> {
+  const child = spawn('xz', ['-dc', archivePath], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderrText = '';
+  child.stderr.on('data', (chunk: Buffer) => {
+    if (stderrText.length < 512) stderrText += chunk.toString('utf8');
+  });
+  child.on('error', (err) => {
+    child.stdout.destroy(
+      new AppError('INVALID_INPUT', `无法调用系统 xz 解压 .tar.xz 归档: ${err.message}`, 500),
+    );
+  });
+  const count = await extractTarReadableStream(
+    child.stdout,
+    destDir,
+    stripComponents,
+    maxExtractedBytes,
+    () => {
+      child.stdout.destroy();
+      if (!child.killed) child.kill('SIGKILL');
+    },
+  );
+  return count;
 }
 

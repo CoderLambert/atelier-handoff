@@ -11,6 +11,8 @@ import {
 } from '../server/modules/editor-extensions/curated-tools-lock.js';
 import { isOfficialWhitelistedHost } from '../server/modules/editor-extensions/network-guard.js';
 
+const EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+
 const USER_AGENT =
   'Mozilla/5.0 (compatible; Google-Agent; +https://developers.google.com/crawling/docs/crawlers-fetchers/google-agent)';
 
@@ -30,7 +32,21 @@ function runOfflineCheck(): number {
     }
   }
 
+  const catalogById = new Map(BUILTIN_LSP_EXTENSIONS.map((m) => [m.id, m]));
   for (const entry of CURATED_TOOLS_LOCK) {
+    const manifest = catalogById.get(entry.extensionId);
+    if (!manifest) {
+      errors.push(`Orphan curated lock entry missing from catalog: ${entry.extensionId}`);
+      continue;
+    }
+    if (entry.installChannel === 'npm-tarball' && entry.npmPackage) {
+      if (manifest.packageSpec?.packageName !== entry.npmPackage.packageName) {
+        errors.push(`npmPackage mismatch for ${entry.extensionId}`);
+      }
+      if (manifest.packageSpec?.versionTag && manifest.packageSpec.versionTag !== entry.version) {
+        errors.push(`versionTag mismatch for ${entry.extensionId}: catalog=${manifest.packageSpec.versionTag} lock=${entry.version}`);
+      }
+    }
     if (entry.extensionId === 'lsp.vue' && !/^2\.2\./u.test(entry.version)) {
       errors.push(`lsp.vue must stay pinned to 2.2.x single-process mode, got ${entry.version}`);
     }
@@ -53,8 +69,25 @@ function runOfflineCheck(): number {
         if (!isOfficialWhitelistedHost(parsed.hostname)) {
           errors.push(`Host not in official whitelist for ${entry.extensionId}[${target}]: ${parsed.hostname}`);
         }
-        if (!/^[0-9a-f]{64}$/u.test(artifact.sha256)) {
-          errors.push(`Invalid SHA-256 format for ${entry.extensionId}[${target}]: ${artifact.sha256}`);
+        if (
+          !/^[0-9a-f]{64}$/u.test(artifact.sha256) ||
+          artifact.sha256 === EMPTY_SHA256 ||
+          /^([0-9a-f])\1{63}$/u.test(artifact.sha256)
+        ) {
+          errors.push(`Invalid or placeholder SHA-256 for ${entry.extensionId}[${target}]: ${artifact.sha256}`);
+        }
+        const lowerPath = parsed.pathname.toLowerCase();
+        if (artifact.format === 'tar.gz' && !lowerPath.endsWith('.tar.gz') && !lowerPath.endsWith('.tgz')) {
+          errors.push(`Format tar.gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+        }
+        if (artifact.format === 'tar.xz' && !lowerPath.endsWith('.tar.xz')) {
+          errors.push(`Format tar.xz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+        }
+        if (artifact.format === 'zip' && !lowerPath.endsWith('.zip')) {
+          errors.push(`Format zip mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+        }
+        if (artifact.format === 'gz' && (!lowerPath.endsWith('.gz') || lowerPath.endsWith('.tar.gz'))) {
+          errors.push(`Format gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
         }
       }
     }

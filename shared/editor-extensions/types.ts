@@ -80,6 +80,7 @@ export type EditorExtensionCompanionPackage = z.infer<typeof editorExtensionComp
 
 export const editorExtensionPackageSpecSchema = z.looseObject({
   packageName: z.string().min(1),
+  versionTag: z.string().min(1).optional(),
   binName: z.string().min(1),
   defaultEntryRelativePath: z.string().min(1).optional(),
   platformPackages: z.record(z.string(), editorExtensionPlatformPackageSchema).optional(),

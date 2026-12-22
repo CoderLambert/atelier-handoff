@@ -13,12 +13,12 @@ import { createGunzip } from 'node:zlib';
 import yauzl from 'yauzl';
 import { AppError } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';
-import { extractTarGzStream, sanitizeArchiveEntryPath } from './tar-stream.js';
+import { extractTarGzStream, extractTarXzStream, sanitizeArchiveEntryPath } from './tar-stream.js';
 
 export const MAX_COMPRESSED_BYTES = 250 * 1024 * 1024;
 export const MAX_EXTRACTED_BYTES = 600 * 1024 * 1024;
 
-export type ArchiveFormat = 'tar.gz' | 'gz' | 'zip';
+export type ArchiveFormat = 'tar.gz' | 'tar.xz' | 'gz' | 'zip' | 'raw';
 
 export interface ExtractArchiveOptions {
   readonly format: ArchiveFormat;
@@ -83,6 +83,37 @@ export async function downloadStreamToFileWithSha256(
   return { bytes: total, sha256: actualHex };
 }
 
+
+async function extractRawBinaryStream(
+  archivePath: string,
+  destDir: string,
+  singleFileName: string,
+  maxExtractedBytes: number,
+): Promise<number> {
+  const safeRel = sanitizeArchiveEntryPath(singleFileName, 0);
+  if (!safeRel) {
+    throw new AppError('INVALID_INPUT', '原始二进制缺少有效目标文件名。', 400);
+  }
+  const resolvedDest = resolve(destDir);
+  const targetPath = resolve(resolvedDest, safeRel);
+  if (!isPathInside(resolvedDest, targetPath)) {
+    throw new AppError('INVALID_INPUT', `目标路径越界: ${singleFileName}`, 400);
+  }
+  await mkdir(dirname(targetPath), { recursive: true, mode: 0o700 });
+  let total = 0;
+  const limiter = new Transform({
+    transform(chunk: Buffer, _enc, cb) {
+      total += chunk.length;
+      if (total > maxExtractedBytes) {
+        cb(new AppError('FILE_TOO_LARGE', '二进制体积超过安全上限。', 413));
+        return;
+      }
+      cb(null, chunk);
+    },
+  });
+  await pipeline(createReadStream(archivePath), limiter, createWriteStream(targetPath, { mode: 0o600 }));
+  return 1;
+}
 
 async function extractSingleGzStream(
   archivePath: string,
@@ -229,6 +260,12 @@ export async function extractArchiveStreamSafely(
   const strip = options.stripComponents ?? 0;
   if (options.format === 'tar.gz') {
     return extractTarGzStream(archivePath, destDir, strip, maxBytes);
+  }
+  if (options.format === 'tar.xz') {
+    return extractTarXzStream(archivePath, destDir, strip, maxBytes);
+  }
+  if (options.format === 'raw') {
+    return extractRawBinaryStream(archivePath, destDir, options.singleFileName ?? 'binary', maxBytes);
   }
   if (options.format === 'gz') {
     return extractSingleGzStream(
