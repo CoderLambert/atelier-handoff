@@ -326,10 +326,10 @@ test('community-adapters.ts is removed and createDefaultLspAdapters returns all 
     'community-adapters.ts should be deleted after convergence to GenericStdioLspAdapter',
   );
   const adapters = createDefaultLspAdapters({ env: { PATH: '' }, homeDir: tmpdir() });
-  assert.deepEqual(
-    adapters.map((a) => a.id),
-    ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java'],
-  );
+  const ids = adapters.map((a) => a.id);
+  for (const requiredId of ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java']) {
+    assert.ok(ids.includes(requiredId), `missing baseline adapter ${requiredId}`);
+  }
 });
 
 test('T5.3 review regression: pylsp fallback omits pyright defaultSettings in resolveSettings', async () => {

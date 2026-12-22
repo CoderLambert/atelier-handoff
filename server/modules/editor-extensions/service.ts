@@ -23,6 +23,7 @@ import {
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
 import { detectRecommendedExtensions } from './recommender.js';
+import { resolveCuratedReleaseArtifact } from './curated-tools-lock.js';
 import { installNativeReleaseArtifact, type ReleaseArtifactSpec } from './release-installer.js';
 import { resolveExtensionExecutable, resolveManagedPackage } from './resolver.js';
 import { createEditorExtensionSettingsStore } from './settings-store.js';
@@ -93,6 +94,8 @@ export function createEditorExtensionService(
 ): EditorExtensionService {
   const store = createEditorExtensionSettingsStore(options.dataDir);
   const emitUpdated = options.emitUpdated ?? (() => undefined);
+  const resolveReleaseArtifact =
+    options.resolveReleaseArtifact ?? ((extensionId: string) => resolveCuratedReleaseArtifact(extensionId));
 
   const requireManifest = (extensionId: string): EditorExtensionManifest => {
     const manifest = getBuiltinEditorExtensionManifest(extensionId);
@@ -158,7 +161,7 @@ export function createEditorExtensionService(
         resolvedSource = managedNative.source;
         resolvedVersion = managedNative.version;
         installState = 'installed';
-      } else if (options.resolveReleaseArtifact?.(manifest.id)) {
+      } else if (resolveReleaseArtifact(manifest.id)) {
         resolvedSource = undefined;
         const err = lastInstallErrors.get(manifest.id);
         installState = err ? 'failed' : 'not-installed';
@@ -351,7 +354,7 @@ export function createEditorExtensionService(
     async install(input) {
       const manifest = requireManifest(input.extensionId);
       const releaseArtifact = !manifest.packageSpec
-        ? (options.resolveReleaseArtifact?.(manifest.id) ?? null)
+        ? (resolveReleaseArtifact(manifest.id) ?? null)
         : null;
       if ((!manifest.installable || !manifest.packageSpec) && !releaseArtifact) {
         throw new AppError('INVALID_INPUT', `内置扩展「${manifest.id}」开箱即用，无需安装。`, 400);

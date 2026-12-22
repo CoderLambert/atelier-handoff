@@ -281,6 +281,26 @@ var EN_MESSAGES = {
   "editorExtensions.items.clangd.description": "Official LLVM clangd with clang-tidy diagnostics, Quick Fixes, and header insertion.",
   "editorExtensions.items.javaLsp.name": "Java LSP (Eclipse JDT LS)",
   "editorExtensions.items.javaLsp.description": "Official Eclipse JDT Language Server for Maven and Gradle Java projects.",
+  "editorExtensions.items.vueLsp.name": "Vue LSP (@vue/language-server 2.2)",
+  "editorExtensions.items.vueLsp.description": "Official Vue SFC template, script, and TypeScript intelligence in single-process mode.",
+  "editorExtensions.items.svelteLsp.name": "Svelte LSP (svelte-language-server)",
+  "editorExtensions.items.svelteLsp.description": "Official Svelte component diagnostics, completions, and TypeScript navigation.",
+  "editorExtensions.items.zigLsp.name": "Zig LSP (zls)",
+  "editorExtensions.items.zigLsp.description": "Zig Language Server with semantic completions, hover docs, and build.zig support.",
+  "editorExtensions.items.tomlLsp.name": "TOML LSP (Taplo)",
+  "editorExtensions.items.tomlLsp.description": "Schema-aware validation, hover, and completions for Cargo.toml, pyproject.toml, and TOML files.",
+  "editorExtensions.items.luaLsp.name": "Lua LSP (lua-language-server)",
+  "editorExtensions.items.luaLsp.description": "LuaLS static analysis, annotations, completions, and workspace symbol navigation.",
+  "editorExtensions.items.prismaLsp.name": "Prisma LSP (@prisma/language-server)",
+  "editorExtensions.items.prismaLsp.description": "Schema validation, model completions, and formatting for Prisma schema files.",
+  "editorExtensions.items.bashLsp.name": "Bash / Shell LSP (bash-language-server)",
+  "editorExtensions.items.bashLsp.description": "Shell script completions, hover docs, and diagnostics for Bash and POSIX scripts.",
+  "editorExtensions.items.dockerfileLsp.name": "Dockerfile LSP",
+  "editorExtensions.items.dockerfileLsp.description": "Instruction completions, hover documentation, and linting for Dockerfile and Containerfile.",
+  "editorExtensions.items.markdownLsp.name": "Markdown LSP (Marksman)",
+  "editorExtensions.items.markdownLsp.description": "Wiki-link navigation, heading references, and workspace diagnostics for Markdown docs.",
+  "editorExtensions.items.kotlinLsp.name": "Kotlin LSP (kotlin-language-server)",
+  "editorExtensions.items.kotlinLsp.description": "Diagnostics, completions, and navigation for Gradle and Maven Kotlin projects (requires JDK 17+).",
   "editorExtensions.items.emmet.name": "Emmet",
   "editorExtensions.items.emmet.description": "Abbreviation expansion for HTML, JSX/TSX (className), and CSS.",
   "editorExtensions.items.jsxAutoClose.name": "JSX / HTML Auto Close Tag",
@@ -535,6 +555,26 @@ var ZH_MESSAGES = {
   "editorExtensions.items.clangd.description": "\u57FA\u4E8E LLVM \u5B98\u65B9 clangd \u63D0\u4F9B clang-tidy \u8BCA\u65AD\u3001Quick Fix \u4E0E\u5934\u6587\u4EF6\u81EA\u52A8\u63D2\u5165\u3002",
   "editorExtensions.items.javaLsp.name": "Java \u8BED\u8A00\u670D\u52A1 (Eclipse JDT LS)",
   "editorExtensions.items.javaLsp.description": "\u57FA\u4E8E Eclipse \u5B98\u65B9 JDT \u8BED\u8A00\u670D\u52A1\u4E3A Maven / Gradle \u5DE5\u7A0B\u63D0\u4F9B\u5B8C\u6574\u8BED\u4E49\u5206\u6790\u4E0E\u91CD\u6784\u3002",
+  "editorExtensions.items.vueLsp.name": "Vue \u8BED\u8A00\u670D\u52A1 (@vue/language-server 2.2)",
+  "editorExtensions.items.vueLsp.description": "Vue \u5B98\u65B9\u5355\u8FDB\u7A0B\u6A21\u5F0F\u8BED\u8A00\u670D\u52A1\uFF0C\u63D0\u4F9B SFC \u6A21\u677F\u3001\u811A\u672C\u4E0E TypeScript \u8865\u5168\u4E0E\u8BCA\u65AD\u3002",
+  "editorExtensions.items.svelteLsp.name": "Svelte \u8BED\u8A00\u670D\u52A1 (svelte-language-server)",
+  "editorExtensions.items.svelteLsp.description": "Svelte \u5B98\u65B9\u7EC4\u4EF6\u8BCA\u65AD\u3001\u8865\u5168\u4E0E TypeScript \u8DF3\u8F6C\u652F\u6301\u3002",
+  "editorExtensions.items.zigLsp.name": "Zig \u8BED\u8A00\u670D\u52A1 (zls)",
+  "editorExtensions.items.zigLsp.description": "Zig \u8BED\u8A00\u670D\u52A1\u5668\uFF0C\u652F\u6301\u8BED\u4E49\u8865\u5168\u3001\u60AC\u505C\u6587\u6863\u4E0E build.zig \u5DE5\u7A0B\u89E3\u6790\u3002",
+  "editorExtensions.items.tomlLsp.name": "TOML \u8BED\u8A00\u670D\u52A1 (Taplo)",
+  "editorExtensions.items.tomlLsp.description": "\u4E3A Cargo.toml\u3001pyproject.toml \u7B49 TOML \u914D\u7F6E\u63D0\u4F9B Schema \u6821\u9A8C\u4E0E\u667A\u80FD\u8865\u5168\u3002",
+  "editorExtensions.items.luaLsp.name": "Lua \u8BED\u8A00\u670D\u52A1 (lua-language-server)",
+  "editorExtensions.items.luaLsp.description": "LuaLS \u9759\u6001\u5206\u6790\u3001\u7C7B\u578B\u6CE8\u89E3\u8865\u5168\u4E0E\u5DE5\u4F5C\u533A\u7B26\u53F7\u5BFC\u822A\u3002",
+  "editorExtensions.items.prismaLsp.name": "Prisma \u8BED\u8A00\u670D\u52A1 (@prisma/language-server)",
+  "editorExtensions.items.prismaLsp.description": "\u4E3A Prisma \u6570\u636E\u6A21\u578B\u6587\u4EF6\u63D0\u4F9B Schema \u6821\u9A8C\u3001\u6A21\u578B\u8865\u5168\u4E0E\u683C\u5F0F\u5316\u652F\u6301\u3002",
+  "editorExtensions.items.bashLsp.name": "Bash / Shell \u8BED\u8A00\u670D\u52A1 (bash-language-server)",
+  "editorExtensions.items.bashLsp.description": "\u4E3A Bash \u4E0E POSIX Shell \u811A\u672C\u63D0\u4F9B\u8865\u5168\u3001\u60AC\u505C\u6587\u6863\u4E0E\u8BED\u6CD5\u8BCA\u65AD\u3002",
+  "editorExtensions.items.dockerfileLsp.name": "Dockerfile \u8BED\u8A00\u670D\u52A1",
+  "editorExtensions.items.dockerfileLsp.description": "\u4E3A Dockerfile / Containerfile \u63D0\u4F9B\u6307\u4EE4\u8865\u5168\u3001\u60AC\u505C\u6587\u6863\u4E0E\u6700\u4F73\u5B9E\u8DF5\u68C0\u67E5\u3002",
+  "editorExtensions.items.markdownLsp.name": "Markdown \u8BED\u8A00\u670D\u52A1 (Marksman)",
+  "editorExtensions.items.markdownLsp.description": "\u4E3A Markdown \u6587\u6863\u63D0\u4F9B\u6807\u9898\u5F15\u7528\u3001\u94FE\u63A5\u8DF3\u8F6C\u4E0E\u8DE8\u6587\u6863\u7B26\u53F7\u8BCA\u65AD\u3002",
+  "editorExtensions.items.kotlinLsp.name": "Kotlin \u8BED\u8A00\u670D\u52A1 (kotlin-language-server)",
+  "editorExtensions.items.kotlinLsp.description": "\u4E3A Gradle \u4E0E Maven Kotlin \u5DE5\u7A0B\u63D0\u4F9B\u8BCA\u65AD\u3001\u8865\u5168\u4E0E\u8DF3\u8F6C\uFF08\u9700\u672C\u673A JDK 17+\uFF09\u3002",
   "editorExtensions.items.emmet.name": "Emmet \u7F29\u5199\u5C55\u5F00",
   "editorExtensions.items.emmet.description": "\u652F\u6301 HTML\u3001JSX/TSX\uFF08\u81EA\u52A8 className\uFF09\u4E0E CSS \u7F29\u5199\u5FEB\u901F\u5C55\u5F00\u3002",
   "editorExtensions.items.jsxAutoClose.name": "JSX / HTML \u6807\u7B7E\u81EA\u52A8\u95ED\u5408",
@@ -1537,14 +1577,16 @@ var LANGUAGE_DESCRIPTORS = [
     filenames: ["Dockerfile", "Containerfile"],
     aliases: ["docker"],
     triggerCharacters: [".", "/", "-", "="],
-    comments: { lineComment: "#" }
+    comments: { lineComment: "#" },
+    backendLsp: true
   },
   {
     lspLanguageId: "markdown",
     monacoLanguageId: "markdown",
     extensions: [".md", ".mdx"],
     aliases: ["md"],
-    formattable: true
+    formattable: true,
+    backendLsp: true
   },
   {
     lspLanguageId: "graphql",
@@ -1558,7 +1600,8 @@ var LANGUAGE_DESCRIPTORS = [
     monacoLanguageId: "shell",
     extensions: [".sh", ".bash", ".zsh"],
     aliases: ["sh", "bash", "zsh", "shellscript"],
-    formattable: true
+    formattable: true,
+    backendLsp: true
   },
   {
     lspLanguageId: "toml",
@@ -1570,7 +1613,8 @@ var LANGUAGE_DESCRIPTORS = [
     brackets: [
       ["[", "]"],
       ["{", "}"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "ini",
@@ -1604,7 +1648,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["{", "}"],
       ["[", "]"],
       ["(", ")"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "prisma",
@@ -1617,7 +1662,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["{", "}"],
       ["[", "]"],
       ["(", ")"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "nix",
@@ -1644,7 +1690,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["[", "]"],
       ["(", ")"],
       ["<", ">"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "svelte",
@@ -1658,7 +1705,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["[", "]"],
       ["(", ")"],
       ["<", ">"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "astro",
@@ -1684,7 +1732,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["{", "}"],
       ["[", "]"],
       ["(", ")"]
-    ]
+    ],
+    backendLsp: true
   },
   {
     lspLanguageId: "kotlin",
@@ -1696,7 +1745,8 @@ var LANGUAGE_DESCRIPTORS = [
       ["{", "}"],
       ["[", "]"],
       ["(", ")"]
-    ]
+    ],
+    backendLsp: true
   }
 ];
 

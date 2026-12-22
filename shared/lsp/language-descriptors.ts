@@ -174,6 +174,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     aliases: ['docker'],
     triggerCharacters: ['.', '/', '-', '='],
     comments: { lineComment: '#' },
+    backendLsp: true,
   },
   {
     lspLanguageId: 'markdown',
@@ -181,6 +182,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.md', '.mdx'],
     aliases: ['md'],
     formattable: true,
+    backendLsp: true,
   },
   {
     lspLanguageId: 'graphql',
@@ -195,6 +197,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.sh', '.bash', '.zsh'],
     aliases: ['sh', 'bash', 'zsh', 'shellscript'],
     formattable: true,
+    backendLsp: true,
   },
   {
     lspLanguageId: 'toml',
@@ -207,6 +210,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['{', '}'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'ini',
@@ -241,6 +245,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['(', ')'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'prisma',
@@ -254,6 +259,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['(', ')'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'nix',
@@ -281,6 +287,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['(', ')'],
       ['<', '>'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'svelte',
@@ -295,6 +302,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['(', ')'],
       ['<', '>'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'astro',
@@ -321,6 +329,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['(', ')'],
     ],
+    backendLsp: true,
   },
   {
     lspLanguageId: 'kotlin',
@@ -333,5 +342,6 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
       ['[', ']'],
       ['(', ')'],
     ],
+    backendLsp: true,
   },
 ] as const;

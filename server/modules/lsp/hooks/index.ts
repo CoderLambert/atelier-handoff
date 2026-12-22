@@ -10,6 +10,7 @@ import { jsonYamlLspHook } from './json-yaml.js';
 import { rustLspHook } from './rust.js';
 import type { LspAdapterHook } from './types.js';
 import { typescriptLspHook } from './typescript.js';
+import { vueLspHook } from './vue.js';
 
 export type { LspAdapterHook, LspHookRuntimeContext } from './types.js';
 
@@ -19,6 +20,7 @@ const HOOKS_BY_ID: Readonly<Partial<Record<LspHookId, LspAdapterHook>>> = {
   rust: rustLspHook,
   typescript: typescriptLspHook,
   'json-yaml': jsonYamlLspHook,
+  vue: vueLspHook,
 };
 
 export function getLspAdapterHook(hookId?: LspHookId): LspAdapterHook | undefined {

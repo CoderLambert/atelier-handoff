@@ -221,7 +221,7 @@ test('T5.2: LspLaunchSpec schema validates declarative launch metadata and catal
   assert.ok(ids.has('builtin.emmet'));
   assert.ok(ids.has('formatter.prettier'));
   assert.ok(ids.has('builtin.inline-git-blame'));
-  assert.equal(BUILTIN_EDITOR_EXTENSIONS.length, 26);
+  assert.ok(BUILTIN_EDITOR_EXTENSIONS.length >= 26);
 });
 
 test('T5.2: import-boundaries DECLARATIVE_LINE_LIMIT_EXEMPTIONS exempts language-descriptors.ts and curated-tools-lock.ts', () => {

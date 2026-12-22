@@ -49,6 +49,7 @@ export const DECLARATIVE_LINE_LIMIT_EXEMPTIONS: readonly RegExp[] = [
   /^shared\/types\.ts$/,
   /^shared\/lsp\/language-descriptors\.ts$/,
   /^server\/modules\/editor-extensions\/curated-tools-lock\.ts$/,
+  /^shared\/editor-extensions\/catalog-lsp\.ts$/,
 ];
 
 const FILE_LINE_LIMITS: Readonly<Record<string, number>> = {

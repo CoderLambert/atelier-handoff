@@ -276,6 +276,36 @@ const EN_MESSAGES = {
   'editorExtensions.items.javaLsp.name': 'Java LSP (Eclipse JDT LS)',
   'editorExtensions.items.javaLsp.description':
     'Official Eclipse JDT Language Server for Maven and Gradle Java projects.',
+  'editorExtensions.items.vueLsp.name': 'Vue LSP (@vue/language-server 2.2)',
+  'editorExtensions.items.vueLsp.description':
+    'Official Vue SFC template, script, and TypeScript intelligence in single-process mode.',
+  'editorExtensions.items.svelteLsp.name': 'Svelte LSP (svelte-language-server)',
+  'editorExtensions.items.svelteLsp.description':
+    'Official Svelte component diagnostics, completions, and TypeScript navigation.',
+  'editorExtensions.items.zigLsp.name': 'Zig LSP (zls)',
+  'editorExtensions.items.zigLsp.description':
+    'Zig Language Server with semantic completions, hover docs, and build.zig support.',
+  'editorExtensions.items.tomlLsp.name': 'TOML LSP (Taplo)',
+  'editorExtensions.items.tomlLsp.description':
+    'Schema-aware validation, hover, and completions for Cargo.toml, pyproject.toml, and TOML files.',
+  'editorExtensions.items.luaLsp.name': 'Lua LSP (lua-language-server)',
+  'editorExtensions.items.luaLsp.description':
+    'LuaLS static analysis, annotations, completions, and workspace symbol navigation.',
+  'editorExtensions.items.prismaLsp.name': 'Prisma LSP (@prisma/language-server)',
+  'editorExtensions.items.prismaLsp.description':
+    'Schema validation, model completions, and formatting for Prisma schema files.',
+  'editorExtensions.items.bashLsp.name': 'Bash / Shell LSP (bash-language-server)',
+  'editorExtensions.items.bashLsp.description':
+    'Shell script completions, hover docs, and diagnostics for Bash and POSIX scripts.',
+  'editorExtensions.items.dockerfileLsp.name': 'Dockerfile LSP',
+  'editorExtensions.items.dockerfileLsp.description':
+    'Instruction completions, hover documentation, and linting for Dockerfile and Containerfile.',
+  'editorExtensions.items.markdownLsp.name': 'Markdown LSP (Marksman)',
+  'editorExtensions.items.markdownLsp.description':
+    'Wiki-link navigation, heading references, and workspace diagnostics for Markdown docs.',
+  'editorExtensions.items.kotlinLsp.name': 'Kotlin LSP (kotlin-language-server)',
+  'editorExtensions.items.kotlinLsp.description':
+    'Diagnostics, completions, and navigation for Gradle and Maven Kotlin projects (requires JDK 17+).',
   'editorExtensions.items.emmet.name': 'Emmet',
   'editorExtensions.items.emmet.description':
     'Abbreviation expansion for HTML, JSX/TSX (className), and CSS.',
@@ -572,6 +602,36 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.javaLsp.name': 'Java 语言服务 (Eclipse JDT LS)',
   'editorExtensions.items.javaLsp.description':
     '基于 Eclipse 官方 JDT 语言服务为 Maven / Gradle 工程提供完整语义分析与重构。',
+  'editorExtensions.items.vueLsp.name': 'Vue 语言服务 (@vue/language-server 2.2)',
+  'editorExtensions.items.vueLsp.description':
+    'Vue 官方单进程模式语言服务，提供 SFC 模板、脚本与 TypeScript 补全与诊断。',
+  'editorExtensions.items.svelteLsp.name': 'Svelte 语言服务 (svelte-language-server)',
+  'editorExtensions.items.svelteLsp.description':
+    'Svelte 官方组件诊断、补全与 TypeScript 跳转支持。',
+  'editorExtensions.items.zigLsp.name': 'Zig 语言服务 (zls)',
+  'editorExtensions.items.zigLsp.description':
+    'Zig 语言服务器，支持语义补全、悬停文档与 build.zig 工程解析。',
+  'editorExtensions.items.tomlLsp.name': 'TOML 语言服务 (Taplo)',
+  'editorExtensions.items.tomlLsp.description':
+    '为 Cargo.toml、pyproject.toml 等 TOML 配置提供 Schema 校验与智能补全。',
+  'editorExtensions.items.luaLsp.name': 'Lua 语言服务 (lua-language-server)',
+  'editorExtensions.items.luaLsp.description':
+    'LuaLS 静态分析、类型注解补全与工作区符号导航。',
+  'editorExtensions.items.prismaLsp.name': 'Prisma 语言服务 (@prisma/language-server)',
+  'editorExtensions.items.prismaLsp.description':
+    '为 Prisma 数据模型文件提供 Schema 校验、模型补全与格式化支持。',
+  'editorExtensions.items.bashLsp.name': 'Bash / Shell 语言服务 (bash-language-server)',
+  'editorExtensions.items.bashLsp.description':
+    '为 Bash 与 POSIX Shell 脚本提供补全、悬停文档与语法诊断。',
+  'editorExtensions.items.dockerfileLsp.name': 'Dockerfile 语言服务',
+  'editorExtensions.items.dockerfileLsp.description':
+    '为 Dockerfile / Containerfile 提供指令补全、悬停文档与最佳实践检查。',
+  'editorExtensions.items.markdownLsp.name': 'Markdown 语言服务 (Marksman)',
+  'editorExtensions.items.markdownLsp.description':
+    '为 Markdown 文档提供标题引用、链接跳转与跨文档符号诊断。',
+  'editorExtensions.items.kotlinLsp.name': 'Kotlin 语言服务 (kotlin-language-server)',
+  'editorExtensions.items.kotlinLsp.description':
+    '为 Gradle 与 Maven Kotlin 工程提供诊断、补全与跳转（需本机 JDK 17+）。',
   'editorExtensions.items.emmet.name': 'Emmet 缩写展开',
   'editorExtensions.items.emmet.description':
     '支持 HTML、JSX/TSX（自动 className）与 CSS 缩写快速展开。',
