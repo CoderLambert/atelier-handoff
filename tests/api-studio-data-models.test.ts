@@ -27,7 +27,10 @@ import {
   smartMergeSchemas,
 } from '../examples/plugins/api-studio/src/shared/data-models.js';
 import { exportCollectionAsOpenApiJson } from '../examples/plugins/api-studio/src/shared/exporters.js';
-import { autoImportSpec, mergeImportedCollection } from '../examples/plugins/api-studio/src/shared/importers.js';
+import {
+  autoImportSpec,
+  mergeImportedCollection,
+} from '../examples/plugins/api-studio/src/shared/importers.js';
 import {
   generateExampleFromSchema,
   resolveSchemaRef,
@@ -141,7 +144,11 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
     buyer: { id: 42, email: 'alice@example.com', role: 'admin' },
     items: ['sku-1'],
   };
-  const validReport = validateResponseAgainstSchema(validPayload, getOrder.responseSchema!, rootDoc);
+  const validReport = validateResponseAgainstSchema(
+    validPayload,
+    getOrder.responseSchema!,
+    rootDoc,
+  );
   assert.equal(validReport.valid, true, JSON.stringify(validReport.violations));
 
   const invalidReport = validateResponseAgainstSchema(
@@ -153,10 +160,17 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
   assert.ok(invalidReport.violations.some((v) => v.path.includes('buyer')));
 
   // Example generation follows $ref transitively
-  const generated = generateExampleFromSchema(getOrder.responseSchema!, rootDoc) as Record<string, unknown>;
+  const generated = generateExampleFromSchema(getOrder.responseSchema!, rootDoc) as Record<
+    string,
+    unknown
+  >;
   assert.ok(generated && typeof generated === 'object');
   assert.ok('orderId' in generated);
-  assert.ok(generated.buyer && typeof generated.buyer === 'object' && 'email' in (generated.buyer as Record<string, unknown>));
+  assert.ok(
+    generated.buyer &&
+      typeof generated.buyer === 'object' &&
+      'email' in (generated.buyer as Record<string, unknown>),
+  );
 
   // OpenAPI 3.0 export preserves components.schemas & x-apifox-folder
   const exportedJson = exportCollectionAsOpenApiJson(imported.collection);
@@ -197,7 +211,10 @@ test('P5-01: OpenAPI 3.0 & Swagger 2.0 lossless components.schemas import, $ref 
   const swImported = autoImportSpec(swagger2);
   assert.equal(swImported.collection.schemas?.length, 1);
   assert.equal(swImported.collection.schemas?.[0]?.name, 'Pet');
-  assert.equal(swImported.collection.endpoints[0]?.responseSchema?.items?.$ref, '#/components/schemas/Pet');
+  assert.equal(
+    swImported.collection.endpoints[0]?.responseSchema?.items?.$ref,
+    '#/components/schemas/Pet',
+  );
 
   // Sibling metadata preservation in resolveSchemaRef
   const resolvedBuyer = resolveSchemaRef(
@@ -217,7 +234,9 @@ test('P5-01 & P5-02: SQLite v1->v2 migration, FTS5 schema search, atomic rename 
     const initDb = openApiStudioDb(dbPath);
     initDb.close();
     const rawDb = new DatabaseSync(dbPath);
-    rawDb.exec('DROP TABLE IF EXISTS schemas_fts; DROP TABLE IF EXISTS schemas; PRAGMA user_version = 1;');
+    rawDb.exec(
+      'DROP TABLE IF EXISTS schemas_fts; DROP TABLE IF EXISTS schemas; PRAGMA user_version = 1;',
+    );
     rawDb.close();
 
     // 2. Re-opening with openApiStudioDb migrates cleanly from v1 -> v2
@@ -369,7 +388,12 @@ test('P5-04 & P5-05: JSONC comment extraction, smartMergeSchemas, TypeScript/Zod
   assert.ok(zodCode.includes('z.lazy(() => NodeSchema)'));
   const allOfZod = generateZodFromSchema(
     'Combined',
-    { allOf: [{ $ref: '#/components/schemas/Profile' }, { type: 'object', properties: { extra: { type: 'boolean' } } }] },
+    {
+      allOf: [
+        { $ref: '#/components/schemas/Profile' },
+        { type: 'object', properties: { extra: { type: 'boolean' } } },
+      ],
+    },
     rootDoc,
   );
   assert.ok(allOfZod.includes('ProfileSchema.and('));
@@ -393,7 +417,11 @@ test('P5-04 & P5-05: JSONC comment extraction, smartMergeSchemas, TypeScript/Zod
     createEmptyDataModel('col-1', { id: 'm1', name: 'Profile', schema: schemaMap.Profile }),
     createEmptyDataModel('col-1', { id: 'm2', name: 'Node', schema: schemaMap.Node }),
   ];
-  const ep = createEmptyEndpoint({ id: 'ep1', name: 'Get Node', responseSchema: { $ref: '#/components/schemas/Node' } });
+  const ep = createEmptyEndpoint({
+    id: 'ep1',
+    name: 'Get Node',
+    responseSchema: { $ref: '#/components/schemas/Node' },
+  });
   const usages = findSchemaUsages('Node', [ep], models);
   assert.equal(usages.length, 1); // responseSchema in ep1 (self-ref excluded)
   const rewritten = rewriteSchemaRefs(ep.responseSchema!, 'Node', 'TreeNode');
@@ -473,7 +501,11 @@ test('P5-06: Cold-start Worker MCP tools.listSchemas & tools.getSchema (resolveR
       'tools.getSchema',
       { name: 'Order', format: 'typescript' },
       { projectId: 'proj-schema-mcp' },
-    )) as { schema: { name: string }; code?: string; usages?: Array<{ kind: string; name: string }> };
+    )) as {
+      schema: { name: string };
+      code?: string;
+      usages?: Array<{ kind: string; name: string }>;
+    };
     assert.equal(tsRes.schema.name, 'Order');
     assert.ok(tsRes.code?.includes('export interface Order'));
     assert.ok(tsRes.code?.includes('export interface User'));
@@ -533,16 +565,30 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
               environments: [],
               activeEnvironmentId: null,
               cookieJar: [],
-              apifoxConfig: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+              apifoxConfig: {
+                baseUrl: 'https://api.apifox.com',
+                projectId: '',
+                locale: 'zh-CN',
+                hasToken: false,
+              },
               history: [],
-              mock: { running: false, port: null, url: null, routeCount: 0, requestCount: 0, recentLogs: [] },
+              mock: {
+                running: false,
+                port: null,
+                url: null,
+                routeCount: 0,
+                requestCount: 0,
+                recentLogs: [],
+              },
             };
           }
-          if (method === 'schemas.list') return { schemas: db.listSchemas(String(params.collectionId)) };
+          if (method === 'schemas.list')
+            return { schemas: db.listSchemas(String(params.collectionId)) };
           if (method === 'schemas.get') {
             return db.getSchema(String(params.schemaId));
           }
-          if (method === 'schemas.getMap') return { schemas: db.getSchemaMapForCollection(String(params.collectionId)) };
+          if (method === 'schemas.getMap')
+            return { schemas: db.getSchemaMapForCollection(String(params.collectionId)) };
           if (method === 'schemas.upsert') {
             const colId = String(params.collectionId);
             const res = db.upsertSchema(colId, params.schema as ApiDataModel);
@@ -610,12 +656,20 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
     // SSR render SchemaEditorView, Sidebar (schemas mode) & DocView ($ref chip)
     const mockUi = {
       Button: ({ children, ...props }: Record<string, unknown>) =>
-        React.createElement('button', { type: 'button', className: String(props.className ?? '') }, children as React.ReactNode),
+        React.createElement(
+          'button',
+          { type: 'button', className: String(props.className ?? '') },
+          children as React.ReactNode,
+        ),
       CodeViewer: ({ code }: { code?: string }) => React.createElement('pre', null, code ?? ''),
-      SchemaViewer: ({ schema }: { schema?: unknown }) => React.createElement('pre', null, JSON.stringify(schema ?? {})),
-      MarkdownRenderer: ({ content }: { content?: string }) => React.createElement('div', null, content ?? ''),
-      Badge: ({ children }: { children?: React.ReactNode }) => React.createElement('span', null, children),
-      Select: ({ value }: { value?: string }) => React.createElement('select', { defaultValue: value }),
+      SchemaViewer: ({ schema }: { schema?: unknown }) =>
+        React.createElement('pre', null, JSON.stringify(schema ?? {})),
+      MarkdownRenderer: ({ content }: { content?: string }) =>
+        React.createElement('div', null, content ?? ''),
+      Badge: ({ children }: { children?: React.ReactNode }) =>
+        React.createElement('span', null, children),
+      Select: ({ value }: { value?: string }) =>
+        React.createElement('select', { defaultValue: value }),
     } as never;
     const t = createTranslator('zh');
     const currentState = store.getState();
@@ -680,17 +734,28 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
 test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSchema rename tab cascade, and deleteCollection/project-switch cleanup', async () => {
   // 1. mergeImportedCollection merges incoming schemas, preserves existing IDs & local manual models
   const base = autoImportSpec(OPENAPI_3_WITH_MODELS).collection;
-  const manualModel = createEmptyDataModel(base.id, { id: 'manual-m1', name: 'ManualNote', schema: { type: 'object', properties: { note: { type: 'string' } } } });
+  const manualModel = createEmptyDataModel(base.id, {
+    id: 'manual-m1',
+    name: 'ManualNote',
+    schema: { type: 'object', properties: { note: { type: 'string' } } },
+  });
   const existingCol: ApiCollection = { ...base, schemas: [...(base.schemas ?? []), manualModel] };
   const prevUserId = base.schemas!.find((m) => m.name === 'User')!.id;
 
   const updatedSpec = JSON.parse(OPENAPI_3_WITH_MODELS);
   updatedSpec.components.schemas.User.description = 'Updated user desc';
-  updatedSpec.components.schemas.Invoice = { type: 'object', properties: { total: { type: 'number' } } };
+  updatedSpec.components.schemas.Invoice = {
+    type: 'object',
+    properties: { total: { type: 'number' } },
+  };
   const incomingCol = autoImportSpec(JSON.stringify(updatedSpec)).collection;
   const merged = mergeImportedCollection([existingCol], { ...incomingCol, id: existingCol.id });
   const mergedSchemas = merged.collections[0]!.schemas ?? [];
-  assert.equal(mergedSchemas.length, 4, 'User (updated), Order, Invoice (new), ManualNote (preserved)');
+  assert.equal(
+    mergedSchemas.length,
+    4,
+    'User (updated), Order, Invoice (new), ManualNote (preserved)',
+  );
   const mergedUser = mergedSchemas.find((m) => m.name === 'User')!;
   assert.equal(mergedUser.id, prevUserId, 'existing model ID must be preserved on re-import');
   assert.equal(mergedUser.description, 'Updated user desc');
@@ -707,7 +772,12 @@ test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSc
     const mockSdk = {
       pluginId: 'community.api-studio',
       context: { getActiveProjectId: () => 'proj-r1', onProjectChange: () => () => {} },
-      storage: { get: async () => null, put: async () => {}, delete: async () => ({ deleted: true }), list: async () => [] },
+      storage: {
+        get: async () => null,
+        put: async () => {},
+        delete: async () => ({ deleted: true }),
+        list: async () => [],
+      },
       worker: {
         call: async (method: string, params: Record<string, unknown> = {}) => {
           if (method === 'workspace.bootstrap') {
@@ -720,24 +790,43 @@ test('Sprint 5 review regressions: mergeImportedCollection schemas, saveActiveSc
               environments: [],
               activeEnvironmentId: null,
               cookieJar: [],
-              apifoxConfig: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+              apifoxConfig: {
+                baseUrl: 'https://api.apifox.com',
+                projectId: '',
+                locale: 'zh-CN',
+                hasToken: false,
+              },
               history: [],
-              mock: { running: false, port: null, url: null, routeCount: 0, requestCount: 0, recentLogs: [] },
+              mock: {
+                running: false,
+                port: null,
+                url: null,
+                routeCount: 0,
+                requestCount: 0,
+                recentLogs: [],
+              },
             };
           }
           if (method === 'endpoints.get') return db.getEndpoint(String(params.endpointId));
           if (method === 'schemas.get') return db.getSchema(String(params.schemaId));
-          if (method === 'schemas.getMap') return { schemas: db.getSchemaMapForCollection(String(params.collectionId)) };
+          if (method === 'schemas.getMap')
+            return { schemas: db.getSchemaMapForCollection(String(params.collectionId)) };
           if (method === 'schemas.upsert') {
             const colId = String(params.collectionId);
             const res = db.upsertSchema(colId, params.schema as ApiDataModel);
-            return { ok: true, ...res, index: db.getCollectionIndex(colId), schemaMap: db.getSchemaMapForCollection(colId) };
+            return {
+              ok: true,
+              ...res,
+              index: db.getCollectionIndex(colId),
+              schemaMap: db.getSchemaMapForCollection(colId),
+            };
           }
           if (method === 'collections.delete') {
             db.deleteCollection(String(params.collectionId));
             return { ok: true };
           }
-          if (method === 'ws.getState') return { status: 'disconnected', url: '', redactedUrl: '', messages: [] };
+          if (method === 'ws.getState')
+            return { status: 'disconnected', url: '', redactedUrl: '', messages: [] };
           return {};
         },
         onEvent: async () => () => {},
@@ -784,11 +873,18 @@ test('Round 2 review regressions: JSONC string commas, TS/Zod identifier collisi
 
   // 2. Identifier collision (user-profile -> user_profile) produces distinct TS & Zod identifiers
   const collidingMap: Record<string, any> = {
-    'user_profile': { type: 'object', properties: { slug: { type: 'string', pattern: '^[a-z]+$' } } },
-    'user-profile': { type: 'object', properties: { nested: { $ref: '#/components/schemas/user_profile' } } },
+    user_profile: { type: 'object', properties: { slug: { type: 'string', pattern: '^[a-z]+$' } } },
+    'user-profile': {
+      type: 'object',
+      properties: { nested: { $ref: '#/components/schemas/user_profile' } },
+    },
   };
   const colRootDoc = buildSchemaRootDoc(collidingMap);
-  const tsOut = generateTypeScriptFromSchema('user-profile', collidingMap['user-profile'], colRootDoc);
+  const tsOut = generateTypeScriptFromSchema(
+    'user-profile',
+    collidingMap['user-profile'],
+    colRootDoc,
+  );
   assert.ok(tsOut.includes('export interface UserProfile'));
   assert.ok(tsOut.includes('export interface UserProfile2'));
 

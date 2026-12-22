@@ -82,7 +82,15 @@ function githubUrlFromSource(source: Extract<ExternalPluginSource, { kind: 'gith
 export function createExternalPluginInstallerService(
   options: CreateExternalPluginInstallerOptions,
 ): ExternalPluginInstallerService {
-  const { dataDir, repo, lifecycle, transaction, emitEvent, terminatePluginWorkers, onPluginUninstalled } = options;
+  const {
+    dataDir,
+    repo,
+    lifecycle,
+    transaction,
+    emitEvent,
+    terminatePluginWorkers,
+    onPluginUninstalled,
+  } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const authorizedLocalPaths = new Set<string>();
   const pluginsRootDir = join(dataDir, 'plugins');
@@ -426,13 +434,10 @@ export function createExternalPluginInstallerService(
     };
   }
 
-
   async function updateAllLocal(
     signal?: AbortSignal,
   ): Promise<ExternalPluginUpdateAllLocalResponse> {
-    const localPlugins = repo
-      .listInstalled()
-      .filter((item) => item.source.kind === 'local');
+    const localPlugins = repo.listInstalled().filter((item) => item.source.kind === 'local');
 
     const results: ExternalPluginLocalUpdateItem[] = [];
     let updatedCount = 0;

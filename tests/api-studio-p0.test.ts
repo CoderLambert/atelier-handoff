@@ -57,15 +57,21 @@ import { ScopeDefaultsModal } from '../examples/plugins/api-studio/src/client/co
 import { ResponseViewer } from '../examples/plugins/api-studio/src/client/components/ResponseViewer.js';
 import type { HostUiKit } from '../examples/plugins/api-studio/src/client/components/ui-types.js';
 
-function createEmptySecretResolver(
-  overrides: Partial<SecretResolver> = {},
-): SecretResolver {
+function createEmptySecretResolver(overrides: Partial<SecretResolver> = {}): SecretResolver {
   return {
-    async getEnvSecret() { return undefined; },
+    async getEnvSecret() {
+      return undefined;
+    },
     async setEnvSecret() {},
-    async getEndpointAuthSecret() { return undefined; },
-    async getScopedAuthSecret() { return undefined; },
-    async getOAuth2Token() { return undefined; },
+    async getEndpointAuthSecret() {
+      return undefined;
+    },
+    async getScopedAuthSecret() {
+      return undefined;
+    },
+    async getOAuth2Token() {
+      return undefined;
+    },
     async setOAuth2Tokens() {},
     ...overrides,
   };
@@ -109,19 +115,22 @@ function startLocalServer(
 function makeMockUiKit(): HostUiKit {
   const Button = (props: Record<string, unknown>) =>
     React.createElement('button', { type: 'button', ...props }, props.children as React.ReactNode);
-  const Input = (props: Record<string, unknown>) =>
-    React.createElement('input', props);
+  const Input = (props: Record<string, unknown>) => React.createElement('input', props);
   const Badge = (props: Record<string, unknown>) =>
     React.createElement('span', props, props.children as React.ReactNode);
-  const Switch = (props: Record<string, unknown>) => React.createElement('input', { type: 'checkbox', ...props });
-  const CodeViewer = (props: Record<string, unknown>) => React.createElement('pre', null, String(props.code ?? ''));
+  const Switch = (props: Record<string, unknown>) =>
+    React.createElement('input', { type: 'checkbox', ...props });
+  const CodeViewer = (props: Record<string, unknown>) =>
+    React.createElement('pre', null, String(props.code ?? ''));
   const SchemaViewer = () => React.createElement('div', null, 'schema');
   return { Button, Input, Badge, Switch, CodeViewer, SchemaViewer } as unknown as HostUiKit;
 }
 
 test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary response preview & OpenAPI import', async () => {
   // 1. Live multipart & binary echo + binary PNG/PDF responses
-  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03, 0x04]);
+  const pngBytes = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03, 0x04,
+  ]);
   const pdfBytes = Buffer.from('%PDF-1.4\n%fake-pdf-body\n%%EOF', 'utf8');
   let lastUploadContentType = '';
   let lastUploadBody = Buffer.alloc(0);
@@ -225,7 +234,9 @@ test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary respo
     assert.equal(binRes.response.status, 200);
     assert.equal(lastUploadContentType, 'application/octet-stream');
     assert.deepEqual(lastUploadBody, binBytes);
-    assert.ok(buildRedactedCurl(binEndpoint, binEndpoint.url, []).includes("--data-binary '@payload.bin'"));
+    assert.ok(
+      buildRedactedCurl(binEndpoint, binEndpoint.url, []).includes("--data-binary '@payload.bin'"),
+    );
     const binHist = buildHistoryEntry(binEndpoint, binRes.response, []);
     assert.equal(binHist.requestSnapshot.body.binary?.base64Data, undefined);
 
@@ -392,7 +403,10 @@ test('P6-02: Collection & folder auth/params inheritance, cycle guard, SQLite v2
   assert.equal(inheritedHeaders.find((r) => r.row.key === 'X-Tenant')?.disabledByEndpoint, true);
   assert.equal(inheritedHeaders.find((r) => r.row.key === 'X-Trace')?.row.value, 'folder-trace');
   const mergedHeaders = mergeEffectiveKeyValueRows(collection, ep, 'headers');
-  assert.equal(mergedHeaders.find((r) => r.key === 'X-Tenant'), undefined);
+  assert.equal(
+    mergedHeaders.find((r) => r.key === 'X-Tenant'),
+    undefined,
+  );
   assert.equal(mergedHeaders.find((r) => r.key === 'X-Trace')?.value, 'folder-trace');
   assert.equal(mergedHeaders.find((r) => r.key === 'X-Own')?.value, 'yes');
   const inhCount = countActiveInheritedDefaults(collection, 'f-leaf');
@@ -456,7 +470,10 @@ test('P6-02: Collection & folder auth/params inheritance, cycle guard, SQLite v2
     const loaded = db.getCollectionIndex('col-inh');
     assert.equal(loaded?.collection.defaults?.auth?.type, 'bearer');
     assert.equal(loaded?.collection.defaults?.headers?.length, 2);
-    assert.equal(loaded?.collection.folders.find((f) => f.id === 'f-root')?.defaults?.headers?.[0]?.value, 'folder-trace');
+    assert.equal(
+      loaded?.collection.folders.find((f) => f.id === 'f-root')?.defaults?.headers?.[0]?.value,
+      'folder-trace',
+    );
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -466,7 +483,9 @@ test('P6-02: Collection & folder auth/params inheritance, cycle guard, SQLite v2
 test('P6-03: OAuth 2.0 PKCE S256, SSRF guard, client_credentials auto-fetch, auto-refresh & callback CSRF check', async () => {
   // 1. PKCE S256 math & authorize URL
   const pkce = generatePkcePair();
-  const expectedChallenge = base64UrlEncode(createHash('sha256').update(pkce.codeVerifier).digest());
+  const expectedChallenge = base64UrlEncode(
+    createHash('sha256').update(pkce.codeVerifier).digest(),
+  );
   assert.equal(pkce.codeChallenge, expectedChallenge);
   assert.ok(pkce.codeVerifier.length >= 32);
 
@@ -490,10 +509,10 @@ test('P6-03: OAuth 2.0 PKCE S256, SSRF guard, client_credentials auto-fetch, aut
   assert.equal(parsedAuthUrl.searchParams.get('code_challenge'), pkce.codeChallenge);
   assert.equal(parsedAuthUrl.searchParams.get('state'), 'st-xyz');
 
-  assert.deepEqual(
-    parseOAuth2CallbackInput('http://127.0.0.1:9999/cb?code=abc123&state=st-xyz'),
-    { code: 'abc123', state: 'st-xyz' },
-  );
+  assert.deepEqual(parseOAuth2CallbackInput('http://127.0.0.1:9999/cb?code=abc123&state=st-xyz'), {
+    code: 'abc123',
+    state: 'st-xyz',
+  });
   assert.deepEqual(parseOAuth2CallbackInput('raw-code-999'), { code: 'raw-code-999' });
   assert.equal(isOAuth2TokenExpired(undefined), false);
   assert.equal(isOAuth2TokenExpired(new Date(Date.now() - 10_000).toISOString()), true);
@@ -647,10 +666,14 @@ test('P6-03: OAuth 2.0 PKCE S256, SSRF guard, client_credentials auto-fetch, aut
       assert.equal(badCb.status, 400);
 
       // Valid state captures code & consumes for token exchange
-      const goodCb = await fetch(`${started.redirectUri}?code=good-code-42&state=${encodeURIComponent(stateParam)}`);
+      const goodCb = await fetch(
+        `${started.redirectUri}?code=good-code-42&state=${encodeURIComponent(stateParam)}`,
+      );
       assert.equal(goodCb.status, 200);
       const polled = mgr.getSessionStatus(started.sessionId);
-      assert.equal(polled.found, true); assert.equal(polled.completed, true); assert.equal(polled.receivedCode, true);
+      assert.equal(polled.found, true);
+      assert.equal(polled.completed, true);
+      assert.equal(polled.receivedCode, true);
       const consumed = mgr.consumeSession(started.sessionId);
       assert.equal(consumed.code, 'good-code-42');
       const exchanged = await fetchOAuth2Token({
@@ -682,7 +705,9 @@ test('P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollba
   const fakeSdk = {
     context: { getActiveProjectId: () => 'proj-p0' },
     storage: {
-      async get() { return undefined; },
+      async get() {
+        return undefined;
+      },
       async put() {},
     },
     worker: {
@@ -699,17 +724,26 @@ test('P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollba
             activeEnvId: null,
             history: [],
             cookies: [],
-            apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+            apifox: {
+              baseUrl: 'https://api.apifox.com',
+              projectId: '',
+              locale: 'zh-CN',
+              hasToken: false,
+            },
             mock: { running: false, port: 0, url: '', routeCount: 0 },
             cliTools: [],
           };
         }
         return { ok: true };
       },
-      async onEvent() { return () => undefined; },
+      async onEvent() {
+        return () => undefined;
+      },
     },
     ui: {
-      toast(t: { message: string; tone?: string }) { toasts.push(t); },
+      toast(t: { message: string; tone?: string }) {
+        toasts.push(t);
+      },
     },
     capabilities: {},
   };
@@ -844,7 +878,12 @@ test('P6 Review Security Regressions: OAuth2 redirect SSRF block, error secret r
     }
     if (req.url === '/oauth/error') {
       res.writeHead(401, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid_client', error_description: 'bad secret super-secret-oauth-999' }));
+      res.end(
+        JSON.stringify({
+          error: 'invalid_client',
+          error_description: 'bad secret super-secret-oauth-999',
+        }),
+      );
       return;
     }
     if (req.url === '/upload-secret') {
@@ -916,7 +955,10 @@ test('P6 Review Security Regressions: OAuth2 redirect SSRF block, error secret r
     // 4. PKCE consumeSession rejects unknown/expired session & rejects pasted callback URL missing state
     const mgr = createPkceSessionManager();
     try {
-      assert.throws(() => mgr.consumeSession('non-existent-session', 'code-only'), /expired|not found/i);
+      assert.throws(
+        () => mgr.consumeSession('non-existent-session', 'code-only'),
+        /expired|not found/i,
+      );
       const started = await mgr.startSession({
         type: 'oauth2',
         grantType: 'authorization_code',
@@ -926,7 +968,11 @@ test('P6 Review Security Regressions: OAuth2 redirect SSRF block, error secret r
         clientSecret: '',
       });
       assert.throws(
-        () => mgr.consumeSession(started.sessionId, 'http://127.0.0.1:9999/oauth2/callback?code=evil-no-state'),
+        () =>
+          mgr.consumeSession(
+            started.sessionId,
+            'http://127.0.0.1:9999/oauth2/callback?code=evil-no-state',
+          ),
         /state mismatch|missing state/i,
       );
       // Invalid authUrl must throw and NOT leave a leaked localhost listener

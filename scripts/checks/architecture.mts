@@ -266,7 +266,6 @@ export async function checkWorkbenchPlugins(
   return errors;
 }
 
-
 export async function checkMaturePlatformGuardrails(root: string): Promise<string[]> {
   const errors: string[] = [];
 
@@ -298,13 +297,9 @@ export async function checkMaturePlatformGuardrails(root: string): Promise<strin
   // 2. Forbid raw node:fs / fs / node:fs/promises watch() in server/runtime (must use chokidar).
   await scanDir('server/runtime', (fileRel, content) => {
     const hasNamedFsWatch =
-      /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(
-        content,
-      );
+      /import\s*\{[^}]*\bwatch\b[^}]*\}\s*from\s*['"](?:node:)?fs(?:\/promises)?['"]/.test(content);
     const nsMatch =
-      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.exec(
-        content,
-      );
+      /import\s+(?:\*\s+as\s+)?(\w+)\s+from\s*['"](?:node:)?fs(?:\/promises)?['"]/.exec(content);
     const hasNamespaceFsWatch = Boolean(
       nsMatch?.[1] && new RegExp(`\\b${nsMatch[1]}\\.watch\\s*\\(`).test(content),
     );

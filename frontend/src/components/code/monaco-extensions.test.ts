@@ -1521,7 +1521,7 @@ test('M4: scanTodoHighlights detects comment markers accurately without false po
         appliedCounts.push(0);
       },
     }),
-  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
   const editorSub = mountCb?.(fakeEditor);
   assert.deepEqual(appliedCounts, [1]);
   editorSub?.dispose();
@@ -1654,7 +1654,7 @@ test('M4: inlineGitBlameExtension formats blame concisely, renders cursor decora
         rendered.push([]);
       },
     }),
-  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
 
   const editorSub = mountCb?.(fakeEditor);
   await new Promise((r) => setTimeout(r, 30));
@@ -1709,7 +1709,7 @@ test('M4: contributed snippet-pack and offline schema-catalog hot-mount and disp
         },
       },
     },
-  } as typeof import('monaco-editor');
+  } as unknown as typeof import('monaco-editor');
 
   const host = new MonacoExtensionHost([]);
   const sub = host.registerContributedExtensions(mockMonaco, validated.accepted);
@@ -1746,12 +1746,16 @@ test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGit
       CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
       registerCompletionItemProvider: () => ({ dispose() {} }),
     },
-  } as typeof import('monaco-editor');
+  } as unknown as typeof import('monaco-editor');
 
   const host = new MonacoExtensionHost([]);
   const sub = host.registerContributedExtensions(mockMonaco, validated.accepted);
   assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), true);
-  host.syncSnapshot(mockMonaco, { scopeProjectId: 'p1', items: [], updatedAt: Date.now() });
+  host.syncSnapshot(mockMonaco, {
+    projectId: 'p1',
+    items: [],
+    updatedAt: new Date().toISOString(),
+  });
   assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), true);
   sub.dispose();
   assert.equal(host.isExtensionActive('plugin:demo.keep:snips'), false);
@@ -1819,7 +1823,7 @@ test('M4 audit: syncSnapshot preserves dynamic plugin:* extensions and inlineGit
       return { dispose() {} };
     },
     createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
-  } as import('monaco-editor').editor.IStandaloneCodeEditor;
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
 
   const edSub = mountCb?.(fakeEditor);
   await new Promise((r) => setTimeout(r, 25));
@@ -1870,7 +1874,7 @@ test('M4 wiring: contributed-store cold-mounts onto MonacoExtensionHost.bindProj
         };
       },
     },
-  } as typeof import('monaco-editor');
+  } as unknown as typeof import('monaco-editor');
 
   const host = new MonacoExtensionHost([]);
   const subA = host.bindProject(mockMonaco, 'p-cold');
@@ -2601,7 +2605,7 @@ test('inlineGitBlame reschedules after async model content hydration and getMode
   });
 
   // 2. Async file load triggers onDidChangeContent right after mount; blame must reschedule and render
-  let contentListener: (() => void) | null = null;
+  const contentListeners: Array<() => void> = [];
   let versionId = 1;
   let rendered: unknown[] = [];
   let fetchCalls = 0;
@@ -2613,7 +2617,7 @@ test('inlineGitBlame reschedules after async model content hydration and getMode
     getLineCount: () => 20,
     getLineMaxColumn: () => 24,
     onDidChangeContent: (cb: () => void) => {
-      contentListener = cb;
+      contentListeners.push(cb);
       return { dispose() {} };
     },
   };
@@ -2661,7 +2665,7 @@ test('inlineGitBlame reschedules after async model content hydration and getMode
     // Simulate async file content arriving 5ms after mount (canceling initial timer)
     await new Promise((r) => setTimeout(r, 5));
     versionId += 1;
-    contentListener?.();
+    for (const fn of contentListeners) fn();
 
     // Wait for rescheduled debounced query to finish
     await new Promise((r) => setTimeout(r, 45));

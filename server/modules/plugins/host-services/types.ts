@@ -26,7 +26,6 @@ export interface PluginFsWatchHandle {
   close(): void;
 }
 
-
 export interface PluginFsSearchOptions {
   readonly query: string;
   readonly caseSensitive?: boolean;
@@ -75,7 +74,10 @@ export interface PluginHostFsPort {
   readdir(projectId: string, relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(projectId: string, relativePath: string): Promise<PluginFsStatResult>;
   search?(projectId: string, options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
-  listAllFiles?(projectId: string, options?: PluginFsListFilesOptions): Promise<PluginFsListFilesResult>;
+  listAllFiles?(
+    projectId: string,
+    options?: PluginFsListFilesOptions,
+  ): Promise<PluginFsListFilesResult>;
   watch(
     pluginId: string,
     projectId: string,

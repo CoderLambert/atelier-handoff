@@ -520,7 +520,8 @@ export class AgentRunner implements Runner {
       taskGraph: planning.taskGraphEnabled,
       mcpInputs,
     });
-    const pluginHooks = createPluginRunHooks(this, run, session.id, projectId, workspaceFree, workingDirectory);
+    const cwd = workingDirectory;
+    const pluginHooks = createPluginRunHooks(this, run, session.id, projectId, workspaceFree, cwd);
     try {
       if (resume.startupError) throw resume.startupError;
       signal.throwIfAborted();

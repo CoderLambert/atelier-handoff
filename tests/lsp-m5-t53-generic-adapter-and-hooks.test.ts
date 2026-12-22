@@ -327,7 +327,19 @@ test('community-adapters.ts is removed and createDefaultLspAdapters returns all 
   );
   const adapters = createDefaultLspAdapters({ env: { PATH: '' }, homeDir: tmpdir() });
   const ids = adapters.map((a) => a.id);
-  for (const requiredId of ['typescript', 'python', 'ruff', 'go', 'rust', 'html', 'css', 'json', 'yaml', 'clangd', 'java']) {
+  for (const requiredId of [
+    'typescript',
+    'python',
+    'ruff',
+    'go',
+    'rust',
+    'html',
+    'css',
+    'json',
+    'yaml',
+    'clangd',
+    'java',
+  ]) {
     assert.ok(ids.includes(requiredId), `missing baseline adapter ${requiredId}`);
   }
 });

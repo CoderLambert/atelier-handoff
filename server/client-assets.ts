@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台 renderer 入口和打包静态资源。
  * @implementation 按资源白名单读取静态文件（含 woff2/woff/ttf/otf 图标与排版字体），并为受信工作台页面设置严格内容安全策略（对静态 importmap 使用精确 sha256 哈希，不开放 unsafe-inline）。
- * @updated 2026-12-21T01:53:00-08:00
+ * @updated 2026-12-22T07:18:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
@@ -24,7 +24,7 @@ export function resolveImportMapCspHash(htmlText?: string): string {
 
 export function buildClientCsp(importMapHash?: string): string {
   const scriptSrc = importMapHash ? `script-src 'self' ${importMapHash}` : "script-src 'self'";
-  return `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`;
+  return `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'`;
 }
 
 const contentTypes: Record<string, string> = {

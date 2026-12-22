@@ -40,8 +40,7 @@ const TAG_CLASS_NAME: Readonly<Record<TodoHighlightKind, string>> = {
 };
 
 // Linear, non-backtracking tag matcher applied strictly inside comment slices.
-const COMMENT_TAG_REGEX =
-  /\b(TODO|FIXME|BUG|HACK|XXX|NOTE)(?:\s*\([^)\r\n]{0,60}\))?(?::|\s|$)/giu;
+const COMMENT_TAG_REGEX = /\b(TODO|FIXME|BUG|HACK|XXX|NOTE)(?:\s*\([^)\r\n]{0,60}\))?(?::|\s|$)/giu;
 
 /**
  * Finds the start index of a comment segment on a single line in O(N) time,

@@ -9,9 +9,7 @@ import {
   type ValidatedPluginEditorExtension,
 } from '@shared/editor-extensions';
 
-type ContributedExtensionsListener = (
-  all: readonly ValidatedPluginEditorExtension[],
-) => void;
+type ContributedExtensionsListener = (all: readonly ValidatedPluginEditorExtension[]) => void;
 
 const contributionsByPlugin = new Map<string, readonly ValidatedPluginEditorExtension[]>();
 const listeners = new Set<ContributedExtensionsListener>();

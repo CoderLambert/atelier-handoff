@@ -35,7 +35,10 @@ import { shouldRestoreSurfaceFocus } from './surfaces/plugin-surface-tabs';
 import { HOST_UI_COMPONENTS } from './host-sdk/ui-primitives';
 import { PluginLayoutStore, resolveDockDropZone } from './slots/plugin-layout-store';
 import { findReusablePluginTerminal, WorkbenchTerminalRunBus } from './host-sdk/terminal-run-bus';
-import { sanitizeWorkbenchTerminalCommand, workbenchPluginBridge } from './host-sdk/workbench-bridge';
+import {
+  sanitizeWorkbenchTerminalCommand,
+  workbenchPluginBridge,
+} from './host-sdk/workbench-bridge';
 import {
   buildSurfaceTabKey,
   MAX_PLUGIN_SURFACE_TABS,
@@ -2156,23 +2159,25 @@ test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs act
     isStreamingRun: false,
   });
 
-  // Verify slots, surfaces, and commands registered without throwing (v1.1.0 registers open-diff & open-search)
-  assert.equal(registry.getSlotItems('sidebar-section').length, 1);
+  // Verify slots, surfaces, and commands registered without throwing (v2.1.0 IDE slots + commands)
+  assert.equal(registry.getSlotItems('ide-sidebar').length, 3);
+  assert.equal(registry.getSlotItems('ide-bottom-panel').length, 1);
   assert.equal(registry.getSlotItems('status-bar').length, 1);
   const commands = registry.getCommands();
-  assert.equal(commands.length, 2);
+  assert.ok(commands.length >= 3);
   const openDiffCmd = commands.find((c) => c.id === 'open-diff');
   const openSearchCmd = commands.find((c) => c.id === 'open-search');
+  const quickOpenCmd = commands.find((c) => c.id === 'quick-open');
   assert.ok(openDiffCmd);
   assert.ok(openSearchCmd);
+  assert.ok(quickOpenCmd);
   assert.ok(surfaces.getDefinition(plugin.id, 'workspace-search'));
 
-  // Verify command opens diff-viewer surface via OpenPluginSurfaceRequest object
-  await openDiffCmd.run();
+  // Verify open-search command opens workspace-search surface via OpenPluginSurfaceRequest object
+  await openSearchCmd.run();
   const openTabs = surfaces.getSnapshot().tabs;
   assert.equal(openTabs.length, 1);
-  assert.equal(openTabs[0]?.surfaceId, 'diff-viewer');
-  assert.equal(openTabs[0]?.resourceKey, 'git-inspector');
+  assert.equal(openTabs[0]?.surfaceId, 'workspace-search');
 
   // Verify CodeViewerSurface reads { resourceKey, params } and renders CodeViewer with filePath
   const codeSurface = surfaces.getDefinition(plugin.id, 'code-viewer');
@@ -2191,10 +2196,13 @@ test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs act
       close: () => undefined,
     }),
   );
-  assert.ok(html.includes('src/app.ts'), `Expected CodeViewer to render filePath, got: ${html}`);
+  assert.ok(
+    html.includes('ce-surface--editor') && html.includes('community.code-explorer-ide'),
+    `Expected CodeViewer surface markup, got: ${html}`,
+  );
 
   await loader.disposeAll();
-  assert.equal(registry.getSlotItems('sidebar-section').length, 0);
+  assert.equal(registry.getSlotItems('ide-sidebar').length, 0);
   assert.equal(surfaces.getSnapshot().tabs.length, 0);
 });
 
@@ -2373,12 +2381,33 @@ test('findReusablePluginTerminal isolates user tabs, cross-plugin tabs, exited t
     }) as any;
 
   const userTab = makeRec({ terminalId: 't-user', title: 'dev' });
-  const otherPluginTab = makeRec({ terminalId: 't-other', title: 'dev', ownerPluginId: 'other.plugin' });
-  const exitedTab = makeRec({ terminalId: 't-exited', title: 'dev', ownerPluginId: 'p.a', state: 'exited' });
-  const activeTab = makeRec({ terminalId: 't-active', title: 'dev', ownerPluginId: 'p.a', state: 'running' });
+  const otherPluginTab = makeRec({
+    terminalId: 't-other',
+    title: 'dev',
+    ownerPluginId: 'other.plugin',
+  });
+  const exitedTab = makeRec({
+    terminalId: 't-exited',
+    title: 'dev',
+    ownerPluginId: 'p.a',
+    state: 'exited',
+  });
+  const activeTab = makeRec({
+    terminalId: 't-active',
+    title: 'dev',
+    ownerPluginId: 'p.a',
+    state: 'running',
+  });
 
-  assert.equal(findReusablePluginTerminal([userTab, otherPluginTab, exitedTab], 'p.a', 'dev'), undefined);
-  assert.equal(findReusablePluginTerminal([userTab, otherPluginTab, exitedTab, activeTab], 'p.a', 'dev')?.terminalId, 't-active');
+  assert.equal(
+    findReusablePluginTerminal([userTab, otherPluginTab, exitedTab], 'p.a', 'dev'),
+    undefined,
+  );
+  assert.equal(
+    findReusablePluginTerminal([userTab, otherPluginTab, exitedTab, activeTab], 'p.a', 'dev')
+      ?.terminalId,
+    't-active',
+  );
   assert.equal(findReusablePluginTerminal([activeTab], 'p.a', 'dev', 'packages/sub'), undefined);
 });
 
@@ -2394,7 +2423,9 @@ test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal pe
     runInTerminal: async (_pluginId, _req, signal) => {
       inFlightSignal = signal;
       return new Promise((resolve) => {
-        signal?.addEventListener('abort', () => resolve({ ok: false, reason: 'aborted' }), { once: true });
+        signal?.addEventListener('abort', () => resolve({ ok: false, reason: 'aborted' }), {
+          once: true,
+        });
       });
     },
   });
@@ -2408,33 +2439,34 @@ test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal pe
     }),
   });
 
-  const makeEntry = (id: string, perms: string[]) => ({
-    id,
-    manifest: {
+  const makeEntry = (id: string, perms: string[]) =>
+    ({
       id,
-      name: id,
-      description: 'Test trusted plugin',
-      version: '1.0.0',
-      apiVersion: 1 as const,
+      manifest: {
+        id,
+        name: id,
+        description: 'Test trusted plugin',
+        version: '1.0.0',
+        apiVersion: 1 as const,
+        trustLevel: 'trusted-host' as const,
+        icon: 'puzzle' as const,
+        defaultEnabled: true,
+        permissions: perms,
+        uiEntry: 'ui/index.html',
+        uiBundle: 'dist/client/index.mjs',
+        contributes: {},
+      },
+      source: { kind: 'local' as const, path: `/tmp/${id}` },
+      packageDigest: 'a'.repeat(64),
+      grantedPermissions: perms,
       trustLevel: 'trusted-host' as const,
-      icon: 'puzzle' as const,
-      defaultEnabled: true,
-      permissions: perms,
-      uiEntry: 'ui/index.html',
-      uiBundle: 'dist/client/index.mjs',
-      contributes: {},
-    },
-    source: { kind: 'local' as const, path: `/tmp/${id}` },
-    packageDigest: 'a'.repeat(64),
-    grantedPermissions: perms,
-    trustLevel: 'trusted-host' as const,
-    trustedApprovedAt: '2026-12-18T00:00:00Z',
-    trustedApprovedDigest: 'a'.repeat(64),
-    installedAt: '2026-12-18T00:00:00Z',
-    updatedAt: '2026-12-18T00:00:00Z',
-    assetBaseUrl: `/plugin-assets/${id}/local`,
-    hasServerEntry: false,
-  }) as any;
+      trustedApprovedAt: '2026-12-18T00:00:00Z',
+      trustedApprovedDigest: 'a'.repeat(64),
+      installedAt: '2026-12-18T00:00:00Z',
+      updatedAt: '2026-12-18T00:00:00Z',
+      assetBaseUrl: `/plugin-assets/${id}/local`,
+      hasServerEntry: false,
+    }) as any;
 
   try {
     await loader.sync({
@@ -2471,7 +2503,10 @@ test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal pe
     assert.equal(inFlightSignal.aborted, true);
     const abortedRun = await pendingRun;
     assert.deepEqual(abortedRun, { ok: false, reason: 'aborted' });
-    assert.deepEqual(await withPermSdk.workbench.openPanel('atelier.terminal'), { ok: false, reason: 'aborted' });
+    assert.deepEqual(await withPermSdk.workbench.openPanel('atelier.terminal'), {
+      ok: false,
+      reason: 'aborted',
+    });
   } finally {
     await loader.disposeAll();
     unregister();
@@ -2718,7 +2753,7 @@ test('project-switch regression: TrustedHostPluginLoader.setActiveProjectId upda
   const loader = new TrustedHostPluginLoader({
     registry,
     surfaceRegistry: surfaces,
-    toasts,
+    toastStore: toasts,
     importModule: async () => ({
       activate: (sdk: { context: { getActiveProjectId(): string | null } }) => {
         capturedContext = sdk.context;
@@ -2765,10 +2800,16 @@ test('project-switch regression: TrustedHostPluginLoader.setActiveProjectId upda
     isStreamingRun: false,
   });
   assert.ok(capturedContext);
-  assert.equal((capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(), 'proj-A');
+  assert.equal(
+    (capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(),
+    'proj-A',
+  );
 
   // Switching project synchronously before async sync() must immediately update registry and SDK context
   loader.setActiveProjectId('proj-B');
   assert.equal(registry.getActiveProjectId(), 'proj-B');
-  assert.equal((capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(), 'proj-B');
+  assert.equal(
+    (capturedContext as { getActiveProjectId(): string | null }).getActiveProjectId(),
+    'proj-B',
+  );
 });

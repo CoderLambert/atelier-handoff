@@ -71,7 +71,6 @@ function parsePaxRecords(payload: Buffer): Record<string, string> {
   return records;
 }
 
-
 async function extractTarReadableStream(
   tarStream: Readable,
   destDir: string,
@@ -274,9 +273,11 @@ export async function extractTarXzStream(
     );
   });
   let abortedByExtractor = false;
-  const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolveExit) => {
-    child.once('close', (code, signal) => resolveExit({ code, signal }));
-  });
+  const exitPromise = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+    (resolveExit) => {
+      child.once('close', (code, signal) => resolveExit({ code, signal }));
+    },
+  );
   const count = await extractTarReadableStream(
     child.stdout,
     destDir,
@@ -298,4 +299,3 @@ export async function extractTarXzStream(
   }
   return count;
 }
-

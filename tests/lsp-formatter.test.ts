@@ -8,9 +8,20 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildFormatterArgs, computeFullDocumentTextEdit, computeMinimalDocumentTextEdits, formatProjectDocument, inferFormatterLanguage } from '#server/modules/lsp/index.js';
+import {
+  buildFormatterArgs,
+  computeFullDocumentTextEdit,
+  computeMinimalDocumentTextEdits,
+  formatProjectDocument,
+  inferFormatterLanguage,
+} from '#server/modules/lsp/index.js';
 
-async function setupMockPackage(projectRoot: string, pkgName: string, binName: string, script: string) {
+async function setupMockPackage(
+  projectRoot: string,
+  pkgName: string,
+  binName: string,
+  script: string,
+) {
   const pkgDir = join(projectRoot, 'node_modules', ...pkgName.split('/'));
   await mkdir(join(pkgDir, 'bin'), { recursive: true });
   await writeFile(
@@ -92,12 +103,7 @@ process.stdin.on('end', () => {
 });
 `,
     );
-    await setupMockPackage(
-      root,
-      'prettier',
-      'prettier',
-      `process.stdout.write('/* prettier */');`,
-    );
+    await setupMockPackage(root, 'prettier', 'prettier', `process.stdout.write('/* prettier */');`);
 
     const res = await formatProjectDocument({
       projectId: 'p1',
@@ -146,20 +152,18 @@ process.stdin.on('end', () => {
 });
 
 test('computeMinimalDocumentTextEdits emits localized multi-hunk edits without touching unchanged lines', () => {
-  const original = [
-    'const a=1',
-    'const keep1 = 10;',
-    'const keep2 = 20;',
-    'const b=2',
-    'const keep3 = 30;',
-  ].join('\n') + '\n';
-  const formatted = [
-    'const a = 1;',
-    'const keep1 = 10;',
-    'const keep2 = 20;',
-    'const b = 2;',
-    'const keep3 = 30;',
-  ].join('\n') + '\n';
+  const original =
+    ['const a=1', 'const keep1 = 10;', 'const keep2 = 20;', 'const b=2', 'const keep3 = 30;'].join(
+      '\n',
+    ) + '\n';
+  const formatted =
+    [
+      'const a = 1;',
+      'const keep1 = 10;',
+      'const keep2 = 20;',
+      'const b = 2;',
+      'const keep3 = 30;',
+    ].join('\n') + '\n';
 
   const edits = computeMinimalDocumentTextEdits(original, formatted);
   assert.equal(edits.length, 2);
@@ -201,7 +205,6 @@ test('computeMinimalDocumentTextEdits handles CRLF, EOF newline changes, and emp
   assert.equal(toEmpty[0]?.newText, '');
 });
 
-
 test('formatProjectDocument uses host-managed Prettier in-process ESM API for MD, JSON, JSONC, YAML, GraphQL and isolates syntax errors', async () => {
   const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-prettier-esm-'));
   const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-prettier-esm-data-'));
@@ -232,7 +235,11 @@ test('formatProjectDocument uses host-managed Prettier in-process ESM API for MD
     );
     await writeFile(
       join(pkgDir, 'package.json'),
-      JSON.stringify({ name: 'prettier', version: '3.10.1', bin: { prettier: './bin/prettier.cjs' } }),
+      JSON.stringify({
+        name: 'prettier',
+        version: '3.10.1',
+        bin: { prettier: './bin/prettier.cjs' },
+      }),
       'utf8',
     );
     // If subprocess were mistakenly spawned instead of managed in-process ESM API, exit(99) fails the test.

@@ -99,7 +99,9 @@ export function WorkspacePluginChrome({ projectId, children }: WorkspacePluginCh
           isSide ? 'flex-row' : 'flex-col',
         )}
       >
-        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', contentOrderClass)}>
+        <div
+          className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', contentOrderClass)}
+        >
           {children}
         </div>
         <LazyPluginSurfaceHost

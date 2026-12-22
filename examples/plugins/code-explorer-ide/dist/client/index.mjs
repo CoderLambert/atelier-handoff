@@ -1876,15 +1876,49 @@ function resolveMonacoLanguageId(filePath, explicitLanguage) {
   return "plaintext";
 }
 
+// examples/plugins/code-explorer-ide/src/client/project-scoped-store.ts
+function scopeKey(projectId) {
+  return projectId ? `project:${projectId}` : "global";
+}
+var ProjectScopedStore = class {
+  byScope = /* @__PURE__ */ new Map();
+  listeners = /* @__PURE__ */ new Set();
+  initialValue;
+  constructor(initialValue) {
+    this.initialValue = initialValue;
+  }
+  get(projectId) {
+    return this.byScope.get(scopeKey(projectId)) ?? this.initialValue;
+  }
+  update(projectId, updater) {
+    const scope = scopeKey(projectId);
+    const prev = this.byScope.get(scope) ?? this.initialValue;
+    const next = updater(prev);
+    if (next === prev) return prev;
+    this.byScope.set(scope, next);
+    for (const listener of [...this.listeners]) {
+      listener(scope, next);
+    }
+    return next;
+  }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  clear() {
+    this.byScope.clear();
+    this.listeners.clear();
+  }
+};
+
 // examples/plugins/code-explorer-ide/src/client/types.ts
 var PLUGIN_ID = "community.code-explorer-ide";
 var STYLE_ATTR = "data-atelier-plugin";
 var PINNED_STORAGE_KEY = "pinned-files";
 var OPEN_TABS_STORAGE_KEY = "open-tabs";
 var CODE_EDITOR_RESOURCE_KEY = "code-editor";
-function scopeKey(projectId) {
-  return projectId ? `project:${projectId}` : "global";
-}
 function inferLanguage(filePath) {
   const lang = resolveMonacoLanguageId(filePath);
   return lang === "plaintext" ? "text" : lang;
@@ -7119,40 +7153,6 @@ function ProblemsPanelSlot({ projectId, actions }) {
     }
   ) });
 }
-
-// examples/plugins/code-explorer-ide/src/client/project-scoped-store.ts
-var ProjectScopedStore = class {
-  byScope = /* @__PURE__ */ new Map();
-  listeners = /* @__PURE__ */ new Set();
-  initialValue;
-  constructor(initialValue) {
-    this.initialValue = initialValue;
-  }
-  get(projectId) {
-    return this.byScope.get(scopeKey(projectId)) ?? this.initialValue;
-  }
-  update(projectId, updater) {
-    const scope = scopeKey(projectId);
-    const prev = this.byScope.get(scope) ?? this.initialValue;
-    const next = updater(prev);
-    if (next === prev) return prev;
-    this.byScope.set(scope, next);
-    for (const listener of [...this.listeners]) {
-      listener(scope, next);
-    }
-    return next;
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-  clear() {
-    this.byScope.clear();
-    this.listeners.clear();
-  }
-};
 
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
 import { useCallback as useCallback7, useEffect as useEffect7, useMemo as useMemo10, useRef as useRef7, useState as useState8 } from "react";

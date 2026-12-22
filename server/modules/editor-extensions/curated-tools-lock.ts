@@ -6,17 +6,10 @@
 import type { ReleaseArtifactSpec } from './release-installer.js';
 
 export type CuratedInstallChannel =
-  | 'npm-tarball'
-  | 'native-release'
-  | 'toolchain-fallback'
-  | 'system-runtime';
+  'npm-tarball' | 'native-release' | 'toolchain-fallback' | 'system-runtime';
 
 export type PlatformArchKey =
-  | 'darwin-arm64'
-  | 'darwin-x64'
-  | 'linux-x64'
-  | 'linux-arm64'
-  | 'win32-x64';
+  'darwin-arm64' | 'darwin-x64' | 'linux-x64' | 'linux-arm64' | 'win32-x64';
 
 export interface CuratedRuntimeGuidance {
   readonly requirement: string;

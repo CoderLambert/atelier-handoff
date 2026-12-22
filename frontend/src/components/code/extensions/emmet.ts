@@ -34,7 +34,22 @@ const MARKUP_TRIGGERS = [
   '8',
   '9',
 ] as const;
-const STYLE_TRIGGERS = [':', '-', '!', '%', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+const STYLE_TRIGGERS = [
+  ':',
+  '-',
+  '!',
+  '%',
+  '0',
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+] as const;
 
 const CONTEXT_SCAN_LINES = 60;
 const EMBEDDED_SCAN_LINES = 2000;
@@ -753,9 +768,7 @@ export function isLikelyJsxTextContext(
   lineNumber: number,
   startColumn: number,
 ): boolean {
-  const linePrefix = model
-    .getLineContent(lineNumber)
-    .slice(0, Math.max(0, startColumn - 1));
+  const linePrefix = model.getLineContent(lineNumber).slice(0, Math.max(0, startColumn - 1));
   if (
     JS_PREFIX_KEYWORD_RE.test(linePrefix) ||
     JS_PREFIX_PUNCT_RE.test(linePrefix) ||
@@ -1079,7 +1092,12 @@ function isHtmlOrSfcModel(model: Monaco.editor.ITextModel): boolean {
   const lang = model.getLanguageId();
   if (lang === 'html') return true;
   const path = model.uri.path.toLowerCase();
-  return path.endsWith('.html') || path.endsWith('.vue') || path.endsWith('.svelte') || path.endsWith('.astro');
+  return (
+    path.endsWith('.html') ||
+    path.endsWith('.vue') ||
+    path.endsWith('.svelte') ||
+    path.endsWith('.astro')
+  );
 }
 
 function extractEmmet(

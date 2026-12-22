@@ -26,10 +26,16 @@ test('normalizeProtocolWorkspaceEdit & CodeActions enforce project root boundary
     {
       changes: {
         [insideUri]: [
-          { range: { start: { line: 0, character: 6 }, end: { line: 0, character: 9 } }, newText: 'bar' },
+          {
+            range: { start: { line: 0, character: 6 }, end: { line: 0, character: 9 } },
+            newText: 'bar',
+          },
         ],
         [outsideUri]: [
-          { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } }, newText: 'x' },
+          {
+            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+            newText: 'x',
+          },
         ],
       },
     },
@@ -103,11 +109,15 @@ test('applyTextEditsToContent and applyWorkspaceEditToDisk apply multi-edit safe
       changes: [
         {
           path: 'closed.ts',
-          edits: [{ range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' }],
+          edits: [
+            { range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' },
+          ],
         },
         {
           path: 'open.ts',
-          edits: [{ range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' }],
+          edits: [
+            { range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' },
+          ],
         },
       ],
       notifySaved: async (p) => {

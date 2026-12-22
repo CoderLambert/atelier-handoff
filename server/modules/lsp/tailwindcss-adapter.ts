@@ -208,9 +208,7 @@ export async function buildTailwindLspSettings(
     tailwindCSS: {
       ...DEFAULT_TAILWIND_LSP_SETTINGS.tailwindCSS,
       ...(customClassFunctions ? { classFunctions: customClassFunctions } : {}),
-      ...(resolvedConfigFile
-        ? { experimental: { configFile: resolvedConfigFile } }
-        : {}),
+      ...(resolvedConfigFile ? { experimental: { configFile: resolvedConfigFile } } : {}),
     },
   };
 }
@@ -246,7 +244,12 @@ export function createTailwindCssServerAdapter(options: TailwindAdapterOptions):
       const userSettings = options.getSettings?.(projectId);
       return buildTailwindLspSettings(root, userSettings);
     },
-    async resolveSpawn(root, projectRoot, _absoluteFilePath, projectId): Promise<LspServerSpawnSpec | null> {
+    async resolveSpawn(
+      root,
+      projectRoot,
+      _absoluteFilePath,
+      projectId,
+    ): Promise<LspServerSpawnSpec | null> {
       if (!spec) return null;
       const resolved = await resolveExtensionExecutable({
         dataDir: options.dataDir,

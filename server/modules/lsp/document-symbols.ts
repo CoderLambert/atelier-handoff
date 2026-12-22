@@ -39,9 +39,7 @@ export function normalizeDocumentSymbols(
     const full = sym.range ?? sel;
     out.push({
       name,
-      ...(typeof sym.detail === 'string' && sym.detail.trim()
-        ? { detail: sym.detail.trim() }
-        : {}),
+      ...(typeof sym.detail === 'string' && sym.detail.trim() ? { detail: sym.detail.trim() } : {}),
       kind: typeof sym.kind === 'number' && Number.isFinite(sym.kind) ? Math.trunc(sym.kind) : 13,
       line: Math.max(1, (sel?.start?.line ?? 0) + 1),
       column: Math.max(1, (sel?.start?.character ?? 0) + 1),

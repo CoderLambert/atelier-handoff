@@ -9,7 +9,6 @@ import type { UiMessageKey, WorkbenchPanelId } from '../actions/types.js';
 export const pluginTiers = ['core', 'builtin', 'external'] as const;
 export type PluginTier = (typeof pluginTiers)[number];
 
-
 export const pluginTrustLevels = ['sandboxed', 'trusted-host'] as const;
 export type PluginTrustLevel = (typeof pluginTrustLevels)[number];
 

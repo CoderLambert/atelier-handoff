@@ -37,7 +37,11 @@ test('E2E acceptance: M1-M4 editor extensions catalog, settings, Prettier format
     ),
     'utf8',
   );
-  await writeFile(join(projectPath, 'tsconfig.json'), '{"compilerOptions":{"strict":true}}\n', 'utf8');
+  await writeFile(
+    join(projectPath, 'tsconfig.json'),
+    '{"compilerOptions":{"strict":true}}\n',
+    'utf8',
+  );
   await writeFile(join(projectPath, '.prettierrc.json'), '{"singleQuote":true}\n', 'utf8');
   await writeFile(join(projectPath, 'src', 'App.tsx'), 'export const oldName = 1;\n', 'utf8');
   await writeFile(
@@ -68,9 +72,13 @@ process.stdin.on('end', () => {
   await execFileAsync('git', ['init'], { cwd: projectPath });
   await execFileAsync('git', ['config', 'user.name', 'QA Bot'], { cwd: projectPath });
   await execFileAsync('git', ['config', 'user.email', 'qa@example.com'], { cwd: projectPath });
-  await execFileAsync('git', ['add', 'package.json', 'tsconfig.json', '.prettierrc.json', 'src/App.tsx', 'src/consumer.ts'], {
-    cwd: projectPath,
-  });
+  await execFileAsync(
+    'git',
+    ['add', 'package.json', 'tsconfig.json', '.prettierrc.json', 'src/App.tsx', 'src/consumer.ts'],
+    {
+      cwd: projectPath,
+    },
+  );
   await execFileAsync('git', ['commit', '-m', 'feat: initial e2e fixture'], { cwd: projectPath });
 
   // Append an uncommitted line and create an untracked file for Git Blame verification.
@@ -88,14 +96,23 @@ process.stdin.on('end', () => {
   const base = `http://127.0.0.1:${addr.port}`;
 
   let token = '';
-  async function api<T>(path: string, method = 'GET', payload?: unknown, expectedStatus = 200): Promise<T> {
+  async function api<T>(
+    path: string,
+    method = 'GET',
+    payload?: unknown,
+    expectedStatus = 200,
+  ): Promise<T> {
     const res = await fetch(base + path, {
       method,
       headers: { 'Content-Type': 'application/json', 'X-Atelier-Token': token },
       ...(payload !== undefined ? { body: JSON.stringify(payload) } : {}),
     });
     const body = (await res.json()) as T;
-    assert.equal(res.status, expectedStatus, `Unexpected status for ${method} ${path}: ${JSON.stringify(body)}`);
+    assert.equal(
+      res.status,
+      expectedStatus,
+      `Unexpected status for ${method} ${path}: ${JSON.stringify(body)}`,
+    );
     return body;
   }
 
@@ -103,7 +120,12 @@ process.stdin.on('end', () => {
     const boot = await api<{ csrfToken: string }>('/api/bootstrap');
     token = boot.csrfToken;
 
-    const created = await api<{ project: { id: string } }>('/api/projects', 'POST', { path: projectPath }, 201);
+    const created = await api<{ project: { id: string } }>(
+      '/api/projects',
+      'POST',
+      { path: projectPath },
+      201,
+    );
     const projectId = created.project.id;
 
     // A. M1-M4 catalog & project recommendations
@@ -137,20 +159,28 @@ process.stdin.on('end', () => {
     assert.equal(byId.get('builtin.json-schemas')?.recommended, true);
 
     // B. Global & project scope override + settings persistence
-    const toggledOff = await api<{ effectiveEnabled: boolean }>('/api/editor-extensions/toggle', 'POST', {
-      extensionId: 'builtin.emmet',
-      scope: 'global',
-      enabled: false,
-      projectId,
-    });
+    const toggledOff = await api<{ effectiveEnabled: boolean }>(
+      '/api/editor-extensions/toggle',
+      'POST',
+      {
+        extensionId: 'builtin.emmet',
+        scope: 'global',
+        enabled: false,
+        projectId,
+      },
+    );
     assert.equal(toggledOff.effectiveEnabled, false);
 
-    const projectOn = await api<{ effectiveEnabled: boolean }>('/api/editor-extensions/toggle', 'POST', {
-      extensionId: 'builtin.emmet',
-      scope: 'project',
-      enabled: true,
-      projectId,
-    });
+    const projectOn = await api<{ effectiveEnabled: boolean }>(
+      '/api/editor-extensions/toggle',
+      'POST',
+      {
+        extensionId: 'builtin.emmet',
+        scope: 'project',
+        enabled: true,
+        projectId,
+      },
+    );
     assert.equal(projectOn.effectiveEnabled, true);
 
     const updatedSetting = await api<{ effectiveSettings: Record<string, unknown> }>(
@@ -187,7 +217,9 @@ process.stdin.on('end', () => {
         changes: [
           {
             path: 'src/App.tsx',
-            edits: [{ range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' }],
+            edits: [
+              { range: { line: 1, column: 14, endLine: 1, endColumn: 21 }, newText: 'newName' },
+            ],
           },
           {
             path: 'src/consumer.ts',

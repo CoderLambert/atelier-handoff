@@ -4,7 +4,17 @@
  * @updated 2026-12-22T06:08:00-08:00
  */
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, open, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';

@@ -177,8 +177,7 @@ export function createInlineGitBlameExtension(
                 after: {
                   content: `    ${content}`,
                   inlineClassName: 'atelier-inline-git-blame',
-                  cursorStops:
-                    ctx.monaco.editor?.InjectedTextCursorStops?.None ?? 3,
+                  cursorStops: ctx.monaco.editor?.InjectedTextCursorStops?.None ?? 3,
                 },
                 stickiness:
                   ctx.monaco.editor?.TrackedRangeStickiness?.NeverGrowsWhenTypingAtEdges ?? 1,
@@ -206,8 +205,7 @@ export function createInlineGitBlameExtension(
           }
 
           const lineNumber = pos.lineNumber;
-          const versionBefore =
-            typeof model.getVersionId === 'function' ? model.getVersionId() : 0;
+          const versionBefore = typeof model.getVersionId === 'function' ? model.getVersionId() : 0;
           const cacheKey = `${modelCtx.projectId}:${modelCtx.filePath}:${versionBefore}:${lineNumber}`;
           if (lineCache.has(cacheKey)) {
             renderBlame(model, lineNumber, lineCache.get(cacheKey) ?? null);

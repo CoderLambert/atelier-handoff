@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-22T03:46:00-08:00
+ * @updated 2026-12-22T07:18:00-08:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
@@ -264,9 +264,7 @@ export interface CodeExplorerActions {
   readonly clearAiTouchedFiles: (projectId: string | null) => Promise<void>;
 }
 
-export function scopeKey(projectId: string | null): string {
-  return projectId ? `project:${projectId}` : 'global';
-}
+export { scopeKey } from './project-scoped-store';
 
 export function inferLanguage(filePath: string): string {
   const lang = resolveMonacoLanguageId(filePath);

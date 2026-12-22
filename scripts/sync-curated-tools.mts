@@ -44,7 +44,9 @@ function runOfflineCheck(): number {
         errors.push(`npmPackage mismatch for ${entry.extensionId}`);
       }
       if (manifest.packageSpec?.versionTag && manifest.packageSpec.versionTag !== entry.version) {
-        errors.push(`versionTag mismatch for ${entry.extensionId}: catalog=${manifest.packageSpec.versionTag} lock=${entry.version}`);
+        errors.push(
+          `versionTag mismatch for ${entry.extensionId}: catalog=${manifest.packageSpec.versionTag} lock=${entry.version}`,
+        );
       }
     }
     if (entry.extensionId === 'lsp.vue' && !/^2\.2\./u.test(entry.version)) {
@@ -67,27 +69,46 @@ function runOfflineCheck(): number {
           errors.push(`Non-HTTPS URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
         }
         if (!isOfficialWhitelistedHost(parsed.hostname)) {
-          errors.push(`Host not in official whitelist for ${entry.extensionId}[${target}]: ${parsed.hostname}`);
+          errors.push(
+            `Host not in official whitelist for ${entry.extensionId}[${target}]: ${parsed.hostname}`,
+          );
         }
         if (
           !/^[0-9a-f]{64}$/u.test(artifact.sha256) ||
           artifact.sha256 === EMPTY_SHA256 ||
           /^([0-9a-f])\1{63}$/u.test(artifact.sha256)
         ) {
-          errors.push(`Invalid or placeholder SHA-256 for ${entry.extensionId}[${target}]: ${artifact.sha256}`);
+          errors.push(
+            `Invalid or placeholder SHA-256 for ${entry.extensionId}[${target}]: ${artifact.sha256}`,
+          );
         }
         const lowerPath = parsed.pathname.toLowerCase();
-        if (artifact.format === 'tar.gz' && !lowerPath.endsWith('.tar.gz') && !lowerPath.endsWith('.tgz')) {
-          errors.push(`Format tar.gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+        if (
+          artifact.format === 'tar.gz' &&
+          !lowerPath.endsWith('.tar.gz') &&
+          !lowerPath.endsWith('.tgz')
+        ) {
+          errors.push(
+            `Format tar.gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`,
+          );
         }
         if (artifact.format === 'tar.xz' && !lowerPath.endsWith('.tar.xz')) {
-          errors.push(`Format tar.xz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+          errors.push(
+            `Format tar.xz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`,
+          );
         }
         if (artifact.format === 'zip' && !lowerPath.endsWith('.zip')) {
-          errors.push(`Format zip mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+          errors.push(
+            `Format zip mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`,
+          );
         }
-        if (artifact.format === 'gz' && (!lowerPath.endsWith('.gz') || lowerPath.endsWith('.tar.gz'))) {
-          errors.push(`Format gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`);
+        if (
+          artifact.format === 'gz' &&
+          (!lowerPath.endsWith('.gz') || lowerPath.endsWith('.tar.gz'))
+        ) {
+          errors.push(
+            `Format gz mismatches URL for ${entry.extensionId}[${target}]: ${artifact.url}`,
+          );
         }
       }
     }

@@ -87,7 +87,10 @@ test('CodeViewer renders highlighted formatted JSON with Tree/Pretty controls an
 
 test('tokenizeLine preserves TS private fields, highlights shell comments, and caps ultra-long lines', () => {
   const tsPrivate = tokenizeLine('this.#count = 1;', 'ts');
-  assert.equal(tsPrivate.some((t) => t.kind === 'comment'), false);
+  assert.equal(
+    tsPrivate.some((t) => t.kind === 'comment'),
+    false,
+  );
   assert.ok(tsPrivate.some((t) => t.kind === 'number' && t.text === '1'));
 
   const shComment = tokenizeLine('export FOO=1 # shell comment', 'bash');

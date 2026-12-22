@@ -67,14 +67,11 @@ export async function readGitLineBlame(
   // Enforce project root boundary (rejects .., symlinks, and sensitive paths).
   await resolveProjectPath(git.root, relativePath);
 
-  const raw = await git.run(
-    ['blame', '--porcelain', '-L', `${line},${line}`, '--', relativePath],
-    {
-      signal,
-      allowExit: [128],
-      maxBuffer: 256 * 1024,
-    },
-  );
+  const raw = await git.run(['blame', '--porcelain', '-L', `${line},${line}`, '--', relativePath], {
+    signal,
+    allowExit: [128],
+    maxBuffer: 256 * 1024,
+  });
   // Use non-fatal UTF-8 decoding so a single non-UTF-8 source line never breaks blame with 409.
   const output = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(raw);
   return parseGitBlamePorcelain(output);

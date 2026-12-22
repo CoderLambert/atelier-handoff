@@ -380,16 +380,17 @@ test('LspManager reports starting state in getStatus and emits onServerStateChan
       createStdioClient: async ({ spec, projectId, onDiagnostics, onBroken }) => {
         triggerBroken = onBroken;
         await spawnGate;
-        return createMockClient(
-          { serverId: spec.serverId },
-          projectId,
-          projectRoot,
-          onDiagnostics,
-        ).client;
+        return createMockClient({ serverId: spec.serverId }, projectId, projectRoot, onDiagnostics)
+          .client;
       },
     });
 
-    const syncPromise = manager.syncDocument('p1', 'App.tsx', 'export const App = () => <div />;\n', 1);
+    const syncPromise = manager.syncDocument(
+      'p1',
+      'App.tsx',
+      'export const App = () => <div />;\n',
+      1,
+    );
     await new Promise((r) => setTimeout(r, 20));
 
     const duringSpawn = manager.getStatus('p1');
@@ -422,7 +423,11 @@ test('LspManager reports starting state in getStatus and emits onServerStateChan
 test('LspManager.getCompletion respects excludeServerIds without invoking excluded servers', async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), 'atelier-lsp-excl-'));
   try {
-    await writeFile(join(projectRoot, 'App.tsx'), 'export const App = () => <div className="p-" />;\n', 'utf8');
+    await writeFile(
+      join(projectRoot, 'App.tsx'),
+      'export const App = () => <div className="p-" />;\n',
+      'utf8',
+    );
     const completionCalls: string[] = [];
 
     const manager = createLspManager({
@@ -441,7 +446,9 @@ test('LspManager.getCompletion respects excludeServerIds without invoking exclud
         const origGetCompletion = mock.client.getCompletion;
         mock.client.getCompletion = async (...args) => {
           completionCalls.push(spec.serverId);
-          return origGetCompletion ? origGetCompletion(...args) : { isIncomplete: false, items: [] };
+          return origGetCompletion
+            ? origGetCompletion(...args)
+            : { isIncomplete: false, items: [] };
         };
         return mock.client;
       },

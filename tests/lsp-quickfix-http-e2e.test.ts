@@ -17,9 +17,7 @@ import { createLspManager } from '#server/modules/lsp/manager.js';
 import type { LspServerAdapter } from '#server/modules/lsp/types.js';
 import { createLspRuntime } from '#server/runtime/lsp-runtime.js';
 
-async function startLspHttpServer(
-  handleLsp: ReturnType<typeof createLspRoutes>,
-): Promise<{
+async function startLspHttpServer(handleLsp: ReturnType<typeof createLspRoutes>): Promise<{
   readonly baseUrl: string;
   readonly close: () => Promise<void>;
   readonly postJson: <T>(path: string, payload: unknown) => Promise<{ status: number; body: T }>;
@@ -373,7 +371,10 @@ process.stdin.on('data', async (chunk) => {
       serverId: moveAction.serverId,
     });
     assert.equal(execMove.status, 200);
-    assert(execMove.body.edit, `Expected WorkspaceEdit captured, got: ${JSON.stringify(execMove.body)}`);
+    assert(
+      execMove.body.edit,
+      `Expected WorkspaceEdit captured, got: ${JSON.stringify(execMove.body)}`,
+    );
     const createdEntry = execMove.body.edit.changes.find((c) => c.path === 'src/MyGreeter.ts');
     assert.equal(createdEntry?.createIfMissing, true);
 
@@ -389,9 +390,7 @@ process.stdin.on('data', async (chunk) => {
         'export class MyGreeter implements Greeter',
       ),
     );
-    assert(
-      !(await readFile(join(projectRoot, 'src/demo.ts'), 'utf8')).includes('class MyGreeter'),
-    );
+    assert(!(await readFile(join(projectRoot, 'src/demo.ts'), 'utf8')).includes('class MyGreeter'));
 
     // 5. Security: CreateFile escaping projectRoot via workspace/applyEdit must be rejected fail-closed
     const execEscape = await srv.postJson<{

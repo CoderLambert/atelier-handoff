@@ -25,53 +25,54 @@ import {
 } from '../examples/plugins/code-explorer-ide/src/client/editor-tabs-store.js';
 
 test('computeMinimalLineEdits produces minimal non-overlapping hunks and reconstructs target text across edge cases', () => {
-  const cases: readonly { readonly name: string; readonly prev: string; readonly next: string }[] = [
-    {
-      name: 'single middle line change',
-      prev: 'line1\nline2\nline3\nline4\n',
-      next: 'line1\nline2-updated\nline3\nline4\n',
-    },
-    {
-      name: 'insert lines at top and bottom',
-      prev: 'a\nb\nc\n',
-      next: 'header\na\nb\nc\nfooter\n',
-    },
-    {
-      name: 'delete middle lines',
-      prev: '1\n2\n3\n4\n5\n',
-      next: '1\n5\n',
-    },
-    {
-      name: 'multiple disjoint hunks',
-      prev: 'a\nb\nc\nd\ne\nf\n',
-      next: 'a\nB\nc\nd\nE\nf\n',
-    },
-    {
-      name: 'trailing newline added',
-      prev: 'alpha\nbeta',
-      next: 'alpha\nbeta\n',
-    },
-    {
-      name: 'trailing newline removed',
-      prev: 'alpha\nbeta\n',
-      next: 'alpha\nbeta',
-    },
-    {
-      name: 'empty to non-empty',
-      prev: '',
-      next: 'hello\nworld\n',
-    },
-    {
-      name: 'non-empty to empty',
-      prev: 'hello\nworld\n',
-      next: '',
-    },
-    {
-      name: 'CRLF line endings',
-      prev: 'one\r\ntwo\r\nthree\r\n',
-      next: 'one\r\nTWO\r\nthree\r\n',
-    },
-  ];
+  const cases: readonly { readonly name: string; readonly prev: string; readonly next: string }[] =
+    [
+      {
+        name: 'single middle line change',
+        prev: 'line1\nline2\nline3\nline4\n',
+        next: 'line1\nline2-updated\nline3\nline4\n',
+      },
+      {
+        name: 'insert lines at top and bottom',
+        prev: 'a\nb\nc\n',
+        next: 'header\na\nb\nc\nfooter\n',
+      },
+      {
+        name: 'delete middle lines',
+        prev: '1\n2\n3\n4\n5\n',
+        next: '1\n5\n',
+      },
+      {
+        name: 'multiple disjoint hunks',
+        prev: 'a\nb\nc\nd\ne\nf\n',
+        next: 'a\nB\nc\nd\nE\nf\n',
+      },
+      {
+        name: 'trailing newline added',
+        prev: 'alpha\nbeta',
+        next: 'alpha\nbeta\n',
+      },
+      {
+        name: 'trailing newline removed',
+        prev: 'alpha\nbeta\n',
+        next: 'alpha\nbeta',
+      },
+      {
+        name: 'empty to non-empty',
+        prev: '',
+        next: 'hello\nworld\n',
+      },
+      {
+        name: 'non-empty to empty',
+        prev: 'hello\nworld\n',
+        next: '',
+      },
+      {
+        name: 'CRLF line endings',
+        prev: 'one\r\ntwo\r\nthree\r\n',
+        next: 'one\r\nTWO\r\nthree\r\n',
+      },
+    ];
 
   for (const tc of cases) {
     const edits = computeMinimalLineEdits(tc.prev, tc.next);

@@ -16,7 +16,10 @@ import {
   PLUGIN_I18N_DICTIONARIES,
   resolvePluginLocale,
 } from '../examples/plugins/code-explorer-ide/src/client/i18n';
-import { extractDocumentSymbols, mapLspDocumentSymbolsToOutline } from '../examples/plugins/code-explorer-ide/src/client/outline-utils';
+import {
+  extractDocumentSymbols,
+  mapLspDocumentSymbolsToOutline,
+} from '../examples/plugins/code-explorer-ide/src/client/outline-utils';
 import { normalizeDocumentSymbols } from '../server/modules/lsp/document-symbols.ts';
 import {
   extractTouchedPathsFromToolInput,
@@ -187,10 +190,7 @@ test('ai-activity-utils extracts workspace-relative paths, ignores read-only too
     extractTouchedPathsFromToolInput('Write', { path: 'src/bad\x1f.ts' }, '/repo'),
     [],
   );
-  assert.deepEqual(
-    extractTouchedPathsFromToolInput('Write', { path: '~/.bashrc' }, '/repo'),
-    [],
-  );
+  assert.deepEqual(extractTouchedPathsFromToolInput('Write', { path: '~/.bashrc' }, '/repo'), []);
 
   const merged = mergeAiTouchedFiles(
     [{ path: 'src/old.ts', toolName: 'Edit', runId: 'r1', at: 1 }],

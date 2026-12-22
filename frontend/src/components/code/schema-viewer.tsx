@@ -32,12 +32,7 @@ interface SchemaRowProps {
   readonly expandCommand?: ExpandCommand;
 }
 
-function SchemaFieldRow({
-  node,
-  depth,
-  defaultExpandDepth,
-  expandCommand,
-}: SchemaRowProps) {
+function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: SchemaRowProps) {
   const { t } = useUiTranslation('plugins');
   const expandable = node.children.length > 0;
   const [expanded, setExpanded] = useState(() =>
@@ -62,11 +57,7 @@ function SchemaFieldRow({
     Boolean(node.constraints?.length);
 
   return (
-    <div
-      className={cn(
-        depth > 0 && 'ml-3.5 border-l border-border/60 pl-3',
-      )}
-    >
+    <div className={cn(depth > 0 && 'ml-3.5 border-l border-border/60 pl-3')}>
       <div
         className={cn(
           'group rounded-md px-2 py-2 transition-colors hover:bg-accent/45',
@@ -153,9 +144,7 @@ function SchemaFieldRow({
 
         {hasSecondaryDetails && (
           <div className="mt-1.5 flex flex-col gap-1 pl-7 text-[11.5px] leading-relaxed">
-            {node.description && (
-              <p className="m-0 text-muted-foreground">{node.description}</p>
-            )}
+            {node.description && <p className="m-0 text-muted-foreground">{node.description}</p>}
 
             {(node.enumValues?.length ||
               node.defaultValue !== undefined ||

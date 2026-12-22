@@ -77,6 +77,7 @@ test('M2a: index.html static importmap produces exact sha256 CSP without unsafe-
 
   const csp = buildClientCsp(hash);
   assert.ok(csp.includes(`script-src 'self' ${hash}`));
+  assert.ok(csp.includes("font-src 'self' data:"));
   assert.equal(/script-src[^;]*unsafe-inline/u.test(csp), false);
   assert.equal(resolveImportMapCspHash(html.replace(/\n/gu, '\r\n')), hash);
   assert.equal(resolveImportMapCspHash(html.replace('type="importmap"', 'type=importmap')), hash);

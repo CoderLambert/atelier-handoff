@@ -263,7 +263,12 @@ function lineOffsetsOf(content: string): number[] {
   return offsets;
 }
 
-function positionToOffset(content: string, offsets: readonly number[], line: number, column: number): number {
+function positionToOffset(
+  content: string,
+  offsets: readonly number[],
+  line: number,
+  column: number,
+): number {
   const lineIdx = Math.max(0, Math.min(offsets.length - 1, line - 1));
   const lineStart = offsets[lineIdx] ?? 0;
   const nextLineStart = offsets[lineIdx + 1];

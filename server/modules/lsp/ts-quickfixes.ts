@@ -93,8 +93,14 @@ export function hasUnusedImportDiagnostic(
 }
 
 export function buildSupplementalTsQuickFixes(input: BuildTsQuickFixesInput): LspCodeAction[] {
-  const { serverId, relativePath, documentText, diagnostics, existingActions, serverSourceActions } =
-    input;
+  const {
+    serverId,
+    relativePath,
+    documentText,
+    diagnostics,
+    existingActions,
+    serverSourceActions,
+  } = input;
   if (diagnostics.length === 0) return [];
 
   const tsDiagnostics = diagnostics.filter(isTypeScriptDiagnostic);

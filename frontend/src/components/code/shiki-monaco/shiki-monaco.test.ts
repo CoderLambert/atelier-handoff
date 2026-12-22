@@ -59,18 +59,33 @@ test('T5.5: registerNicheMonacoLanguages synchronously registers zig/toml/prisma
 });
 
 test('T5.5: mapTextMateScopesToMonacoToken normalizes TextMate scopes to Monaco vs/vs-dark base tokens', () => {
-  assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'comment.line.double-slash.zig']), 'comment');
-  assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'string.quoted.double.zig']), 'string');
+  assert.equal(
+    mapTextMateScopesToMonacoToken(['source.zig', 'comment.line.double-slash.zig']),
+    'comment',
+  );
+  assert.equal(
+    mapTextMateScopesToMonacoToken(['source.zig', 'string.quoted.double.zig']),
+    'string',
+  );
   assert.equal(mapTextMateScopesToMonacoToken(['source.js', 'string.regexp.js']), 'regexp');
-  assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'constant.numeric.decimal.zig']), 'number');
+  assert.equal(
+    mapTextMateScopesToMonacoToken(['source.zig', 'constant.numeric.decimal.zig']),
+    'number',
+  );
   assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'keyword.control.zig']), 'keyword');
-  assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'entity.name.type.zig']), 'type.identifier');
+  assert.equal(
+    mapTextMateScopesToMonacoToken(['source.zig', 'entity.name.type.zig']),
+    'type.identifier',
+  );
   assert.equal(mapTextMateScopesToMonacoToken(['text.html.vue', 'entity.name.tag.html']), 'tag');
   assert.equal(
     mapTextMateScopesToMonacoToken(['text.html.vue', 'entity.other.attribute-name.html']),
     'attribute.name',
   );
-  assert.equal(mapTextMateScopesToMonacoToken(['source.zig', 'punctuation.separator.zig']), 'delimiter');
+  assert.equal(
+    mapTextMateScopesToMonacoToken(['source.zig', 'punctuation.separator.zig']),
+    'delimiter',
+  );
   assert.equal(mapTextMateScopesToMonacoToken(['source.zig']), '');
 });
 
@@ -109,7 +124,11 @@ test('T5.5: ensureShikiLanguageHighlighter lazily loads zig via shiki/core JS en
   const status = await ensureShikiLanguageHighlighter(fakeMonaco, 'zig', openModel);
   assert.equal(status, 'ready');
   assert.ok(registeredProvider, 'TokensProvider should be registered for zig');
-  assert.equal(forceTokenizedLines, 20, 'open zig model should be re-tokenized once grammar is ready');
+  assert.equal(
+    forceTokenizedLines,
+    20,
+    'open zig model should be re-tokenized once grammar is ready',
+  );
   assert.equal(modelLanguageId, 'zig', 'model languageId must never be downgraded to plaintext');
 
   const provider = registeredProvider as Monaco.languages.TokensProvider;
@@ -131,11 +150,17 @@ test('T5.5: two-layer large-file breaker skips load above threshold and O(1) sho
   resetShikiMonacoForTests();
 
   assert.equal(
-    shouldSkipShikiForModel({ getLineCount: () => SHIKI_MAX_LOAD_LINES + 1, getValueLength: () => 100 }),
+    shouldSkipShikiForModel({
+      getLineCount: () => SHIKI_MAX_LOAD_LINES + 1,
+      getValueLength: () => 100,
+    }),
     true,
   );
   assert.equal(
-    shouldSkipShikiForModel({ getLineCount: () => 10, getValueLength: () => SHIKI_MAX_LOAD_CHARS + 1 }),
+    shouldSkipShikiForModel({
+      getLineCount: () => 10,
+      getValueLength: () => SHIKI_MAX_LOAD_CHARS + 1,
+    }),
     true,
   );
   assert.equal(
@@ -197,9 +222,17 @@ test('T5.5: static guard ensures zero @shikijs/monaco, zero oniguruma/wasm, and 
   ];
   for (const file of files) {
     const content = readFileSync(file, 'utf8');
-    assert.equal(content.includes('@shikijs/monaco'), false, `${file} must not import @shikijs/monaco`);
+    assert.equal(
+      content.includes('@shikijs/monaco'),
+      false,
+      `${file} must not import @shikijs/monaco`,
+    );
     assert.equal(content.includes('shikiToMonaco'), false, `${file} must not call shikiToMonaco`);
-    assert.equal(content.includes('engine/oniguruma'), false, `${file} must not import oniguruma wasm engine`);
+    assert.equal(
+      content.includes('engine/oniguruma'),
+      false,
+      `${file} must not import oniguruma wasm engine`,
+    );
     assert.equal(content.includes('onig.wasm'), false, `${file} must not reference onig.wasm`);
   }
 });

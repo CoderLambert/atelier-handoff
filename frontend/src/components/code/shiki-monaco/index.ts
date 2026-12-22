@@ -35,19 +35,18 @@ export function isShikiFallbackLanguage(languageId: string | null | undefined): 
 
 async function getOrCreateHighlighterCore(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
-    highlighterPromise = Promise.all([
-      import('shiki/core'),
-      import('shiki/engine/javascript'),
-    ]).then(([core, jsEngine]) =>
-      core.createHighlighterCore({
-        engine: jsEngine.createJavaScriptRegexEngine(),
-        langs: [],
-        themes: [],
-      }),
-    ).catch((err) => {
-      highlighterPromise = null;
-      throw err;
-    });
+    highlighterPromise = Promise.all([import('shiki/core'), import('shiki/engine/javascript')])
+      .then(([core, jsEngine]) =>
+        core.createHighlighterCore({
+          engine: jsEngine.createJavaScriptRegexEngine(),
+          langs: [],
+          themes: [],
+        }),
+      )
+      .catch((err) => {
+        highlighterPromise = null;
+        throw err;
+      });
   }
   return highlighterPromise;
 }

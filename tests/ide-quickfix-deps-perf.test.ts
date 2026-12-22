@@ -9,10 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { AppError } from '#shared/errors.js';
-import {
-  readProjectText,
-  resolveProjectPath,
-} from '#server/infra/attachments/files.js';
+import { readProjectText, resolveProjectPath } from '#server/infra/attachments/files.js';
 import {
   createLspManager,
   readProjectFileWithMeta,
@@ -155,7 +152,7 @@ describe('Issue 1: TypeScript Quick Fix parity', () => {
   it('returns real TS7 quick fixes for unused import, spelling error, and unused local via LspManager', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'atelier-ts7-qf-'));
     const manager = createLspManager({
-      resolveProjectRoot: (id) => (id === 'p1' ? dir : undefined),
+      resolveProjectRoot: (id) => (id === 'p1' ? dir : null),
     });
     try {
       await writeFile(
@@ -276,7 +273,8 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
       // 2. Default Agent readProjectText STILL blocks node_modules
       await assert.rejects(
         () => readProjectText(root, 'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts'),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
 
       // 3. saveProjectFile STILL blocks writing to node_modules
@@ -287,23 +285,27 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
             relativePath: 'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts',
             content: 'hacked',
           }),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
 
       // 4. Credentials inside node_modules are STILL blocked
       await assert.rejects(
         () => readProjectFileWithMeta(root, 'node_modules/.env'),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
       await assert.rejects(
         () => readProjectFileWithMeta(root, 'node_modules/.npmrc'),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
 
       // 5. Symlink escaping outside projectRoot & node_modules is BLOCKED
       await assert.rejects(
         () => readProjectFileWithMeta(root, 'node_modules/escape.ts'),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
 
       // 6. Path traversal & create+allowReadOnlyDependencies are BLOCKED
@@ -312,7 +314,8 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
           resolveProjectPath(root, 'node_modules/../../etc/passwd', {
             allowReadOnlyDependencies: true,
           }),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
       await assert.rejects(
         () =>
@@ -320,7 +323,8 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
             create: true,
             allowReadOnlyDependencies: true,
           }),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
 
       // 7. Plugin host fs adapter: readFile & stat work on node_modules, writeFile is blocked
@@ -338,7 +342,10 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
         'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts',
       );
       assert.match(content, /export const deepSeek/);
-      const st = await fsAdapter.stat('p1', 'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts');
+      const st = await fsAdapter.stat(
+        'p1',
+        'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts',
+      );
       assert.equal(st.isFile, true);
       assert.ok(st.size > 0);
       await assert.rejects(
@@ -349,7 +356,8 @@ describe('Issue 2: Read-only node_modules source inspection and security boundar
             'node_modules/@ai-sdk/deepseek/src/deepseek-provider.ts',
             'hacked',
           ),
-        (err: unknown) => err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'PATH_DENIED' && err.status === 403,
       );
     } finally {
       await rm(root, { recursive: true, force: true });
@@ -365,7 +373,13 @@ describe('Issue 3: Fast host-side workspace file indexing (Quick Open)', () => {
       projects: {
         getProject: (id) =>
           id === 'repo'
-            ? ({ id: 'repo', name: 'atelier-handoff', path: repoRoot, createdAt: '', updatedAt: '' } as never)
+            ? ({
+                id: 'repo',
+                name: 'atelier-handoff',
+                path: repoRoot,
+                createdAt: '',
+                updatedAt: '',
+              } as never)
             : undefined,
       },
       dataDir: join(tmpdir(), 'atelier-test-data'),
@@ -435,7 +449,10 @@ describe('Regression tests for Independent Review findings', () => {
     try {
       await mkdir(join(xdgProject, 'node_modules/pkg'), { recursive: true });
       await mkdir(join(xdgProject, 'dist'), { recursive: true });
-      await writeFile(join(xdgProject, 'node_modules/pkg/index.d.ts'), 'export declare const x: number;\n');
+      await writeFile(
+        join(xdgProject, 'node_modules/pkg/index.d.ts'),
+        'export declare const x: number;\n',
+      );
       await writeFile(join(xdgProject, 'dist/bundle.js'), 'export const b = 1;\n');
 
       const depMeta = await readProjectFileWithMeta(xdgProject, 'node_modules/pkg/index.d.ts');

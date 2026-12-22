@@ -52,7 +52,9 @@ export async function downloadStreamToFileWithSha256(
     transform(chunk: Buffer, _encoding, callback) {
       total += chunk.length;
       if (total > maxBytes) {
-        callback(new AppError('FILE_TOO_LARGE', `下载归档超过压缩体积上限（${maxBytes} 字节）。`, 413));
+        callback(
+          new AppError('FILE_TOO_LARGE', `下载归档超过压缩体积上限（${maxBytes} 字节）。`, 413),
+        );
         return;
       }
       hash.update(chunk);
@@ -83,7 +85,6 @@ export async function downloadStreamToFileWithSha256(
   return { bytes: total, sha256: actualHex };
 }
 
-
 async function extractRawBinaryStream(
   archivePath: string,
   destDir: string,
@@ -111,7 +112,11 @@ async function extractRawBinaryStream(
       cb(null, chunk);
     },
   });
-  await pipeline(createReadStream(archivePath), limiter, createWriteStream(targetPath, { mode: 0o600 }));
+  await pipeline(
+    createReadStream(archivePath),
+    limiter,
+    createWriteStream(targetPath, { mode: 0o600 }),
+  );
   return 1;
 }
 
@@ -165,9 +170,7 @@ async function extractZipStream(
   return new Promise<number>((resolvePromise, rejectPromise) => {
     yauzl.open(archivePath, { lazyEntries: true, decodeStrings: true }, (openErr, zipfile) => {
       if (openErr || !zipfile) {
-        rejectPromise(
-          openErr ?? new AppError('INVALID_INPUT', '无法打开 ZIP 归档。', 400),
-        );
+        rejectPromise(openErr ?? new AppError('INVALID_INPUT', '无法打开 ZIP 归档。', 400));
         return;
       }
 
@@ -200,7 +203,11 @@ async function extractZipStream(
         void (async () => {
           const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
           if (unixMode === 0o120000) {
-            throw new AppError('INVALID_INPUT', `ZIP 包含不允许的符号链接条目: ${entry.fileName}`, 400);
+            throw new AppError(
+              'INVALID_INPUT',
+              `ZIP 包含不允许的符号链接条目: ${entry.fileName}`,
+              400,
+            );
           }
 
           const isDir = entry.fileName.endsWith('/') || entry.fileName.endsWith('\\');
@@ -265,7 +272,12 @@ export async function extractArchiveStreamSafely(
     return extractTarXzStream(archivePath, destDir, strip, maxBytes);
   }
   if (options.format === 'raw') {
-    return extractRawBinaryStream(archivePath, destDir, options.singleFileName ?? 'binary', maxBytes);
+    return extractRawBinaryStream(
+      archivePath,
+      destDir,
+      options.singleFileName ?? 'binary',
+      maxBytes,
+    );
   }
   if (options.format === 'gz') {
     return extractSingleGzStream(

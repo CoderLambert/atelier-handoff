@@ -26,7 +26,10 @@ interface JsonNodeProps {
   readonly isLast: boolean;
 }
 
-function formatScalar(value: unknown): { readonly kind: 'string' | 'number' | 'boolean' | 'null'; readonly text: string } {
+function formatScalar(value: unknown): {
+  readonly kind: 'string' | 'number' | 'boolean' | 'null';
+  readonly text: string;
+} {
   if (value === null) return { kind: 'null', text: 'null' };
   if (typeof value === 'boolean') return { kind: 'boolean', text: String(value) };
   if (typeof value === 'number') return { kind: 'number', text: String(value) };

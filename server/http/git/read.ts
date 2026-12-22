@@ -105,7 +105,12 @@ export function readProjectGit(
     if (parts.length === 4) return json(res, await worktrees.overview(project, git, signal));
     if (parts.length === 5 && section === 'blame') {
       const path = gitPath.parse(url.searchParams.get('path'));
-      const line = z.coerce.number().int().min(1).max(1_000_000).parse(url.searchParams.get('line'));
+      const line = z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(1_000_000)
+        .parse(url.searchParams.get('line'));
       return json(res, { blame: await readGitLineBlame(git, path, line, signal) });
     }
     if (parts.length === 5 && section === 'history') {

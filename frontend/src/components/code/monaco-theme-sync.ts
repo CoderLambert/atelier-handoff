@@ -256,9 +256,7 @@ export function buildMonacoContextMenuCssVars(
 ): Record<string, string> {
   const selectionBg = hexWithAlpha(palette.primary, palette.isDark ? 0.24 : 0.14);
   const shadowColor = palette.isDark ? '#00000080' : '#0f172a26';
-  const shadowLg = palette.isDark
-    ? '0 8px 24px #0000008c'
-    : '0 8px 24px #0f172a24';
+  const shadowLg = palette.isDark ? '0 8px 24px #0000008c' : '0 8px 24px #0f172a24';
 
   return {
     '--vscode-menu-background': palette.card,

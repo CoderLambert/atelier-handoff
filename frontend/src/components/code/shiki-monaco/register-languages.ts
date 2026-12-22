@@ -27,7 +27,9 @@ function buildLanguageConfiguration(
 
   const comments: Monaco.languages.CommentRule | undefined = descriptor.comments
     ? {
-        ...(descriptor.comments.lineComment ? { lineComment: descriptor.comments.lineComment } : {}),
+        ...(descriptor.comments.lineComment
+          ? { lineComment: descriptor.comments.lineComment }
+          : {}),
         ...(descriptor.comments.blockComment
           ? {
               blockComment: [

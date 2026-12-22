@@ -338,17 +338,22 @@ async function formatWithPrettierInProcess(params: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
 
-  const timeoutPromise = new Promise<{ readonly ok: false; readonly stdout: '' }>((resolveTimeout) => {
-    onAbort = () => resolveTimeout({ ok: false, stdout: '' });
-    params.signal?.addEventListener('abort', onAbort, { once: true });
-    timer = setTimeout(() => resolveTimeout({ ok: false, stdout: '' }), params.timeoutMs);
-  });
+  const timeoutPromise = new Promise<{ readonly ok: false; readonly stdout: '' }>(
+    (resolveTimeout) => {
+      onAbort = () => resolveTimeout({ ok: false, stdout: '' });
+      params.signal?.addEventListener('abort', onAbort, { once: true });
+      timer = setTimeout(() => resolveTimeout({ ok: false, stdout: '' }), params.timeoutMs);
+    },
+  );
 
   const formatPromise = (async (): Promise<{ readonly ok: boolean; readonly stdout: string }> => {
     try {
       const resolvedConfig =
         typeof params.api.resolveConfig === 'function'
-          ? ((await params.api.resolveConfig(params.absPath, { editorconfig: true, useCache: false })) ?? {})
+          ? ((await params.api.resolveConfig(params.absPath, {
+              editorconfig: true,
+              useCache: false,
+            })) ?? {})
           : {};
       if (params.signal?.aborted) {
         return { ok: false, stdout: '' };
@@ -364,7 +369,10 @@ async function formatWithPrettierInProcess(params: {
         formatOpts.useTabs = !params.insertSpaces;
       }
       const formatted = await params.api.format(params.content, formatOpts);
-      if (typeof formatted !== 'string' || Buffer.byteLength(formatted, 'utf8') > MAX_STDOUT_BYTES) {
+      if (
+        typeof formatted !== 'string' ||
+        Buffer.byteLength(formatted, 'utf8') > MAX_STDOUT_BYTES
+      ) {
         return { ok: false, stdout: '' };
       }
       return { ok: true, stdout: formatted };
@@ -412,7 +420,8 @@ export async function runFormatterSubprocess(params: {
       settled = true;
       clearTimeout(timer);
       params.signal?.removeEventListener('abort', onAbort);
-      const stderr = stderrChunks.length > 0 ? Buffer.concat(stderrChunks).toString('utf8') : undefined;
+      const stderr =
+        stderrChunks.length > 0 ? Buffer.concat(stderrChunks).toString('utf8') : undefined;
       resolvePromise(stderr ? { ok, stdout, stderr } : { ok, stdout });
     };
 
@@ -502,7 +511,11 @@ export function buildFormatterArgs(
       return [...resolved.args, 'fmt', '-'];
     case 'formatter.shfmt': {
       const args = [...resolved.args, '-filename', absPath];
-      if (options.insertSpaces === true && typeof options.tabSize === 'number' && options.tabSize > 0) {
+      if (
+        options.insertSpaces === true &&
+        typeof options.tabSize === 'number' &&
+        options.tabSize > 0
+      ) {
         args.push('-i', String(Math.trunc(options.tabSize)));
       }
       args.push('-');
@@ -553,8 +566,7 @@ export async function formatProjectDocument(
   }
 
   const absPath = await resolveProjectPath(options.projectRoot, options.relativePath);
-  const content =
-    options.content !== undefined ? options.content : await readFile(absPath, 'utf8');
+  const content = options.content !== undefined ? options.content : await readFile(absPath, 'utf8');
 
   const isEnabled = options.isExtensionEnabled ?? (() => true);
   const orderedCandidates = await resolveOrderedFormatterCandidates(
@@ -585,7 +597,8 @@ export async function formatProjectDocument(
     });
     if (!resolved) continue;
 
-    let result: { readonly ok: boolean; readonly stdout: string; readonly stderr?: string } | null = null;
+    let result: { readonly ok: boolean; readonly stdout: string; readonly stderr?: string } | null =
+      null;
 
     // Fast path: run host-managed Prettier via its official ESM Node API in-process
     // (~15-40ms vs ~800ms cold Node CLI spawn). Workspace Prettier stays isolated in a

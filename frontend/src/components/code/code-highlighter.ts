@@ -182,7 +182,8 @@ function tokenizeYamlLine(line: string): CodeToken[] {
   return [{ kind: 'plain', text: line }];
 }
 
-const MARKUP_TOKEN_RE = /(<!--[\s\S]*?-->)|(<\/?[A-Za-z0-9_:-]+)|(\/?>)|(\s+[A-Za-z0-9_:-]+)(=)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/gu;
+const MARKUP_TOKEN_RE =
+  /(<!--[\s\S]*?-->)|(<\/?[A-Za-z0-9_:-]+)|(\/?>)|(\s+[A-Za-z0-9_:-]+)(=)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/gu;
 
 function tokenizeMarkupLine(line: string): CodeToken[] {
   const tokens: CodeToken[] = [];

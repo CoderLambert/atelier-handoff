@@ -33,7 +33,14 @@ function createTarGz(files: Record<string, string>): Buffer {
     header.write('0000000\0', 108, 8, 'ascii');
     header.write('0000000\0', 116, 8, 'ascii');
     header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii');
-    header.write(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 136, 12, 'ascii');
+    header.write(
+      `${Math.floor(Date.now() / 1000)
+        .toString(8)
+        .padStart(11, '0')}\0`,
+      136,
+      12,
+      'ascii',
+    );
     header.write('        ', 148, 8, 'ascii');
     header.write('0', 156, 1, 'ascii');
     header.write('ustar\0', 257, 6, 'ascii');
@@ -511,7 +518,11 @@ test('Phase 2: createTypeScriptServerAdapter honors auto/tsserver/ts7-native eng
     await mkdir(join(pkgDir, 'lib'), { recursive: true });
     await mkdir(join(pkgDir, 'node_modules', 'typescript', 'lib'), { recursive: true });
     await writeFile(join(pkgDir, 'lib', 'cli.mjs'), '// cli\n', 'utf8');
-    await writeFile(join(pkgDir, 'node_modules', 'typescript', 'lib', 'tsserver.js'), '// ts5\n', 'utf8');
+    await writeFile(
+      join(pkgDir, 'node_modules', 'typescript', 'lib', 'tsserver.js'),
+      '// ts5\n',
+      'utf8',
+    );
     await writeFile(
       join(pkgDir, 'install-receipt.json'),
       JSON.stringify({

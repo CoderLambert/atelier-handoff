@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {chmod, mkdir, mkdtemp, readFile, rm, writeFile, symlink } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -52,7 +52,11 @@ test('shared/lsp: maps all community LSP extensions and Monaco language IDs', ()
 
   for (const [filePath, expectedLang] of cases) {
     assert.equal(resolveLspLanguageId(filePath), expectedLang, `Mismatch for ${filePath}`);
-    assert.equal(isBackendLspSupported(filePath), true, `Expected backend LSP support for ${filePath}`);
+    assert.equal(
+      isBackendLspSupported(filePath),
+      true,
+      `Expected backend LSP support for ${filePath}`,
+    );
   }
 
   for (const monacoLang of ['json', 'yaml', 'c', 'cpp', 'java']) {
@@ -137,7 +141,11 @@ test('adapters: Python falls back to managed pyright and Ruff runs alongside Pyt
     assert(pyAdapter, 'python adapter must exist');
     assert(ruffAdapter, 'ruff adapter must exist');
 
-    const pySpawn = await pyAdapter.resolveSpawn(projectDir, projectDir, join(projectDir, 'app.py'));
+    const pySpawn = await pyAdapter.resolveSpawn(
+      projectDir,
+      projectDir,
+      join(projectDir, 'app.py'),
+    );
     assert(pySpawn, 'python adapter should resolve managed pyright');
     assert.equal(pySpawn.command, process.execPath);
     assert.deepEqual(pySpawn.args, [managedEntry, '--stdio']);
@@ -147,7 +155,11 @@ test('adapters: Python falls back to managed pyright and Ruff runs alongside Pyt
       true,
     );
 
-    const ruffSpawn = await ruffAdapter.resolveSpawn(projectDir, projectDir, join(projectDir, 'app.py'));
+    const ruffSpawn = await ruffAdapter.resolveSpawn(
+      projectDir,
+      projectDir,
+      join(projectDir, 'app.py'),
+    );
     assert(ruffSpawn, 'ruff adapter should resolve ruff server');
     assert.equal(ruffSpawn.command, ruffBin);
     assert.deepEqual(ruffSpawn.args, ['server']);
@@ -261,7 +273,14 @@ test('HTTP E2E: dual Python LSPs (pyright + ruff) merge diagnostics and Quick Fi
   const pyrightScript = join(workRoot, 'mock-pyright.mjs');
   const ruffScript = join(workRoot, 'mock-ruff.mjs');
 
-  const makeMockServer = (code: string, line: number, title: string, newText: string, endLine: number, endChar: number) => `
+  const makeMockServer = (
+    code: string,
+    line: number,
+    title: string,
+    newText: string,
+    endLine: number,
+    endChar: number,
+  ) => `
 let buf = Buffer.alloc(0);
 function send(msg) {
   const body = Buffer.from(JSON.stringify(msg), 'utf8');
@@ -325,8 +344,16 @@ process.stdin.on('data', (chunk) => {
 });
 `;
 
-  await writeFile(pyrightScript, makeMockServer('reportAssignmentType', 2, 'Change annotation to str', 'x: str = "bad"', 2, 14), 'utf8');
-  await writeFile(ruffScript, makeMockServer('F401', 0, 'Remove unused import `os`', '', 1, 0), 'utf8');
+  await writeFile(
+    pyrightScript,
+    makeMockServer('reportAssignmentType', 2, 'Change annotation to str', 'x: str = "bad"', 2, 14),
+    'utf8',
+  );
+  await writeFile(
+    ruffScript,
+    makeMockServer('F401', 0, 'Remove unused import `os`', '', 1, 0),
+    'utf8',
+  );
 
   const adapters: LspServerAdapter[] = [
     {
@@ -372,7 +399,13 @@ process.stdin.on('data', (chunk) => {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const parts = url.pathname.split('/').filter(Boolean);
-    const handled = await handleLsp({ req, res, url, parts, method: req.method ?? 'GET' } as Parameters<typeof handleLsp>[0]);
+    const handled = await handleLsp({
+      req,
+      res,
+      url,
+      parts,
+      method: req.method ?? 'GET',
+    } as Parameters<typeof handleLsp>[0]);
     if (handled === false) {
       res.writeHead(404);
       res.end();
@@ -395,14 +428,18 @@ process.stdin.on('data', (chunk) => {
     await postJson('/api/projects/p1/lsp/sync', { path: 'app.py', content: pySource });
 
     const [ruffActs, pyrightActs] = await Promise.all([
-      postJson<{ actions: Array<{ title: string; serverId?: string; edit?: { changes: unknown[] } }> }>(
-        '/api/projects/p1/lsp/code-actions',
-        { path: 'app.py', range: { line: 1, column: 1, endLine: 1, endColumn: 10 } },
-      ),
-      postJson<{ actions: Array<{ title: string; serverId?: string; edit?: { changes: unknown[] } }> }>(
-        '/api/projects/p1/lsp/code-actions',
-        { path: 'app.py', range: { line: 3, column: 1, endLine: 3, endColumn: 14 } },
-      ),
+      postJson<{
+        actions: Array<{ title: string; serverId?: string; edit?: { changes: unknown[] } }>;
+      }>('/api/projects/p1/lsp/code-actions', {
+        path: 'app.py',
+        range: { line: 1, column: 1, endLine: 1, endColumn: 10 },
+      }),
+      postJson<{
+        actions: Array<{ title: string; serverId?: string; edit?: { changes: unknown[] } }>;
+      }>('/api/projects/p1/lsp/code-actions', {
+        path: 'app.py',
+        range: { line: 3, column: 1, endLine: 3, endColumn: 14 },
+      }),
     ]);
 
     const removeUnused = ruffActs.actions.find((a) => a.title === 'Remove unused import `os`');
@@ -412,7 +449,9 @@ process.stdin.on('data', (chunk) => {
     assert(fixType?.edit, 'Expected Pyright quickfix on line 3');
     assert.equal(fixType.serverId, 'python');
 
-    await postJson('/api/projects/p1/lsp/apply-workspace-edit', { changes: removeUnused.edit.changes });
+    await postJson('/api/projects/p1/lsp/apply-workspace-edit', {
+      changes: removeUnused.edit.changes,
+    });
     const after = await readFile(join(projectRoot, 'app.py'), 'utf8');
     assert.equal(after.includes('import os'), false);
   } finally {
@@ -456,7 +495,10 @@ test('security & protocol: Node LSP adapters use resolveWorkspaceNodePackage (ne
     await writeFile(jsonJs, '// json ls\n', 'utf8');
 
     // Also place a decoy untrusted .bin/yaml-language-server script — MUST be ignored
-    const decoyBin = await createFakeBin(join(projectDir, 'node_modules', '.bin'), 'yaml-language-server');
+    const decoyBin = await createFakeBin(
+      join(projectDir, 'node_modules', '.bin'),
+      'yaml-language-server',
+    );
     assert(decoyBin);
 
     // Stage jdtls on PATH

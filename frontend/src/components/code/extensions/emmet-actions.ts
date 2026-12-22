@@ -388,7 +388,11 @@ export function computeIncrementNumberAtCursor(
   lineText: string,
   column: number,
   delta: number,
-): { readonly startColumn: number; readonly endColumn: number; readonly replacement: string } | null {
+): {
+  readonly startColumn: number;
+  readonly endColumn: number;
+  readonly replacement: string;
+} | null {
   const idx = Math.max(0, column - 1);
   const numRegex = /(?<![A-Za-z0-9_])-\d+(?:\.\d+)?|\d+(?:\.\d+)?/gu;
   let match: RegExpExecArray | null = numRegex.exec(lineText);
@@ -405,9 +409,7 @@ export function computeIncrementNumberAtCursor(
       );
       const next = value + delta;
       const formatted =
-        decimals > 0
-          ? Number(next.toFixed(decimals)).toString()
-          : Math.round(next).toString();
+        decimals > 0 ? Number(next.toFixed(decimals)).toString() : Math.round(next).toString();
       return {
         startColumn: start + 1,
         endColumn: end + 1,
@@ -710,7 +712,11 @@ export function registerEmmetEditingActions(deps: RegisterEmmetActionsDeps): Mon
     }),
   );
 
-  const incrementSteps: ReadonlyArray<{ readonly id: string; readonly label: string; readonly delta: number }> = [
+  const incrementSteps: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly delta: number;
+  }> = [
     { id: 'atelier.emmet.incrementBy1', label: 'Emmet: Increment by 1', delta: 1 },
     { id: 'atelier.emmet.decrementBy1', label: 'Emmet: Decrement by 1', delta: -1 },
     { id: 'atelier.emmet.incrementBy01', label: 'Emmet: Increment by 0.1', delta: 0.1 },

@@ -53,7 +53,8 @@ import { DatasetRunModal } from '../examples/plugins/api-studio/src/client/compo
 /* ── P7-01: CSV / JSON Data-Driven Test Datasets ── */
 
 test('P7-01: parseCsvRecords & parseTestDataset handle RFC-4180 quotes, BOM, CRLF, and prototype guards', () => {
-  const csv = '\uFEFFname,userId,note,__proto__,api_key\r\n"Alice, Jr.",1001,"Says ""hello""",polluted,sk_live_secret_111\r\nBob,1002,plain,ignored,sk_live_secret_222\r\n';
+  const csv =
+    '\uFEFFname,userId,note,__proto__,api_key\r\n"Alice, Jr.",1001,"Says ""hello""",polluted,sk_live_secret_111\r\nBob,1002,plain,ignored,sk_live_secret_222\r\n';
   const records = parseCsvRecords(csv);
   assert.equal(records.length, 3);
   assert.equal(records[1]![0], 'Alice, Jr.');
@@ -131,7 +132,10 @@ test('P7-01: mergeEnvWithDatasetRow overrides base env without mutating it and s
     assert.ok(res.response.resolvedUrl.includes('/users/row-99'));
     // Secret value from dataset column must be scrubbed from history & redactedCurl
     assert.equal(res.response.redactedCurl.includes('super_secret_dataset_token_999'), false);
-    assert.equal(JSON.stringify(res.historyEntry).includes('super_secret_dataset_token_999'), false);
+    assert.equal(
+      JSON.stringify(res.historyEntry).includes('super_secret_dataset_token_999'),
+      false,
+    );
   } finally {
     await new Promise<void>((resolve) => srv.close(() => resolve()));
   }
@@ -295,12 +299,8 @@ test('P7-03: detectEndpointSpecDrift, revertEndpointToSpec & syncEndpointToSpec'
     name: 'Search Users',
     method: 'GET',
     url: 'https://api.example.com/users',
-    params: [
-      { id: 'p1', key: 'debugExtra', value: '1', enabled: true },
-    ],
-    headers: [
-      { id: 'h1', key: 'x-tenant', value: 'acme', enabled: true },
-    ],
+    params: [{ id: 'p1', key: 'debugExtra', value: '1', enabled: true }],
+    headers: [{ id: 'h1', key: 'x-tenant', value: 'acme', enabled: true }],
     docMeta: {
       parameters: [
         { name: 'q', in: 'query', required: true, type: 'string', example: 'alice' },
@@ -312,15 +312,22 @@ test('P7-03: detectEndpointSpecDrift, revertEndpointToSpec & syncEndpointToSpec'
   const drift = detectEndpointSpecDrift(ep);
   assert.equal(drift.hasDrift, true);
   assert.equal(
-    drift.items.some((i) => i.location === 'query' && i.name === 'debugExtra' && i.kind === 'added_in_debug'),
+    drift.items.some(
+      (i) => i.location === 'query' && i.name === 'debugExtra' && i.kind === 'added_in_debug',
+    ),
     true,
   );
   assert.equal(
-    drift.items.some((i) => i.location === 'query' && i.name === 'q' && i.kind === 'missing_from_debug'),
+    drift.items.some(
+      (i) => i.location === 'query' && i.name === 'q' && i.kind === 'missing_from_debug',
+    ),
     true,
   );
   // Header matching is case-insensitive so x-tenant matches X-Tenant
-  assert.equal(drift.items.some((i) => i.location === 'header'), false);
+  assert.equal(
+    drift.items.some((i) => i.location === 'header'),
+    false,
+  );
 
   // Revert to spec clears drift and restores required example
   const reverted = revertEndpointToSpec(ep);
@@ -331,7 +338,10 @@ test('P7-03: detectEndpointSpecDrift, revertEndpointToSpec & syncEndpointToSpec'
   // Sync to spec updates docMeta.parameters and clears drift
   const synced = syncEndpointToSpec(ep);
   assert.equal(detectEndpointSpecDrift(synced).hasDrift, false);
-  assert.equal(synced.docMeta?.parameters?.some((p) => p.name === 'debugExtra'), true);
+  assert.equal(
+    synced.docMeta?.parameters?.some((p) => p.name === 'debugExtra'),
+    true,
+  );
 });
 
 test('P7-03: exportCollectionAsHtmlDoc escapes XSS payloads and redacts secrets', () => {
@@ -343,7 +353,9 @@ test('P7-03: exportCollectionAsHtmlDoc escapes XSS payloads and redacts secrets'
     description: 'Uses <img src=x onerror=alert(1)> safely',
     auth: { type: 'bearer', token: 'eyJhbGciOiJIUzI1NiJ9.supersecret' },
     docMeta: {
-      parameters: [{ name: 'amount', in: 'query', required: true, type: 'number', description: '<b>USD</b>' }],
+      parameters: [
+        { name: 'amount', in: 'query', required: true, type: 'number', description: '<b>USD</b>' },
+      ],
     },
   });
   const col: ApiCollection = {
@@ -371,7 +383,8 @@ test('P7 UI smoke render: MockExpectationsPanel & DatasetRunModal render cleanly
     Button: ({ children, ...props }: any) => React.createElement('button', props, children),
     Input: (props: any) => React.createElement('input', props),
     Badge: ({ children }: any) => React.createElement('span', null, children),
-    Switch: ({ checked }: any) => React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
+    Switch: ({ checked }: any) =>
+      React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
     CodeViewer: ({ code }: any) => React.createElement('pre', null, code),
   } as any;
 
@@ -443,7 +456,12 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
         conditions: [{ id: 'c1', location: 'query', key: 'err', operator: 'equals', value: '1' }],
         statusCode: 401,
         headers: [
-          { id: 'h1', key: 'Access-Control-Allow-Origin', value: 'https://evil.example', enabled: true },
+          {
+            id: 'h1',
+            key: 'Access-Control-Allow-Origin',
+            value: 'https://evil.example',
+            enabled: true,
+          },
           { id: 'h2', key: 'X-Safe', value: 'ok', enabled: true },
         ],
         body: '{"ok":false}',
@@ -464,7 +482,10 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
     assert.equal(res.status, 401);
     assert.equal(res.headers.get('access-control-allow-origin'), '*');
     assert.equal(res.headers.get('x-safe'), 'ok');
-    assert.equal(decodeURIComponent(res.headers.get('x-api-studio-mock-rule') ?? ''), '401 未授权场景');
+    assert.equal(
+      decodeURIComponent(res.headers.get('x-api-studio-mock-rule') ?? ''),
+      '401 未授权场景',
+    );
   } finally {
     await mock.stop();
   }
@@ -478,11 +499,17 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
     updatedAt: new Date().toISOString(),
   };
   assert.deepEqual(
-    extractDatasetRowSecretKeys({ userId: '1', api_token: 'tok_123456', customHeaderVal: 'secret_custom_99' }, customSecretEnv),
+    extractDatasetRowSecretKeys(
+      { userId: '1', api_token: 'tok_123456', customHeaderVal: 'secret_custom_99' },
+      customSecretEnv,
+    ),
     ['api_token', 'customHeaderVal'],
   );
   assert.deepEqual(
-    extractDatasetRowSecretValues({ userId: '1', customHeaderVal: 'secret_custom_99' }, customSecretEnv),
+    extractDatasetRowSecretValues(
+      { userId: '1', customHeaderVal: 'secret_custom_99' },
+      customSecretEnv,
+    ),
     ['secret_custom_99'],
   );
 
@@ -496,17 +523,26 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
     auth: { type: 'bearer', token: 'leaked_secret_token_888' },
     docMeta: {
       parameters: [
-        { name: 'q', in: 'query', required: false, type: 'string', description: 'Pass leaked_secret_token_888 here' },
+        {
+          name: 'q',
+          in: 'query',
+          required: false,
+          type: 'string',
+          description: 'Pass leaked_secret_token_888 here',
+        },
       ],
     },
   });
-  const html = exportCollectionAsHtmlDoc({
-    id: 'col-sec',
-    name: 'Col with extra_secret_999',
-    folders: [],
-    endpoints: [epSec],
-    updatedAt: new Date().toISOString(),
-  }, ['extra_secret_999']);
+  const html = exportCollectionAsHtmlDoc(
+    {
+      id: 'col-sec',
+      name: 'Col with extra_secret_999',
+      folders: [],
+      endpoints: [epSec],
+      updatedAt: new Date().toISOString(),
+    },
+    ['extra_secret_999'],
+  );
   assert.equal(html.includes('leaked_secret_token_888'), false);
   assert.equal(html.includes('extra_secret_999'), false);
 
@@ -523,9 +559,15 @@ test('P7 Review Regressions: non-ASCII mock rule names, strict header key reject
     params: [{ id: 'p1', key: 'api_key', value: 'secret_query_val', enabled: true }],
   });
   const synced = syncEndpointToSpec(epSync);
-  const hdrApiKey = synced.docMeta?.parameters?.find((p) => p.in === 'header' && p.name === 'X-Api-Key');
-  const hdrAuth = synced.docMeta?.parameters?.find((p) => p.in === 'header' && p.name === 'Authorization');
-  const qryApiKey = synced.docMeta?.parameters?.find((p) => p.in === 'query' && p.name === 'api_key');
+  const hdrApiKey = synced.docMeta?.parameters?.find(
+    (p) => p.in === 'header' && p.name === 'X-Api-Key',
+  );
+  const hdrAuth = synced.docMeta?.parameters?.find(
+    (p) => p.in === 'header' && p.name === 'Authorization',
+  );
+  const qryApiKey = synced.docMeta?.parameters?.find(
+    (p) => p.in === 'query' && p.name === 'api_key',
+  );
   assert.equal(hdrApiKey?.example, undefined);
   assert.equal(hdrAuth?.example, '{{authToken}}');
   assert.equal(qryApiKey?.example, undefined);
