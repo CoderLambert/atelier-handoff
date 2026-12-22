@@ -1,7 +1,7 @@
 /**
- * @file 验证 T6.4 极薄 L2 go/uv 隔离安装器、resolver 悬空软链健康自检与 L4 缺失运行时 UI 引导。
- * @implementation 按 TDD 红绿重构顺序验证 GOBIN/GOTOOLCHAIN=auto/GOPROXY 回退、uv 虚拟环境隔离、悬空软链可恢复状态及侧栏 L4 重新检测按钮契约。
- * @updated 2026-12-22T04:58:00-08:00
+ * @file 验证 T6.4 极薄 L2 go/uv 隔离安装器、resolver 悬空软链健康自检、service 接线与 L4 缺失运行时 UI 引导。
+ * @implementation 按 TDD 红绿重构顺序验证 GOBIN/GOTOOLCHAIN=auto/GOPROXY 回退、uv 虚拟环境隔离、InstallReceipt integrity、悬空软链可恢复状态、service L2 接线及侧栏 L4 重新检测按钮契约。
+ * @updated 2026-12-22T05:05:00-08:00
  */
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises';
@@ -14,6 +14,7 @@ import {
   managedPackageDir,
   resolveManagedPackage,
 } from '../server/modules/editor-extensions/resolver.js';
+import { createEditorExtensionService } from '../server/modules/editor-extensions/service.js';
 import {
   installViaGoToolchain,
   installViaUvToolchain,
@@ -31,7 +32,7 @@ async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   }
 }
 
-test('T6.4: installViaGoToolchain isolates GOBIN, injects GOTOOLCHAIN=auto, and falls back to GOPROXY mirror on timeout', async () => {
+test('T6.4: installViaGoToolchain isolates GOBIN, injects GOTOOLCHAIN=auto, populates SHA-256 integrity, and falls back to GOPROXY mirror on timeout', async () => {
   await withTempDir(async (dir) => {
     const calls: Array<{
       cmd: string;
@@ -56,6 +57,19 @@ test('T6.4: installViaGoToolchain isolates GOBIN, injects GOTOOLCHAIN=auto, and 
       return { stdout: '', stderr: '' };
     };
 
+    await assert.rejects(
+      () =>
+        installViaGoToolchain({
+          dataDir: dir,
+          extensionId: '.',
+          packageSpec: 'golang.org/x/tools/gopls@v0.18.1',
+          binaryName: 'gopls',
+          version: '0.18.1',
+          execImpl: mockExec,
+        }),
+      /非法的扩展标识/,
+    );
+
     const receipt = await installViaGoToolchain({
       dataDir: dir,
       extensionId: 'lsp.go',
@@ -78,6 +92,8 @@ test('T6.4: installViaGoToolchain isolates GOBIN, injects GOTOOLCHAIN=auto, and 
     assert.match(calls[1]?.env.GOPROXY ?? '', /goproxy\.cn/);
     assert.deepEqual(events, ['beforeSwap']);
     assert.equal(receipt.entryKind, 'native-binary');
+    assert.match(receipt.integrity, /^sha256-[0-9a-f]{64}$/);
+    assert.equal('registry' in receipt, false);
 
     const resolved = await resolveManagedPackage(dir, 'lsp.go');
     assert.ok(resolved);
@@ -86,7 +102,7 @@ test('T6.4: installViaGoToolchain isolates GOBIN, injects GOTOOLCHAIN=auto, and 
   });
 });
 
-test('T6.4: installViaUvToolchain creates isolated venv and checkManagedPackageHealth detects dangling symlinks as recoverable', async () => {
+test('T6.4: installViaUvToolchain creates isolated venv with SHA-256 integrity and checkManagedPackageHealth detects dangling symlinks as recoverable', async () => {
   await withTempDir(async (dir) => {
     const calls: Array<{ cmd: string; args: readonly string[] }> = [];
 
@@ -126,6 +142,8 @@ test('T6.4: installViaUvToolchain creates isolated venv and checkManagedPackageH
     assert.equal(calls[0]?.args[0], 'venv');
     assert.equal(calls[1]?.args[0], 'pip');
     assert.equal(receipt.entryKind, 'native-binary');
+    assert.match(receipt.integrity, /^sha256-[0-9a-f]{64}$/);
+    assert.equal('registry' in receipt, false);
 
     const healthy = await checkManagedPackageHealth(dir, 'lsp.ruff');
     assert.equal(healthy.status, 'healthy');
@@ -143,6 +161,42 @@ test('T6.4: installViaUvToolchain creates isolated venv and checkManagedPackageH
   });
 });
 
+test('T6.4: EditorExtensionService wires L2 go toolchain fallback and surfaces dangling-symlink health failure', async () => {
+  await withTempDir(async (dir) => {
+    const mockExec: ToolchainExecFn = async (_cmd, _args, opts) => {
+      const gobin = opts.env.GOBIN;
+      assert.ok(gobin, 'GOBIN must be injected by service L2 fallback');
+      await mkdir(gobin, { recursive: true });
+      const binPath = join(gobin, process.platform === 'win32' ? 'gopls.exe' : 'gopls');
+      await writeFile(binPath, '#!/bin/sh\necho gopls\n', 'utf8');
+      await chmod(binPath, 0o755);
+      return { stdout: '', stderr: '' };
+    };
+
+    const service = createEditorExtensionService({
+      dataDir: dir,
+      resolveProjectRoot: () => null,
+      toolchainExecImpl: mockExec,
+    });
+
+    const installed = await service.install({ extensionId: 'lsp.go' });
+    assert.equal(installed.installState, 'installed');
+    assert.equal(installed.resolvedSource, 'managed');
+
+    // Corrupt managed entry into a dangling symlink and verify list() surfaces recoverable failure
+    const pkgDir = managedPackageDir(dir, 'lsp.go');
+    const binPath = join(pkgDir, 'bin', process.platform === 'win32' ? 'gopls.exe' : 'gopls');
+    await unlink(binPath);
+    await symlink(join(dir, 'missing-gopls-target'), binPath);
+
+    const snapshot = await service.list(null);
+    const goItem = snapshot.items.find((item) => item.manifest.id === 'lsp.go');
+    assert.ok(goItem, 'lsp.go should be present in list()');
+    assert.equal(goItem.installState, 'failed');
+    assert.match(goItem.lastError ?? '', /dangling symlink/i);
+  });
+});
+
 test('T6.4: L4 system-runtime manifests define OS installHints and ExtensionsSidebar exposes Re-detect guidance', async () => {
   for (const id of ['lsp.java', 'lsp.kotlin', 'lsp.go']) {
     const manifest = BUILTIN_LSP_EXTENSIONS.find((m) => m.id === id);
@@ -157,5 +211,9 @@ test('T6.4: L4 system-runtime manifests define OS installHints and ExtensionsSid
     'utf8',
   );
   assert.match(sidebarSrc, /extensions\.redetect/);
-  assert.doesNotMatch(sidebarSrc, /<select\b/, 'ExtensionsSidebar must not use raw native <select>');
+  assert.doesNotMatch(
+    sidebarSrc,
+    /<select\b/,
+    'ExtensionsSidebar must not use raw native <select>',
+  );
 });

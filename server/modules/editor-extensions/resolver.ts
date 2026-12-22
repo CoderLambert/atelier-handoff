@@ -1,7 +1,7 @@
 /**
  * @file 编辑器扩展包安全解析器（workspace node_modules → managed package → system PATH）。
- * @implementation 严格通过 package.json 的 bin 字段定位 JS 入口并经 realpath + isPathInside 校验，严禁直接 spawn 工作区 node_modules/.bin/* 脚本；托管包读取 install-receipt.json。
- * @updated 2026-12-21T04:04:00-08:00
+ * @implementation 严格通过 package.json 的 bin 字段定位 JS 入口并经 realpath + isPathInside 校验，严禁直接 spawn 工作区 node_modules/.bin/* 脚本；托管包读取 install-receipt.json 并支持悬空软链健康自检。
+ * @updated 2026-12-22T05:06:00-08:00
  */
 import { access, lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -163,7 +163,6 @@ export async function readInstallReceipt(
   }
 }
 
-
 export interface ManagedPackageHealth {
   readonly status: 'healthy' | 'missing' | 'dangling-symlink' | 'corrupted';
   readonly entryPath?: string;
@@ -192,16 +191,15 @@ export async function checkManagedPackageHealth(
   const pkgRoot = managedPackageDir(dataDir, extensionId);
   const candidate = resolve(pkgRoot, receipt.entryRelativePath);
   if (!isPathInside(pkgRoot, candidate)) {
-    return { status: 'corrupted', detail: 'entry path escapes package root' };
+    return { status: 'corrupted', detail: 'Managed entry path escapes package root.' };
   }
   if (await isDanglingSymlink(candidate)) {
     return {
       status: 'dangling-symlink',
       entryPath: candidate,
-      detail: '托管可执行入口指向已失效的软链接，可一键重装自愈。',
+      detail: 'Managed executable is a dangling symlink and can be repaired by reinstalling.',
     };
   }
-  // Also check uv venv python interpreter symlink if present
   const venvPy = join(
     pkgRoot,
     'venv',
@@ -212,12 +210,17 @@ export async function checkManagedPackageHealth(
     return {
       status: 'dangling-symlink',
       entryPath: venvPy,
-      detail: '隔离虚拟环境的 Python 软链接已失效，可一键重装自愈。',
+      detail:
+        'Isolated venv Python interpreter is a dangling symlink and can be repaired by reinstalling.',
     };
   }
   const resolved = await resolveManagedPackage(dataDir, extensionId);
   if (!resolved) {
-    return { status: 'corrupted', entryPath: candidate, detail: 'managed entry is missing or not executable' };
+    return {
+      status: 'corrupted',
+      entryPath: candidate,
+      detail: 'Managed entry is missing or not executable.',
+    };
   }
   return { status: 'healthy', entryPath: resolved.entryPath };
 }

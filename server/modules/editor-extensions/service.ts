@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
- * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-22T03:37:00-08:00
+ * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐、悬空软链健康自检、L1/L2 直装与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
+ * @updated 2026-12-22T05:06:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -23,14 +23,23 @@ import {
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
 import { detectRecommendedExtensions } from './recommender.js';
-import { resolveCuratedReleaseArtifact } from './curated-tools-lock.js';
+import { getCuratedToolLockEntry, resolveCuratedReleaseArtifact } from './curated-tools-lock.js';
 import { installNativeReleaseArtifact, type ReleaseArtifactSpec } from './release-installer.js';
-import { resolveExtensionExecutable, resolveManagedPackage } from './resolver.js';
+import {
+  checkManagedPackageHealth,
+  resolveExtensionExecutable,
+  resolveManagedPackage,
+} from './resolver.js';
 import { createEditorExtensionSettingsStore } from './settings-store.js';
 import {
   installManagedExtensionPackage,
   uninstallManagedExtensionPackage,
 } from './tarball-installer.js';
+import {
+  installViaGoToolchain,
+  installViaUvToolchain,
+  type ToolchainExecFn,
+} from './toolchain-installer.js';
 
 export interface EditorExtensionLspBridge {
   getStatus(projectId: string): LspStatusSummary;
@@ -47,6 +56,7 @@ export interface EditorExtensionServiceOptions {
   readonly getLspBridge?: () => EditorExtensionLspBridge | null;
   readonly fetchImpl?: typeof fetch;
   readonly resolveReleaseArtifact?: (extensionId: string) => ReleaseArtifactSpec | null;
+  readonly toolchainExecImpl?: ToolchainExecFn;
 }
 
 export interface EditorExtensionService {
@@ -95,7 +105,8 @@ export function createEditorExtensionService(
   const store = createEditorExtensionSettingsStore(options.dataDir);
   const emitUpdated = options.emitUpdated ?? (() => undefined);
   const resolveReleaseArtifact =
-    options.resolveReleaseArtifact ?? ((extensionId: string) => resolveCuratedReleaseArtifact(extensionId));
+    options.resolveReleaseArtifact ??
+    ((extensionId: string) => resolveCuratedReleaseArtifact(extensionId));
 
   const requireManifest = (extensionId: string): EditorExtensionManifest => {
     const manifest = getBuiltinEditorExtensionManifest(extensionId);
@@ -147,7 +158,10 @@ export function createEditorExtensionService(
           installState = exe.source === 'workspace' ? 'workspace-local' : 'installed';
         } else {
           resolvedSource = undefined;
-          const err = lastInstallErrors.get(manifest.id);
+          const health = await checkManagedPackageHealth(options.dataDir, manifest.id);
+          const err =
+            lastInstallErrors.get(manifest.id) ??
+            (health.status === 'dangling-symlink' ? health.detail : undefined);
           installState = err ? 'failed' : 'not-installed';
           if (err) lastError = err;
         }
@@ -161,11 +175,19 @@ export function createEditorExtensionService(
         resolvedSource = managedNative.source;
         resolvedVersion = managedNative.version;
         installState = 'installed';
-      } else if (resolveReleaseArtifact(manifest.id)) {
-        resolvedSource = undefined;
-        const err = lastInstallErrors.get(manifest.id);
-        installState = err ? 'failed' : 'not-installed';
-        if (err) lastError = err;
+      } else {
+        const health = await checkManagedPackageHealth(options.dataDir, manifest.id);
+        const lockEntry = getCuratedToolLockEntry(manifest.id);
+        if (health.status === 'dangling-symlink') {
+          resolvedSource = undefined;
+          installState = 'failed';
+          lastError = lastInstallErrors.get(manifest.id) ?? health.detail;
+        } else if (resolveReleaseArtifact(manifest.id) || lockEntry?.toolchain) {
+          resolvedSource = undefined;
+          const err = lastInstallErrors.get(manifest.id);
+          installState = err ? 'failed' : 'not-installed';
+          if (err) lastError = err;
+        }
       }
     }
 
@@ -356,7 +378,12 @@ export function createEditorExtensionService(
       const releaseArtifact = !manifest.packageSpec
         ? (resolveReleaseArtifact(manifest.id) ?? null)
         : null;
-      if ((!manifest.installable || !manifest.packageSpec) && !releaseArtifact) {
+      const lockEntry =
+        !manifest.packageSpec && !releaseArtifact
+          ? getCuratedToolLockEntry(manifest.id)
+          : undefined;
+      const toolchain = lockEntry?.toolchain ?? null;
+      if ((!manifest.installable || !manifest.packageSpec) && !releaseArtifact && !toolchain) {
         throw new AppError('INVALID_INPUT', `内置扩展「${manifest.id}」开箱即用，无需安装。`, 400);
       }
       const projectId = input.projectId && input.projectId.trim() ? input.projectId.trim() : null;
@@ -401,6 +428,28 @@ export function createEditorExtensionService(
             ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
             ...(beforeSwap ? { beforeSwap } : {}),
           });
+        } else if (toolchain && lockEntry) {
+          if (toolchain.kind === 'go') {
+            await installViaGoToolchain({
+              dataDir: options.dataDir,
+              extensionId: manifest.id,
+              packageSpec: toolchain.packageSpec,
+              binaryName: toolchain.binaryName,
+              version: lockEntry.version,
+              ...(beforeSwap ? { beforeSwap } : {}),
+              ...(options.toolchainExecImpl ? { execImpl: options.toolchainExecImpl } : {}),
+            });
+          } else {
+            await installViaUvToolchain({
+              dataDir: options.dataDir,
+              extensionId: manifest.id,
+              packageSpec: toolchain.packageSpec,
+              binaryName: toolchain.binaryName,
+              version: lockEntry.version,
+              ...(beforeSwap ? { beforeSwap } : {}),
+              ...(options.toolchainExecImpl ? { execImpl: options.toolchainExecImpl } : {}),
+            });
+          }
         } else if (manifest.packageSpec) {
           await installManagedExtensionPackage({
             dataDir: options.dataDir,
@@ -440,9 +489,10 @@ export function createEditorExtensionService(
 
     async uninstall(input) {
       const manifest = requireManifest(input.extensionId);
-      const hasManagedNative = !manifest.installable
-        ? Boolean(await resolveManagedPackage(options.dataDir, manifest.id))
-        : false;
+      const health = !manifest.installable
+        ? await checkManagedPackageHealth(options.dataDir, manifest.id)
+        : null;
+      const hasManagedNative = health !== null && health.status !== 'missing';
       if (!manifest.installable && !hasManagedNative) {
         throw new AppError(
           'INVALID_INPUT',

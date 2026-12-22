@@ -190,7 +190,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['go'],
     defaultEnabled: true,
     installable: false,
-        installHints: {
+    installHints: {
       macos: 'brew install go && go install golang.org/x/tools/gopls@latest',
       linux: 'sudo apt install -y golang-go && go install golang.org/x/tools/gopls@latest',
       windows: 'winget install GoLang.Go && go install golang.org/x/tools/gopls@latest',
@@ -407,7 +407,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['java'],
     defaultEnabled: true,
     installable: false,
-        installHints: {
+    installHints: {
       macos: 'brew install openjdk@21 jdtls',
       linux: 'sudo apt install -y openjdk-21-jdk',
       windows: 'winget install EclipseAdoptium.Temurin.21.JDK',
@@ -658,7 +658,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
     languages: ['kotlin'],
     defaultEnabled: true,
     installable: false,
-        installHints: {
+    installHints: {
       macos: 'brew install openjdk@21 kotlin-language-server',
       linux: 'sudo apt install -y openjdk-21-jdk',
       windows: 'winget install EclipseAdoptium.Temurin.21.JDK',

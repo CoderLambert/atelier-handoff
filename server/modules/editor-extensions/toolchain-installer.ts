@@ -1,11 +1,11 @@
 /**
  * @file 极薄 L2 系统工具链（go / uv）隔离安装器，严禁依赖本机 npm。
- * @implementation 支持 go install 隔离 GOBIN + GOTOOLCHAIN=auto + 超时 GOPROXY 回退，以及 uv 隔离虚拟环境安装；全程遵循先停进程后原子切换（beforeSwap）与失败零残留回滚。
- * @updated 2026-12-22T04:58:00-08:00
+ * @implementation 支持 go install 隔离 GOBIN + GOTOOLCHAIN=auto + 超时 GOPROXY 回退，以及 uv 隔离虚拟环境安装；全程遵循先停进程后原子切换（beforeSwap）、计算真实 SHA-256 integrity 与失败零残留回滚。
+ * @updated 2026-12-22T05:06:00-08:00
  */
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
@@ -66,14 +66,25 @@ export interface UvToolchainInstallOptions {
 }
 
 function assertSafeExtensionId(extensionId: string): void {
-  if (!/^[a-zA-Z0-9._-]+$/u.test(extensionId) || extensionId.includes('..')) {
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u.test(extensionId) || extensionId.includes('..')) {
     throw new AppError('INVALID_INPUT', `非法的扩展标识: ${extensionId}`, 400);
   }
 }
 
+async function computeFileIntegrity(filePath: string): Promise<string> {
+  const bytes = await readFile(filePath);
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  return `sha256-${digest}`;
+}
+
 function isRetryableNetworkError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
-  if (code === 'ETIMEDOUT' || code === 'ECONNRESET' || code === 'ECONNREFUSED' || code === 'ENOTFOUND') {
+  if (
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND'
+  ) {
     return true;
   }
   const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
@@ -182,17 +193,18 @@ export async function installViaGoToolchain(
     if (process.platform !== 'win32') {
       await chmod(entryAbs, 0o755);
     }
+    const integrity = await computeFileIntegrity(entryAbs);
 
     const receipt: InstallReceipt = {
       version: 1,
       extensionId: options.extensionId,
       packageName: options.packageSpec,
       packageVersion: options.version,
+      integrity,
       entryRelativePath,
       entryKind: 'native-binary',
       platform: process.platform,
       arch: process.arch,
-      registry: 'go-toolchain',
       installedAt: new Date().toISOString(),
     };
     return await atomicSwapWithReceipt({
@@ -250,17 +262,18 @@ export async function installViaUvToolchain(
     if (!isWin) {
       await chmod(entryAbs, 0o755);
     }
+    const integrity = await computeFileIntegrity(entryAbs);
 
     const receipt: InstallReceipt = {
       version: 1,
       extensionId: options.extensionId,
       packageName: options.packageSpec,
       packageVersion: options.version,
+      integrity,
       entryRelativePath,
       entryKind: 'native-binary',
       platform: process.platform,
       arch: process.arch,
-      registry: 'uv-toolchain',
       installedAt: new Date().toISOString(),
     };
     return await atomicSwapWithReceipt({
