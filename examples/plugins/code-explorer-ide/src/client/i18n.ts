@@ -202,6 +202,9 @@ const EN_MESSAGES = {
   'extensions.overrideOff': 'Off',
   'extensions.install': 'Install',
   'extensions.installing': 'Installing…',
+  'extensions.statusNotInstalled': 'Not installed',
+  'extensions.installingProgress': 'Downloading & verifying…',
+  'extensions.installedToast': 'Installed {name}',
   'extensions.uninstall': 'Uninstall',
   'extensions.confirmUninstall': 'Confirm',
   'extensions.cancel': 'Cancel',
@@ -534,6 +537,9 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'extensions.overrideOff': '禁用',
   'extensions.install': '安装',
   'extensions.installing': '安装中…',
+  'extensions.statusNotInstalled': '未安装',
+  'extensions.installingProgress': '正在下载并校验…',
+  'extensions.installedToast': '已安装 {name}',
   'extensions.uninstall': '卸载',
   'extensions.confirmUninstall': '确认卸载',
   'extensions.cancel': '取消',
@@ -619,8 +625,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.tomlLsp.description':
     '为 Cargo.toml、pyproject.toml 等 TOML 配置提供 Schema 校验与智能补全。',
   'editorExtensions.items.luaLsp.name': 'Lua 语言服务 (lua-language-server)',
-  'editorExtensions.items.luaLsp.description':
-    'LuaLS 静态分析、类型注解补全与工作区符号导航。',
+  'editorExtensions.items.luaLsp.description': 'LuaLS 静态分析、类型注解补全与工作区符号导航。',
   'editorExtensions.items.prismaLsp.name': 'Prisma 语言服务 (@prisma/language-server)',
   'editorExtensions.items.prismaLsp.description':
     '为 Prisma 数据模型文件提供 Schema 校验、模型补全与格式化支持。',

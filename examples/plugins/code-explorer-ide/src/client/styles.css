@@ -3182,3 +3182,100 @@
   height: 24px;
   font-size: 11px;
 }
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-installing='true'] {
+  border-color: color-mix(in srgb, var(--ce-primary) 42%, var(--ce-border));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='installing'] {
+  color: var(--ce-primary);
+}
+
+[data-plugin-id='community.code-explorer-ide']
+  .ce-ext-status[data-tone='installing']
+  .ce-ext-status-dot {
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);
+  border-top-color: var(--ce-primary);
+  animation: ce-ext-spin 0.8s linear infinite;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);
+  border-top-color: var(--ce-primary);
+  animation: ce-ext-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--ce-muted-fg);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-elapsed {
+  font-family: var(--ce-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-track {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-primary) 16%, var(--ce-muted));
+  overflow: hidden;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: 999px;
+  background: var(--ce-primary);
+  animation: ce-ext-indeterminate 1.3s ease-in-out infinite;
+}
+
+@keyframes ce-ext-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ce-ext-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide']
+    .ce-ext-status[data-tone='installing']
+    .ce-ext-status-dot,
+  [data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner,
+  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {
+    animation: none;
+  }
+  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {
+    width: 100%;
+    opacity: 0.65;
+  }
+}

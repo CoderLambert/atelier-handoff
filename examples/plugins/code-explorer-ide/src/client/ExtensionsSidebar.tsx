@@ -37,14 +37,20 @@ function isPluginMessageKey(
   return Object.prototype.hasOwnProperty.call(dict, key);
 }
 
-function getStatusTone(item: EditorExtensionRuntimeItem): 'ok' | 'warn' | 'err' | 'muted' {
+function getStatusTone(
+  item: EditorExtensionRuntimeItem,
+  isLocallyInstalling = false,
+): 'ok' | 'warn' | 'err' | 'muted' | 'installing' {
+  if (item.installState === 'installing' || isLocallyInstalling) return 'installing';
   if (!item.effectiveEnabled) return 'muted';
   if (item.manifest.kind === 'formatter') {
-    if (item.installState === 'not-installed' || item.installState === 'installing') return 'warn';
+    if (item.installState === 'not-installed') return 'warn';
     if (item.installState === 'failed') return 'err';
     return 'ok';
   }
   if (item.manifest.kind !== 'lsp-server') return 'ok';
+  if (item.installState === 'failed') return 'err';
+  if (item.installState === 'not-installed') return 'muted';
   switch (item.runtimeState) {
     case 'ready':
     case 'idle':
@@ -59,15 +65,20 @@ function getStatusTone(item: EditorExtensionRuntimeItem): 'ok' | 'warn' | 'err' 
   }
 }
 
-function getRuntimeLabelKey(item: EditorExtensionRuntimeItem): PluginMessageKey {
+function getRuntimeLabelKey(
+  item: EditorExtensionRuntimeItem,
+  isLocallyInstalling = false,
+): PluginMessageKey {
+  if (item.installState === 'installing' || isLocallyInstalling) return 'extensions.installing';
   if (!item.effectiveEnabled) return 'extensions.statusDisabled';
   if (item.manifest.kind === 'formatter') {
-    if (item.installState === 'installing') return 'extensions.installing';
     if (item.installState === 'not-installed') return 'extensions.statusMissingBinary';
     if (item.installState === 'failed') return 'extensions.statusError';
     return 'extensions.statusActive';
   }
   if (item.manifest.kind !== 'lsp-server') return 'extensions.statusActive';
+  if (item.installState === 'failed') return 'extensions.statusError';
+  if (item.installState === 'not-installed') return 'extensions.statusNotInstalled';
   switch (item.runtimeState) {
     case 'ready':
       return 'extensions.statusRunning';
@@ -126,10 +137,7 @@ export function filterExtensionItems(
 
 type SettingField = NonNullable<EditorExtensionRuntimeItem['manifest']['settingsSchema']>[number];
 
-function resolveSettingValue(
-  item: EditorExtensionRuntimeItem,
-  field: SettingField,
-): unknown {
+function resolveSettingValue(item: EditorExtensionRuntimeItem, field: SettingField): unknown {
   const raw = item.effectiveSettings[field.key];
   return raw !== undefined ? raw : field.defaultValue;
 }
@@ -151,6 +159,8 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [draftInputs, setDraftInputs] = useState<Readonly<Record<string, string>>>({});
   const [copiedHintId, setCopiedHintId] = useState<string | null>(null);
   const copyHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [installingSince, setInstallingSince] = useState<Readonly<Record<string, number>>>({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     return () => {
@@ -315,20 +325,39 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const handleInstall = useCallback(
     (extensionId: string) => {
       if (!extApi) return;
+      const startedAt = Date.now();
+      setNowMs(startedAt);
+      setInstallingSince((prev) => ({ ...prev, [extensionId]: startedAt }));
       void withBusy(extensionId, async () => {
-        const res = await extApi.install({ extensionId, projectId });
-        if (res.ok) {
-          applyUpdatedItem(res.data);
-        } else {
-          sdk.ui.toast({
-            message: res.message ?? t('extensions.actionFailed'),
-            tone: 'error',
-            durationMs: 2600,
+        try {
+          const res = await extApi.install({ extensionId, projectId });
+          if (res.ok) {
+            applyUpdatedItem(res.data);
+            sdk.ui.toast({
+              message: t('extensions.installedToast', {
+                name: resolveManifestText(res.data.manifest.nameKey),
+              }),
+              tone: 'success',
+              durationMs: 2200,
+            });
+          } else {
+            sdk.ui.toast({
+              message: res.message ?? t('extensions.actionFailed'),
+              tone: 'error',
+              durationMs: 2600,
+            });
+          }
+        } finally {
+          setInstallingSince((prev) => {
+            if (!(extensionId in prev)) return prev;
+            const next = { ...prev };
+            delete next[extensionId];
+            return next;
           });
         }
       });
     },
-    [applyUpdatedItem, extApi, projectId, sdk.ui, t, withBusy],
+    [applyUpdatedItem, extApi, projectId, resolveManifestText, sdk.ui, t, withBusy],
   );
 
   const handleUninstall = useCallback(
@@ -376,6 +405,31 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   );
 
   const items = snapshot?.items ?? [];
+  const activeInstallingIds = useMemo(() => {
+    const ids = new Set<string>(Object.keys(installingSince));
+    for (const item of items) {
+      if (item.installState === 'installing') ids.add(item.manifest.id);
+    }
+    return ids;
+  }, [installingSince, items]);
+
+  useEffect(() => {
+    if (activeInstallingIds.size === 0) return;
+    setInstallingSince((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      const ts = Date.now();
+      for (const id of activeInstallingIds) {
+        if (!(id in next)) {
+          next[id] = ts;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [activeInstallingIds]);
   const enabledCount = useMemo(() => items.filter((item) => item.effectiveEnabled).length, [items]);
   const filteredItems = useMemo(
     () => filterExtensionItems(items, query, filterTab, resolveManifestText),
@@ -528,15 +582,24 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
             const name = resolveManifestText(item.manifest.nameKey);
             const description = resolveManifestText(item.manifest.descriptionKey);
             const busy = busyIds.has(id);
-            const tone = getStatusTone(item);
-            const statusLabel = t(getRuntimeLabelKey(item));
+            const isInstalling = item.installState === 'installing' || id in installingSince;
+            const elapsedSec = isInstalling
+              ? Math.max(0, Math.floor((nowMs - (installingSince[id] ?? nowMs)) / 1000))
+              : 0;
+            const tone = getStatusTone(item, isInstalling);
+            const statusLabel = t(getRuntimeLabelKey(item, isInstalling));
             const isLsp = item.manifest.kind === 'lsp-server';
             const schema = item.manifest.settingsSchema ?? [];
             const hasSettings = schema.length > 0;
             const settingsExpanded = expandedSettingsId === id;
 
             return (
-              <div key={id} className="ce-ext-card" data-enabled={item.effectiveEnabled}>
+              <div
+                key={id}
+                className="ce-ext-card"
+                data-enabled={item.effectiveEnabled}
+                data-installing={isInstalling || undefined}
+              >
                 <div className="ce-ext-card-top">
                   <div className="ce-ext-card-heading">
                     <span className="ce-ext-card-name" title={name}>
@@ -596,75 +659,94 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                   </div>
 
                   <div className="ce-ext-footer-actions">
-                  {item.manifest.installable &&
-                    (item.installState === 'not-installed' ||
-                      item.installState === 'failed' ||
-                      item.installState === 'installing') && (
+                    {item.manifest.installable &&
+                      (item.installState === 'not-installed' ||
+                        item.installState === 'failed' ||
+                        isInstalling) && (
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                          data-installing={isInstalling || undefined}
+                          disabled={busy || isInstalling}
+                          onClick={() => handleInstall(id)}
+                        >
+                          {isInstalling && <span className="ce-ext-spinner" aria-hidden="true" />}
+                          <span>
+                            {isInstalling ? t('extensions.installing') : t('extensions.install')}
+                          </span>
+                        </button>
+                      )}
+                    {item.manifest.installable &&
+                      item.installState === 'installed' &&
+                      item.resolvedSource === 'managed' &&
+                      (confirmUninstallId === id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                            disabled={busy}
+                            onClick={() => handleUninstall(id)}
+                          >
+                            {t('extensions.confirmUninstall')}
+                          </button>
+                          <button
+                            type="button"
+                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                            disabled={busy}
+                            onClick={() => setConfirmUninstallId(null)}
+                          >
+                            {t('extensions.cancel')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                          disabled={busy}
+                          onClick={() => setConfirmUninstallId(id)}
+                        >
+                          {t('extensions.uninstall')}
+                        </button>
+                      ))}
+                    {hasSettings && (
                       <button
                         type="button"
                         className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        disabled={busy || item.installState === 'installing'}
-                        onClick={() => handleInstall(id)}
+                        aria-expanded={settingsExpanded}
+                        onClick={() => setExpandedSettingsId(settingsExpanded ? null : id)}
                       >
-                        {item.installState === 'installing'
-                          ? t('extensions.installing')
-                          : t('extensions.install')}
+                        {t('extensions.settings')}
                       </button>
                     )}
-                  {item.manifest.installable &&
-                    item.installState === 'installed' &&
-                    item.resolvedSource === 'managed' &&
-                    (confirmUninstallId === id ? (
-                      <>
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                          disabled={busy}
-                          onClick={() => handleUninstall(id)}
-                        >
-                          {t('extensions.confirmUninstall')}
-                        </button>
-                        <button
-                          type="button"
-                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                          disabled={busy}
-                          onClick={() => setConfirmUninstallId(null)}
-                        >
-                          {t('extensions.cancel')}
-                        </button>
-                      </>
-                    ) : (
+                    {isLsp && projectId && item.effectiveEnabled && (
                       <button
                         type="button"
                         className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                        disabled={busy}
-                        onClick={() => setConfirmUninstallId(id)}
+                        disabled={busy || isInstalling}
+                        onClick={() => handleRestart(id)}
                       >
-                        {t('extensions.uninstall')}
+                        {t('extensions.restart')}
                       </button>
-                    ))}
-                  {hasSettings && (
-                    <button
-                      type="button"
-                      className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                      aria-expanded={settingsExpanded}
-                      onClick={() => setExpandedSettingsId(settingsExpanded ? null : id)}
-                    >
-                      {t('extensions.settings')}
-                    </button>
-                  )}
-                  {isLsp && projectId && item.effectiveEnabled && (
-                    <button
-                      type="button"
-                      className="ce-btn ce-btn-outline ce-ext-restart-btn"
-                      disabled={busy}
-                      onClick={() => handleRestart(id)}
-                    >
-                      {t('extensions.restart')}
-                    </button>
-                  )}
+                    )}
                   </div>
                 </div>
+
+                {isInstalling && (
+                  <div
+                    className="ce-ext-progress"
+                    role="progressbar"
+                    aria-busy="true"
+                    aria-label={t('extensions.installingProgress')}
+                  >
+                    <div className="ce-ext-progress-meta">
+                      <span>{t('extensions.installingProgress')}</span>
+                      <span className="ce-ext-progress-elapsed">{elapsedSec}s</span>
+                    </div>
+                    <div className="ce-ext-progress-track">
+                      <div className="ce-ext-progress-bar" />
+                    </div>
+                  </div>
+                )}
 
                 {!item.manifest.installable &&
                   item.effectiveEnabled &&
