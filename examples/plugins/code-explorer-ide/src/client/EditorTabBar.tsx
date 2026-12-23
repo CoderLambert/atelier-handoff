@@ -115,7 +115,7 @@ export function EditorTabBar({
         ) ?? [],
       );
     const rafId = window.requestAnimationFrame(() => {
-      getItems()[0]?.focus();
+      getItems()[0]?.focus({ preventScroll: true });
     });
     const onMouseDown = (event: MouseEvent) => {
       if (contextMenuRef.current && !contextMenuRef.current.contains(event.target as Node)) {
@@ -149,7 +149,7 @@ export function EditorTabBar({
         } else if (event.key === 'End') {
           nextIdx = items.length - 1;
         }
-        items[nextIdx]?.focus();
+        items[nextIdx]?.focus({ preventScroll: true });
       }
     };
     const onScroll = () => setContextMenu(null);

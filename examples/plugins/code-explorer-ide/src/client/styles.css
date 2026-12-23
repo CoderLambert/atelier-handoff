@@ -3590,8 +3590,8 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-dialog {
   display: flex;
   flex-direction: column;
-  width: min(1080px, calc(100vw - 48px));
-  height: min(80vh, 760px);
+  width: min(1240px, calc(100vw - 40px));
+  height: min(84vh, 820px);
   border: 1px solid var(--ce-border);
   border-radius: 10px;
   background: var(--ce-card);

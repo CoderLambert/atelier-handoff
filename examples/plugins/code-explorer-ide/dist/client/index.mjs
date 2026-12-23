@@ -3596,8 +3596,8 @@ var styles_default = `[data-plugin-id='community.code-explorer-ide'] {
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-dialog {
   display: flex;
   flex-direction: column;
-  width: min(1080px, calc(100vw - 48px));
-  height: min(80vh, 760px);
+  width: min(1240px, calc(100vw - 40px));
+  height: min(84vh, 820px);
   border: 1px solid var(--ce-border);
   border-radius: 10px;
   background: var(--ce-card);
@@ -5208,13 +5208,13 @@ function usePluginI18n() {
   return { locale, t };
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -5227,7 +5227,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -5246,16 +5246,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -5267,7 +5267,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -5280,7 +5280,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -5333,7 +5333,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -5348,7 +5348,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -5361,12 +5361,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/context.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -5420,7 +5420,7 @@ var Icon = forwardRef(
   }
 );
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -5437,7 +5437,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
 var __iconData = {
   name: "arrow-left-right",
   size: 24,
@@ -5451,7 +5451,7 @@ var __iconData = {
 __iconData.node;
 var ArrowLeftRight = createLucideIcon(__iconData);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
 var __iconData2 = {
   name: "check",
   size: 24,
@@ -5460,7 +5460,7 @@ var __iconData2 = {
 __iconData2.node;
 var Check = createLucideIcon(__iconData2);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
 var __iconData3 = {
   name: "chevron-down",
   size: 24,
@@ -5469,7 +5469,7 @@ var __iconData3 = {
 __iconData3.node;
 var ChevronDown = createLucideIcon(__iconData3);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
 var __iconData4 = {
   name: "chevron-right",
   size: 24,
@@ -5478,7 +5478,7 @@ var __iconData4 = {
 __iconData4.node;
 var ChevronRight = createLucideIcon(__iconData4);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
 var __iconData5 = {
   name: "chevrons-down-up",
   size: 24,
@@ -5490,7 +5490,7 @@ var __iconData5 = {
 __iconData5.node;
 var ChevronsDownUp = createLucideIcon(__iconData5);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
 var __iconData6 = {
   name: "circle-exclamation-point",
   size: 24,
@@ -5504,7 +5504,7 @@ var __iconData6 = {
 __iconData6.node;
 var CircleExclamationPoint = createLucideIcon(__iconData6);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs
 var __iconData7 = {
   name: "clipboard-paste",
   size: 24,
@@ -5522,7 +5522,7 @@ var __iconData7 = {
 __iconData7.node;
 var ClipboardPaste = createLucideIcon(__iconData7);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/code-xml.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/code-xml.mjs
 var __iconData8 = {
   name: "code-xml",
   size: 24,
@@ -5536,7 +5536,7 @@ var __iconData8 = {
 __iconData8.node;
 var CodeXml = createLucideIcon(__iconData8);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/copy-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy-plus.mjs
 var __iconData9 = {
   name: "copy-plus",
   size: 24,
@@ -5550,7 +5550,7 @@ var __iconData9 = {
 __iconData9.node;
 var CopyPlus = createLucideIcon(__iconData9);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/copy.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
 var __iconData10 = {
   name: "copy",
   size: 24,
@@ -5562,7 +5562,7 @@ var __iconData10 = {
 __iconData10.node;
 var Copy = createLucideIcon(__iconData10);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
 var __iconData11 = {
   name: "crosshair",
   size: 24,
@@ -5577,7 +5577,7 @@ var __iconData11 = {
 __iconData11.node;
 var Crosshair = createLucideIcon(__iconData11);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
 var __iconData12 = {
   name: "ellipsis",
   size: 24,
@@ -5591,7 +5591,7 @@ var __iconData12 = {
 __iconData12.node;
 var Ellipsis = createLucideIcon(__iconData12);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/external-link.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
 var __iconData13 = {
   name: "external-link",
   size: 24,
@@ -5604,7 +5604,7 @@ var __iconData13 = {
 __iconData13.node;
 var ExternalLink = createLucideIcon(__iconData13);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/eye.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/eye.mjs
 var __iconData14 = {
   name: "eye",
   size: 24,
@@ -5622,7 +5622,7 @@ var __iconData14 = {
 __iconData14.node;
 var Eye = createLucideIcon(__iconData14);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
 var __iconData15 = {
   name: "file-code-corner",
   size: 24,
@@ -5643,7 +5643,7 @@ var __iconData15 = {
 __iconData15.node;
 var FileCodeCorner = createLucideIcon(__iconData15);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/file-code.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
 var __iconData16 = {
   name: "file-code",
   size: 24,
@@ -5663,7 +5663,7 @@ var __iconData16 = {
 __iconData16.node;
 var FileCode = createLucideIcon(__iconData16);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
 var __iconData17 = {
   name: "file-diff",
   size: 24,
@@ -5683,7 +5683,7 @@ var __iconData17 = {
 __iconData17.node;
 var FileDiff = createLucideIcon(__iconData17);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
 var __iconData18 = {
   name: "file-plus-corner",
   size: 24,
@@ -5704,7 +5704,7 @@ var __iconData18 = {
 __iconData18.node;
 var FilePlusCorner = createLucideIcon(__iconData18);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/file-type.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-type.mjs
 var __iconData19 = {
   name: "file-type",
   size: 24,
@@ -5725,7 +5725,7 @@ var __iconData19 = {
 __iconData19.node;
 var FileType = createLucideIcon(__iconData19);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
 var __iconData20 = {
   name: "folder-open",
   size: 24,
@@ -5742,7 +5742,7 @@ var __iconData20 = {
 __iconData20.node;
 var FolderOpen = createLucideIcon(__iconData20);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
 var __iconData21 = {
   name: "folder-plus",
   size: 24,
@@ -5761,7 +5761,7 @@ var __iconData21 = {
 __iconData21.node;
 var FolderPlus = createLucideIcon(__iconData21);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/folder-search.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-search.mjs
 var __iconData22 = {
   name: "folder-search",
   size: 24,
@@ -5780,7 +5780,7 @@ var __iconData22 = {
 __iconData22.node;
 var FolderSearch = createLucideIcon(__iconData22);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/folder.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
 var __iconData23 = {
   name: "folder",
   size: 24,
@@ -5797,7 +5797,7 @@ var __iconData23 = {
 __iconData23.node;
 var Folder = createLucideIcon(__iconData23);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/funnel.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
 var __iconData24 = {
   name: "funnel",
   size: 24,
@@ -5815,7 +5815,7 @@ var __iconData24 = {
 __iconData24.node;
 var Funnel = createLucideIcon(__iconData24);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
 var __iconData25 = {
   name: "git-branch",
   size: 24,
@@ -5828,7 +5828,7 @@ var __iconData25 = {
 __iconData25.node;
 var GitBranch = createLucideIcon(__iconData25);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/info.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
 var __iconData26 = {
   name: "info",
   size: 24,
@@ -5841,7 +5841,7 @@ var __iconData26 = {
 __iconData26.node;
 var Info = createLucideIcon(__iconData26);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/layers.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/layers.mjs
 var __iconData27 = {
   name: "layers",
   size: 24,
@@ -5873,7 +5873,7 @@ var __iconData27 = {
 __iconData27.node;
 var Layers = createLucideIcon(__iconData27);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
 var __iconData28 = {
   name: "list-tree",
   size: 24,
@@ -5888,7 +5888,7 @@ var __iconData28 = {
 __iconData28.node;
 var ListTree = createLucideIcon(__iconData28);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/lock.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
 var __iconData29 = {
   name: "lock",
   size: 24,
@@ -5900,7 +5900,7 @@ var __iconData29 = {
 __iconData29.node;
 var Lock = createLucideIcon(__iconData29);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
 var __iconData30 = {
   name: "message-square-plus",
   size: 24,
@@ -5919,7 +5919,7 @@ var __iconData30 = {
 __iconData30.node;
 var MessageSquarePlus = createLucideIcon(__iconData30);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/pencil.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
 var __iconData31 = {
   name: "pencil",
   size: 24,
@@ -5937,7 +5937,7 @@ var __iconData31 = {
 __iconData31.node;
 var Pencil = createLucideIcon(__iconData31);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/pin.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
 var __iconData32 = {
   name: "pin",
   size: 24,
@@ -5955,7 +5955,7 @@ var __iconData32 = {
 __iconData32.node;
 var Pin = createLucideIcon(__iconData32);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/play.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/play.mjs
 var __iconData33 = {
   name: "play",
   size: 24,
@@ -5972,7 +5972,7 @@ var __iconData33 = {
 __iconData33.node;
 var Play = createLucideIcon(__iconData33);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
 var __iconData34 = {
   name: "refresh-cw",
   size: 24,
@@ -5986,7 +5986,7 @@ var __iconData34 = {
 __iconData34.node;
 var RefreshCw = createLucideIcon(__iconData34);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
 var __iconData35 = {
   name: "replace-all",
   size: 24,
@@ -6005,7 +6005,7 @@ var __iconData35 = {
 __iconData35.node;
 var ReplaceAll = createLucideIcon(__iconData35);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/replace.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
 var __iconData36 = {
   name: "replace",
   size: 24,
@@ -6022,7 +6022,7 @@ var __iconData36 = {
 __iconData36.node;
 var Replace = createLucideIcon(__iconData36);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/save.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
 var __iconData37 = {
   name: "save",
   size: 24,
@@ -6041,7 +6041,7 @@ var __iconData37 = {
 __iconData37.node;
 var Save = createLucideIcon(__iconData37);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/scissors.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/scissors.mjs
 var __iconData38 = {
   name: "scissors",
   size: 24,
@@ -6056,7 +6056,7 @@ var __iconData38 = {
 __iconData38.node;
 var Scissors = createLucideIcon(__iconData38);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/search.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
 var __iconData39 = {
   name: "search",
   size: 24,
@@ -6068,7 +6068,7 @@ var __iconData39 = {
 __iconData39.node;
 var Search = createLucideIcon(__iconData39);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
 var __iconData40 = {
   name: "sparkles",
   size: 24,
@@ -6089,7 +6089,7 @@ var __iconData40 = {
 __iconData40.node;
 var Sparkles = createLucideIcon(__iconData40);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/terminal.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/terminal.mjs
 var __iconData41 = {
   name: "terminal",
   size: 24,
@@ -6101,7 +6101,7 @@ var __iconData41 = {
 __iconData41.node;
 var Terminal = createLucideIcon(__iconData41);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
 var __iconData42 = {
   name: "text-wrap",
   size: 24,
@@ -6116,7 +6116,7 @@ var __iconData42 = {
 __iconData42.node;
 var TextWrap = createLucideIcon(__iconData42);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/trash.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
 var __iconData43 = {
   name: "trash",
   size: 24,
@@ -6132,7 +6132,7 @@ var __iconData43 = {
 __iconData43.node;
 var Trash = createLucideIcon(__iconData43);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
 var __iconData44 = {
   name: "triangle-exclamation-point",
   size: 24,
@@ -6152,7 +6152,7 @@ var __iconData44 = {
 __iconData44.node;
 var TriangleExclamationPoint = createLucideIcon(__iconData44);
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/x.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
 var __iconData45 = {
   name: "x",
   size: 24,
@@ -8240,7 +8240,7 @@ function EditorTabBar({
       ) ?? []
     );
     const rafId = window.requestAnimationFrame(() => {
-      getItems()[0]?.focus();
+      getItems()[0]?.focus({ preventScroll: true });
     });
     const onMouseDown = (event) => {
       if (contextMenuRef.current && !contextMenuRef.current.contains(event.target)) {
@@ -8268,7 +8268,7 @@ function EditorTabBar({
         } else if (event.key === "End") {
           nextIdx = items.length - 1;
         }
-        items[nextIdx]?.focus();
+        items[nextIdx]?.focus({ preventScroll: true });
       }
     };
     const onScroll = () => setContextMenu(null);
@@ -13227,7 +13227,7 @@ function buildFolderIncludeGlob(dirPath) {
   return clean ? `${clean}/**` : "";
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/diff/libesm/diff/base.js
+// ../../../tmp/atelier-deps/node_modules/diff/libesm/diff/base.js
 var Diff = class {
   diff(oldStr, newStr, options = {}) {
     let callback;
@@ -13429,7 +13429,7 @@ var Diff = class {
   }
 };
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/diff/libesm/diff/line.js
+// ../../../tmp/atelier-deps/node_modules/diff/libesm/diff/line.js
 var LineDiff = class extends Diff {
   constructor() {
     super(...arguments);
@@ -13477,7 +13477,7 @@ function tokenize(value, options) {
   return retLines;
 }
 
-// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/diff/libesm/patch/create.js
+// ../../../tmp/atelier-deps/node_modules/diff/libesm/patch/create.js
 function needsQuoting(s) {
   for (let i = 0; i < s.length; i++) {
     if (s[i] < " " || s[i] > "~" || s[i] === '"' || s[i] === "\\") {
@@ -14094,21 +14094,21 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   }, [pendingConfirm]);
   useLayoutEffect2(() => {
     if (!contextMenu || !contextMenuRef.current || typeof window === "undefined") return;
-    const rect = contextMenuRef.current.getBoundingClientRect();
+    const el = contextMenuRef.current;
+    el.style.maxHeight = `${Math.max(120, window.innerHeight - 16)}px`;
+    const rect = el.getBoundingClientRect();
     const maxX = Math.max(8, window.innerWidth - rect.width - 8);
     const maxY = Math.max(8, window.innerHeight - rect.height - 8);
     const clampedX = Math.max(8, Math.min(contextMenu.x, maxX));
     const clampedY = Math.max(8, Math.min(contextMenu.y, maxY));
-    if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
-      contextMenuRef.current.style.left = `${clampedX}px`;
-      contextMenuRef.current.style.top = `${clampedY}px`;
-    }
+    el.style.left = `${clampedX}px`;
+    el.style.top = `${clampedY}px`;
   }, [contextMenu]);
   useEffect9(() => {
     if (!contextMenu) return;
-    requestAnimationFrame(() => {
+    const rafId = window.requestAnimationFrame(() => {
       const firstItem = contextMenuRef.current?.querySelector('[role="menuitem"]');
-      firstItem?.focus();
+      firstItem?.focus({ preventScroll: true });
     });
     const closeMenu = (restoreFocus) => {
       setContextMenu(null);
@@ -14143,19 +14143,29 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         else if (event.key === "ArrowDown")
           nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
         else nextIdx = activeIdx <= 0 ? items.length - 1 : activeIdx - 1;
-        items[nextIdx]?.focus();
+        items[nextIdx]?.focus({ preventScroll: true });
       }
     };
     const onViewportChange = () => closeMenu(false);
+    const onScroll = (event) => {
+      const target = event.target;
+      if (target instanceof Node && contextMenuRef.current?.contains(target)) return;
+      if (target instanceof HTMLElement && contextMenu.targetPath) {
+        const rowEl = rowRefs.current.get(contextMenu.targetPath);
+        if (rowEl && !target.contains(rowEl)) return;
+      }
+      closeMenu(false);
+    };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", onViewportChange);
-    window.addEventListener("scroll", onViewportChange, true);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
+      window.cancelAnimationFrame(rafId);
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", onViewportChange);
-      window.removeEventListener("scroll", onViewportChange, true);
+      window.removeEventListener("scroll", onScroll, true);
     };
   }, [contextMenu, focusTreeRow]);
   const toggleFolder = useCallback7(
@@ -15262,7 +15272,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         setSelectedPaths(/* @__PURE__ */ new Set());
       }
       const menuWidth = 232;
-      const menuHeight = isRoot ? 260 : isDirectory ? 400 : 380;
+      const menuHeight = isRoot ? 260 : isDirectory ? 460 : 560;
       const x = Math.max(
         8,
         Math.min(
@@ -16854,7 +16864,6 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     DiffBlock,
                     {
                       diff: compareModal.diff,
-                      filePath: compareModal.rightPath,
                       defaultMode: "split",
                       labels: {
                         unified: t("explorer.compareUnified"),
