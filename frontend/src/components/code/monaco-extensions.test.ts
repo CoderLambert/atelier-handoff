@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T18:05:00-08:00
+ * @updated 2026-12-22T18:31:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -3183,6 +3183,13 @@ test('config & unknown files: single-source descriptor maps Dockerfile variants 
     ['ssh_config', 'ssh-config'],
     ['etc/ssh/sshd_config', 'ssh-config'],
     ['~/.ssh/work.sshconfig', 'ssh-config'],
+    ['httpd.conf', 'apache'],
+    ['etc/apache2/apache2.conf', 'apache'],
+    ['public/.htaccess', 'apache'],
+    ['sites/blog.apache.conf', 'apache'],
+    ['etc/systemd/system/app.service', 'systemd'],
+    ['backup.timer', 'systemd'],
+    ['api.socket', 'systemd'],
   ];
 
   for (const [filePath, expectedLang] of configCases) {
