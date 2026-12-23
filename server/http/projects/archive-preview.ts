@@ -9,6 +9,7 @@ import type { Entry as ZipEntry } from 'yauzl';
 import { AppError } from '#shared/errors.js';
 import { buildInlineContentDisposition, resolveArchiveEntryMimeType } from './raw-file.js';
 import {
+  decodeZipEntryName,
   detectArchiveFormat,
   isZipSymlink,
   MAX_ARCHIVE_ENTRIES,
@@ -59,8 +60,9 @@ async function listZipEntries(fd: number, totalSize: number): Promise<ArchiveLis
           zipFile.readEntry();
           return;
         }
-        const isDirectory = entry.fileName.endsWith('/');
-        const normalized = normalizeSafeArchiveEntryPath(entry.fileName);
+        const rawName = decodeZipEntryName(entry);
+        const isDirectory = rawName.endsWith('/') || rawName.endsWith('\\');
+        const normalized = normalizeSafeArchiveEntryPath(rawName);
         if (!normalized) {
           zipFile.readEntry();
           return;
@@ -163,11 +165,12 @@ export async function streamProjectArchiveEntry({
           };
 
           zipFile.on('entry', (entry: ZipEntry) => {
-            if (isZipSymlink(entry) || entry.fileName.endsWith('/')) {
+            const rawName = decodeZipEntryName(entry);
+            if (isZipSymlink(entry) || rawName.endsWith('/') || rawName.endsWith('\\')) {
               zipFile.readEntry();
               return;
             }
-            const normalized = normalizeSafeArchiveEntryPath(entry.fileName);
+            const normalized = normalizeSafeArchiveEntryPath(rawName);
             if (normalized !== safeEntry) {
               zipFile.readEntry();
               return;

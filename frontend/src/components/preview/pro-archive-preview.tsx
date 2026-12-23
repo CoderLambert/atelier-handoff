@@ -62,9 +62,15 @@ type EntryTextState =
   | { readonly status: 'error' }
   | { readonly status: 'ready'; readonly content: string };
 
+function isMacOsMetadataEntry(path: string): boolean {
+  return path.startsWith('__MACOSX/') || /(^|\/)\._[^/]+$/u.test(path) || /(^|\/)\.DS_Store$/u.test(path);
+}
+
 function pickInitialEntry(entries: readonly ArchiveEntryItem[]): ArchiveEntryItem | null {
-  const files = entries.filter((entry) => !entry.isDirectory);
-  if (files.length === 0) return null;
+  const allFiles = entries.filter((entry) => !entry.isDirectory);
+  if (allFiles.length === 0) return null;
+  const nonMeta = allFiles.filter((entry) => !isMacOsMetadataEntry(entry.path));
+  const files = nonMeta.length > 0 ? nonMeta : allFiles;
   const readme = files.find((entry) => /(^|\/)readme(\.[a-z0-9]+)?$/iu.test(entry.path));
   if (readme) return readme;
   const markdown = files.find((entry) => classifyArchiveEntryPreviewKind(entry.path) === 'markdown');
@@ -459,6 +465,7 @@ export default function ProArchivePreview({
                     }
                   >
                     <LazyProImagePreview
+                      key={selectedEntryUrl}
                       file={toSyntheticEntryFileInfo(selectedEntry, selectedEntryUrl, selectedKind)}
                     />
                   </Suspense>
@@ -469,6 +476,7 @@ export default function ProArchivePreview({
                     }
                   >
                     <LazyProPdfPreview
+                      key={selectedEntryUrl}
                       file={toSyntheticEntryFileInfo(selectedEntry, selectedEntryUrl, selectedKind)}
                     />
                   </Suspense>
@@ -479,6 +487,7 @@ export default function ProArchivePreview({
                     }
                   >
                     <LazyProDocxPreview
+                      key={selectedEntryUrl}
                       file={toSyntheticEntryFileInfo(selectedEntry, selectedEntryUrl, selectedKind)}
                     />
                   </Suspense>
@@ -489,6 +498,7 @@ export default function ProArchivePreview({
                     }
                   >
                     <LazySpreadsheetPreview
+                      key={selectedEntryUrl}
                       file={toSyntheticEntryFileInfo(selectedEntry, selectedEntryUrl, selectedKind)}
                     />
                   </Suspense>

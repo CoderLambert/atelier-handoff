@@ -39,6 +39,43 @@ export interface PptxSlideImage {
   readonly name: string;
 }
 
+export interface PptxTextParagraph {
+  readonly text: string;
+  readonly align: 'left' | 'center' | 'right';
+  readonly fontSizePt?: number;
+  readonly bold?: boolean;
+  readonly color?: string;
+}
+
+export type PptxSlideElement =
+  | {
+      readonly kind: 'shape';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly fillColor?: string;
+      readonly borderColor?: string;
+      readonly paragraphs: readonly PptxTextParagraph[];
+    }
+  | {
+      readonly kind: 'image';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly entryPath: string;
+      readonly name: string;
+    }
+  | {
+      readonly kind: 'table';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly rows: readonly (readonly string[])[];
+    };
+
 export interface PptxSlideItem {
   readonly index: number;
   readonly title: string;
@@ -46,12 +83,16 @@ export interface PptxSlideItem {
   readonly tables: readonly (readonly (readonly string[])[])[];
   readonly notes: string;
   readonly images: readonly PptxSlideImage[];
+  readonly bgColor?: string;
+  readonly elements?: readonly PptxSlideElement[];
 }
 
 export interface PptxDeckResult {
   readonly totalSize: number;
   readonly slideCount: number;
   readonly truncated: boolean;
+  readonly slideWidth?: number;
+  readonly slideHeight?: number;
   readonly slides: readonly PptxSlideItem[];
 }
 
@@ -112,7 +153,7 @@ export async function openVerifiedArchiveFile(directory: string, relativePath: s
 
 export function openYauzlFromFd(fd: number): Promise<ZipFile> {
   return new Promise((resolve, reject) => {
-    yauzl.fromFd(fd, { lazyEntries: true, autoClose: false }, (err, zipFile) => {
+    yauzl.fromFd(fd, { lazyEntries: true, autoClose: false, decodeStrings: false }, (err, zipFile) => {
       if (err || !zipFile) {
         reject(err ?? new Error('无法打开 ZIP 文件。'));
         return;
@@ -183,3 +224,30 @@ export function sortArchiveEntries(entries: ArchiveEntryItem[]): ArchiveEntryIte
   });
 }
 
+const utf8FatalDecoder = new TextDecoder('utf-8', { fatal: true });
+const gb18030Decoder = new TextDecoder('gb18030');
+
+/**
+ * Decodes raw ZIP entry filename bytes without crashing on Windows backslashes or `..`
+ * (which yauzl's built-in string decoder rejects fatally) and falls back to GB18030 for
+ * legacy Chinese Windows archives created without the UTF-8 flag (bit 11).
+ */
+export function decodeZipEntryName(entry: ZipEntry): string {
+  const raw = entry.fileName as unknown;
+  if (typeof raw === 'string') return raw;
+  if (!Buffer.isBuffer(raw) && !(raw instanceof Uint8Array)) return '';
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  const isUtf8Flag = (entry.generalPurposeBitFlag & 0x800) !== 0;
+  if (isUtf8Flag) {
+    return Buffer.from(bytes).toString('utf8');
+  }
+  try {
+    return utf8FatalDecoder.decode(bytes);
+  } catch {
+    try {
+      return gb18030Decoder.decode(bytes);
+    } catch {
+      return Buffer.from(bytes).toString('utf8');
+    }
+  }
+}

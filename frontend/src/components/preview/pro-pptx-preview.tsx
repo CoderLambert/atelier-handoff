@@ -60,6 +60,7 @@ export default function ProPptxPreview({
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [showNotes, setShowNotes] = useState(true);
+  const [viewMode, setViewMode] = useState<'canvas' | 'outline'>('canvas');
 
   useEffect(() => {
     if (!pptxUrl) {
@@ -235,6 +236,26 @@ export default function ProPptxPreview({
           >
             <ZoomIn className="size-3.5" />
           </Button>
+          {currentSlide.elements && currentSlide.elements.length > 0 ? (
+            <div className="atelier-pro-pptx__view-toggle">
+              <Button
+                type="button"
+                variant={viewMode === 'canvas' ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('canvas')}
+              >
+                <span>{t('preview.pptxSlideView')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant={viewMode === 'outline' ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setViewMode('outline')}
+              >
+                <span>{t('preview.pptxOutlineView')}</span>
+              </Button>
+            </div>
+          ) : null}
           <Button
             type="button"
             variant={showNotes ? 'secondary' : 'ghost'}
@@ -299,6 +320,98 @@ export default function ProPptxPreview({
         </aside>
 
         <section className="atelier-pro-pptx__stage">
+          {viewMode === 'canvas' && currentSlide.elements && currentSlide.elements.length > 0 ? (() => {
+            const canvasWidth = Math.round(920 * zoom);
+            const aspectRatio =
+              state.deck.slideWidth && state.deck.slideHeight
+                ? state.deck.slideWidth / state.deck.slideHeight
+                : 16 / 9;
+            const fontScale = canvasWidth / 960;
+            return (
+              <div
+                className="atelier-pro-pptx__canvas"
+                style={{
+                  width: `${canvasWidth}px`,
+                  aspectRatio: String(aspectRatio),
+                  ...(currentSlide.bgColor ? { backgroundColor: currentSlide.bgColor } : {}),
+                }}
+              >
+                {currentSlide.elements.map((el, elIdx) => {
+                  const posStyle = {
+                    left: `${el.x}%`,
+                    top: `${el.y}%`,
+                    width: `${el.w}%`,
+                    height: `${el.h}%`,
+                  };
+                  if (el.kind === 'image') {
+                    const imgUrl = rawUrl ? deriveProjectArchiveEntryUrl(rawUrl, el.entryPath) : null;
+                    if (!imgUrl) return null;
+                    return (
+                      <img
+                        key={`${currentSlide.index}-el-${elIdx}`}
+                        src={imgUrl}
+                        alt={el.name}
+                        loading="lazy"
+                        className="atelier-pro-pptx__canvas-img"
+                        style={posStyle}
+                      />
+                    );
+                  }
+                  if (el.kind === 'table') {
+                    return (
+                      <div
+                        key={`${currentSlide.index}-el-${elIdx}`}
+                        className="atelier-pro-pptx__canvas-table-wrap"
+                        style={posStyle}
+                      >
+                        <table className="atelier-pro-pptx__canvas-table">
+                          <tbody>
+                            {el.rows.map((row, rIdx) => (
+                              <tr key={`${elIdx}-r-${rIdx}`}>
+                                {row.map((cell, cIdx) =>
+                                  rIdx === 0 ? (
+                                    <th key={`${elIdx}-r-${rIdx}-c-${cIdx}`}>{cell}</th>
+                                  ) : (
+                                    <td key={`${elIdx}-r-${rIdx}-c-${cIdx}`}>{cell}</td>
+                                  ),
+                                )}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      key={`${currentSlide.index}-el-${elIdx}`}
+                      className="atelier-pro-pptx__canvas-shape"
+                      style={{
+                        ...posStyle,
+                        ...(el.fillColor ? { backgroundColor: el.fillColor } : {}),
+                        ...(el.borderColor ? { border: `1px solid ${el.borderColor}` } : {}),
+                      }}
+                    >
+                      {el.paragraphs.map((para, pIdx) => (
+                        <p
+                          key={`${elIdx}-p-${pIdx}`}
+                          className="atelier-pro-pptx__canvas-para"
+                          style={{
+                            textAlign: para.align,
+                            fontSize: `${Math.max(10, Math.round((para.fontSizePt ?? 15) * fontScale))}px`,
+                            ...(para.bold ? { fontWeight: 600 } : {}),
+                            ...(para.color ? { color: para.color } : {}),
+                          }}
+                        >
+                          {para.text}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })() : (
           <article
             className="atelier-pro-pptx__slide-card"
             style={{ width: `${Math.round(780 * zoom)}px` }}
@@ -365,6 +478,7 @@ export default function ProPptxPreview({
               <div className="atelier-pro-pptx__slide-empty">{t('preview.pptxNoSlideText')}</div>
             ) : null}
           </article>
+          )}
 
           {showNotes && currentSlide.notes ? (
             <div

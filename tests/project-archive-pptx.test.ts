@@ -441,3 +441,95 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
     }
   });
 });
+
+describe('real-world archive & positioned PPTX canvas regression tests', () => {
+  it('handles Windows backslash paths and legacy GB18030 Chinese filenames in .zip without crashing', async () => {
+    const dir = makeTempDir();
+    try {
+      const zipPath = join(dir, 'win-gbk.zip');
+      execFileSync('python3', [
+        '-c',
+        `
+import struct, sys, zlib
+# Craft a minimal valid ZIP with a Windows backslash GBK filename (GP flag 0x0000, not UTF-8)
+name_bytes = '文档\\平台介绍.md'.encode('gb18030')
+data = b'# Win GBK'
+crc = zlib.crc32(data) & 0xffffffff
+local = struct.pack('<IHHHHHIIIHH', 0x04034b50, 20, 0, 0, 0, 0, crc, len(data), len(data), len(name_bytes), 0) + name_bytes + data
+cd_off = len(local)
+central = struct.pack('<IHHHHHHIIIHHHHHII', 0x02014b50, 20, 20, 0, 0, 0, 0, crc, len(data), len(data), len(name_bytes), 0, 0, 0, 0, 0, 0) + name_bytes
+eocd = struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, 1, 1, len(central), cd_off, 0)
+with open(sys.argv[1], 'wb') as f:
+    f.write(local + central + eocd)
+`,
+        zipPath,
+      ]);
+      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'win-gbk.zip' });
+      assert.deepEqual(listing.entries.map((e) => e.path), ['文档/平台介绍.md']);
+      const resp = await runArchiveStreamRequest(dir, 'win-gbk.zip', '文档/平台介绍.md');
+      assert.equal(resp.status, 200);
+      assert.equal(resp.body.toString('utf8'), '# Win GBK');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('extracts EMU positioned shapes, images, bgColor, and non-contiguous slide250.xml from .pptx', async () => {
+    const dir = makeTempDir();
+    try {
+      const pptxPath = join(dir, 'positioned.pptx');
+      const png1x1 = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      );
+      createZipViaPython(pptxPath, {
+        'ppt/presentation.xml': `<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
+        'ppt/slides/slide250.xml': `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+          <p:cSld>
+            <p:bg><p:bgPr><a:solidFill><a:srgbClr val="F8FAFC"/></a:solidFill></p:bgPr></p:bg>
+            <p:spTree>
+              <p:sp>
+                <p:spPr><a:xfrm><a:off x="609600" y="685800"/><a:ext cx="6096000" cy="1371600"/></a:xfrm><a:solidFill><a:srgbClr val="EEF2FF"/></a:solidFill></p:spPr>
+                <p:txBody><a:p><a:pPr algn="ctr"/><a:r><a:rPr sz="2400" b="1"><a:solidFill><a:srgbClr val="1E293B"/></a:solidFill></a:rPr><a:t>01 平台定位对比</a:t></a:r></a:p></p:txBody>
+              </p:sp>
+              <p:pic>
+                <p:blipFill><a:blip r:embed="rId1"/></p:blipFill>
+                <p:spPr><a:xfrm><a:off x="6096000" y="1371600"/><a:ext cx="3048000" cy="1714500"/></a:xfrm></p:spPr>
+              </p:pic>
+            </p:spTree>
+          </p:cSld>
+        </p:sld>`,
+        'ppt/slides/_rels/slide250.xml.rels': `<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/chart.png"/></Relationships>`,
+        'ppt/media/chart.png': png1x1,
+      });
+      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'positioned.pptx' });
+      assert.equal(deck.slideWidth, 12192000);
+      assert.equal(deck.slideHeight, 6858000);
+      assert.equal(deck.slides.length, 1);
+      const slide = deck.slides[0];
+      assert.equal(slide?.bgColor, '#F8FAFC');
+      assert.equal(slide?.elements?.length, 2);
+      const shape = slide?.elements?.[0];
+      assert.equal(shape?.kind, 'shape');
+      if (shape?.kind === 'shape') {
+        assert.equal(shape.x, 5);
+        assert.equal(shape.y, 10);
+        assert.equal(shape.w, 50);
+        assert.equal(shape.fillColor, '#EEF2FF');
+        assert.equal(shape.paragraphs[0]?.text, '01 平台定位对比');
+        assert.equal(shape.paragraphs[0]?.fontSizePt, 24);
+        assert.equal(shape.paragraphs[0]?.bold, true);
+        assert.equal(shape.paragraphs[0]?.color, '#1E293B');
+        assert.equal(shape.paragraphs[0]?.align, 'center');
+      }
+      const img = slide?.elements?.[1];
+      assert.equal(img?.kind, 'image');
+      if (img?.kind === 'image') {
+        assert.equal(img.entryPath, 'ppt/media/chart.png');
+        assert.equal(img.x, 50);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
