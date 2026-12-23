@@ -1,17 +1,35 @@
 /**
  * @file 将内置 PTY 终端模块（atelier.terminal）桥接到工作台 ide-bottom-panel 槽位。
- * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，并在无活跃会话时展示清晰引导态。
- * @updated 2026-12-20T23:20:00-08:00
+ * @implementation 按需懒加载 TerminalPanel 并自动绑定当前活跃 sessionId/projectId；支持 keepAlive 保活避免切换底部标签时丢失终端进程，仅在底部面板展开且终端标签激活时传递 visible 并开启空态自动创建。
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import type { PluginSlotRenderProps } from '@shared/plugins';
 import type { PanelInstance, SessionPanelTarget } from '@/panel-sdk';
 import { useUiTranslation } from '@/i18n';
+import { trustedPluginRegistry } from './host-sdk/slot-registry';
 import { workbenchPluginBridge } from './host-sdk/workbench-bridge';
 import type { BuiltinPluginSlotBridgeContext } from './types';
-import { workbenchNavigationStore } from './workbench/workbench-navigation-store';
+import {
+  buildSlotItemKey,
+  resolveActiveSlotKey,
+  workbenchNavigationStore,
+  type WorkbenchNavigationSnapshot,
+} from './workbench/workbench-navigation-store';
 
 const LazyTerminalPanel = lazy(() => import('@features/terminal'));
+
+export const TERMINAL_BOTTOM_SLOT_KEY = buildSlotItemKey('atelier.terminal', 'terminal');
+
+export function isWorkbenchTerminalVisible(
+  navState: Pick<WorkbenchNavigationSnapshot, 'mode' | 'bottomPanelOpen' | 'activeBottomPanelKey'>,
+  bottomItems: ReadonlyArray<{ readonly pluginId: string; readonly id: string }>,
+): boolean {
+  if (navState.mode !== 'workbench' || !navState.bottomPanelOpen) return false;
+  return (
+    resolveActiveSlotKey(bottomItems, navState.activeBottomPanelKey) === TERMINAL_BOTTOM_SLOT_KEY
+  );
+}
 
 interface TerminalContextState {
   readonly sessionId: string | null;
@@ -74,6 +92,11 @@ function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
     workbenchNavigationStore.getSnapshot,
     workbenchNavigationStore.getSnapshot,
   );
+  const bottomItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
+    () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
+  );
   const bridgeCtx = workbenchPluginBridge.getActiveContext();
   const resolvedProjectId =
     projectId ?? ctx.projectId ?? bridgeCtx.projectId ?? navState.originContext?.projectId ?? null;
@@ -103,13 +126,15 @@ function WorkbenchTerminalSlotView({ projectId }: PluginSlotRenderProps) {
       projectId: resolvedProjectId,
     },
   };
+  const isTerminalVisible = isWorkbenchTerminalVisible(navState, bottomItems);
 
   return (
     <div className="wb-terminal-slot">
       <Suspense fallback={null}>
         <LazyTerminalPanel
           instance={instance}
-          visible={navState.mode === 'workbench'}
+          visible={isTerminalVisible}
+          autoCreateWhenEmpty
           expectedWorkspaceId={ctx.workspaceId}
           canCreate={!ctx.archived}
           archived={ctx.archived}

@@ -1,7 +1,7 @@
 /**
  * @file 提供会话内的人工终端面板。
- * @implementation 显式创建多个 PTY，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
- * @updated 2026-12-20T23:20:00-08:00
+ * @implementation 显式创建多个 PTY 或在工作台空态自动创建默认终端，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import { useMemo } from 'react';
 import { Eraser, Plus, TerminalSquare, X } from 'lucide-react';
@@ -35,15 +35,18 @@ export interface TerminalPanelProps extends PanelViewProps<
   canCreate: boolean;
   archived: boolean;
   launch?: TerminalLaunchIntent;
+  autoCreateWhenEmpty?: boolean;
 }
 export default function TerminalPanel(props: TerminalPanelProps) {
   const { t } = useUiTranslation('terminal');
-  const { instance, expectedWorkspaceId, canCreate, archived, launch } = props;
+  const { instance, expectedWorkspaceId, canCreate, archived, launch, autoCreateWhenEmpty } = props;
   const scope = {
     sessionId: instance.target.sessionId,
     projectId: instance.target.projectId,
     expectedWorkspaceId,
     canCreate,
+    visible: props.visible,
+    autoCreateWhenEmpty,
   };
   const workspace = useTerminalWorkspace(scope, launch);
   const { selected, capabilities, list } = workspace;
