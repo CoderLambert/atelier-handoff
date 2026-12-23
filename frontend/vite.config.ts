@@ -122,7 +122,26 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
-    resolve: { tsconfigPaths: true },
+    resolve: {
+      tsconfigPaths: true,
+      alias: [
+        {
+          find: /^monaco-vim$/,
+          replacement: join(workspace, 'node_modules/monaco-vim/dist/index.mjs'),
+        },
+        {
+          find: /^monaco-editor\/esm\/vs\/editor\/editor\.api$/,
+          replacement: join(workspace, 'node_modules/monaco-editor/esm/vs/editor/editor.api.js'),
+        },
+        {
+          find: /^monaco-editor\/esm\/vs\/editor\/common\/commands\/shiftCommand$/,
+          replacement: join(
+            workspace,
+            'node_modules/monaco-editor/esm/vs/editor/common/commands/shiftCommand.js',
+          ),
+        },
+      ],
+    },
     server: {
       host: '127.0.0.1',
       port: 5173,

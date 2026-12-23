@@ -2116,6 +2116,25 @@ export function CodeViewerSurface({
                   onSelectionChange={setSelection}
                   onFindReferences={(req) => void handleFindReferences(req)}
                   onMarkersChange={handleEditorMarkersChange}
+                  onVimCommand={(command) => {
+                    if (command === 'save-all') {
+                      void handleSaveAllDirtyTabsRef.current();
+                    } else if (command === 'close-tab') {
+                      if (activeFilePathRef.current) {
+                        handleRequestCloseTabRef.current(activeFilePathRef.current);
+                      }
+                    } else if (command === 'nav-back') {
+                      executeHistoryNavigation('back');
+                    } else if (command === 'nav-forward') {
+                      executeHistoryNavigation('forward');
+                    } else if (command === 'quick-open') {
+                      void sdkRef.current.commands.execute(`${PLUGIN_ID}:quick-open`);
+                    } else if (command === 'workspace-search') {
+                      void sdkRef.current.commands.execute(`${PLUGIN_ID}:open-search`);
+                    } else if (command === 'focus-explorer') {
+                      sdkRef.current.ui.focusSlot?.('ide-sidebar', 'file-tree');
+                    }
+                  }}
                 />
               ) : (
                 <CodeViewer

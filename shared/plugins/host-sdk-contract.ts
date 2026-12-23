@@ -242,6 +242,15 @@ export interface AtelierEditorOpenLocationMeta {
   readonly fromPeek?: boolean;
 }
 
+export type AtelierEditorVimCommand =
+  | 'save-all'
+  | 'close-tab'
+  | 'nav-back'
+  | 'nav-forward'
+  | 'quick-open'
+  | 'workspace-search'
+  | 'focus-explorer';
+
 export interface AtelierHostCodeEditorProps {
   readonly value: string;
   readonly filePath?: string;
@@ -286,6 +295,8 @@ export interface AtelierHostCodeEditorProps {
     readonly action: 'find' | 'replace' | 'format' | 'save';
     readonly seq: number;
   };
+  /** Optional workbench command bridge invoked by Vim/Nvim Ex commands and leader mappings. */
+  readonly onVimCommand?: (command: AtelierEditorVimCommand) => void;
 }
 
 export interface AtelierHostSchemaViewerProps {

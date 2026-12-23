@@ -35,6 +35,8 @@ import { hostToastStore } from '@components/ui/toast-store';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
+import './monaco-vim-mode.css';
+import { mountMonacoVimMode } from './monaco-vim-mode';
 import {
   registerDiagnosticNavigationActions,
   registerGoToImplementationAction,
@@ -79,12 +81,15 @@ export default function CodeEditorMonaco({
   onFindReferences,
   onMarkersChange,
   editorActionRequest,
+  onVimCommand,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<typeof Monaco | null>(null);
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
   const extEditorHandleRef = useRef<Monaco.IDisposable | null>(null);
   const navActionDisposablesRef = useRef<Monaco.IDisposable[]>([]);
+  const vimStatusBarRef = useRef<HTMLDivElement | null>(null);
+  const [editorMounted, setEditorMounted] = useState(false);
   const [shortcutPrefs, setShortcutPrefs] = useState<ShortcutPreferences>(() =>
     getRuntimeShortcutPreferences(),
   );
@@ -107,6 +112,7 @@ export default function CodeEditorMonaco({
   const onSelectionChangeRef = useRef(onSelectionChange);
   const onFindReferencesRef = useRef(onFindReferences);
   const onMarkersChangeRef = useRef(onMarkersChange);
+  const onVimCommandRef = useRef(onVimCommand);
   const filePathRef = useRef(filePath);
   const projectIdRef = useRef(projectId);
   const resolvedLanguageRef = useRef<string>('');
@@ -123,6 +129,7 @@ export default function CodeEditorMonaco({
   onSelectionChangeRef.current = onSelectionChange;
   onFindReferencesRef.current = onFindReferences;
   onMarkersChangeRef.current = onMarkersChange;
+  onVimCommandRef.current = onVimCommand;
   filePathRef.current = filePath;
   projectIdRef.current = projectId;
   readOnlyRef.current = readOnly;
@@ -364,10 +371,10 @@ export default function CodeEditorMonaco({
     );
   }, [diagnostics, modelPath, monacoInstance]);
 
-  const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]) => {
-    if (readOnlyRef.current || savingRef.current) return;
+  const triggerSaveWithFormat = useCallback((editor: Parameters<OnMount>[0]): Promise<void> => {
+    if (readOnlyRef.current || savingRef.current) return Promise.resolve();
     savingRef.current = true;
-    void (async () => {
+    return (async () => {
       try {
         const activeProjectId = projectIdRef.current;
         const activeFilePath = filePathRef.current;
@@ -617,7 +624,36 @@ export default function CodeEditorMonaco({
     ];
   }, [shortcutPrefs]);
 
+  const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editorMounted || !isVimMode || !editor) return;
+    const handle = mountMonacoVimMode({
+      editor,
+      statusBarNode: vimStatusBarRef.current,
+      getCallbacks: () => ({
+        onSave: () => triggerSaveWithFormat(editor),
+        onFindReferences: onFindReferencesRef.current
+          ? () => {
+              const cb = onFindReferencesRef.current;
+              const activePath = filePathRef.current;
+              const pos = editor.getPosition();
+              if (cb && activePath && pos) {
+                cb({ path: activePath, line: pos.lineNumber, column: pos.column });
+              }
+            }
+          : undefined,
+        onVimCommand: (cmd) => onVimCommandRef.current?.(cmd),
+      }),
+    });
+    return () => {
+      handle.dispose();
+    };
+  }, [editorMounted, isVimMode, triggerSaveWithFormat]);
+
   const handleMount: OnMount = (editor, monaco) => {
+    setEditorMounted(true);
     editorRef.current = editor;
     monacoRef.current = monaco;
 
@@ -843,7 +879,7 @@ export default function CodeEditorMonaco({
 
   return (
     <div
-      className={className}
+      className={className ? `flex flex-col ${className}` : 'flex flex-col'}
       style={{
         width: '100%',
         height: typeof height === 'number' ? `${height}px` : height,
@@ -851,23 +887,32 @@ export default function CodeEditorMonaco({
         position: 'relative',
       }}
     >
-      <Editor
-        value={editorValue}
-        path={modelPath}
-        language={resolvedLanguage}
-        theme={ATELIER_MONACO_THEME_NAME}
-        height="100%"
-        options={editorOptions}
-        onMount={handleMount}
-        onChange={(next) => {
-          if (suppressExternalSyncRef.current) return;
-          const nextValue = next ?? '';
-          onChange?.(nextValue);
-          if (!readOnly) {
-            lspHandleRef.current?.scheduleSync(nextValue);
-          }
-        }}
-      />
+      <div className="min-h-0 flex-1">
+        <Editor
+          value={editorValue}
+          path={modelPath}
+          language={resolvedLanguage}
+          theme={ATELIER_MONACO_THEME_NAME}
+          height="100%"
+          options={editorOptions}
+          onMount={handleMount}
+          onChange={(next) => {
+            if (suppressExternalSyncRef.current) return;
+            const nextValue = next ?? '';
+            onChange?.(nextValue);
+            if (!readOnly) {
+              lspHandleRef.current?.scheduleSync(nextValue);
+            }
+          }}
+        />
+      </div>
+      {isVimMode ? (
+        <div
+          ref={vimStatusBarRef}
+          data-testid="monaco-vim-statusbar"
+          className="atelier-vim-statusbar"
+        />
+      ) : null}
     </div>
   );
 }
