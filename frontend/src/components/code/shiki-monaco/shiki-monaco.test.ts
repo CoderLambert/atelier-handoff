@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 T5.5 小众语言同步注册、受控 shiki/core 纯 JS 引擎按需分词、跨行 StateStack 与双层大文件熔断。
  * @implementation 通过真实 shiki/core + shiki/engine/javascript 验证零 WASM 高亮、Token 归一化、异步就绪重染色与不降级 plaintext 红线。
- * @updated 2026-12-22T04:21:00-08:00
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -235,4 +235,130 @@ test('T5.5: static guard ensures zero @shikijs/monaco, zero oniguruma/wasm, and 
     );
     assert.equal(content.includes('onig.wasm'), false, `${file} must not reference onig.wasm`);
   }
+});
+
+test('config languages: registerNicheMonacoLanguages registers nginx/dotenv/ignore/makefile/properties/ssh-config/caddyfile with patterns and comments', () => {
+  const registered: Array<{
+    id: string;
+    extensions?: string[];
+    filenames?: string[];
+    filenamePatterns?: string[];
+  }> = [];
+  const configured = new Map<string, Monaco.languages.LanguageConfiguration>();
+
+  const fakeMonaco = {
+    languages: {
+      getLanguages: () => [
+        { id: 'typescript' },
+        { id: 'plaintext' },
+        { id: 'dockerfile' },
+        { id: 'ini' },
+        { id: 'shell' },
+      ],
+      register: (lang: {
+        id: string;
+        extensions?: string[];
+        filenames?: string[];
+        filenamePatterns?: string[];
+      }) => {
+        registered.push(lang);
+      },
+      setLanguageConfiguration: (id: string, cfg: Monaco.languages.LanguageConfiguration) => {
+        configured.set(id, cfg);
+      },
+    },
+  } as unknown as typeof Monaco;
+
+  registerNicheMonacoLanguages(fakeMonaco);
+
+  const ids = registered.map((item) => item.id);
+  for (const expected of [
+    'nginx',
+    'dotenv',
+    'ignore',
+    'makefile',
+    'properties',
+    'ssh-config',
+    'caddyfile',
+  ]) {
+    assert.ok(ids.includes(expected), `expected ${expected} to be registered`);
+    assert.equal(
+      configured.get(expected)?.comments?.lineComment,
+      '#',
+      `lineComment for ${expected}`,
+    );
+  }
+
+  const dotenvEntry = registered.find((item) => item.id === 'dotenv');
+  assert.ok(dotenvEntry?.filenames?.includes('.env'));
+  assert.ok(dotenvEntry?.filenamePatterns?.includes('.env.*'));
+
+  const nginxEntry = registered.find((item) => item.id === 'nginx');
+  assert.ok(nginxEntry?.filenames?.includes('nginx.conf'));
+  assert.ok(nginxEntry?.filenamePatterns?.includes('*.nginx.conf'));
+
+  const ignoreEntry = registered.find((item) => item.id === 'ignore');
+  assert.ok(ignoreEntry?.filenames?.includes('.gitignore'));
+  assert.ok(ignoreEntry?.filenames?.includes('.dockerignore'));
+  assert.ok(ignoreEntry?.filenames?.includes('.npmignore'));
+});
+
+test('config languages: ensureShikiLanguageHighlighter lazily loads dotenv/nginx/makefile/ignore/properties/ssh-config/caddyfile via Shiki JS engine and skips plaintext cleanly', async () => {
+  resetShikiMonacoForTests();
+
+  const providers = new Map<string, Monaco.languages.TokensProvider>();
+  const fakeMonaco = {
+    languages: {
+      setTokensProvider: (langId: string, provider: Monaco.languages.TokensProvider) => {
+        providers.set(langId, provider);
+        return { dispose: () => undefined };
+      },
+    },
+    editor: {
+      getModels: () => [],
+    },
+  } as unknown as typeof Monaco;
+
+  const cases: ReadonlyArray<{
+    readonly lang: string;
+    readonly lines: readonly string[];
+    readonly expectedScope: string;
+  }> = [
+    { lang: 'dotenv', lines: ['DATABASE_URL="postgres://localhost/app"'], expectedScope: 'string' },
+    { lang: 'nginx', lines: ['server {', '  listen 80;'], expectedScope: 'number' },
+    { lang: 'makefile', lines: ['# build target'], expectedScope: 'comment' },
+    { lang: 'ignore', lines: ['# dependencies'], expectedScope: 'comment' },
+    { lang: 'properties', lines: ['# spring config'], expectedScope: 'comment' },
+    { lang: 'ssh-config', lines: ['  Port 2222'], expectedScope: 'number' },
+    { lang: 'caddyfile', lines: ['# Caddy reverse proxy'], expectedScope: 'comment' },
+  ];
+
+  for (const item of cases) {
+    assert.equal(
+      isShikiFallbackLanguage(item.lang),
+      true,
+      `${item.lang} should use Shiki fallback`,
+    );
+    const status = await ensureShikiLanguageHighlighter(fakeMonaco, item.lang);
+    assert.equal(status, 'ready', `expected ready for ${item.lang}`);
+    const provider = providers.get(item.lang);
+    assert.ok(provider, `expected TokensProvider for ${item.lang}`);
+    let state = provider.getInitialState();
+    let lastTokens: readonly Monaco.languages.IToken[] = [];
+    for (const line of item.lines) {
+      const tokenized = provider.tokenize(line, state);
+      state = tokenized.endState;
+      lastTokens = tokenized.tokens;
+    }
+    assert.ok(
+      lastTokens.some((token) => token.scopes === item.expectedScope),
+      `expected ${item.lang} to produce scope "${item.expectedScope}" for ${JSON.stringify(item.lines)}, got ${JSON.stringify(lastTokens)}`,
+    );
+  }
+
+  // Truly unknown plaintext must gracefully no-op without loading or erroring
+  assert.equal(isShikiFallbackLanguage('plaintext'), false);
+  const plainStatus = await ensureShikiLanguageHighlighter(fakeMonaco, 'plaintext');
+  assert.equal(plainStatus, 'not-applicable');
+  assert.equal(providers.has('plaintext'), false);
 });

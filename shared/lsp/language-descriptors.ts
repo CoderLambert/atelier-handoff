@@ -1,7 +1,7 @@
 /**
- * @file 维护跨前后端与插件的单源语言描述符表（LSP / Monaco / 无后缀文件名 / 触发字符 / 格式化与词法元数据）。
- * @implementation 处于 shared/lsp 最底层（零 Node/React 依赖、零反向导入 shared/editor-extensions），作为 shared/lsp/languages.ts、前端 Monaco 桥接与插件语言推断的唯一事实来源。
- * @updated 2026-12-22T03:51:00-08:00
+ * @file 维护跨前后端与插件的单源语言描述符表（LSP / Monaco / Shiki 语法 / 无后缀与复合后缀文件名 / 触发字符 / 格式化与词法元数据）。
+ * @implementation 处于 shared/lsp 最底层（零 Node/React 依赖、零反向导入 shared/editor-extensions），作为 shared/lsp/languages.ts、前端 Monaco/Shiki 桥接与插件语言推断的唯一事实来源。
+ * @updated 2026-12-22T18:04:00-08:00
  */
 
 export interface LanguageCommentConfig {
@@ -14,11 +14,14 @@ export interface LanguageDescriptor {
   readonly monacoLanguageId: string;
   readonly extensions: readonly string[];
   readonly filenames?: readonly string[];
+  readonly filenamePrefixes?: readonly string[];
+  readonly filenameSuffixes?: readonly string[];
   readonly aliases?: readonly string[];
   readonly triggerCharacters?: readonly string[];
   readonly formattable?: boolean;
   readonly backendLsp?: boolean;
   readonly shikiFallback?: boolean;
+  readonly shikiGrammar?: string;
   readonly comments?: LanguageCommentConfig;
   readonly brackets?: readonly (readonly [string, string])[];
 }
@@ -170,8 +173,10 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     lspLanguageId: 'dockerfile',
     monacoLanguageId: 'dockerfile',
     extensions: ['.dockerfile'],
-    filenames: ['Dockerfile', 'Containerfile'],
+    filenames: ['Dockerfile', 'Containerfile', '.dockerfile'],
+    filenamePrefixes: ['Dockerfile.', 'Containerfile.'],
     aliases: ['docker'],
+    shikiGrammar: 'docker',
     triggerCharacters: ['.', '/', '-', '='],
     comments: { lineComment: '#' },
     backendLsp: true,
@@ -196,6 +201,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     monacoLanguageId: 'shell',
     extensions: ['.sh', '.bash', '.zsh'],
     aliases: ['sh', 'bash', 'zsh', 'shellscript'],
+    shikiGrammar: 'shellscript',
     formattable: true,
     backendLsp: true,
   },
@@ -205,6 +211,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.toml'],
     formattable: true,
     shikiFallback: true,
+    shikiGrammar: 'toml',
     comments: { lineComment: '#' },
     brackets: [
       ['[', ']'],
@@ -215,15 +222,115 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
   {
     lspLanguageId: 'ini',
     monacoLanguageId: 'ini',
-    extensions: ['.ini'],
+    extensions: ['.ini', '.cfg', '.cnf', '.conf'],
+    filenames: [
+      '.editorconfig',
+      '.gitconfig',
+      '.gitattributes',
+      '.npmrc',
+      '.yarnrc',
+      '.flake8',
+      '.pylintrc',
+    ],
+    aliases: ['cfg', 'conf', 'editorconfig'],
+    shikiGrammar: 'ini',
     comments: { lineComment: ';' },
+    brackets: [['[', ']']],
+  },
+  {
+    lspLanguageId: 'nginx',
+    monacoLanguageId: 'nginx',
+    extensions: ['.nginx', '.nginxconf'],
+    filenames: ['nginx.conf'],
+    filenameSuffixes: ['.nginx.conf'],
+    aliases: ['nginxconf'],
+    shikiFallback: true,
+    shikiGrammar: 'nginx',
+    comments: { lineComment: '#' },
+    brackets: [
+      ['{', '}'],
+      ['(', ')'],
+    ],
+  },
+  {
+    lspLanguageId: 'dotenv',
+    monacoLanguageId: 'dotenv',
+    extensions: ['.env'],
+    filenames: ['.env'],
+    filenamePrefixes: ['.env.'],
+    aliases: ['env'],
+    shikiFallback: true,
+    shikiGrammar: 'dotenv',
+    comments: { lineComment: '#' },
+  },
+  {
+    lspLanguageId: 'ignore',
+    monacoLanguageId: 'ignore',
+    extensions: ['.gitignore', '.dockerignore', '.npmignore', '.ignore'],
+    filenames: [
+      '.gitignore',
+      '.dockerignore',
+      '.npmignore',
+      '.eslintignore',
+      '.prettierignore',
+      '.hgignore',
+      '.cursorignore',
+      '.helmignore',
+      '.gcloudignore',
+    ],
+    aliases: ['gitignore', 'dockerignore', 'npmignore'],
+    shikiFallback: true,
+    shikiGrammar: 'shellscript',
+    comments: { lineComment: '#' },
+  },
+  {
+    lspLanguageId: 'properties',
+    monacoLanguageId: 'properties',
+    extensions: ['.properties'],
+    aliases: ['prop'],
+    shikiFallback: true,
+    shikiGrammar: 'properties',
+    comments: { lineComment: '#' },
+  },
+  {
+    lspLanguageId: 'ssh-config',
+    monacoLanguageId: 'ssh-config',
+    extensions: ['.sshconfig'],
+    filenames: ['ssh_config', 'sshd_config'],
+    aliases: ['ssh_config', 'sshconfig'],
+    shikiFallback: true,
+    shikiGrammar: 'ssh-config',
+    comments: { lineComment: '#' },
+  },
+  {
+    lspLanguageId: 'caddyfile',
+    monacoLanguageId: 'caddyfile',
+    extensions: ['.caddyfile', '.caddy'],
+    filenames: ['Caddyfile'],
+    filenamePrefixes: ['Caddyfile.'],
+    aliases: ['caddy'],
+    shikiFallback: true,
+    shikiGrammar: 'nginx',
+    comments: { lineComment: '#' },
+    brackets: [
+      ['{', '}'],
+      ['(', ')'],
+    ],
   },
   {
     lspLanguageId: 'makefile',
     monacoLanguageId: 'makefile',
-    extensions: ['.mk'],
+    extensions: ['.mk', '.mak'],
     filenames: ['Makefile', 'GNUmakefile'],
+    filenamePrefixes: ['Makefile.', 'GNUmakefile.'],
+    aliases: ['make'],
+    shikiFallback: true,
+    shikiGrammar: 'makefile',
     comments: { lineComment: '#' },
+    brackets: [
+      ['(', ')'],
+      ['{', '}'],
+    ],
   },
   {
     lspLanguageId: 'cmake',
@@ -239,6 +346,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.zig', '.zon'],
     triggerCharacters: ['.', '@'],
     shikiFallback: true,
+    shikiGrammar: 'zig',
     comments: { lineComment: '//' },
     brackets: [
       ['{', '}'],
@@ -253,6 +361,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.prisma'],
     triggerCharacters: ['@', '.'],
     shikiFallback: true,
+    shikiGrammar: 'prisma',
     comments: { lineComment: '//' },
     brackets: [
       ['{', '}'],
@@ -267,6 +376,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.nix'],
     triggerCharacters: ['.'],
     shikiFallback: true,
+    shikiGrammar: 'nix',
     comments: { lineComment: '#', blockComment: ['/*', '*/'] },
     brackets: [
       ['{', '}'],
@@ -280,6 +390,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.vue'],
     triggerCharacters: ['.', '"', "'", '/', '<', '@', ':', '#'],
     shikiFallback: true,
+    shikiGrammar: 'vue',
     comments: { blockComment: ['<!--', '-->'] },
     brackets: [
       ['{', '}'],
@@ -295,6 +406,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.svelte'],
     triggerCharacters: ['.', '"', "'", '/', '<', '@', ':'],
     shikiFallback: true,
+    shikiGrammar: 'svelte',
     comments: { blockComment: ['<!--', '-->'] },
     brackets: [
       ['{', '}'],
@@ -310,6 +422,7 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     extensions: ['.astro'],
     triggerCharacters: ['.', '"', "'", '/', '<', '@'],
     shikiFallback: true,
+    shikiGrammar: 'astro',
     comments: { blockComment: ['<!--', '-->'] },
     brackets: [
       ['{', '}'],

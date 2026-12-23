@@ -1,12 +1,23 @@
 /**
- * @file 在 Monaco 初始化阶段同步注册小众语言扩展点与基础编辑配置。
- * @implementation 基于 shared/lsp/language-descriptors.ts 注册 Monaco 0.58 未内置的小众语言 id/extensions/filenames 及 comments/brackets/autoClosingPairs，确保模型创建瞬间即获得正确 languageId 与注释/括号配对。
- * @updated 2026-12-22T04:22:00-08:00
+ * @file 在 Monaco 初始化阶段同步注册小众与配置类语言扩展点及基础编辑配置。
+ * @implementation 基于 shared/lsp/language-descriptors.ts 注册 Monaco 0.58 未内置的小众与配置语言 id/extensions/filenames/filenamePatterns 及 comments/brackets/autoClosingPairs，确保模型创建瞬间即获得正确 languageId 与注释/括号配对。
+ * @updated 2026-12-22T18:04:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from '@shared/lsp/language-descriptors';
 
 const registeredMonacoInstances = new WeakSet<object>();
+
+function buildFilenamePatterns(descriptor: LanguageDescriptor): string[] {
+  const patterns: string[] = [];
+  for (const prefix of descriptor.filenamePrefixes ?? []) {
+    patterns.push(`${prefix}*`);
+  }
+  for (const suffix of descriptor.filenameSuffixes ?? []) {
+    patterns.push(`*${suffix}`);
+  }
+  return patterns;
+}
 
 function buildLanguageConfiguration(
   descriptor: LanguageDescriptor,
@@ -62,10 +73,12 @@ export function registerNicheMonacoLanguages(monaco: typeof Monaco): void {
     if (!descriptor.shikiFallback && !descriptor.filenames?.length) continue;
     seen.add(id);
 
+    const filenamePatterns = buildFilenamePatterns(descriptor);
     monaco.languages.register({
       id,
       extensions: [...descriptor.extensions],
       ...(descriptor.filenames?.length ? { filenames: [...descriptor.filenames] } : {}),
+      ...(filenamePatterns.length > 0 ? { filenamePatterns } : {}),
       ...(descriptor.aliases?.length ? { aliases: [...descriptor.aliases] } : {}),
     });
 

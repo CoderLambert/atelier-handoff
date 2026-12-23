@@ -1,11 +1,12 @@
 /**
  * @file 按需懒加载 shiki/core 纯 JS 正则引擎与单语言 TextMate 语法并挂载至 Monaco。
- * @implementation 纯 JS 正则引擎零 WASM 隔离实现；仅在打开小众语言时动态 import 对应单语言包，就绪后自动触发已打开同语言模型重染色。
- * @updated 2026-12-22T04:22:30-08:00
+ * @implementation 纯 JS 正则引擎零 WASM 隔离实现；依据 shared/lsp 单源语言描述符的 shikiGrammar 按需动态 import 对应内置 TextMate 语法包，就绪后自动触发已打开同语言模型重染色。
+ * @updated 2026-12-22T18:04:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { HighlighterCore, LanguageInput } from 'shiki/core';
 import { LANGUAGE_DESCRIPTORS } from '@shared/lsp/language-descriptors';
+import { resolveShikiGrammarId } from '@shared/lsp/languages';
 import { shouldSkipShikiForModel, type ShikiModelSizeLike } from './limits';
 import { createShikiTokensProvider, type ShikiGrammarLike } from './tokens-provider';
 
@@ -15,7 +16,7 @@ export const SHIKI_FALLBACK_LANGUAGES: ReadonlySet<string> = new Set(
   LANGUAGE_DESCRIPTORS.filter((d) => d.shikiFallback).map((d) => d.monacoLanguageId),
 );
 
-const SHIKI_LANG_LOADERS: Record<string, LanguageInput> = {
+const SHIKI_GRAMMAR_LOADERS: Readonly<Record<string, LanguageInput>> = {
   toml: () => import('shiki/langs/toml.mjs'),
   zig: () => import('shiki/langs/zig.mjs'),
   prisma: () => import('shiki/langs/prisma.mjs'),
@@ -23,6 +24,14 @@ const SHIKI_LANG_LOADERS: Record<string, LanguageInput> = {
   vue: () => import('shiki/langs/vue.mjs'),
   svelte: () => import('shiki/langs/svelte.mjs'),
   astro: () => import('shiki/langs/astro.mjs'),
+  docker: () => import('shiki/langs/docker.mjs'),
+  ini: () => import('shiki/langs/ini.mjs'),
+  dotenv: () => import('shiki/langs/dotenv.mjs'),
+  nginx: () => import('shiki/langs/nginx.mjs'),
+  makefile: () => import('shiki/langs/makefile.mjs'),
+  shellscript: () => import('shiki/langs/shellscript.mjs'),
+  properties: () => import('shiki/langs/properties.mjs'),
+  'ssh-config': () => import('shiki/langs/ssh-config.mjs'),
 };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
@@ -99,8 +108,9 @@ export async function ensureShikiLanguageHighlighter(
   if (!isShikiFallbackLanguage(languageId)) {
     return 'not-applicable';
   }
-  const loader = SHIKI_LANG_LOADERS[languageId];
-  if (!loader) {
+  const grammarId = resolveShikiGrammarId(languageId);
+  const loader = grammarId ? SHIKI_GRAMMAR_LOADERS[grammarId] : undefined;
+  if (!grammarId || !loader) {
     return 'not-applicable';
   }
 
@@ -123,7 +133,7 @@ export async function ensureShikiLanguageHighlighter(
     try {
       const highlighter = await getOrCreateHighlighterCore();
       await highlighter.loadLanguage(loader);
-      const grammar: ShikiGrammarLike = highlighter.getLanguage(languageId);
+      const grammar: ShikiGrammarLike = highlighter.getLanguage(grammarId);
       monaco.languages.setTokensProvider(languageId, createShikiTokensProvider(grammar));
       loaded.add(languageId);
       reTokenizeOpenModels(monaco, languageId);

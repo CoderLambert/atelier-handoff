@@ -1,7 +1,7 @@
 /**
- * @file 基于 shared/lsp/language-descriptors.ts 单源派生 LSP 语言标识、Monaco 语言映射、触发字符与文件后缀/无后缀文件名匹配逻辑。
- * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco 桥接与插件共同消费，彻底消除多处硬编码语言表。
- * @updated 2026-12-22T06:08:00-08:00
+ * @file 基于 shared/lsp/language-descriptors.ts 单源派生 LSP 语言标识、Monaco 语言映射、Shiki 语法映射、触发字符与文件后缀/无后缀/复合后缀文件名匹配逻辑。
+ * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco/Shiki 桥接与插件共同消费，彻底消除多处硬编码语言表。
+ * @updated 2026-12-22T18:04:00-08:00
  */
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from './language-descriptors.js';
 
@@ -63,8 +63,11 @@ const MONACO_BACKEND_LSP_LANGUAGE_SET = new Set<string>(MONACO_BACKEND_LSP_LANGU
 
 const EXTENSION_TO_DESCRIPTOR = new Map<string, LanguageDescriptor>();
 const FILENAME_TO_DESCRIPTOR = new Map<string, LanguageDescriptor>();
+const FILENAME_SUFFIX_ENTRIES: Array<readonly [string, LanguageDescriptor]> = [];
+const FILENAME_PREFIX_ENTRIES: Array<readonly [string, LanguageDescriptor]> = [];
 const ALIAS_TO_MONACO = new Map<string, string>();
 const MONACO_TO_TRIGGERS = new Map<string, readonly string[]>();
+const MONACO_TO_SHIKI_GRAMMAR = new Map<string, string>();
 
 for (const descriptor of LANGUAGE_DESCRIPTORS) {
   for (const ext of descriptor.extensions) {
@@ -79,6 +82,12 @@ for (const descriptor of LANGUAGE_DESCRIPTORS) {
       FILENAME_TO_DESCRIPTOR.set(key, descriptor);
     }
   }
+  for (const suffix of descriptor.filenameSuffixes ?? []) {
+    FILENAME_SUFFIX_ENTRIES.push([suffix.toLowerCase(), descriptor]);
+  }
+  for (const prefix of descriptor.filenamePrefixes ?? []) {
+    FILENAME_PREFIX_ENTRIES.push([prefix.toLowerCase(), descriptor]);
+  }
   ALIAS_TO_MONACO.set(descriptor.lspLanguageId.toLowerCase(), descriptor.monacoLanguageId);
   ALIAS_TO_MONACO.set(descriptor.monacoLanguageId.toLowerCase(), descriptor.monacoLanguageId);
   for (const alias of descriptor.aliases ?? []) {
@@ -90,7 +99,16 @@ for (const descriptor of LANGUAGE_DESCRIPTORS) {
   if (descriptor.triggerCharacters && !MONACO_TO_TRIGGERS.has(descriptor.monacoLanguageId)) {
     MONACO_TO_TRIGGERS.set(descriptor.monacoLanguageId, descriptor.triggerCharacters);
   }
+  const grammarId =
+    descriptor.shikiGrammar ?? (descriptor.shikiFallback ? descriptor.monacoLanguageId : undefined);
+  const monacoKey = descriptor.monacoLanguageId.toLowerCase();
+  if (grammarId && !MONACO_TO_SHIKI_GRAMMAR.has(monacoKey)) {
+    MONACO_TO_SHIKI_GRAMMAR.set(monacoKey, grammarId);
+  }
 }
+
+FILENAME_SUFFIX_ENTRIES.sort((a, b) => b[0].length - a[0].length);
+FILENAME_PREFIX_ENTRIES.sort((a, b) => b[0].length - a[0].length);
 
 export function extractFileBasename(filePath: string): string {
   const normalized = filePath.trim();
@@ -107,11 +125,40 @@ function extractLowerExtensionFromBasename(base: string): string {
 export function resolveLanguageDescriptor(filePath: string): LanguageDescriptor | null {
   const base = extractFileBasename(filePath);
   if (!base) return null;
-  const byFilename = FILENAME_TO_DESCRIPTOR.get(base.toLowerCase());
+  const lowerBase = base.toLowerCase();
+
+  // 1. Exact filename match (e.g. nginx.conf, Dockerfile, .dockerfile, .env, .gitignore)
+  const byFilename = FILENAME_TO_DESCRIPTOR.get(lowerBase);
   if (byFilename) return byFilename;
+
+  // 2. Compound filename suffix match (e.g. site.nginx.conf takes precedence over generic .conf)
+  for (const [suffix, descriptor] of FILENAME_SUFFIX_ENTRIES) {
+    if (lowerBase.length > suffix.length && lowerBase.endsWith(suffix)) {
+      return descriptor;
+    }
+  }
+
+  // 3. Standard extension match (e.g. prod.dockerfile, Makefile.toml, app.ini, redis.conf)
   const ext = extractLowerExtensionFromBasename(base);
-  if (!ext) return null;
-  return EXTENSION_TO_DESCRIPTOR.get(ext) ?? null;
+  if (ext) {
+    const byExt = EXTENSION_TO_DESCRIPTOR.get(ext);
+    if (byExt) return byExt;
+  }
+
+  // 4. Filename prefix match for variant config names (e.g. .env.local, Dockerfile.dev, Caddyfile.prod)
+  for (const [prefix, descriptor] of FILENAME_PREFIX_ENTRIES) {
+    if (lowerBase.length > prefix.length && lowerBase.startsWith(prefix)) {
+      return descriptor;
+    }
+  }
+
+  return null;
+}
+
+export function resolveShikiGrammarId(monacoLanguageId: string): string | null {
+  const key = monacoLanguageId.trim().toLowerCase();
+  if (!key) return null;
+  return MONACO_TO_SHIKI_GRAMMAR.get(key) ?? null;
 }
 
 export function resolveLspLanguageId(filePath: string): string | null {

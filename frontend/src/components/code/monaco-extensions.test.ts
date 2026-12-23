@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T17:34:00-08:00
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -3120,4 +3120,107 @@ test('runFormatOnSave reports formatter error via onFormatError without blocking
       message: 'mise ERROR No version is set for shim: shfmt.',
     },
   ]);
+});
+
+test('config & unknown files: single-source descriptor maps Dockerfile variants to lsp.dockerfile, routes config files without backend LSP, and degrades unknown files to plaintext', async () => {
+  const { mapFilePathToMonacoLanguage, isBackendLspFile } = await import('./monaco-lsp-bridge');
+  const { resolveLanguageDescriptor, resolveLspLanguageId } = await import('@shared/lsp/languages');
+
+  // 1. Dockerfile variants must all resolve to dockerfile AND trigger backend lsp.dockerfile
+  for (const dockerPath of [
+    'Dockerfile',
+    'deploy/Dockerfile',
+    'prod.dockerfile',
+    'infra/.dockerfile',
+    '.dockerfile',
+    'Dockerfile.dev',
+    'docker/Dockerfile.prod',
+    'Containerfile',
+    'Containerfile.ci',
+  ]) {
+    assert.equal(
+      mapFilePathToMonacoLanguage(dockerPath),
+      'dockerfile',
+      `monaco language for ${dockerPath}`,
+    );
+    assert.equal(resolveLspLanguageId(dockerPath), 'dockerfile', `lspLanguageId for ${dockerPath}`);
+    assert.equal(
+      isBackendLspFile(dockerPath, 'dockerfile'),
+      true,
+      `isBackendLspFile for ${dockerPath}`,
+    );
+  }
+
+  // 2. Common config files must resolve to their highlight language and NEVER trigger backend LSP
+  const configCases: ReadonlyArray<readonly [string, string]> = [
+    ['nginx.conf', 'nginx'],
+    ['etc/nginx/nginx.conf', 'nginx'],
+    ['deploy/site.nginx.conf', 'nginx'],
+    ['redis.conf', 'ini'],
+    ['etc/supervisord.conf', 'ini'],
+    ['app.ini', 'ini'],
+    ['setup.cfg', 'ini'],
+    ['.editorconfig', 'ini'],
+    ['.gitconfig', 'ini'],
+    ['.env', 'dotenv'],
+    ['.env.local', 'dotenv'],
+    ['.env.production', 'dotenv'],
+    ['config/.env.development.local', 'dotenv'],
+    ['deploy/prod.env', 'dotenv'],
+    ['.gitignore', 'ignore'],
+    ['.dockerignore', 'ignore'],
+    ['.npmignore', 'ignore'],
+    ['.eslintignore', 'ignore'],
+    ['Makefile', 'makefile'],
+    ['GNUmakefile', 'makefile'],
+    ['build/rules.mk', 'makefile'],
+    ['Makefile.dev', 'makefile'],
+    ['application.properties', 'properties'],
+    ['gradle.properties', 'properties'],
+    ['Caddyfile', 'caddyfile'],
+    ['deploy/caddyfile', 'caddyfile'],
+    ['Caddyfile.prod', 'caddyfile'],
+    ['ssh_config', 'ssh-config'],
+    ['etc/ssh/sshd_config', 'ssh-config'],
+    ['~/.ssh/work.sshconfig', 'ssh-config'],
+  ];
+
+  for (const [filePath, expectedLang] of configCases) {
+    assert.equal(
+      mapFilePathToMonacoLanguage(filePath),
+      expectedLang,
+      `monaco language for ${filePath}`,
+    );
+    assert.equal(
+      resolveLspLanguageId(filePath),
+      null,
+      `config file ${filePath} must not have backend LSP`,
+    );
+    assert.equal(
+      isBackendLspFile(filePath, expectedLang),
+      false,
+      `isBackendLspFile must be false for ${filePath}`,
+    );
+  }
+
+  // Compound extension guard: Makefile.toml must remain toml, not makefile
+  assert.equal(mapFilePathToMonacoLanguage('Makefile.toml'), 'toml');
+  assert.equal(resolveLanguageDescriptor('Makefile.toml')?.lspLanguageId, 'toml');
+
+  // 3. Truly unknown plain-text files degrade cleanly to plaintext without LSP
+  for (const unknownPath of [
+    'README.unknownext',
+    'notes.xyz123',
+    'LICENSE',
+    'randomfile',
+    '.unknownrc',
+  ]) {
+    assert.equal(
+      mapFilePathToMonacoLanguage(unknownPath),
+      'plaintext',
+      `unknown file ${unknownPath} should degrade to plaintext`,
+    );
+    assert.equal(resolveLspLanguageId(unknownPath), null);
+    assert.equal(isBackendLspFile(unknownPath, 'plaintext'), false);
+  }
 });
