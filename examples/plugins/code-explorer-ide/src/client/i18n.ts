@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T15:50:00-08:00
+ * @updated 2026-12-22T19:50:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -215,6 +215,7 @@ const EN_MESSAGES = {
   'explorer.menuFindInFolder': 'Find in Folder...',
   'explorer.menuFindInWorkspace': 'Find in Workspace...',
   'explorer.menuOpenInTerminal': 'Open in Integrated Terminal',
+  'explorer.menuRevealInFileManager': 'Reveal in File Manager',
   'explorer.menuOpenChanges': 'Open Changes',
   'explorer.menuAddToChat': 'Add to Chat',
   'explorer.menuCut': 'Cut',
@@ -232,6 +233,7 @@ const EN_MESSAGES = {
   'explorer.toastDuplicated': 'Created {name}',
   'explorer.toastAddedToChat': 'Added {name} to chat',
   'explorer.toastTerminalUnavailable': 'Integrated terminal is unavailable in the current session.',
+  'explorer.toastRevealFailed': 'Unable to open file manager.',
   'explorer.dialogDeleteFolderTitle': 'Delete folder and its contents?',
   'explorer.dialogDeleteFileTitle': 'Delete file?',
   'explorer.dialogRenameDirtyTitle': 'Rename with unsaved drafts?',
@@ -670,6 +672,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'explorer.menuFindInFolder': '在文件夹中查找...',
   'explorer.menuFindInWorkspace': '在工作区中查找...',
   'explorer.menuOpenInTerminal': '在集成终端中打开',
+  'explorer.menuRevealInFileManager': '在文件管理器中显示',
   'explorer.menuOpenChanges': '查看更改',
   'explorer.menuAddToChat': '添加到对话',
   'explorer.menuCut': '剪切',
@@ -687,6 +690,7 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'explorer.toastDuplicated': '已创建副本 {name}',
   'explorer.toastAddedToChat': '已将 {name} 添加到对话',
   'explorer.toastTerminalUnavailable': '当前会话暂不可用集成终端。',
+  'explorer.toastRevealFailed': '无法打开文件管理器。',
   'explorer.dialogDeleteFolderTitle': '确认删除文件夹及其全部内容？',
   'explorer.dialogDeleteFileTitle': '确认删除文件？',
   'explorer.dialogRenameDirtyTitle': '存在未保存草稿，是否继续重命名？',

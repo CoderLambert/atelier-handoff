@@ -241,6 +241,7 @@ var EN_MESSAGES = {
   "explorer.menuFindInFolder": "Find in Folder...",
   "explorer.menuFindInWorkspace": "Find in Workspace...",
   "explorer.menuOpenInTerminal": "Open in Integrated Terminal",
+  "explorer.menuRevealInFileManager": "Reveal in File Manager",
   "explorer.menuOpenChanges": "Open Changes",
   "explorer.menuAddToChat": "Add to Chat",
   "explorer.menuCut": "Cut",
@@ -258,6 +259,7 @@ var EN_MESSAGES = {
   "explorer.toastDuplicated": "Created {name}",
   "explorer.toastAddedToChat": "Added {name} to chat",
   "explorer.toastTerminalUnavailable": "Integrated terminal is unavailable in the current session.",
+  "explorer.toastRevealFailed": "Unable to open file manager.",
   "explorer.dialogDeleteFolderTitle": "Delete folder and its contents?",
   "explorer.dialogDeleteFileTitle": "Delete file?",
   "explorer.dialogRenameDirtyTitle": "Rename with unsaved drafts?",
@@ -633,6 +635,7 @@ var ZH_MESSAGES = {
   "explorer.menuFindInFolder": "\u5728\u6587\u4EF6\u5939\u4E2D\u67E5\u627E...",
   "explorer.menuFindInWorkspace": "\u5728\u5DE5\u4F5C\u533A\u4E2D\u67E5\u627E...",
   "explorer.menuOpenInTerminal": "\u5728\u96C6\u6210\u7EC8\u7AEF\u4E2D\u6253\u5F00",
+  "explorer.menuRevealInFileManager": "\u5728\u6587\u4EF6\u7BA1\u7406\u5668\u4E2D\u663E\u793A",
   "explorer.menuOpenChanges": "\u67E5\u770B\u66F4\u6539",
   "explorer.menuAddToChat": "\u6DFB\u52A0\u5230\u5BF9\u8BDD",
   "explorer.menuCut": "\u526A\u5207",
@@ -650,6 +653,7 @@ var ZH_MESSAGES = {
   "explorer.toastDuplicated": "\u5DF2\u521B\u5EFA\u526F\u672C {name}",
   "explorer.toastAddedToChat": "\u5DF2\u5C06 {name} \u6DFB\u52A0\u5230\u5BF9\u8BDD",
   "explorer.toastTerminalUnavailable": "\u5F53\u524D\u4F1A\u8BDD\u6682\u4E0D\u53EF\u7528\u96C6\u6210\u7EC8\u7AEF\u3002",
+  "explorer.toastRevealFailed": "\u65E0\u6CD5\u6253\u5F00\u6587\u4EF6\u7BA1\u7406\u5668\u3002",
   "explorer.dialogDeleteFolderTitle": "\u786E\u8BA4\u5220\u9664\u6587\u4EF6\u5939\u53CA\u5176\u5168\u90E8\u5185\u5BB9\uFF1F",
   "explorer.dialogDeleteFileTitle": "\u786E\u8BA4\u5220\u9664\u6587\u4EF6\uFF1F",
   "explorer.dialogRenameDirtyTitle": "\u5B58\u5728\u672A\u4FDD\u5B58\u8349\u7A3F\uFF0C\u662F\u5426\u7EE7\u7EED\u91CD\u547D\u540D\uFF1F",
@@ -6310,6 +6314,22 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     },
     [actions, workspaceSearch]
   );
+  const handleRevealInFileManager = useCallback5(
+    async (targetPath) => {
+      setContextMenu(null);
+      try {
+        await sdk.worker.call("fs.reveal", { path: targetPath }, { projectId });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : t("explorer.toastRevealFailed");
+        sdk.ui.toast({
+          message: message || t("explorer.toastRevealFailed"),
+          tone: "error",
+          durationMs: 2800
+        });
+      }
+    },
+    [projectId, sdk, t]
+  );
   const handleOpenInTerminal = useCallback5(
     async (targetPath, isDirectory) => {
       setContextMenu(null);
@@ -7413,6 +7433,19 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     ]
                   }
                 ),
+                /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => void handleRevealInFileManager(contextMenu.targetPath),
+                    children: [
+                      /* @__PURE__ */ jsx6(FolderOpen, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuRevealInFileManager") })
+                    ]
+                  }
+                ),
                 terminalAvailable && /* @__PURE__ */ jsxs6(
                   "button",
                   {
@@ -7474,6 +7507,19 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     children: [
                       /* @__PURE__ */ jsx6(Pin, { size: 13, "aria-hidden": "true" }),
                       /* @__PURE__ */ jsx6("span", { children: pinned.includes(contextMenu.targetPath) ? t("explorer.menuUnpinFile") : t("explorer.menuPinFile") })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => void handleRevealInFileManager(contextMenu.targetPath),
+                    children: [
+                      /* @__PURE__ */ jsx6(FolderOpen, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuRevealInFileManager") })
                     ]
                   }
                 ),

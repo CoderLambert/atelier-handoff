@@ -1,7 +1,7 @@
 /**
  * @file 处理 Tier 2 ExtensionHost 子进程反向发起的 host-call IPC 调用、订阅句柄与 PTY 背压暂停/恢复。
  * @implementation 宿主侧强制锁定当前 Worker 实例的 (pluginId, projectId)，不采信子进程传入的作用域；对 PTY onData 施加 Credit 窗口流控（超窗口 pause、收到 ack 回落后 resume），并在子进程退出时 100% 回收其创建的监听器与 PTY。
- * @updated 2026-12-21T08:44:00-08:00
+ * @updated 2026-12-22T19:50:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -117,6 +117,13 @@ export function createWorkerHostCallSession(options: {
         return scoped.fs.listAllFiles({
           maxFiles: optionalNumberField(params, 'maxFiles'),
         });
+      }
+      if (method === 'reveal') {
+        if (!scoped.fs.reveal) {
+          throw new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持在文件管理器中显示。', 501);
+        }
+        await scoped.fs.reveal(optionalStringField(params, 'path'));
+        return { ok: true };
       }
       if (method === 'writeFile') {
         return scoped.fs.writeFile(

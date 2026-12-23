@@ -676,6 +676,13 @@ async function handleRpc(method, params) {
       return { fromPath, toPath, kind: 'directory', copiedCount };
     }
 
+    case 'fs.reveal': {
+      const rawPath = typeof input.path === 'string' ? input.path.trim() : '';
+      const targetPath = rawPath ? normalizeRelativePath(rawPath, 'path') : '';
+      await hostCall('fs', 'reveal', { path: targetPath });
+      return { path: targetPath, revealed: true };
+    }
+
     case 'fs.delete': {
       const targetPath = normalizeRelativePath(input.path, 'path');
       const info = await hostCall('fs', 'stat', { path: targetPath });

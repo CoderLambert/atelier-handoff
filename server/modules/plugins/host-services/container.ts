@@ -1,7 +1,7 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-21T08:44:00-08:00
+ * @updated 2026-12-22T19:50:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
@@ -153,6 +153,15 @@ export function createHostServiceContainer(
           return bindings.fs.listAllFiles
             ? bindings.fs.listAllFiles(projectId, options)
             : Promise.resolve(null);
+        },
+        reveal: (relativePath?: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          if (!bindings.fs.reveal) {
+            return Promise.reject(
+              new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持在文件管理器中显示。', 501),
+            );
+          }
+          return bindings.fs.reveal(projectId, relativePath);
         },
         watch: (relativePath: string, onEvent: (event: PluginFsWatchEvent) => void) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');

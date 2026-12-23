@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-22T19:50:00-08:00
  */
 
 export interface PluginFsStatResult {
@@ -78,6 +78,7 @@ export interface PluginHostFsPort {
     projectId: string,
     options?: PluginFsListFilesOptions,
   ): Promise<PluginFsListFilesResult>;
+  reveal?(projectId: string, relativePath?: string): Promise<void>;
   watch(
     pluginId: string,
     projectId: string,
@@ -255,6 +256,7 @@ export interface ScopedPluginFsFacade {
   stat(relativePath: string): Promise<PluginFsStatResult>;
   search?(options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
   listAllFiles?(options?: PluginFsListFilesOptions): Promise<PluginFsListFilesResult | null>;
+  reveal?(relativePath?: string): Promise<void>;
   watch(
     relativePath: string,
     onEvent: (event: PluginFsWatchEvent) => void,
