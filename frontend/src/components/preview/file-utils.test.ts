@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { previewRegistry, toFileInfo } from './file-utils';
+import { previewRegistry, resolveHostLargeFilePolicy, toFileInfo } from './file-utils';
 
 test('toFileInfo resolves image, svg, video, audio, and pdf URLs accurately', () => {
   const cases: ReadonlyArray<{
@@ -161,4 +161,15 @@ test('toFileInfo and previewRegistry route zip, tar.gz, tgz, tar, and pptx to pr
   });
   assert.equal(pptx.fileType, 'pptx');
   assert.equal(registry.resolve(pptx)?.id, 'atelier.pro-pptx');
+});
+
+test('resolveHostLargeFilePolicy disables client gate for server-indexed/streaming types and raises others to 500 MiB', () => {
+  assert.equal(resolveHostLargeFilePolicy('pptx'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('zip'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('video'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('audio'), 'off');
+
+  const pdfPolicy = resolveHostLargeFilePolicy('pdf');
+  assert.ok(pdfPolicy && typeof pdfPolicy === 'object');
+  assert.equal(pdfPolicy.maxBytes, 500 * 1024 * 1024);
 });

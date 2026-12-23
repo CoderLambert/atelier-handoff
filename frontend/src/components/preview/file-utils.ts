@@ -17,6 +17,7 @@ import {
   videoPlugin,
   type FileInfo,
   type FileType,
+  type LargeFilePolicy,
   type PreviewError,
 } from '@lamberl-lee/file-preview';
 import { pdfPlugin } from '@lamberl-lee/file-preview/plugins/pdf';
@@ -240,5 +241,25 @@ export function toFileInfo(file: PreviewFile): FileInfo {
       file.fileType ??
       (markdown ? 'markdown' : simpleCsv ? 'csv' : sourceFile.test(name) ? 'code' : 'text'),
     source: { kind: 'blob', blob, name },
+  };
+}
+
+const HOST_MAX_PREVIEW_BYTES = 500 * 1024 * 1024;
+const STREAMING_OR_SERVER_INDEXED_TYPES = new Set<FileType>(['pptx', 'zip', 'video', 'audio']);
+
+/**
+ * Aligns `@lamberl-lee/file-preview`'s internal `LargeFileGate` with Atelier's 500 MiB cap:
+ * - Server-indexed (`pptx`, `zip`) and HTTP 206 streaming (`video`, `audio`) never load the
+ *   whole file into browser memory, so disable the client-side size gate (`'off'`).
+ * - Client-parsed formats (PDF/DOCX/XLSX/Image) allow up to 500 MiB instead of the 100 MiB default.
+ */
+export function resolveHostLargeFilePolicy(fileType: FileType): LargeFilePolicy {
+  if (STREAMING_OR_SERVER_INDEXED_TYPES.has(fileType)) {
+    return 'off';
+  }
+  return {
+    maxBytes: HOST_MAX_PREVIEW_BYTES,
+    warningBytes: 50 * 1024 * 1024,
+    confirmBytes: 150 * 1024 * 1024,
   };
 }
