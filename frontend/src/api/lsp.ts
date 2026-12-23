@@ -1,7 +1,7 @@
 /**
  * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-22T21:15:00-08:00
+ * @updated 2026-12-23T01:23:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -11,6 +11,7 @@ import {
   lspCompletionItemSchema,
   lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
+  lspDocumentHighlightSchema,
   lspDocumentSymbolSchema,
   lspExecuteCommandResponseSchema,
   lspFormatResponseSchema,
@@ -33,6 +34,7 @@ import {
   type LspCompletionList,
   type LspCompletionTriggerKind,
   type LspDiagnosticsListResponse,
+  type LspDocumentHighlight,
   type LspDocumentSymbol,
   type LspExecuteCommandRequest,
   type LspExecuteCommandResponse,
@@ -64,6 +66,10 @@ const lspHoverResponseSchema = z.looseObject({
 
 const lspDocumentSymbolsResponseSchema = z.looseObject({
   symbols: z.array(lspDocumentSymbolSchema),
+});
+
+export const lspDocumentHighlightsResponseSchema = z.looseObject({
+  highlights: z.array(lspDocumentHighlightSchema),
 });
 
 const lspDocumentColorsResponseSchema = z.looseObject({
@@ -139,6 +145,48 @@ export async function getLspDefinition(
     schema: lspLocationsResponseSchema,
   });
   return res.locations;
+}
+
+export async function getLspTypeDefinition(
+  projectId: string,
+  request: { readonly path: string; readonly line: number; readonly column: number },
+  signal?: AbortSignal,
+): Promise<readonly LspLocation[]> {
+  const res = await api(`${projectLspBase(projectId)}/type-definition`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspLocationsResponseSchema,
+  });
+  return res.locations;
+}
+
+export async function getLspImplementation(
+  projectId: string,
+  request: { readonly path: string; readonly line: number; readonly column: number },
+  signal?: AbortSignal,
+): Promise<readonly LspLocation[]> {
+  const res = await api(`${projectLspBase(projectId)}/implementation`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspLocationsResponseSchema,
+  });
+  return res.locations;
+}
+
+export async function getLspDocumentHighlights(
+  projectId: string,
+  request: { readonly path: string; readonly line: number; readonly column: number },
+  signal?: AbortSignal,
+): Promise<readonly LspDocumentHighlight[]> {
+  const res = await api(`${projectLspBase(projectId)}/document-highlight`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspDocumentHighlightsResponseSchema,
+  });
+  return res.highlights;
 }
 
 export async function getLspReferences(
