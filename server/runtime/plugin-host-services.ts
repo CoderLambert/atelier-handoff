@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-22T20:50:00-08:00
+ * @updated 2026-12-23T00:00:00+08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -143,7 +143,7 @@ export interface PluginHostProjectLookup {
 export interface PluginHostFsAuditEntry {
   pluginId: string;
   projectId: string;
-  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm';
+  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm' | 'copy';
   path: string;
   bytesWritten?: number;
 }
