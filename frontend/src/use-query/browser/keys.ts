@@ -6,4 +6,5 @@
 export const browserKeys = {
   desktopAccess: (projectId: string | undefined) => ['desktop-browser', projectId] as const,
   updateDesktopAccess: ['desktop-browser', 'update'] as const,
+  launchCloudSessions: ['desktop-browser', 'cloud-sessions', 'launch'] as const,
 };

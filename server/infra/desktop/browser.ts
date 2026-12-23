@@ -100,6 +100,7 @@ export async function callDesktopBrowser(
   args: Record<string, unknown>,
   signal: AbortSignal,
   allowedOrigins?: string[],
+  tabId?: string,
 ): Promise<DesktopBrowserResult> {
   if (!desktopBrowserEnabled())
     throw new AppError('DESKTOP_BROWSER_FAILED', '桌面浏览器连接不可用。', 502);
@@ -110,6 +111,7 @@ export async function callDesktopBrowser(
     id: randomUUID(),
     projectId,
     runId,
+    ...(tabId ? { tabId } : {}),
     name,
     args,
     allowedOrigins,

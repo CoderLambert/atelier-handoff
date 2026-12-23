@@ -1,0 +1,74 @@
+/**
+ * @file 注册云端 Web 会话批量启动的运行时 HTTP 接口。
+ * @implementation 接收前端提交的子分支任务列表，校验后通过桌面内置浏览器 IPC 错峰启动 Gemini Web 等云端会话并返回逐项结果。
+ * @updated 2026-12-22T20:52:00-08:00
+ */
+import { randomUUID } from 'node:crypto';
+import { AppError } from '#shared/errors.js';
+import { cloudSessionLaunchRequestSchema } from '#shared/desktop/cloud-sessions.js';
+import {
+  cloudSessionProviders,
+  createDesktopBrowserSessionDriver,
+  launchCloudSessionBatch,
+  type CloudSessionBrowserDriver,
+} from '#server/modules/cloud-sessions/index.js';
+import { body } from '../body.js';
+import { withClientDisconnect } from '../disconnect.js';
+import { json } from '../response.js';
+import type { RouteHandler } from '../types.js';
+
+export interface CloudSessionRouteDeps {
+  readonly createDriver?: (projectId: string, runId: string) => CloudSessionBrowserDriver;
+}
+
+export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): RouteHandler {
+  const createDriver =
+    deps.createDriver ??
+    ((projectId: string, runId: string) => createDesktopBrowserSessionDriver({ projectId, runId }));
+
+  return ({ req, res, method, parts }) => {
+    if (
+      method !== 'POST' ||
+      parts.length !== 3 ||
+      parts[0] !== 'api' ||
+      parts[1] !== 'cloud-sessions' ||
+      parts[2] !== 'launch'
+    ) {
+      return false;
+    }
+
+    return withClientDisconnect(res, async (signal) => {
+      const parsed = cloudSessionLaunchRequestSchema.parse(await body(req, 512 * 1024));
+      const providerId = parsed.providerId ?? 'gemini-web';
+      const provider = cloudSessionProviders.get(providerId);
+      if (!provider) {
+        throw new AppError(
+          'CLOUD_SESSION_PROVIDER_NOT_FOUND',
+          `不支持的云端会话提供方：${providerId}`,
+          400,
+        );
+      }
+      signal.throwIfAborted();
+      const driver = createDriver(parsed.projectId, randomUUID());
+      const results = await launchCloudSessionBatch(
+        parsed.tasks.map((task) => ({
+          branchName: task.branchName,
+          promptText: task.promptText,
+          entryUrl: task.entryUrl,
+          provider,
+          sessionKind: parsed.sessionKind ?? 'task',
+          mode: parsed.mode ?? 'prefill',
+          activate: true,
+          signal,
+        })),
+        driver,
+        {
+          staggerMs: parsed.staggerMs ?? 2_000,
+          signal,
+        },
+      );
+      signal.throwIfAborted();
+      return json(res, { results });
+    });
+  };
+}

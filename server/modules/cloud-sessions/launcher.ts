@@ -1,0 +1,425 @@
+/**
+ * @file 编排云端 Web 会话的一键打开、语义注入、预填/自动发送及批量错峰启动。
+ * @implementation 复用桌面内置浏览器多标签与 CDP 无障碍快照协议；遇登录墙停止等待人工接管，遇前端改版定位失败则降级返回剪贴板兜底状态。
+ * @updated 2026-12-22T20:48:00-08:00
+ */
+import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
+import type { CloudSessionProvider } from './providers.js';
+
+export type CloudSessionLaunchMode = 'prefill' | 'auto-send';
+export type CloudSessionKind = 'task' | 'chat';
+
+export type CloudSessionLaunchStatus =
+  'prefilled' | 'sent' | 'needs_human_auth' | 'fallback_clipboard' | 'failed';
+
+export interface CloudSessionDriverCall {
+  readonly name: DesktopBrowserToolName;
+  readonly tabId?: string;
+  readonly args: Record<string, unknown>;
+}
+
+export interface CloudSessionBrowserDriver {
+  invoke(call: CloudSessionDriverCall, signal?: AbortSignal): Promise<{ text?: string }>;
+}
+
+export interface LaunchCloudSessionRequest {
+  readonly branchName: string;
+  readonly promptText: string;
+  readonly provider: CloudSessionProvider;
+  readonly entryUrl?: string;
+  readonly sessionKind?: CloudSessionKind;
+  readonly mode?: CloudSessionLaunchMode;
+  readonly activate?: boolean;
+  readonly maxInputAttempts?: number;
+  readonly maxSessionUrlAttempts?: number;
+  readonly pollIntervalMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export interface LaunchCloudSessionResult {
+  readonly branchName: string;
+  readonly providerId: string;
+  readonly status: CloudSessionLaunchStatus;
+  readonly tabId?: string;
+  readonly currentUrl?: string;
+  readonly sessionUrl?: string;
+  readonly promptText: string;
+  readonly message: string;
+}
+
+export interface LaunchCloudSessionBatchOptions {
+  readonly staggerMs?: number;
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  readonly signal?: AbortSignal;
+}
+
+const DEFAULT_MAX_INPUT_ATTEMPTS = 6;
+const DEFAULT_MAX_SESSION_URL_ATTEMPTS = 5;
+const DEFAULT_POLL_INTERVAL_MS = 500;
+const DEFAULT_STAGGER_MS = 2_000;
+
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new Error('操作已取消'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason instanceof Error ? signal.reason : new Error('操作已取消'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export function parseOpenTabResult(text: string): {
+  tabId?: string;
+  url?: string;
+  title?: string;
+} {
+  const tabIdMatch = /^tabId:\s*([0-9a-f-]{36})\s*$/im.exec(text);
+  const urlMatch = /^(?:已打开|当前地址：|url:)\s*(https?:\/\/\S+)/im.exec(text);
+  const titleMatch = /^(?:页面标题：|title:)\s*(.*)$/im.exec(text);
+  return {
+    tabId: tabIdMatch?.[1],
+    url: urlMatch?.[1],
+    title: titleMatch?.[1]?.trim(),
+  };
+}
+
+export function parseSnapshotUrl(text: string): string | undefined {
+  const match = /^(?:url:|当前地址：|已打开)\s*(https?:\/\/\S+)/im.exec(text);
+  return match?.[1];
+}
+
+export function parseSnapshotFirstRef(text: string): string | undefined {
+  if (text.includes('(no matching elements)')) return undefined;
+  for (const line of text.split('\n')) {
+    if (line.includes('[disabled]')) continue;
+    const match = /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(line);
+    if (match?.[1]) return match[1];
+  }
+  return undefined;
+}
+
+async function findFirstRefWithRetries(
+  driver: CloudSessionBrowserDriver,
+  tabId: string,
+  queries: readonly Record<string, unknown>[],
+  maxAttempts: number,
+  pollIntervalMs: number,
+  signal?: AbortSignal,
+): Promise<{ ref?: string; latestUrl?: string }> {
+  let latestUrl: string | undefined;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    signal?.throwIfAborted();
+    for (const find of queries) {
+      const snap = await driver.invoke(
+        {
+          name: 'browser_snapshot',
+          tabId,
+          args: { find },
+        },
+        signal,
+      );
+      const text = snap.text ?? '';
+      latestUrl = parseSnapshotUrl(text) ?? latestUrl;
+      const ref = parseSnapshotFirstRef(text);
+      if (ref) return { ref, latestUrl };
+    }
+    if (attempt + 1 < maxAttempts) {
+      await defaultSleep(pollIntervalMs, signal);
+    }
+  }
+  return { ref: undefined, latestUrl };
+}
+
+export async function launchCloudSession(
+  request: LaunchCloudSessionRequest,
+  driver: CloudSessionBrowserDriver,
+): Promise<LaunchCloudSessionResult> {
+  const {
+    branchName,
+    promptText,
+    provider,
+    sessionKind = 'chat',
+    mode = 'prefill',
+    activate = true,
+    maxInputAttempts = DEFAULT_MAX_INPUT_ATTEMPTS,
+    maxSessionUrlAttempts = DEFAULT_MAX_SESSION_URL_ATTEMPTS,
+    pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+    signal,
+  } = request;
+
+  const entryUrl = request.entryUrl ?? provider.entryUrl;
+  const opened = await driver.invoke(
+    {
+      name: 'browser_open_tab',
+      args: {
+        url: entryUrl,
+        waitUntil: 'domcontentloaded',
+        activate,
+      },
+    },
+    signal,
+  );
+  const parsedOpen = parseOpenTabResult(opened.text ?? '');
+  const tabId = parsedOpen.tabId;
+  const landedUrl = parsedOpen.url ?? entryUrl;
+
+  if (!tabId) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'failed',
+      currentUrl: landedUrl,
+      promptText,
+      message: '未能获取新建浏览器标签页标识。',
+    };
+  }
+
+  if (provider.isAuthWallUrl(landedUrl)) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'needs_human_auth',
+      tabId,
+      currentUrl: landedUrl,
+      promptText,
+      message: `检测到 ${provider.displayName} 登录或验证页，请先在内置浏览器中完成人工接管。`,
+    };
+  }
+
+  let taskModeSwitched = false;
+  if (sessionKind === 'task' && provider.taskModeFindQueries?.length) {
+    const taskToggle = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      provider.taskModeFindQueries,
+      3,
+      pollIntervalMs,
+      signal,
+    );
+    if (taskToggle.ref) {
+      await driver.invoke(
+        {
+          name: 'browser_click',
+          tabId,
+          args: { target: taskToggle.ref },
+        },
+        signal,
+      );
+      taskModeSwitched = true;
+      await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+    }
+  }
+
+  const located = await findFirstRefWithRetries(
+    driver,
+    tabId,
+    provider.inputFindQueries,
+    maxInputAttempts,
+    pollIntervalMs,
+    signal,
+  );
+  const currentUrl = located.latestUrl ?? landedUrl;
+
+  if (provider.isAuthWallUrl(currentUrl)) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'needs_human_auth',
+      tabId,
+      currentUrl,
+      promptText,
+      message: `页面已跳转至 ${provider.displayName} 登录或验证页，请先人工接管。`,
+    };
+  }
+
+  if (!located.ref) {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'fallback_clipboard',
+      tabId,
+      currentUrl,
+      promptText,
+      message: `未定位到 ${provider.displayName} 输入框（可能前端改版或加载缓慢），已保留 Prompt 供剪贴板粘贴降级。`,
+    };
+  }
+
+  const typed = await driver.invoke(
+    {
+      name: 'browser_type',
+      tabId,
+      args: {
+        target: located.ref,
+        text: promptText,
+        clear: false,
+        submit: false,
+      },
+    },
+    signal,
+  );
+  const urlAfterType = parseSnapshotUrl(typed.text ?? '') ?? currentUrl;
+
+  if (mode === 'prefill') {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'prefilled',
+      tabId,
+      currentUrl: urlAfterType,
+      sessionUrl: provider.extractSessionUrl(urlAfterType),
+      promptText,
+      message: `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
+    };
+  }
+
+  // Give SPA frameworks a brief tick to enable the send button after Input.insertText.
+  await defaultSleep(Math.min(pollIntervalMs, 250), signal);
+
+  // auto-send mode: click Send button if available, otherwise re-focus textbox and press Enter.
+  const sendButton = await findFirstRefWithRetries(
+    driver,
+    tabId,
+    provider.sendButtonFindQueries,
+    3,
+    pollIntervalMs,
+    signal,
+  );
+  let postSubmitUrl = sendButton.latestUrl ?? urlAfterType;
+  let submitMethod: 'button' | 'enter' = 'button';
+
+  if (sendButton.ref) {
+    const clicked = await driver.invoke(
+      {
+        name: 'browser_click',
+        tabId,
+        args: { target: sendButton.ref },
+      },
+      signal,
+    );
+    postSubmitUrl = parseSnapshotUrl(clicked.text ?? '') ?? postSubmitUrl;
+  } else if (provider.submitViaEnterFallback) {
+    submitMethod = 'enter';
+    const refocused = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      provider.inputFindQueries,
+      1,
+      pollIntervalMs,
+      signal,
+    );
+    if (refocused.ref) {
+      const submitted = await driver.invoke(
+        {
+          name: 'browser_type',
+          tabId,
+          args: {
+            target: refocused.ref,
+            text: '',
+            clear: false,
+            submit: true,
+          },
+        },
+        signal,
+      );
+      postSubmitUrl = parseSnapshotUrl(submitted.text ?? '') ?? postSubmitUrl;
+    } else {
+      const pressed = await driver.invoke(
+        {
+          name: 'browser_press_key',
+          tabId,
+          args: { key: 'Enter' },
+        },
+        signal,
+      );
+      postSubmitUrl = parseSnapshotUrl(pressed.text ?? '') ?? postSubmitUrl;
+    }
+  } else {
+    return {
+      branchName,
+      providerId: provider.id,
+      status: 'prefilled',
+      tabId,
+      currentUrl: urlAfterType,
+      promptText,
+      message: `已预填 Prompt，但未找到发送按钮，请手动点击发送。`,
+    };
+  }
+
+  let sessionUrl = provider.extractSessionUrl(postSubmitUrl);
+  for (let attempt = 0; !sessionUrl && attempt < maxSessionUrlAttempts; attempt += 1) {
+    await defaultSleep(pollIntervalMs, signal);
+    const snap = await driver.invoke(
+      {
+        name: 'browser_snapshot',
+        tabId,
+        args: { find: { role: 'textbox', editable: true } },
+      },
+      signal,
+    );
+    const nextUrl = parseSnapshotUrl(snap.text ?? '');
+    if (nextUrl) {
+      postSubmitUrl = nextUrl;
+      sessionUrl = provider.extractSessionUrl(nextUrl);
+    }
+  }
+
+  return {
+    branchName,
+    providerId: provider.id,
+    status: 'sent',
+    tabId,
+    currentUrl: postSubmitUrl,
+    sessionUrl,
+    promptText,
+    message: sessionUrl
+      ? `已通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送${taskModeSwitched ? '（任务模式）' : ''}并回绑会话地址：${sessionUrl}`
+      : `已尝试通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送到 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}，会话地址尚未变更（可切换标签确认）。`,
+  };
+}
+
+export async function launchCloudSessionBatch(
+  requests: readonly LaunchCloudSessionRequest[],
+  driver: CloudSessionBrowserDriver,
+  options: LaunchCloudSessionBatchOptions = {},
+): Promise<LaunchCloudSessionResult[]> {
+  const staggerMs = options.staggerMs ?? DEFAULT_STAGGER_MS;
+  const sleepFn = options.sleep ?? defaultSleep;
+  const results: LaunchCloudSessionResult[] = [];
+
+  for (let index = 0; index < requests.length; index += 1) {
+    const req = requests[index];
+    if (!req) continue;
+    if (index > 0 && staggerMs > 0) {
+      await sleepFn(staggerMs, options.signal ?? req.signal);
+    }
+    try {
+      const outcome = await launchCloudSession(
+        {
+          ...req,
+          signal: req.signal ?? options.signal,
+        },
+        driver,
+      );
+      results.push(outcome);
+    } catch (error) {
+      results.push({
+        branchName: req.branchName,
+        providerId: req.provider.id,
+        status: 'failed',
+        promptText: req.promptText,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  return results;
+}

@@ -1,31 +1,23 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-12-13T23:34:00-08:00
+ * @updated 2026-12-23T00:00:00+08:00
  */
-import { isDesktopBrowserExtensionsAvailable } from '@/desktop-rpc/browser-extensions';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
-import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
-import { BrowserVimiumSettings } from './vimium-settings';
+import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
+import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
+import { readBrowserHomeUrl } from './home-url';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
 export { useDesktopBrowser };
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {
-  desktopBrowserDefaultUrl,
   resolveDesktopBrowserInput,
   type DesktopBrowserAction as BrowserAction,
   type DesktopBrowserState as DesktopState,
@@ -47,13 +39,13 @@ export function DesktopBrowser({
   const newTab = useRef<HTMLButtonElement>(null);
   const shouldFocusTabAfterClose = useRef(false);
   const [addresses, setAddresses] = useState<Record<string, string>>({});
+  const [homeUrl, setHomeUrl] = useState<string>(() => readBrowserHomeUrl());
+  const [cloudLaunchStatus, setCloudLaunchStatus] = useState<string | null>(null);
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const [pending, setPending] = useState<BrowserAction | null>(null);
   const bridge = window.atelierDesktop;
   const access = useDesktopBrowserAccess(projectId);
   const updateAccess = useUpdateDesktopBrowserAccess();
-  const accessDescriptionId = useId();
-  const accessPending = updateAccess.isPending && updateAccess.variables?.projectId === projectId;
   const accessError = updateAccess.variables?.projectId === projectId ? updateAccess.error : null;
   const agentEnabled = access.data?.enabled === true;
   const agentAvailable = access.data?.available === true && !access.isError;
@@ -79,7 +71,7 @@ export function DesktopBrowser({
     hasAgentTab: Boolean(agentTab),
     differentAgentTab,
   });
-  const status = derivedStatus.key ? t(derivedStatus.key) : statusError;
+  const status = cloudLaunchStatus ?? (derivedStatus.key ? t(derivedStatus.key) : statusError);
   const statusTone = derivedStatus.tone;
   const showAgentTarget = derivedStatus.showAgentTarget && Boolean(agentTab);
 
@@ -101,7 +93,7 @@ export function DesktopBrowser({
     pending: Boolean(pending),
     transferring,
     canReload: Boolean(state?.control && activeTab),
-    onNewTab: () => void command('new-tab'),
+    onNewTab: () => void command('open-tab', homeUrl),
     onReload: () => void command('reload'),
   });
 
@@ -196,103 +188,25 @@ export function DesktopBrowser({
           <Plus data-icon="inline-start" aria-hidden="true" />
         </Button>
         {bridge ? (
-          <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />
+          <>
+            <CloudSessionLauncherDialog
+              key={`cloud-${projectId}-${homeUrl}`}
+              projectId={projectId}
+              state={state}
+              bridge={bridge}
+              defaultEntryUrl={homeUrl}
+              onStatusChange={setCloudLaunchStatus}
+            />
+            <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />
+          </>
         ) : null}
-        <Dialog>
-          <DialogTrigger asChild>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              className="desktop-browser-icon"
-              aria-label={t('settings.title')}
-              title={t('settings.title')}
-            >
-              <Settings data-icon="inline-start" aria-hidden="true" />
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="desktop-browser-settings">
-            <DialogHeader>
-              <DialogTitle>{t('settings.title')}</DialogTitle>
-              <DialogDescription>{t('settings.description')}</DialogDescription>
-            </DialogHeader>
-            <section
-              className="desktop-browser-settings-section"
-              aria-label={t('settings.accessLabel')}
-            >
-              <h3>{t('settings.accessTitle')}</h3>
-              <p role="status">
-                {access.isPending
-                  ? t('settings.readingAccess')
-                  : access.isError
-                    ? t('settings.accessUnknown')
-                    : !agentAvailable
-                      ? t(agentEnabled ? 'settings.unavailableEnabled' : 'settings.unavailable')
-                      : agentEnabled
-                        ? t('settings.enabled')
-                        : t('settings.disabled')}
-              </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={t('settings.allowAgent')}
-                aria-pressed={agentEnabled}
-                aria-describedby={accessDescriptionId}
-                disabled={
-                  !access.data ||
-                  access.isError ||
-                  accessPending ||
-                  (!agentAvailable && !agentEnabled)
-                }
-                onClick={() => {
-                  if (!access.data || accessPending) return;
-                  updateAccess.mutate({
-                    projectId,
-                    enabled: !access.data.enabled,
-                    revision: access.data.revision,
-                  });
-                }}
-              >
-                {accessPending
-                  ? t('settings.saving')
-                  : agentEnabled
-                    ? t('settings.disable')
-                    : t('settings.enable')}
-              </Button>
-              {access.isError || accessError ? (
-                <div className="desktop-browser-settings-error" role="alert">
-                  <p>{translateError(accessFailure, t('errors.accessFailed'))}</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={access.isFetching || accessPending}
-                    onClick={() => {
-                      updateAccess.reset();
-                      void access.refetch();
-                    }}
-                  >
-                    {t('settings.retryAccess')}
-                  </Button>
-                </div>
-              ) : null}
-            </section>
-            {isDesktopBrowserExtensionsAvailable() ? (
-              <BrowserVimiumSettings key={projectId} projectId={projectId} />
-            ) : null}
-            <section
-              className="desktop-browser-settings-section"
-              id={accessDescriptionId}
-              aria-label={t('settings.helpLabel')}
-            >
-              <h3>{t('settings.helpTitle')}</h3>
-              <p>{t('settings.accessHelp')}</p>
-              <p>{t('settings.controlHelp')}</p>
-              <p>{t('settings.tabHelp')}</p>
-            </section>
-          </DialogContent>
-        </Dialog>
+        <DesktopBrowserSettingsDialog
+          projectId={projectId}
+          homeUrl={homeUrl}
+          onHomeUrlChange={setHomeUrl}
+          access={access}
+          updateAccess={updateAccess}
+        />
         <span className="desktop-browser-divider" aria-hidden="true" />
         {panelActions}
       </div>
@@ -345,7 +259,7 @@ export function DesktopBrowser({
           aria-label={t('navigation.home')}
           title={t('navigation.home')}
           disabled={disabled || !activeTab}
-          onClick={() => void command('navigate', desktopBrowserDefaultUrl)}
+          onClick={() => void command('navigate', homeUrl)}
         >
           <Home data-icon="inline-start" aria-hidden="true" />
         </Button>
