@@ -3,13 +3,13 @@
 // examples/plugins/project-memory/src/client/index.tsx
 import { useCallback as useCallback2, useEffect as useEffect2, useMemo as useMemo3, useState as useState2 } from "react";
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -22,7 +22,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -41,16 +41,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -62,7 +62,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -75,7 +75,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -128,7 +128,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -143,7 +143,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -156,12 +156,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// node_modules/lucide-react/dist/esm/context.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// node_modules/lucide-react/dist/esm/Icon.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -215,7 +215,7 @@ var Icon = forwardRef(
   }
 );
 
-// node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -232,7 +232,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
 var __iconData = {
   name: "arrow-right",
   size: 24,
@@ -244,7 +244,7 @@ var __iconData = {
 __iconData.node;
 var ArrowRight = createLucideIcon(__iconData);
 
-// node_modules/lucide-react/dist/esm/icons/book-open.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/book-open.mjs
 var __iconData2 = {
   name: "book-open",
   size: 24,
@@ -262,7 +262,7 @@ var __iconData2 = {
 __iconData2.node;
 var BookOpen = createLucideIcon(__iconData2);
 
-// node_modules/lucide-react/dist/esm/icons/brain.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/brain.mjs
 var __iconData3 = {
   name: "brain",
   size: 24,
@@ -280,7 +280,7 @@ var __iconData3 = {
 __iconData3.node;
 var Brain = createLucideIcon(__iconData3);
 
-// node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
 var __iconData4 = {
   name: "circle-exclamation-point",
   size: 24,
@@ -294,7 +294,7 @@ var __iconData4 = {
 __iconData4.node;
 var CircleExclamationPoint = createLucideIcon(__iconData4);
 
-// node_modules/lucide-react/dist/esm/icons/download.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/download.mjs
 var __iconData5 = {
   name: "download",
   size: 24,
@@ -307,7 +307,7 @@ var __iconData5 = {
 __iconData5.node;
 var Download = createLucideIcon(__iconData5);
 
-// node_modules/lucide-react/dist/esm/icons/pencil.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/pencil.mjs
 var __iconData6 = {
   name: "pencil",
   size: 24,
@@ -325,7 +325,7 @@ var __iconData6 = {
 __iconData6.node;
 var Pencil = createLucideIcon(__iconData6);
 
-// node_modules/lucide-react/dist/esm/icons/pin.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/pin.mjs
 var __iconData7 = {
   name: "pin",
   size: 24,
@@ -343,7 +343,7 @@ var __iconData7 = {
 __iconData7.node;
 var Pin = createLucideIcon(__iconData7);
 
-// node_modules/lucide-react/dist/esm/icons/plus.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/plus.mjs
 var __iconData8 = {
   name: "plus",
   size: 24,
@@ -355,7 +355,7 @@ var __iconData8 = {
 __iconData8.node;
 var Plus = createLucideIcon(__iconData8);
 
-// node_modules/lucide-react/dist/esm/icons/power.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/power.mjs
 var __iconData9 = {
   name: "power",
   size: 24,
@@ -367,7 +367,7 @@ var __iconData9 = {
 __iconData9.node;
 var Power = createLucideIcon(__iconData9);
 
-// node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
 var __iconData10 = {
   name: "refresh-cw",
   size: 24,
@@ -381,7 +381,7 @@ var __iconData10 = {
 __iconData10.node;
 var RefreshCw = createLucideIcon(__iconData10);
 
-// node_modules/lucide-react/dist/esm/icons/search.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/search.mjs
 var __iconData11 = {
   name: "search",
   size: 24,
@@ -393,7 +393,7 @@ var __iconData11 = {
 __iconData11.node;
 var Search = createLucideIcon(__iconData11);
 
-// node_modules/lucide-react/dist/esm/icons/trash.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/trash.mjs
 var __iconData12 = {
   name: "trash",
   size: 24,
@@ -409,7 +409,7 @@ var __iconData12 = {
 __iconData12.node;
 var Trash = createLucideIcon(__iconData12);
 
-// node_modules/lucide-react/dist/esm/icons/x.mjs
+// ../../home/lambert/lambert-workspace/atelier-handoff/node_modules/lucide-react/dist/esm/icons/x.mjs
 var __iconData13 = {
   name: "x",
   size: 24,
