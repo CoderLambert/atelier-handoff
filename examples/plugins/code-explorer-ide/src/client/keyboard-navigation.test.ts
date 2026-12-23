@@ -326,3 +326,267 @@ test('i18n covers editor navigation back/forward tooltips and deleted target toa
     /gone\.ts/,
   );
 });
+
+test('matchEditorTabShortcut matches Close Tab, Reopen Closed Tab, Cycle Tab, Tab Index, Save All, and Add to Chat across macOS and Linux/Windows', async () => {
+  const { matchEditorTabShortcut } = await import('./keyboard-navigation');
+
+  // Close active tab: Cmd+W (mac), Ctrl+W (non-mac), Alt+W (Web fallback, including macOS Option+W producing '∑')
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'w', code: 'KeyW' },
+      true,
+    ),
+    { type: 'close-active-tab' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: 'w', code: 'KeyW' },
+      false,
+    ),
+    { type: 'close-active-tab' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '∑', code: 'KeyW' },
+      true,
+    ),
+    { type: 'close-active-tab' },
+  );
+  // Ctrl+W on macOS should NOT close tab
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: 'w', code: 'KeyW' },
+      true,
+    ),
+    null,
+  );
+
+  // Reopen last closed tab: Cmd+Shift+T (mac), Ctrl+Shift+T (non-mac), Alt+Shift+T (Web fallback)
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'T', code: 'KeyT' },
+      true,
+    ),
+    { type: 'reopen-closed-tab' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'T', code: 'KeyT' },
+      false,
+    ),
+    { type: 'reopen-closed-tab' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: true, altKey: true, key: 'ˇ', code: 'KeyT' },
+      true,
+    ),
+    { type: 'reopen-closed-tab' },
+  );
+
+  // Cycle tab: Ctrl+Tab / Ctrl+Shift+Tab on all platforms
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: 'Tab', code: 'Tab' },
+      true,
+    ),
+    { type: 'cycle-tab', direction: 'next' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: 'Tab', code: 'Tab' },
+      false,
+    ),
+    { type: 'cycle-tab', direction: 'prev' },
+  );
+
+  // Activate tab by index: Alt+1..9 (handles macOS Option+Digit symbol keys via event.code)
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '¡', code: 'Digit1' },
+      true,
+    ),
+    { type: 'activate-tab-index', index: 1 },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '9', code: 'Digit9' },
+      false,
+    ),
+    { type: 'activate-tab-index', index: 9 },
+  );
+  // Alt+0 ignored
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '0', code: 'Digit0' },
+      false,
+    ),
+    null,
+  );
+
+  // Save All: Cmd+Alt+S (mac) / Ctrl+Alt+S (non-mac)
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: false, altKey: true, key: 'ß', code: 'KeyS' },
+      true,
+    ),
+    { type: 'save-all-tabs' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: true, key: 's', code: 'KeyS' },
+      false,
+    ),
+    { type: 'save-all-tabs' },
+  );
+  // Plain Cmd/Ctrl+S is NOT save-all
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 's', code: 'KeyS' },
+      true,
+    ),
+    null,
+  );
+
+  // Add selection/line to AI Chat: Cmd+L (mac) / Ctrl+L (non-mac)
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, key: 'l', code: 'KeyL' },
+      true,
+    ),
+    { type: 'quote-to-chat' },
+  );
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: 'L', code: 'KeyL' },
+      false,
+    ),
+    { type: 'quote-to-chat' },
+  );
+
+  // Guards: composing / repeat / defaultPrevented ignored
+  assert.equal(
+    matchEditorTabShortcut(
+      {
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        key: 'l',
+        code: 'KeyL',
+        isComposing: true,
+      },
+      true,
+    ),
+    null,
+  );
+  assert.equal(
+    matchEditorTabShortcut(
+      {
+        metaKey: true,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        key: 'w',
+        code: 'KeyW',
+        repeat: true,
+      },
+      true,
+    ),
+    null,
+  );
+});
+
+test('editor-tabs-store tracks recentlyClosed stack, supports reopenLastClosedTab, cycleEditorTab, and activateTabByIndex', async () => {
+  const {
+    EMPTY_EDITOR_TABS_STATE,
+    MAX_RECENTLY_CLOSED_TABS,
+    openOrActivateTab,
+    closeEditorTab,
+    closeOtherTabs,
+    closeTabsByPrefix,
+    renameTabPath,
+    reopenLastClosedTab,
+    cycleEditorTab,
+    activateTabByIndex,
+    getEditorTab,
+  } = await import('./editor-tabs-store');
+
+  let state = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/a.ts');
+  state = openOrActivateTab(state, 'src/b.ts');
+  state = openOrActivateTab(state, 'src/c.ts');
+
+  // Cycle tabs wraps around both ways
+  state = cycleEditorTab(state, 'next');
+  assert.equal(state.activePath, 'src/a.ts');
+  state = cycleEditorTab(state, 'prev');
+  assert.equal(state.activePath, 'src/c.ts');
+
+  // Activate tab by 1-based index (out-of-bounds is no-op)
+  state = activateTabByIndex(state, 2);
+  assert.equal(state.activePath, 'src/b.ts');
+  assert.equal(activateTabByIndex(state, 9), state);
+  assert.equal(activateTabByIndex(state, 0), state);
+
+  // Closing a tab records path + cursor line/column in recentlyClosed
+  state = closeEditorTab(state, 'src/b.ts', { line: 42, column: 7 });
+  assert.equal(state.recentlyClosed?.length, 1);
+  assert.deepEqual(state.recentlyClosed?.[0], { path: 'src/b.ts', line: 42, column: 7 });
+
+  // Closing @external/ transient tab does not pollute recentlyClosed
+  state = openOrActivateTab(state, '@external/lib/types.d.ts');
+  state = closeEditorTab(state, '@external/lib/types.d.ts');
+  assert.equal(state.recentlyClosed?.length, 1);
+
+  // Reopen last closed tab restores path & reveal position and pops stack
+  const reopened = reopenLastClosedTab(state);
+  assert.equal(reopened.reopenedPath, 'src/b.ts');
+  state = reopened.state;
+  assert.equal(state.activePath, 'src/b.ts');
+  assert.equal(getEditorTab(state, 'src/b.ts')?.revealTarget?.line, 42);
+  assert.equal(getEditorTab(state, 'src/b.ts')?.revealTarget?.column, 7);
+  assert.equal(state.recentlyClosed?.length ?? 0, 0);
+
+  // closeOtherTabs records closed tabs; renameTabPath remaps & closeTabsByPrefix prunes recentlyClosed
+  state = closeOtherTabs(state, 'src/b.ts');
+  assert.deepEqual(
+    state.recentlyClosed?.map((e) => e.path),
+    ['src/a.ts', 'src/c.ts'],
+  );
+  state = renameTabPath(state, 'src/c.ts', 'src/renamed.ts');
+  assert.deepEqual(
+    state.recentlyClosed?.map((e) => e.path),
+    ['src/a.ts', 'src/renamed.ts'],
+  );
+  state = closeTabsByPrefix(state, 'src/renamed.ts');
+  assert.deepEqual(
+    state.recentlyClosed?.map((e) => e.path),
+    ['src/a.ts'],
+  );
+
+  // Cap recentlyClosed at MAX_RECENTLY_CLOSED_TABS (20) with dedup
+  let cappedState = EMPTY_EDITOR_TABS_STATE;
+  for (let i = 1; i <= MAX_RECENTLY_CLOSED_TABS + 5; i += 1) {
+    const p = `src/f${i}.ts`;
+    cappedState = openOrActivateTab(cappedState, p);
+    cappedState = closeEditorTab(cappedState, p);
+  }
+  assert.equal(cappedState.recentlyClosed?.length, MAX_RECENTLY_CLOSED_TABS);
+  assert.equal(cappedState.recentlyClosed?.[0]?.path, 'src/f6.ts');
+  assert.equal(
+    cappedState.recentlyClosed?.[MAX_RECENTLY_CLOSED_TABS - 1]?.path,
+    `src/f${MAX_RECENTLY_CLOSED_TABS + 5}.ts`,
+  );
+});
+
+test('i18n covers Save All and Quote to Chat shortcut messages in zh and en', async () => {
+  const { formatPluginMessage } = await import('./i18n');
+  assert.match(formatPluginMessage('zh', 'editor.savedAllCount', { count: 3 }), /3/);
+  assert.match(formatPluginMessage('en', 'editor.savedAllCount', { count: 3 }), /3/);
+  assert.match(formatPluginMessage('zh', 'editor.savedAllPartial', { saved: 2, failed: 1 }), /2.*1/);
+  assert.match(formatPluginMessage('en', 'editor.savedAllPartial', { saved: 2, failed: 1 }), /2.*1/);
+  assert.ok(formatPluginMessage('zh', 'editor.noDirtyTabsToSave').length > 0);
+  assert.ok(formatPluginMessage('en', 'editor.noDirtyTabsToSave').length > 0);
+  assert.match(formatPluginMessage('zh', 'editor.quoteToChatShortcut', { shortcut: '⌘L' }), /⌘L/);
+  assert.match(formatPluginMessage('en', 'editor.quoteToChatShortcut', { shortcut: 'Ctrl+L' }), /Ctrl\+L/);
+});

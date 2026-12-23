@@ -198,7 +198,13 @@ export interface EditorTabsActions {
     savedContent: string,
     options?: { readonly mtimeMs?: number; readonly fileSize?: number },
   ) => void;
-  readonly closeTab: (filePath: string) => void;
+  readonly closeTab: (
+    filePath: string,
+    cursor?: { readonly line: number; readonly column: number },
+  ) => void;
+  readonly reopenLastClosedTab: () => string | null;
+  readonly cycleTab: (direction: 'next' | 'prev') => void;
+  readonly activateTabByIndex: (oneBasedIndex: number) => void;
   readonly closeOtherTabs: (keepPath: string) => void;
   readonly closeTabsToRight: (anchorPath: string) => void;
   readonly closeCleanTabs: () => void;

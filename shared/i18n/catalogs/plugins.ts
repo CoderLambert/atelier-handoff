@@ -427,6 +427,7 @@ export const plugins = {
   'code.treeMore': ['… 其余 {{count}} 项未展开', '… +{{count}} more'],
   'code.loadingEditor': ['正在加载代码编辑器…', 'Loading code editor…'],
   'code.findReferences': ['查找引用', 'Find References'],
+  'code.goToImplementation': ['转到实现', 'Go to Implementation'],
   'schema.doc': ['文档', 'Schema'],
   'schema.raw': ['JSON', 'JSON'],
   'schema.readOnly': ['只读', 'readOnly'],

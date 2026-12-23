@@ -4239,6 +4239,10 @@ var EN_MESSAGES = {
   "editor.navBackWithTarget": "Go Back ({target})",
   "editor.navForwardWithTarget": "Go Forward ({target})",
   "editor.navTargetDeleted": "Skipped deleted file: {name}",
+  "editor.savedAllCount": "Saved {count} file(s)",
+  "editor.savedAllPartial": "Saved {saved} file(s), {failed} failed",
+  "editor.noDirtyTabsToSave": "All open files are already saved",
+  "editor.quoteToChatShortcut": "Quote selection or current line to AI chat ({shortcut})",
   "editor.empty": "Select a file from the Code Explorer sidebar to start viewing or editing.",
   "editor.streaming": "Streaming...",
   "editor.externalReadOnly": "External Stdlib (Read-only)",
@@ -4741,6 +4745,10 @@ var ZH_MESSAGES = {
   "editor.navBackWithTarget": "\u540E\u9000 ({target})",
   "editor.navForwardWithTarget": "\u524D\u8FDB ({target})",
   "editor.navTargetDeleted": "\u5DF2\u8DF3\u8FC7\u5DF2\u5220\u9664\u6587\u4EF6\uFF1A{name}",
+  "editor.savedAllCount": "\u5DF2\u4FDD\u5B58 {count} \u4E2A\u6587\u4EF6",
+  "editor.savedAllPartial": "\u5DF2\u4FDD\u5B58 {saved} \u4E2A\u6587\u4EF6\uFF0C{failed} \u4E2A\u5931\u8D25",
+  "editor.noDirtyTabsToSave": "\u6240\u6709\u6253\u5F00\u7684\u6587\u4EF6\u5747\u5DF2\u4FDD\u5B58",
+  "editor.quoteToChatShortcut": "\u5F15\u7528\u9009\u4E2D\u4EE3\u7801\u6216\u5F53\u524D\u884C\u81F3 AI \u5BF9\u8BDD\uFF08{shortcut}\uFF09",
   "editor.empty": "\u4ECE\u5DE6\u4FA7\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u9009\u62E9\u6587\u4EF6\u5373\u53EF\u5F00\u59CB\u6D4F\u89C8\u6216\u7F16\u8F91\u3002",
   "editor.streaming": "\u52A0\u8F7D\u4E2D...",
   "editor.externalReadOnly": "\u5916\u90E8\u6807\u51C6\u5E93\uFF08\u53EA\u8BFB\uFF09",
@@ -8162,6 +8170,7 @@ ${fence}`;
 
 // examples/plugins/code-explorer-ide/src/client/editor-tabs-store.ts
 var MAX_OPEN_EDITOR_TABS = 24;
+var MAX_RECENTLY_CLOSED_TABS = 20;
 var globalRevealRequestSeq = 0;
 function nextRevealRequestId() {
   globalRevealRequestSeq += 1;
@@ -8171,6 +8180,37 @@ var EMPTY_EDITOR_TABS_STATE = {
   tabs: [],
   activePath: null
 };
+function withRecentlyClosed(tabs, activePath, recentlyClosed) {
+  return recentlyClosed && recentlyClosed.length > 0 ? { tabs, activePath, recentlyClosed } : { tabs, activePath };
+}
+function buildClosedEntry(tab, cursor) {
+  if (isTransientExternalTabPath(tab.path)) return null;
+  const rawLine = cursor?.line ?? tab.revealTarget?.line ?? tab.revealLine;
+  const rawCol = cursor?.column ?? tab.revealTarget?.column ?? tab.revealColumn;
+  const line = typeof rawLine === "number" && Number.isFinite(rawLine) && rawLine > 0 ? Math.trunc(rawLine) : void 0;
+  const column = line !== void 0 && typeof rawCol === "number" && Number.isFinite(rawCol) && rawCol > 0 ? Math.trunc(rawCol) : void 0;
+  return {
+    path: tab.path,
+    ...line !== void 0 ? { line } : {},
+    ...column !== void 0 ? { column } : {}
+  };
+}
+function appendRecentlyClosed(existing, additions) {
+  if (additions.length === 0) return existing;
+  const next = existing ? existing.slice() : [];
+  for (const entry of additions) {
+    const prevIdx = next.findIndex((item) => item.path === entry.path);
+    if (prevIdx >= 0) next.splice(prevIdx, 1);
+    next.push(entry);
+  }
+  return next.length > MAX_RECENTLY_CLOSED_TABS ? next.slice(next.length - MAX_RECENTLY_CLOSED_TABS) : next;
+}
+function removePathFromRecentlyClosed(existing, filePath) {
+  if (!existing || existing.length === 0) return existing;
+  if (!existing.some((item) => item.path === filePath)) return existing;
+  const filtered = existing.filter((item) => item.path !== filePath);
+  return filtered.length > 0 ? filtered : void 0;
+}
 function getEditorTab(state, filePath) {
   if (!filePath) return void 0;
   return state.tabs.find((t) => t.path === filePath);
@@ -8192,11 +8232,12 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn, range) {
       requestId: nextRevealRequestId()
     };
   };
+  const nextRecentlyClosed = removePathFromRecentlyClosed(state.recentlyClosed, filePath);
   const existingIdx = state.tabs.findIndex((t) => t.path === filePath);
   if (existingIdx >= 0) {
     const existing = state.tabs[existingIdx];
     if (!existing) return state;
-    if (!normalizedLine && state.activePath === filePath) {
+    if (!normalizedLine && state.activePath === filePath && nextRecentlyClosed === state.recentlyClosed) {
       return state;
     }
     const nextRevealTarget2 = buildRevealTarget();
@@ -8209,7 +8250,7 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn, range) {
     } : existing;
     const nextTabs2 = state.tabs.slice();
     nextTabs2[existingIdx] = updated;
-    return { tabs: nextTabs2, activePath: filePath };
+    return withRecentlyClosed(nextTabs2, filePath, nextRecentlyClosed);
   }
   let nextTabs = state.tabs.slice();
   if (nextTabs.length >= MAX_OPEN_EDITOR_TABS) {
@@ -8234,7 +8275,7 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn, range) {
     revealSeq: nextRevealTarget ? nextRevealTarget.requestId : 0
   };
   nextTabs = [...nextTabs, entry];
-  return { tabs: nextTabs, activePath: filePath };
+  return withRecentlyClosed(nextTabs, filePath, nextRecentlyClosed);
 }
 function markTabLoaded(state, filePath, content, options) {
   const idx = state.tabs.findIndex((t) => t.path === filePath);
@@ -8319,43 +8360,97 @@ function clearTabExternalChange(state, filePath) {
   nextTabs[idx] = { ...existing, externalChange: void 0 };
   return { ...state, tabs: nextTabs };
 }
-function closeEditorTab(state, filePath) {
+function closeEditorTab(state, filePath, cursor) {
   const idx = state.tabs.findIndex((t) => t.path === filePath);
   if (idx < 0) return state;
+  const closingTab = state.tabs[idx];
   const nextTabs = state.tabs.filter((t) => t.path !== filePath);
   let nextActive = state.activePath;
   if (state.activePath === filePath) {
     const replacement = nextTabs[idx] ?? nextTabs[idx - 1] ?? null;
     nextActive = replacement ? replacement.path : null;
   }
-  return { tabs: nextTabs, activePath: nextActive };
+  const closedEntry = closingTab ? buildClosedEntry(closingTab, cursor) : null;
+  const nextRecentlyClosed = closedEntry ? appendRecentlyClosed(state.recentlyClosed, [closedEntry]) : state.recentlyClosed;
+  return withRecentlyClosed(nextTabs, nextActive, nextRecentlyClosed);
 }
 function closeOtherTabs(state, keepPath) {
-  const nextTabs = state.tabs.filter((t) => t.path === keepPath || t.isDirty);
+  const closed = [];
+  const nextTabs = state.tabs.filter((t) => {
+    if (t.path === keepPath || t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
   const nextActive = keepStillOpen ? keepPath : nextTabs[nextTabs.length - 1]?.path ?? null;
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
 }
 function closeTabsToRight(state, anchorPath) {
   const anchorIdx = state.tabs.findIndex((t) => t.path === anchorPath);
   if (anchorIdx < 0 || anchorIdx >= state.tabs.length - 1) return state;
-  const nextTabs = state.tabs.filter((t, idx) => idx <= anchorIdx || t.isDirty);
+  const closed = [];
+  const nextTabs = state.tabs.filter((t, idx) => {
+    if (idx <= anchorIdx || t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const activeStillOpen = Boolean(
     state.activePath && nextTabs.some((t) => t.path === state.activePath)
   );
   const nextActive = activeStillOpen ? state.activePath : anchorPath;
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
 }
 function closeCleanTabs(state) {
-  const nextTabs = state.tabs.filter((t) => t.isDirty);
+  const closed = [];
+  const nextTabs = state.tabs.filter((t) => {
+    if (t.isDirty) return true;
+    const entry = buildClosedEntry(t);
+    if (entry) closed.push(entry);
+    return false;
+  });
   if (nextTabs.length === state.tabs.length) return state;
   const activeStillOpen = Boolean(
     state.activePath && nextTabs.some((t) => t.path === state.activePath)
   );
   const nextActive = activeStillOpen ? state.activePath : nextTabs[nextTabs.length - 1]?.path ?? null;
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, appendRecentlyClosed(state.recentlyClosed, closed));
+}
+function reopenLastClosedTab(state) {
+  const stack = state.recentlyClosed;
+  if (!stack || stack.length === 0) {
+    return { state, reopenedPath: null };
+  }
+  const openPaths = new Set(state.tabs.map((t) => t.path));
+  const remaining = stack.slice();
+  while (remaining.length > 0) {
+    const entry = remaining.pop();
+    if (!entry || openPaths.has(entry.path)) continue;
+    const baseState = withRecentlyClosed(state.tabs, state.activePath, remaining);
+    const nextState = openOrActivateTab(baseState, entry.path, entry.line, entry.column);
+    return { state: nextState, reopenedPath: entry.path };
+  }
+  return {
+    state: withRecentlyClosed(state.tabs, state.activePath, void 0),
+    reopenedPath: null
+  };
+}
+function cycleEditorTab(state, direction) {
+  if (state.tabs.length <= 1) return state;
+  const activeIdx = state.activePath ? state.tabs.findIndex((t) => t.path === state.activePath) : -1;
+  const nextIdx = activeIdx < 0 ? direction === "next" ? 0 : state.tabs.length - 1 : (activeIdx + (direction === "next" ? 1 : -1) + state.tabs.length) % state.tabs.length;
+  const target = state.tabs[nextIdx];
+  if (!target || target.path === state.activePath) return state;
+  return withRecentlyClosed(state.tabs, target.path, state.recentlyClosed);
+}
+function activateTabByIndex(state, oneBasedIndex) {
+  if (!Number.isInteger(oneBasedIndex) || oneBasedIndex < 1) return state;
+  const target = state.tabs[oneBasedIndex - 1];
+  if (!target || target.path === state.activePath) return state;
+  return withRecentlyClosed(state.tabs, target.path, state.recentlyClosed);
 }
 function normalizeTabPath(raw) {
   return raw.replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
@@ -8390,22 +8485,37 @@ function renameTabPath(state, fromPath, toPath) {
     seen.add(nextPath);
     remapped.push(nextPath === tab.path ? tab : { ...tab, path: nextPath });
   }
+  let nextRecentlyClosed = state.recentlyClosed;
+  if (state.recentlyClosed && state.recentlyClosed.length > 0) {
+    const remappedClosed = [];
+    const seenClosed = /* @__PURE__ */ new Set();
+    for (const item of state.recentlyClosed) {
+      const nextPath = remap(item.path);
+      if (nextPath !== item.path) changed = true;
+      if (seenClosed.has(nextPath)) continue;
+      seenClosed.add(nextPath);
+      remappedClosed.push(nextPath === item.path ? item : { ...item, path: nextPath });
+    }
+    nextRecentlyClosed = remappedClosed;
+  }
   const nextActive = state.activePath ? remap(state.activePath) : null;
   if (nextActive !== state.activePath) changed = true;
-  return changed ? { tabs: remapped, activePath: nextActive } : state;
+  return changed ? withRecentlyClosed(remapped, nextActive, nextRecentlyClosed) : state;
 }
 function closeTabsByPrefix(state, targetPath) {
   const normTarget = normalizeTabPath(targetPath);
   if (!normTarget) return state;
   const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix2(t.path, normTarget));
-  if (firstClosedIdx < 0) return state;
-  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix2(t.path, normTarget));
+  const nextRecentlyClosed = state.recentlyClosed ? state.recentlyClosed.filter((item) => !matchesPathOrPrefix2(item.path, normTarget)) : void 0;
+  const closedPruned = Boolean(state.recentlyClosed) && nextRecentlyClosed !== void 0 && nextRecentlyClosed.length !== state.recentlyClosed?.length;
+  if (firstClosedIdx < 0 && !closedPruned) return state;
+  const nextTabs = firstClosedIdx >= 0 ? state.tabs.filter((t) => !matchesPathOrPrefix2(t.path, normTarget)) : state.tabs;
   let nextActive = state.activePath;
   if (nextActive && matchesPathOrPrefix2(nextActive, normTarget)) {
     const replacement = nextTabs[firstClosedIdx] ?? nextTabs[firstClosedIdx - 1] ?? null;
     nextActive = replacement ? replacement.path : null;
   }
-  return { tabs: nextTabs, activePath: nextActive };
+  return withRecentlyClosed(nextTabs, nextActive, nextRecentlyClosed);
 }
 function computeTabDisambiguation(paths) {
   const byBase = /* @__PURE__ */ new Map();
@@ -8496,12 +8606,14 @@ function hydrateEditorTabs(current, persisted) {
   if (restoredPrefix.length === 0) {
     if (current.activePath) return current;
     const fallbackActive = persisted.activePath && existingByPath.has(persisted.activePath) ? persisted.activePath : current.tabs[current.tabs.length - 1]?.path ?? null;
-    return fallbackActive === current.activePath ? current : { tabs: current.tabs, activePath: fallbackActive };
+    return fallbackActive === current.activePath ? current : withRecentlyClosed(current.tabs, fallbackActive, current.recentlyClosed);
   }
   const combined = [...restoredPrefix, ...current.tabs];
   const capped = combined.length <= MAX_OPEN_EDITOR_TABS ? combined : combined.slice(combined.length - MAX_OPEN_EDITOR_TABS);
   const activePath = current.activePath && capped.some((t) => t.path === current.activePath) ? current.activePath : persisted.activePath && capped.some((t) => t.path === persisted.activePath) ? persisted.activePath : capped[capped.length - 1]?.path ?? null;
-  return { tabs: capped, activePath };
+  const openSet = new Set(capped.map((t) => t.path));
+  const nextRecentlyClosed = current.recentlyClosed?.filter((item) => !openSet.has(item.path));
+  return withRecentlyClosed(capped, activePath, nextRecentlyClosed);
 }
 
 // examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts
@@ -8553,6 +8665,19 @@ function isWorkbenchVisibleInDom() {
     document.querySelector('[data-workbench-shell="true"][data-workbench-visible="true"]')
   );
 }
+function isNonEditorEditableTarget(target) {
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.closest(".monaco-editor")) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return true;
+  }
+  return target.isContentEditable;
+}
 function focusMonacoEditorInput() {
   if (typeof document === "undefined") return false;
   const textarea = document.querySelector(".monaco-editor textarea.inputarea");
@@ -8582,6 +8707,45 @@ function matchHistoryNavigationShortcut(event, isMac = detectMacPlatform()) {
 function matchHistoryNavigationMouseButton(button) {
   if (button === 3) return "back";
   if (button === 4) return "forward";
+  return null;
+}
+function matchesKeyOrCode(event, code, lowerKey) {
+  if (event.code) return event.code === code;
+  return event.key.toLowerCase() === lowerKey;
+}
+function resolveDigit1To9(event) {
+  if (event.code && /^Digit[1-9]$/u.test(event.code)) {
+    return Number(event.code.slice(5));
+  }
+  if (/^[1-9]$/u.test(event.key)) {
+    return Number(event.key);
+  }
+  return null;
+}
+function matchEditorTabShortcut(event, isMac = detectMacPlatform()) {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (event.ctrlKey && !event.metaKey && !event.altKey && (event.code === "Tab" || event.key === "Tab")) {
+    return { type: "cycle-tab", direction: event.shiftKey ? "prev" : "next" };
+  }
+  if (primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyS", "s")) {
+    return { type: "save-all-tabs" };
+  }
+  if (primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyL", "l")) {
+    return { type: "quote-to-chat" };
+  }
+  if ((primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && !event.shiftKey && matchesKeyOrCode(event, "KeyW", "w")) {
+    return { type: "close-active-tab" };
+  }
+  if ((primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && event.shiftKey && matchesKeyOrCode(event, "KeyT", "t")) {
+    return { type: "reopen-closed-tab" };
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    const digit = resolveDigit1To9(event);
+    if (digit !== null) {
+      return { type: "activate-tab-index", index: digit };
+    }
+  }
   return null;
 }
 
@@ -10269,7 +10433,7 @@ function CodeViewerSurface({
     [content]
   );
   const saveTabContent = useCallback2(
-    async (targetPath, textToSave, forceOverwrite = false) => {
+    async (targetPath, textToSave, forceOverwrite = false, silent = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
       if (!saveFn || !targetPath || savingRef.current || isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath))
@@ -10293,11 +10457,13 @@ function CodeViewerSurface({
             mtimeMs: res.data.mtimeMs,
             fileSize: res.data.bytesWritten
           });
-          sdk.ui.toast({
-            message: `Saved ${basename(targetPath)}`,
-            tone: "info",
-            durationMs: 1800
-          });
+          if (!silent) {
+            sdk.ui.toast({
+              message: `Saved ${basename(targetPath)}`,
+              tone: "info",
+              durationMs: 1800
+            });
+          }
           return true;
         }
         if (res.reason === "conflict") {
@@ -10336,6 +10502,42 @@ function CodeViewerSurface({
     },
     [filePath, saveTabContent]
   );
+  const handleSaveAllDirtyTabs = useCallback2(async () => {
+    const dirtyTabs = editorTabs.state.tabs.filter(
+      (tab) => tab.isDirty && !isDependencyReadOnlyPath(tab.path) && !readOnlyPaths.has(tab.path)
+    );
+    if (dirtyTabs.length === 0) {
+      sdk.ui.toast({
+        message: t("editor.noDirtyTabsToSave"),
+        tone: "info",
+        durationMs: 1800
+      });
+      return;
+    }
+    let savedCount = 0;
+    let failedCount = 0;
+    for (const tab of dirtyTabs) {
+      const ok = await saveTabContent(tab.path, tab.draftContent, false, true);
+      if (ok) {
+        savedCount += 1;
+      } else {
+        failedCount += 1;
+      }
+    }
+    if (failedCount === 0) {
+      sdk.ui.toast({
+        message: t("editor.savedAllCount", { count: savedCount }),
+        tone: "info",
+        durationMs: 2e3
+      });
+    } else {
+      sdk.ui.toast({
+        message: t("editor.savedAllPartial", { saved: savedCount, failed: failedCount }),
+        tone: "warning",
+        durationMs: 3200
+      });
+    }
+  }, [editorTabs.state.tabs, readOnlyPaths, saveTabContent, sdk, t]);
   const handleRequestCloseTab = useCallback2(
     (targetPath) => {
       const targetTab = getEditorTab(editorTabs.state, targetPath);
@@ -10347,7 +10549,7 @@ function CodeViewerSurface({
         return;
       }
       if (pendingClosePath === targetPath) setPendingClosePath(null);
-      editorTabs.closeTab(targetPath);
+      editorTabs.closeTab(targetPath, targetPath === filePath ? cursorRef.current : void 0);
     },
     [editorTabs, filePath, pendingClosePath]
   );
@@ -10360,15 +10562,21 @@ function CodeViewerSurface({
     }
     const ok = await saveTabContent(pendingClosePath, targetTab.draftContent, false);
     if (ok) {
-      editorTabs.closeTab(pendingClosePath);
+      editorTabs.closeTab(
+        pendingClosePath,
+        pendingClosePath === filePath ? cursorRef.current : void 0
+      );
       setPendingClosePath(null);
     }
   }, [editorTabs, pendingClosePath, saveTabContent]);
   const handleDiscardAndClose = useCallback2(() => {
     if (!pendingClosePath) return;
-    editorTabs.closeTab(pendingClosePath);
+    editorTabs.closeTab(
+      pendingClosePath,
+      pendingClosePath === filePath ? cursorRef.current : void 0
+    );
     setPendingClosePath(null);
-  }, [editorTabs, pendingClosePath]);
+  }, [editorTabs, filePath, pendingClosePath]);
   const handleCopyPath = () => {
     if (!filePath) return;
     void copyText(filePath).then(() => {
@@ -10471,14 +10679,71 @@ function CodeViewerSurface({
       remainingSteps: pending.remainingSteps
     });
   };
+  const pendingClosePathRef = useRef3(pendingClosePath);
+  pendingClosePathRef.current = pendingClosePath;
+  const handleRequestCloseTabRef = useRef3(handleRequestCloseTab);
+  handleRequestCloseTabRef.current = handleRequestCloseTab;
+  const handleSaveAllDirtyTabsRef = useRef3(handleSaveAllDirtyTabs);
+  handleSaveAllDirtyTabsRef.current = handleSaveAllDirtyTabs;
+  const handleQuoteToChatRef = useRef3(handleQuoteToChat);
+  handleQuoteToChatRef.current = handleQuoteToChat;
+  const editorTabsRef = useRef3(editorTabs);
+  editorTabsRef.current = editorTabs;
   useEffect4(() => {
     const onKeyDown = (event) => {
       if (!isWorkbenchVisibleInDom()) return;
       const dir = matchHistoryNavigationShortcut(event);
-      if (!dir) return;
-      event.preventDefault();
-      event.stopPropagation();
-      executeHistoryNavigation(dir);
+      if (dir) {
+        event.preventDefault();
+        event.stopPropagation();
+        executeHistoryNavigation(dir);
+        return;
+      }
+      const tabAction = matchEditorTabShortcut(event);
+      if (!tabAction) return;
+      if (tabAction.type === "save-all-tabs") {
+        event.preventDefault();
+        event.stopPropagation();
+        void handleSaveAllDirtyTabsRef.current();
+        return;
+      }
+      if (pendingClosePathRef.current) return;
+      if (tabAction.type === "quote-to-chat") {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void handleQuoteToChatRef.current();
+        return;
+      }
+      if (tabAction.type === "close-active-tab") {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleRequestCloseTabRef.current(activeFilePathRef.current);
+        return;
+      }
+      if (tabAction.type === "reopen-closed-tab") {
+        if (isNonEditorEditableTarget(event.target)) return;
+        const reopened = editorTabsRef.current.reopenLastClosedTab();
+        if (!reopened) return;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (tabAction.type === "cycle-tab") {
+        if (editorTabsRef.current.state.tabs.length <= 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        editorTabsRef.current.cycleTab(tabAction.direction);
+        return;
+      }
+      if (tabAction.type === "activate-tab-index") {
+        if (isNonEditorEditableTarget(event.target)) return;
+        if (tabAction.index > editorTabsRef.current.state.tabs.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        editorTabsRef.current.activateTabByIndex(tabAction.index);
+      }
     };
     const onMouseDown = (event) => {
       if (!isWorkbenchVisibleInDom()) return;
@@ -10853,7 +11118,7 @@ function CodeViewerSurface({
                 type: "button",
                 className: "ce-btn ce-btn-quote",
                 onClick: () => void handleQuoteToChat(),
-                title: t("editor.quoteToChatTitle"),
+                title: t("editor.quoteToChatShortcut", { shortcut: detectMacPlatform() ? "\u2318L" : "Ctrl+L" }),
                 children: [
                   /* @__PURE__ */ jsx4(MessageSquarePlus, { size: 12, "aria-hidden": "true" }),
                   /* @__PURE__ */ jsx4("span", { children: selection ? selection.endLine > selection.startLine ? t("editor.quoteRangeToChat", {
@@ -19725,7 +19990,18 @@ function activate(sdk) {
         updateStat: (filePath, options) => updateTabsState(projectId, (prev) => updateTabStat(prev, filePath, options)),
         updateDraft: (filePath, nextDraft) => updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
         markSaved: (filePath, savedContent, options) => updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
-        closeTab: (filePath) => updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
+        closeTab: (filePath, cursor) => updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath, cursor)),
+        reopenLastClosedTab: () => {
+          let reopenedPath = null;
+          updateTabsState(projectId, (prev) => {
+            const res = reopenLastClosedTab(prev);
+            reopenedPath = res.reopenedPath;
+            return res.state;
+          });
+          return reopenedPath;
+        },
+        cycleTab: (direction) => updateTabsState(projectId, (prev) => cycleEditorTab(prev, direction)),
+        activateTabByIndex: (oneBasedIndex) => updateTabsState(projectId, (prev) => activateTabByIndex(prev, oneBasedIndex)),
         closeOtherTabs: (keepPath) => updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
         closeTabsToRight: (anchorPath) => updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),

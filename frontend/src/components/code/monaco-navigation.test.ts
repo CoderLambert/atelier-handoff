@@ -382,3 +382,44 @@ test('resolveEffectiveRevealTarget legacy revealLine without revealSeq does not 
   assert.ok(target);
   assert.notEqual(target.requestId, 1);
 });
+
+test('registerGoToImplementationAction binds Cmd/Ctrl+F12 and triggers Monaco editor.action.goToImplementation', async () => {
+  const { registerGoToImplementationAction } = await import('./monaco-reveal');
+
+  const registered: Array<{
+    readonly id: string;
+    readonly label: string;
+    readonly keybindings?: readonly number[];
+    readonly contextMenuGroupId?: string;
+    readonly run: (ed: Monaco.editor.ICodeEditor) => void;
+  }> = [];
+  const triggered: Array<{ readonly source: string; readonly handlerId: string }> = [];
+
+  const mockMonaco = {
+    KeyMod: { CtrlCmd: 2048 },
+    KeyCode: { F12: 70 },
+  } as unknown as Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>;
+
+  const mockEditor = {
+    addAction: (desc: (typeof registered)[number]) => {
+      registered.push(desc);
+      return { dispose: () => undefined };
+    },
+    trigger: (source: string, handlerId: string) => {
+      triggered.push({ source, handlerId });
+    },
+  } as unknown as Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>;
+
+  registerGoToImplementationAction(mockEditor, mockMonaco, 'Go to Implementation');
+
+  assert.equal(registered.length, 1);
+  assert.equal(registered[0]?.id, 'atelier.goToImplementation');
+  assert.equal(registered[0]?.label, 'Go to Implementation');
+  assert.deepEqual(registered[0]?.keybindings, [2048 | 70]);
+  assert.equal(registered[0]?.contextMenuGroupId, 'navigation');
+
+  registered[0]?.run(mockEditor as unknown as Monaco.editor.ICodeEditor);
+  assert.deepEqual(triggered, [
+    { source: 'atelier.lsp', handlerId: 'editor.action.goToImplementation' },
+  ]);
+});

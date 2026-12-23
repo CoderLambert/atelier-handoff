@@ -18,9 +18,11 @@ import { isWorkbenchVisibleInDom, matchIdeShortcut } from './keyboard-navigation
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
+  activateTabByIndex,
   clearTabExternalChange,
   closeCleanTabs,
   closeEditorTab,
+  cycleEditorTab,
   closeOtherTabs,
   closeTabsToRight,
   closeTabsByPrefix,
@@ -35,6 +37,7 @@ import {
   openOrActivateTab,
   parsePersistedEditorTabs,
   renameTabPath,
+  reopenLastClosedTab,
   serializeEditorTabs,
   updateTabDraft,
   updateTabStat,
@@ -533,8 +536,21 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => updateTabDraft(prev, filePath, nextDraft)),
         markSaved: (filePath, savedContent, options) =>
           updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
-        closeTab: (filePath) =>
-          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
+        closeTab: (filePath, cursor) =>
+          updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath, cursor)),
+        reopenLastClosedTab: () => {
+          let reopenedPath: string | null = null;
+          updateTabsState(projectId, (prev) => {
+            const res = reopenLastClosedTab(prev);
+            reopenedPath = res.reopenedPath;
+            return res.state;
+          });
+          return reopenedPath;
+        },
+        cycleTab: (direction) =>
+          updateTabsState(projectId, (prev) => cycleEditorTab(prev, direction)),
+        activateTabByIndex: (oneBasedIndex) =>
+          updateTabsState(projectId, (prev) => activateTabByIndex(prev, oneBasedIndex)),
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
         closeTabsToRight: (anchorPath) =>

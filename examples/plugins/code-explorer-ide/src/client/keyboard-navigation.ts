@@ -1,12 +1,20 @@
 /**
- * @file 提供 Code Explorer IDE 全局快捷键匹配（Cmd/Ctrl+Shift+F/O）与列表键盘导航（↑/↓/Home/End/Enter/Escape）纯逻辑。
- * @implementation 隔离键盘事件匹配、环形列表索引计算及工作台可见性与编辑器焦点恢复辅助函数，便于无 DOM 单元测试与多视图复用。
- * @updated 2026-12-22T15:50:00-08:00
+ * @file 提供 Code Explorer IDE 全局快捷键匹配（搜索/大纲/导航历史/标签管理/AI 引用）与列表键盘导航（↑/↓/Home/End/Enter/Escape）纯逻辑。
+ * @implementation 隔离键盘事件匹配、环形列表索引计算、可编辑目标判断及工作台可见性与编辑器焦点恢复辅助函数，便于无 DOM 单元测试与多视图复用。
+ * @updated 2026-12-23T03:15:00-08:00
  */
 
 export type IdeShortcutAction = 'focus-search' | 'focus-replace' | 'focus-outline';
 
 export type HistoryNavigationDirection = 'back' | 'forward';
+
+export type EditorTabShortcutAction =
+  | { readonly type: 'close-active-tab' }
+  | { readonly type: 'reopen-closed-tab' }
+  | { readonly type: 'cycle-tab'; readonly direction: 'next' | 'prev' }
+  | { readonly type: 'activate-tab-index'; readonly index: number }
+  | { readonly type: 'save-all-tabs' }
+  | { readonly type: 'quote-to-chat' };
 
 export interface IdeShortcutEventLike {
   readonly metaKey: boolean;
@@ -87,6 +95,20 @@ export function isWorkbenchVisibleInDom(): boolean {
   );
 }
 
+export function isNonEditorEditableTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) {
+    return false;
+  }
+  if (target.closest('.monaco-editor')) {
+    return false;
+  }
+  const tag = target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    return true;
+  }
+  return target.isContentEditable;
+}
+
 export function focusMonacoEditorInput(): boolean {
   if (typeof document === 'undefined') return false;
   const textarea = document.querySelector<HTMLElement>('.monaco-editor textarea.inputarea');
@@ -123,5 +145,77 @@ export function matchHistoryNavigationShortcut(
 export function matchHistoryNavigationMouseButton(button: number): HistoryNavigationDirection | null {
   if (button === 3) return 'back';
   if (button === 4) return 'forward';
+  return null;
+}
+
+function matchesKeyOrCode(event: IdeShortcutEventLike, code: string, lowerKey: string): boolean {
+  if (event.code) return event.code === code;
+  return event.key.toLowerCase() === lowerKey;
+}
+
+function resolveDigit1To9(event: IdeShortcutEventLike): number | null {
+  if (event.code && /^Digit[1-9]$/u.test(event.code)) {
+    return Number(event.code.slice(5));
+  }
+  if (/^[1-9]$/u.test(event.key)) {
+    return Number(event.key);
+  }
+  return null;
+}
+
+export function matchEditorTabShortcut(
+  event: IdeShortcutEventLike,
+  isMac = detectMacPlatform(),
+): EditorTabShortcutAction | null {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+
+  const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+
+  // Cycle active tab: Ctrl+Tab / Ctrl+Shift+Tab (all platforms)
+  if (
+    event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    (event.code === 'Tab' || event.key === 'Tab')
+  ) {
+    return { type: 'cycle-tab', direction: event.shiftKey ? 'prev' : 'next' };
+  }
+
+  // Save All dirty tabs: Cmd+Alt+S (mac) / Ctrl+Alt+S (Linux/Windows)
+  if (primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyS', 's')) {
+    return { type: 'save-all-tabs' };
+  }
+
+  // Add selection/line to AI Chat: Cmd+L (mac) / Ctrl+L (Linux/Windows)
+  if (primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyL', 'l')) {
+    return { type: 'quote-to-chat' };
+  }
+
+  // Close active tab: Cmd/Ctrl+W (desktop) or Alt+W (Web fallback)
+  if (
+    ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
+    !event.shiftKey &&
+    matchesKeyOrCode(event, 'KeyW', 'w')
+  ) {
+    return { type: 'close-active-tab' };
+  }
+
+  // Reopen last closed tab: Cmd/Ctrl+Shift+T (desktop) or Alt+Shift+T (Web fallback)
+  if (
+    ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
+    event.shiftKey &&
+    matchesKeyOrCode(event, 'KeyT', 't')
+  ) {
+    return { type: 'reopen-closed-tab' };
+  }
+
+  // Activate tab by 1-based index: Alt+1..9
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    const digit = resolveDigit1To9(event);
+    if (digit !== null) {
+      return { type: 'activate-tab-index', index: digit };
+    }
+  }
+
   return null;
 }

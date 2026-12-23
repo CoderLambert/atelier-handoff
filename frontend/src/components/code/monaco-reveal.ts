@@ -143,3 +143,20 @@ export function resolvePreloadedModelValue(
   }
   return existing.getValue();
 }
+
+export function registerGoToImplementationAction(
+  editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  label: string,
+): Monaco.IDisposable {
+  return editor.addAction({
+    id: 'atelier.goToImplementation',
+    label,
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F12],
+    contextMenuGroupId: 'navigation',
+    contextMenuOrder: 1.4,
+    run(ed) {
+      ed.trigger('atelier.lsp', 'editor.action.goToImplementation', null);
+    },
+  });
+}

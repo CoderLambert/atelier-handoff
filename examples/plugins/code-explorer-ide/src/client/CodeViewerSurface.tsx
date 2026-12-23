@@ -45,7 +45,10 @@ import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import {
+  detectMacPlatform,
+  isNonEditorEditableTarget,
   isWorkbenchVisibleInDom,
+  matchEditorTabShortcut,
   matchHistoryNavigationMouseButton,
   matchHistoryNavigationShortcut,
   type HistoryNavigationDirection,
@@ -798,7 +801,12 @@ export function CodeViewerSurface({
   );
 
   const saveTabContent = useCallback(
-    async (targetPath: string, textToSave: string, forceOverwrite = false): Promise<boolean> => {
+    async (
+      targetPath: string,
+      textToSave: string,
+      forceOverwrite = false,
+      silent = false,
+    ): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
       if (
@@ -831,11 +839,13 @@ export function CodeViewerSurface({
             mtimeMs: res.data.mtimeMs,
             fileSize: res.data.bytesWritten,
           });
-          sdk.ui.toast({
-            message: `Saved ${basename(targetPath)}`,
-            tone: 'info',
-            durationMs: 1800,
-          });
+          if (!silent) {
+            sdk.ui.toast({
+              message: `Saved ${basename(targetPath)}`,
+              tone: 'info',
+              durationMs: 1800,
+            });
+          }
           return true;
         }
         if (res.reason === 'conflict') {
@@ -881,6 +891,43 @@ export function CodeViewerSurface({
     [filePath, saveTabContent],
   );
 
+  const handleSaveAllDirtyTabs = useCallback(async () => {
+    const dirtyTabs = editorTabs.state.tabs.filter(
+      (tab) => tab.isDirty && !isDependencyReadOnlyPath(tab.path) && !readOnlyPaths.has(tab.path),
+    );
+    if (dirtyTabs.length === 0) {
+      sdk.ui.toast({
+        message: t('editor.noDirtyTabsToSave'),
+        tone: 'info',
+        durationMs: 1800,
+      });
+      return;
+    }
+    let savedCount = 0;
+    let failedCount = 0;
+    for (const tab of dirtyTabs) {
+      const ok = await saveTabContent(tab.path, tab.draftContent, false, true);
+      if (ok) {
+        savedCount += 1;
+      } else {
+        failedCount += 1;
+      }
+    }
+    if (failedCount === 0) {
+      sdk.ui.toast({
+        message: t('editor.savedAllCount', { count: savedCount }),
+        tone: 'info',
+        durationMs: 2000,
+      });
+    } else {
+      sdk.ui.toast({
+        message: t('editor.savedAllPartial', { saved: savedCount, failed: failedCount }),
+        tone: 'warning',
+        durationMs: 3200,
+      });
+    }
+  }, [editorTabs.state.tabs, readOnlyPaths, saveTabContent, sdk, t]);
+
   const handleRequestCloseTab = useCallback(
     (targetPath: string) => {
       const targetTab = getEditorTab(editorTabs.state, targetPath);
@@ -892,7 +939,7 @@ export function CodeViewerSurface({
         return;
       }
       if (pendingClosePath === targetPath) setPendingClosePath(null);
-      editorTabs.closeTab(targetPath);
+      editorTabs.closeTab(targetPath, targetPath === filePath ? cursorRef.current : undefined);
     },
     [editorTabs, filePath, pendingClosePath],
   );
@@ -906,16 +953,22 @@ export function CodeViewerSurface({
     }
     const ok = await saveTabContent(pendingClosePath, targetTab.draftContent, false);
     if (ok) {
-      editorTabs.closeTab(pendingClosePath);
+      editorTabs.closeTab(
+        pendingClosePath,
+        pendingClosePath === filePath ? cursorRef.current : undefined,
+      );
       setPendingClosePath(null);
     }
   }, [editorTabs, pendingClosePath, saveTabContent]);
 
   const handleDiscardAndClose = useCallback(() => {
     if (!pendingClosePath) return;
-    editorTabs.closeTab(pendingClosePath);
+    editorTabs.closeTab(
+      pendingClosePath,
+      pendingClosePath === filePath ? cursorRef.current : undefined,
+    );
     setPendingClosePath(null);
-  }, [editorTabs, pendingClosePath]);
+  }, [editorTabs, filePath, pendingClosePath]);
 
   const handleCopyPath = () => {
     if (!filePath) return;
@@ -1055,14 +1108,79 @@ export function CodeViewerSurface({
     });
   };
 
+  const pendingClosePathRef = useRef(pendingClosePath);
+  pendingClosePathRef.current = pendingClosePath;
+  const handleRequestCloseTabRef = useRef(handleRequestCloseTab);
+  handleRequestCloseTabRef.current = handleRequestCloseTab;
+  const handleSaveAllDirtyTabsRef = useRef(handleSaveAllDirtyTabs);
+  handleSaveAllDirtyTabsRef.current = handleSaveAllDirtyTabs;
+  const handleQuoteToChatRef = useRef(handleQuoteToChat);
+  handleQuoteToChatRef.current = handleQuoteToChat;
+  const editorTabsRef = useRef(editorTabs);
+  editorTabsRef.current = editorTabs;
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isWorkbenchVisibleInDom()) return;
       const dir = matchHistoryNavigationShortcut(event);
-      if (!dir) return;
-      event.preventDefault();
-      event.stopPropagation();
-      executeHistoryNavigation(dir);
+      if (dir) {
+        event.preventDefault();
+        event.stopPropagation();
+        executeHistoryNavigation(dir);
+        return;
+      }
+      const tabAction = matchEditorTabShortcut(event);
+      if (!tabAction) return;
+
+      if (tabAction.type === 'save-all-tabs') {
+        event.preventDefault();
+        event.stopPropagation();
+        void handleSaveAllDirtyTabsRef.current();
+        return;
+      }
+
+      if (pendingClosePathRef.current) return;
+
+      if (tabAction.type === 'quote-to-chat') {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void handleQuoteToChatRef.current();
+        return;
+      }
+
+      if (tabAction.type === 'close-active-tab') {
+        if (!activeFilePathRef.current || isNonEditorEditableTarget(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        handleRequestCloseTabRef.current(activeFilePathRef.current);
+        return;
+      }
+
+      if (tabAction.type === 'reopen-closed-tab') {
+        if (isNonEditorEditableTarget(event.target)) return;
+        const reopened = editorTabsRef.current.reopenLastClosedTab();
+        if (!reopened) return;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+
+      if (tabAction.type === 'cycle-tab') {
+        if (editorTabsRef.current.state.tabs.length <= 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        editorTabsRef.current.cycleTab(tabAction.direction);
+        return;
+      }
+
+      if (tabAction.type === 'activate-tab-index') {
+        if (isNonEditorEditableTarget(event.target)) return;
+        if (tabAction.index > editorTabsRef.current.state.tabs.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        editorTabsRef.current.activateTabByIndex(tabAction.index);
+      }
     };
     const onMouseDown = (event: MouseEvent) => {
       if (!isWorkbenchVisibleInDom()) return;
@@ -1460,7 +1578,7 @@ export function CodeViewerSurface({
                     type="button"
                     className="ce-btn ce-btn-quote"
                     onClick={() => void handleQuoteToChat()}
-                    title={t('editor.quoteToChatTitle')}
+                    title={t('editor.quoteToChatShortcut', { shortcut: detectMacPlatform() ? '⌘L' : 'Ctrl+L' })}
                   >
                     <MessageSquarePlus size={12} aria-hidden="true" />
                     <span>
