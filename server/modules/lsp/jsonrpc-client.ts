@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
- * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-23T01:22:00-08:00
+ * @implementation 负责子进程拉起、initialize/initialized 握手、动态能力注册/注销、文档版本同步、publishDiagnostics 150ms 防抖缓存、definition/typeDefinition/implementation/references/documentHighlight/hover/formatting 查询、AbortSignal 取消与 2s 优雅停机兜底。
+ * @updated 2026-12-23T01:41:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -524,6 +524,7 @@ export async function createStdioLspClient(options: {
     spec.defaultSettings;
   let initializedAtMs = 0;
   let serverHasStaticCapabilities = false;
+  let serverHasStaticNavCapabilities = false;
   const capabilityWaiters = new Set<() => void>();
   const notifyCapabilityChange = () => {
     for (const wake of [...capabilityWaiters]) wake();
@@ -622,6 +623,12 @@ export async function createStdioLspClient(options: {
         supportsDocumentSymbols = true;
       } else if (method === 'textDocument/hover') {
         supportsHover = true;
+      } else if (method === 'textDocument/typeDefinition') {
+        supportsTypeDefinition = true;
+      } else if (method === 'textDocument/implementation') {
+        supportsImplementation = true;
+      } else if (method === 'textDocument/documentHighlight') {
+        supportsDocumentHighlight = true;
       } else if (method === 'textDocument/documentColor') {
         supportsDocumentColor = true;
       } else if (method === 'textDocument/diagnostic') {
@@ -651,6 +658,12 @@ export async function createStdioLspClient(options: {
         supportsCompletionResolve = false;
       } else if (method === 'textDocument/hover') {
         supportsHover = false;
+      } else if (method === 'textDocument/typeDefinition') {
+        supportsTypeDefinition = false;
+      } else if (method === 'textDocument/implementation') {
+        supportsImplementation = false;
+      } else if (method === 'textDocument/documentHighlight') {
+        supportsDocumentHighlight = false;
       } else if (method === 'textDocument/documentColor') {
         supportsDocumentColor = false;
       }
@@ -792,13 +805,17 @@ export async function createStdioLspClient(options: {
                   linkSupport: true,
                 },
                 typeDefinition: {
+                  dynamicRegistration: true,
                   linkSupport: true,
                 },
                 implementation: {
+                  dynamicRegistration: true,
                   linkSupport: true,
                 },
                 references: {},
-                documentHighlight: {},
+                documentHighlight: {
+                  dynamicRegistration: true,
+                },
                 hover: {
                   dynamicRegistration: true,
                   contentFormat: ['markdown', 'plaintext'],
@@ -897,6 +914,10 @@ export async function createStdioLspClient(options: {
     // Servers like @tailwindcss/language-server omit completionProvider on initialize
     // (even if codeActionProvider is static) and dynamically register completion/hover/colorProvider after warmup.
     serverHasStaticCapabilities = supportsCompletion;
+    serverHasStaticNavCapabilities =
+      supportsCompletion ||
+      Boolean(initResult.capabilities?.definitionProvider) ||
+      Boolean(initResult.capabilities?.referencesProvider);
     initializedAtMs = Date.now();
     await connection.sendNotification(InitializedNotification.type, {});
     state = 'ready';
@@ -1215,6 +1236,17 @@ export async function createStdioLspClient(options: {
     },
 
     async getTypeDefinition(relativePath, line, column, signal) {
+      if (disposed) return [];
+      if (!supportsTypeDefinition && !serverHasStaticNavCapabilities) {
+        await waitForDynamicCapability(
+          () => supportsTypeDefinition,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        );
+        if (signal?.aborted) {
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
+        }
+      }
       if (disposed || !supportsTypeDefinition) return [];
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
@@ -1233,6 +1265,17 @@ export async function createStdioLspClient(options: {
     },
 
     async getImplementation(relativePath, line, column, signal) {
+      if (disposed) return [];
+      if (!supportsImplementation && !serverHasStaticNavCapabilities) {
+        await waitForDynamicCapability(
+          () => supportsImplementation,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        );
+        if (signal?.aborted) {
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
+        }
+      }
       if (disposed || !supportsImplementation) return [];
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
@@ -1251,6 +1294,17 @@ export async function createStdioLspClient(options: {
     },
 
     async getDocumentHighlights(relativePath, line, column, signal) {
+      if (disposed) return [];
+      if (!supportsDocumentHighlight && !serverHasStaticNavCapabilities) {
+        await waitForDynamicCapability(
+          () => supportsDocumentHighlight,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        );
+        if (signal?.aborted) {
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
+        }
+      }
       if (disposed || !supportsDocumentHighlight) return [];
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
@@ -1272,7 +1326,8 @@ export async function createStdioLspClient(options: {
         const startLine = Math.max(1, (entry.range.start?.line ?? 0) + 1);
         const startCol = Math.max(1, (entry.range.start?.character ?? 0) + 1);
         const endLine = Math.max(startLine, (entry.range.end?.line ?? 0) + 1);
-        const endCol = Math.max(1, (entry.range.end?.character ?? 0) + 1);
+        const rawEndCol = Math.max(1, (entry.range.end?.character ?? 0) + 1);
+        const endCol = endLine === startLine ? Math.max(startCol, rawEndCol) : rawEndCol;
         const kind: LspDocumentHighlightKind | undefined =
           entry.kind === 1 || entry.kind === 2 || entry.kind === 3 ? entry.kind : undefined;
         results.push({
