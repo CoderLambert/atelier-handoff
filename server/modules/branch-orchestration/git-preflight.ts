@@ -1,7 +1,7 @@
 /**
  * @file 实现云端会话启动前的 Git Preflight 同步校验。
- * @implementation 复用 hardened LocalGit（受限环境、禁 hooks、禁交互、超时控制）校验本地父分支与远端 origin/<parentBranch> 的存在性与精确同步状态，遇到非法分支名或异常 rev-list 输出时 fail-closed。
- * @updated 2026-12-23T01:25:00+08:00
+ * @implementation 复用 hardened LocalGit（受限环境、禁 hooks、禁交互、超时控制）校验本地父分支与远端 origin/<parentBranch> 的存在性与精确同步状态；对非 Git 目录、非法分支名或异常 rev-list 输出统一 fail-closed 返回 GIT_COMMAND_FAILED。
+ * @updated 2026-12-23T01:30:00+08:00
  */
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
@@ -17,15 +17,16 @@ export type GitCommandRunner = (args: string[], cwd: string) => Promise<GitComma
 const safeGitRefToken = /^[^\s\0]+$/;
 const revListCountPattern = /^\s*(\d+)\s+(\d+)\s*$/;
 
-async function defaultRunGit(args: string[], cwd: string): Promise<GitCommandOutput> {
-  try {
-    const git = await LocalGit.open(cwd);
-    const stdout = await git.text(args);
-    return { exitCode: 0, stdout, stderr: '' };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'git command failed';
-    return { exitCode: 1, stdout: '', stderr: message };
-  }
+function createLocalGitRunner(git: LocalGit): GitCommandRunner {
+  return async (args) => {
+    try {
+      const stdout = await git.text(args);
+      return { exitCode: 0, stdout, stderr: '' };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'git command failed';
+      return { exitCode: 1, stdout: '', stderr: message };
+    }
+  };
 }
 
 function isValidRefToken(value: string): boolean {
@@ -41,7 +42,6 @@ export async function runCloudGitPreflight(options: {
   const remoteName = (options.remoteName ?? 'origin').trim();
   const parentBranch = options.parentBranch.trim();
   const remoteRef = `${remoteName || 'origin'}/${parentBranch || '(empty)'}`;
-  const runGit = options.runGit ?? defaultRunGit;
   const issues: GitPreflightIssue[] = [];
 
   if (!isValidRefToken(parentBranch) || !isValidRefToken(remoteName)) {
@@ -57,6 +57,26 @@ export async function runCloudGitPreflight(options: {
       behindCount: 0,
       issues,
     };
+  }
+
+  let runGit = options.runGit;
+  if (!runGit) {
+    try {
+      runGit = createLocalGitRunner(await LocalGit.open(options.repoPath));
+    } catch (error) {
+      issues.push({
+        code: 'GIT_COMMAND_FAILED',
+        message: error instanceof Error ? error.message : '无法打开本地 Git 仓库。',
+      });
+      return {
+        ok: false,
+        parentBranch,
+        remoteRef,
+        aheadCount: 0,
+        behindCount: 0,
+        issues,
+      };
+    }
   }
 
   const localRes = await runGit(
@@ -106,6 +126,7 @@ export async function runCloudGitPreflight(options: {
       'rev-list',
       '--left-right',
       '--count',
+      '--end-of-options',
       `refs/heads/${parentBranch}...refs/remotes/${remoteRef}`,
     ],
     options.repoPath,

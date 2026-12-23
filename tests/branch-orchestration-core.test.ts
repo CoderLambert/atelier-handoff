@@ -4,6 +4,7 @@
  * @updated 2026-12-23T01:25:00+08:00
  */
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
 import { describe, test } from 'node:test';
 import {
   branchTaskCardSchema,
@@ -378,5 +379,15 @@ describe('runCloudGitPreflight', () => {
     assert.equal(result.ok, false);
     assert.equal(result.issues[0]?.code, 'REMOTE_BRANCH_MISSING');
     assert.equal(result.issues[0]?.suggestedCommand, 'git push -u origin feat/new-parent');
+  });
+
+  test('reports GIT_COMMAND_FAILED (not LOCAL_BRANCH_MISSING) when repoPath is not a git repository', async () => {
+    const result = await runCloudGitPreflight({
+      repoPath: tmpdir(),
+      parentBranch: 'main',
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.issues[0]?.code, 'GIT_COMMAND_FAILED');
   });
 });
