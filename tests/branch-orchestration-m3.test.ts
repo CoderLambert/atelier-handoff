@@ -1,0 +1,447 @@
+/**
+ * @file 使用真实临时 Git 仓库端到端验证 M3 单分支隔离验收（PreviewRunner）、多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚。
+ * @implementation 在独立临时目录中创建 bare 远端、主工作区与完全隔离的托管 worktree 根目录，验证零主区污染、越界检测、冲突矩阵、脏树/已推送 fail-closed 拦截及服务/HTTP 闭环。
+ * @updated 2026-12-23T02:05:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { AppError } from '#shared/errors.js';
+import type {
+  BranchTaskCard,
+  BranchTaskStatus,
+  OrchestrationWave,
+  OrchestrationWaveStatus,
+} from '#shared/branch-orchestration/index.js';
+import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import {
+  dryRunMergeWave,
+  mergeWaveToParent,
+  rollbackWaveMerge,
+} from '#server/modules/branch-orchestration/merge-coordinator.js';
+import { runBranchPreviewVerification } from '#server/modules/branch-orchestration/preview-runner.js';
+import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
+
+const execFileAsync = promisify(execFile);
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Atelier Test',
+      GIT_AUTHOR_EMAIL: 'test@atelier.local',
+      GIT_COMMITTER_NAME: 'Atelier Test',
+      GIT_COMMITTER_EMAIL: 'test@atelier.local',
+    },
+  });
+  return stdout.trim();
+}
+
+async function setupTempGitFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-m3-'));
+  const remoteDir = join(root, 'origin.git');
+  const repoDir = join(root, 'repo');
+  const worktreeRoot = join(root, 'managed-worktrees');
+  mkdirSync(remoteDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  mkdirSync(worktreeRoot, { recursive: true });
+
+  await git(remoteDir, ['init', '--bare']);
+  await git(repoDir, ['init', '-b', 'main']);
+  await git(repoDir, ['remote', 'add', 'origin', remoteDir]);
+  await git(repoDir, ['config', 'user.name', 'Atelier Test']);
+  await git(repoDir, ['config', 'user.email', 'test@atelier.local']);
+
+  mkdirSync(join(repoDir, 'src/a'), { recursive: true });
+  mkdirSync(join(repoDir, 'src/b'), { recursive: true });
+  writeFileSync(join(repoDir, 'README.md'), '# Base Repo\n', 'utf-8');
+  writeFileSync(join(repoDir, 'src/a/mod.txt'), 'base-a\n', 'utf-8');
+  writeFileSync(join(repoDir, 'src/b/mod.txt'), 'base-b\n', 'utf-8');
+  writeFileSync(join(repoDir, 'package-lock.json'), '{"lockfileVersion":3,"v":1}\n', 'utf-8');
+  await git(repoDir, ['add', '.']);
+  await git(repoDir, ['commit', '-m', 'chore: initial base']);
+  await git(repoDir, ['push', '-u', 'origin', 'main']);
+  const baseCommit = await git(repoDir, ['rev-parse', 'HEAD']);
+
+  // Create branch feat/a touching src/a/mod.txt
+  await git(repoDir, ['checkout', '-b', 'feat/a', 'main']);
+  writeFileSync(join(repoDir, 'src/a/mod.txt'), 'updated-a\n', 'utf-8');
+  await git(repoDir, ['add', 'src/a/mod.txt']);
+  await git(repoDir, ['commit', '-m', 'feat(a): update module a']);
+  await git(repoDir, ['push', '-u', 'origin', 'feat/a']);
+
+  // Create branch feat/b touching src/b/mod.txt
+  await git(repoDir, ['checkout', '-b', 'feat/b', 'main']);
+  writeFileSync(join(repoDir, 'src/b/mod.txt'), 'updated-b\n', 'utf-8');
+  await git(repoDir, ['add', 'src/b/mod.txt']);
+  await git(repoDir, ['commit', '-m', 'feat(b): update module b']);
+  await git(repoDir, ['push', '-u', 'origin', 'feat/b']);
+
+  // Create branch feat/conflict touching src/a/mod.txt (conflicts with feat/a) + out-of-scope README.md
+  await git(repoDir, ['checkout', '-b', 'feat/conflict', 'main']);
+  writeFileSync(join(repoDir, 'src/a/mod.txt'), 'conflicting-a\n', 'utf-8');
+  writeFileSync(join(repoDir, 'README.md'), '# Unexpected edit\n', 'utf-8');
+  await git(repoDir, ['add', '.']);
+  await git(repoDir, ['commit', '-m', 'feat(conflict): conflicting edit']);
+  await git(repoDir, ['push', '-u', 'origin', 'feat/conflict']);
+
+  // Return main repo to main branch
+  await git(repoDir, ['checkout', 'main']);
+
+  return {
+    root,
+    remoteDir,
+    repoDir,
+    worktreeRoot,
+    baseCommit,
+    cleanup() {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+function createMemoryRepo(): BranchOrchestrationRepository {
+  const waves = new Map<string, OrchestrationWave>();
+  const tasks = new Map<string, BranchTaskCard>();
+  return {
+    createWave(wave) {
+      waves.set(wave.id, { ...wave });
+      return { ...wave };
+    },
+    createWaveWithTasks(wave, initialTasks) {
+      waves.set(wave.id, { ...wave });
+      for (const task of initialTasks) tasks.set(task.id, { ...task });
+      return { wave: { ...wave }, tasks: initialTasks.map((t) => ({ ...t })) };
+    },
+    getWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      return w && w.projectId === projectId ? { ...w } : undefined;
+    },
+    listWavesByProject(projectId) {
+      return [...waves.values()].filter((w) => w.projectId === projectId);
+    },
+    updateWaveStatus(
+      projectId,
+      waveId,
+      status: OrchestrationWaveStatus,
+      updatedAt,
+      checkpointCommit,
+    ) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.set(waveId, {
+        ...w,
+        status,
+        updatedAt,
+        checkpointCommit: checkpointCommit !== undefined ? checkpointCommit : w.checkpointCommit,
+      });
+      return true;
+    },
+    deleteWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.delete(waveId);
+      for (const [id, t] of tasks) {
+        if (t.waveId === waveId) tasks.delete(id);
+      }
+      return true;
+    },
+    upsertTask(task) {
+      tasks.set(task.id, { ...task });
+      return { ...task };
+    },
+    listTasksByWave(waveId) {
+      return [...tasks.values()].filter((t) => t.waveId === waveId);
+    },
+    getTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      return t && t.waveId === waveId ? { ...t } : undefined;
+    },
+    updateTaskStatus(waveId, taskId, status: BranchTaskStatus, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, status, updatedAt });
+      return true;
+    },
+    bindTaskTicket(waveId, taskId, ticketId, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, ticketId, updatedAt });
+      return true;
+    },
+    deleteTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.delete(taskId);
+      return true;
+    },
+  };
+}
+
+describe('M3 PreviewRunner (isolated managed worktree verification)', () => {
+  test('verifies a clean branch in an isolated out-of-repo worktree without touching main repo and cleans up', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      const res = await runBranchPreviewVerification({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        baseCommit: fixture.baseCommit,
+        branchName: 'feat/a',
+        exclusivePaths: ['src/a/**'],
+        sharedAppendPaths: [],
+        verificationCommands: [
+          "node -e \"const fs = require('fs'); if (!fs.readFileSync('src/a/mod.txt', 'utf8').includes('updated-a')) process.exit(1); if (!process.env.ATELIER_DATA_DIR) process.exit(2); console.log('verified-a');\"",
+        ],
+      });
+
+      assert.equal(res.ok, true);
+      assert.deepEqual(res.changedFiles, ['src/a/mod.txt']);
+      assert.deepEqual(res.outOfScopeFiles, []);
+      assert.equal(res.lockfileChanged, false);
+      assert.equal(res.commandResults.length, 1);
+      assert.equal(res.commandResults[0]?.exitCode, 0);
+      assert.match(res.commandResults[0]?.output ?? '', /verified-a/);
+
+      // Main repo remains on main at baseCommit
+      assert.equal(await git(fixture.repoDir, ['branch', '--show-current']), 'main');
+      assert.equal(await git(fixture.repoDir, ['rev-parse', 'HEAD']), fixture.baseCommit);
+
+      // Ephemeral preview worktree was cleaned up
+      const dir = join(fixture.worktreeRoot, 'branch-orchestration');
+      const remaining = existsSync(dir) ? readdirSync(dir) : [];
+      assert.deepEqual(remaining, []);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('detects out-of-scope file edits and rejects overlapping worktree root', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      await assert.rejects(
+        () =>
+          runBranchPreviewVerification({
+            repoPath: fixture.repoDir,
+            worktreeRoot: join(fixture.repoDir, '.worktrees'),
+            baseCommit: fixture.baseCommit,
+            branchName: 'feat/a',
+            exclusivePaths: ['src/a/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_DIRECTORY_OVERLAP',
+      );
+
+      const res = await runBranchPreviewVerification({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        baseCommit: fixture.baseCommit,
+        branchName: 'feat/conflict',
+        exclusivePaths: ['src/a/**'],
+        sharedAppendPaths: [],
+        verificationCommands: [],
+      });
+
+      assert.equal(res.ok, false);
+      assert.deepEqual(res.outOfScopeFiles, ['README.md']);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe('M3 MergeCoordinator (Dry-Run Matrix, Checkpoint Merge, and Revert/Reset Rollback)', () => {
+  test('dryRunMergeWave builds green matrix for clean branches and flags conflictedFiles without mutating main', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      const green = await dryRunMergeWave({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        parentBranch: 'main',
+        targets: [
+          { taskId: 't-a', branchName: 'feat/a' },
+          { taskId: 't-b', branchName: 'feat/b' },
+        ],
+        runIntegrationCommands: [
+          "node -e \"const fs = require('fs'); const a = fs.readFileSync('src/a/mod.txt','utf8'); const b = fs.readFileSync('src/b/mod.txt','utf8'); if (!a.includes('updated-a') || !b.includes('updated-b')) process.exit(1);\"",
+        ],
+      });
+      assert.equal(green.ok, true);
+      assert.equal(green.entries.length, 2);
+      assert.equal(green.entries[0]?.ok, true);
+      assert.equal(green.entries[1]?.ok, true);
+      assert.equal(green.integrationResults[0]?.exitCode, 0);
+
+      const conflict = await dryRunMergeWave({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        parentBranch: 'main',
+        targets: [
+          { taskId: 't-a', branchName: 'feat/a' },
+          { taskId: 't-c', branchName: 'feat/conflict' },
+        ],
+      });
+      assert.equal(conflict.ok, false);
+      assert.equal(conflict.entries[0]?.ok, true);
+      assert.equal(conflict.entries[1]?.ok, false);
+      assert.deepEqual(conflict.entries[1]?.conflictedFiles, ['src/a/mod.txt']);
+
+      // Main repo HEAD is untouched
+      assert.equal(await git(fixture.repoDir, ['rev-parse', 'HEAD']), fixture.baseCommit);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('mergeWaveToParent records checkpointCommit, merges cleanly, and rollbackWaveMerge reverts via git revert -m 1', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      // Dirty working tree must fail closed
+      writeFileSync(join(fixture.repoDir, 'README.md'), '# dirty\n', 'utf-8');
+      await assert.rejects(
+        () =>
+          mergeWaveToParent({
+            repoPath: fixture.repoDir,
+            worktreeRoot: fixture.worktreeRoot,
+            parentBranch: 'main',
+            targets: [{ taskId: 't-a', branchName: 'feat/a' }],
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_WORKTREE_DIRTY',
+      );
+      await git(fixture.repoDir, ['checkout', '--', 'README.md']);
+
+      const merged = await mergeWaveToParent({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        parentBranch: 'main',
+        targets: [
+          { taskId: 't-a', branchName: 'feat/a' },
+          { taskId: 't-b', branchName: 'feat/b' },
+        ],
+      });
+
+      assert.equal(merged.ok, true);
+      assert.equal(merged.checkpointCommit, fixture.baseCommit);
+      assert.equal(merged.mergeCommits.length, 2);
+      assert.notEqual(merged.headCommit, fixture.baseCommit);
+
+      // Push merged main so reset is blocked while revert succeeds
+      await git(fixture.repoDir, ['push', 'origin', 'main']);
+
+      await assert.rejects(
+        () =>
+          rollbackWaveMerge({
+            repoPath: fixture.repoDir,
+            parentBranch: 'main',
+            checkpointCommit: merged.checkpointCommit,
+            strategy: 'reset',
+            confirmReset: true,
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_RESET_BLOCKED_PUSHED',
+      );
+
+      const reverted = await rollbackWaveMerge({
+        repoPath: fixture.repoDir,
+        parentBranch: 'main',
+        checkpointCommit: merged.checkpointCommit,
+        strategy: 'revert',
+      });
+
+      assert.equal(reverted.strategy, 'revert');
+      assert.equal(reverted.revertedCommits.length, 2);
+      const diffAgainstCheckpoint = await git(fixture.repoDir, [
+        'diff',
+        merged.checkpointCommit,
+        'HEAD',
+      ]);
+      assert.equal(diffAgainstCheckpoint, '');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe('BranchOrchestrationService M3 lifecycle integration', () => {
+  test('verifies tasks, blocks merging unverified tasks, merges verified tasks with checkpoint, and rolls back', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      const repo = createMemoryRepo();
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-m3',
+        title: 'M3 E2E Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            id: 't-a',
+            title: 'Feature A',
+            branchName: 'feat/a',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/a/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Build A',
+            dependsOnTaskIds: [],
+          },
+          {
+            id: 't-b',
+            title: 'Feature B',
+            branchName: 'feat/b',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/b/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'Build B',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+
+      // Merging before verification must fail closed
+      await assert.rejects(
+        () => service.mergeWave('proj-m3', created.wave.id, {}),
+        (err: unknown) => err instanceof AppError && err.code === 'BRANCH_NO_VERIFIED_TASKS',
+      );
+
+      const vA = await service.verifyTask('proj-m3', created.wave.id, 't-a', {});
+      assert.equal(vA.ok, true);
+      assert.equal(vA.task.status, 'verified');
+      assert.equal(vA.task.gitState?.latestCommit, vA.headCommit);
+
+      const vB = await service.verifyTask('proj-m3', created.wave.id, 't-b', {});
+      assert.equal(vB.ok, true);
+      assert.equal(vB.task.status, 'verified');
+
+      const dryRun = await service.dryRunMergeWave('proj-m3', created.wave.id, {});
+      assert.equal(dryRun.ok, true);
+      assert.equal(dryRun.entries.length, 2);
+
+      const merged = await service.mergeWave('proj-m3', created.wave.id, {});
+      assert.equal(merged.ok, true);
+      assert.equal(merged.detail.wave.status, 'merged');
+      assert.equal(merged.detail.wave.checkpointCommit, fixture.baseCommit);
+      assert.equal(
+        merged.detail.tasks.every((t) => t.status === 'merged'),
+        true,
+      );
+
+      const rolledBack = await service.rollbackWaveMerge('proj-m3', created.wave.id, {
+        strategy: 'revert',
+      });
+      assert.equal(rolledBack.strategy, 'revert');
+      assert.equal(rolledBack.detail.wave.status, 'active');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});

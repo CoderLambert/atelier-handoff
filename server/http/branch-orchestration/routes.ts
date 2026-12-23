@@ -1,15 +1,19 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
- * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转以及云端批量发射接口，全部经共享 Zod schema 严格校验。
- * @updated 2026-12-23T01:35:00+08:00
+ * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转、云端批量发射，以及 M3 单分支隔离验证、Dry-Run 预合并、Checkpoint 安全合并与回滚接口，全部经共享 Zod schema 严格校验。
+ * @updated 2026-12-23T02:08:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
   createBranchTaskInputSchema,
   createWaveRequestSchema,
+  dryRunMergeWaveRequestSchema,
   launchWaveCloudTasksRequestSchema,
+  mergeWaveRequestSchema,
+  rollbackWaveMergeRequestSchema,
   updateTaskStatusRequestSchema,
   updateWaveStatusRequestSchema,
+  verifyBranchTaskRequestSchema,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationService } from '#server/modules/branch-orchestration/index.js';
 import { body } from '../body.js';
@@ -103,6 +107,17 @@ export function createBranchOrchestrationRoutes(service: BranchOrchestrationServ
       });
     }
 
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/verify?projectId=...
+    if (method === 'POST' && parts.length === 7 && parts[4] === 'tasks' && parts[6] === 'verify') {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = verifyBranchTaskRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.verifyTask(projectId, waveId, taskId, input, signal));
+      });
+    }
+
     // POST /api/branch-orchestration/waves/:waveId/launch-cloud?projectId=...
     if (method === 'POST' && parts.length === 5 && parts[4] === 'launch-cloud') {
       return withClientDisconnect(res, async (signal) => {
@@ -110,6 +125,33 @@ export function createBranchOrchestrationRoutes(service: BranchOrchestrationServ
         const input = launchWaveCloudTasksRequestSchema.parse(await body(req, 128 * 1024));
         const response = await service.launchCloudTasks(projectId, waveId, input, signal);
         return json(res, response);
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/dry-run-merge?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'dry-run-merge') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = dryRunMergeWaveRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.dryRunMergeWave(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/merge?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'merge') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = mergeWaveRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.mergeWave(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/rollback?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'rollback') {
+      return withClientDisconnect(res, async () => {
+        const projectId = requireProjectId(url);
+        const input = rollbackWaveMergeRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.rollbackWaveMerge(projectId, waveId, input));
       });
     }
 

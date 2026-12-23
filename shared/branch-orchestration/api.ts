@@ -80,3 +80,98 @@ export const launchWaveCloudTasksResponseSchema = z.strictObject({
   detail: branchWaveDetailSchema,
 });
 export type LaunchWaveCloudTasksResponse = z.infer<typeof launchWaveCloudTasksResponseSchema>;
+
+export const verificationCommandResultSchema = z.strictObject({
+  command: z.string(),
+  exitCode: z.int(),
+  timedOut: z.boolean(),
+  durationMs: z.number().nonnegative(),
+  output: z.string(),
+});
+export type VerificationCommandResult = z.infer<typeof verificationCommandResultSchema>;
+
+export const verifyBranchTaskRequestSchema = z.strictObject({
+  remoteName: z.string().trim().min(1).max(128).optional(),
+  fetchRemote: z.boolean().optional(),
+  commandTimeoutMs: z.int().min(1_000).max(600_000).optional(),
+});
+export type VerifyBranchTaskRequest = z.infer<typeof verifyBranchTaskRequestSchema>;
+
+export const verifyBranchTaskResponseSchema = z.strictObject({
+  ok: z.boolean(),
+  task: branchTaskCardSchema,
+  detail: branchWaveDetailSchema,
+  headCommit: z.string(),
+  changedFiles: z.array(z.string()),
+  outOfScopeFiles: z.array(z.string()),
+  lockfileChanged: z.boolean(),
+  commandResults: z.array(verificationCommandResultSchema),
+});
+export type VerifyBranchTaskResponse = z.infer<typeof verifyBranchTaskResponseSchema>;
+
+export const mergeMatrixEntrySchema = z.strictObject({
+  taskId: z.string(),
+  branchName: z.string(),
+  headCommit: z.string(),
+  ok: z.boolean(),
+  conflictedFiles: z.array(z.string()),
+  message: z.string().optional(),
+});
+export type MergeMatrixEntry = z.infer<typeof mergeMatrixEntrySchema>;
+
+export const dryRunMergeWaveRequestSchema = z.strictObject({
+  taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
+  remoteName: z.string().trim().min(1).max(128).optional(),
+  runIntegrationCommands: z.array(z.string().trim().min(1)).max(8).optional(),
+  commandTimeoutMs: z.int().min(1_000).max(600_000).optional(),
+});
+export type DryRunMergeWaveRequest = z.infer<typeof dryRunMergeWaveRequestSchema>;
+
+export const dryRunMergeWaveResponseSchema = z.strictObject({
+  ok: z.boolean(),
+  parentBranch: z.string(),
+  parentHead: z.string(),
+  entries: z.array(mergeMatrixEntrySchema),
+  integrationResults: z.array(verificationCommandResultSchema),
+});
+export type DryRunMergeWaveResponse = z.infer<typeof dryRunMergeWaveResponseSchema>;
+
+export const mergeWaveRequestSchema = z.strictObject({
+  taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
+  remoteName: z.string().trim().min(1).max(128).optional(),
+  allowNonVerified: z.boolean().optional(),
+});
+export type MergeWaveRequest = z.infer<typeof mergeWaveRequestSchema>;
+
+export const mergeWaveResponseSchema = z.strictObject({
+  ok: z.boolean(),
+  parentBranch: z.string(),
+  checkpointCommit: z.string(),
+  headCommit: z.string(),
+  mergedTaskIds: z.array(z.string()),
+  mergeCommits: z.array(
+    z.strictObject({
+      taskId: z.string(),
+      branchName: z.string(),
+      mergeCommit: z.string(),
+    }),
+  ),
+  detail: branchWaveDetailSchema,
+});
+export type MergeWaveResponse = z.infer<typeof mergeWaveResponseSchema>;
+
+export const rollbackWaveMergeRequestSchema = z.strictObject({
+  remoteName: z.string().trim().min(1).max(128).optional(),
+  strategy: z.enum(['auto', 'revert', 'reset']).optional(),
+  confirmReset: z.boolean().optional(),
+});
+export type RollbackWaveMergeRequest = z.infer<typeof rollbackWaveMergeRequestSchema>;
+
+export const rollbackWaveMergeResponseSchema = z.strictObject({
+  strategy: z.enum(['revert', 'reset']),
+  previousHead: z.string(),
+  currentHead: z.string(),
+  revertedCommits: z.array(z.string()),
+  detail: branchWaveDetailSchema,
+});
+export type RollbackWaveMergeResponse = z.infer<typeof rollbackWaveMergeResponseSchema>;
