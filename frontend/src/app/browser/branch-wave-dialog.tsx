@@ -419,11 +419,29 @@ export function BranchWaveDialog({
         payload: { items, extendMaxTurns: true },
       });
       const okCount = res.results.filter((r) => r.ok).length;
-      setActionNotice(
-        t('branchWaves.docDeltaDispatched', { ok: okCount, total: res.results.length }),
-        waveId,
-      );
-      setDocDiffPlan(null);
+      const failedItems = res.results.filter((r) => !r.ok);
+      if (okCount > 0) {
+        setActionNotice(
+          t('branchWaves.docDeltaDispatched', { ok: okCount, total: res.results.length }),
+          waveId,
+        );
+      }
+      if (failedItems.length > 0) {
+        setLocalError(
+          failedItems.map((f) => `${f.taskId}: ${f.error ?? 'failed'}`).join(' | '),
+          waveId,
+        );
+        const failedIds = new Set(failedItems.map((f) => f.taskId));
+        setDocDeltaSelected((prev) => {
+          const next: Record<string, boolean> = {};
+          for (const key of Object.keys(prev)) {
+            next[key] = failedIds.has(key);
+          }
+          return next;
+        });
+      } else {
+        setDocDiffPlan(null);
+      }
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error), waveId);
     }
@@ -453,33 +471,47 @@ export function BranchWaveDialog({
 
   const cleanupMutateRef = useRef(cleanupMerged.mutateAsync);
   cleanupMutateRef.current = cleanupMerged.mutateAsync;
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
+  const tRef = useRef(t);
+  tRef.current = t;
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
 
-  function cancelPendingCleanup() {
+  const cancelPendingCleanup = useCallback(() => {
     if (cleanupTimerRef.current) {
       clearTimeout(cleanupTimerRef.current);
       cleanupTimerRef.current = null;
     }
     setPendingCleanup(null);
-  }
+  }, []);
 
   function scheduleCleanupMerged(waveId: string, taskIds: string[]) {
     if (taskIds.length === 0) return;
     cancelPendingCleanup();
     setLocalError(null);
+    const scheduledProjectId = projectIdRef.current;
     setPendingCleanup({ waveId, taskIds });
     cleanupTimerRef.current = setTimeout(() => {
       cleanupTimerRef.current = null;
       setPendingCleanup(null);
+      if (projectIdRef.current !== scheduledProjectId) return;
       void cleanupMutateRef
         .current(waveId)
         .then(async (res) => {
+          let closedTabsCount = 0;
           for (const tabId of res.closedTabIds) {
-            await bridge.command(projectId, 'close-tab', tabId).catch(() => undefined);
+            try {
+              await bridgeRef.current.command(scheduledProjectId, 'close-tab', tabId);
+              closedTabsCount += 1;
+            } catch {
+              // Tab may already be closed; do not over-report closed count.
+            }
           }
           setActionNotice(
-            t('branchWaves.cleanupDoneNotice', {
+            tRef.current('branchWaves.cleanupDoneNotice', {
               count: res.cleanedTaskIds.length,
-              tabs: res.closedTabIds.length,
+              tabs: closedTabsCount,
             }),
             waveId,
           );
@@ -489,6 +521,11 @@ export function BranchWaveDialog({
         });
     }, 5_000);
   }
+
+  useEffect(() => {
+    cancelPendingCleanup();
+    setConfirmCloseTaskId(null);
+  }, [projectId, cancelPendingCleanup]);
 
   useEffect(() => {
     return () => {
@@ -675,6 +712,7 @@ export function BranchWaveDialog({
                       setPreflightWaveId(null);
                       setDryRunWaveId(null);
                       setPendingConfirm(null);
+                      setConfirmCloseTaskId(null);
                       setActionNotice(null);
                       setCopiedCmd(false);
                     }}
@@ -1329,6 +1367,9 @@ export function BranchWaveDialog({
                             {selected ? (
                               <Textarea
                                 rows={3}
+                                aria-label={t('branchWaves.docDeltaPromptLabel', {
+                                  branch: draft.branchName,
+                                })}
                                 className="text-xs font-mono"
                                 value={docDeltaPrompts[draft.taskId] ?? draft.suggestedPrompt}
                                 onChange={(e) =>
@@ -1619,32 +1660,33 @@ export function BranchWaveDialog({
                                         {failed.output.slice(-600)}
                                       </pre>
                                     ) : null}
-                                    {task.executor === 'cloud-web' &&
-                                    task.cloudBinding?.tabId &&
-                                    task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
-                                      <div className="pt-1">
-                                        <Button
-                                          type="button"
-                                          size="xs"
-                                          variant="outline"
-                                          disabled={
-                                            feedbackSendingTaskId === task.id || isGitActionPending
-                                          }
-                                          onClick={() =>
-                                            void handleFeedbackFailure(
-                                              detail.wave.id,
-                                              task.id,
-                                              task.branchName,
-                                            )
-                                          }
-                                        >
-                                          <Send className="h-3 w-3 mr-1" aria-hidden="true" />
-                                          {feedbackSendingTaskId === task.id
-                                            ? t('branchWaves.sendingFeedback')
-                                            : t('branchWaves.feedbackFailure')}
-                                        </Button>
-                                      </div>
-                                    ) : null}
+                                  </div>
+                                ) : null}
+                                {(failed || verifyRes.outOfScopeFiles.length > 0) &&
+                                task.executor === 'cloud-web' &&
+                                task.cloudBinding?.tabId &&
+                                task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
+                                  <div className="pt-0.5">
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      disabled={
+                                        feedbackSendingTaskId === task.id || isGitActionPending
+                                      }
+                                      onClick={() =>
+                                        void handleFeedbackFailure(
+                                          detail.wave.id,
+                                          task.id,
+                                          task.branchName,
+                                        )
+                                      }
+                                    >
+                                      <Send className="h-3 w-3 mr-1" aria-hidden="true" />
+                                      {feedbackSendingTaskId === task.id
+                                        ? t('branchWaves.sendingFeedback')
+                                        : t('branchWaves.feedbackFailure')}
+                                    </Button>
                                   </div>
                                 ) : null}
                               </>
@@ -1808,7 +1850,7 @@ export function BranchWaveDialog({
                                       .mutateAsync({ waveId: targetWaveId, taskId: task.id })
                                       .then((res) => {
                                         const failed = res.commandResults.find(
-                                          (c) => c.exitCode !== 0,
+                                          (c) => c.exitCode !== 0 || c.timedOut,
                                         );
                                         setVerifyResultsByTask((prev) => ({
                                           ...prev,
@@ -1875,7 +1917,14 @@ export function BranchWaveDialog({
                                 {t('branchWaves.reopenTask')}
                               </Button>
                             ) : confirmCloseTaskId === task.id ? (
-                              <div className="flex items-center gap-1.5">
+                              <div
+                                className="flex flex-wrap items-center gap-1.5"
+                                role="region"
+                                aria-label={t('branchWaves.confirmCloseTask')}
+                              >
+                                <span className="text-[11px] text-muted-foreground">
+                                  {t('branchWaves.confirmCloseHint')}
+                                </span>
                                 <Button
                                   type="button"
                                   size="xs"

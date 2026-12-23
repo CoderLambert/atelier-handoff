@@ -138,17 +138,17 @@ export async function computeDesignDocDiffPlan(options: {
   tasks: readonly BranchTaskCard[];
   signal?: AbortSignal;
 }): Promise<PlanDesignDocDiffResponse> {
+  const baseCommit = options.baseCommit.trim();
+  if (!/^[0-9a-f]{7,64}$/i.test(baseCommit)) {
+    throw new AppError('GIT_REF_INVALID', `非法的基线提交 SHA：${options.baseCommit}`, 400);
+  }
   const relPath = resolveSafeDesignDocRelativePath(options.repoPath, options.designDocPath);
 
-  const { stdout } = await execFile(
-    'git',
-    ['diff', '--unified=3', options.baseCommit, '--', relPath],
-    {
-      cwd: options.repoPath,
-      signal: options.signal,
-      maxBuffer: 2 * 1024 * 1024,
-    },
-  );
+  const { stdout } = await execFile('git', ['diff', '--unified=3', baseCommit, '--', relPath], {
+    cwd: options.repoPath,
+    signal: options.signal,
+    maxBuffer: 2 * 1024 * 1024,
+  });
 
   const diffText = stdout.trim();
   if (!diffText) {

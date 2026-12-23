@@ -1140,12 +1140,11 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           });
         }
       } else {
-        // Local worktree or not-yet-launched cloud task: append delta note into promptText.
-        const mergedPrompt =
-          `${task.promptText ? `${task.promptText}\n\n` : ''}--- 增量文档变更 ---\n${item.promptText}`.slice(
-            0,
-            32_000,
-          );
+        // Local worktree or not-yet-launched cloud task: append delta note into promptText (preserving new delta).
+        const deltaSection = `--- 增量文档变更 ---\n${item.promptText}`.slice(0, 32_000);
+        const maxPrefixLen = Math.max(0, 32_000 - deltaSection.length - 2);
+        const prefix = task.promptText ? task.promptText.slice(0, maxPrefixLen) : '';
+        const mergedPrompt = prefix ? `${prefix}\n\n${deltaSection}` : deltaSection;
         deps.repo.upsertTask({
           ...task,
           promptText: mergedPrompt,
@@ -1180,13 +1179,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         })()
       : undefined;
 
+    const timestamp = now();
     deps.repo.upsertTask({
       ...task,
       status: 'closed',
       ...(nextCloudBinding !== undefined ? { cloudBinding: nextCloudBinding } : {}),
       pendingApproval: null,
-      updatedAt: now(),
+      updatedAt: timestamp,
     });
+    reconcileConflictStatuses(wave.id, timestamp);
 
     return {
       taskId: task.id,
@@ -1205,13 +1206,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     if (task.status !== 'closed') {
       throw new AppError('BRANCH_TASK_NOT_CLOSED', '仅已关闭的任务支持重新打开。', 409);
     }
+    const timestamp = now();
     watcher.clearTask(task.id);
     deps.repo.upsertTask({
       ...task,
       status: 'draft',
       pendingApproval: null,
-      updatedAt: now(),
+      updatedAt: timestamp,
     });
+    reconcileConflictStatuses(wave.id, timestamp);
     return buildWaveDetail(requireWave(projectId, wave.id));
   }
 

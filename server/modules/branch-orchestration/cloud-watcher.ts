@@ -46,7 +46,7 @@ const REJECT_LABEL_PATTERNS = [
 ];
 
 const HIGH_RISK_CONTEXT_PATTERN =
-  /\b(push\s+--force|force\s+push|rm\s+-rf|delete|drop\s+table|reset\s+--hard|deploy|production|publish|sudo|npm\s+install|git\s+push)\b|强制推送|删除|生产环境|清空/i;
+  /\b(push\s+--force|force\s+push|rm\s+-rf|rm\b|delete|drop\s+table|drop\s+|reset\s+--hard|deploy|production|publish|sudo|npm\s+install|git\s+push|curl|wget|chmod|chown|eval|secret|token|password|overwrite)\b|\.env\b|\|\s*(?:ba)?sh\b|强制推送|删除|生产环境|清空/i;
 
 const LOW_RISK_CONTEXT_PATTERN =
   /\b(test|lint|read|inspect|view|search|diff|status|plan|sandbox)\b|单测|测试|读取|查看|检查/i;
@@ -594,12 +594,11 @@ export async function remoteApproveLowRiskCloudAction(options: {
     );
   }
 
-  const targetAction =
-    (options.actionName
-      ? pendingApproval.actions.find(
-          (a) => a.kind === 'approve' && a.name.trim() === options.actionName?.trim(),
-        )
-      : undefined) ?? pendingApproval.actions.find((a) => a.kind === 'approve');
+  const targetAction = options.actionName
+    ? pendingApproval.actions.find(
+        (a) => a.kind === 'approve' && a.name.trim() === options.actionName?.trim(),
+      )
+    : pendingApproval.actions.find((a) => a.kind === 'approve');
   if (!targetAction) {
     throw new AppError(
       'APPROVAL_ACTION_NOT_FOUND',
@@ -640,11 +639,27 @@ export async function remoteApproveLowRiskCloudAction(options: {
     },
     options.signal,
   );
-  const freshRef = parseSnapshotFirstRef(findSnap.text ?? '');
+  const findText = findSnap.text ?? '';
+  const findUrl = parseSnapshotUrl(findText);
+  if (findUrl && options.provider.isAuthWallUrl(findUrl)) {
+    throw new AppError(
+      'CLOUD_AUTH_REQUIRED',
+      '当前云端会话已跳转到登录/验证页，已阻止远程批准；请先单标签人工接管完成登录。',
+      409,
+    );
+  }
+  const enabledRefs = findText
+    .split('\n')
+    .filter((line) => !line.includes('[disabled]'))
+    .map((line) => /\[ref=(r[1-9]\d*-[1-9]\d*)\]/.exec(line)?.[1])
+    .filter((ref): ref is string => Boolean(ref));
+  const freshRef = enabledRefs.length === 1 ? enabledRefs[0] : undefined;
   if (!freshRef) {
     throw new AppError(
       'APPROVAL_DRIFT_DETECTED',
-      `未能定位待批准按钮「${targetAction.name}」，请单标签人工接管。`,
+      enabledRefs.length > 1
+        ? `页面存在多个同名批准按钮「${targetAction.name}」，为防误点已中止，请单标签人工接管。`
+        : `未能定位待批准按钮「${targetAction.name}」，请单标签人工接管。`,
       409,
     );
   }

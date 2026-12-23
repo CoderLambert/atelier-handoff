@@ -488,4 +488,12 @@ export const browser = {
     'Cleaned {{count}} merged branch(es) ({{tabs}} tab(s) closed)',
   ],
   'branchWaves.confirmCloseTask': ['确认关闭', 'Confirm close'],
+  'branchWaves.confirmCloseHint': [
+    '将停止监听并关闭关联标签页，保留会话链接以便重开',
+    'Stops watcher and closes bound tab while preserving session link',
+  ],
+  'branchWaves.docDeltaPromptLabel': [
+    '{{branch}} 的增量派发指令',
+    'Incremental delta prompt for {{branch}}',
+  ],
 } as const;
