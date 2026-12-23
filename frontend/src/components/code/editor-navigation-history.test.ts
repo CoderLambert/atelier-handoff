@@ -16,6 +16,7 @@ import {
   pruneNavigationPath,
   recordNavigationOrigin,
   remapNavigationPath,
+  rollbackNavigationOrigin,
   SAME_FILE_MERGE_LINE_THRESHOLD,
 } from './editor-navigation-history';
 
@@ -180,4 +181,35 @@ test('EditorNavigationHistoryStore isolates projects and suppresses recording wh
   assert.ok(notifications >= 3);
 
   unsub();
+});
+
+test('rollbackNavigationOrigin drops self-entry from opposite stack when deleted-file auto-skip falls back to origin', () => {
+  const store = createEditorNavigationHistoryStore();
+  // User was on deleted.ts:10, jumped to B.ts:20
+  store.recordOrigin('proj-1', { path: 'src/deleted.ts', line: 10, column: 1 });
+  // Back pops deleted.ts and pushes B.ts onto forwardStack
+  const popped = store.goBack('proj-1', { path: 'src/B.ts', line: 20, column: 1 });
+  assert.equal(popped?.path, 'src/deleted.ts');
+  assert.equal(store.getState('proj-1').forwardStack.length, 1);
+
+  // deleted.ts turns out to be deleted -> prune & next goBack returns null -> rollback B.ts
+  store.prunePath('proj-1', 'src/deleted.ts');
+  const next = store.goBack('proj-1', null);
+  assert.equal(next, null);
+
+  store.rollbackOrigin('proj-1', 'back', 'src/B.ts');
+  const state = store.getState('proj-1');
+  assert.equal(state.backStack.length, 0);
+  assert.equal(state.forwardStack.length, 0);
+
+  // Pure function check for forward direction too
+  const pureAfter = rollbackNavigationOrigin(
+    {
+      backStack: [{ path: 'src/A.ts', line: 5, column: 1 }],
+      forwardStack: [],
+    },
+    'forward',
+    'src/A.ts',
+  );
+  assert.equal(pureAfter.backStack.length, 0);
 });

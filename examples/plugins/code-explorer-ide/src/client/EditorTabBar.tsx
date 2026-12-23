@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
-import type { EditorNavigationEntry } from '../../../../../frontend/src/components/code/editor-navigation-history';
+import type { EditorNavigationEntry } from '@atelier/plugin-sdk';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
 import { usePluginI18n } from './i18n';
 import { basename, fileAccentClass, PLUGIN_ID } from './types';

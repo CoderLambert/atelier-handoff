@@ -990,6 +990,9 @@ export function CodeViewerSurface({
           direction === 'back' ? navHistory.goBack(stepCurrent) : navHistory.goForward(stepCurrent);
         stepCurrent = null;
         if (!target) {
+          if (previousPath) {
+            navHistory.rollbackOrigin(direction, previousPath);
+          }
           if (
             continueContext?.previousPath &&
             getEditorTab(editorTabs.state, continueContext.previousPath)

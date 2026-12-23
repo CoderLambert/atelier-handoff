@@ -32,11 +32,12 @@ export function resolveEffectiveRevealTarget(
     };
   }
   if (input.revealLine && input.revealLine >= 1) {
+    const line = Math.max(1, Math.trunc(input.revealLine));
     return {
       path: input.filePath ?? '',
-      line: Math.max(1, Math.trunc(input.revealLine)),
+      line,
       column: Math.max(1, Math.trunc(input.revealColumn ?? 1)),
-      requestId: input.revealSeq && input.revealSeq > 0 ? input.revealSeq : 1,
+      requestId: input.revealSeq && input.revealSeq > 0 ? input.revealSeq : -line,
     };
   }
   return null;
@@ -50,6 +51,7 @@ export interface TryApplyPendingRevealParams {
   >;
   readonly pending: AtelierEditorRevealTarget | null;
   readonly expectedModelUri?: string;
+  readonly currentFilePath?: string;
   readonly contentReady: boolean;
   readonly lastAppliedRequestId: number;
 }
@@ -60,8 +62,16 @@ export type TryApplyPendingRevealResult =
 export function tryApplyPendingReveal(
   params: TryApplyPendingRevealParams,
 ): TryApplyPendingRevealResult {
-  const { monaco, editor, pending, expectedModelUri, contentReady, lastAppliedRequestId } = params;
-  if (!pending || pending.requestId <= 0 || pending.requestId === lastAppliedRequestId) {
+  const {
+    monaco,
+    editor,
+    pending,
+    expectedModelUri,
+    currentFilePath,
+    contentReady,
+    lastAppliedRequestId,
+  } = params;
+  if (!pending || pending.requestId === 0 || pending.requestId === lastAppliedRequestId) {
     return { applied: false };
   }
   if (!contentReady) {
@@ -72,6 +82,14 @@ export function tryApplyPendingReveal(
     return { applied: false };
   }
   if (expectedModelUri && model.uri.toString() !== expectedModelUri) {
+    return { applied: false };
+  }
+  const normalizeRevealPath = (p: string): string => p.replace(/^\/+/, '').replace(/\\/g, '/');
+  if (
+    pending.path &&
+    currentFilePath &&
+    normalizeRevealPath(pending.path) !== normalizeRevealPath(currentFilePath)
+  ) {
     return { applied: false };
   }
 

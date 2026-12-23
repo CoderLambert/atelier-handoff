@@ -7,7 +7,7 @@ import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@
 import type {
   EditorNavigationEntry,
   ProjectNavigationHistoryState,
-} from '../../../../../frontend/src/components/code/editor-navigation-history';
+} from '@atelier/plugin-sdk';
 import type {
   EditorTabEntry,
   EditorTabRevealRange,
@@ -223,6 +223,7 @@ export interface EditorNavigationHistoryActions {
   ) => EditorNavigationEntry | null;
   readonly prunePath: (deletedPath: string) => void;
   readonly remapPath: (fromPath: string, toPath: string) => void;
+  readonly rollbackOrigin: (direction: 'back' | 'forward', originPath: string) => void;
   readonly isRecordingSuppressed: () => boolean;
   readonly runWithoutRecording: <T>(fn: () => T) => T;
 }

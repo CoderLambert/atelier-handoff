@@ -331,3 +331,54 @@ test('resolvePreloadedModelValue preserves preloaded atelier:// preview model co
   assert.equal(resolvePreloadedModelValue(monaco, uri, '', true), '');
   assert.equal(resolvePreloadedModelValue(monaco, uri, 'updated', true), 'updated');
 });
+
+test('tryApplyPendingReveal rejects pending target whose path does not match active currentFilePath (rapid tab switch)', () => {
+  let setSelectionCount = 0;
+  const model = {
+    isDisposed: () => false,
+    uri: { toString: () => 'atelier://proj-1/src/fileA.ts' },
+    getLineCount: () => 100,
+    getLineMaxColumn: () => 40,
+  };
+  const editor = {
+    getModel: () => model,
+    setSelection: () => {
+      setSelectionCount += 1;
+    },
+    revealPositionInCenterIfOutsideViewport: () => {},
+    focus: () => {},
+  };
+
+  const monaco = {
+    Selection: class {
+      constructor(
+        public startLineNumber: number,
+        public startColumn: number,
+        public endLineNumber: number,
+        public endColumn: number,
+      ) {}
+    },
+  };
+  const result = tryApplyPendingReveal({
+    monaco: monaco as never,
+    editor: editor as never,
+    pending: { path: 'src/fileB.ts', line: 50, column: 3, requestId: 2 },
+    expectedModelUri: 'atelier://proj-1/src/fileA.ts',
+    currentFilePath: 'src/fileA.ts',
+    contentReady: true,
+    lastAppliedRequestId: 1,
+  });
+
+  assert.equal(result.applied, false);
+  assert.equal(setSelectionCount, 0);
+});
+
+test('resolveEffectiveRevealTarget legacy revealLine without revealSeq does not collide with requestId 1', () => {
+  const target = resolveEffectiveRevealTarget({
+    filePath: 'src/a.ts',
+    revealLine: 12,
+    revealColumn: 4,
+  });
+  assert.ok(target);
+  assert.notEqual(target.requestId, 1);
+});

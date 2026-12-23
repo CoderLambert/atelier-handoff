@@ -528,6 +528,7 @@ export default function CodeEditorMonaco({
           editor,
           pending: pendingRevealRef.current,
           expectedModelUri: expectedModelUriRef.current,
+          currentFilePath: filePathRef.current,
           contentReady: contentReadyRef.current,
           lastAppliedRequestId: lastAppliedRevealIdRef.current,
         });
@@ -544,6 +545,15 @@ export default function CodeEditorMonaco({
 
   // Queue & apply unified reveal target once target model and content are ready.
   useEffect(() => {
+    const normalizePath = (p: string | undefined): string =>
+      (p ?? '').replace(/^\/+/, '').replace(/\\/g, '/');
+    if (
+      pendingRevealRef.current?.path &&
+      filePath &&
+      normalizePath(pendingRevealRef.current.path) !== normalizePath(filePath)
+    ) {
+      pendingRevealRef.current = null;
+    }
     if (
       effectiveRevealTarget &&
       effectiveRevealTarget.requestId !== lastAppliedRevealIdRef.current
@@ -551,7 +561,7 @@ export default function CodeEditorMonaco({
       pendingRevealRef.current = effectiveRevealTarget;
     }
     flushPendingReveal();
-  }, [contentReady, effectiveRevealTarget, flushPendingReveal, modelPath, value]);
+  }, [contentReady, effectiveRevealTarget, filePath, flushPendingReveal, modelPath, value]);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;

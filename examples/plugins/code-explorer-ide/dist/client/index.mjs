@@ -7679,6 +7679,259 @@ function listAvailableLanguageIds(dynamicRules) {
   return Array.from(ids).sort();
 }
 
+// shared/plugins/editor-navigation-history.ts
+var MAX_NAVIGATION_HISTORY_ENTRIES = 50;
+var SAME_FILE_MERGE_LINE_THRESHOLD = 3;
+var EMPTY_NAVIGATION_HISTORY = {
+  backStack: [],
+  forwardStack: []
+};
+function normalizePath(raw) {
+  return raw.trim().replace(/\\/gu, "/").replace(/^\/+/u, "");
+}
+function normalizeNavigationEntry(entry) {
+  if (!entry) return null;
+  const path = normalizePath(entry.path);
+  if (!path) return null;
+  const line = Number.isFinite(entry.line) ? Math.max(1, Math.trunc(entry.line)) : 1;
+  const column = Number.isFinite(entry.column) ? Math.max(1, Math.trunc(entry.column)) : 1;
+  return { path, line, column };
+}
+function isSameFileNearby(a, b, threshold = SAME_FILE_MERGE_LINE_THRESHOLD) {
+  return a.path === b.path && Math.abs(a.line - b.line) <= threshold;
+}
+function pushToStack(stack, entry) {
+  const top = stack[stack.length - 1];
+  if (top && isSameFileNearby(top, entry)) {
+    if (top.line === entry.line && top.column === entry.column) {
+      return stack;
+    }
+    return [...stack.slice(0, -1), entry];
+  }
+  const next = [...stack, entry];
+  return next.length > MAX_NAVIGATION_HISTORY_ENTRIES ? next.slice(next.length - MAX_NAVIGATION_HISTORY_ENTRIES) : next;
+}
+function compactAdjacentEntries(stack) {
+  const result = [];
+  for (const item of stack) {
+    const prev = result[result.length - 1];
+    if (prev && isSameFileNearby(prev, item)) {
+      result[result.length - 1] = item;
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
+function recordNavigationOrigin(state, origin, target) {
+  const normalizedOrigin = normalizeNavigationEntry(origin);
+  if (!normalizedOrigin) return state;
+  const normalizedTarget = normalizeNavigationEntry(target);
+  if (normalizedTarget && isSameFileNearby(normalizedOrigin, normalizedTarget)) {
+    return state;
+  }
+  const nextBack = pushToStack(state.backStack, normalizedOrigin);
+  if (nextBack === state.backStack && state.forwardStack.length === 0) {
+    return state;
+  }
+  return {
+    backStack: nextBack,
+    forwardStack: []
+  };
+}
+function navigateBack(state, current) {
+  if (state.backStack.length === 0) {
+    return { state, target: null };
+  }
+  const target = state.backStack[state.backStack.length - 1] ?? null;
+  if (!target) {
+    return { state, target: null };
+  }
+  const nextBack = state.backStack.slice(0, -1);
+  const normalizedCurrent = normalizeNavigationEntry(current);
+  const nextForward = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.forwardStack, normalizedCurrent) : state.forwardStack;
+  return {
+    state: {
+      backStack: nextBack,
+      forwardStack: nextForward
+    },
+    target
+  };
+}
+function navigateForward(state, current) {
+  if (state.forwardStack.length === 0) {
+    return { state, target: null };
+  }
+  const target = state.forwardStack[state.forwardStack.length - 1] ?? null;
+  if (!target) {
+    return { state, target: null };
+  }
+  const nextForward = state.forwardStack.slice(0, -1);
+  const normalizedCurrent = normalizeNavigationEntry(current);
+  const nextBack = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.backStack, normalizedCurrent) : state.backStack;
+  return {
+    state: {
+      backStack: nextBack,
+      forwardStack: nextForward
+    },
+    target
+  };
+}
+function peekBackTarget(state) {
+  return state.backStack[state.backStack.length - 1] ?? null;
+}
+function peekForwardTarget(state) {
+  return state.forwardStack[state.forwardStack.length - 1] ?? null;
+}
+function matchesPathOrPrefix(candidatePath, targetPath) {
+  const candidate = normalizePath(candidatePath);
+  const target = normalizePath(targetPath);
+  if (!candidate || !target) return false;
+  return candidate === target || candidate.startsWith(`${target}/`);
+}
+function pruneNavigationPath(state, deletedPath) {
+  const norm = normalizePath(deletedPath);
+  if (!norm) return state;
+  const filteredBack = state.backStack.filter((item) => !matchesPathOrPrefix(item.path, norm));
+  const filteredForward = state.forwardStack.filter(
+    (item) => !matchesPathOrPrefix(item.path, norm)
+  );
+  if (filteredBack.length === state.backStack.length && filteredForward.length === state.forwardStack.length) {
+    return state;
+  }
+  return {
+    backStack: compactAdjacentEntries(filteredBack),
+    forwardStack: compactAdjacentEntries(filteredForward)
+  };
+}
+function remapNavigationPath(state, fromPath, toPath) {
+  const normFrom = normalizePath(fromPath);
+  const normTo = normalizePath(toPath);
+  if (!normFrom || !normTo || normFrom === normTo) return state;
+  const prefix = `${normFrom}/`;
+  let changed = false;
+  const remapEntry = (entry) => {
+    const norm = normalizePath(entry.path);
+    if (norm === normFrom) {
+      changed = true;
+      return { ...entry, path: normTo };
+    }
+    if (norm.startsWith(prefix)) {
+      changed = true;
+      return { ...entry, path: `${normTo}/${norm.slice(prefix.length)}` };
+    }
+    return entry;
+  };
+  const nextBack = state.backStack.map(remapEntry);
+  const nextForward = state.forwardStack.map(remapEntry);
+  if (!changed) return state;
+  return {
+    backStack: compactAdjacentEntries(nextBack),
+    forwardStack: compactAdjacentEntries(nextForward)
+  };
+}
+function rollbackNavigationOrigin(state, direction, originPath) {
+  const normalized = normalizePath(originPath);
+  if (!normalized) return state;
+  if (direction === "back") {
+    const top2 = state.forwardStack[state.forwardStack.length - 1];
+    if (!top2 || top2.path !== normalized) return state;
+    return {
+      backStack: state.backStack,
+      forwardStack: state.forwardStack.slice(0, -1)
+    };
+  }
+  const top = state.backStack[state.backStack.length - 1];
+  if (!top || top.path !== normalized) return state;
+  return {
+    backStack: state.backStack.slice(0, -1),
+    forwardStack: state.forwardStack
+  };
+}
+function projectScopeKey(projectId) {
+  const trimmed = typeof projectId === "string" ? projectId.trim() : "";
+  return trimmed || "__default__";
+}
+function createEditorNavigationHistoryStore() {
+  const statesByProject = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let suppressDepth = 0;
+  const getState = (projectId) => {
+    return statesByProject.get(projectScopeKey(projectId)) ?? EMPTY_NAVIGATION_HISTORY;
+  };
+  const setState = (projectId, next) => {
+    const scope = projectScopeKey(projectId);
+    const prev = statesByProject.get(scope) ?? EMPTY_NAVIGATION_HISTORY;
+    if (next === prev) return;
+    if (next.backStack.length === 0 && next.forwardStack.length === 0) {
+      statesByProject.delete(scope);
+    } else {
+      statesByProject.set(scope, next);
+    }
+    for (const listener of listeners) {
+      listener(scope, next);
+    }
+  };
+  return {
+    getState,
+    peekBack: (projectId) => peekBackTarget(getState(projectId)),
+    peekForward: (projectId) => peekForwardTarget(getState(projectId)),
+    recordOrigin(projectId, origin, target) {
+      if (suppressDepth > 0) return;
+      const prev = getState(projectId);
+      const next = recordNavigationOrigin(prev, origin, target);
+      setState(projectId, next);
+    },
+    goBack(projectId, current) {
+      const prev = getState(projectId);
+      const result = navigateBack(prev, current);
+      if (!result.target) return null;
+      setState(projectId, result.state);
+      return result.target;
+    },
+    goForward(projectId, current) {
+      const prev = getState(projectId);
+      const result = navigateForward(prev, current);
+      if (!result.target) return null;
+      setState(projectId, result.state);
+      return result.target;
+    },
+    prunePath(projectId, deletedPath) {
+      const prev = getState(projectId);
+      const next = pruneNavigationPath(prev, deletedPath);
+      setState(projectId, next);
+    },
+    remapPath(projectId, fromPath, toPath) {
+      const prev = getState(projectId);
+      const next = remapNavigationPath(prev, fromPath, toPath);
+      setState(projectId, next);
+    },
+    rollbackOrigin(projectId, direction, originPath) {
+      const prev = getState(projectId);
+      const next = rollbackNavigationOrigin(prev, direction, originPath);
+      setState(projectId, next);
+    },
+    clear(projectId) {
+      setState(projectId, EMPTY_NAVIGATION_HISTORY);
+    },
+    isRecordingSuppressed: () => suppressDepth > 0,
+    runWithoutRecording(fn) {
+      suppressDepth += 1;
+      try {
+        return fn();
+      } finally {
+        suppressDepth -= 1;
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+}
+
 // examples/plugins/code-explorer-ide/src/client/project-scoped-store.ts
 function scopeKey(projectId) {
   return projectId ? `project:${projectId}` : "global";
@@ -8107,14 +8360,14 @@ function closeCleanTabs(state) {
 function normalizeTabPath(raw) {
   return raw.replace(/\\/gu, "/").replace(/^\/+|\/+$/gu, "");
 }
-function matchesPathOrPrefix(candidatePath, targetPath) {
+function matchesPathOrPrefix2(candidatePath, targetPath) {
   const candidate = normalizeTabPath(candidatePath);
   const target = normalizeTabPath(targetPath);
   if (!candidate || !target) return false;
   return candidate === target || candidate.startsWith(`${target}/`);
 }
 function findDirtyTabsByPrefix(state, targetPath) {
-  return state.tabs.filter((tab) => tab.isDirty && matchesPathOrPrefix(tab.path, targetPath));
+  return state.tabs.filter((tab) => tab.isDirty && matchesPathOrPrefix2(tab.path, targetPath));
 }
 function renameTabPath(state, fromPath, toPath) {
   const normFrom = normalizeTabPath(fromPath);
@@ -8144,11 +8397,11 @@ function renameTabPath(state, fromPath, toPath) {
 function closeTabsByPrefix(state, targetPath) {
   const normTarget = normalizeTabPath(targetPath);
   if (!normTarget) return state;
-  const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix(t.path, normTarget));
+  const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix2(t.path, normTarget));
   if (firstClosedIdx < 0) return state;
-  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix(t.path, normTarget));
+  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix2(t.path, normTarget));
   let nextActive = state.activePath;
-  if (nextActive && matchesPathOrPrefix(nextActive, normTarget)) {
+  if (nextActive && matchesPathOrPrefix2(nextActive, normTarget)) {
     const replacement = nextTabs[firstClosedIdx] ?? nextTabs[firstClosedIdx - 1] ?? null;
     nextActive = replacement ? replacement.path : null;
   }
@@ -10169,6 +10422,9 @@ function CodeViewerSurface({
         const target = direction === "back" ? navHistory.goBack(stepCurrent) : navHistory.goForward(stepCurrent);
         stepCurrent = null;
         if (!target) {
+          if (previousPath) {
+            navHistory.rollbackOrigin(direction, previousPath);
+          }
           if (continueContext?.previousPath && getEditorTab(editorTabs.state, continueContext.previousPath)) {
             navHistory.runWithoutRecording(() => {
               editorTabs.setActiveTab(continueContext.previousPath);
@@ -17687,236 +17943,6 @@ function ProblemsPanelSlot({ projectId, actions }) {
   ) });
 }
 
-// frontend/src/components/code/editor-navigation-history.ts
-var MAX_NAVIGATION_HISTORY_ENTRIES = 50;
-var SAME_FILE_MERGE_LINE_THRESHOLD = 3;
-var EMPTY_NAVIGATION_HISTORY = {
-  backStack: [],
-  forwardStack: []
-};
-function normalizePath(raw) {
-  return raw.trim().replace(/\\/gu, "/").replace(/^\/+/u, "");
-}
-function normalizeNavigationEntry(entry) {
-  if (!entry) return null;
-  const path = normalizePath(entry.path);
-  if (!path) return null;
-  const line = Number.isFinite(entry.line) ? Math.max(1, Math.trunc(entry.line)) : 1;
-  const column = Number.isFinite(entry.column) ? Math.max(1, Math.trunc(entry.column)) : 1;
-  return { path, line, column };
-}
-function isSameFileNearby(a, b, threshold = SAME_FILE_MERGE_LINE_THRESHOLD) {
-  return a.path === b.path && Math.abs(a.line - b.line) <= threshold;
-}
-function pushToStack(stack, entry) {
-  const top = stack[stack.length - 1];
-  if (top && isSameFileNearby(top, entry)) {
-    if (top.line === entry.line && top.column === entry.column) {
-      return stack;
-    }
-    return [...stack.slice(0, -1), entry];
-  }
-  const next = [...stack, entry];
-  return next.length > MAX_NAVIGATION_HISTORY_ENTRIES ? next.slice(next.length - MAX_NAVIGATION_HISTORY_ENTRIES) : next;
-}
-function compactAdjacentEntries(stack) {
-  const result = [];
-  for (const item of stack) {
-    const prev = result[result.length - 1];
-    if (prev && isSameFileNearby(prev, item)) {
-      result[result.length - 1] = item;
-    } else {
-      result.push(item);
-    }
-  }
-  return result;
-}
-function recordNavigationOrigin(state, origin, target) {
-  const normalizedOrigin = normalizeNavigationEntry(origin);
-  if (!normalizedOrigin) return state;
-  const normalizedTarget = normalizeNavigationEntry(target);
-  if (normalizedTarget && isSameFileNearby(normalizedOrigin, normalizedTarget)) {
-    return state;
-  }
-  const nextBack = pushToStack(state.backStack, normalizedOrigin);
-  if (nextBack === state.backStack && state.forwardStack.length === 0) {
-    return state;
-  }
-  return {
-    backStack: nextBack,
-    forwardStack: []
-  };
-}
-function navigateBack(state, current) {
-  if (state.backStack.length === 0) {
-    return { state, target: null };
-  }
-  const target = state.backStack[state.backStack.length - 1] ?? null;
-  if (!target) {
-    return { state, target: null };
-  }
-  const nextBack = state.backStack.slice(0, -1);
-  const normalizedCurrent = normalizeNavigationEntry(current);
-  const nextForward = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.forwardStack, normalizedCurrent) : state.forwardStack;
-  return {
-    state: {
-      backStack: nextBack,
-      forwardStack: nextForward
-    },
-    target
-  };
-}
-function navigateForward(state, current) {
-  if (state.forwardStack.length === 0) {
-    return { state, target: null };
-  }
-  const target = state.forwardStack[state.forwardStack.length - 1] ?? null;
-  if (!target) {
-    return { state, target: null };
-  }
-  const nextForward = state.forwardStack.slice(0, -1);
-  const normalizedCurrent = normalizeNavigationEntry(current);
-  const nextBack = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.backStack, normalizedCurrent) : state.backStack;
-  return {
-    state: {
-      backStack: nextBack,
-      forwardStack: nextForward
-    },
-    target
-  };
-}
-function peekBackTarget(state) {
-  return state.backStack[state.backStack.length - 1] ?? null;
-}
-function peekForwardTarget(state) {
-  return state.forwardStack[state.forwardStack.length - 1] ?? null;
-}
-function matchesPathOrPrefix2(candidatePath, targetPath) {
-  const candidate = normalizePath(candidatePath);
-  const target = normalizePath(targetPath);
-  if (!candidate || !target) return false;
-  return candidate === target || candidate.startsWith(`${target}/`);
-}
-function pruneNavigationPath(state, deletedPath) {
-  const norm = normalizePath(deletedPath);
-  if (!norm) return state;
-  const filteredBack = state.backStack.filter((item) => !matchesPathOrPrefix2(item.path, norm));
-  const filteredForward = state.forwardStack.filter(
-    (item) => !matchesPathOrPrefix2(item.path, norm)
-  );
-  if (filteredBack.length === state.backStack.length && filteredForward.length === state.forwardStack.length) {
-    return state;
-  }
-  return {
-    backStack: compactAdjacentEntries(filteredBack),
-    forwardStack: compactAdjacentEntries(filteredForward)
-  };
-}
-function remapNavigationPath(state, fromPath, toPath) {
-  const normFrom = normalizePath(fromPath);
-  const normTo = normalizePath(toPath);
-  if (!normFrom || !normTo || normFrom === normTo) return state;
-  const prefix = `${normFrom}/`;
-  let changed = false;
-  const remapEntry = (entry) => {
-    const norm = normalizePath(entry.path);
-    if (norm === normFrom) {
-      changed = true;
-      return { ...entry, path: normTo };
-    }
-    if (norm.startsWith(prefix)) {
-      changed = true;
-      return { ...entry, path: `${normTo}/${norm.slice(prefix.length)}` };
-    }
-    return entry;
-  };
-  const nextBack = state.backStack.map(remapEntry);
-  const nextForward = state.forwardStack.map(remapEntry);
-  if (!changed) return state;
-  return {
-    backStack: compactAdjacentEntries(nextBack),
-    forwardStack: compactAdjacentEntries(nextForward)
-  };
-}
-function projectScopeKey(projectId) {
-  const trimmed = typeof projectId === "string" ? projectId.trim() : "";
-  return trimmed || "__default__";
-}
-function createEditorNavigationHistoryStore() {
-  const statesByProject = /* @__PURE__ */ new Map();
-  const listeners = /* @__PURE__ */ new Set();
-  let suppressDepth = 0;
-  const getState = (projectId) => {
-    return statesByProject.get(projectScopeKey(projectId)) ?? EMPTY_NAVIGATION_HISTORY;
-  };
-  const setState = (projectId, next) => {
-    const scope = projectScopeKey(projectId);
-    const prev = statesByProject.get(scope) ?? EMPTY_NAVIGATION_HISTORY;
-    if (next === prev) return;
-    if (next.backStack.length === 0 && next.forwardStack.length === 0) {
-      statesByProject.delete(scope);
-    } else {
-      statesByProject.set(scope, next);
-    }
-    for (const listener of listeners) {
-      listener(scope, next);
-    }
-  };
-  return {
-    getState,
-    peekBack: (projectId) => peekBackTarget(getState(projectId)),
-    peekForward: (projectId) => peekForwardTarget(getState(projectId)),
-    recordOrigin(projectId, origin, target) {
-      if (suppressDepth > 0) return;
-      const prev = getState(projectId);
-      const next = recordNavigationOrigin(prev, origin, target);
-      setState(projectId, next);
-    },
-    goBack(projectId, current) {
-      const prev = getState(projectId);
-      const result = navigateBack(prev, current);
-      if (!result.target) return null;
-      setState(projectId, result.state);
-      return result.target;
-    },
-    goForward(projectId, current) {
-      const prev = getState(projectId);
-      const result = navigateForward(prev, current);
-      if (!result.target) return null;
-      setState(projectId, result.state);
-      return result.target;
-    },
-    prunePath(projectId, deletedPath) {
-      const prev = getState(projectId);
-      const next = pruneNavigationPath(prev, deletedPath);
-      setState(projectId, next);
-    },
-    remapPath(projectId, fromPath, toPath) {
-      const prev = getState(projectId);
-      const next = remapNavigationPath(prev, fromPath, toPath);
-      setState(projectId, next);
-    },
-    clear(projectId) {
-      setState(projectId, EMPTY_NAVIGATION_HISTORY);
-    },
-    isRecordingSuppressed: () => suppressDepth > 0,
-    runWithoutRecording(fn) {
-      suppressDepth += 1;
-      try {
-        return fn();
-      } finally {
-        suppressDepth -= 1;
-      }
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    }
-  };
-}
-
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
 import { useCallback as useCallback9, useEffect as useEffect10, useMemo as useMemo12, useRef as useRef9, useState as useState11 } from "react";
 import { createPortal as createPortal3 } from "react-dom";
@@ -19744,6 +19770,7 @@ function activate(sdk) {
         goForward: (current) => navHistoryStore.goForward(projectId, current),
         prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
         remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
+        rollbackOrigin: (direction, originPath) => navHistoryStore.rollbackOrigin(projectId, direction, originPath),
         isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
         runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn)
       }),

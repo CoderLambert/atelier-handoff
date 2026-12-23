@@ -50,7 +50,7 @@ import {
   peekBackTarget,
   peekForwardTarget,
   type ProjectNavigationHistoryState,
-} from '../../../../../frontend/src/components/code/editor-navigation-history';
+} from '@atelier/plugin-sdk';
 import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
@@ -590,6 +590,7 @@ export function activate(sdk: AtelierHostSDK): void {
         goForward: (current) => navHistoryStore.goForward(projectId, current),
         prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
         remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
+        rollbackOrigin: (direction, originPath) => navHistoryStore.rollbackOrigin(projectId, direction, originPath),
         isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
         runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn),
       }),
