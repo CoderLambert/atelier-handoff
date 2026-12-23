@@ -1180,6 +1180,7 @@ export const inspector = {
   'preview.pptxUntitledSlide': ['幻灯片 {{index}}', 'Slide {{index}}'],
   'preview.pptxTruncated': ['仅展示前 200 页', 'Showing first 200 slides'],
   'preview.pptxNotesToggle': ['备注', 'Notes'],
+  'preview.pptxPdfView': ['高清版面', 'High-Fi'],
   'preview.pptxSlideView': ['幻灯片', 'Slide'],
   'preview.pptxOutlineView': ['大纲', 'Outline'],
   'preview.pptxSpeakerNotes': ['演讲者备注', 'Speaker notes'],

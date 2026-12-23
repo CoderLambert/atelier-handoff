@@ -43,6 +43,7 @@ export type PptxSlideElement =
       readonly h: number;
       readonly fillColor?: string;
       readonly borderColor?: string;
+      readonly imageEntryPath?: string;
       readonly paragraphs: readonly PptxTextParagraph[];
     }
   | {
@@ -71,6 +72,7 @@ export interface PptxSlideItem {
   readonly notes: string;
   readonly images: readonly PptxSlideImage[];
   readonly bgColor?: string;
+  readonly bgImage?: PptxSlideImage;
   readonly elements?: readonly PptxSlideElement[];
 }
 
@@ -80,6 +82,7 @@ export interface PptxDeckResponse {
   readonly truncated: boolean;
   readonly slideWidth?: number;
   readonly slideHeight?: number;
+  readonly pdfAvailable?: boolean;
   readonly slides: readonly PptxSlideItem[];
 }
 
@@ -146,6 +149,12 @@ export function deriveProjectPptxUrl(rawUrl: string): string | null {
   const parsed = parseRawFileEndpoint(rawUrl);
   if (!parsed) return null;
   return `${parsed.originPrefix}${parsed.prefix}/pptx?${parsed.params.toString()}`;
+}
+
+export function deriveProjectPptxPdfUrl(rawUrl: string): string | null {
+  const parsed = parseRawFileEndpoint(rawUrl);
+  if (!parsed) return null;
+  return `${parsed.originPrefix}${parsed.prefix}/pptx/pdf?${parsed.params.toString()}`;
 }
 
 interface MutableTreeNode {

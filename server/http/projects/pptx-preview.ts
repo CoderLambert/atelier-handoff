@@ -24,11 +24,13 @@ import {
   extractParagraphsFromXmlFragment,
   extractPositionedSlideElements,
   extractSlideBgColor,
+  extractSlideBgImage,
   extractTablesFromBlocks,
   extractTopLevelElements,
   parsePresentationSlideSize,
   parseSlideRels,
 } from './pptx-xml.js';
+import { findLibreOfficeBinary } from './pptx-pdf-convert.js';
 
 export const MAX_PPTX_TOTAL_XML_BYTES = 24 * 1024 * 1024;
 
@@ -153,6 +155,7 @@ export async function inspectProjectPptxDeck({
       }
 
       const bgColor = extractSlideBgColor(slideXml);
+      const bgImage = extractSlideBgImage(slideXml, rels.byId, existingEntries);
       const elements = extractPositionedSlideElements(
         slideXml,
         slideSize.width,
@@ -169,6 +172,7 @@ export async function inspectProjectPptxDeck({
         notes,
         images,
         ...(bgColor ? { bgColor } : {}),
+        ...(bgImage ? { bgImage } : {}),
         ...(elements.length > 0 ? { elements } : {}),
       };
     });
@@ -179,6 +183,7 @@ export async function inspectProjectPptxDeck({
       truncated,
       slideWidth: slideSize.width,
       slideHeight: slideSize.height,
+      pdfAvailable: Boolean(await findLibreOfficeBinary()),
       slides,
     };
   } finally {

@@ -3,7 +3,7 @@
  * @implementation 通过服务端 `/api/projects/:projectId/files/pptx` 按需解析幻灯片结构（标题、正文、表格、演讲者备注与内嵌图片索引），并在右侧按 16:9 幻灯片卡片与左侧大纲缩略栏渲染，支持键盘翻页、缩放与延迟加载内嵌图片，兼容 100+ MiB 大型演示文稿。
  * @updated 2026-12-22T23:42:00-08:00
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,6 +23,7 @@ import './pro-archive-pptx.css';
 import {
   clampPptxZoom,
   deriveProjectArchiveEntryUrl,
+  deriveProjectPptxPdfUrl,
   deriveProjectPptxUrl,
   extractHttpErrorMessage,
   formatArchiveSize,
@@ -30,6 +31,8 @@ import {
   PPTX_MIN_ZOOM,
   type PptxDeckResponse,
 } from './pro-archive-utils';
+
+const LazyProPdfPreview = lazy(() => import('./pro-pdf-preview'));
 
 interface ProPptxPreviewProps {
   readonly file: FileInfo;
@@ -54,13 +57,14 @@ export default function ProPptxPreview({
 
   const rawUrl = file.source.kind === 'url' ? file.source.url : '';
   const pptxUrl = useMemo(() => deriveProjectPptxUrl(rawUrl), [rawUrl]);
+  const pptxPdfUrl = useMemo(() => deriveProjectPptxPdfUrl(rawUrl), [rawUrl]);
 
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<PptxLoadState>({ status: 'loading' });
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [showNotes, setShowNotes] = useState(true);
-  const [viewMode, setViewMode] = useState<'canvas' | 'outline'>('canvas');
+  const [viewMode, setViewMode] = useState<'pdf' | 'canvas' | 'outline'>('canvas');
 
   useEffect(() => {
     if (!pptxUrl) {
@@ -80,6 +84,7 @@ export default function ProPptxPreview({
         }
         const deck = (await response.json()) as PptxDeckResponse;
         if (canceled || controller.signal.aborted) return;
+        setViewMode(deck.pdfAvailable && pptxPdfUrl ? 'pdf' : 'canvas');
         setState({ status: 'ready', deck });
       } catch (err) {
         if (canceled || controller.signal.aborted) return;
@@ -236,8 +241,18 @@ export default function ProPptxPreview({
           >
             <ZoomIn className="size-3.5" />
           </Button>
-          {currentSlide.elements && currentSlide.elements.length > 0 ? (
+          {state.deck.pdfAvailable || (currentSlide.elements && currentSlide.elements.length > 0) ? (
             <div className="atelier-pro-pptx__view-toggle">
+              {state.deck.pdfAvailable && pptxPdfUrl ? (
+                <Button
+                  type="button"
+                  variant={viewMode === 'pdf' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setViewMode('pdf')}
+                >
+                  <span>{t('preview.pptxPdfView')}</span>
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 variant={viewMode === 'canvas' ? 'secondary' : 'ghost'}
@@ -274,6 +289,24 @@ export default function ProPptxPreview({
         </div>
       </div>
 
+      {viewMode === 'pdf' && state.deck.pdfAvailable && pptxPdfUrl ? (
+        <div className="atelier-pro-pptx__pdf-stage">
+          <Suspense
+            fallback={<div className="atelier-pro-archive__empty">{t('preview.pptxLoading')}</div>}
+          >
+            <LazyProPdfPreview
+              file={{
+                id: pptxPdfUrl,
+                name: file.name.replace(/\.pptx$/iu, '.pdf'),
+                size: 0,
+                type: 'application/pdf',
+                fileType: 'pdf',
+                source: { kind: 'url', url: pptxPdfUrl, name: file.name.replace(/\.pptx$/iu, '.pdf') },
+              }}
+            />
+          </Suspense>
+        </div>
+      ) : (
       <div className="atelier-pro-pptx__body">
         <aside className="atelier-pro-pptx__rail" aria-label={t('preview.pptxOutlineLabel')}>
           {slides.map((slide, idx) => {
@@ -327,7 +360,19 @@ export default function ProPptxPreview({
                 ? state.deck.slideWidth / state.deck.slideHeight
                 : 16 / 9;
             const fontScale = canvasWidth / 960;
-            return (
+              const placedPaths = new Set<string>();
+              if (currentSlide.bgImage) placedPaths.add(currentSlide.bgImage.entryPath);
+              for (const el of currentSlide.elements) {
+                if (el.kind === 'image') placedPaths.add(el.entryPath);
+                if (el.kind === 'shape' && el.imageEntryPath) placedPaths.add(el.imageEntryPath);
+              }
+              const unplacedImages = currentSlide.images.filter((img) => !placedPaths.has(img.entryPath));
+              const bgImgUrl =
+                currentSlide.bgImage && rawUrl
+                  ? deriveProjectArchiveEntryUrl(rawUrl, currentSlide.bgImage.entryPath)
+                  : null;
+              return (
+              <>
               <div
                 className="atelier-pro-pptx__canvas"
                 style={{
@@ -336,6 +381,14 @@ export default function ProPptxPreview({
                   ...(currentSlide.bgColor ? { backgroundColor: currentSlide.bgColor } : {}),
                 }}
               >
+                {bgImgUrl ? (
+                  <img
+                    src={bgImgUrl}
+                    alt={currentSlide.bgImage?.name ?? ''}
+                    loading="lazy"
+                    className="atelier-pro-pptx__canvas-bg"
+                  />
+                ) : null}
                 {currentSlide.elements.map((el, elIdx) => {
                   const posStyle = {
                     left: `${el.x}%`,
@@ -392,10 +445,18 @@ export default function ProPptxPreview({
                         ...(el.borderColor ? { border: `1px solid ${el.borderColor}` } : {}),
                       }}
                     >
+                      {el.imageEntryPath && rawUrl ? (
+                        <img
+                          src={deriveProjectArchiveEntryUrl(rawUrl, el.imageEntryPath) ?? undefined}
+                          alt=""
+                          loading="lazy"
+                          className="atelier-pro-pptx__canvas-shape-img"
+                        />
+                      ) : null}
                       {el.paragraphs.map((para, pIdx) => (
                         <p
                           key={`${elIdx}-p-${pIdx}`}
-                          className="atelier-pro-pptx__canvas-para"
+                          className="atelier-pro-pptx__canvas-para atelier-pro-pptx__canvas-para-layer"
                           style={{
                             textAlign: para.align,
                             fontSize: `${Math.max(10, Math.round((para.fontSizePt ?? 15) * fontScale))}px`,
@@ -410,6 +471,26 @@ export default function ProPptxPreview({
                   );
                 })}
               </div>
+              {unplacedImages.length > 0 ? (
+                <div className="atelier-pro-pptx__media-grid" style={{ width: `${canvasWidth}px` }}>
+                  {unplacedImages.map((img) => {
+                    const imgUrl = rawUrl ? deriveProjectArchiveEntryUrl(rawUrl, img.entryPath) : null;
+                    if (!imgUrl) return null;
+                    return (
+                      <figure key={img.entryPath} className="atelier-pro-pptx__media-card">
+                        <img
+                          src={imgUrl}
+                          alt={img.name}
+                          loading="lazy"
+                          className="atelier-pro-pptx__media-img"
+                        />
+                        <figcaption className="atelier-pro-pptx__media-caption">{img.name}</figcaption>
+                      </figure>
+                    );
+                  })}
+                </div>
+              ) : null}
+              </>
             );
           })() : (
           <article
@@ -494,6 +575,7 @@ export default function ProPptxPreview({
           ) : null}
         </section>
       </div>
+      )}
     </div>
   );
 }

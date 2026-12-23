@@ -22,6 +22,7 @@ import {
   listProjectArchiveEntries,
   streamProjectArchiveEntry,
 } from './archive-preview.js';
+import { streamProjectPptxPdf } from './pptx-pdf-convert.js';
 import { streamProjectRawFile } from './raw-file.js';
 
 export function createProjectRoutes({
@@ -150,6 +151,19 @@ export function createProjectRoutes({
       const deck = await inspectProjectPptxDeck({ directory, relativePath: path });
       if (session) store.get('sessions', session.id);
       return json(res, deck);
+    }
+    if (
+      parts.length === 6 &&
+      parts[3] === 'files' &&
+      parts[4] === 'pptx' &&
+      parts[5] === 'pdf' &&
+      (method === 'GET' || method === 'HEAD')
+    ) {
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
+      const path = url.searchParams.get('path') || '';
+      const handled = await streamProjectPptxPdf({ res, directory, relativePath: path, method });
+      if (session) store.get('sessions', session.id);
+      return handled;
     }
     if (parts.length !== 4) return false;
     if (parts[3] === 'desktop-browser') {

@@ -532,4 +532,64 @@ with open(sys.argv[1], 'wb') as f:
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('extracts slide bgImage, shape blipFill images, AlternateContent pics, and placeholder shapes without xfrm', async () => {
+    const dir = makeTempDir();
+    try {
+      const pptxPath = join(dir, 'rich-media.pptx');
+      const png1x1 = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      );
+      createZipViaPython(pptxPath, {
+        'ppt/presentation.xml': `<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
+        'ppt/slides/slide1.xml': `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+          <p:cSld>
+            <p:bg><p:bgPr><a:blipFill><a:blip r:embed="rIdBg"/></a:blipFill></p:bgPr></p:bg>
+            <p:spTree>
+              <p:sp>
+                <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="ctrTitle"/></p:nvPr></p:nvSpPr>
+                <p:spPr/>
+                <p:txBody><a:p><a:r><a:t>MaomaoClaw 详解</a:t></a:r></a:p></p:txBody>
+              </p:sp>
+              <p:sp>
+                <p:spPr><a:xfrm><a:off x="609600" y="685800"/><a:ext cx="3048000" cy="1714500"/></a:xfrm><a:blipFill><a:blip r:embed="rIdShape"/></a:blipFill></p:spPr>
+                <p:txBody><a:p><a:r><a:t>Card</a:t></a:r></a:p></p:txBody>
+              </p:sp>
+              <mc:AlternateContent>
+                <mc:Choice Requires="a14"/>
+                <mc:Fallback>
+                  <p:pic>
+                    <p:blipFill><a:blip r:embed="rIdAlt"/></p:blipFill>
+                    <p:spPr><a:xfrm><a:off x="6096000" y="685800"/><a:ext cx="3048000" cy="1714500"/></a:xfrm></p:spPr>
+                  </p:pic>
+                </mc:Fallback>
+              </mc:AlternateContent>
+            </p:spTree>
+          </p:cSld>
+        </p:sld>`,
+        'ppt/slides/_rels/slide1.xml.rels': `<Relationships>
+          <Relationship Id="rIdBg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/bg.png"/>
+          <Relationship Id="rIdShape" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/card.png"/>
+          <Relationship Id="rIdAlt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/alt.png"/>
+        </Relationships>`,
+        'ppt/media/bg.png': png1x1,
+        'ppt/media/card.png': png1x1,
+        'ppt/media/alt.png': png1x1,
+      });
+      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'rich-media.pptx' });
+      const slide = deck.slides[0];
+      assert.equal(slide?.bgImage?.entryPath, 'ppt/media/bg.png');
+      assert.equal(slide?.elements?.length, 3);
+      assert.equal(slide?.elements?.[0]?.kind, 'shape');
+      if (slide?.elements?.[1]?.kind === 'shape') {
+        assert.equal(slide.elements[1].imageEntryPath, 'ppt/media/card.png');
+      }
+      if (slide?.elements?.[2]?.kind === 'image') {
+        assert.equal(slide.elements[2].entryPath, 'ppt/media/alt.png');
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

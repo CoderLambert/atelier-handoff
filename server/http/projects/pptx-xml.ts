@@ -25,31 +25,16 @@ export function decodeXmlEntities(input: string): string {
     .replace(/&gt;/gu, '>')
     .replace(/&quot;/gu, '"')
     .replace(/&apos;/gu, "'")
-    .replace(/&#x([0-9a-fA-F]+);/gu, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : '';
-    })
-    .replace(/&#(\d+);/gu, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : '';
-    });
+    .replace(/&#x([0-9a-fA-F]+);/gu, (_, h: string) => { const c = Number.parseInt(h, 16); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ''; })
+    .replace(/&#(\d+);/gu, (_, d: string) => { const c = Number.parseInt(d, 10); return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : ''; });
 }
 
 export function parsePresentationSlideSize(presXml: string): { width: number; height: number } {
   const match = /<p:sldSz\b([^>]*?)\/?>/u.exec(presXml);
-  if (!match?.[1]) {
-    return { width: DEFAULT_SLIDE_WIDTH_EMU, height: DEFAULT_SLIDE_HEIGHT_EMU };
-  }
-  const cx = Number.parseInt(/\bcx=(?:"(\d+)"|'(\d+)')/u.exec(match[1])?.[1] ?? '', 10);
-  const cy = Number.parseInt(/\bcy=(?:"(\d+)"|'(\d+)')/u.exec(match[1])?.[1] ?? '', 10);
-  if (Number.isFinite(cx) && cx > 0 && Number.isFinite(cy) && cy > 0) {
-    return { width: cx, height: cy };
-  }
-  return { width: DEFAULT_SLIDE_WIDTH_EMU, height: DEFAULT_SLIDE_HEIGHT_EMU };
+  const attrs = match?.[1] ?? '';
+  const cx = Number.parseInt(readAttr(attrs, 'cx') ?? '', 10);
+  const cy = Number.parseInt(readAttr(attrs, 'cy') ?? '', 10);
+  return cx > 0 && cy > 0 ? { width: cx, height: cy } : { width: DEFAULT_SLIDE_WIDTH_EMU, height: DEFAULT_SLIDE_HEIGHT_EMU };
 }
 
 export function extractTopLevelElements(
@@ -70,18 +55,11 @@ export function extractTopLevelElements(
     const tokenEnd = idx + match[0].length;
 
     if (!isClosing && !isSelfClosing) {
-      if (depth === 0) {
-        strippedParts.push(xml.slice(lastStrippedPos, idx));
-        blockStart = idx;
-      }
+      if (depth === 0) { strippedParts.push(xml.slice(lastStrippedPos, idx)); blockStart = idx; }
       depth += 1;
     } else if (isClosing && depth > 0) {
       depth -= 1;
-      if (depth === 0 && blockStart !== -1) {
-        blocks.push(xml.slice(blockStart, tokenEnd));
-        lastStrippedPos = tokenEnd;
-        blockStart = -1;
-      }
+      if (depth === 0 && blockStart !== -1) { blocks.push(xml.slice(blockStart, tokenEnd)); lastStrippedPos = tokenEnd; blockStart = -1; }
     }
   }
   strippedParts.push(xml.slice(lastStrippedPos));
@@ -136,10 +114,8 @@ function parseGroupTransform(grpSpPrXml: string): GroupTransform | undefined {
   const xfrmMatch = /<a:xfrm\b[^>]*>([\s\S]*?)<\/a:xfrm>/u.exec(grpSpPrXml);
   if (!xfrmMatch?.[1]) return undefined;
   const b = xfrmMatch[1];
-  const off = /<a:off\b([^>]*?)\/?>/u.exec(b)?.[1];
-  const ext = /<a:ext\b([^>]*?)\/?>/u.exec(b)?.[1];
-  const chOff = /<a:chOff\b([^>]*?)\/?>/u.exec(b)?.[1];
-  const chExt = /<a:chExt\b([^>]*?)\/?>/u.exec(b)?.[1];
+  const off = /<a:off\b([^>]*?)\/?>/u.exec(b)?.[1], ext = /<a:ext\b([^>]*?)\/?>/u.exec(b)?.[1];
+  const chOff = /<a:chOff\b([^>]*?)\/?>/u.exec(b)?.[1], chExt = /<a:chExt\b([^>]*?)\/?>/u.exec(b)?.[1];
   if (!off || !ext || !chOff || !chExt) return undefined;
   const num = (s: string, k: string) => Number.parseInt(readAttr(s, k) ?? '', 10);
   const nums = [num(off, 'x'), num(off, 'y'), num(ext, 'cx'), num(ext, 'cy'), num(chOff, 'x'), num(chOff, 'y'), num(chExt, 'cx'), num(chExt, 'cy')];
@@ -184,13 +160,7 @@ export function extractStyledParagraphs(xml: string): PptxTextParagraph[] {
     }
     const text = runs.join('').replace(/\s+/gu, ' ').trim();
     if (!text) continue;
-    paragraphs.push({
-      text,
-      align,
-      ...(fontSizePt !== undefined ? { fontSizePt } : {}),
-      ...(bold ? { bold: true } : {}),
-      ...(color ? { color } : {}),
-    });
+    paragraphs.push({ text, align, ...(fontSizePt !== undefined ? { fontSizePt } : {}), ...(bold ? { bold: true } : {}), ...(color ? { color } : {}) });
   }
   return paragraphs;
 }
@@ -233,17 +203,47 @@ export function parseSlideRels(relsXml: string): {
   let notesTarget: string | null = null;
   for (const match of relsXml.matchAll(/<Relationship\b([^>]*?)\/?>/gu)) {
     const attrs = match[1] ?? '';
-    const id = readAttr(attrs, 'Id');
-    const type = readAttr(attrs, 'Type');
-    const rawTarget = readAttr(attrs, 'Target');
-    if (!type || !rawTarget) continue;
-    const safe = resolveOoxmlSlideTarget(rawTarget);
-    if (!safe) continue;
+    const id = readAttr(attrs, 'Id'), type = readAttr(attrs, 'Type'), rawTarget = readAttr(attrs, 'Target');
+    const safe = type && rawTarget ? resolveOoxmlSlideTarget(rawTarget) : null;
+    if (!safe || !type) continue;
     if (id) byId.set(id, { type, target: safe });
     if (type.includes('/image')) imageTargets.push(safe);
     if (!notesTarget && type.includes('/notesSlide')) notesTarget = safe;
   }
   return { byId, imageTargets, notesTarget };
+}
+
+export function extractSlideBgImage(
+  slideXml: string,
+  relsById: Map<string, { type: string; target: string }>,
+  existingEntries: Set<string>,
+): { readonly entryPath: string; readonly name: string } | undefined {
+  const bgMatch = /<p:bg\b[^>]*>([\s\S]*?)<\/p:bg>/u.exec(slideXml);
+  if (!bgMatch?.[1]) return undefined;
+  const blipAttrs = /<a:blip\b([^>]*?)\/?>/u.exec(bgMatch[1])?.[1] ?? '';
+  const rId = readAttr(blipAttrs, 'r:embed');
+  const rel = rId ? relsById.get(rId) : undefined;
+  if (!rel || !existingEntries.has(rel.target)) return undefined;
+  return { entryPath: rel.target, name: posix.basename(rel.target) };
+}
+
+function unwrapAlternateContent(xml: string): string {
+  return xml.replace(/<mc:AlternateContent\b[^>]*>([\s\S]*?)<\/mc:AlternateContent>/gu, (_, inner: string) => {
+    const choice = /<mc:Choice\b[^>]*>([\s\S]*?)<\/mc:Choice>/u.exec(inner)?.[1] ?? '';
+    const fallback = /<mc:Fallback\b[^>]*>([\s\S]*?)<\/mc:Fallback>/u.exec(inner)?.[1] ?? '';
+    return /<p:(?:sp|pic|graphicFrame|grpSp)\b/u.test(fallback) ? fallback : choice || fallback;
+  });
+}
+
+function inferPlaceholderBox(block: string): { x: number; y: number; w: number; h: number } | null {
+  const phAttrs = /<p:ph\b([^>]*?)\/?>/u.exec(block)?.[1];
+  if (phAttrs === undefined) return null;
+  const phType = readAttr(phAttrs, 'type') ?? 'body';
+  if (phType === 'ctrTitle') return { x: 8, y: 30, w: 84, h: 22 };
+  if (phType === 'title') return { x: 6, y: 5, w: 88, h: 14 };
+  if (phType === 'subTitle') return { x: 10, y: 54, w: 80, h: 16 };
+  if (phType === 'sldNum' || phType === 'ftr' || phType === 'dt') return { x: 70, y: 92, w: 24, h: 6 };
+  return { x: 6, y: 22, w: 88, h: 68 };
 }
 
 export function extractSlideBgColor(slideXml: string): string | undefined {
@@ -301,15 +301,19 @@ function collectElementsFromTree(
 
     if (tag === 'p:sp') {
       const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/u.exec(block)?.[1] ?? '';
-      const box = parseXfrmBox(spPr, slideW, slideH, group);
+      const box = parseXfrmBox(spPr, slideW, slideH, group) ?? inferPlaceholderBox(block);
       if (!box) continue;
       const fillBlock = /<a:solidFill\b[^>]*>([\s\S]*?)<\/a:solidFill>/u.exec(spPr)?.[1];
       const fillColor = fillBlock ? extractHexColor(fillBlock) : undefined;
       const lnBlock = /<a:ln\b[^>]*>([\s\S]*?)<\/a:ln>/u.exec(spPr)?.[1];
       const borderColor = lnBlock ? extractHexColor(lnBlock) : undefined;
+      const blipAttrs = /<a:blip\b([^>]*?)\/?>/u.exec(spPr)?.[1] ?? '';
+      const blipRel = readAttr(blipAttrs, 'r:embed');
+      const blipTarget = blipRel ? relsById.get(blipRel)?.target : undefined;
+      const imageEntryPath = blipTarget && existingEntries.has(blipTarget) ? blipTarget : undefined;
       const paragraphs = extractStyledParagraphs(block);
-      if (paragraphs.length === 0 && !fillColor && !borderColor) continue;
-      out.push({ kind: 'shape', ...box, ...(fillColor ? { fillColor } : {}), ...(borderColor ? { borderColor } : {}), paragraphs });
+      if (paragraphs.length === 0 && !fillColor && !borderColor && !imageEntryPath) continue;
+      out.push({ kind: 'shape', ...box, ...(fillColor ? { fillColor } : {}), ...(borderColor ? { borderColor } : {}), ...(imageEntryPath ? { imageEntryPath } : {}), paragraphs });
     } else if (tag === 'p:pic') {
       const spPr = /<p:spPr\b[^>]*>([\s\S]*?)<\/p:spPr>/u.exec(block)?.[1] ?? '';
       const box = parseXfrmBox(spPr, slideW, slideH, group);
@@ -339,6 +343,6 @@ export function extractPositionedSlideElements(
   const spTreeMatch = /<p:spTree\b[^>]*>([\s\S]*?)<\/p:spTree>/u.exec(slideXml);
   if (!spTreeMatch?.[1]) return [];
   const elements: PptxSlideElement[] = [];
-  collectElementsFromTree(spTreeMatch[1], slideW, slideH, relsById, existingEntries, elements);
+  collectElementsFromTree(unwrapAlternateContent(spTreeMatch[1]), slideW, slideH, relsById, existingEntries, elements);
   return elements;
 }

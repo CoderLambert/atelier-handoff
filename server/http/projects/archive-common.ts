@@ -56,6 +56,7 @@ export type PptxSlideElement =
       readonly h: number;
       readonly fillColor?: string;
       readonly borderColor?: string;
+      readonly imageEntryPath?: string;
       readonly paragraphs: readonly PptxTextParagraph[];
     }
   | {
@@ -84,6 +85,7 @@ export interface PptxSlideItem {
   readonly notes: string;
   readonly images: readonly PptxSlideImage[];
   readonly bgColor?: string;
+  readonly bgImage?: PptxSlideImage;
   readonly elements?: readonly PptxSlideElement[];
 }
 
@@ -93,6 +95,7 @@ export interface PptxDeckResult {
   readonly truncated: boolean;
   readonly slideWidth?: number;
   readonly slideHeight?: number;
+  readonly pdfAvailable?: boolean;
   readonly slides: readonly PptxSlideItem[];
 }
 
@@ -144,7 +147,7 @@ export async function openVerifiedArchiveFile(directory: string, relativePath: s
     if (!stat.isFile() || (!isReadOnlyDep && stat.nlink !== 1)) {
       throw new AppError('PATH_DENIED', '文件状态已改变。', 409);
     }
-    return { handle, stat, normalizedRelative, isReadOnlyDep };
+    return { handle, stat, normalizedRelative, openPath, isReadOnlyDep };
   } catch (err) {
     await handle.close().catch(() => {});
     throw err;
