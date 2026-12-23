@@ -13,6 +13,7 @@ import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BranchWaveDialog } from './branch-wave-dialog';
 import { DesktopBrowserSettingsDialog } from './desktop-browser-settings-dialog';
+import { SegmentedRadioGroup } from './segmented-radio-group';
 import { readBrowserHomeUrl } from './home-url';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
@@ -20,6 +21,7 @@ export { useDesktopBrowser };
 import { useNativeBrowserSlot } from './use-native-browser-slot';
 import {
   resolveDesktopBrowserInput,
+  selectLiveGridTabs,
   type DesktopBrowserAction as BrowserAction,
   type DesktopBrowserState as DesktopState,
 } from '@shared/desktop/browser';
@@ -42,6 +44,7 @@ export function DesktopBrowser({
   const [addresses, setAddresses] = useState<Record<string, string>>({});
   const [homeUrl, setHomeUrl] = useState<string>(() => readBrowserHomeUrl());
   const [cloudLaunchStatus, setCloudLaunchStatus] = useState<string | null>(null);
+  const [gridLayout, setGridLayout] = useState<'1x1' | '2x1' | '2x2'>('1x1');
   const [error, setError] = useState<{ cause: unknown } | null>(null);
   const [pending, setPending] = useState<BrowserAction | null>(null);
   const bridge = window.atelierDesktop;
@@ -50,7 +53,13 @@ export function DesktopBrowser({
   const accessError = updateAccess.variables?.projectId === projectId ? updateAccess.error : null;
   const agentEnabled = access.data?.enabled === true;
   const agentAvailable = access.data?.available === true && !access.isError;
-  const activeTab = state?.tabs.find((tab) => tab.id === state.activeTabId);
+  const tabs = state?.tabs ?? [];
+  const activeTab = tabs.find((tab) => tab.id === state?.activeTabId);
+  const effectiveGridLayout = tabs.length < 2 ? '1x1' : gridLayout;
+  const liveGridTabs =
+    effectiveGridLayout === '1x1'
+      ? []
+      : selectLiveGridTabs(tabs, activeTab?.id, effectiveGridLayout === '2x1' ? 2 : 4);
   const agentTab = state?.tabs.find((tab) => tab.id === state.agentTabId);
   const differentAgentTab = Boolean(agentTab && agentTab.id !== state?.activeTabId);
   const transferring = Boolean(state?.transferring) || pending === 'take' || pending === 'release';
@@ -284,6 +293,21 @@ export function DesktopBrowser({
             }
           }}
         />
+        {tabs.length >= 2 ? (
+          <div className="desktop-browser-grid-switch">
+            <SegmentedRadioGroup
+              ariaLabel={t('desktop.layoutMode')}
+              size="sm"
+              value={effectiveGridLayout}
+              onChange={setGridLayout}
+              options={[
+                { value: '1x1', label: t('desktop.layoutSingle') },
+                { value: '2x1', label: t('desktop.layoutSplit') },
+                { value: '2x2', label: t('desktop.layoutQuad') },
+              ]}
+            />
+          </div>
+        ) : null}
         <Button
           type="button"
           size="xs"
@@ -335,9 +359,55 @@ export function DesktopBrowser({
       </div>
       <div
         className="desktop-browser-slot"
+        data-grid={effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
         ref={slot}
         aria-label={state?.title || t('desktop.pageArea')}
-      />
+      >
+        {liveGridTabs.map((tab) => {
+          const isActiveCell = tab.id === activeTab?.id;
+          const isAgentCell = tab.id === agentTab?.id;
+          const tabControlled = Boolean(tab.control);
+          const tabLabel = tab.title || tab.url || t('tabs.untitled');
+          return (
+            <div
+              key={tab.id}
+              className="desktop-browser-live-cell"
+              data-active={isActiveCell ? 'true' : undefined}
+            >
+              <div className="desktop-browser-live-cell-header">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="desktop-browser-live-cell-title"
+                  aria-label={t('desktop.focusSlot', { title: tabLabel })}
+                  title={tab.url || tabLabel}
+                  disabled={disabled}
+                  onClick={() => void command('select-tab', tab.id)}
+                >
+                  {isAgentCell ? (
+                    <Bot data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <Globe data-icon="inline-start" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{tabLabel}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={tabControlled ? 'default' : 'outline'}
+                  className="desktop-browser-live-cell-control"
+                  disabled={disabled}
+                  onClick={() => void command(tabControlled ? 'release' : 'take', tab.id)}
+                >
+                  {tabControlled ? t('control.return') : t('control.take')}
+                </Button>
+              </div>
+              <div className="desktop-browser-live-cell-body" data-live-slot-tab-id={tab.id} />
+            </div>
+          );
+        })}
+      </div>
     </section>
   );
 }

@@ -35,8 +35,12 @@ if (!subscribeRpcEvent) {
 }
 
 const bridge: DesktopBrowserBridge = {
-  layout(projectId, bounds) {
-    const request = desktopBrowserLayoutSchema.parse({ projectId, bounds });
+  layout(projectId, bounds, slots) {
+    const request = desktopBrowserLayoutSchema.parse({
+      projectId,
+      bounds,
+      ...(slots ? { slots } : {}),
+    });
     ipcRenderer.send(desktopBrowserChannels.layout, request);
   },
   async command(projectId, action, value) {

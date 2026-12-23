@@ -48,9 +48,15 @@ export const desktopBrowserBoundsSchema = z.strictObject({
   height: z.number().finite().min(0).max(1_000_000),
 });
 
+export const desktopBrowserSlotSchema = z.strictObject({
+  tabId: z.uuid(),
+  bounds: desktopBrowserBoundsSchema,
+});
+
 export const desktopBrowserLayoutSchema = z.strictObject({
   projectId: desktopBrowserProjectIdSchema,
   bounds: desktopBrowserBoundsSchema.nullable(),
+  slots: z.array(desktopBrowserSlotSchema).max(4).optional(),
 });
 
 export const desktopBrowserCommandSchema = z.discriminatedUnion('action', [
@@ -480,6 +486,7 @@ export const desktopBrowserResultSchema = z.union([
   }),
 ]);
 
+export type DesktopBrowserSlot = z.infer<typeof desktopBrowserSlotSchema>;
 export type DesktopBrowserLayout = z.infer<typeof desktopBrowserLayoutSchema>;
 export type DesktopBrowserCommand = z.infer<typeof desktopBrowserCommandSchema>;
 export type DesktopBrowserAction = DesktopBrowserCommand['action'];
@@ -493,6 +500,7 @@ export interface DesktopBrowserBridge {
   layout(
     projectId: DesktopBrowserLayout['projectId'],
     bounds: DesktopBrowserLayout['bounds'],
+    slots?: DesktopBrowserLayout['slots'],
   ): void;
   command(
     projectId: DesktopBrowserCommand['projectId'],
@@ -501,4 +509,41 @@ export interface DesktopBrowserBridge {
   ): Promise<void>;
   readDownload(projectId: string, downloadId: string): Promise<DesktopBrowserDownloadPreview>;
   subscribe(callback: (state: DesktopBrowserState) => void): () => void;
+}
+
+export function slotsEqual(
+  previous: readonly DesktopBrowserSlot[] | undefined,
+  next: readonly DesktopBrowserSlot[] | undefined,
+): boolean {
+  if (previous === next) return true;
+  if (!previous || !next || previous.length !== next.length) return false;
+  for (let i = 0; i < previous.length; i += 1) {
+    const a = previous[i];
+    const b = next[i];
+    if (!a || !b) return false;
+    if (
+      a.tabId !== b.tabId ||
+      a.bounds.x !== b.bounds.x ||
+      a.bounds.y !== b.bounds.y ||
+      a.bounds.width !== b.bounds.width ||
+      a.bounds.height !== b.bounds.height
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function selectLiveGridTabs<T extends { id: string }>(
+  tabs: readonly T[],
+  activeTabId: string | null | undefined,
+  maxSlots: number,
+): T[] {
+  const limit = Math.max(1, Math.min(4, maxSlots));
+  if (tabs.length <= limit) return [...tabs];
+  const base = tabs.slice(0, limit);
+  if (!activeTabId || base.some((tab) => tab.id === activeTabId)) return base;
+  const active = tabs.find((tab) => tab.id === activeTabId);
+  if (!active) return base;
+  return [...base.slice(0, limit - 1), active];
 }

@@ -1,0 +1,412 @@
+/**
+ * @file 验证多槽位并行实景视图（1×1 / 2×1 / 2×2）在 Electron 浏览器主进程控制器中的挂载、缩放定位、遮挡全隐藏、回退单槽与跨项目隔离。
+ * @implementation 复用 createBrowserControllerCore 轻量桌面运行时替身，按 TDD 覆盖多 WebContentsView 同时挂载、上限 4 槽校验、单槽切换卸载、null 遮挡全卸载与关闭单标签不影响其余实景槽位。
+ * @updated 2026-12-23T03:35:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  createBrowserControllerCore,
+  type BrowserDownloadsAdapter,
+  type BrowserHost,
+} from '../desktop/browser/controller-core.mjs';
+import {
+  desktopBrowserChannels,
+  desktopBrowserLayoutSchema,
+  type DesktopBrowserState,
+} from '../shared/desktop/browser.js';
+
+const projectA = '00000000-0000-4000-8000-000000000011';
+const projectB = '00000000-0000-4000-8000-000000000022';
+
+interface FakeViewRecord {
+  bounds: Array<{ x: number; y: number; width: number; height: number }>;
+  url: string;
+  closed: boolean;
+}
+
+function createHarness(zoomFactor = 1) {
+  const states: DesktopBrowserState[] = [];
+  const children: unknown[] = [];
+  const viewRecords: FakeViewRecord[] = [];
+  const ipcHandlers = new Map<string, (event: unknown, value: unknown) => Promise<unknown>>();
+  const ipcListeners = new Map<string, (event: unknown, value: unknown) => void>();
+
+  const ownerWindow = {
+    isDestroyed: () => false,
+    isFocused: () => true,
+    getContentSize: () => [1600, 1000] as [number, number],
+    contentView: {
+      children,
+      addChildView: (view: unknown) => {
+        if (!children.includes(view)) children.push(view);
+      },
+      removeChildView: (view: unknown) => {
+        const idx = children.indexOf(view);
+        if (idx >= 0) children.splice(idx, 1);
+      },
+    },
+    webContents: {
+      isDestroyed: () => false,
+      getZoomFactor: () => zoomFactor,
+      focus: () => {},
+      send: (channel: string, payload: unknown) => {
+        if (channel === desktopBrowserChannels.state) {
+          states.push(payload as DesktopBrowserState);
+        }
+      },
+    },
+  };
+
+  class FakeWebContentsView {
+    record: FakeViewRecord;
+    webContents: Record<string, unknown>;
+    constructor() {
+      const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+      const record: FakeViewRecord = { bounds: [], url: 'about:blank', closed: false };
+      this.record = record;
+      viewRecords.push(record);
+      this.webContents = {
+        isDestroyed: () => record.closed,
+        isCrashed: () => false,
+        isFocused: () => false,
+        focus: () => {},
+        getURL: () => record.url,
+        getTitle: () => record.url,
+        getZoomFactor: () => zoomFactor,
+        setBackgroundThrottling: () => {},
+        loadURL: async (url: string) => {
+          record.url = url;
+          for (const fn of [...(listeners.get('dom-ready') ?? [])]) fn();
+        },
+        stop: () => {},
+        close: () => {
+          record.closed = true;
+        },
+        reload: () => {},
+        navigationHistory: {
+          canGoBack: () => false,
+          canGoForward: () => false,
+          goBack: () => {},
+          goForward: () => {},
+        },
+        session: {
+          setPermissionRequestHandler: () => {},
+          setPermissionCheckHandler: () => {},
+          on: () => {},
+          removeListener: () => {},
+        },
+        setWindowOpenHandler: () => {},
+        on: (event: string, fn: (...args: unknown[]) => void) => {
+          const set = listeners.get(event) ?? new Set();
+          set.add(fn);
+          listeners.set(event, set);
+        },
+        once: (event: string, fn: (...args: unknown[]) => void) => {
+          const wrapped = (...args: unknown[]) => {
+            listeners.get(event)?.delete(wrapped);
+            fn(...args);
+          };
+          const set = listeners.get(event) ?? new Set();
+          set.add(wrapped);
+          listeners.set(event, set);
+        },
+        removeListener: (event: string, fn: (...args: unknown[]) => void) => {
+          listeners.get(event)?.delete(fn);
+        },
+        debugger: {
+          isAttached: () => false,
+          attach: () => {},
+          detach: () => {},
+          sendCommand: async () => ({}),
+          on: () => {},
+          removeListener: () => {},
+        },
+      };
+    }
+    setBounds(rect: { x: number; y: number; width: number; height: number }) {
+      this.record.bounds.push(rect);
+    }
+    getBounds() {
+      return (
+        this.record.bounds[this.record.bounds.length - 1] ?? { x: 0, y: 0, width: 0, height: 0 }
+      );
+    }
+  }
+
+  const fakeDownloads: BrowserDownloadsAdapter = {
+    observe: () => {},
+    list: () => [],
+    directory: () => '/tmp/downloads',
+    read: async () => ({ name: 'a.txt', mimeType: 'text/plain', bytes: new ArrayBuffer(0) }),
+    cancel: () => {},
+    reveal: async () => {},
+    openFile: async () => {},
+    openDirectory: async () => {},
+    disposeByScope: () => {},
+    reset: () => {},
+  };
+
+  const runtime = {
+    BrowserWindow: {
+      fromWebContents: () => ownerWindow,
+    },
+    WebContentsView: FakeWebContentsView,
+    ipcMain: {
+      handle: (channel: string, fn: (event: unknown, value: unknown) => Promise<unknown>) => {
+        ipcHandlers.set(channel, fn);
+      },
+      removeHandler: (channel: string) => {
+        ipcHandlers.delete(channel);
+      },
+      on: (channel: string, fn: (event: unknown, value: unknown) => void) => {
+        ipcListeners.set(channel, fn);
+      },
+      removeListener: (channel: string) => {
+        ipcListeners.delete(channel);
+      },
+    },
+    shell: {
+      openExternal: async () => {},
+    },
+    createDownloads: () => fakeDownloads,
+  };
+
+  const host: BrowserHost = {
+    getWindow: () => ownerWindow as never,
+    getOrigin: () => 'http://127.0.0.1:4173',
+    isStopping: () => false,
+    isTrustedSender: () => true,
+  };
+
+  const controller = createBrowserControllerCore(host, runtime as never);
+  const unbind = controller.bindIpc();
+
+  const fakeEvent = { sender: ownerWindow.webContents };
+
+  return {
+    controller,
+    unbind,
+    children,
+    states,
+    viewRecords,
+    sendLayout(payload: unknown) {
+      const fn = ipcListeners.get(desktopBrowserChannels.layout);
+      assert.ok(fn, 'layout listener must be registered');
+      fn(fakeEvent, payload);
+    },
+    async sendCommand(payload: unknown) {
+      const fn = ipcHandlers.get(desktopBrowserChannels.command);
+      assert.ok(fn, 'command handler must be registered');
+      return fn(fakeEvent, payload);
+    },
+  };
+}
+
+describe('Multi-slot parallel live WebContentsView layout', () => {
+  test('desktopBrowserLayoutSchema accepts up to 4 live slots and rejects >4 slots', () => {
+    const valid = desktopBrowserLayoutSchema.safeParse({
+      projectId: projectA,
+      bounds: { x: 0, y: 0, width: 800, height: 600 },
+      slots: [
+        {
+          tabId: '00000000-0000-4000-8000-000000000101',
+          bounds: { x: 0, y: 0, width: 400, height: 300 },
+        },
+        {
+          tabId: '00000000-0000-4000-8000-000000000102',
+          bounds: { x: 400, y: 0, width: 400, height: 300 },
+        },
+      ],
+    });
+    assert.equal(valid.success, true);
+
+    const tooMany = desktopBrowserLayoutSchema.safeParse({
+      projectId: projectA,
+      bounds: { x: 0, y: 0, width: 800, height: 600 },
+      slots: [1, 2, 3, 4, 5].map((n) => ({
+        tabId: `00000000-0000-4000-8000-00000000010${n}`,
+        bounds: { x: 0, y: 0, width: 200, height: 200 },
+      })),
+    });
+    assert.equal(tooMany.success, false);
+  });
+
+  test('mounts multiple live WebContentsViews simultaneously, hides all on null bounds, and detaches cleanly on 1x1 switch', async () => {
+    const h = createHarness(1);
+    try {
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/1',
+      });
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/2',
+      });
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/3',
+      });
+      await h.sendCommand({
+        projectId: projectB,
+        action: 'open-tab',
+        url: 'https://other.example/1',
+      });
+
+      const stateA = [...h.states].reverse().find((s) => s.projectId === projectA);
+      const stateB = [...h.states].reverse().find((s) => s.projectId === projectB);
+      assert.ok(stateA && stateA.tabs.length >= 3);
+      assert.ok(stateB && stateB.tabs.length >= 1);
+
+      const [t1, t2, t3] = stateA.tabs;
+      const otherTab = stateB.tabs[0];
+      assert.ok(t1 && t2 && t3 && otherTab);
+
+      // Mount 3 projectA tabs + attempt to sneak in 1 projectB tab (must be ignored)
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 100, y: 50, width: 1000, height: 800 },
+        slots: [
+          { tabId: t1.id, bounds: { x: 100, y: 50, width: 500, height: 400 } },
+          { tabId: t2.id, bounds: { x: 600, y: 50, width: 500, height: 400 } },
+          { tabId: t3.id, bounds: { x: 100, y: 450, width: 500, height: 400 } },
+          { tabId: otherTab.id, bounds: { x: 600, y: 450, width: 500, height: 400 } },
+        ],
+      });
+
+      // Exactly 3 live views mounted (projectB tab rejected)
+      assert.equal(h.children.length, 3);
+
+      // Closing t2 detaches only t2; t1 and t3 remain mounted
+      await h.sendCommand({ projectId: projectA, action: 'close-tab', tabId: t2.id });
+      assert.equal(h.children.length, 2);
+
+      // Sending bounds: null (overlay occlusion) hides ALL mounted views
+      h.sendLayout({ projectId: projectA, bounds: null });
+      assert.equal(h.children.length, 0);
+
+      // Switching back to legacy single-slot 1x1 layout mounts only 1 view
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 100, y: 50, width: 1000, height: 800 },
+      });
+      assert.equal(h.children.length, 1);
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
+  });
+
+  test('scales multi-slot bounds with zoomFactor and shrinks mounted set when switching 3 -> 2 slots', async () => {
+    const h = createHarness(1.5);
+    try {
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/1',
+      });
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/2',
+      });
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/3',
+      });
+
+      const stateA = [...h.states].reverse().find((s) => s.projectId === projectA);
+      assert.ok(stateA && stateA.tabs.length >= 3);
+      const [t1, t2, t3] = stateA.tabs;
+      assert.ok(t1 && t2 && t3);
+
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 0, y: 0, width: 800, height: 600 },
+        slots: [
+          { tabId: t1.id, bounds: { x: 0, y: 0, width: 400, height: 300 } },
+          { tabId: t2.id, bounds: { x: 400, y: 0, width: 400, height: 300 } },
+          { tabId: t3.id, bounds: { x: 0, y: 300, width: 400, height: 300 } },
+        ],
+      });
+      assert.equal(h.children.length, 3);
+
+      // Verify zoomFactor 1.5 was applied to the first mounted view
+      const firstView = h.children[0] as {
+        getBounds: () => { x: number; y: number; width: number; height: number };
+      };
+      assert.deepEqual(firstView.getBounds(), { x: 0, y: 0, width: 600, height: 450 });
+
+      // Shrink from 3 slots to 2 slots (plus duplicate tabId ignored)
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 0, y: 0, width: 800, height: 600 },
+        slots: [
+          { tabId: t1.id, bounds: { x: 0, y: 0, width: 400, height: 600 } },
+          { tabId: t1.id, bounds: { x: 0, y: 0, width: 400, height: 600 } },
+          { tabId: t2.id, bounds: { x: 400, y: 0, width: 400, height: 600 } },
+        ],
+      });
+      assert.equal(h.children.length, 2);
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
+  });
+});
+
+import { selectLiveGridTabs, slotsEqual } from '../shared/desktop/browser.js';
+
+describe('Multi-slot frontend slot selection & equality helpers', () => {
+  test('selectLiveGridTabs keeps stable order when active tab is within grid and pulls active tab into last slot otherwise', () => {
+    const tabs = [{ id: 't1' }, { id: 't2' }, { id: 't3' }, { id: 't4' }, { id: 't5' }];
+
+    // Active tab inside first 2 -> stable order [t1, t2]
+    assert.deepEqual(
+      selectLiveGridTabs(tabs, 't2', 2).map((t) => t.id),
+      ['t1', 't2'],
+    );
+
+    // Active tab outside first 2 -> [t1, t4]
+    assert.deepEqual(
+      selectLiveGridTabs(tabs, 't4', 2).map((t) => t.id),
+      ['t1', 't4'],
+    );
+
+    // 2x2 grid with active tab t5 -> [t1, t2, t3, t5]
+    assert.deepEqual(
+      selectLiveGridTabs(tabs, 't5', 4).map((t) => t.id),
+      ['t1', 't2', 't3', 't5'],
+    );
+
+    // Fewer tabs than maxSlots -> returns all available tabs
+    assert.deepEqual(
+      selectLiveGridTabs(tabs.slice(0, 2), 't1', 4).map((t) => t.id),
+      ['t1', 't2'],
+    );
+  });
+
+  test('slotsEqual detects tabId, count, and coordinate changes', () => {
+    const a = [
+      { tabId: 't1', bounds: { x: 0, y: 0, width: 400, height: 300 } },
+      { tabId: 't2', bounds: { x: 400, y: 0, width: 400, height: 300 } },
+    ];
+    const b = [
+      { tabId: 't1', bounds: { x: 0, y: 0, width: 400, height: 300 } },
+      { tabId: 't2', bounds: { x: 400, y: 0, width: 400, height: 300 } },
+    ];
+    const moved = [
+      { tabId: 't1', bounds: { x: 0, y: 0, width: 400, height: 300 } },
+      { tabId: 't2', bounds: { x: 401, y: 0, width: 400, height: 300 } },
+    ];
+    assert.equal(slotsEqual(undefined, undefined), true);
+    assert.equal(slotsEqual(a, undefined), false);
+    assert.equal(slotsEqual(a, b), true);
+    assert.equal(slotsEqual(a, moved), false);
+    assert.equal(slotsEqual(a, a.slice(0, 1)), false);
+  });
+});

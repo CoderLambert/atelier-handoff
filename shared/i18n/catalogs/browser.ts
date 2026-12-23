@@ -125,6 +125,11 @@ export const browser = {
   'control.transferring': ['交接中…', 'Transferring…'],
   'control.return': ['交还', 'Return'],
   'desktop.pageArea': ['网页区域', 'Web page area'],
+  'desktop.layoutMode': ['实景网格布局', 'Live grid layout'],
+  'desktop.layoutSingle': ['1×1', '1×1'],
+  'desktop.layoutSplit': ['2×1', '2×1'],
+  'desktop.layoutQuad': ['2×2', '2×2'],
+  'desktop.focusSlot': ['聚焦 {{title}}', 'Focus {{title}}'],
   'errors.operationFailed': ['浏览器操作失败。', 'The browser action failed.'],
   'errors.accessFailed': [
     '无法读取或更新浏览器授权，请重试。',

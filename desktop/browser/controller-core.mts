@@ -124,7 +124,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     extensionsReady?: Promise<void>;
   }
 
-  let visible: BrowserTab | undefined;
+  const visibleTabs = new Set<BrowserTab>();
   let publishedLayout: DesktopBrowserLayout | undefined;
   let generation = 0;
   const activeDisposalGuards = new Map<symbol, { projectId: string; invalidated: boolean }>();
@@ -201,7 +201,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     const attachedOwner = runtime.BrowserWindow.fromWebContents(tab.view.webContents);
     return (
       (!attachedOwner || attachedOwner === tab.owner) &&
-      (visible !== tab || tab.owner.contentView.children.includes(tab.view))
+      (!visibleTabs.has(tab) || tab.owner.contentView.children.includes(tab.view))
     );
   }
 
@@ -320,7 +320,10 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     tab.extensionsReady = host.attachExtensions?.(projectId, wc.session);
     wc.setWindowOpenHandler((details) => {
       const humanAllowed =
-        visible === tab && human.has(tab.id) && current(projectId) === tab && !details.features;
+        visibleTabs.has(tab) &&
+        human.has(tab.id) &&
+        current(projectId) === tab &&
+        !details.features;
       const agentAllowed = !human.has(tab.id) && agentTarget.get(projectId) === tab.id;
       if (
         ownsTab(tab) &&
@@ -357,7 +360,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
           return;
         }
         if (human.has(tab.id) && current(projectId) === tab) {
-          if (visible === tab && !transferring.has(tab.id) && wc.isFocused())
+          if (visibleTabs.has(tab) && !transferring.has(tab.id) && wc.isFocused())
             host.onShortcutInput?.(event, input);
           return;
         }
@@ -419,10 +422,8 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     return tab;
   }
 
-  function hideVisible(): void {
-    if (!visible) return;
-    const tab = visible;
-    visible = undefined;
+  function detachTabView(tab: BrowserTab): void {
+    if (!visibleTabs.delete(tab)) return;
     if (!tab.owner.isDestroyed() && tab.owner.contentView.children.includes(tab.view)) {
       const contents = tab.view.webContents;
       const returnFocus = tab.owner.isFocused() && !contents.isDestroyed() && contents.isFocused();
@@ -431,43 +432,98 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     }
   }
 
-  function show({ projectId, bounds }: DesktopBrowserLayout): void {
+  function hideVisible(projectId?: string): void {
+    for (const tab of [...visibleTabs]) {
+      if (projectId === undefined || tab.projectId === projectId) {
+        detachTabView(tab);
+      }
+    }
+  }
+
+  function clipSlotBounds(
+    rect: NonNullable<DesktopBrowserLayout['bounds']>,
+    zoom: number,
+    width: number,
+    height: number,
+  ): { x: number; y: number; width: number; height: number } | undefined {
+    const x = Math.max(0, Math.round(rect.x * zoom));
+    const y = Math.max(0, Math.round(rect.y * zoom));
+    const w = Math.min(width, Math.round((rect.x + rect.width) * zoom)) - x;
+    const h = Math.min(height, Math.round((rect.y + rect.height) * zoom)) - y;
+    if (w < 1 || h < 1) return undefined;
+    return { x, y, width: w, height: h };
+  }
+
+  function show({ projectId, bounds, slots }: DesktopBrowserLayout): void {
     const owner = hostWindow();
     if (isProjectDisabled(projectId)) {
       if (publishedLayout?.projectId === projectId) publishedLayout = undefined;
-      if (visible?.projectId === projectId) hideVisible();
+      hideVisible(projectId);
       return;
     }
     publishedLayout = bounds
-      ? { projectId, bounds }
+      ? { projectId, bounds, ...(slots ? { slots } : {}) }
       : publishedLayout?.projectId === projectId
         ? undefined
         : publishedLayout;
     if (!bounds) {
-      if (visible?.projectId === projectId) hideVisible();
+      hideVisible(projectId);
       return;
     }
-    const tab = getTab(projectId, 'visible', true);
-    if (visible && visible !== tab) hideVisible();
     const [width, height] = owner.getContentSize();
     if (width === undefined || height === undefined) throw new Error('工作台窗口尺寸无效。');
     // Renderer rectangles use CSS pixels. Native views use the host's unzoomed coordinates.
     const zoom = owner.webContents.getZoomFactor();
-    const x = Math.max(0, Math.round(bounds.x * zoom));
-    const y = Math.max(0, Math.round(bounds.y * zoom));
-    const w = Math.min(width, Math.round((bounds.x + bounds.width) * zoom)) - x;
-    const h = Math.min(height, Math.round((bounds.y + bounds.height) * zoom)) - y;
-    if (w < 1 || h < 1) {
-      hideVisible();
+
+    if (slots && slots.length > 0) {
+      const seen = new Set<string>();
+      const targets: Array<{
+        tab: BrowserTab;
+        rect: { x: number; y: number; width: number; height: number };
+      }> = [];
+      for (const slot of slots) {
+        if (seen.has(slot.tabId)) continue;
+        const tab = tabs.get(slot.tabId);
+        if (!tab || tab.projectId !== projectId) continue;
+        const clipped = clipSlotBounds(slot.bounds, zoom, width, height);
+        if (!clipped) continue;
+        seen.add(slot.tabId);
+        targets.push({ tab, rect: clipped });
+      }
+      const targetTabs = new Set(targets.map((item) => item.tab));
+      for (const existing of [...visibleTabs]) {
+        if (!targetTabs.has(existing)) detachTabView(existing);
+      }
+      let mountedAny = false;
+      for (const { tab, rect } of targets) {
+        if (!visibleTabs.has(tab)) {
+          owner.contentView.addChildView(tab.view);
+          visibleTabs.add(tab);
+          mountedAny = true;
+        }
+        tabContents(tab);
+        tab.view.setBounds(rect);
+      }
+      if (mountedAny) state(projectId);
       return;
     }
-    if (!visible) {
+
+    const tab = getTab(projectId, 'visible', true);
+    for (const existing of [...visibleTabs]) {
+      if (existing !== tab) detachTabView(existing);
+    }
+    const clipped = clipSlotBounds(bounds, zoom, width, height);
+    if (!clipped) {
+      detachTabView(tab);
+      return;
+    }
+    if (!visibleTabs.has(tab)) {
       owner.contentView.addChildView(tab.view);
-      visible = tab;
+      visibleTabs.add(tab);
       state(projectId, tab);
     }
     tabContents(tab);
-    tab.view.setBounds({ x, y, width: w, height: h });
+    tab.view.setBounds(clipped);
   }
 
   function removeTab(tab: BrowserTab, error?: Error): void {
@@ -478,7 +534,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     transferring.delete(tab.id);
     tab.operation?.retire(error);
     tab.operation?.abort.abort();
-    if (visible === tab) hideVisible();
+    if (visibleTabs.has(tab)) detachTabView(tab);
     if (agentTarget.get(projectId) === tab.id) agentTarget.delete(projectId);
     if (selected.get(projectId) === tab.id) {
       const replacement = projectTabs(projectId)[0];
@@ -533,7 +589,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       if (!origin || origin !== host.getOrigin()) throw new Error('工作台连接已更新。');
       if (!ownsTab(target)) throw new Error('旧标签已隔离，先确认网页操作结果。');
       human.add(target.id);
-      if (visible === target) target.view.webContents.focus();
+      if (visibleTabs.has(target)) target.view.webContents.focus();
       return target;
     } finally {
       activeDisposalGuards.delete(guardKey);
@@ -663,7 +719,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
           human.delete(released.id);
           agentTarget.set(projectId, released.id);
           released.refs.clear();
-          if (visible === released) hostWindow().webContents.focus();
+          if (visibleTabs.has(released)) hostWindow().webContents.focus();
           state(projectId, released);
           return;
         }
@@ -768,7 +824,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
           request,
           context,
           siteUrl,
-          isVisible: () => visible === tab,
+          isVisible: () => visibleTabs.has(tab),
           assertOwned: () => {
             tabContents(tab);
           },

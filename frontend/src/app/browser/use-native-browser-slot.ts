@@ -5,9 +5,14 @@
  */
 import { useEffect, type RefObject } from 'react';
 import { workspaceLayoutEvent } from '../workspace/panels';
-import type { DesktopBrowserLayout } from '@shared/desktop/browser';
+import {
+  slotsEqual,
+  type DesktopBrowserLayout,
+  type DesktopBrowserSlot,
+} from '@shared/desktop/browser';
 
 export type BrowserBounds = DesktopBrowserLayout['bounds'];
+export type BrowserSlotLayout = DesktopBrowserSlot;
 
 export interface RectLike {
   x: number;
@@ -52,16 +57,37 @@ export function isOverlayOccludingSlot(
 
 export function observeNativeBrowserSlot(
   slot: HTMLDivElement,
-  send: (bounds: BrowserBounds) => void,
+  send: (bounds: BrowserBounds, slots?: BrowserSlotLayout[]) => void,
 ): () => void {
   let lastBounds: BrowserBounds | undefined;
+  let lastSlots: BrowserSlotLayout[] | undefined;
   let frame: number | undefined;
   let overlays = new Set<Element>();
 
-  function publish(bounds: BrowserBounds) {
-    if (boundsEqual(lastBounds, bounds)) return;
+  function publish(bounds: BrowserBounds, slots?: BrowserSlotLayout[]) {
+    if (boundsEqual(lastBounds, bounds) && slotsEqual(lastSlots, slots)) return;
     lastBounds = bounds;
-    send(bounds);
+    lastSlots = slots;
+    send(bounds, slots);
+  }
+
+  function collectChildSlots(): BrowserSlotLayout[] | undefined {
+    const nodes = slot.querySelectorAll<HTMLElement>('[data-live-slot-tab-id]');
+    if (nodes.length === 0) return undefined;
+    const collected: BrowserSlotLayout[] = [];
+    for (const node of nodes) {
+      const tabId = node.dataset.liveSlotTabId;
+      if (!tabId) continue;
+      const rect = node.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        collected.push({
+          tabId,
+          bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+        });
+      }
+      if (collected.length >= 4) break;
+    }
+    return collected.length > 0 ? collected : undefined;
   }
 
   function schedule() {
@@ -69,12 +95,12 @@ export function observeNativeBrowserSlot(
     frame = requestAnimationFrame(() => {
       frame = undefined;
       if (document.hidden) {
-        publish(null);
+        publish(null, undefined);
         return;
       }
       const { x, y, width, height } = slot.getBoundingClientRect();
       if (width <= 0 || height <= 0) {
-        publish(null);
+        publish(null, undefined);
         return;
       }
       const slotRect: RectLike = { x, y, width, height };
@@ -82,7 +108,11 @@ export function observeNativeBrowserSlot(
         slotRect,
         [...overlays].map((overlay) => overlay.getBoundingClientRect()),
       );
-      publish(occluded ? null : slotRect);
+      if (occluded) {
+        publish(null, undefined);
+        return;
+      }
+      publish(slotRect, collectChildSlots());
     });
   }
 
@@ -153,8 +183,16 @@ export function observeNativeBrowserSlot(
     }
   }
 
+  const slotChildrenMutations = new MutationObserver(schedule);
+  slotChildrenMutations.observe(slot, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-live-slot-tab-id'],
+  });
+
   function onVisibilityChange() {
-    if (document.hidden) publish(null);
+    if (document.hidden) publish(null, undefined);
     else schedule();
   }
 
@@ -167,13 +205,14 @@ export function observeNativeBrowserSlot(
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     sizes.disconnect();
+    slotChildrenMutations.disconnect();
     overlayPositionMutations.disconnect();
     mutations.disconnect();
     window.removeEventListener(workspaceLayoutEvent, schedule);
     window.removeEventListener('resize', schedule);
     window.removeEventListener('scroll', onScroll, true);
     document.removeEventListener('visibilitychange', onVisibilityChange);
-    if (lastBounds) publish(null);
+    if (lastBounds) publish(null, undefined);
   };
 }
 
@@ -185,6 +224,8 @@ export function useNativeBrowserSlot(
   useEffect(() => {
     const element = slotRef.current;
     if (!bridge || !element) return;
-    return observeNativeBrowserSlot(element, (bounds) => bridge.layout(projectId, bounds));
+    return observeNativeBrowserSlot(element, (bounds, slots) =>
+      bridge.layout(projectId, bounds, slots),
+    );
   }, [bridge, projectId, slotRef]);
 }
