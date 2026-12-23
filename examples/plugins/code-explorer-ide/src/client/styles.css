@@ -890,6 +890,21 @@
   border-bottom: 1px solid var(--ce-border);
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-nav-history-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 6px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--ce-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-nav-history-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {
   display: flex;
   align-items: stretch;

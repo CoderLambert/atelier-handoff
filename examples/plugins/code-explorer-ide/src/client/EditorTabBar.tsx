@@ -7,6 +7,8 @@ import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeft,
+  ArrowRight,
   Copy,
   Crosshair,
   FileCode2,
@@ -18,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
+import type { EditorNavigationEntry } from '../../../../../frontend/src/components/code/editor-navigation-history';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
 import { usePluginI18n } from './i18n';
 import { basename, fileAccentClass, PLUGIN_ID } from './types';
@@ -37,6 +40,10 @@ export interface EditorTabBarProps {
   readonly onRevealInFileManager?: (filePath: string) => void;
   readonly onCopyRelativePath?: (filePath: string) => void;
   readonly onCopyName?: (filePath: string) => void;
+  readonly backTarget?: EditorNavigationEntry | null;
+  readonly forwardTarget?: EditorNavigationEntry | null;
+  readonly onNavigateBack?: () => void;
+  readonly onNavigateForward?: () => void;
 }
 
 interface TabContextMenuState {
@@ -60,6 +67,10 @@ export function EditorTabBar({
   onRevealInFileManager,
   onCopyRelativePath,
   onCopyName,
+  backTarget,
+  forwardTarget,
+  onNavigateBack,
+  onNavigateForward,
 }: EditorTabBarProps) {
   const { t } = usePluginI18n();
   const tabRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -178,7 +189,7 @@ export function EditorTabBar({
     setMenuPos({ left, top });
   }, [contextMenu]);
 
-  if (tabs.length === 0) return null;
+  if (tabs.length === 0 && !backTarget && !forwardTarget) return null;
 
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty),
@@ -211,8 +222,41 @@ export function EditorTabBar({
     setContextMenu({ x: event.clientX, y: event.clientY, path: tabPath });
   };
 
+  const backTooltip = backTarget
+    ? t('editor.navBackWithTarget', { target: `${basename(backTarget.path)}:${backTarget.line}` })
+    : t('editor.navBack');
+  const forwardTooltip = forwardTarget
+    ? t('editor.navForwardWithTarget', {
+        target: `${basename(forwardTarget.path)}:${forwardTarget.line}`,
+      })
+    : t('editor.navForward');
+
   return (
     <div className="ce-editor-tabs-bar">
+      {(onNavigateBack || onNavigateForward) && (
+        <div className="ce-nav-history-group" role="group" aria-label={t('editor.navBack')}>
+          <button
+            type="button"
+            className="ce-icon-btn ce-nav-history-btn"
+            disabled={!backTarget}
+            title={backTooltip}
+            aria-label={backTooltip}
+            onClick={() => onNavigateBack?.()}
+          >
+            <ArrowLeft size={13} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="ce-icon-btn ce-nav-history-btn"
+            disabled={!forwardTarget}
+            title={forwardTooltip}
+            aria-label={forwardTooltip}
+            onClick={() => onNavigateForward?.()}
+          >
+            <ArrowRight size={13} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       <div
         className="ce-editor-tabs"
         role="tablist"

@@ -83,6 +83,11 @@ const EN_MESSAGES = {
   'outline.resizeTitle': 'Drag to resize outline (double-click to reset)',
 
   // Code Viewer & Toolbar
+  'editor.navBack': 'Go Back',
+  'editor.navForward': 'Go Forward',
+  'editor.navBackWithTarget': 'Go Back ({target})',
+  'editor.navForwardWithTarget': 'Go Forward ({target})',
+  'editor.navTargetDeleted': 'Skipped deleted file: {name}',
   'editor.empty': 'Select a file from the Code Explorer sidebar to start viewing or editing.',
   'editor.streaming': 'Streaming...',
   'editor.externalReadOnly': 'External Stdlib (Read-only)',
@@ -648,6 +653,11 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'outline.resizeTitle': '拖动调整大纲高度（双击重置）',
 
   // Code Viewer & Toolbar
+  'editor.navBack': '后退',
+  'editor.navForward': '前进',
+  'editor.navBackWithTarget': '后退 ({target})',
+  'editor.navForwardWithTarget': '前进 ({target})',
+  'editor.navTargetDeleted': '已跳过已删除文件：{name}',
   'editor.empty': '从左侧资源管理器中选择文件即可开始浏览或编辑。',
   'editor.streaming': '加载中...',
   'editor.externalReadOnly': '外部标准库（只读）',

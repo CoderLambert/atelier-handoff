@@ -220,15 +220,32 @@ export function syncLspCompletionTriggerCharacters(
   }
 }
 
+export interface OpenLocationMeta {
+  readonly origin?: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+  };
+  readonly fromPeek?: boolean;
+}
+
 export interface MonacoModelLspContext {
   readonly projectId: string;
   readonly filePath: string;
-  readonly onOpenLocation?: (location: LspLocation) => void;
+  readonly editor?: Monaco.editor.IStandaloneCodeEditor;
+  readonly onOpenLocation?: (location: LspLocation, meta?: OpenLocationMeta) => void;
   readonly manageDiagnostics?: boolean;
 }
 
 interface InternalModelLspContext extends MonacoModelLspContext {
   readonly flushSyncNow: () => Promise<void>;
+}
+
+interface HostEditorLspBinding {
+  readonly projectId: string;
+  readonly filePath: string;
+  readonly editor?: Monaco.editor.IStandaloneCodeEditor;
+  readonly onOpenLocation: (location: LspLocation, meta?: OpenLocationMeta) => void;
 }
 
 export interface MarkerSeverityLike {
@@ -245,7 +262,8 @@ const completionRawItems = new WeakMap<
   Monaco.languages.CompletionItem,
   { readonly projectId: string; readonly filePath: string; readonly raw: LspCompletionItem }
 >();
-const openLocationHandlers = new Map<string, Set<(location: LspLocation) => void>>();
+const hostBindingsByProject = new Map<string, Set<HostEditorLspBinding>>();
+const hostBindingByEditor = new WeakMap<Monaco.editor.ICodeEditor, HostEditorLspBinding>();
 const baseServicesRegistered = new WeakSet<typeof Monaco>();
 const registeredLspProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
 const registeredFormattingProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
@@ -652,7 +670,11 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
         if (token.isCancellationRequested) return null;
         const locations = await fetcher(ctx, ac.signal);
         if (token.isCancellationRequested || locations.length === 0) return null;
-        if (preloadPeekModels) {
+        const shouldPreload =
+          preloadPeekModels ||
+          locations.length > 1 ||
+          locations.some((loc) => loc.path && loc.path !== ctx.filePath);
+        if (shouldPreload) {
           await ensurePreviewModelsForLocations(monaco, ctx.projectId, locations, ac.signal);
           if (token.isCancellationRequested) return null;
         }
@@ -1152,6 +1174,46 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
     );
   }
 
+  const closePeekWidgetIfOpen = (editor: Monaco.editor.ICodeEditor | undefined): void => {
+    if (!editor) return;
+    try {
+      const contrib: unknown =
+        typeof editor.getContribution === 'function'
+          ? editor.getContribution('editor.contrib.referencesController')
+          : null;
+      if (contrib && typeof contrib === 'object') {
+        const closeWidget = Reflect.get(contrib, 'closeWidget');
+        if (typeof closeWidget === 'function') {
+          Reflect.apply(closeWidget, contrib, []);
+        }
+      }
+      if (typeof editor.trigger === 'function') {
+        editor.trigger('atelier.lsp', 'closeReferenceSearch', null);
+      }
+    } catch {
+      // Ignore if Peek widget is not mounted on this editor instance.
+    }
+  };
+
+  const isCodeEditorInstance = (value: unknown): value is Monaco.editor.ICodeEditor =>
+    Boolean(
+      value && typeof value === 'object' && typeof Reflect.get(value, 'getModel') === 'function',
+    );
+
+  const resolveParentEditor = (
+    source: Monaco.editor.ICodeEditor | null | undefined,
+  ): Monaco.editor.ICodeEditor | undefined => {
+    if (!source || typeof source !== 'object') return undefined;
+    const getParentEditor = Reflect.get(source, 'getParentEditor');
+    if (typeof getParentEditor === 'function') {
+      const parent: unknown = Reflect.apply(getParentEditor, source, []);
+      if (isCodeEditorInstance(parent)) return parent;
+    }
+    const parentProp: unknown = Reflect.get(source, '_parentEditor');
+    if (isCodeEditorInstance(parentProp)) return parentProp;
+    return undefined;
+  };
+
   monaco.editor.registerEditorOpener({
     openCodeEditor(source, resource, selectionOrPosition) {
       if (resource.scheme !== 'atelier') return false;
@@ -1160,25 +1222,88 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
       if (!filePath) return false;
 
       const sourceModel = source?.getModel();
-      const sourceHandler = sourceModel
-        ? modelContexts.get(sourceModel)?.onOpenLocation
+      const directModelCtx = sourceModel ? modelContexts.get(sourceModel) : undefined;
+      const directEditorBinding = source ? hostBindingByEditor.get(source) : undefined;
+      const parentEditor = resolveParentEditor(source);
+      const parentEditorBinding = parentEditor ? hostBindingByEditor.get(parentEditor) : undefined;
+      const parentModel = parentEditor?.getModel();
+      const parentModelCtx = parentModel ? modelContexts.get(parentModel) : undefined;
+
+      const projectBindings = hostBindingsByProject.get(projectId);
+      const fallbackBinding = projectBindings
+        ? [...projectBindings][projectBindings.size - 1]
         : undefined;
-      const fallbackHandlers = openLocationHandlers.get(projectId);
-      const fallbackHandler = fallbackHandlers
-        ? [...fallbackHandlers][fallbackHandlers.size - 1]
-        : undefined;
-      const handler = sourceHandler ?? fallbackHandler;
+
+      const resolvedBinding = directEditorBinding ?? parentEditorBinding ?? fallbackBinding;
+      const handler =
+        directModelCtx?.onOpenLocation ??
+        parentModelCtx?.onOpenLocation ??
+        resolvedBinding?.onOpenLocation;
       if (!handler) return false;
 
-      const line =
+      const hostEditor =
+        directModelCtx?.editor ??
+        directEditorBinding?.editor ??
+        parentModelCtx?.editor ??
+        parentEditorBinding?.editor ??
+        parentEditor ??
+        fallbackBinding?.editor;
+      const isFromPeek = Boolean(
+        parentEditor ||
+        (source && hostEditor && source !== hostEditor) ||
+        (sourceModel && !directModelCtx && resolvedBinding),
+      );
+
+      const originEditor = isFromPeek ? hostEditor : (source ?? hostEditor);
+      const originModel = originEditor?.getModel();
+      const originModelCtx = originModel ? modelContexts.get(originModel) : undefined;
+      const originPath =
+        originModelCtx?.filePath ??
+        resolvedBinding?.filePath ??
+        (originModel ? resolveModelProjectAndPath(originModel)?.filePath : undefined);
+      const originPos = originEditor?.getPosition?.();
+      const origin =
+        originPath && originPos
+          ? {
+              path: originPath,
+              line: Math.max(1, originPos.lineNumber),
+              column: Math.max(1, originPos.column),
+            }
+          : undefined;
+
+      const line = Math.max(
+        1,
         selectionOrPosition && 'startLineNumber' in selectionOrPosition
           ? selectionOrPosition.startLineNumber
-          : (selectionOrPosition?.lineNumber ?? 1);
-      const column =
+          : (selectionOrPosition?.lineNumber ?? 1),
+      );
+      const column = Math.max(
+        1,
         selectionOrPosition && 'startColumn' in selectionOrPosition
           ? selectionOrPosition.startColumn
-          : (selectionOrPosition?.column ?? 1);
-      handler({ path: filePath, line, column, endLine: line, endColumn: column });
+          : (selectionOrPosition?.column ?? 1),
+      );
+      const endLine = Math.max(
+        line,
+        selectionOrPosition && 'endLineNumber' in selectionOrPosition
+          ? selectionOrPosition.endLineNumber
+          : line,
+      );
+      const endColumn =
+        selectionOrPosition && 'endColumn' in selectionOrPosition
+          ? endLine === line
+            ? Math.max(column, selectionOrPosition.endColumn)
+            : Math.max(1, selectionOrPosition.endColumn)
+          : column;
+
+      if (isFromPeek) {
+        closePeekWidgetIfOpen(hostEditor);
+      }
+
+      handler(
+        { path: filePath, line, column, endLine, endColumn },
+        { ...(origin ? { origin } : {}), fromPeek: isFromPeek },
+      );
       return true;
     },
   });
@@ -1275,13 +1400,23 @@ export function attachModelToBackendLsp(
   };
 
   modelContexts.set(model, { ...ctx, flushSyncNow });
+  let hostBinding: HostEditorLspBinding | null = null;
   if (ctx.onOpenLocation) {
-    let handlers = openLocationHandlers.get(ctx.projectId);
-    if (!handlers) {
-      handlers = new Set();
-      openLocationHandlers.set(ctx.projectId, handlers);
+    hostBinding = {
+      projectId: ctx.projectId,
+      filePath: ctx.filePath,
+      editor: ctx.editor,
+      onOpenLocation: ctx.onOpenLocation,
+    };
+    let bindings = hostBindingsByProject.get(ctx.projectId);
+    if (!bindings) {
+      bindings = new Set();
+      hostBindingsByProject.set(ctx.projectId, bindings);
     }
-    handlers.add(ctx.onOpenLocation);
+    bindings.add(hostBinding);
+    if (ctx.editor) {
+      hostBindingByEditor.set(ctx.editor, hostBinding);
+    }
   }
 
   const applyDiagnostics = (diagnostics: readonly LspDiagnostic[]) => {
@@ -1326,13 +1461,16 @@ export function attachModelToBackendLsp(
     cancelSync();
     unsubscribeSse();
     modelContexts.delete(model);
-    if (ctx.onOpenLocation) {
-      const handlers = openLocationHandlers.get(ctx.projectId);
-      if (handlers) {
-        handlers.delete(ctx.onOpenLocation);
-        if (handlers.size === 0) {
-          openLocationHandlers.delete(ctx.projectId);
+    if (hostBinding) {
+      const bindings = hostBindingsByProject.get(ctx.projectId);
+      if (bindings) {
+        bindings.delete(hostBinding);
+        if (bindings.size === 0) {
+          hostBindingsByProject.delete(ctx.projectId);
         }
+      }
+      if (ctx.editor && hostBindingByEditor.get(ctx.editor) === hostBinding) {
+        hostBindingByEditor.delete(ctx.editor);
       }
     }
     if (!model.isDisposed()) {

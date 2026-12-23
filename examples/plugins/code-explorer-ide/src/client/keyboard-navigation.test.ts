@@ -206,3 +206,123 @@ test('i18n covers Quick Open @symbol / :line prompts and FileTree CRUD toasts', 
   assert.match(formatPluginMessage('zh', 'explorer.toastRenamed', { name: 'b.ts' }), /b\.ts/);
   assert.match(formatPluginMessage('en', 'explorer.toastDeleted', { name: 'b.ts' }), /b\.ts/);
 });
+
+test('matchHistoryNavigationShortcut aligns with VS Code on Linux/Windows and macOS', async () => {
+  const { matchHistoryNavigationShortcut, matchHistoryNavigationMouseButton } = await import(
+    './keyboard-navigation'
+  );
+
+  // Linux / Windows: Alt+Left / Alt+Right
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'ArrowLeft' },
+      false,
+    ),
+    'back',
+  );
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'ArrowRight' },
+      false,
+    ),
+    'forward',
+  );
+  // Ctrl+- ignored on Linux/Windows
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: '-', code: 'Minus' },
+      false,
+    ),
+    null,
+  );
+
+  // macOS: Ctrl+- / Ctrl+Shift+- (handles both '_' and '-' / code 'Minus')
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: '-', code: 'Minus' },
+      true,
+    ),
+    'back',
+  );
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: '_', code: 'Minus' },
+      true,
+    ),
+    'forward',
+  );
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: true, altKey: false, key: '-' },
+      true,
+    ),
+    'forward',
+  );
+  // Alt+Left/Right ignored on macOS (word movement)
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'ArrowLeft' },
+      true,
+    ),
+    null,
+  );
+
+  // Mouse side buttons 3/4
+  assert.equal(matchHistoryNavigationMouseButton(3), 'back');
+  assert.equal(matchHistoryNavigationMouseButton(4), 'forward');
+  assert.equal(matchHistoryNavigationMouseButton(0), null);
+  assert.equal(matchHistoryNavigationMouseButton(1), null);
+  assert.equal(matchHistoryNavigationMouseButton(2), null);
+});
+
+test('openOrActivateTab assigns monotonically increasing global revealRequestId even across reopen and repeated jumps', async () => {
+  const { EMPTY_EDITOR_TABS_STATE, openOrActivateTab, closeEditorTab, getEditorTab } = await import(
+    './editor-tabs-store'
+  );
+
+  let state = openOrActivateTab(EMPTY_EDITOR_TABS_STATE, 'src/a.ts', 12, 4, {
+    endLine: 12,
+    endColumn: 10,
+  });
+  const firstId = getEditorTab(state, 'src/a.ts')?.revealTarget?.requestId ?? 0;
+  assert.ok(firstId > 0);
+  assert.deepEqual(getEditorTab(state, 'src/a.ts')?.revealTarget, {
+    path: 'src/a.ts',
+    line: 12,
+    column: 4,
+    endLine: 12,
+    endColumn: 10,
+    requestId: firstId,
+  });
+
+  // Repeated same-file jump to identical line/col increments requestId
+  state = openOrActivateTab(state, 'src/a.ts', 12, 4);
+  const secondId = getEditorTab(state, 'src/a.ts')?.revealTarget?.requestId ?? 0;
+  assert.ok(secondId > firstId);
+
+  // Closing and reopening tab still yields strictly higher requestId
+  state = closeEditorTab(state, 'src/a.ts');
+  state = openOrActivateTab(state, 'src/a.ts', 12, 4);
+  const thirdId = getEditorTab(state, 'src/a.ts')?.revealTarget?.requestId ?? 0;
+  assert.ok(thirdId > secondId);
+});
+
+test('i18n covers editor navigation back/forward tooltips and deleted target toast', async () => {
+  const { formatPluginMessage } = await import('./i18n');
+  assert.match(
+    formatPluginMessage('zh', 'editor.navBackWithTarget', { target: 'app.ts:42' }),
+    /app\.ts:42/,
+  );
+  assert.match(
+    formatPluginMessage('en', 'editor.navForwardWithTarget', { target: 'app.ts:42' }),
+    /app\.ts:42/,
+  );
+  assert.match(
+    formatPluginMessage('zh', 'editor.navTargetDeleted', { name: 'gone.ts' }),
+    /gone\.ts/,
+  );
+  assert.match(
+    formatPluginMessage('en', 'editor.navTargetDeleted', { name: 'gone.ts' }),
+    /gone\.ts/,
+  );
+});

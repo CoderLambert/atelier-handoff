@@ -224,6 +224,24 @@ export interface AtelierHostCodeViewerProps {
   };
 }
 
+export interface AtelierEditorRevealTarget {
+  readonly path: string;
+  readonly line: number;
+  readonly column?: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+  readonly requestId: number;
+}
+
+export interface AtelierEditorOpenLocationMeta {
+  readonly origin?: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+  };
+  readonly fromPeek?: boolean;
+}
+
 export interface AtelierHostCodeEditorProps {
   readonly value: string;
   readonly filePath?: string;
@@ -234,13 +252,19 @@ export interface AtelierHostCodeEditorProps {
   readonly minimap?: boolean;
   readonly height?: string | number;
   readonly className?: string;
+  readonly revealTarget?: AtelierEditorRevealTarget;
+  readonly contentReady?: boolean;
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq?: number;
   readonly diagnostics?: readonly LspDiagnostic[];
   readonly onChange?: (nextValue: string) => void;
   readonly onSave?: (content: string) => void | Promise<void>;
-  readonly onOpenLocation?: (location: LspLocation) => void;
+  readonly onOpenLocation?: (location: LspLocation, meta?: AtelierEditorOpenLocationMeta) => void;
+  readonly onNavigationJump?: (
+    origin: { readonly path: string; readonly line: number; readonly column: number },
+    target: { readonly path: string; readonly line: number; readonly column: number },
+  ) => void;
   readonly onCursorChange?: (position: { readonly line: number; readonly column: number }) => void;
   /** Emits active non-empty selection range & snippet, or null when selection collapses. */
   readonly onSelectionChange?: (

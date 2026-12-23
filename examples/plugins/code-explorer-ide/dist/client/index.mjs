@@ -896,6 +896,21 @@ var styles_default = `[data-plugin-id='community.code-explorer-ide'] {
   border-bottom: 1px solid var(--ce-border);
 }
 
+[data-plugin-id='community.code-explorer-ide'] .ce-nav-history-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 6px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--ce-border);
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-nav-history-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {
   display: flex;
   align-items: stretch;
@@ -4219,6 +4234,11 @@ var EN_MESSAGES = {
   "outline.resizeAria": "Resize outline panel",
   "outline.resizeTitle": "Drag to resize outline (double-click to reset)",
   // Code Viewer & Toolbar
+  "editor.navBack": "Go Back",
+  "editor.navForward": "Go Forward",
+  "editor.navBackWithTarget": "Go Back ({target})",
+  "editor.navForwardWithTarget": "Go Forward ({target})",
+  "editor.navTargetDeleted": "Skipped deleted file: {name}",
   "editor.empty": "Select a file from the Code Explorer sidebar to start viewing or editing.",
   "editor.streaming": "Streaming...",
   "editor.externalReadOnly": "External Stdlib (Read-only)",
@@ -4716,6 +4736,11 @@ var ZH_MESSAGES = {
   "outline.resizeAria": "\u8C03\u6574\u5927\u7EB2\u9762\u677F\u9AD8\u5EA6",
   "outline.resizeTitle": "\u62D6\u52A8\u8C03\u6574\u5927\u7EB2\u9AD8\u5EA6\uFF08\u53CC\u51FB\u91CD\u7F6E\uFF09",
   // Code Viewer & Toolbar
+  "editor.navBack": "\u540E\u9000",
+  "editor.navForward": "\u524D\u8FDB",
+  "editor.navBackWithTarget": "\u540E\u9000 ({target})",
+  "editor.navForwardWithTarget": "\u524D\u8FDB ({target})",
+  "editor.navTargetDeleted": "\u5DF2\u8DF3\u8FC7\u5DF2\u5220\u9664\u6587\u4EF6\uFF1A{name}",
   "editor.empty": "\u4ECE\u5DE6\u4FA7\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u9009\u62E9\u6587\u4EF6\u5373\u53EF\u5F00\u59CB\u6D4F\u89C8\u6216\u7F16\u8F91\u3002",
   "editor.streaming": "\u52A0\u8F7D\u4E2D...",
   "editor.externalReadOnly": "\u5916\u90E8\u6807\u51C6\u5E93\uFF08\u53EA\u8BFB\uFF09",
@@ -5214,13 +5239,13 @@ function usePluginI18n() {
   return { locale, t };
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 import { forwardRef as forwardRef2, createElement as createElement3 } from "react";
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toKebabCase.mjs
 var toKebabCase = (string) => string?.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toLucideIconData.mjs
 function toLucideIconData(iconName, iconNode, aliases = []) {
   if (iconNode == null) {
     throw new Error("[lucide]: iconNode is required when icon name is used");
@@ -5233,7 +5258,7 @@ function toLucideIconData(iconName, iconNode, aliases = []) {
   };
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toCamelCase.mjs
 var toCamelCase = (string) => {
   let out = "";
   let upperNext = false;
@@ -5252,16 +5277,16 @@ var toCamelCase = (string) => {
   return out;
 };
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/toPascalCase.mjs
 var toPascalCase = (string) => {
   const camelCase = toCamelCase(string);
   return camelCase.charAt(0).toUpperCase() + camelCase.slice(1);
 };
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 import { forwardRef, createElement as createElement2 } from "react";
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/mergeClasses.mjs
 var mergeClasses = (...classes) => {
   const tokens = /* @__PURE__ */ new Set();
   for (const cls of classes) {
@@ -5273,7 +5298,7 @@ var mergeClasses = (...classes) => {
   return [...tokens].join(" ");
 };
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/defaultAttributes.mjs
 var defaultAttributes = {
   xmlns: "http://www.w3.org/2000/svg",
   width: 24,
@@ -5286,7 +5311,7 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconNode.mjs
 function isDefined(value) {
   return value !== null && value !== void 0;
 }
@@ -5339,7 +5364,7 @@ function buildLucideIconNode(icon, params = {}) {
   ];
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/build/buildLucideIconForReact.mjs
 function buildLucideIconForReact(icon, params = {}) {
   return buildLucideIconNode(icon, {
     ...params,
@@ -5354,7 +5379,7 @@ function buildLucideIconForReact(icon, params = {}) {
   });
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/shared/src/utils/hasA11yProp.mjs
 var hasA11yProp = (props) => {
   if (props == null || typeof props !== "object") {
     return false;
@@ -5367,12 +5392,12 @@ var hasA11yProp = (props) => {
   return false;
 };
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/context.mjs
 import { createContext, useContext, useMemo, createElement } from "react";
 var LucideContext = createContext({});
 var useLucideContext = () => useContext(LucideContext);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/Icon.mjs
 var Icon = forwardRef(
   ({
     color,
@@ -5426,7 +5451,7 @@ var Icon = forwardRef(
   }
 );
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/createLucideIcon.mjs
 function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   const iconData = typeof iconDataOrName === "string" ? toLucideIconData(iconDataOrName, iconNode, aliases) : iconDataOrName;
   const Component = forwardRef2(
@@ -5443,7 +5468,7 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
 var __iconData = {
   name: "arrow-left-right",
   size: 24,
@@ -5457,35 +5482,59 @@ var __iconData = {
 __iconData.node;
 var ArrowLeftRight = createLucideIcon(__iconData);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-left.mjs
 var __iconData2 = {
+  name: "arrow-left",
+  size: 24,
+  node: [
+    ["path", { d: "m12 19-7-7 7-7", key: "1l729n" }],
+    ["path", { d: "M19 12H5", key: "x3x0zl" }]
+  ]
+};
+__iconData2.node;
+var ArrowLeft = createLucideIcon(__iconData2);
+
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-right.mjs
+var __iconData3 = {
+  name: "arrow-right",
+  size: 24,
+  node: [
+    ["path", { d: "M5 12h14", key: "1ays0h" }],
+    ["path", { d: "m12 5 7 7-7 7", key: "xquz4c" }]
+  ]
+};
+__iconData3.node;
+var ArrowRight = createLucideIcon(__iconData3);
+
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
+var __iconData4 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData2.node;
-var Check = createLucideIcon(__iconData2);
+__iconData4.node;
+var Check = createLucideIcon(__iconData4);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData3 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
+var __iconData5 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData3.node;
-var ChevronDown = createLucideIcon(__iconData3);
+__iconData5.node;
+var ChevronDown = createLucideIcon(__iconData5);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData4 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
+var __iconData6 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData4.node;
-var ChevronRight = createLucideIcon(__iconData4);
+__iconData6.node;
+var ChevronRight = createLucideIcon(__iconData6);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
-var __iconData5 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
+var __iconData7 = {
   name: "chevrons-down-up",
   size: 24,
   node: [
@@ -5493,11 +5542,11 @@ var __iconData5 = {
     ["path", { d: "m7 4 5 5 5-5", key: "1kwcof" }]
   ]
 };
-__iconData5.node;
-var ChevronsDownUp = createLucideIcon(__iconData5);
+__iconData7.node;
+var ChevronsDownUp = createLucideIcon(__iconData7);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
-var __iconData6 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
+var __iconData8 = {
   name: "circle-exclamation-point",
   size: 24,
   node: [
@@ -5507,11 +5556,11 @@ var __iconData6 = {
   ],
   aliases: ["alert-circle", "circle-alert"]
 };
-__iconData6.node;
-var CircleExclamationPoint = createLucideIcon(__iconData6);
+__iconData8.node;
+var CircleExclamationPoint = createLucideIcon(__iconData8);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs
-var __iconData7 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs
+var __iconData9 = {
   name: "clipboard-paste",
   size: 24,
   node: [
@@ -5525,11 +5574,11 @@ var __iconData7 = {
     ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1", key: "ublpy" }]
   ]
 };
-__iconData7.node;
-var ClipboardPaste = createLucideIcon(__iconData7);
+__iconData9.node;
+var ClipboardPaste = createLucideIcon(__iconData9);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/code-xml.mjs
-var __iconData8 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/code-xml.mjs
+var __iconData10 = {
   name: "code-xml",
   size: 24,
   node: [
@@ -5539,11 +5588,11 @@ var __iconData8 = {
   ],
   aliases: ["code-2"]
 };
-__iconData8.node;
-var CodeXml = createLucideIcon(__iconData8);
+__iconData10.node;
+var CodeXml = createLucideIcon(__iconData10);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy-plus.mjs
-var __iconData9 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/copy-plus.mjs
+var __iconData11 = {
   name: "copy-plus",
   size: 24,
   node: [
@@ -5553,11 +5602,11 @@ var __iconData9 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData9.node;
-var CopyPlus = createLucideIcon(__iconData9);
+__iconData11.node;
+var CopyPlus = createLucideIcon(__iconData11);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData10 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
+var __iconData12 = {
   name: "copy",
   size: 24,
   node: [
@@ -5565,11 +5614,11 @@ var __iconData10 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData10.node;
-var Copy = createLucideIcon(__iconData10);
+__iconData12.node;
+var Copy = createLucideIcon(__iconData12);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
-var __iconData11 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
+var __iconData13 = {
   name: "crosshair",
   size: 24,
   node: [
@@ -5580,11 +5629,11 @@ var __iconData11 = {
     ["line", { x1: "12", x2: "12", y1: "22", y2: "18", key: "15g9kq" }]
   ]
 };
-__iconData11.node;
-var Crosshair = createLucideIcon(__iconData11);
+__iconData13.node;
+var Crosshair = createLucideIcon(__iconData13);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
-var __iconData12 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
+var __iconData14 = {
   name: "ellipsis",
   size: 24,
   node: [
@@ -5594,11 +5643,11 @@ var __iconData12 = {
   ],
   aliases: ["more-horizontal"]
 };
-__iconData12.node;
-var Ellipsis = createLucideIcon(__iconData12);
+__iconData14.node;
+var Ellipsis = createLucideIcon(__iconData14);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
-var __iconData13 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
+var __iconData15 = {
   name: "external-link",
   size: 24,
   node: [
@@ -5607,11 +5656,11 @@ var __iconData13 = {
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
   ]
 };
-__iconData13.node;
-var ExternalLink = createLucideIcon(__iconData13);
+__iconData15.node;
+var ExternalLink = createLucideIcon(__iconData15);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/eye.mjs
-var __iconData14 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/eye.mjs
+var __iconData16 = {
   name: "eye",
   size: 24,
   node: [
@@ -5625,11 +5674,11 @@ var __iconData14 = {
     ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
   ]
 };
-__iconData14.node;
-var Eye = createLucideIcon(__iconData14);
+__iconData16.node;
+var Eye = createLucideIcon(__iconData16);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData15 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
+var __iconData17 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -5646,11 +5695,11 @@ var __iconData15 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData15.node;
-var FileCodeCorner = createLucideIcon(__iconData15);
+__iconData17.node;
+var FileCodeCorner = createLucideIcon(__iconData17);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
-var __iconData16 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
+var __iconData18 = {
   name: "file-code",
   size: 24,
   node: [
@@ -5666,11 +5715,11 @@ var __iconData16 = {
     ["path", { d: "m14 12.5 2 2.5-2 2.5", key: "yinavb" }]
   ]
 };
-__iconData16.node;
-var FileCode = createLucideIcon(__iconData16);
+__iconData18.node;
+var FileCode = createLucideIcon(__iconData18);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
-var __iconData17 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
+var __iconData19 = {
   name: "file-diff",
   size: 24,
   node: [
@@ -5686,11 +5735,11 @@ var __iconData17 = {
     ["path", { d: "M9 17h6", key: "r8uit2" }]
   ]
 };
-__iconData17.node;
-var FileDiff = createLucideIcon(__iconData17);
+__iconData19.node;
+var FileDiff = createLucideIcon(__iconData19);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
-var __iconData18 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
+var __iconData20 = {
   name: "file-plus-corner",
   size: 24,
   node: [
@@ -5707,11 +5756,11 @@ var __iconData18 = {
   ],
   aliases: ["file-plus-2"]
 };
-__iconData18.node;
-var FilePlusCorner = createLucideIcon(__iconData18);
+__iconData20.node;
+var FilePlusCorner = createLucideIcon(__iconData20);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-type.mjs
-var __iconData19 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/file-type.mjs
+var __iconData21 = {
   name: "file-type",
   size: 24,
   node: [
@@ -5728,11 +5777,11 @@ var __iconData19 = {
     ["path", { d: "M9 13v-.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v.5", key: "qbrxap" }]
   ]
 };
-__iconData19.node;
-var FileType = createLucideIcon(__iconData19);
+__iconData21.node;
+var FileType = createLucideIcon(__iconData21);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData20 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
+var __iconData22 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -5745,11 +5794,11 @@ var __iconData20 = {
     ]
   ]
 };
-__iconData20.node;
-var FolderOpen = createLucideIcon(__iconData20);
+__iconData22.node;
+var FolderOpen = createLucideIcon(__iconData22);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
-var __iconData21 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
+var __iconData23 = {
   name: "folder-plus",
   size: 24,
   node: [
@@ -5764,11 +5813,11 @@ var __iconData21 = {
     ]
   ]
 };
-__iconData21.node;
-var FolderPlus = createLucideIcon(__iconData21);
+__iconData23.node;
+var FolderPlus = createLucideIcon(__iconData23);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData22 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-search.mjs
+var __iconData24 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -5783,11 +5832,11 @@ var __iconData22 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData22.node;
-var FolderSearch = createLucideIcon(__iconData22);
+__iconData24.node;
+var FolderSearch = createLucideIcon(__iconData24);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData23 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
+var __iconData25 = {
   name: "folder",
   size: 24,
   node: [
@@ -5800,11 +5849,11 @@ var __iconData23 = {
     ]
   ]
 };
-__iconData23.node;
-var Folder = createLucideIcon(__iconData23);
+__iconData25.node;
+var Folder = createLucideIcon(__iconData25);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
-var __iconData24 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
+var __iconData26 = {
   name: "funnel",
   size: 24,
   node: [
@@ -5818,11 +5867,11 @@ var __iconData24 = {
   ],
   aliases: ["filter"]
 };
-__iconData24.node;
-var Funnel = createLucideIcon(__iconData24);
+__iconData26.node;
+var Funnel = createLucideIcon(__iconData26);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
-var __iconData25 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
+var __iconData27 = {
   name: "git-branch",
   size: 24,
   node: [
@@ -5831,11 +5880,11 @@ var __iconData25 = {
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
   ]
 };
-__iconData25.node;
-var GitBranch = createLucideIcon(__iconData25);
+__iconData27.node;
+var GitBranch = createLucideIcon(__iconData27);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
-var __iconData26 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
+var __iconData28 = {
   name: "info",
   size: 24,
   node: [
@@ -5844,11 +5893,11 @@ var __iconData26 = {
     ["path", { d: "M12 8h.01", key: "e9boi3" }]
   ]
 };
-__iconData26.node;
-var Info = createLucideIcon(__iconData26);
+__iconData28.node;
+var Info = createLucideIcon(__iconData28);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/layers.mjs
-var __iconData27 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/layers.mjs
+var __iconData29 = {
   name: "layers",
   size: 24,
   node: [
@@ -5876,11 +5925,11 @@ var __iconData27 = {
   ],
   aliases: ["layers-3"]
 };
-__iconData27.node;
-var Layers = createLucideIcon(__iconData27);
+__iconData29.node;
+var Layers = createLucideIcon(__iconData29);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
-var __iconData28 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
+var __iconData30 = {
   name: "list-tree",
   size: 24,
   node: [
@@ -5891,11 +5940,11 @@ var __iconData28 = {
     ["path", { d: "M3 5v12a2 2 0 0 0 2 2h3", key: "x1gjn2" }]
   ]
 };
-__iconData28.node;
-var ListTree = createLucideIcon(__iconData28);
+__iconData30.node;
+var ListTree = createLucideIcon(__iconData30);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData29 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
+var __iconData31 = {
   name: "lock",
   size: 24,
   node: [
@@ -5903,11 +5952,11 @@ var __iconData29 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData29.node;
-var Lock = createLucideIcon(__iconData29);
+__iconData31.node;
+var Lock = createLucideIcon(__iconData31);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
-var __iconData30 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
+var __iconData32 = {
   name: "message-square-plus",
   size: 24,
   node: [
@@ -5922,11 +5971,11 @@ var __iconData30 = {
     ["path", { d: "M9 11h6", key: "1fldmi" }]
   ]
 };
-__iconData30.node;
-var MessageSquarePlus = createLucideIcon(__iconData30);
+__iconData32.node;
+var MessageSquarePlus = createLucideIcon(__iconData32);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
-var __iconData31 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
+var __iconData33 = {
   name: "pencil",
   size: 24,
   node: [
@@ -5940,11 +5989,11 @@ var __iconData31 = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-__iconData31.node;
-var Pencil = createLucideIcon(__iconData31);
+__iconData33.node;
+var Pencil = createLucideIcon(__iconData33);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
-var __iconData32 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
+var __iconData34 = {
   name: "pin",
   size: 24,
   node: [
@@ -5958,11 +6007,11 @@ var __iconData32 = {
     ]
   ]
 };
-__iconData32.node;
-var Pin = createLucideIcon(__iconData32);
+__iconData34.node;
+var Pin = createLucideIcon(__iconData34);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/play.mjs
-var __iconData33 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/play.mjs
+var __iconData35 = {
   name: "play",
   size: 24,
   node: [
@@ -5975,11 +6024,11 @@ var __iconData33 = {
     ]
   ]
 };
-__iconData33.node;
-var Play = createLucideIcon(__iconData33);
+__iconData35.node;
+var Play = createLucideIcon(__iconData35);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData34 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
+var __iconData36 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -5989,11 +6038,11 @@ var __iconData34 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData34.node;
-var RefreshCw = createLucideIcon(__iconData34);
+__iconData36.node;
+var RefreshCw = createLucideIcon(__iconData36);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
-var __iconData35 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
+var __iconData37 = {
   name: "replace-all",
   size: 24,
   node: [
@@ -6008,11 +6057,11 @@ var __iconData35 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData35.node;
-var ReplaceAll = createLucideIcon(__iconData35);
+__iconData37.node;
+var ReplaceAll = createLucideIcon(__iconData37);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
-var __iconData36 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
+var __iconData38 = {
   name: "replace",
   size: 24,
   node: [
@@ -6025,11 +6074,11 @@ var __iconData36 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData36.node;
-var Replace = createLucideIcon(__iconData36);
+__iconData38.node;
+var Replace = createLucideIcon(__iconData38);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData37 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
+var __iconData39 = {
   name: "save",
   size: 24,
   node: [
@@ -6044,11 +6093,11 @@ var __iconData37 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData37.node;
-var Save = createLucideIcon(__iconData37);
+__iconData39.node;
+var Save = createLucideIcon(__iconData39);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/scissors.mjs
-var __iconData38 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/scissors.mjs
+var __iconData40 = {
   name: "scissors",
   size: 24,
   node: [
@@ -6059,11 +6108,11 @@ var __iconData38 = {
     ["path", { d: "M14.8 14.8 20 20", key: "ptml3r" }]
   ]
 };
-__iconData38.node;
-var Scissors = createLucideIcon(__iconData38);
+__iconData40.node;
+var Scissors = createLucideIcon(__iconData40);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData39 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
+var __iconData41 = {
   name: "search",
   size: 24,
   node: [
@@ -6071,11 +6120,11 @@ var __iconData39 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData39.node;
-var Search = createLucideIcon(__iconData39);
+__iconData41.node;
+var Search = createLucideIcon(__iconData41);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData40 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
+var __iconData42 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -6092,11 +6141,11 @@ var __iconData40 = {
   ],
   aliases: ["stars"]
 };
-__iconData40.node;
-var Sparkles = createLucideIcon(__iconData40);
+__iconData42.node;
+var Sparkles = createLucideIcon(__iconData42);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData41 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/terminal.mjs
+var __iconData43 = {
   name: "terminal",
   size: 24,
   node: [
@@ -6104,11 +6153,11 @@ var __iconData41 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData41.node;
-var Terminal = createLucideIcon(__iconData41);
+__iconData43.node;
+var Terminal = createLucideIcon(__iconData43);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
-var __iconData42 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
+var __iconData44 = {
   name: "text-wrap",
   size: 24,
   node: [
@@ -6119,11 +6168,11 @@ var __iconData42 = {
   ],
   aliases: ["wrap-text"]
 };
-__iconData42.node;
-var TextWrap = createLucideIcon(__iconData42);
+__iconData44.node;
+var TextWrap = createLucideIcon(__iconData44);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData43 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
+var __iconData45 = {
   name: "trash",
   size: 24,
   node: [
@@ -6135,11 +6184,11 @@ var __iconData43 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData43.node;
-var Trash = createLucideIcon(__iconData43);
+__iconData45.node;
+var Trash = createLucideIcon(__iconData45);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData44 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
+var __iconData46 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -6155,11 +6204,11 @@ var __iconData44 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData44.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData44);
+__iconData46.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData46);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData45 = {
+// ../atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
+var __iconData47 = {
   name: "x",
   size: 24,
   node: [
@@ -6167,8 +6216,8 @@ var __iconData45 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData45.node;
-var X = createLucideIcon(__iconData45);
+__iconData47.node;
+var X = createLucideIcon(__iconData47);
 
 // shared/editor-extensions/custom-lsp-presets.ts
 var CUSTOM_LSP_PRESETS = [
@@ -7860,6 +7909,11 @@ ${fence}`;
 
 // examples/plugins/code-explorer-ide/src/client/editor-tabs-store.ts
 var MAX_OPEN_EDITOR_TABS = 24;
+var globalRevealRequestSeq = 0;
+function nextRevealRequestId() {
+  globalRevealRequestSeq += 1;
+  return globalRevealRequestSeq;
+}
 var EMPTY_EDITOR_TABS_STATE = {
   tabs: [],
   activePath: null
@@ -7868,10 +7922,23 @@ function getEditorTab(state, filePath) {
   if (!filePath) return void 0;
   return state.tabs.find((t) => t.path === filePath);
 }
-function openOrActivateTab(state, filePath, revealLine, revealColumn) {
+function openOrActivateTab(state, filePath, revealLine, revealColumn, range) {
   if (!filePath) return state;
   const normalizedLine = typeof revealLine === "number" && Number.isFinite(revealLine) && revealLine > 0 ? Math.trunc(revealLine) : void 0;
   const normalizedCol = typeof revealColumn === "number" && Number.isFinite(revealColumn) && revealColumn > 0 ? Math.trunc(revealColumn) : 1;
+  const normalizedEndLine = typeof range?.endLine === "number" && Number.isFinite(range.endLine) && range.endLine > 0 ? Math.max(normalizedLine ?? 1, Math.trunc(range.endLine)) : void 0;
+  const normalizedEndCol = typeof range?.endColumn === "number" && Number.isFinite(range.endColumn) && range.endColumn > 0 ? Math.trunc(range.endColumn) : void 0;
+  const buildRevealTarget = () => {
+    if (!normalizedLine) return void 0;
+    return {
+      path: filePath,
+      line: normalizedLine,
+      column: normalizedCol,
+      ...normalizedEndLine !== void 0 ? { endLine: normalizedEndLine } : {},
+      ...normalizedEndCol !== void 0 ? { endColumn: normalizedEndCol } : {},
+      requestId: nextRevealRequestId()
+    };
+  };
   const existingIdx = state.tabs.findIndex((t) => t.path === filePath);
   if (existingIdx >= 0) {
     const existing = state.tabs[existingIdx];
@@ -7879,11 +7946,13 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn) {
     if (!normalizedLine && state.activePath === filePath) {
       return state;
     }
-    const updated = normalizedLine ? {
+    const nextRevealTarget2 = buildRevealTarget();
+    const updated = nextRevealTarget2 ? {
       ...existing,
       revealLine: normalizedLine,
       revealColumn: normalizedCol,
-      revealSeq: existing.revealSeq + 1
+      revealSeq: nextRevealTarget2.requestId,
+      revealTarget: nextRevealTarget2
     } : existing;
     const nextTabs2 = state.tabs.slice();
     nextTabs2[existingIdx] = updated;
@@ -7896,6 +7965,7 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn) {
       nextTabs.splice(evictIdx, 1);
     }
   }
+  const nextRevealTarget = buildRevealTarget();
   const entry = {
     path: filePath,
     savedContent: "",
@@ -7903,8 +7973,12 @@ function openOrActivateTab(state, filePath, revealLine, revealColumn) {
     fileSize: 0,
     loaded: false,
     isDirty: false,
-    ...normalizedLine ? { revealLine: normalizedLine, revealColumn: normalizedCol } : {},
-    revealSeq: normalizedLine ? 1 : 0
+    ...nextRevealTarget ? {
+      revealLine: normalizedLine,
+      revealColumn: normalizedCol,
+      revealTarget: nextRevealTarget
+    } : {},
+    revealSeq: nextRevealTarget ? nextRevealTarget.requestId : 0
   };
   nextTabs = [...nextTabs, entry];
   return { tabs: nextTabs, activePath: filePath };
@@ -8177,6 +8251,87 @@ function hydrateEditorTabs(current, persisted) {
   return { tabs: capped, activePath };
 }
 
+// examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts
+function matchIdeShortcut(event) {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === "f") return "focus-search";
+  if (key === "h") return "focus-replace";
+  if (key === "o") return "focus-outline";
+  return null;
+}
+function isGoToLineShortcut(event) {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return false;
+  return event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g";
+}
+function resolveListNavigationKey(key, currentIndex, itemCount) {
+  if (key === "Escape") {
+    return { action: "escape", nextIndex: itemCount > 0 ? currentIndex : -1 };
+  }
+  if (itemCount <= 0) {
+    return { action: "none", nextIndex: -1 };
+  }
+  if (key === "ArrowDown") {
+    const next = currentIndex < 0 ? 0 : (currentIndex + 1) % itemCount;
+    return { action: "move", nextIndex: next };
+  }
+  if (key === "ArrowUp") {
+    const next = currentIndex <= 0 ? itemCount - 1 : currentIndex - 1;
+    return { action: "move", nextIndex: next };
+  }
+  if (key === "Home") {
+    return { action: "move", nextIndex: 0 };
+  }
+  if (key === "End") {
+    return { action: "move", nextIndex: itemCount - 1 };
+  }
+  if (key === "Enter") {
+    if (currentIndex >= 0 && currentIndex < itemCount) {
+      return { action: "select", nextIndex: currentIndex };
+    }
+    return { action: "none", nextIndex: currentIndex };
+  }
+  return { action: "none", nextIndex: currentIndex };
+}
+function isWorkbenchVisibleInDom() {
+  if (typeof document === "undefined") return false;
+  return Boolean(
+    document.querySelector('[data-workbench-shell="true"][data-workbench-visible="true"]')
+  );
+}
+function focusMonacoEditorInput() {
+  if (typeof document === "undefined") return false;
+  const textarea = document.querySelector(".monaco-editor textarea.inputarea");
+  if (!textarea) return false;
+  textarea.focus();
+  return true;
+}
+function detectMacPlatform() {
+  if (typeof navigator === "undefined") return false;
+  const uaPlatform = navigator.userAgentData?.platform;
+  const platform = uaPlatform || navigator.platform || navigator.userAgent || "";
+  return /mac|iphone|ipad|ipod/iu.test(platform);
+}
+function matchHistoryNavigationShortcut(event, isMac = detectMacPlatform()) {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  if (isMac) {
+    if (!event.ctrlKey || event.metaKey || event.altKey) return null;
+    const isMinusKey = event.code === "Minus" || event.key === "-" || event.key === "_";
+    if (!isMinusKey) return null;
+    return event.shiftKey ? "forward" : "back";
+  }
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (event.key === "ArrowLeft") return "back";
+  if (event.key === "ArrowRight") return "forward";
+  return null;
+}
+function matchHistoryNavigationMouseButton(button) {
+  if (button === 3) return "back";
+  if (button === 4) return "forward";
+  return null;
+}
+
 // examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx
 import { useEffect as useEffect2, useLayoutEffect, useMemo as useMemo3, useRef, useState as useState2 } from "react";
 import { createPortal } from "react-dom";
@@ -8195,7 +8350,11 @@ function EditorTabBar({
   onRevealInExplorer,
   onRevealInFileManager,
   onCopyRelativePath,
-  onCopyName
+  onCopyName,
+  backTarget,
+  forwardTarget,
+  onNavigateBack,
+  onNavigateForward
 }) {
   const { t } = usePluginI18n();
   const tabRefs = useRef(/* @__PURE__ */ new Map());
@@ -8301,7 +8460,7 @@ function EditorTabBar({
     const top = Math.max(pad, Math.min(contextMenu.y, window.innerHeight - height - pad));
     setMenuPos({ left, top });
   }, [contextMenu]);
-  if (tabs.length === 0) return null;
+  if (tabs.length === 0 && !backTarget && !forwardTarget) return null;
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty)
   );
@@ -8329,7 +8488,37 @@ function EditorTabBar({
     setMenuOpen(false);
     setContextMenu({ x: event.clientX, y: event.clientY, path: tabPath });
   };
+  const backTooltip = backTarget ? t("editor.navBackWithTarget", { target: `${basename(backTarget.path)}:${backTarget.line}` }) : t("editor.navBack");
+  const forwardTooltip = forwardTarget ? t("editor.navForwardWithTarget", {
+    target: `${basename(forwardTarget.path)}:${forwardTarget.line}`
+  }) : t("editor.navForward");
   return /* @__PURE__ */ jsxs2("div", { className: "ce-editor-tabs-bar", children: [
+    (onNavigateBack || onNavigateForward) && /* @__PURE__ */ jsxs2("div", { className: "ce-nav-history-group", role: "group", "aria-label": t("editor.navBack"), children: [
+      /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          className: "ce-icon-btn ce-nav-history-btn",
+          disabled: !backTarget,
+          title: backTooltip,
+          "aria-label": backTooltip,
+          onClick: () => onNavigateBack?.(),
+          children: /* @__PURE__ */ jsx2(ArrowLeft, { size: 13, "aria-hidden": "true" })
+        }
+      ),
+      /* @__PURE__ */ jsx2(
+        "button",
+        {
+          type: "button",
+          className: "ce-icon-btn ce-nav-history-btn",
+          disabled: !forwardTarget,
+          title: forwardTooltip,
+          "aria-label": forwardTooltip,
+          onClick: () => onNavigateForward?.(),
+          children: /* @__PURE__ */ jsx2(ArrowRight, { size: 13, "aria-hidden": "true" })
+        }
+      )
+    ] }),
     /* @__PURE__ */ jsx2(
       "div",
       {
@@ -9226,6 +9415,10 @@ function isDependencyReadOnlyPath(filePath) {
   if (filePath.startsWith("@external/")) return true;
   return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, "/"));
 }
+function isNotFoundFileError(message, reason) {
+  if (reason === "not_found") return true;
+  return /\b(?:enoent|404)\b|not\s+found|no\s+such\s+file/iu.test(message);
+}
 function CodeViewerSurface({
   resourceKey,
   params,
@@ -9243,6 +9436,7 @@ function CodeViewerSurface({
   const paramHighlightLine = Number(params?.highlightLine) || 0;
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
   const editorTabs = actions.useEditorTabs(projectId);
+  const navHistory = actions.useNavigationHistory(projectId);
   const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const [streaming, setStreaming] = useState4(false);
@@ -9382,6 +9576,10 @@ function CodeViewerSurface({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn
   });
+  const cursorRef = useRef3(cursor);
+  cursorRef.current = cursor;
+  const activeFilePathRef = useRef3("");
+  const pendingHistoryNavRef = useRef3(null);
   const handleQuoteToChat = useCallback2(async () => {
     const active = editorTabs.state.activePath;
     if (!active) return;
@@ -9441,6 +9639,7 @@ function CodeViewerSurface({
     if (projectSwitched) {
       refQueryGenRef.current += 1;
       lastSyncedParamRef.current = "";
+      pendingHistoryNavRef.current = null;
       setReadOnlyPaths(/* @__PURE__ */ new Set());
       setPendingClosePath(null);
       setConflict(null);
@@ -9460,6 +9659,18 @@ function CodeViewerSurface({
     const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
     if (lastSyncedParamRef.current === syncKey) return;
     lastSyncedParamRef.current = syncKey;
+    const currentPath = activeFilePathRef.current;
+    if (currentPath && !navHistory.isRecordingSuppressed()) {
+      navHistory.recordOrigin(
+        { path: currentPath, line: cursorRef.current.line, column: cursorRef.current.column },
+        {
+          path: paramPath,
+          line: paramHighlightLine > 0 ? paramHighlightLine : 1,
+          column: paramHighlightColumn > 0 ? paramHighlightColumn : 1
+        }
+      );
+    }
+    pendingHistoryNavRef.current = null;
     editorTabs.openTab(
       paramPath,
       paramHighlightLine > 0 ? paramHighlightLine : void 0,
@@ -9473,6 +9684,7 @@ function CodeViewerSurface({
   }, [pendingClosePath]);
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? "";
+  activeFilePathRef.current = filePath;
   const fileMeta = useMemo5(() => classifyEditorFile(filePath), [filePath]);
   const fileExt = useMemo5(() => extractFileExtension(filePath), [filePath]);
   const customViewers = useMemo5(() => {
@@ -9657,6 +9869,9 @@ function CodeViewerSurface({
           if (res.ok && res.data) {
             const text = String(res.data.text ?? "");
             const byteSize = new TextEncoder().encode(text).byteLength;
+            if (pendingHistoryNavRef.current?.path === filePath) {
+              pendingHistoryNavRef.current = null;
+            }
             editorTabs.markLoaded(filePath, text, { forceReload: true });
             if (!savedInCurrentLoadRef.current) {
               editorTabs.updateStat(filePath, {
@@ -9678,16 +9893,34 @@ function CodeViewerSurface({
           }
           if (!res.ok) {
             if (res.reason === "aborted") return;
+            const errMsg = res.message || "Failed to read file";
+            if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg, res.reason)) {
+              const pending = pendingHistoryNavRef.current;
+              pendingHistoryNavRef.current = null;
+              setStreaming(false);
+              setStatPending(false);
+              handleDeletedHistoryTargetRef.current?.(pending);
+              return;
+            }
             setStreaming(false);
             setStatPending(false);
-            setError(res.message || "Failed to read file");
+            setError(errMsg);
             return;
           }
         } catch (err) {
           if (!alive || loadGenRef.current !== currentGen) return;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg)) {
+            const pending = pendingHistoryNavRef.current;
+            pendingHistoryNavRef.current = null;
+            setStreaming(false);
+            setStatPending(false);
+            handleDeletedHistoryTargetRef.current?.(pending);
+            return;
+          }
           setStreaming(false);
           setStatPending(false);
-          setError(err instanceof Error ? err.message : String(err));
+          setError(errMsg);
           return;
         }
       }
@@ -9742,8 +9975,16 @@ function CodeViewerSurface({
           }
         } catch (err) {
           if (alive) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            if (pendingHistoryNavRef.current?.path === filePath && isNotFoundFileError(errMsg)) {
+              const pending = pendingHistoryNavRef.current;
+              pendingHistoryNavRef.current = null;
+              setStreaming(false);
+              handleDeletedHistoryTargetRef.current?.(pending);
+              return;
+            }
             setStreaming(false);
-            setError(err instanceof Error ? err.message : String(err));
+            setError(errMsg);
           }
         }
       }
@@ -9884,13 +10125,128 @@ function CodeViewerSurface({
     }).catch(() => void 0);
   };
   const handleOpenLocation = useCallback2(
-    (location) => {
+    (location, meta) => {
       if (!location.path) return;
-      editorTabs.openTab(location.path, location.line, location.column);
+      const origin = meta?.origin ?? (activeFilePathRef.current ? {
+        path: activeFilePathRef.current,
+        line: cursorRef.current.line,
+        column: cursorRef.current.column
+      } : null);
+      if (origin) {
+        navHistory.recordOrigin(origin, {
+          path: location.path,
+          line: location.line,
+          column: location.column
+        });
+      }
+      pendingHistoryNavRef.current = null;
+      editorTabs.openTab(location.path, location.line, location.column, {
+        endLine: location.endLine,
+        endColumn: location.endColumn
+      });
       setCursor({ line: location.line, column: location.column });
     },
-    [editorTabs]
+    [editorTabs, navHistory]
   );
+  const handleNavigationJump = useCallback2(
+    (origin, target) => {
+      navHistory.recordOrigin(origin, target);
+    },
+    [navHistory]
+  );
+  const executeHistoryNavigation = useCallback2(
+    (direction, continueContext) => {
+      const previousPath = continueContext?.previousPath ?? activeFilePathRef.current;
+      let remaining = continueContext?.remainingSteps ?? 50;
+      const currentEntry = !continueContext && activeFilePathRef.current ? {
+        path: activeFilePathRef.current,
+        line: cursorRef.current.line,
+        column: cursorRef.current.column
+      } : null;
+      let stepCurrent = currentEntry;
+      while (remaining > 0) {
+        remaining -= 1;
+        const target = direction === "back" ? navHistory.goBack(stepCurrent) : navHistory.goForward(stepCurrent);
+        stepCurrent = null;
+        if (!target) {
+          if (continueContext?.previousPath && getEditorTab(editorTabs.state, continueContext.previousPath)) {
+            navHistory.runWithoutRecording(() => {
+              editorTabs.setActiveTab(continueContext.previousPath);
+            });
+          }
+          return;
+        }
+        const existingTab = getEditorTab(editorTabs.state, target.path);
+        if (existingTab?.externalChange === "deleted" && !existingTab.isDirty) {
+          navHistory.prunePath(target.path);
+          sdk.ui.toast({
+            message: t("editor.navTargetDeleted", { name: basename(target.path) }),
+            tone: "info",
+            durationMs: 2400
+          });
+          continue;
+        }
+        navHistory.runWithoutRecording(() => {
+          pendingHistoryNavRef.current = existingTab?.loaded ? null : {
+            direction,
+            path: target.path,
+            previousPath,
+            remainingSteps: remaining
+          };
+          editorTabs.openTab(target.path, target.line, target.column);
+          setCursor({ line: target.line, column: target.column });
+        });
+        return;
+      }
+    },
+    [editorTabs, navHistory, sdk, t]
+  );
+  const handleDeletedHistoryTargetRef = useRef3(null);
+  handleDeletedHistoryTargetRef.current = (pending) => {
+    editorTabs.closeTab(pending.path);
+    navHistory.prunePath(pending.path);
+    sdk.ui.toast({
+      message: t("editor.navTargetDeleted", { name: basename(pending.path) }),
+      tone: "info",
+      durationMs: 2400
+    });
+    executeHistoryNavigation(pending.direction, {
+      previousPath: pending.previousPath,
+      remainingSteps: pending.remainingSteps
+    });
+  };
+  useEffect4(() => {
+    const onKeyDown = (event) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationShortcut(event);
+      if (!dir) return;
+      event.preventDefault();
+      event.stopPropagation();
+      executeHistoryNavigation(dir);
+    };
+    const onMouseDown = (event) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationMouseButton(event.button);
+      if (!dir) return;
+      event.preventDefault();
+    };
+    const onMouseUp = (event) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationMouseButton(event.button);
+      if (!dir) return;
+      event.preventDefault();
+      event.stopPropagation();
+      executeHistoryNavigation(dir);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("mousedown", onMouseDown, true);
+    window.addEventListener("mouseup", onMouseUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("mousedown", onMouseDown, true);
+      window.removeEventListener("mouseup", onMouseUp, true);
+    };
+  }, [executeHistoryNavigation]);
   const handleFindReferences = useCallback2(
     async (request) => {
       const diagApi = sdk.workbench?.diagnostics;
@@ -9978,8 +10334,19 @@ function CodeViewerSurface({
         tabs: editorTabs.state.tabs,
         activePath: editorTabs.state.activePath,
         diagnosticsByFile: diagSummary.byFile,
+        backTarget: navHistory.backTarget,
+        forwardTarget: navHistory.forwardTarget,
+        onNavigateBack: () => executeHistoryNavigation("back"),
+        onNavigateForward: () => executeHistoryNavigation("forward"),
         onSelectTab: (targetPath) => {
           setPendingClosePath(null);
+          if (filePath && targetPath !== filePath) {
+            navHistory.recordOrigin(
+              { path: filePath, line: cursorRef.current.line, column: cursorRef.current.column },
+              { path: targetPath, line: 1, column: 1 }
+            );
+          }
+          pendingHistoryNavRef.current = null;
           editorTabs.setActiveTab(targetPath);
         },
         onRequestCloseTab: handleRequestCloseTab,
@@ -10576,6 +10943,8 @@ function CodeViewerSurface({
           wrapLines,
           minimap: false,
           height: "100%",
+          revealTarget: activeTab?.revealTarget,
+          contentReady: isLoaded,
           revealLine: activeTab?.revealLine,
           revealColumn: activeTab?.revealColumn,
           revealSeq: activeTab?.revealSeq,
@@ -10587,6 +10956,7 @@ function CodeViewerSurface({
           },
           onSave: (nextValue) => handleSave(nextValue, false),
           onOpenLocation: handleOpenLocation,
+          onNavigationJump: handleNavigationJump,
           onCursorChange: setCursor,
           onSelectionChange: setSelection,
           onFindReferences: (req) => void handleFindReferences(req),
@@ -10715,63 +11085,6 @@ function CodeViewerSurface({
       ] })
     ] })
   ] });
-}
-
-// examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts
-function matchIdeShortcut(event) {
-  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
-  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return null;
-  const key = event.key.toLowerCase();
-  if (key === "f") return "focus-search";
-  if (key === "h") return "focus-replace";
-  if (key === "o") return "focus-outline";
-  return null;
-}
-function isGoToLineShortcut(event) {
-  if (event.defaultPrevented || event.isComposing || event.repeat) return false;
-  return event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g";
-}
-function resolveListNavigationKey(key, currentIndex, itemCount) {
-  if (key === "Escape") {
-    return { action: "escape", nextIndex: itemCount > 0 ? currentIndex : -1 };
-  }
-  if (itemCount <= 0) {
-    return { action: "none", nextIndex: -1 };
-  }
-  if (key === "ArrowDown") {
-    const next = currentIndex < 0 ? 0 : (currentIndex + 1) % itemCount;
-    return { action: "move", nextIndex: next };
-  }
-  if (key === "ArrowUp") {
-    const next = currentIndex <= 0 ? itemCount - 1 : currentIndex - 1;
-    return { action: "move", nextIndex: next };
-  }
-  if (key === "Home") {
-    return { action: "move", nextIndex: 0 };
-  }
-  if (key === "End") {
-    return { action: "move", nextIndex: itemCount - 1 };
-  }
-  if (key === "Enter") {
-    if (currentIndex >= 0 && currentIndex < itemCount) {
-      return { action: "select", nextIndex: currentIndex };
-    }
-    return { action: "none", nextIndex: currentIndex };
-  }
-  return { action: "none", nextIndex: currentIndex };
-}
-function isWorkbenchVisibleInDom() {
-  if (typeof document === "undefined") return false;
-  return Boolean(
-    document.querySelector('[data-workbench-shell="true"][data-workbench-visible="true"]')
-  );
-}
-function focusMonacoEditorInput() {
-  if (typeof document === "undefined") return false;
-  const textarea = document.querySelector(".monaco-editor textarea.inputarea");
-  if (!textarea) return false;
-  textarea.focus();
-  return true;
 }
 
 // examples/plugins/code-explorer-ide/src/client/cross-plugin-diff.ts
@@ -13366,7 +13679,7 @@ function buildFolderIncludeGlob(dirPath) {
   return clean ? `${clean}/**` : "";
 }
 
-// ../../../tmp/atelier-deps/node_modules/diff/libesm/diff/base.js
+// ../atelier-deps/node_modules/diff/libesm/diff/base.js
 var Diff = class {
   diff(oldStr, newStr, options = {}) {
     let callback;
@@ -13568,7 +13881,7 @@ var Diff = class {
   }
 };
 
-// ../../../tmp/atelier-deps/node_modules/diff/libesm/diff/line.js
+// ../atelier-deps/node_modules/diff/libesm/diff/line.js
 var LineDiff = class extends Diff {
   constructor() {
     super(...arguments);
@@ -13616,7 +13929,7 @@ function tokenize(value, options) {
   return retLines;
 }
 
-// ../../../tmp/atelier-deps/node_modules/diff/libesm/patch/create.js
+// ../atelier-deps/node_modules/diff/libesm/patch/create.js
 function needsQuoting(s) {
   for (let i = 0; i < s.length; i++) {
     if (s[i] < " " || s[i] > "~" || s[i] === '"' || s[i] === "\\") {
@@ -17374,6 +17687,236 @@ function ProblemsPanelSlot({ projectId, actions }) {
   ) });
 }
 
+// frontend/src/components/code/editor-navigation-history.ts
+var MAX_NAVIGATION_HISTORY_ENTRIES = 50;
+var SAME_FILE_MERGE_LINE_THRESHOLD = 3;
+var EMPTY_NAVIGATION_HISTORY = {
+  backStack: [],
+  forwardStack: []
+};
+function normalizePath(raw) {
+  return raw.trim().replace(/\\/gu, "/").replace(/^\/+/u, "");
+}
+function normalizeNavigationEntry(entry) {
+  if (!entry) return null;
+  const path = normalizePath(entry.path);
+  if (!path) return null;
+  const line = Number.isFinite(entry.line) ? Math.max(1, Math.trunc(entry.line)) : 1;
+  const column = Number.isFinite(entry.column) ? Math.max(1, Math.trunc(entry.column)) : 1;
+  return { path, line, column };
+}
+function isSameFileNearby(a, b, threshold = SAME_FILE_MERGE_LINE_THRESHOLD) {
+  return a.path === b.path && Math.abs(a.line - b.line) <= threshold;
+}
+function pushToStack(stack, entry) {
+  const top = stack[stack.length - 1];
+  if (top && isSameFileNearby(top, entry)) {
+    if (top.line === entry.line && top.column === entry.column) {
+      return stack;
+    }
+    return [...stack.slice(0, -1), entry];
+  }
+  const next = [...stack, entry];
+  return next.length > MAX_NAVIGATION_HISTORY_ENTRIES ? next.slice(next.length - MAX_NAVIGATION_HISTORY_ENTRIES) : next;
+}
+function compactAdjacentEntries(stack) {
+  const result = [];
+  for (const item of stack) {
+    const prev = result[result.length - 1];
+    if (prev && isSameFileNearby(prev, item)) {
+      result[result.length - 1] = item;
+    } else {
+      result.push(item);
+    }
+  }
+  return result;
+}
+function recordNavigationOrigin(state, origin, target) {
+  const normalizedOrigin = normalizeNavigationEntry(origin);
+  if (!normalizedOrigin) return state;
+  const normalizedTarget = normalizeNavigationEntry(target);
+  if (normalizedTarget && isSameFileNearby(normalizedOrigin, normalizedTarget)) {
+    return state;
+  }
+  const nextBack = pushToStack(state.backStack, normalizedOrigin);
+  if (nextBack === state.backStack && state.forwardStack.length === 0) {
+    return state;
+  }
+  return {
+    backStack: nextBack,
+    forwardStack: []
+  };
+}
+function navigateBack(state, current) {
+  if (state.backStack.length === 0) {
+    return { state, target: null };
+  }
+  const target = state.backStack[state.backStack.length - 1] ?? null;
+  if (!target) {
+    return { state, target: null };
+  }
+  const nextBack = state.backStack.slice(0, -1);
+  const normalizedCurrent = normalizeNavigationEntry(current);
+  const nextForward = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.forwardStack, normalizedCurrent) : state.forwardStack;
+  return {
+    state: {
+      backStack: nextBack,
+      forwardStack: nextForward
+    },
+    target
+  };
+}
+function navigateForward(state, current) {
+  if (state.forwardStack.length === 0) {
+    return { state, target: null };
+  }
+  const target = state.forwardStack[state.forwardStack.length - 1] ?? null;
+  if (!target) {
+    return { state, target: null };
+  }
+  const nextForward = state.forwardStack.slice(0, -1);
+  const normalizedCurrent = normalizeNavigationEntry(current);
+  const nextBack = normalizedCurrent && !isSameFileNearby(normalizedCurrent, target) ? pushToStack(state.backStack, normalizedCurrent) : state.backStack;
+  return {
+    state: {
+      backStack: nextBack,
+      forwardStack: nextForward
+    },
+    target
+  };
+}
+function peekBackTarget(state) {
+  return state.backStack[state.backStack.length - 1] ?? null;
+}
+function peekForwardTarget(state) {
+  return state.forwardStack[state.forwardStack.length - 1] ?? null;
+}
+function matchesPathOrPrefix2(candidatePath, targetPath) {
+  const candidate = normalizePath(candidatePath);
+  const target = normalizePath(targetPath);
+  if (!candidate || !target) return false;
+  return candidate === target || candidate.startsWith(`${target}/`);
+}
+function pruneNavigationPath(state, deletedPath) {
+  const norm = normalizePath(deletedPath);
+  if (!norm) return state;
+  const filteredBack = state.backStack.filter((item) => !matchesPathOrPrefix2(item.path, norm));
+  const filteredForward = state.forwardStack.filter(
+    (item) => !matchesPathOrPrefix2(item.path, norm)
+  );
+  if (filteredBack.length === state.backStack.length && filteredForward.length === state.forwardStack.length) {
+    return state;
+  }
+  return {
+    backStack: compactAdjacentEntries(filteredBack),
+    forwardStack: compactAdjacentEntries(filteredForward)
+  };
+}
+function remapNavigationPath(state, fromPath, toPath) {
+  const normFrom = normalizePath(fromPath);
+  const normTo = normalizePath(toPath);
+  if (!normFrom || !normTo || normFrom === normTo) return state;
+  const prefix = `${normFrom}/`;
+  let changed = false;
+  const remapEntry = (entry) => {
+    const norm = normalizePath(entry.path);
+    if (norm === normFrom) {
+      changed = true;
+      return { ...entry, path: normTo };
+    }
+    if (norm.startsWith(prefix)) {
+      changed = true;
+      return { ...entry, path: `${normTo}/${norm.slice(prefix.length)}` };
+    }
+    return entry;
+  };
+  const nextBack = state.backStack.map(remapEntry);
+  const nextForward = state.forwardStack.map(remapEntry);
+  if (!changed) return state;
+  return {
+    backStack: compactAdjacentEntries(nextBack),
+    forwardStack: compactAdjacentEntries(nextForward)
+  };
+}
+function projectScopeKey(projectId) {
+  const trimmed = typeof projectId === "string" ? projectId.trim() : "";
+  return trimmed || "__default__";
+}
+function createEditorNavigationHistoryStore() {
+  const statesByProject = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let suppressDepth = 0;
+  const getState = (projectId) => {
+    return statesByProject.get(projectScopeKey(projectId)) ?? EMPTY_NAVIGATION_HISTORY;
+  };
+  const setState = (projectId, next) => {
+    const scope = projectScopeKey(projectId);
+    const prev = statesByProject.get(scope) ?? EMPTY_NAVIGATION_HISTORY;
+    if (next === prev) return;
+    if (next.backStack.length === 0 && next.forwardStack.length === 0) {
+      statesByProject.delete(scope);
+    } else {
+      statesByProject.set(scope, next);
+    }
+    for (const listener of listeners) {
+      listener(scope, next);
+    }
+  };
+  return {
+    getState,
+    peekBack: (projectId) => peekBackTarget(getState(projectId)),
+    peekForward: (projectId) => peekForwardTarget(getState(projectId)),
+    recordOrigin(projectId, origin, target) {
+      if (suppressDepth > 0) return;
+      const prev = getState(projectId);
+      const next = recordNavigationOrigin(prev, origin, target);
+      setState(projectId, next);
+    },
+    goBack(projectId, current) {
+      const prev = getState(projectId);
+      const result = navigateBack(prev, current);
+      if (!result.target) return null;
+      setState(projectId, result.state);
+      return result.target;
+    },
+    goForward(projectId, current) {
+      const prev = getState(projectId);
+      const result = navigateForward(prev, current);
+      if (!result.target) return null;
+      setState(projectId, result.state);
+      return result.target;
+    },
+    prunePath(projectId, deletedPath) {
+      const prev = getState(projectId);
+      const next = pruneNavigationPath(prev, deletedPath);
+      setState(projectId, next);
+    },
+    remapPath(projectId, fromPath, toPath) {
+      const prev = getState(projectId);
+      const next = remapNavigationPath(prev, fromPath, toPath);
+      setState(projectId, next);
+    },
+    clear(projectId) {
+      setState(projectId, EMPTY_NAVIGATION_HISTORY);
+    },
+    isRecordingSuppressed: () => suppressDepth > 0,
+    runWithoutRecording(fn) {
+      suppressDepth += 1;
+      try {
+        return fn();
+      } finally {
+        suppressDepth -= 1;
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    }
+  };
+}
+
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
 import { useCallback as useCallback9, useEffect as useEffect10, useMemo as useMemo12, useRef as useRef9, useState as useState11 } from "react";
 import { createPortal as createPortal3 } from "react-dom";
@@ -19146,9 +19689,9 @@ function activate(sdk) {
     return useMemo14(
       () => ({
         state,
-        openTab: (filePath, revealLine, revealColumn) => updateTabsState(
+        openTab: (filePath, revealLine, revealColumn, range) => updateTabsState(
           projectId,
-          (prev) => openOrActivateTab(prev, filePath, revealLine, revealColumn)
+          (prev) => openOrActivateTab(prev, filePath, revealLine, revealColumn, range)
         ),
         setActiveTab: (filePath) => updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
         clearExternalChange: (filePath) => updateTabsState(projectId, (prev) => clearTabExternalChange(prev, filePath)),
@@ -19160,9 +19703,49 @@ function activate(sdk) {
         closeOtherTabs: (keepPath) => updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
         closeTabsToRight: (anchorPath) => updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
-        renamePath: (fromPath, toPath) => updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
-        closeByPrefix: (targetPath) => updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
+        renamePath: (fromPath, toPath) => {
+          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath));
+          navHistoryStore.remapPath(projectId, fromPath, toPath);
+        },
+        closeByPrefix: (targetPath) => {
+          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath));
+          navHistoryStore.prunePath(projectId, targetPath);
+        },
         findDirtyByPrefix: (targetPath) => findDirtyTabsByPrefix(getTabsState(projectId), targetPath)
+      }),
+      [projectId, state]
+    );
+  }
+  const navHistoryStore = createEditorNavigationHistoryStore();
+  function useNavigationHistory(projectId) {
+    const scope = scopeKey(projectId);
+    const [entry, setEntry] = useState13(() => ({ scope, value: navHistoryStore.getState(projectId) }));
+    const state = entry.scope === scope ? entry.value : navHistoryStore.getState(projectId);
+    useEffect12(() => {
+      let alive = true;
+      setEntry({ scope, value: navHistoryStore.getState(projectId) });
+      const unsub = navHistoryStore.subscribe((changedScope, next) => {
+        if (alive && changedScope === scope) {
+          setEntry({ scope, value: next });
+        }
+      });
+      return () => {
+        alive = false;
+        unsub();
+      };
+    }, [projectId, scope]);
+    return useMemo14(
+      () => ({
+        state,
+        backTarget: peekBackTarget(state),
+        forwardTarget: peekForwardTarget(state),
+        recordOrigin: (origin, target) => navHistoryStore.recordOrigin(projectId, origin, target),
+        goBack: (current) => navHistoryStore.goBack(projectId, current),
+        goForward: (current) => navHistoryStore.goForward(projectId, current),
+        prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
+        remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
+        isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
+        runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn)
       }),
       [projectId, state]
     );
@@ -19580,6 +20163,7 @@ function activate(sdk) {
     useProjectDiagnostics,
     reportEditorDiagnostics,
     useEditorTabs,
+    useNavigationHistory,
     useReferencesPanel,
     useWorkspaceSearch,
     subscribeQuickOpen(listener) {

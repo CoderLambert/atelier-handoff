@@ -4,7 +4,28 @@
  * @updated 2026-12-22T20:45:00-08:00
  */
 
+export interface EditorTabRevealTarget {
+  readonly requestId: number;
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly endLine?: number;
+  readonly endColumn?: number;
+}
+
 export const MAX_OPEN_EDITOR_TABS = 24;
+
+let globalRevealRequestSeq = 0;
+
+function nextRevealRequestId(): number {
+  globalRevealRequestSeq += 1;
+  return globalRevealRequestSeq;
+}
+
+export interface EditorTabRevealRange {
+  readonly endLine?: number;
+  readonly endColumn?: number;
+}
 
 export interface EditorTabEntry {
   readonly path: string;
@@ -18,6 +39,7 @@ export interface EditorTabEntry {
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq: number;
+  readonly revealTarget?: EditorTabRevealTarget;
 }
 
 export interface EditorTabsState {
@@ -43,6 +65,7 @@ export function openOrActivateTab(
   filePath: string,
   revealLine?: number,
   revealColumn?: number,
+  range?: EditorTabRevealRange,
 ): EditorTabsState {
   if (!filePath) return state;
   const normalizedLine =
@@ -53,6 +76,26 @@ export function openOrActivateTab(
     typeof revealColumn === 'number' && Number.isFinite(revealColumn) && revealColumn > 0
       ? Math.trunc(revealColumn)
       : 1;
+  const normalizedEndLine =
+    typeof range?.endLine === 'number' && Number.isFinite(range.endLine) && range.endLine > 0
+      ? Math.max(normalizedLine ?? 1, Math.trunc(range.endLine))
+      : undefined;
+  const normalizedEndCol =
+    typeof range?.endColumn === 'number' && Number.isFinite(range.endColumn) && range.endColumn > 0
+      ? Math.trunc(range.endColumn)
+      : undefined;
+
+  const buildRevealTarget = (): EditorTabRevealTarget | undefined => {
+    if (!normalizedLine) return undefined;
+    return {
+      path: filePath,
+      line: normalizedLine,
+      column: normalizedCol,
+      ...(normalizedEndLine !== undefined ? { endLine: normalizedEndLine } : {}),
+      ...(normalizedEndCol !== undefined ? { endColumn: normalizedEndCol } : {}),
+      requestId: nextRevealRequestId(),
+    };
+  };
 
   const existingIdx = state.tabs.findIndex((t) => t.path === filePath);
   if (existingIdx >= 0) {
@@ -61,12 +104,14 @@ export function openOrActivateTab(
     if (!normalizedLine && state.activePath === filePath) {
       return state;
     }
-    const updated: EditorTabEntry = normalizedLine
+    const nextRevealTarget = buildRevealTarget();
+    const updated: EditorTabEntry = nextRevealTarget
       ? {
           ...existing,
           revealLine: normalizedLine,
           revealColumn: normalizedCol,
-          revealSeq: existing.revealSeq + 1,
+          revealSeq: nextRevealTarget.requestId,
+          revealTarget: nextRevealTarget,
         }
       : existing;
     const nextTabs = state.tabs.slice();
@@ -82,6 +127,7 @@ export function openOrActivateTab(
     }
   }
 
+  const nextRevealTarget = buildRevealTarget();
   const entry: EditorTabEntry = {
     path: filePath,
     savedContent: '',
@@ -89,8 +135,14 @@ export function openOrActivateTab(
     fileSize: 0,
     loaded: false,
     isDirty: false,
-    ...(normalizedLine ? { revealLine: normalizedLine, revealColumn: normalizedCol } : {}),
-    revealSeq: normalizedLine ? 1 : 0,
+    ...(nextRevealTarget
+      ? {
+          revealLine: normalizedLine,
+          revealColumn: normalizedCol,
+          revealTarget: nextRevealTarget,
+        }
+      : {}),
+    revealSeq: nextRevealTarget ? nextRevealTarget.requestId : 0,
   };
   nextTabs = [...nextTabs, entry];
   return { tabs: nextTabs, activePath: filePath };

@@ -7,6 +7,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveExtensionLanguageId, resolveMonacoLanguageId } from '@atelier/plugin-sdk';
 import type {
+  AtelierEditorOpenLocationMeta,
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
@@ -43,6 +44,12 @@ import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
+import {
+  isWorkbenchVisibleInDom,
+  matchHistoryNavigationMouseButton,
+  matchHistoryNavigationShortcut,
+  type HistoryNavigationDirection,
+} from './keyboard-navigation';
 import { EditorTabBar } from './EditorTabBar';
 import { LanguagePickerPopover } from './LanguagePickerPopover';
 import {
@@ -88,6 +95,11 @@ function isDependencyReadOnlyPath(filePath: string): boolean {
   return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, '/'));
 }
 
+function isNotFoundFileError(message: string, reason?: string): boolean {
+  if (reason === 'not_found') return true;
+  return /\b(?:enoent|404)\b|not\s+found|no\s+such\s+file/iu.test(message);
+}
+
 export function CodeViewerSurface({
   resourceKey,
   params,
@@ -110,6 +122,7 @@ export function CodeViewerSurface({
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
 
   const editorTabs = actions.useEditorTabs(projectId);
+  const navHistory = actions.useNavigationHistory(projectId);
   const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
 
@@ -272,6 +285,15 @@ export function CodeViewerSurface({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
   });
+  const cursorRef = useRef(cursor);
+  cursorRef.current = cursor;
+  const activeFilePathRef = useRef('');
+  const pendingHistoryNavRef = useRef<{
+    readonly direction: HistoryNavigationDirection;
+    readonly path: string;
+    readonly previousPath: string;
+    readonly remainingSteps: number;
+  } | null>(null);
 
   const handleQuoteToChat = useCallback(async () => {
     const active = editorTabs.state.activePath;
@@ -338,6 +360,7 @@ export function CodeViewerSurface({
     if (projectSwitched) {
       refQueryGenRef.current += 1;
       lastSyncedParamRef.current = '';
+      pendingHistoryNavRef.current = null;
       setReadOnlyPaths(new Set());
       setPendingClosePath(null);
       setConflict(null);
@@ -360,6 +383,18 @@ export function CodeViewerSurface({
     const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
     if (lastSyncedParamRef.current === syncKey) return;
     lastSyncedParamRef.current = syncKey;
+    const currentPath = activeFilePathRef.current;
+    if (currentPath && !navHistory.isRecordingSuppressed()) {
+      navHistory.recordOrigin(
+        { path: currentPath, line: cursorRef.current.line, column: cursorRef.current.column },
+        {
+          path: paramPath,
+          line: paramHighlightLine > 0 ? paramHighlightLine : 1,
+          column: paramHighlightColumn > 0 ? paramHighlightColumn : 1,
+        },
+      );
+    }
+    pendingHistoryNavRef.current = null;
     editorTabs.openTab(
       paramPath,
       paramHighlightLine > 0 ? paramHighlightLine : undefined,
@@ -376,6 +411,7 @@ export function CodeViewerSurface({
 
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
+  activeFilePathRef.current = filePath;
   const fileMeta = useMemo(() => classifyEditorFile(filePath), [filePath]);
   const fileExt = useMemo(() => extractFileExtension(filePath), [filePath]);
   const customViewers = useMemo(() => {
@@ -586,6 +622,9 @@ export function CodeViewerSurface({
           if (res.ok && res.data) {
             const text = String(res.data.text ?? '');
             const byteSize = new TextEncoder().encode(text).byteLength;
+            if (pendingHistoryNavRef.current?.path === filePath) {
+              pendingHistoryNavRef.current = null;
+            }
             editorTabs.markLoaded(filePath, text, { forceReload: true });
             if (!savedInCurrentLoadRef.current) {
               editorTabs.updateStat(filePath, {
@@ -610,16 +649,40 @@ export function CodeViewerSurface({
           }
           if (!res.ok) {
             if (res.reason === 'aborted') return;
+            const errMsg = res.message || 'Failed to read file';
+            if (
+              pendingHistoryNavRef.current?.path === filePath &&
+              isNotFoundFileError(errMsg, res.reason)
+            ) {
+              const pending = pendingHistoryNavRef.current;
+              pendingHistoryNavRef.current = null;
+              setStreaming(false);
+              setStatPending(false);
+              handleDeletedHistoryTargetRef.current?.(pending);
+              return;
+            }
             setStreaming(false);
             setStatPending(false);
-            setError(res.message || 'Failed to read file');
+            setError(errMsg);
             return;
           }
         } catch (err) {
           if (!alive || loadGenRef.current !== currentGen) return;
+          const errMsg = err instanceof Error ? err.message : String(err);
+          if (
+            pendingHistoryNavRef.current?.path === filePath &&
+            isNotFoundFileError(errMsg)
+          ) {
+            const pending = pendingHistoryNavRef.current;
+            pendingHistoryNavRef.current = null;
+            setStreaming(false);
+            setStatPending(false);
+            handleDeletedHistoryTargetRef.current?.(pending);
+            return;
+          }
           setStreaming(false);
           setStatPending(false);
-          setError(err instanceof Error ? err.message : String(err));
+          setError(errMsg);
           return;
         }
       }
@@ -684,8 +747,19 @@ export function CodeViewerSurface({
           }
         } catch (err) {
           if (alive) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            if (
+              pendingHistoryNavRef.current?.path === filePath &&
+              isNotFoundFileError(errMsg)
+            ) {
+              const pending = pendingHistoryNavRef.current;
+              pendingHistoryNavRef.current = null;
+              setStreaming(false);
+              handleDeletedHistoryTargetRef.current?.(pending);
+              return;
+            }
             setStreaming(false);
-            setError(err instanceof Error ? err.message : String(err));
+            setError(errMsg);
           }
         }
       }
@@ -855,13 +929,161 @@ export function CodeViewerSurface({
   };
 
   const handleOpenLocation = useCallback(
-    (location: LspLocation) => {
+    (location: LspLocation, meta?: AtelierEditorOpenLocationMeta) => {
       if (!location.path) return;
-      editorTabs.openTab(location.path, location.line, location.column);
+      const origin =
+        meta?.origin ??
+        (activeFilePathRef.current
+          ? {
+              path: activeFilePathRef.current,
+              line: cursorRef.current.line,
+              column: cursorRef.current.column,
+            }
+          : null);
+      if (origin) {
+        navHistory.recordOrigin(origin, {
+          path: location.path,
+          line: location.line,
+          column: location.column,
+        });
+      }
+      pendingHistoryNavRef.current = null;
+      editorTabs.openTab(location.path, location.line, location.column, {
+        endLine: location.endLine,
+        endColumn: location.endColumn,
+      });
       setCursor({ line: location.line, column: location.column });
     },
-    [editorTabs],
+    [editorTabs, navHistory],
   );
+
+  const handleNavigationJump = useCallback(
+    (
+      origin: { readonly path: string; readonly line: number; readonly column: number },
+      target: { readonly path: string; readonly line: number; readonly column: number },
+    ) => {
+      navHistory.recordOrigin(origin, target);
+    },
+    [navHistory],
+  );
+
+  const executeHistoryNavigation = useCallback(
+    (
+      direction: HistoryNavigationDirection,
+      continueContext?: { readonly previousPath: string; readonly remainingSteps: number },
+    ) => {
+      const previousPath = continueContext?.previousPath ?? activeFilePathRef.current;
+      let remaining = continueContext?.remainingSteps ?? 50;
+      const currentEntry =
+        !continueContext && activeFilePathRef.current
+          ? {
+              path: activeFilePathRef.current,
+              line: cursorRef.current.line,
+              column: cursorRef.current.column,
+            }
+          : null;
+
+      let stepCurrent = currentEntry;
+      while (remaining > 0) {
+        remaining -= 1;
+        const target =
+          direction === 'back' ? navHistory.goBack(stepCurrent) : navHistory.goForward(stepCurrent);
+        stepCurrent = null;
+        if (!target) {
+          if (
+            continueContext?.previousPath &&
+            getEditorTab(editorTabs.state, continueContext.previousPath)
+          ) {
+            navHistory.runWithoutRecording(() => {
+              editorTabs.setActiveTab(continueContext.previousPath);
+            });
+          }
+          return;
+        }
+        const existingTab = getEditorTab(editorTabs.state, target.path);
+        if (existingTab?.externalChange === 'deleted' && !existingTab.isDirty) {
+          navHistory.prunePath(target.path);
+          sdk.ui.toast({
+            message: t('editor.navTargetDeleted', { name: basename(target.path) }),
+            tone: 'info',
+            durationMs: 2400,
+          });
+          continue;
+        }
+
+        navHistory.runWithoutRecording(() => {
+          pendingHistoryNavRef.current = existingTab?.loaded
+            ? null
+            : {
+                direction,
+                path: target.path,
+                previousPath,
+                remainingSteps: remaining,
+              };
+          editorTabs.openTab(target.path, target.line, target.column);
+          setCursor({ line: target.line, column: target.column });
+        });
+        return;
+      }
+    },
+    [editorTabs, navHistory, sdk, t],
+  );
+
+  const handleDeletedHistoryTargetRef = useRef<
+    | ((pending: {
+        readonly direction: HistoryNavigationDirection;
+        readonly path: string;
+        readonly previousPath: string;
+        readonly remainingSteps: number;
+      }) => void)
+    | null
+  >(null);
+  handleDeletedHistoryTargetRef.current = (pending) => {
+    editorTabs.closeTab(pending.path);
+    navHistory.prunePath(pending.path);
+    sdk.ui.toast({
+      message: t('editor.navTargetDeleted', { name: basename(pending.path) }),
+      tone: 'info',
+      durationMs: 2400,
+    });
+    executeHistoryNavigation(pending.direction, {
+      previousPath: pending.previousPath,
+      remainingSteps: pending.remainingSteps,
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationShortcut(event);
+      if (!dir) return;
+      event.preventDefault();
+      event.stopPropagation();
+      executeHistoryNavigation(dir);
+    };
+    const onMouseDown = (event: MouseEvent) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationMouseButton(event.button);
+      if (!dir) return;
+      event.preventDefault();
+    };
+    const onMouseUp = (event: MouseEvent) => {
+      if (!isWorkbenchVisibleInDom()) return;
+      const dir = matchHistoryNavigationMouseButton(event.button);
+      if (!dir) return;
+      event.preventDefault();
+      event.stopPropagation();
+      executeHistoryNavigation(dir);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('mouseup', onMouseUp, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('mouseup', onMouseUp, true);
+    };
+  }, [executeHistoryNavigation]);
 
   const handleFindReferences = useCallback(
     async (request: { readonly path: string; readonly line: number; readonly column: number }) => {
@@ -964,8 +1186,19 @@ export function CodeViewerSurface({
         tabs={editorTabs.state.tabs}
         activePath={editorTabs.state.activePath}
         diagnosticsByFile={diagSummary.byFile}
+        backTarget={navHistory.backTarget}
+        forwardTarget={navHistory.forwardTarget}
+        onNavigateBack={() => executeHistoryNavigation('back')}
+        onNavigateForward={() => executeHistoryNavigation('forward')}
         onSelectTab={(targetPath) => {
           setPendingClosePath(null);
+          if (filePath && targetPath !== filePath) {
+            navHistory.recordOrigin(
+              { path: filePath, line: cursorRef.current.line, column: cursorRef.current.column },
+              { path: targetPath, line: 1, column: 1 },
+            );
+          }
+          pendingHistoryNavRef.current = null;
           editorTabs.setActiveTab(targetPath);
         }}
         onRequestCloseTab={handleRequestCloseTab}
@@ -1617,6 +1850,8 @@ export function CodeViewerSurface({
                   wrapLines={wrapLines}
                   minimap={false}
                   height="100%"
+                  revealTarget={activeTab?.revealTarget}
+                  contentReady={isLoaded}
                   revealLine={activeTab?.revealLine}
                   revealColumn={activeTab?.revealColumn}
                   revealSeq={activeTab?.revealSeq}
@@ -1628,6 +1863,7 @@ export function CodeViewerSurface({
                   }}
                   onSave={(nextValue) => handleSave(nextValue, false)}
                   onOpenLocation={handleOpenLocation}
+                  onNavigationJump={handleNavigationJump}
                   onCursorChange={setCursor}
                   onSelectionChange={setSelection}
                   onFindReferences={(req) => void handleFindReferences(req)}

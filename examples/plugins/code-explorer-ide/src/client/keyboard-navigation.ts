@@ -6,12 +6,15 @@
 
 export type IdeShortcutAction = 'focus-search' | 'focus-replace' | 'focus-outline';
 
+export type HistoryNavigationDirection = 'back' | 'forward';
+
 export interface IdeShortcutEventLike {
   readonly metaKey: boolean;
   readonly ctrlKey: boolean;
   readonly shiftKey: boolean;
   readonly altKey: boolean;
   readonly key: string;
+  readonly code?: string;
   readonly defaultPrevented?: boolean;
   readonly isComposing?: boolean;
   readonly repeat?: boolean;
@@ -90,4 +93,35 @@ export function focusMonacoEditorInput(): boolean {
   if (!textarea) return false;
   textarea.focus();
   return true;
+}
+
+export function detectMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const uaPlatform = (navigator as Navigator & { userAgentData?: { platform?: string } })
+    .userAgentData?.platform;
+  const platform = uaPlatform || navigator.platform || navigator.userAgent || '';
+  return /mac|iphone|ipad|ipod/iu.test(platform);
+}
+
+export function matchHistoryNavigationShortcut(
+  event: IdeShortcutEventLike,
+  isMac = detectMacPlatform(),
+): HistoryNavigationDirection | null {
+  if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  if (isMac) {
+    if (!event.ctrlKey || event.metaKey || event.altKey) return null;
+    const isMinusKey = event.code === 'Minus' || event.key === '-' || event.key === '_';
+    if (!isMinusKey) return null;
+    return event.shiftKey ? 'forward' : 'back';
+  }
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+  if (event.key === 'ArrowLeft') return 'back';
+  if (event.key === 'ArrowRight') return 'forward';
+  return null;
+}
+
+export function matchHistoryNavigationMouseButton(button: number): HistoryNavigationDirection | null {
+  if (button === 3) return 'back';
+  if (button === 4) return 'forward';
+  return null;
 }

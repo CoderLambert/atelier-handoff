@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
-import type { AtelierHostCodeEditorProps } from '@shared/plugins';
+import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -30,6 +30,11 @@ import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
+  resolveEffectiveRevealTarget,
+  resolvePreloadedModelValue,
+  tryApplyPendingReveal,
+} from './monaco-reveal';
+import {
   ATELIER_LSP_MARKER_OWNER,
   attachModelToBackendLsp,
   ensureMonacoLspProviders,
@@ -50,6 +55,8 @@ export default function CodeEditorMonaco({
   minimap = false,
   height = '100%',
   className,
+  revealTarget,
+  contentReady = true,
   revealLine,
   revealColumn,
   revealSeq,
@@ -57,6 +64,7 @@ export default function CodeEditorMonaco({
   onChange,
   onSave,
   onOpenLocation,
+  onNavigationJump,
   onCursorChange,
   onSelectionChange,
   onFindReferences,
@@ -69,7 +77,19 @@ export default function CodeEditorMonaco({
   const extEditorHandleRef = useRef<Monaco.IDisposable | null>(null);
   const onSaveRef = useRef(onSave);
   const onOpenLocationRef = useRef(onOpenLocation);
+  const onNavigationJumpRef = useRef(onNavigationJump);
   const onCursorChangeRef = useRef(onCursorChange);
+  const pendingRevealRef = useRef<AtelierEditorRevealTarget | null>(null);
+  const lastAppliedRevealIdRef = useRef(0);
+  const applyingRevealRef = useRef(false);
+  const contentReadyRef = useRef(contentReady);
+  const expectedModelUriRef = useRef<string | undefined>(undefined);
+  const modelChangeSubRef = useRef<Monaco.IDisposable | null>(null);
+  const lastCursorRef = useRef<{
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+  } | null>(null);
   const onSelectionChangeRef = useRef(onSelectionChange);
   const onFindReferencesRef = useRef(onFindReferences);
   const onMarkersChangeRef = useRef(onMarkersChange);
@@ -83,7 +103,9 @@ export default function CodeEditorMonaco({
 
   onSaveRef.current = onSave;
   onOpenLocationRef.current = onOpenLocation;
+  onNavigationJumpRef.current = onNavigationJump;
   onCursorChangeRef.current = onCursorChange;
+  contentReadyRef.current = contentReady;
   onSelectionChangeRef.current = onSelectionChange;
   onFindReferencesRef.current = onFindReferences;
   onMarkersChangeRef.current = onMarkersChange;
@@ -140,6 +162,30 @@ export default function CodeEditorMonaco({
     [filePath, monacoInstance, projectId],
   );
   const modelPath = useMemo(() => modelUri?.toString(), [modelUri]);
+  expectedModelUriRef.current = modelPath;
+
+  const effectiveRevealTarget = useMemo(
+    () =>
+      resolveEffectiveRevealTarget({
+        filePath,
+        revealTarget,
+        revealLine,
+        revealColumn,
+        revealSeq,
+      }),
+    [filePath, revealColumn, revealLine, revealSeq, revealTarget],
+  );
+
+  const editorValue = useMemo(
+    () =>
+      resolvePreloadedModelValue(
+        monacoRef.current ?? monacoInstance,
+        modelUri,
+        value,
+        contentReady,
+      ),
+    [contentReady, modelUri, monacoInstance, value],
+  );
 
   useEffect(() => {
     return observeAtelierMonacoTheme(monacoInstance);
@@ -186,8 +232,9 @@ export default function CodeEditorMonaco({
     const handle = attachModelToBackendLsp(monaco, model, {
       projectId,
       filePath,
+      editor,
       manageDiagnostics: !hasControlledDiagnostics,
-      onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
+      onOpenLocation: (loc, meta) => onOpenLocationRef.current?.(loc, meta),
     });
     lspHandleRef.current = handle;
 
@@ -239,6 +286,7 @@ export default function CodeEditorMonaco({
     if (!model || model.isDisposed()) return;
     const expectedUri = modelUri.toString();
     if (model.uri.toString() !== expectedUri) return;
+    if (!contentReady && value.length === 0) return;
     const currentText = model.getValue();
     if (currentText === value) return;
 
@@ -276,7 +324,7 @@ export default function CodeEditorMonaco({
     if (!readOnlyRef.current) {
       lspHandleRef.current?.scheduleSync(value);
     }
-  }, [modelPath, monacoInstance, value]);
+  }, [contentReady, modelPath, monacoInstance, value]);
 
   const hadControlledDiagnosticsRef = useRef(false);
 
@@ -286,7 +334,7 @@ export default function CodeEditorMonaco({
     const monaco = monacoRef.current ?? monacoInstance;
     const model = editor?.getModel();
     if (!model || model.isDisposed()) return;
-    if (modelPath && model.uri.toString() !== monaco.Uri.parse(modelPath).toString()) return;
+    if (modelPath && model.uri.toString() !== modelPath) return;
     if (!diagnostics) {
       if (hadControlledDiagnosticsRef.current) {
         hadControlledDiagnosticsRef.current = false;
@@ -468,16 +516,42 @@ export default function CodeEditorMonaco({
     runEditorActionIfPending(editor, editorActionRequest);
   }, [editorActionRequest, runEditorActionIfPending]);
 
-  // Reveal target line/column when requested (Problems click, search match, Go-to-Definition).
+  const flushPendingReveal = useCallback(
+    (editorOverride?: Monaco.editor.IStandaloneCodeEditor | null) => {
+      const editor = editorOverride ?? editorRef.current;
+      const monaco = monacoRef.current ?? monacoInstance;
+      if (!editor || !pendingRevealRef.current) return;
+      applyingRevealRef.current = true;
+      try {
+        const result = tryApplyPendingReveal({
+          monaco,
+          editor,
+          pending: pendingRevealRef.current,
+          expectedModelUri: expectedModelUriRef.current,
+          contentReady: contentReadyRef.current,
+          lastAppliedRequestId: lastAppliedRevealIdRef.current,
+        });
+        if (result.applied) {
+          lastAppliedRevealIdRef.current = result.appliedRequestId;
+          pendingRevealRef.current = null;
+        }
+      } finally {
+        applyingRevealRef.current = false;
+      }
+    },
+    [monacoInstance],
+  );
+
+  // Queue & apply unified reveal target once target model and content are ready.
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !revealLine || revealLine < 1) return;
-    const lineNumber = Math.max(1, Math.trunc(revealLine));
-    const column = Math.max(1, Math.trunc(revealColumn ?? 1));
-    editor.revealPositionInCenter({ lineNumber, column });
-    editor.setPosition({ lineNumber, column });
-    editor.focus();
-  }, [revealLine, revealColumn, revealSeq, filePath]);
+    if (
+      effectiveRevealTarget &&
+      effectiveRevealTarget.requestId !== lastAppliedRevealIdRef.current
+    ) {
+      pendingRevealRef.current = effectiveRevealTarget;
+    }
+    flushPendingReveal();
+  }, [contentReady, effectiveRevealTarget, flushPendingReveal, modelPath, value]);
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -510,10 +584,41 @@ export default function CodeEditorMonaco({
     }
 
     editor.onDidChangeCursorPosition((ev) => {
-      onCursorChangeRef.current?.({
+      const nextPos = {
         line: ev.position.lineNumber,
         column: ev.position.column,
-      });
+      };
+      const activePath = filePathRef.current;
+      const prevCursor = lastCursorRef.current;
+      if (
+        activePath &&
+        prevCursor &&
+        prevCursor.path === activePath &&
+        !applyingRevealRef.current &&
+        contentReadyRef.current &&
+        ev.reason === monaco.editor.CursorChangeReason.Explicit &&
+        Math.abs(nextPos.line - prevCursor.line) > 3
+      ) {
+        onNavigationJumpRef.current?.(prevCursor, { path: activePath, ...nextPos });
+      }
+      if (activePath) {
+        lastCursorRef.current = { path: activePath, ...nextPos };
+      }
+      onCursorChangeRef.current?.(nextPos);
+    });
+
+    modelChangeSubRef.current?.dispose();
+    modelChangeSubRef.current = editor.onDidChangeModel(() => {
+      const activePath = filePathRef.current;
+      const pos = editor.getPosition();
+      if (activePath && pos) {
+        lastCursorRef.current = {
+          path: activePath,
+          line: pos.lineNumber,
+          column: pos.column,
+        };
+      }
+      flushPendingReveal(editor);
     });
 
     editor.onDidChangeCursorSelection((ev) => {
@@ -552,8 +657,9 @@ export default function CodeEditorMonaco({
         lspHandleRef.current = attachModelToBackendLsp(monaco, model, {
           projectId,
           filePath,
+          editor,
           manageDiagnostics: !hasControlledDiagnostics,
-          onOpenLocation: (loc) => onOpenLocationRef.current?.(loc),
+          onOpenLocation: (loc, meta) => onOpenLocationRef.current?.(loc, meta),
         });
       }
     }
@@ -583,16 +689,19 @@ export default function CodeEditorMonaco({
 
     runEditorActionIfPending(editor, editorActionRequest);
 
-    if (revealLine && revealLine >= 1) {
-      const lineNumber = Math.max(1, Math.trunc(revealLine));
-      const column = Math.max(1, Math.trunc(revealColumn ?? 1));
-      editor.revealPositionInCenter({ lineNumber, column });
-      editor.setPosition({ lineNumber, column });
+    if (
+      effectiveRevealTarget &&
+      effectiveRevealTarget.requestId !== lastAppliedRevealIdRef.current
+    ) {
+      pendingRevealRef.current = effectiveRevealTarget;
     }
+    flushPendingReveal(editor);
   };
 
   useEffect(() => {
     return () => {
+      modelChangeSubRef.current?.dispose();
+      modelChangeSubRef.current = null;
       extEditorHandleRef.current?.dispose();
       extEditorHandleRef.current = null;
       lspHandleRef.current?.dispose();
@@ -637,7 +746,7 @@ export default function CodeEditorMonaco({
       }}
     >
       <Editor
-        value={value}
+        value={editorValue}
         path={modelPath}
         language={resolvedLanguage}
         theme={ATELIER_MONACO_THEME_NAME}

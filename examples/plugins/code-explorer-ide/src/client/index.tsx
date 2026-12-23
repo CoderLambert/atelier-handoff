@@ -45,6 +45,12 @@ import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
+import {
+  createEditorNavigationHistoryStore,
+  peekBackTarget,
+  peekForwardTarget,
+  type ProjectNavigationHistoryState,
+} from '../../../../../frontend/src/components/code/editor-navigation-history';
 import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
@@ -58,6 +64,7 @@ import {
   type AiTouchedFilesResponse,
   type BottomDrawerTab,
   type CodeExplorerActions,
+  type EditorNavigationHistoryActions,
   type EditorTabsActions,
   type FileStatResponse,
   type ProjectDiagnosticsSnapshot,
@@ -510,9 +517,9 @@ export function activate(sdk: AtelierHostSDK): void {
     return useMemo<EditorTabsActions>(
       () => ({
         state,
-        openTab: (filePath, revealLine, revealColumn) =>
+        openTab: (filePath, revealLine, revealColumn, range) =>
           updateTabsState(projectId, (prev) =>
-            openOrActivateTab(prev, filePath, revealLine, revealColumn),
+            openOrActivateTab(prev, filePath, revealLine, revealColumn, range),
           ),
         setActiveTab: (filePath) =>
           updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
@@ -533,12 +540,58 @@ export function activate(sdk: AtelierHostSDK): void {
         closeTabsToRight: (anchorPath) =>
           updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
-        renamePath: (fromPath, toPath) =>
-          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
-        closeByPrefix: (targetPath) =>
-          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
+        renamePath: (fromPath, toPath) => {
+          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath));
+          navHistoryStore.remapPath(projectId, fromPath, toPath);
+        },
+        closeByPrefix: (targetPath) => {
+          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath));
+          navHistoryStore.prunePath(projectId, targetPath);
+        },
         findDirtyByPrefix: (targetPath) =>
           findDirtyTabsByPrefix(getTabsState(projectId), targetPath),
+      }),
+      [projectId, state],
+    );
+  }
+
+  /* ── Shared Project-Scoped Editor Navigation History Store ── */
+  const navHistoryStore = createEditorNavigationHistoryStore();
+
+  function useNavigationHistory(projectId: string | null): EditorNavigationHistoryActions {
+    const scope = scopeKey(projectId);
+    const [entry, setEntry] = useState<{
+      readonly scope: string;
+      readonly value: ProjectNavigationHistoryState;
+    }>(() => ({ scope, value: navHistoryStore.getState(projectId) }));
+    const state = entry.scope === scope ? entry.value : navHistoryStore.getState(projectId);
+
+    useEffect(() => {
+      let alive = true;
+      setEntry({ scope, value: navHistoryStore.getState(projectId) });
+      const unsub = navHistoryStore.subscribe((changedScope, next) => {
+        if (alive && changedScope === scope) {
+          setEntry({ scope, value: next });
+        }
+      });
+      return () => {
+        alive = false;
+        unsub();
+      };
+    }, [projectId, scope]);
+
+    return useMemo<EditorNavigationHistoryActions>(
+      () => ({
+        state,
+        backTarget: peekBackTarget(state),
+        forwardTarget: peekForwardTarget(state),
+        recordOrigin: (origin, target) => navHistoryStore.recordOrigin(projectId, origin, target),
+        goBack: (current) => navHistoryStore.goBack(projectId, current),
+        goForward: (current) => navHistoryStore.goForward(projectId, current),
+        prunePath: (deletedPath) => navHistoryStore.prunePath(projectId, deletedPath),
+        remapPath: (fromPath, toPath) => navHistoryStore.remapPath(projectId, fromPath, toPath),
+        isRecordingSuppressed: () => navHistoryStore.isRecordingSuppressed(),
+        runWithoutRecording: (fn) => navHistoryStore.runWithoutRecording(fn),
       }),
       [projectId, state],
     );
@@ -1023,6 +1076,7 @@ export function activate(sdk: AtelierHostSDK): void {
     useProjectDiagnostics,
     reportEditorDiagnostics,
     useEditorTabs,
+    useNavigationHistory,
     useReferencesPanel,
     useWorkspaceSearch,
     subscribeQuickOpen(listener) {
