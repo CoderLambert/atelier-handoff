@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package atelier.verify.v1;
+
+message PingRequest {
+  string client_id = 1;
+  int64 timestamp_ms = 2;
+}
+
+message PingResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+service HealthService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}

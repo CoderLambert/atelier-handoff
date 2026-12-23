@@ -1,0 +1,5 @@
+# Podman/OCI Containerfile -> routes to dockerfile + lsp.dockerfile
+FROM rust:1.83-alpine
+WORKDIR /src
+COPY . .
+RUN cargo build --release

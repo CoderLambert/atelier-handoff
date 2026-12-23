@@ -1,0 +1,8 @@
+# Level 3 Shiki Long-Tail: Justfile
+set shell := ["bash", "-cu"]
+
+default:
+    @just --list
+
+test:
+    npm test

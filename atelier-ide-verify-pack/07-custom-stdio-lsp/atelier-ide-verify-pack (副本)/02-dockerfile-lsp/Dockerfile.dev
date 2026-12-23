@@ -1,0 +1,5 @@
+# Prefix variant Dockerfile.dev -> routes to dockerfile + lsp.dockerfile
+FROM node:24-alpine
+WORKDIR /workspace
+ENV NODE_ENV=development
+CMD ["npm", "run", "dev"]
