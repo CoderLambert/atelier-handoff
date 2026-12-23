@@ -4,7 +4,7 @@
 import { useCallback as useCallback9, useEffect as useEffect9, useMemo as useMemo12, useState as useState10 } from "react";
 
 // examples/plugins/code-explorer-ide/src/client/styles.css
-var styles_default = "[data-plugin-id='community.code-explorer-ide'] {\n  --ce-radius: var(--radius-sm, 6px);\n  --ce-bg: var(--ui-background);\n  --ce-fg: var(--ui-foreground);\n  --ce-card: var(--ui-card, var(--ui-background));\n  --ce-sidebar: var(--ui-sidebar, var(--ui-background));\n  --ce-muted: var(--ui-muted);\n  --ce-muted-fg: var(--ui-muted-foreground);\n  --ce-hover: var(--ui-accent);\n  --ce-active: var(--ui-selected);\n  --ce-primary: var(--ui-primary);\n  --ce-primary-fg: var(--ui-primary-foreground);\n  --ce-border: var(--ui-border);\n  --ce-success: var(--ui-success);\n  --ce-warning: var(--ui-warning);\n  --ce-destructive: var(--ui-destructive);\n  --ce-info: var(--ui-info);\n  --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --ce-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--ce-fg);\n  font-family: var(--ce-font-body);\n}\n\n/* \u2500\u2500 Shared Controls \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: inherit;\n  border-radius: var(--ce-radius);\n  padding: 2px 7px;\n  height: 24px;\n  font-size: 11px;\n  font-weight: 450;\n  line-height: 1.3;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {\n  background: var(--ce-primary);\n  color: var(--ce-primary-fg);\n  border-color: var(--ce-primary);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 5px;\n  cursor: pointer;\n  padding: 0;\n  flex-shrink: 0;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {\n  width: 18px;\n  height: 18px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  font-family: var(--ce-font-body);\n  outline: none;\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {\n  padding-right: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--find {\n  width: 148px;\n  height: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--search {\n  flex: 1;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--ce-radius) + 1px);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {\n  height: 20px;\n  padding: 0 7px;\n  border-radius: calc(var(--ce-radius) - 2px);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  color: var(--ce-fg);\n  font-weight: 550;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n/* \u2500\u2500 Rows & Tree \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  width: 100%;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row[data-active='true'] {\n  background: var(--ce-active);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label--compact {\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n  opacity: 0;\n  transition: opacity 100ms ease;\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n/* \u2500\u2500 Pills, Badges & Dots \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 5px;\n  min-width: 16px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--muted {\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--active {\n  background: var(--ce-active);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--success {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--warning {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--destructive {\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--info {\n  color: var(--ce-info);\n  background: color-mix(in srgb, var(--ce-info) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--warning {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--success {\n  background: var(--ce-success);\n}\n\n/* \u2500\u2500 File & Folder Icon Accents \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-muted {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-folder-icon {\n  color: var(--ce-info);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon {\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--ts {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--js,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--json {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--css {\n  color: color-mix(in srgb, var(--ce-info) 65%, var(--ce-destructive));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--py {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--rs {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--md,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--default {\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Sidebar Explorer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-sidebar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-sticky {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--ce-sidebar);\n  padding: 2px 0 6px;\n  border-bottom: 1px solid var(--ce-border);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-clear {\n  position: absolute;\n  right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-loading-row {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-block: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding: 8px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error {\n  font-size: 11px;\n  color: var(--ce-destructive);\n  padding: 2px 4px;\n}\n\n/* \u2500\u2500 Surfaces (CodeViewer, Search) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n}\n\n/* \u2500\u2500 Workspace Search \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {\n  padding: 6px 8px;\n  min-width: 0;\n  width: 100%;\n  box-sizing: border-box;\n  overflow-x: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {\n  flex-direction: column;\n  align-items: stretch;\n  min-width: 0;\n  width: 100%;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {\n  justify-content: space-between;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n  padding-right: 2px;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);\n  border-radius: 999px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {\n  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group {\n  flex-shrink: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 8px;\n  background: var(--ce-muted);\n  font-size: 11px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match {\n  border-radius: 0;\n  padding: 3px 8px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-line {\n  color: var(--ce-muted-fg);\n  min-width: 34px;\n  text-align: right;\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Status Bar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-status-bar {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {\n  font-family: var(--ce-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-left: 2px;\n}\n\n/* \u2500\u2500 Monaco Editable Surface, Conflict Banner & Problems Drawer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {\n  flex: 1 1 0;\n  min-height: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono,\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc,\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {\n  background: var(--ce-destructive);\n  color: var(--ui-destructive-foreground, #ffffff);\n  border-color: var(--ce-destructive);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  height: 20px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 550;\n  white-space: nowrap;\n  flex-shrink: 0;\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-trigger,\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  padding: 0 6px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--error {\n  color: var(--ce-destructive);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--warning {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 7px 10px;\n  margin-bottom: 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy svg {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-bottom-slot {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {\n  display: flex;\n  flex-direction: column;\n  margin-top: 2px;\n  max-height: 210px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  overflow: hidden;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer--embedded {\n  margin-top: 0;\n  max-height: none;\n  flex: 1 1 auto;\n  min-height: 0;\n  height: 100%;\n  width: 100%;\n  border: none;\n  border-radius: 0;\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-list {\n  overflow-y: auto;\n  padding: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-empty {\n  padding: 16px 12px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group + .ce-problems-group {\n  margin-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 6px;\n  font-size: 11px;\n  font-weight: 550;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path {\n  font-family: var(--ce-font-mono);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--info,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--hint {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-message {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-code {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-icon-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {\n  color: #0284c7;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-file-icon--go {\n  color: #38bdf8;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  display: flex;\n  align-items: stretch;\n  gap: 4px;\n  min-width: 0;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  display: flex;\n  align-items: stretch;\n  gap: 2px;\n  flex: 1;\n  min-width: 0;\n  overflow-x: auto;\n  padding: 2px 2px 0;\n  scrollbar-width: thin;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 5px 6px 5px 9px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n  line-height: 1.3;\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab {\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-label {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 16px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {\n  background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);\n  color: #b91c1c;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: #92400e;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--error,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--error {\n  color: #fca5a5;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--warning,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--warning {\n  color: #fcd34d;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  margin-right: 4px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:hover {\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-close-confirm-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 6px 10px;\n  margin-bottom: 8px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-editor {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex: 1;\n  min-height: 220px;\n  font-size: 13px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-origin {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 280px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path {\n  font-family: var(--ce-font-mono);\n  font-size: 12px;\n  font-weight: 550;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error-box {\n  padding: 12px;\n  border: 1px solid color-mix(in srgb, var(--ce-destructive) 40%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, var(--ce-card));\n  color: var(--ce-destructive);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 4px 2px 0;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 UI Final Review Polish: Toolbar Hierarchy, Tab Disambiguation, Reference Previews & A11y \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-clean {\n  color: var(--ce-muted-fg);\n  border-color: var(--ce-border);\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-copied='true'] {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  flex-wrap: nowrap;\n  gap: 10px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-path-group {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-file {\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-meta {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-divider {\n  width: 1px;\n  height: 14px;\n  margin: 0 3px;\n  background: var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-dir {\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n  opacity: 0.85;\n  max-width: 88px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  opacity: 0;\n  transition:\n    opacity 100ms ease,\n    background-color 100ms ease,\n    color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-dirty='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap:focus-within\n  .ce-editor-tab-close {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs-overflow {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  padding: 0 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-menu {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 30;\n  min-width: 176px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  box-shadow: 0 6px 18px var(--ui-shadow, rgb(0 0 0 / 0.12));\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-header {\n  padding: 3px 8px 4px;\n  font-size: 10.5px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  border-bottom: 1px solid var(--ce-border);\n  margin-bottom: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  padding: 5px 8px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:disabled {\n  opacity: 0.45;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-name {\n  color: var(--ce-fg);\n  font-weight: 600;\n  margin-right: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-snippet {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-fallback {\n  font-size: 11.5px;\n  color: var(--ce-muted-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 100ms ease,\n    color 100ms ease,\n    border-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync--dirty {\n  color: var(--ce-warning);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] .ce-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item .ce-row-actions {\n  padding-right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-reset {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  height: 22px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n@media (max-width: 900px) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n    flex-wrap: wrap;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close,\n  [data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {\n  height: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);\n  border-radius: 999px;\n}\n\n/* \u2500\u2500 Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 15px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-icon {\n  position: absolute;\n  left: 8px;\n  color: var(--ce-muted-fg);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--with-icon {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 2px 0;\n  min-height: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-title {\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.06em;\n  color: var(--ce-muted-fg);\n  user-select: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions .ce-icon-btn:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  gap: 0;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-branch {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  min-height: 26px;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true']::before {\n  content: '';\n  position: absolute;\n  left: 0;\n  top: 4px;\n  bottom: 4px;\n  width: 2.5px;\n  border-radius: 0 2px 2px 0;\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  min-height: 26px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] .ce-tree-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row .ce-row-actions {\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-indent-guide {\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  width: 1px;\n  background: color-mix(in srgb, var(--ce-border) 75%, transparent);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  width: 12px;\n  text-align: center;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--success {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--destructive {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--info {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pinned-dir {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 110px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap {\n  position: relative;\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding-top: 3px;\n  padding-bottom: 3px;\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap > svg {\n  margin-top: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input-col {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n  width: 100%;\n  min-width: 0;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ce-primary);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 12px;\n  font-family: var(--ce-font-mono);\n  outline: none;\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-primary) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input[aria-invalid='true'] {\n  border-color: var(--ce-destructive);\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-error {\n  font-size: 10.5px;\n  line-height: 1.3;\n  color: var(--ce-destructive);\n}\n\n/* \u2500\u2500 Portal Context Menu & Controlled Confirmation Dialog \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-portal-layer {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-menu {\n  position: fixed;\n  pointer-events: auto;\n  min-width: 188px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 8px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 10px 28px var(--ui-shadow, rgb(0 0 0 / 0.16));\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger:hover {\n  background: color-mix(in srgb, var(--ce-destructive) 12%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-kbd {\n  margin-left: auto;\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-sep {\n  height: 1px;\n  margin: 3px 4px;\n  background: var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-dialog-backdrop {\n  pointer-events: auto;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 16px;\n  background: rgb(0 0 0 / 0.42);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog {\n  width: min(420px, 100%);\n  border-radius: 10px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 42px var(--ui-shadow, rgb(0 0 0 / 0.24));\n  padding: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-header {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-warn-icon {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-text {\n  margin: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-path {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  background: var(--ce-muted);\n  padding: 1px 5px;\n  border-radius: 4px;\n  word-break: break-all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-box {\n  padding: 8px 10px;\n  border-radius: 6px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 42%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-list {\n  margin: 5px 0 0;\n  padding-left: 16px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer .ce-btn {\n  height: 28px;\n  padding: 0 11px;\n  font-size: 12px;\n}\n\n/* \u2500\u2500 Connected Editor Tab Bar & Slim Breadcrumb Strip (v3) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  background: var(--ce-muted);\n  border-bottom: 1px solid var(--ce-border);\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  padding: 3px 4px 0;\n  overflow-y: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-bg);\n  border-color: var(--ce-border);\n  margin-bottom: -1px;\n  padding-bottom: 1px;\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  min-height: 29px;\n  padding: 2px 8px;\n  background: var(--ce-bg);\n  border-bottom: 1px solid var(--ce-border);\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumbs {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  min-width: 0;\n  overflow: hidden;\n  font-size: 11.5px;\n  line-height: 1.3;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-seg {\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-sep {\n  color: var(--ce-muted-fg);\n  opacity: 0.65;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-current {\n  color: var(--ce-fg);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  border-color: color-mix(in srgb, var(--ce-warning) 42%, transparent);\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-warning) 24%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor .ce-editor-shell {\n  border-top: none;\n  border-radius: 0 0 var(--ce-radius) var(--ce-radius);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-tree-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-context-item,\n  [data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Batch P0-2: Workspace Search & Safe Replace \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row--replace {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-toggle-replace {\n  width: 20px;\n  height: 24px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--replace {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--filter {\n  flex: 1 1 auto;\n  width: 100%;\n  min-width: 0;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flags {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flag-btn {\n  min-width: 24px;\n  padding: 0 5px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-word-glyph {\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filters {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  padding: 6px 0 2px 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-field {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 9%, var(--ce-card));\n  font-size: 11.5px;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-hdr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-note {\n  margin: 0;\n  font-size: 11px;\n  line-height: 1.45;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-dirty {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-status {\n  flex-shrink: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  font-size: 10px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  border-top: 1px solid color-mix(in srgb, var(--ce-border) 50%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row .ce-search-match {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn {\n  margin-right: 4px;\n  flex-shrink: 0;\n  opacity: 0.72;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-search-match-row:hover\n  .ce-search-match-replace-btn,\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn:focus-visible {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: inherit;\n  border-radius: 2px;\n  padding: 0 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--del {\n  background: color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n  text-decoration: line-through;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--ins {\n  background: color-mix(in srgb, var(--ce-success) 20%, transparent);\n  color: var(--ce-success);\n  text-decoration: none;\n  margin-left: 2px;\n}\n\n/* \u2500\u2500 P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-qo-anchor {\n  display: inline-flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 9px;\n  border: 1px solid var(--ce-border);\n  border-radius: 6px;\n  background: var(--ce-card);\n  color: var(--ce-muted-fg);\n  font-size: 11.5px;\n  line-height: 1;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger-label {\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-kbd {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  line-height: 1.2;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-qo-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 1200;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 64px 16px 24px;\n  background: color-mix(in srgb, var(--ce-fg) 22%, transparent);\n  backdrop-filter: blur(2px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-dialog {\n  width: min(620px, 100%);\n  max-height: min(520px, calc(100vh - 96px));\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ce-border);\n  border-radius: 10px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 48px color-mix(in srgb, var(--ce-fg) 20%, transparent);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 13px;\n  line-height: 1.4;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 6px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item[data-selected='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-main {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-name {\n  font-weight: 550;\n  color: var(--ce-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-dir {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: var(--ce-primary);\n  border-radius: 2px;\n  padding: 0 1px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-pin-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-git-badge {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 600;\n  color: var(--ce-warning);\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-empty,\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status {\n  padding: 20px 14px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer-hints {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 P1: Collapsible Outline Panel, AI-Modified Badges & Quote-to-Chat Button \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote {\n  color: var(--ce-primary);\n  border-color: color-mix(in srgb, var(--ce-primary) 35%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-primary) 8%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote:hover {\n  background: color-mix(in srgb, var(--ce-primary) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-group {\n  margin-bottom: 8px;\n  padding-bottom: 6px;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header--compact {\n  padding: 2px 6px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-section {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n  max-height: 75%;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer {\n  position: absolute;\n  top: -3px;\n  left: 0;\n  right: 0;\n  height: 7px;\n  cursor: row-resize;\n  z-index: 4;\n  touch-action: none;\n  outline: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer::after {\n  content: '';\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 2px;\n  height: 2px;\n  background: transparent;\n  transition: background 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:hover::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:focus-visible::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer[data-resizing='true']::after {\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-count {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-body {\n  display: flex;\n  flex-direction: column;\n  min-height: 80px;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter-wrap {\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter {\n  width: 100%;\n  height: 22px;\n  padding: 0 6px;\n  border: 1px solid var(--ce-border);\n  border-radius: 5px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  outline: none;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 3px 4px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 24px;\n  padding-right: 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 15px;\n  border-radius: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  flex-shrink: 0;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--fn {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--cls {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--iface {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--heading {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 10%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-line {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-empty {\n  padding: 10px 10px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Editor Extensions Sidebar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-sidebar {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  min-width: 0;\n  background: var(--ce-sidebar);\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 10px 6px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title {\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-count {\n  font-size: 10px;\n  font-weight: 550;\n  font-variant-numeric: tabular-nums;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-controls {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-bar {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 4px 6px;\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:hover:not(:disabled) {\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-input {\n  width: 100%;\n  min-width: 0;\n  padding-right: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-clear {\n  position: absolute;\n  right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tabs {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab {\n  border: 1px solid var(--ce-border);\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 999px;\n  padding: 2px 8px;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 40%, var(--ce-border));\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 9px 10px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-enabled='false'] {\n  opacity: 0.78;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-heading {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  line-height: 1.3;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badges {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--rec {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--override {\n  background: color-mix(in srgb, var(--ce-warning) 18%, transparent);\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-desc {\n  font-size: 11px;\n  line-height: 1.42;\n  color: var(--ce-muted-fg);\n  word-break: break-word;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-footer {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-actions {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 4px;\n  margin-left: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-lang-tag {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 999px;\n  flex-shrink: 0;\n  background: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='ok'] .ce-ext-status-dot {\n  background: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='warn'] .ce-ext-status-dot {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='err'] .ce-ext-status-dot {\n  background: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-version {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-restart-btn {\n  height: 22px;\n  padding: 0 7px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 30px;\n  height: 17px;\n  padding: 2px;\n  border-radius: 999px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition:\n    background-color 140ms ease,\n    border-color 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch[data-checked='true'] {\n  background: var(--ce-primary);\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n  width: 11px;\n  height: 11px;\n  border-radius: 999px;\n  background: var(--ce-card);\n  transform: translateX(0);\n  transition: transform 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-switch[data-checked='true']\n  .ce-ext-switch-thumb {\n  background: var(--ce-primary-fg);\n  transform: translateX(13px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-bar {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 4px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-hint {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 6px 4px 8px;\n  border-radius: calc(var(--ce-radius) - 1px);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-cmd {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  line-height: 1.35;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1 1 auto;\n  min-width: 0;\n  user-select: all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn {\n  height: 20px;\n  padding: 0 6px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn[data-copied='true'] {\n  color: var(--ce-success);\n  border-color: color-mix(in srgb, var(--ce-success) 45%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-error-note {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, transparent);\n  padding: 4px 6px;\n  border-radius: 4px;\n  word-break: break-word;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-tab,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 8px;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-label {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-desc {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-group {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn {\n  flex: 1 1 auto;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 6px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 24px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-installing='true'] {\n  border-color: color-mix(in srgb, var(--ce-primary) 42%, var(--ce-border));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='installing'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-status[data-tone='installing']\n  .ce-ext-status-dot {\n  background: transparent;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner {\n  display: inline-block;\n  width: 10px;\n  height: 10px;\n  border-radius: 999px;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-elapsed {\n  font-family: var(--ce-font-mono);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-track {\n  position: relative;\n  height: 3px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, var(--ce-muted));\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 38%;\n  border-radius: 999px;\n  background: var(--ce-primary);\n  animation: ce-ext-indeterminate 1.3s ease-in-out infinite;\n}\n\n@keyframes ce-ext-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes ce-ext-indeterminate {\n  0% {\n    transform: translateX(-110%);\n  }\n  100% {\n    transform: translateX(320%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide']\n    .ce-ext-status[data-tone='installing']\n    .ce-ext-status-dot,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    animation: none;\n  }\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    width: 100%;\n    opacity: 0.65;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item[data-active='true'],\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match[data-active='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 34px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='function'],\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='method'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-line {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n";
+var styles_default = "[data-plugin-id='community.code-explorer-ide'] {\n  --ce-radius: var(--radius-sm, 6px);\n  --ce-bg: var(--ui-background);\n  --ce-fg: var(--ui-foreground);\n  --ce-card: var(--ui-card, var(--ui-background));\n  --ce-sidebar: var(--ui-sidebar, var(--ui-background));\n  --ce-muted: var(--ui-muted);\n  --ce-muted-fg: var(--ui-muted-foreground);\n  --ce-hover: var(--ui-accent);\n  --ce-active: var(--ui-selected);\n  --ce-primary: var(--ui-primary);\n  --ce-primary-fg: var(--ui-primary-foreground);\n  --ce-border: var(--ui-border);\n  --ce-success: var(--ui-success);\n  --ce-warning: var(--ui-warning);\n  --ce-destructive: var(--ui-destructive);\n  --ce-info: var(--ui-info);\n  --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --ce-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--ce-fg);\n  font-family: var(--ce-font-body);\n}\n\n/* \u2500\u2500 Shared Controls \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: inherit;\n  border-radius: var(--ce-radius);\n  padding: 2px 7px;\n  height: 24px;\n  font-size: 11px;\n  font-weight: 450;\n  line-height: 1.3;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {\n  background: var(--ce-primary);\n  color: var(--ce-primary-fg);\n  border-color: var(--ce-primary);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 5px;\n  cursor: pointer;\n  padding: 0;\n  flex-shrink: 0;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {\n  width: 18px;\n  height: 18px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  font-family: var(--ce-font-body);\n  outline: none;\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {\n  padding-right: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--find {\n  width: 148px;\n  height: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--search {\n  flex: 1;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--ce-radius) + 1px);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {\n  height: 20px;\n  padding: 0 7px;\n  border-radius: calc(var(--ce-radius) - 2px);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  color: var(--ce-fg);\n  font-weight: 550;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n/* \u2500\u2500 Rows & Tree \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  width: 100%;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row[data-active='true'] {\n  background: var(--ce-active);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label--compact {\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n  opacity: 0;\n  transition: opacity 100ms ease;\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n/* \u2500\u2500 Pills, Badges & Dots \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 5px;\n  min-width: 16px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--muted {\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--active {\n  background: var(--ce-active);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--success {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--warning {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--destructive {\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--info {\n  color: var(--ce-info);\n  background: color-mix(in srgb, var(--ce-info) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--warning {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--success {\n  background: var(--ce-success);\n}\n\n/* \u2500\u2500 File & Folder Icon Accents \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-muted {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-folder-icon {\n  color: var(--ce-info);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon {\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--ts {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--js,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--json {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--css {\n  color: color-mix(in srgb, var(--ce-info) 65%, var(--ce-destructive));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--py {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--rs {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--md,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--default {\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Sidebar Explorer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-sidebar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-sticky {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--ce-sidebar);\n  padding: 2px 0 6px;\n  border-bottom: 1px solid var(--ce-border);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-clear {\n  position: absolute;\n  right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-loading-row {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-block: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding: 8px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error {\n  font-size: 11px;\n  color: var(--ce-destructive);\n  padding: 2px 4px;\n}\n\n/* \u2500\u2500 Surfaces (CodeViewer, Search) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n}\n\n/* \u2500\u2500 Workspace Search \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {\n  padding: 6px 8px;\n  min-width: 0;\n  width: 100%;\n  box-sizing: border-box;\n  overflow-x: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {\n  flex-direction: column;\n  align-items: stretch;\n  min-width: 0;\n  width: 100%;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {\n  justify-content: space-between;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n  padding-right: 2px;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);\n  border-radius: 999px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {\n  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group {\n  flex-shrink: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 8px;\n  background: var(--ce-muted);\n  font-size: 11px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match {\n  border-radius: 0;\n  padding: 3px 8px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-line {\n  color: var(--ce-muted-fg);\n  min-width: 34px;\n  text-align: right;\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Status Bar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-status-bar {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {\n  font-family: var(--ce-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-left: 2px;\n}\n\n/* \u2500\u2500 Monaco Editable Surface, Conflict Banner & Problems Drawer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {\n  flex: 1 1 0;\n  min-height: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono,\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc,\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {\n  background: var(--ce-destructive);\n  color: var(--ui-destructive-foreground, #ffffff);\n  border-color: var(--ce-destructive);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  height: 20px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 550;\n  white-space: nowrap;\n  flex-shrink: 0;\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-trigger,\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  padding: 0 6px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--error {\n  color: var(--ce-destructive);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--warning {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 7px 10px;\n  margin-bottom: 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy svg {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-bottom-slot {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {\n  display: flex;\n  flex-direction: column;\n  margin-top: 2px;\n  max-height: 210px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  overflow: hidden;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer--embedded {\n  margin-top: 0;\n  max-height: none;\n  flex: 1 1 auto;\n  min-height: 0;\n  height: 100%;\n  width: 100%;\n  border: none;\n  border-radius: 0;\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-list {\n  overflow-y: auto;\n  padding: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-empty {\n  padding: 16px 12px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group + .ce-problems-group {\n  margin-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 6px;\n  font-size: 11px;\n  font-weight: 550;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path {\n  font-family: var(--ce-font-mono);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--info,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--hint {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-message {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-code {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-icon-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {\n  color: #0284c7;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-file-icon--go {\n  color: #38bdf8;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  display: flex;\n  align-items: stretch;\n  gap: 4px;\n  min-width: 0;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  display: flex;\n  align-items: stretch;\n  gap: 2px;\n  flex: 1;\n  min-width: 0;\n  overflow-x: auto;\n  padding: 2px 2px 0;\n  scrollbar-width: thin;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 5px 6px 5px 9px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n  line-height: 1.3;\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab {\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-label {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 16px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {\n  background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);\n  color: #b91c1c;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: #92400e;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--error,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--error {\n  color: #fca5a5;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--warning,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--warning {\n  color: #fcd34d;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  margin-right: 4px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:hover {\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-close-confirm-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 6px 10px;\n  margin-bottom: 8px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-editor {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex: 1;\n  min-height: 220px;\n  font-size: 13px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-origin {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 280px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path {\n  font-family: var(--ce-font-mono);\n  font-size: 12px;\n  font-weight: 550;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error-box {\n  padding: 12px;\n  border: 1px solid color-mix(in srgb, var(--ce-destructive) 40%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, var(--ce-card));\n  color: var(--ce-destructive);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 4px 2px 0;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 UI Final Review Polish: Toolbar Hierarchy, Tab Disambiguation, Reference Previews & A11y \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-clean {\n  color: var(--ce-muted-fg);\n  border-color: var(--ce-border);\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-copied='true'] {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  flex-wrap: nowrap;\n  gap: 10px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-path-group {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-file {\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-meta {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-divider {\n  width: 1px;\n  height: 14px;\n  margin: 0 3px;\n  background: var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-dir {\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n  opacity: 0.85;\n  max-width: 88px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  opacity: 0;\n  transition:\n    opacity 100ms ease,\n    background-color 100ms ease,\n    color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-dirty='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap:focus-within\n  .ce-editor-tab-close {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs-overflow {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  padding: 0 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-menu {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 30;\n  min-width: 176px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  box-shadow: 0 6px 18px var(--ui-shadow, rgb(0 0 0 / 0.12));\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-header {\n  padding: 3px 8px 4px;\n  font-size: 10.5px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  border-bottom: 1px solid var(--ce-border);\n  margin-bottom: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  padding: 5px 8px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:disabled {\n  opacity: 0.45;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-name {\n  color: var(--ce-fg);\n  font-weight: 600;\n  margin-right: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-snippet {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-fallback {\n  font-size: 11.5px;\n  color: var(--ce-muted-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 100ms ease,\n    color 100ms ease,\n    border-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync--dirty {\n  color: var(--ce-warning);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] .ce-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item .ce-row-actions {\n  padding-right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-reset {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  height: 22px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n@media (max-width: 900px) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n    flex-wrap: wrap;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close,\n  [data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {\n  height: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);\n  border-radius: 999px;\n}\n\n/* \u2500\u2500 Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 15px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-icon {\n  position: absolute;\n  left: 8px;\n  color: var(--ce-muted-fg);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--with-icon {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 2px 0;\n  min-height: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-title {\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.06em;\n  color: var(--ce-muted-fg);\n  user-select: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions .ce-icon-btn:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  gap: 0;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-branch {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  min-height: 26px;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true']::before {\n  content: '';\n  position: absolute;\n  left: 0;\n  top: 4px;\n  bottom: 4px;\n  width: 2.5px;\n  border-radius: 0 2px 2px 0;\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  min-height: 26px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] .ce-tree-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row .ce-row-actions {\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-indent-guide {\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  width: 1px;\n  background: color-mix(in srgb, var(--ce-border) 75%, transparent);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  width: 12px;\n  text-align: center;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--success {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--destructive {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--info {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pinned-dir {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 110px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap {\n  position: relative;\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding-top: 3px;\n  padding-bottom: 3px;\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap > svg {\n  margin-top: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input-col {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n  width: 100%;\n  min-width: 0;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ce-primary);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 12px;\n  font-family: var(--ce-font-mono);\n  outline: none;\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-primary) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input[aria-invalid='true'] {\n  border-color: var(--ce-destructive);\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-error {\n  font-size: 10.5px;\n  line-height: 1.3;\n  color: var(--ce-destructive);\n}\n\n/* \u2500\u2500 Portal Context Menu & Controlled Confirmation Dialog \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-portal-layer {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-menu {\n  position: fixed;\n  pointer-events: auto;\n  min-width: 188px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 8px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 10px 28px var(--ui-shadow, rgb(0 0 0 / 0.16));\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger:hover {\n  background: color-mix(in srgb, var(--ce-destructive) 12%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-kbd {\n  margin-left: auto;\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-sep {\n  height: 1px;\n  margin: 3px 4px;\n  background: var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-dialog-backdrop {\n  pointer-events: auto;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 16px;\n  background: rgb(0 0 0 / 0.42);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog {\n  width: min(420px, 100%);\n  border-radius: 10px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 42px var(--ui-shadow, rgb(0 0 0 / 0.24));\n  padding: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-header {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-warn-icon {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-text {\n  margin: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-path {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  background: var(--ce-muted);\n  padding: 1px 5px;\n  border-radius: 4px;\n  word-break: break-all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-box {\n  padding: 8px 10px;\n  border-radius: 6px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 42%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-list {\n  margin: 5px 0 0;\n  padding-left: 16px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer .ce-btn {\n  height: 28px;\n  padding: 0 11px;\n  font-size: 12px;\n}\n\n/* \u2500\u2500 Connected Editor Tab Bar & Slim Breadcrumb Strip (v3) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  background: var(--ce-muted);\n  border-bottom: 1px solid var(--ce-border);\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  padding: 3px 4px 0;\n  overflow-y: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-bg);\n  border-color: var(--ce-border);\n  margin-bottom: -1px;\n  padding-bottom: 1px;\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  min-height: 29px;\n  padding: 2px 8px;\n  background: var(--ce-bg);\n  border-bottom: 1px solid var(--ce-border);\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumbs {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  min-width: 0;\n  overflow: hidden;\n  font-size: 11.5px;\n  line-height: 1.3;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-seg {\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-sep {\n  color: var(--ce-muted-fg);\n  opacity: 0.65;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-current {\n  color: var(--ce-fg);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  border-color: color-mix(in srgb, var(--ce-warning) 42%, transparent);\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-warning) 24%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor .ce-editor-shell {\n  border-top: none;\n  border-radius: 0 0 var(--ce-radius) var(--ce-radius);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-tree-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-context-item,\n  [data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Batch P0-2: Workspace Search & Safe Replace \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row--replace {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-toggle-replace {\n  width: 20px;\n  height: 24px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--replace {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--filter {\n  flex: 1 1 auto;\n  width: 100%;\n  min-width: 0;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flags {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flag-btn {\n  min-width: 24px;\n  padding: 0 5px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-word-glyph {\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filters {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  padding: 6px 0 2px 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-field {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 9%, var(--ce-card));\n  font-size: 11.5px;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-hdr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-note {\n  margin: 0;\n  font-size: 11px;\n  line-height: 1.45;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-dirty {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-status {\n  flex-shrink: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  font-size: 10px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  border-top: 1px solid color-mix(in srgb, var(--ce-border) 50%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row .ce-search-match {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn {\n  margin-right: 4px;\n  flex-shrink: 0;\n  opacity: 0.72;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-search-match-row:hover\n  .ce-search-match-replace-btn,\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn:focus-visible {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: inherit;\n  border-radius: 2px;\n  padding: 0 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--del {\n  background: color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n  text-decoration: line-through;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--ins {\n  background: color-mix(in srgb, var(--ce-success) 20%, transparent);\n  color: var(--ce-success);\n  text-decoration: none;\n  margin-left: 2px;\n}\n\n/* \u2500\u2500 P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-qo-anchor {\n  display: inline-flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 9px;\n  border: 1px solid var(--ce-border);\n  border-radius: 6px;\n  background: var(--ce-card);\n  color: var(--ce-muted-fg);\n  font-size: 11.5px;\n  line-height: 1;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger-label {\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-kbd {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  line-height: 1.2;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-qo-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 1200;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 64px 16px 24px;\n  background: color-mix(in srgb, var(--ce-fg) 22%, transparent);\n  backdrop-filter: blur(2px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-dialog {\n  width: min(620px, 100%);\n  max-height: min(520px, calc(100vh - 96px));\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ce-border);\n  border-radius: 10px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 48px color-mix(in srgb, var(--ce-fg) 20%, transparent);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 13px;\n  line-height: 1.4;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 6px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item[data-selected='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-main {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-name {\n  font-weight: 550;\n  color: var(--ce-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-dir {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: var(--ce-primary);\n  border-radius: 2px;\n  padding: 0 1px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-pin-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-git-badge {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 600;\n  color: var(--ce-warning);\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-empty,\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status {\n  padding: 20px 14px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer-hints {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 P1: Collapsible Outline Panel, AI-Modified Badges & Quote-to-Chat Button \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote {\n  color: var(--ce-primary);\n  border-color: color-mix(in srgb, var(--ce-primary) 35%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-primary) 8%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote:hover {\n  background: color-mix(in srgb, var(--ce-primary) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-group {\n  margin-bottom: 8px;\n  padding-bottom: 6px;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header--compact {\n  padding: 2px 6px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-section {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n  max-height: 75%;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer {\n  position: absolute;\n  top: -3px;\n  left: 0;\n  right: 0;\n  height: 7px;\n  cursor: row-resize;\n  z-index: 4;\n  touch-action: none;\n  outline: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer::after {\n  content: '';\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 2px;\n  height: 2px;\n  background: transparent;\n  transition: background 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:hover::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:focus-visible::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer[data-resizing='true']::after {\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-count {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-body {\n  display: flex;\n  flex-direction: column;\n  min-height: 80px;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter-wrap {\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter {\n  width: 100%;\n  height: 22px;\n  padding: 0 6px;\n  border: 1px solid var(--ce-border);\n  border-radius: 5px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  outline: none;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 3px 4px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 24px;\n  padding-right: 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 15px;\n  border-radius: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  flex-shrink: 0;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--fn {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--cls {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--iface {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--heading {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 10%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-line {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-empty {\n  padding: 10px 10px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Editor Extensions Sidebar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-sidebar {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  min-width: 0;\n  background: var(--ce-sidebar);\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 10px 6px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title {\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-count {\n  font-size: 10px;\n  font-weight: 550;\n  font-variant-numeric: tabular-nums;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-controls {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-bar {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 4px 6px;\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:hover:not(:disabled) {\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-input {\n  width: 100%;\n  min-width: 0;\n  padding-right: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-clear {\n  position: absolute;\n  right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tabs {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab {\n  border: 1px solid var(--ce-border);\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 999px;\n  padding: 2px 8px;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 40%, var(--ce-border));\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 9px 10px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-enabled='false'] {\n  opacity: 0.78;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-heading {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  line-height: 1.3;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badges {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--rec {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--override {\n  background: color-mix(in srgb, var(--ce-warning) 18%, transparent);\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-desc {\n  font-size: 11px;\n  line-height: 1.42;\n  color: var(--ce-muted-fg);\n  word-break: break-word;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-footer {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-actions {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 4px;\n  margin-left: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-lang-tag {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 999px;\n  flex-shrink: 0;\n  background: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='ok'] .ce-ext-status-dot {\n  background: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='warn'] .ce-ext-status-dot {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='err'] .ce-ext-status-dot {\n  background: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-version {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-restart-btn {\n  height: 22px;\n  padding: 0 7px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 30px;\n  height: 17px;\n  padding: 2px;\n  border-radius: 999px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition:\n    background-color 140ms ease,\n    border-color 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch[data-checked='true'] {\n  background: var(--ce-primary);\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n  width: 11px;\n  height: 11px;\n  border-radius: 999px;\n  background: var(--ce-card);\n  transform: translateX(0);\n  transition: transform 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-switch[data-checked='true']\n  .ce-ext-switch-thumb {\n  background: var(--ce-primary-fg);\n  transform: translateX(13px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-bar {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 4px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-hint {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 6px 4px 8px;\n  border-radius: calc(var(--ce-radius) - 1px);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-cmd {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  line-height: 1.35;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1 1 auto;\n  min-width: 0;\n  user-select: all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn {\n  height: 20px;\n  padding: 0 6px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn[data-copied='true'] {\n  color: var(--ce-success);\n  border-color: color-mix(in srgb, var(--ce-success) 45%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-error-note {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, transparent);\n  padding: 4px 6px;\n  border-radius: 4px;\n  word-break: break-word;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-tab,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 8px;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-label {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-desc {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-group {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn {\n  flex: 1 1 auto;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 6px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 24px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-installing='true'] {\n  border-color: color-mix(in srgb, var(--ce-primary) 42%, var(--ce-border));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='installing'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-status[data-tone='installing']\n  .ce-ext-status-dot {\n  background: transparent;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner {\n  display: inline-block;\n  width: 10px;\n  height: 10px;\n  border-radius: 999px;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-elapsed {\n  font-family: var(--ce-font-mono);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-track {\n  position: relative;\n  height: 3px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, var(--ce-muted));\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 38%;\n  border-radius: 999px;\n  background: var(--ce-primary);\n  animation: ce-ext-indeterminate 1.3s ease-in-out infinite;\n}\n\n@keyframes ce-ext-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes ce-ext-indeterminate {\n  0% {\n    transform: translateX(-110%);\n  }\n  100% {\n    transform: translateX(320%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide']\n    .ce-ext-status[data-tone='installing']\n    .ce-ext-status-dot,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    animation: none;\n  }\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    width: 100%;\n    opacity: 0.65;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item[data-active='true'],\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match[data-active='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 34px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='function'],\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='method'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-line {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Media Preview & SVG Preview/Source Toggle \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-segmented-toggle {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-segmented-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 8px;\n  border: none;\n  border-radius: calc(var(--ce-radius) - 2px);\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 11px;\n  font-weight: 500;\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n  transition: background-color 0.12s ease, color 0.12s ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-segmented-btn:hover {\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-segmented-btn:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-segmented-btn[data-active='true'] {\n  background: var(--ce-primary);\n  color: var(--ce-primary-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-preview-shell {\n  flex: 1 1 auto;\n  min-height: 0;\n  display: flex;\n  flex-direction: column;\n  overflow: hidden;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-preview-host {\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-wrap {\n  flex: 1 1 auto;\n  min-height: 0;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-card {\n  width: 100%;\n  max-width: 440px;\n  padding: 20px 22px;\n  border-radius: 12px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  text-align: center;\n  gap: 10px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-icon {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-title {\n  margin: 0;\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-desc {\n  margin: 0;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--ce-muted-fg);\n  overflow-wrap: anywhere;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-media-state-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: center;\n  gap: 8px;\n  margin-top: 4px;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-segmented-btn {\n    transition: none;\n  }\n}\n";
 
 // examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx
 import { useEffect, useMemo as useMemo2, useState } from "react";
@@ -149,6 +149,17 @@ var EN_MESSAGES = {
   "editor.saveAndClose": "Save & Close",
   "editor.discardAndClose": "Discard & Close",
   "editor.reloadFromDisk": "Reload from Disk",
+  "editor.svgViewModeAria": "SVG view mode",
+  "editor.svgPreviewMode": "Preview",
+  "editor.svgSourceMode": "Source",
+  "editor.mediaLoading": "Loading media preview...",
+  "editor.mediaUnavailable": "Host file preview component is unavailable.",
+  "editor.mediaLoadFailed": "Failed to preview media file",
+  "editor.mediaOversized": "File is too large for inline preview ({size}, limit {limit}).",
+  "editor.mediaRetry": "Retry",
+  "editor.mediaOpenSource": "View Source",
+  "editor.mediaOpenExternal": "Open in Drawer",
+  "editor.mediaTypeMeta": "{type} \xB7 {mime}",
   "editor.externalModifiedBanner": "This file changed on disk (e.g. via Agent or terminal). Reload or keep your local draft?",
   "editor.externalDeletedBanner": "This file was deleted or moved on disk.",
   "editor.keepDraft": "Keep Draft",
@@ -521,6 +532,17 @@ var ZH_MESSAGES = {
   "editor.saveAndClose": "\u4FDD\u5B58\u5E76\u5173\u95ED",
   "editor.discardAndClose": "\u653E\u5F03\u66F4\u6539\u5E76\u5173\u95ED",
   "editor.reloadFromDisk": "\u4ECE\u78C1\u76D8\u91CD\u8F7D",
+  "editor.svgViewModeAria": "SVG \u89C6\u56FE\u6A21\u5F0F",
+  "editor.svgPreviewMode": "\u9884\u89C8",
+  "editor.svgSourceMode": "\u6E90\u7801",
+  "editor.mediaLoading": "\u6B63\u5728\u52A0\u8F7D\u5A92\u4F53\u9884\u89C8...",
+  "editor.mediaUnavailable": "\u5F53\u524D\u5BBF\u4E3B\u73AF\u5883\u6682\u4E0D\u652F\u6301\u6587\u4EF6\u9884\u89C8\u7EC4\u4EF6\u3002",
+  "editor.mediaLoadFailed": "\u5A92\u4F53\u6587\u4EF6\u9884\u89C8\u5931\u8D25",
+  "editor.mediaOversized": "\u6587\u4EF6\u4F53\u79EF\u8FC7\u5927\uFF0C\u65E0\u6CD5\u5728\u6807\u7B7E\u9875\u5185\u8054\u9884\u89C8\uFF08{size}\uFF0C\u4E0A\u9650 {limit}\uFF09\u3002",
+  "editor.mediaRetry": "\u91CD\u8BD5",
+  "editor.mediaOpenSource": "\u67E5\u770B\u6E90\u7801",
+  "editor.mediaOpenExternal": "\u5728\u62BD\u5C49\u4E2D\u6253\u5F00",
+  "editor.mediaTypeMeta": "{type} \xB7 {mime}",
   "editor.externalModifiedBanner": "\u78C1\u76D8\u6587\u4EF6\u5DF2\u5728\u5916\u90E8\u4FEE\u6539\uFF08\u4F8B\u5982 Agent \u6216\u7EC8\u7AEF\uFF09\uFF0C\u5F53\u524D\u6807\u7B7E\u6709\u672A\u4FDD\u5B58\u6539\u52A8\u6216\u8D85\u51FA\u81EA\u52A8\u540C\u6B65\u4F53\u79EF\u4E0A\u9650\u3002",
   "editor.externalDeletedBanner": "\u8BE5\u6587\u4EF6\u5DF2\u5728\u78C1\u76D8\u4E0A\u88AB\u5220\u9664\u6216\u79FB\u52A8\u3002",
   "editor.keepDraft": "\u4FDD\u7559\u5F53\u524D\u8349\u7A3F",
@@ -1142,8 +1164,22 @@ var __iconData5 = {
 __iconData5.node;
 var CircleExclamationPoint = createLucideIcon(__iconData5);
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/code-xml.mjs
 var __iconData6 = {
+  name: "code-xml",
+  size: 24,
+  node: [
+    ["path", { d: "m18 16 4-4-4-4", key: "1inbqp" }],
+    ["path", { d: "m6 8-4 4 4 4", key: "15zrgr" }],
+    ["path", { d: "m14.5 4-5 16", key: "e7oirm" }]
+  ],
+  aliases: ["code-2"]
+};
+__iconData6.node;
+var CodeXml = createLucideIcon(__iconData6);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
+var __iconData7 = {
   name: "copy",
   size: 24,
   node: [
@@ -1151,11 +1187,11 @@ var __iconData6 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData6.node;
-var Copy = createLucideIcon(__iconData6);
+__iconData7.node;
+var Copy = createLucideIcon(__iconData7);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
-var __iconData7 = {
+var __iconData8 = {
   name: "crosshair",
   size: 24,
   node: [
@@ -1166,11 +1202,11 @@ var __iconData7 = {
     ["line", { x1: "12", x2: "12", y1: "22", y2: "18", key: "15g9kq" }]
   ]
 };
-__iconData7.node;
-var Crosshair = createLucideIcon(__iconData7);
+__iconData8.node;
+var Crosshair = createLucideIcon(__iconData8);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
-var __iconData8 = {
+var __iconData9 = {
   name: "ellipsis",
   size: 24,
   node: [
@@ -1180,11 +1216,11 @@ var __iconData8 = {
   ],
   aliases: ["more-horizontal"]
 };
-__iconData8.node;
-var Ellipsis = createLucideIcon(__iconData8);
+__iconData9.node;
+var Ellipsis = createLucideIcon(__iconData9);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "external-link",
   size: 24,
   node: [
@@ -1193,11 +1229,29 @@ var __iconData9 = {
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
   ]
 };
-__iconData9.node;
-var ExternalLink = createLucideIcon(__iconData9);
+__iconData10.node;
+var ExternalLink = createLucideIcon(__iconData10);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/eye.mjs
+var __iconData11 = {
+  name: "eye",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+        key: "1nclc0"
+      }
+    ],
+    ["circle", { cx: "12", cy: "12", r: "3", key: "1v7zrd" }]
+  ]
+};
+__iconData11.node;
+var Eye = createLucideIcon(__iconData11);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData10 = {
+var __iconData12 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -1214,11 +1268,11 @@ var __iconData10 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData10.node;
-var FileCodeCorner = createLucideIcon(__iconData10);
+__iconData12.node;
+var FileCodeCorner = createLucideIcon(__iconData12);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
-var __iconData11 = {
+var __iconData13 = {
   name: "file-code",
   size: 24,
   node: [
@@ -1234,11 +1288,11 @@ var __iconData11 = {
     ["path", { d: "m14 12.5 2 2.5-2 2.5", key: "yinavb" }]
   ]
 };
-__iconData11.node;
-var FileCode = createLucideIcon(__iconData11);
+__iconData13.node;
+var FileCode = createLucideIcon(__iconData13);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
-var __iconData12 = {
+var __iconData14 = {
   name: "file-diff",
   size: 24,
   node: [
@@ -1254,11 +1308,11 @@ var __iconData12 = {
     ["path", { d: "M9 17h6", key: "r8uit2" }]
   ]
 };
-__iconData12.node;
-var FileDiff = createLucideIcon(__iconData12);
+__iconData14.node;
+var FileDiff = createLucideIcon(__iconData14);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
-var __iconData13 = {
+var __iconData15 = {
   name: "file-plus-corner",
   size: 24,
   node: [
@@ -1275,11 +1329,11 @@ var __iconData13 = {
   ],
   aliases: ["file-plus-2"]
 };
-__iconData13.node;
-var FilePlusCorner = createLucideIcon(__iconData13);
+__iconData15.node;
+var FilePlusCorner = createLucideIcon(__iconData15);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData14 = {
+var __iconData16 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -1292,11 +1346,11 @@ var __iconData14 = {
     ]
   ]
 };
-__iconData14.node;
-var FolderOpen = createLucideIcon(__iconData14);
+__iconData16.node;
+var FolderOpen = createLucideIcon(__iconData16);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
-var __iconData15 = {
+var __iconData17 = {
   name: "folder-plus",
   size: 24,
   node: [
@@ -1311,11 +1365,11 @@ var __iconData15 = {
     ]
   ]
 };
-__iconData15.node;
-var FolderPlus = createLucideIcon(__iconData15);
+__iconData17.node;
+var FolderPlus = createLucideIcon(__iconData17);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData16 = {
+var __iconData18 = {
   name: "folder",
   size: 24,
   node: [
@@ -1328,11 +1382,11 @@ var __iconData16 = {
     ]
   ]
 };
-__iconData16.node;
-var Folder = createLucideIcon(__iconData16);
+__iconData18.node;
+var Folder = createLucideIcon(__iconData18);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
-var __iconData17 = {
+var __iconData19 = {
   name: "funnel",
   size: 24,
   node: [
@@ -1346,11 +1400,11 @@ var __iconData17 = {
   ],
   aliases: ["filter"]
 };
-__iconData17.node;
-var Funnel = createLucideIcon(__iconData17);
+__iconData19.node;
+var Funnel = createLucideIcon(__iconData19);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
-var __iconData18 = {
+var __iconData20 = {
   name: "git-branch",
   size: 24,
   node: [
@@ -1359,11 +1413,11 @@ var __iconData18 = {
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
   ]
 };
-__iconData18.node;
-var GitBranch = createLucideIcon(__iconData18);
+__iconData20.node;
+var GitBranch = createLucideIcon(__iconData20);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
-var __iconData19 = {
+var __iconData21 = {
   name: "info",
   size: 24,
   node: [
@@ -1372,11 +1426,11 @@ var __iconData19 = {
     ["path", { d: "M12 8h.01", key: "e9boi3" }]
   ]
 };
-__iconData19.node;
-var Info = createLucideIcon(__iconData19);
+__iconData21.node;
+var Info = createLucideIcon(__iconData21);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
-var __iconData20 = {
+var __iconData22 = {
   name: "list-tree",
   size: 24,
   node: [
@@ -1387,11 +1441,11 @@ var __iconData20 = {
     ["path", { d: "M3 5v12a2 2 0 0 0 2 2h3", key: "x1gjn2" }]
   ]
 };
-__iconData20.node;
-var ListTree = createLucideIcon(__iconData20);
+__iconData22.node;
+var ListTree = createLucideIcon(__iconData22);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData21 = {
+var __iconData23 = {
   name: "lock",
   size: 24,
   node: [
@@ -1399,11 +1453,11 @@ var __iconData21 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData21.node;
-var Lock = createLucideIcon(__iconData21);
+__iconData23.node;
+var Lock = createLucideIcon(__iconData23);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
-var __iconData22 = {
+var __iconData24 = {
   name: "message-square-plus",
   size: 24,
   node: [
@@ -1418,11 +1472,11 @@ var __iconData22 = {
     ["path", { d: "M9 11h6", key: "1fldmi" }]
   ]
 };
-__iconData22.node;
-var MessageSquarePlus = createLucideIcon(__iconData22);
+__iconData24.node;
+var MessageSquarePlus = createLucideIcon(__iconData24);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
-var __iconData23 = {
+var __iconData25 = {
   name: "pencil",
   size: 24,
   node: [
@@ -1436,11 +1490,11 @@ var __iconData23 = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-__iconData23.node;
-var Pencil = createLucideIcon(__iconData23);
+__iconData25.node;
+var Pencil = createLucideIcon(__iconData25);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
-var __iconData24 = {
+var __iconData26 = {
   name: "pin",
   size: 24,
   node: [
@@ -1454,11 +1508,11 @@ var __iconData24 = {
     ]
   ]
 };
-__iconData24.node;
-var Pin = createLucideIcon(__iconData24);
+__iconData26.node;
+var Pin = createLucideIcon(__iconData26);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData25 = {
+var __iconData27 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -1468,11 +1522,11 @@ var __iconData25 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData25.node;
-var RefreshCw = createLucideIcon(__iconData25);
+__iconData27.node;
+var RefreshCw = createLucideIcon(__iconData27);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
-var __iconData26 = {
+var __iconData28 = {
   name: "replace-all",
   size: 24,
   node: [
@@ -1487,11 +1541,11 @@ var __iconData26 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData26.node;
-var ReplaceAll = createLucideIcon(__iconData26);
+__iconData28.node;
+var ReplaceAll = createLucideIcon(__iconData28);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
-var __iconData27 = {
+var __iconData29 = {
   name: "replace",
   size: 24,
   node: [
@@ -1504,11 +1558,11 @@ var __iconData27 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData27.node;
-var Replace = createLucideIcon(__iconData27);
+__iconData29.node;
+var Replace = createLucideIcon(__iconData29);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData28 = {
+var __iconData30 = {
   name: "save",
   size: 24,
   node: [
@@ -1523,11 +1577,11 @@ var __iconData28 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData28.node;
-var Save = createLucideIcon(__iconData28);
+__iconData30.node;
+var Save = createLucideIcon(__iconData30);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData29 = {
+var __iconData31 = {
   name: "search",
   size: 24,
   node: [
@@ -1535,11 +1589,11 @@ var __iconData29 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData29.node;
-var Search = createLucideIcon(__iconData29);
+__iconData31.node;
+var Search = createLucideIcon(__iconData31);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData30 = {
+var __iconData32 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -1556,11 +1610,11 @@ var __iconData30 = {
   ],
   aliases: ["stars"]
 };
-__iconData30.node;
-var Sparkles = createLucideIcon(__iconData30);
+__iconData32.node;
+var Sparkles = createLucideIcon(__iconData32);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
-var __iconData31 = {
+var __iconData33 = {
   name: "text-wrap",
   size: 24,
   node: [
@@ -1571,11 +1625,11 @@ var __iconData31 = {
   ],
   aliases: ["wrap-text"]
 };
-__iconData31.node;
-var TextWrap = createLucideIcon(__iconData31);
+__iconData33.node;
+var TextWrap = createLucideIcon(__iconData33);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData32 = {
+var __iconData34 = {
   name: "trash",
   size: 24,
   node: [
@@ -1587,11 +1641,11 @@ var __iconData32 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData32.node;
-var Trash = createLucideIcon(__iconData32);
+__iconData34.node;
+var Trash = createLucideIcon(__iconData34);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData33 = {
+var __iconData35 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -1607,11 +1661,11 @@ var __iconData33 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData33.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData33);
+__iconData35.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData35);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData34 = {
+var __iconData36 = {
   name: "x",
   size: 24,
   node: [
@@ -1619,8 +1673,8 @@ var __iconData34 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData34.node;
-var X = createLucideIcon(__iconData34);
+__iconData36.node;
+var X = createLucideIcon(__iconData36);
 
 // shared/lsp/language-descriptors.ts
 var LANGUAGE_DESCRIPTORS = [
@@ -2803,6 +2857,185 @@ function EditorTabBar({
   ] });
 }
 
+// examples/plugins/code-explorer-ide/src/client/media-preview-utils.ts
+var MAX_INLINE_MEDIA_PREVIEW_BYTES = 100 * 1024 * 1024;
+var MEDIA_EXTENSION_MAP = Object.freeze({
+  png: {
+    kind: "image",
+    mimeType: "image/png",
+    label: "PNG",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  jpg: {
+    kind: "image",
+    mimeType: "image/jpeg",
+    label: "JPEG",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  jpeg: {
+    kind: "image",
+    mimeType: "image/jpeg",
+    label: "JPEG",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  gif: {
+    kind: "image",
+    mimeType: "image/gif",
+    label: "GIF",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  webp: {
+    kind: "image",
+    mimeType: "image/webp",
+    label: "WebP",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  bmp: {
+    kind: "image",
+    mimeType: "image/bmp",
+    label: "BMP",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  ico: {
+    kind: "image",
+    mimeType: "image/x-icon",
+    label: "ICO",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  avif: {
+    kind: "image",
+    mimeType: "image/avif",
+    label: "AVIF",
+    previewFileType: "image",
+    supportsSourceToggle: false
+  },
+  svg: {
+    kind: "svg",
+    mimeType: "image/svg+xml",
+    label: "SVG",
+    previewFileType: "image",
+    supportsSourceToggle: true
+  },
+  mp4: {
+    kind: "video",
+    mimeType: "video/mp4",
+    label: "MP4",
+    previewFileType: "video",
+    supportsSourceToggle: false
+  },
+  webm: {
+    kind: "video",
+    mimeType: "video/webm",
+    label: "WebM",
+    previewFileType: "video",
+    supportsSourceToggle: false
+  },
+  mov: {
+    kind: "video",
+    mimeType: "video/quicktime",
+    label: "MOV",
+    previewFileType: "video",
+    supportsSourceToggle: false
+  },
+  mp3: {
+    kind: "audio",
+    mimeType: "audio/mpeg",
+    label: "MP3",
+    previewFileType: "audio",
+    supportsSourceToggle: false
+  },
+  wav: {
+    kind: "audio",
+    mimeType: "audio/wav",
+    label: "WAV",
+    previewFileType: "audio",
+    supportsSourceToggle: false
+  },
+  ogg: {
+    kind: "audio",
+    mimeType: "audio/ogg",
+    label: "OGG",
+    previewFileType: "audio",
+    supportsSourceToggle: false
+  },
+  m4a: {
+    kind: "audio",
+    mimeType: "audio/mp4",
+    label: "M4A",
+    previewFileType: "audio",
+    supportsSourceToggle: false
+  },
+  flac: {
+    kind: "audio",
+    mimeType: "audio/flac",
+    label: "FLAC",
+    previewFileType: "audio",
+    supportsSourceToggle: false
+  },
+  pdf: {
+    kind: "pdf",
+    mimeType: "application/pdf",
+    label: "PDF",
+    previewFileType: "pdf",
+    supportsSourceToggle: false
+  }
+});
+function extractExtension(filePath) {
+  const normalized = filePath.replace(/\\/gu, "/");
+  const name = normalized.slice(normalized.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0 || dot === name.length - 1) return "";
+  return name.slice(dot + 1).toLowerCase();
+}
+function classifyEditorFile(filePath) {
+  const ext = extractExtension(filePath);
+  const descriptor = ext ? MEDIA_EXTENSION_MAP[ext] : void 0;
+  if (!descriptor) {
+    return {
+      kind: "code",
+      isMedia: false,
+      supportsSourceToggle: false,
+      mimeType: "text/plain",
+      label: ext ? ext.toUpperCase() : "TEXT"
+    };
+  }
+  return {
+    kind: descriptor.kind,
+    isMedia: true,
+    supportsSourceToggle: descriptor.supportsSourceToggle,
+    mimeType: descriptor.mimeType,
+    label: descriptor.label,
+    previewFileType: descriptor.previewFileType
+  };
+}
+function shouldRenderMediaPreview(filePath, svgViewMode) {
+  const info = classifyEditorFile(filePath);
+  if (!info.isMedia) return false;
+  if (info.supportsSourceToggle && svgViewMode === "source") return false;
+  return true;
+}
+function buildRawProjectFileUrl(projectId, filePath, reloadNonce = 0) {
+  const trimmedPath = filePath.trim();
+  if (!projectId || !trimmedPath || trimmedPath.startsWith("@external/")) {
+    return null;
+  }
+  const params = new URLSearchParams({ path: trimmedPath });
+  if (reloadNonce > 0) {
+    params.set("v", String(reloadNonce));
+  }
+  return `/api/projects/${encodeURIComponent(projectId)}/files/raw?${params.toString()}`;
+}
+function isOversizedMediaFile(sizeBytes) {
+  return Number.isFinite(sizeBytes) && sizeBytes > MAX_INLINE_MEDIA_PREVIEW_BYTES;
+}
+
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
 import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function isDependencyReadOnlyPath(filePath) {
@@ -2819,6 +3052,7 @@ function CodeViewerSurface({
 }) {
   const CodeEditor = sdk.ui.components.CodeEditor;
   const CodeViewer = sdk.ui.components.CodeViewer;
+  const FilePreview = sdk.ui.components.FilePreview;
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : "")
   );
@@ -2884,6 +3118,10 @@ function CodeViewerSurface({
   const [copiedPath, setCopiedPath] = useState3(false);
   const [reloadNonce, setReloadNonce] = useState3(0);
   const [error, setError] = useState3("");
+  const [mediaLoading, setMediaLoading] = useState3(false);
+  const [mediaError, setMediaError] = useState3("");
+  const [mediaOversized, setMediaOversized] = useState3(false);
+  const [svgViewModes, setSvgViewModes] = useState3({});
   const [cursor, setCursor] = useState3({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn
@@ -2951,6 +3189,10 @@ function CodeViewerSurface({
       setPendingClosePath(null);
       setConflict(null);
       setError("");
+      setMediaError("");
+      setMediaLoading(false);
+      setMediaOversized(false);
+      setSvgViewModes({});
       setSelection(null);
       setStreaming(false);
       setStatPending(false);
@@ -2975,6 +3217,19 @@ function CodeViewerSurface({
   }, [pendingClosePath]);
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? "";
+  const fileMeta = useMemo4(() => classifyEditorFile(filePath), [filePath]);
+  const svgViewMode = filePath ? svgViewModes[filePath] ?? "preview" : "preview";
+  const isMediaPreviewActive = shouldRenderMediaPreview(filePath, svgViewMode);
+  const rawMediaUrl = useMemo4(() => {
+    if (!filePath || !isMediaPreviewActive) return null;
+    const fromSdk = sdk.workbench?.files?.getRawUrl?.({
+      path: filePath,
+      projectId,
+      ...reloadNonce > 0 ? { cacheBust: reloadNonce } : {}
+    });
+    if (fromSdk !== void 0) return fromSdk;
+    return buildRawProjectFileUrl(projectId, filePath, reloadNonce);
+  }, [filePath, isMediaPreviewActive, projectId, reloadNonce, sdk]);
   useEffect3(() => {
     setSelection(null);
   }, [filePath]);
@@ -3000,8 +3255,78 @@ function CodeViewerSurface({
       setStreaming(false);
       setStatPending(false);
       setError("");
+      setMediaLoading(false);
+      setMediaError("");
+      setMediaOversized(false);
       return;
     }
+    if (isMediaPreviewActive) {
+      setStreaming(false);
+      setStatPending(false);
+      setError("");
+      setMediaError("");
+      setMediaOversized(false);
+      if (fileMeta.kind === "svg" && isDirty) {
+        setMediaLoading(false);
+        return;
+      }
+      if (!rawMediaUrl) {
+        setMediaLoading(false);
+        setMediaError(t("editor.mediaLoadFailed"));
+        return;
+      }
+      loadGenRef.current += 1;
+      const currentGen2 = loadGenRef.current;
+      const abortController = new AbortController();
+      setMediaLoading(true);
+      void fetch(rawMediaUrl, { method: "HEAD", signal: abortController.signal }).then((headRes) => {
+        if (abortController.signal.aborted || loadGenRef.current !== currentGen2) return;
+        if (headRes.status === 413) {
+          setMediaOversized(true);
+          setMediaLoading(false);
+          return;
+        }
+        if (!headRes.ok) {
+          setMediaError(`HTTP ${headRes.status}${headRes.statusText ? ` ${headRes.statusText}` : ""}`);
+          setMediaLoading(false);
+          return;
+        }
+        const lenHeader = headRes.headers.get("content-length");
+        const parsedSize = lenHeader ? Number.parseInt(lenHeader, 10) : NaN;
+        const lastModified = headRes.headers.get("last-modified");
+        const parsedMtime = lastModified ? Date.parse(lastModified) : NaN;
+        if (Number.isFinite(parsedSize) && parsedSize >= 0) {
+          editorTabs.updateStat(filePath, {
+            fileSize: parsedSize,
+            mtimeMs: Number.isFinite(parsedMtime) ? parsedMtime : void 0
+          });
+          if (isOversizedMediaFile(parsedSize)) {
+            setMediaOversized(true);
+            setMediaLoading(false);
+            return;
+          }
+        }
+        if (headRes.headers.get("x-atelier-read-only") === "1") {
+          setReadOnlyPaths((prev) => {
+            if (prev.has(filePath)) return prev;
+            const next = new Set(prev);
+            next.add(filePath);
+            return next;
+          });
+        }
+        setMediaLoading(false);
+      }).catch((err) => {
+        if (abortController.signal.aborted || loadGenRef.current !== currentGen2) return;
+        setMediaError(err instanceof Error ? err.message : String(err));
+        setMediaLoading(false);
+      });
+      return () => {
+        abortController.abort();
+      };
+    }
+    setMediaLoading(false);
+    setMediaError("");
+    setMediaOversized(false);
     if (isLoadedRef.current && !isExplicitReload) {
       setStreaming(false);
       setStatPending(false);
@@ -3125,7 +3450,7 @@ function CodeViewerSurface({
       alive = false;
       subscription?.cancel();
     };
-  }, [filePath, reloadNonce, projectId, sdk]);
+  }, [filePath, isMediaPreviewActive, rawMediaUrl, reloadNonce, projectId, sdk]);
   const diagSummary = useMemo4(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
   const fileDiagnostics = useMemo4(
     () => filePath ? diagnostics.filter((item) => item.path === filePath) : [],
@@ -3326,6 +3651,11 @@ function CodeViewerSurface({
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/"));
   const language = inferLanguage(filePath);
+  const dirtySvgBytes = useMemo4(() => {
+    if (!isMediaPreviewActive || fileMeta.kind !== "svg" || !isDirty) return void 0;
+    const encoded = new TextEncoder().encode(content);
+    return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+  }, [content, fileMeta.kind, isDirty, isMediaPreviewActive]);
   const pendingCloseTab = pendingClosePath ? getEditorTab(editorTabs.state, pendingClosePath) : void 0;
   const pathSegments = useMemo4(() => {
     if (filePath.startsWith("@external/")) {
@@ -3367,133 +3697,176 @@ function CodeViewerSurface({
               /* @__PURE__ */ jsx3("span", { className: isLast ? "ce-breadcrumb-current" : "ce-breadcrumb-seg", children: seg })
             ] }, `${idx}:${seg}`);
           }) }),
-          /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-meta", children: `${language} \xB7 ${formatBytes(fileSize)}` }),
+          /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-meta", children: `${isMediaPreviewActive ? fileMeta.label : language} \xB7 ${formatBytes(fileSize)}` }),
           streaming && /* @__PURE__ */ jsx3("span", { className: "ce-pill ce-pill--info", children: t("editor.streaming") })
         ] }),
         /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar-actions", children: [
-          canSave && /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: isDirty ? "ce-btn ce-btn-save-dirty" : "ce-btn ce-btn-save-clean",
-              disabled: !isDirty || saving || streaming || statPending,
-              onClick: () => {
-                if (CodeEditor) {
-                  triggerEditorAction("save");
-                } else {
-                  void handleSave(content, false);
-                }
-              },
-              title: isDirty ? t("editor.saveDirtyTitle") : t("editor.saveCleanTitle"),
-              children: [
-                /* @__PURE__ */ jsx3(Save, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: saving ? t("editor.saving") : t("editor.save") })
-              ]
-            }
-          ),
-          CodeEditor && Boolean(filePath) && /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: "ce-btn",
-              disabled: streaming || statPending,
-              onClick: handleFormatDocument,
-              title: t("editor.formatTitle"),
-              children: [
-                /* @__PURE__ */ jsx3(Sparkles, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: t("editor.format") })
-              ]
-            }
-          ),
-          canFindRefs && /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: "ce-btn",
-              onClick: () => void handleFindReferences({
-                path: filePath,
-                line: cursor.line,
-                column: cursor.column
-              }),
-              title: t("editor.refsTitle"),
-              children: [
-                /* @__PURE__ */ jsx3(Crosshair, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: t("editor.refs") })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" }),
-          CodeEditor && /* @__PURE__ */ jsxs3(Fragment2, { children: [
-            /* @__PURE__ */ jsx3(
-              "button",
+          fileMeta.supportsSourceToggle && /* @__PURE__ */ jsxs3(Fragment2, { children: [
+            /* @__PURE__ */ jsxs3(
+              "div",
               {
-                type: "button",
-                className: "ce-icon-btn",
-                onClick: () => triggerEditorAction("find"),
-                title: t("editor.findTitle"),
-                "aria-label": t("editor.findTitle"),
-                children: /* @__PURE__ */ jsx3(Search, { size: 12, "aria-hidden": "true" })
-              }
-            ),
-            /* @__PURE__ */ jsx3(
-              "button",
-              {
-                type: "button",
-                className: "ce-icon-btn",
-                disabled: streaming || statPending,
-                onClick: () => triggerEditorAction("replace"),
-                title: t("editor.replaceTitle"),
-                "aria-label": t("editor.replaceTitle"),
-                children: /* @__PURE__ */ jsx3(Replace, { size: 12, "aria-hidden": "true" })
+                className: "ce-segmented-toggle",
+                role: "group",
+                "aria-label": t("editor.svgViewModeAria"),
+                children: [
+                  /* @__PURE__ */ jsxs3(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-segmented-btn",
+                      "data-active": svgViewMode === "preview",
+                      "aria-pressed": svgViewMode === "preview",
+                      onClick: () => setSvgViewModes((prev) => ({ ...prev, [filePath]: "preview" })),
+                      children: [
+                        /* @__PURE__ */ jsx3(Eye, { size: 11, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx3("span", { children: t("editor.svgPreviewMode") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs3(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-segmented-btn",
+                      "data-active": svgViewMode === "source",
+                      "aria-pressed": svgViewMode === "source",
+                      onClick: () => setSvgViewModes((prev) => ({ ...prev, [filePath]: "source" })),
+                      children: [
+                        /* @__PURE__ */ jsx3(CodeXml, { size: 11, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx3("span", { children: t("editor.svgSourceMode") })
+                      ]
+                    }
+                  )
+                ]
               }
             ),
             /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" })
           ] }),
-          /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: "ce-btn",
-              "data-active": wrapLines,
-              onClick: () => setWrapLines((v) => !v),
-              title: t("editor.wrapTitle"),
-              "aria-pressed": wrapLines,
-              children: [
-                /* @__PURE__ */ jsx3(TextWrap, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: t("editor.wrap") })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: "ce-btn",
-              onClick: () => actions.openDiffSurface(filePath),
-              title: t("editor.diffTitle"),
-              children: [
-                /* @__PURE__ */ jsx3(FileDiff, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: t("editor.diff") })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsxs3(
-            "button",
-            {
-              type: "button",
-              className: "ce-btn ce-btn-quote",
-              onClick: () => void handleQuoteToChat(),
-              title: t("editor.quoteToChatTitle"),
-              children: [
-                /* @__PURE__ */ jsx3(MessageSquarePlus, { size: 12, "aria-hidden": "true" }),
-                /* @__PURE__ */ jsx3("span", { children: selection ? selection.endLine > selection.startLine ? t("editor.quoteRangeToChat", {
-                  start: selection.startLine,
-                  end: selection.endLine
-                }) : `${t("editor.quoteToChat")} (L${selection.startLine})` : t("editor.quoteToChat") })
-              ]
-            }
-          ),
-          /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" }),
+          !isMediaPreviewActive && /* @__PURE__ */ jsxs3(Fragment2, { children: [
+            canSave && /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: isDirty ? "ce-btn ce-btn-save-dirty" : "ce-btn ce-btn-save-clean",
+                disabled: !isDirty || saving || streaming || statPending,
+                onClick: () => {
+                  if (CodeEditor) {
+                    triggerEditorAction("save");
+                  } else {
+                    void handleSave(content, false);
+                  }
+                },
+                title: isDirty ? t("editor.saveDirtyTitle") : t("editor.saveCleanTitle"),
+                children: [
+                  /* @__PURE__ */ jsx3(Save, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: saving ? t("editor.saving") : t("editor.save") })
+                ]
+              }
+            ),
+            CodeEditor && Boolean(filePath) && /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn",
+                disabled: streaming || statPending,
+                onClick: handleFormatDocument,
+                title: t("editor.formatTitle"),
+                children: [
+                  /* @__PURE__ */ jsx3(Sparkles, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: t("editor.format") })
+                ]
+              }
+            ),
+            canFindRefs && /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn",
+                onClick: () => void handleFindReferences({
+                  path: filePath,
+                  line: cursor.line,
+                  column: cursor.column
+                }),
+                title: t("editor.refsTitle"),
+                children: [
+                  /* @__PURE__ */ jsx3(Crosshair, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: t("editor.refs") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" }),
+            CodeEditor && /* @__PURE__ */ jsxs3(Fragment2, { children: [
+              /* @__PURE__ */ jsx3(
+                "button",
+                {
+                  type: "button",
+                  className: "ce-icon-btn",
+                  onClick: () => triggerEditorAction("find"),
+                  title: t("editor.findTitle"),
+                  "aria-label": t("editor.findTitle"),
+                  children: /* @__PURE__ */ jsx3(Search, { size: 12, "aria-hidden": "true" })
+                }
+              ),
+              /* @__PURE__ */ jsx3(
+                "button",
+                {
+                  type: "button",
+                  className: "ce-icon-btn",
+                  disabled: streaming || statPending,
+                  onClick: () => triggerEditorAction("replace"),
+                  title: t("editor.replaceTitle"),
+                  "aria-label": t("editor.replaceTitle"),
+                  children: /* @__PURE__ */ jsx3(Replace, { size: 12, "aria-hidden": "true" })
+                }
+              ),
+              /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" })
+            ] }),
+            /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn",
+                "data-active": wrapLines,
+                onClick: () => setWrapLines((v) => !v),
+                title: t("editor.wrapTitle"),
+                "aria-pressed": wrapLines,
+                children: [
+                  /* @__PURE__ */ jsx3(TextWrap, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: t("editor.wrap") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn",
+                onClick: () => actions.openDiffSurface(filePath),
+                title: t("editor.diffTitle"),
+                children: [
+                  /* @__PURE__ */ jsx3(FileDiff, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: t("editor.diff") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsxs3(
+              "button",
+              {
+                type: "button",
+                className: "ce-btn ce-btn-quote",
+                onClick: () => void handleQuoteToChat(),
+                title: t("editor.quoteToChatTitle"),
+                children: [
+                  /* @__PURE__ */ jsx3(MessageSquarePlus, { size: 12, "aria-hidden": "true" }),
+                  /* @__PURE__ */ jsx3("span", { children: selection ? selection.endLine > selection.startLine ? t("editor.quoteRangeToChat", {
+                    start: selection.startLine,
+                    end: selection.endLine
+                  }) : `${t("editor.quoteToChat")} (L${selection.startLine})` : t("editor.quoteToChat") })
+                ]
+              }
+            ),
+            /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" })
+          ] }),
           /* @__PURE__ */ jsx3(
             "button",
             {
@@ -3687,7 +4060,88 @@ function CodeViewerSurface({
           /* @__PURE__ */ jsx3("button", { type: "button", className: "ce-btn", onClick: () => setConflict(null), children: t("editor.dismiss") })
         ] })
       ] }),
-      error ? /* @__PURE__ */ jsx3("div", { className: "ce-error-box", children: error }) : /* @__PURE__ */ jsx3("div", { className: "ce-editor-shell", children: CodeEditor ? /* @__PURE__ */ jsx3(
+      isMediaPreviewActive ? mediaOversized ? /* @__PURE__ */ jsx3("div", { className: "ce-media-state-wrap", children: /* @__PURE__ */ jsxs3("div", { className: "ce-media-state-card", role: "alert", children: [
+        /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 22, className: "ce-media-state-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx3("h3", { className: "ce-media-state-title", children: basename(filePath) }),
+        /* @__PURE__ */ jsx3("p", { className: "ce-media-state-desc", children: t("editor.mediaOversized", {
+          size: formatBytes(fileSize),
+          limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES)
+        }) }),
+        /* @__PURE__ */ jsxs3("div", { className: "ce-media-state-actions", children: [
+          /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              onClick: () => void sdk.workbench.files.openPreview({ path: filePath }),
+              children: t("editor.mediaOpenExternal")
+            }
+          ),
+          fileMeta.supportsSourceToggle && /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              onClick: () => setSvgViewModes((prev) => ({ ...prev, [filePath]: "source" })),
+              children: t("editor.mediaOpenSource")
+            }
+          )
+        ] })
+      ] }) }) : mediaError ? /* @__PURE__ */ jsx3("div", { className: "ce-media-state-wrap", children: /* @__PURE__ */ jsxs3("div", { className: "ce-media-state-card", role: "alert", children: [
+        /* @__PURE__ */ jsx3(CircleExclamationPoint, { size: 22, className: "ce-media-state-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx3("h3", { className: "ce-media-state-title", children: t("editor.mediaLoadFailed") }),
+        /* @__PURE__ */ jsx3("p", { className: "ce-media-state-desc", children: mediaError }),
+        /* @__PURE__ */ jsxs3("div", { className: "ce-media-state-actions", children: [
+          /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn ce-btn-primary",
+              onClick: () => {
+                setMediaError("");
+                setReloadNonce((n) => n + 1);
+              },
+              children: t("editor.mediaRetry")
+            }
+          ),
+          fileMeta.supportsSourceToggle && /* @__PURE__ */ jsx3(
+            "button",
+            {
+              type: "button",
+              className: "ce-btn",
+              onClick: () => setSvgViewModes((prev) => ({ ...prev, [filePath]: "source" })),
+              children: t("editor.mediaOpenSource")
+            }
+          )
+        ] })
+      ] }) }) : !FilePreview ? /* @__PURE__ */ jsx3("div", { className: "ce-media-state-wrap", children: /* @__PURE__ */ jsxs3("div", { className: "ce-media-state-card", role: "status", children: [
+        /* @__PURE__ */ jsx3(TriangleExclamationPoint, { size: 22, className: "ce-media-state-icon", "aria-hidden": "true" }),
+        /* @__PURE__ */ jsx3("p", { className: "ce-media-state-desc", children: t("editor.mediaUnavailable") }),
+        /* @__PURE__ */ jsx3("div", { className: "ce-media-state-actions", children: /* @__PURE__ */ jsx3(
+          "button",
+          {
+            type: "button",
+            className: "ce-btn",
+            onClick: () => void sdk.workbench.files.openPreview({ path: filePath }),
+            children: t("editor.mediaOpenExternal")
+          }
+        ) })
+      ] }) }) : mediaLoading ? /* @__PURE__ */ jsx3("div", { className: "ce-media-state-wrap", children: /* @__PURE__ */ jsx3("div", { className: "ce-media-state-card", role: "status", children: /* @__PURE__ */ jsx3("p", { className: "ce-media-state-desc", children: t("editor.mediaLoading") }) }) }) : /* @__PURE__ */ jsx3("div", { className: "ce-media-preview-shell", children: /* @__PURE__ */ jsx3(
+        FilePreview,
+        {
+          id: `${projectId ?? "none"}:${filePath}:${reloadNonce}`,
+          name: basename(filePath),
+          ...dirtySvgBytes ? { bytes: dirtySvgBytes } : { url: rawMediaUrl ?? void 0 },
+          size: fileSize,
+          mimeType: fileMeta.mimeType,
+          fileType: fileMeta.previewFileType,
+          className: "ce-media-preview-host",
+          onError: (previewErr) => {
+            setMediaError(previewErr.message || t("editor.mediaLoadFailed"));
+          }
+        },
+        `${projectId ?? "none"}:${filePath}:${reloadNonce}:${isDirty ? "dirty" : "clean"}`
+      ) }) : error ? /* @__PURE__ */ jsx3("div", { className: "ce-error-box", children: error }) : /* @__PURE__ */ jsx3("div", { className: "ce-editor-shell", children: CodeEditor ? /* @__PURE__ */ jsx3(
         CodeEditor,
         {
           value: content,
@@ -3775,8 +4229,13 @@ function CodeViewerSurface({
               ]
             }
           ),
-          /* @__PURE__ */ jsx3("span", { children: t("editor.cursorPosition", { line: cursor.line, column: cursor.column }) }),
-          /* @__PURE__ */ jsx3("span", { children: t("editor.lineCount", { count: lineCount }) })
+          isMediaPreviewActive ? /* @__PURE__ */ jsxs3(Fragment2, { children: [
+            /* @__PURE__ */ jsx3("span", { children: t("editor.mediaTypeMeta", { type: fileMeta.label, mime: fileMeta.mimeType }) }),
+            /* @__PURE__ */ jsx3("span", { children: formatBytes(fileSize) })
+          ] }) : /* @__PURE__ */ jsxs3(Fragment2, { children: [
+            /* @__PURE__ */ jsx3("span", { children: t("editor.cursorPosition", { line: cursor.line, column: cursor.column }) }),
+            /* @__PURE__ */ jsx3("span", { children: t("editor.lineCount", { count: lineCount }) })
+          ] })
         ] }),
         /* @__PURE__ */ jsxs3("div", { className: "ce-meta-group", children: [
           mtimeMs ? /* @__PURE__ */ jsx3("span", { children: t("editor.updatedAt", { time: new Date(mtimeMs).toLocaleTimeString() }) }) : null,

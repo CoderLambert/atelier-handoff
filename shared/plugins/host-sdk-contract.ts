@@ -297,11 +297,26 @@ export interface AtelierHostSwitchProps {
   readonly onCheckedChange?: (checked: boolean) => void;
 }
 
+export interface AtelierHostFilePreviewProps {
+  readonly id?: string;
+  readonly name: string;
+  readonly url?: string;
+  readonly text?: string;
+  readonly bytes?: ArrayBuffer;
+  readonly size?: number;
+  readonly mimeType?: string;
+  readonly fileType?:
+    'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'markdown' | 'csv' | 'code' | 'text';
+  readonly className?: string;
+  readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
+}
+
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
   readonly CodeEditor: (props: AtelierHostCodeEditorProps) => unknown;
   readonly SchemaViewer: (props: AtelierHostSchemaViewerProps) => unknown;
+  readonly FilePreview: (props: AtelierHostFilePreviewProps) => unknown;
   readonly Button: (props: AtelierHostButtonProps) => unknown;
   readonly Badge: (props: AtelierHostBadgeProps) => unknown;
   readonly Input: (props: AtelierHostInputProps) => unknown;
@@ -447,6 +462,11 @@ export interface AtelierHostWorkbenchFilesApi {
   saveContent(
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>>;
+  getRawUrl?(request: {
+    readonly path: string;
+    readonly projectId?: string | null;
+    readonly cacheBust?: string | number;
+  }): string | null;
 }
 
 export interface AtelierHostWorkbenchDiagnosticsApi {

@@ -1,10 +1,10 @@
 /**
- * @file 复用 FileVista 渲染聊天附件、交付物和本地下载。
- * @implementation 按来源及可选文件 ID 构造预览数据，注册适用插件，支持可选失败回调，并在 Markdown 中单独展示结构化元数据。
- * @updated 2026-11-21T00:00:00+08:00
+ * @file 复用 FileVista 渲染聊天附件、交付物、本地下载与 IDE 媒体标签页预览。
+ * @implementation 按来源及可选文件 ID/MIME/fileType 构造预览数据，注册全量媒体插件，支持可选失败回调，并在 Markdown 中单独展示结构化元数据。
+ * @updated 2026-12-22T18:18:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Button } from '@components/ui/button';
 import { Markdown } from '@atelier/markdown';
 import { writeClipboardText } from '@/utils/clipboard';
@@ -102,6 +102,7 @@ function FilePreviewContent(file: PreviewFile) {
   const size = 'size' in file ? file.size : undefined;
   const bytes = 'bytes' in file ? file.bytes : undefined;
   const mimeType = 'mimeType' in file ? file.mimeType : undefined;
+  const fileType = 'fileType' in file ? file.fileType : undefined;
   const { id, name, onError } = file;
   const content = useMemo(
     () =>
@@ -111,11 +112,12 @@ function FilePreviewContent(file: PreviewFile) {
     [bytes, mimeType, text],
   );
   const info = useMemo(() => {
-    if (url !== undefined) return toFileInfo({ id, name, url, size: size ?? 0 });
+    if (url !== undefined)
+      return toFileInfo({ id, name, url, size: size ?? 0, mimeType, fileType });
     if (bytes && mimeType && content === undefined)
-      return toFileInfo({ id, name, bytes, mimeType });
+      return toFileInfo({ id, name, bytes, mimeType, fileType });
     return toFileInfo({ id, name, text: content ?? '' });
-  }, [id, name, url, size, bytes, mimeType, content]);
+  }, [id, name, url, size, bytes, mimeType, fileType, content]);
   const frontmatter = useMemo(
     () =>
       info.fileType === 'markdown' && content !== undefined
@@ -148,9 +150,67 @@ export default function FilePreview(file: PreviewFile) {
           },
     [t, locale],
   );
+  const rootClassName = file.className
+    ? `atelier-file-preview ${file.className}`
+    : 'atelier-file-preview';
+  const dragRef = useRef<{
+    canvas: HTMLElement;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const canvas = target?.closest('.fv-image__canvas, .fv-svg__canvas');
+    if (!(canvas instanceof HTMLElement)) return;
+    if (canvas.scrollWidth <= canvas.clientWidth && canvas.scrollHeight <= canvas.clientHeight) {
+      return;
+    }
+    dragRef.current = {
+      canvas,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      scrollLeft: canvas.scrollLeft,
+      scrollTop: canvas.scrollTop,
+    };
+    canvas.dataset.dragging = 'true';
+    canvas.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    state.canvas.scrollLeft = state.scrollLeft - (event.clientX - state.startX);
+    state.canvas.scrollTop = state.scrollTop - (event.clientY - state.startY);
+  };
+
+  const handlePointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    const state = dragRef.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    delete state.canvas.dataset.dragging;
+    if (state.canvas.hasPointerCapture?.(event.pointerId)) {
+      state.canvas.releasePointerCapture(event.pointerId);
+    }
+    dragRef.current = null;
+  };
+
   return (
     <LocaleProvider value={messages}>
-      <FilePreviewContent {...file} />
+      <div
+        className={rootClassName}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+      >
+        <FilePreviewContent {...file} />
+      </div>
     </LocaleProvider>
   );
 }

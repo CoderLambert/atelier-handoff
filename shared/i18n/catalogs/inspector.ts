@@ -1113,6 +1113,7 @@ export const inspector = {
   'preview.fileViews': ['文件视图', 'File views'],
   'preview.metadata': ['文档元数据', 'Document metadata'],
   'preview.noBody': ['（无正文）', '(No body)'],
+  'preview.mediaLoadFailed': ['无法加载媒体预览。', 'Could not load media preview.'],
   'spreadsheet.timeout': [
     '读取或解析工作簿超时，请重试或使用系统应用打开原文件。',
     'Reading or parsing the workbook timed out. Retry or open the original file in a system app.',
