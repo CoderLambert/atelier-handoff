@@ -210,6 +210,20 @@ const MEDIA_EXTENSION_MAP: Readonly<Record<string, MediaDescriptor>> = Object.fr
     supportsSourceToggle: false,
     exemptFromSizeLimit: true,
   },
+  rtf: {
+    kind: 'docx',
+    mimeType: 'application/rtf',
+    label: 'RTF',
+    previewFileType: 'rtf',
+    supportsSourceToggle: false,
+  },
+  epub: {
+    kind: 'pdf',
+    mimeType: 'application/epub+zip',
+    label: 'EPUB',
+    previewFileType: 'epub',
+    supportsSourceToggle: false,
+  },
   zip: {
     kind: 'archive',
     mimeType: 'application/zip',

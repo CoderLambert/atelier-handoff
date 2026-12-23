@@ -18,7 +18,6 @@ import { withClientDisconnect } from '../disconnect.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
 import {
-  inspectProjectPptxDeck,
   listProjectArchiveEntries,
   streamProjectArchiveEntry,
 } from './archive-preview.js';
@@ -143,13 +142,6 @@ export function createProjectRoutes({
       });
       if (session) store.get('sessions', session.id);
       return handled;
-    }
-    if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'pptx' && method === 'GET') {
-      const { directory, session } = await resolveProjectDirectory(projectId, url);
-      const path = url.searchParams.get('path') || '';
-      const deck = await inspectProjectPptxDeck({ directory, relativePath: path });
-      if (session) store.get('sessions', session.id);
-      return json(res, deck);
     }
     if (parts.length !== 4) return false;
     if (parts[3] === 'desktop-browser') {

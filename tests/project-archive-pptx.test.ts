@@ -13,7 +13,6 @@ import { describe, it } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import {
   detectArchiveFormat,
-  inspectProjectPptxDeck,
   listProjectArchiveEntries,
   normalizeSafeArchiveEntryPath,
   streamProjectArchiveEntry,
@@ -223,67 +222,6 @@ describe('project archive & PPTX inspection', () => {
     }
   });
 
-  it('inspects .pptx slides, tables, speaker notes, and embedded media', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'atelier-pptx-test-'));
-    try {
-      const pptxPath = join(dir, 'deck.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/slides/slide1.xml': `<?xml version="1.0" encoding="UTF-8"?>
-<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
-       xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
-       xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  <p:cSld><p:spTree>
-    <p:sp><p:txBody><a:p><a:r><a:t>Platform Overview</a:t></a:r></a:p><a:p><a:r><a:t>Zero-copy streaming &amp; archive browsing</a:t></a:r></a:p></p:txBody></p:sp>
-    <p:pic><p:nvPicPr><p:cNvPr id="4" name="Architecture Diagram"/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/></p:blipFill></p:pic>
-    <a:tbl><a:tr><a:tc><a:txBody><a:p><a:r><a:t>Format</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>Engine</a:t></a:r></a:p></a:txBody></a:tc></a:tr><a:tr><a:tc><a:txBody><a:p><a:r><a:t>PPTX</a:t></a:r></a:p></a:txBody></a:tc><a:tc><a:txBody><a:p><a:r><a:t>yauzl XML</a:t></a:r></a:p></a:txBody></a:tc></a:tr></a:tbl>
-  </p:spTree></p:cSld>
-</p:sld>`,
-        'ppt/slides/_rels/slide1.xml.rels': `<?xml version="1.0" encoding="UTF-8"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
-</Relationships>`,
-        'ppt/notesSlides/notesSlide1.xml': `<?xml version="1.0" encoding="UTF-8"?>
-<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
-  <p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Remember to highlight the 500 MiB cap.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>
-</p:notes>`,
-        'ppt/media/image1.png': png1x1,
-      });
-
-      const deck = await inspectProjectPptxDeck({
-        directory: dir,
-        relativePath: 'deck.pptx',
-      });
-      assert.equal(deck.slideCount, 1);
-      assert.equal(deck.truncated, false);
-      const slide = deck.slides[0];
-      assert.ok(slide);
-      assert.equal(slide.title, 'Platform Overview');
-      assert.deepEqual(slide.paragraphs, ['Zero-copy streaming & archive browsing']);
-      assert.deepEqual(slide.tables, [
-        [
-          ['Format', 'Engine'],
-          ['PPTX', 'yauzl XML'],
-        ],
-      ]);
-      assert.equal(slide.notes, 'Remember to highlight the 500 MiB cap.');
-      assert.deepEqual(slide.images, [
-        { entryPath: 'ppt/media/image1.png', name: 'image1.png' },
-      ]);
-
-      // Embedded PPTX image can be streamed via archive entry endpoint
-      const imgResp = await runArchiveStreamRequest(dir, 'deck.pptx', 'ppt/media/image1.png');
-      assert.equal(imgResp.status, 200);
-      assert.equal(imgResp.headers['content-type'], 'image/png');
-      assert.equal(imgResp.body.length, png1x1.length);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 });
 
 describe('archive & pptx security boundaries and contract tests', () => {
@@ -408,26 +346,6 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
     }
   });
 
-  it('resolves OOXML package-relative /ppt/media paths and single-quoted non-self-closing Relationship tags', async () => {
-    const dir = makeTempDir();
-    try {
-      const pptxPath = join(dir, 'alt-rels.pptx');
-      const png1x1 = Buffer.from(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-        'base64',
-      );
-      createZipViaPython(pptxPath, {
-        'ppt/slides/slide1.xml': `<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Alt Rels</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
-        'ppt/slides/_rels/slide1.xml.rels': `<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/ppt/media/banner.png'></Relationship></Relationships>`,
-        'ppt/media/banner.png': png1x1,
-      });
-      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'alt-rels.pptx' });
-      assert.equal(deck.slides[0]?.title, 'Alt Rels');
-      assert.deepEqual(deck.slides[0]?.images, [{ entryPath: 'ppt/media/banner.png', name: 'banner.png' }]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
   it('rejects corrupt zip and tar.gz archives cleanly', async () => {
     const dir = makeTempDir();
@@ -440,4 +358,39 @@ with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+describe('real-world archive & positioned PPTX canvas regression tests', () => {
+  it('handles Windows backslash paths and legacy GB18030 Chinese filenames in .zip without crashing', async () => {
+    const dir = makeTempDir();
+    try {
+      const zipPath = join(dir, 'win-gbk.zip');
+      execFileSync('python3', [
+        '-c',
+        `
+import struct, sys, zlib
+# Craft a minimal valid ZIP with a Windows backslash GBK filename (GP flag 0x0000, not UTF-8)
+name_bytes = '文档\\平台介绍.md'.encode('gb18030')
+data = b'# Win GBK'
+crc = zlib.crc32(data) & 0xffffffff
+local = struct.pack('<IHHHHHIIIHH', 0x04034b50, 20, 0, 0, 0, 0, crc, len(data), len(data), len(name_bytes), 0) + name_bytes + data
+cd_off = len(local)
+central = struct.pack('<IHHHHHHIIIHHHHHII', 0x02014b50, 20, 20, 0, 0, 0, 0, crc, len(data), len(data), len(name_bytes), 0, 0, 0, 0, 0, 0) + name_bytes
+eocd = struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, 1, 1, len(central), cd_off, 0)
+with open(sys.argv[1], 'wb') as f:
+    f.write(local + central + eocd)
+`,
+        zipPath,
+      ]);
+      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'win-gbk.zip' });
+      assert.deepEqual(listing.entries.map((e) => e.path), ['文档/平台介绍.md']);
+      const resp = await runArchiveStreamRequest(dir, 'win-gbk.zip', '文档/平台介绍.md');
+      assert.equal(resp.status, 200);
+      assert.equal(resp.body.toString('utf8'), '# Win GBK');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+
 });

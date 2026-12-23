@@ -1,11 +1,11 @@
 /**
- * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与高优先级自定义预览适配器解析。
- * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF 及显式 fileType 覆盖，并验证 atelier.pro-image / atelier.pro-pdf / atelier.streaming-media 优先接管。
- * @updated 2026-12-22T19:00:00-08:00
+ * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与 FileVista 原生插件 / 宿主增强适配器解析。
+ * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF、DOCX、PPTX、ZIP、RTF、EPUB、TAR 归档与电子表格，并验证 FileVista 原生插件与宿主适配器的优先级分流。
+ * @updated 2026-12-23T00:39:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { previewRegistry, toFileInfo } from './file-utils';
+import { previewRegistry, resolveHostLargeFilePolicy, toFileInfo } from './file-utils';
 
 test('toFileInfo resolves image, svg, video, audio, and pdf URLs accurately', () => {
   const cases: ReadonlyArray<{
@@ -103,7 +103,7 @@ test('toFileInfo and previewRegistry route docx, xlsx, xls, xlsm, ods, csv, and 
     url: '/api/raw?path=proposal.docx',
   });
   assert.equal(docx.fileType, 'docx');
-  assert.equal(registry.resolve(docx)?.id, 'atelier.pro-docx');
+  assert.equal(registry.resolve(docx)?.id, 'builtin.docx');
 
   const xlsx = toFileInfo({ name: 'budget.xlsx', size: 24000, url: '/api/raw?path=budget.xlsx' });
   assert.equal(xlsx.fileType, 'xlsx');
@@ -141,10 +141,18 @@ test('toFileInfo and previewRegistry route docx, xlsx, xls, xlsm, ods, csv, and 
   assert.equal(registry.resolve(dirtyTsv)?.id, 'atelier.spreadsheet');
 });
 
-test('toFileInfo and previewRegistry route zip, tar.gz, tgz, tar, and pptx to pro adapters', () => {
+test('toFileInfo and previewRegistry route pptx, zip, rtf, epub to FileVista native plugins and tar archives to pro-archive', () => {
   const registry = previewRegistry();
 
-  for (const name of ['docs.md.zip', 'gitlabRepo.tar.gz', 'backup.tgz', 'release.tar']) {
+  const zip = toFileInfo({
+    name: 'docs.md.zip',
+    size: 4096,
+    url: '/api/projects/p1/files/raw?path=docs.md.zip',
+  });
+  assert.equal(zip.fileType, 'zip');
+  assert.equal(registry.resolve(zip)?.id, 'builtin.zip');
+
+  for (const name of ['gitlabRepo.tar.gz', 'backup.tgz', 'release.tar']) {
     const info = toFileInfo({
       name,
       size: 4096,
@@ -160,5 +168,32 @@ test('toFileInfo and previewRegistry route zip, tar.gz, tgz, tar, and pptx to pr
     url: '/api/projects/p1/files/raw?path=%E5%B9%B3%E5%8F%B0%E4%BA%A7%E5%93%81%E4%BB%8B%E7%BB%8D.pptx',
   });
   assert.equal(pptx.fileType, 'pptx');
-  assert.equal(registry.resolve(pptx)?.id, 'atelier.pro-pptx');
+  assert.equal(registry.resolve(pptx)?.id, 'builtin.pptx');
+
+  const rtf = toFileInfo({
+    name: 'notes.rtf',
+    size: 2048,
+    url: '/api/projects/p1/files/raw?path=notes.rtf',
+  });
+  assert.equal(rtf.fileType, 'rtf');
+  assert.equal(registry.resolve(rtf)?.id, 'builtin.rtf');
+
+  const epub = toFileInfo({
+    name: 'handbook.epub',
+    size: 8192,
+    url: '/api/projects/p1/files/raw?path=handbook.epub',
+  });
+  assert.equal(epub.fileType, 'epub');
+  assert.equal(registry.resolve(epub)?.id, 'builtin.epub');
+});
+
+test('resolveHostLargeFilePolicy disables client gate for large presentations/archives/streaming and raises others to 500 MiB', () => {
+  assert.equal(resolveHostLargeFilePolicy('pptx'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('zip'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('video'), 'off');
+  assert.equal(resolveHostLargeFilePolicy('audio'), 'off');
+
+  const pdfPolicy = resolveHostLargeFilePolicy('pdf');
+  assert.ok(pdfPolicy && typeof pdfPolicy === 'object');
+  assert.equal(pdfPolicy.maxBytes, 500 * 1024 * 1024);
 });

@@ -9040,6 +9040,20 @@ var MEDIA_EXTENSION_MAP = Object.freeze({
     supportsSourceToggle: false,
     exemptFromSizeLimit: true
   },
+  rtf: {
+    kind: "docx",
+    mimeType: "application/rtf",
+    label: "RTF",
+    previewFileType: "rtf",
+    supportsSourceToggle: false
+  },
+  epub: {
+    kind: "pdf",
+    mimeType: "application/epub+zip",
+    label: "EPUB",
+    previewFileType: "epub",
+    supportsSourceToggle: false
+  },
   zip: {
     kind: "archive",
     mimeType: "application/zip",
@@ -10480,7 +10494,7 @@ function CodeViewerSurface({
         /* @__PURE__ */ jsx4("h3", { className: "ce-media-state-title", children: t("editor.binaryUnsupportedTitle") }),
         /* @__PURE__ */ jsx4("p", { className: "ce-media-state-desc", children: t("editor.binaryUnsupportedDesc", {
           type: fileMeta.label,
-          size: formatBytes(fileSize)
+          size: fileSize === 0 && mediaLoading ? "\u2014" : formatBytes(fileSize)
         }) }),
         /* @__PURE__ */ jsxs4("div", { className: "ce-media-state-actions", children: [
           rawMediaUrl ? /* @__PURE__ */ jsx4(

@@ -26,6 +26,44 @@ export interface PptxSlideImage {
   readonly name: string;
 }
 
+export interface PptxTextParagraph {
+  readonly text: string;
+  readonly align: 'left' | 'center' | 'right';
+  readonly fontSizePt?: number;
+  readonly bold?: boolean;
+  readonly color?: string;
+}
+
+export type PptxSlideElement =
+  | {
+      readonly kind: 'shape';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly fillColor?: string;
+      readonly borderColor?: string;
+      readonly imageEntryPath?: string;
+      readonly paragraphs: readonly PptxTextParagraph[];
+    }
+  | {
+      readonly kind: 'image';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly entryPath: string;
+      readonly name: string;
+    }
+  | {
+      readonly kind: 'table';
+      readonly x: number;
+      readonly y: number;
+      readonly w: number;
+      readonly h: number;
+      readonly rows: readonly (readonly string[])[];
+    };
+
 export interface PptxSlideItem {
   readonly index: number;
   readonly title: string;
@@ -33,12 +71,18 @@ export interface PptxSlideItem {
   readonly tables: readonly (readonly (readonly string[])[])[];
   readonly notes: string;
   readonly images: readonly PptxSlideImage[];
+  readonly bgColor?: string;
+  readonly bgImage?: PptxSlideImage;
+  readonly elements?: readonly PptxSlideElement[];
 }
 
 export interface PptxDeckResponse {
   readonly totalSize: number;
   readonly slideCount: number;
   readonly truncated: boolean;
+  readonly slideWidth?: number;
+  readonly slideHeight?: number;
+  readonly pdfAvailable?: boolean;
   readonly slides: readonly PptxSlideItem[];
 }
 
@@ -105,6 +149,12 @@ export function deriveProjectPptxUrl(rawUrl: string): string | null {
   const parsed = parseRawFileEndpoint(rawUrl);
   if (!parsed) return null;
   return `${parsed.originPrefix}${parsed.prefix}/pptx?${parsed.params.toString()}`;
+}
+
+export function deriveProjectPptxPdfUrl(rawUrl: string): string | null {
+  const parsed = parseRawFileEndpoint(rawUrl);
+  if (!parsed) return null;
+  return `${parsed.originPrefix}${parsed.prefix}/pptx/pdf?${parsed.params.toString()}`;
 }
 
 interface MutableTreeNode {

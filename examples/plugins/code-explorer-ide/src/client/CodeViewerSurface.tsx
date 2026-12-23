@@ -1504,7 +1504,7 @@ export function CodeViewerSurface({
                   <p className="ce-media-state-desc">
                     {t('editor.binaryUnsupportedDesc', {
                       type: fileMeta.label,
-                      size: formatBytes(fileSize),
+                      size: fileSize === 0 && mediaLoading ? '—' : formatBytes(fileSize),
                     })}
                   </p>
                   <div className="ce-media-state-actions">

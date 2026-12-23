@@ -535,3 +535,107 @@
   color: var(--ui-muted-foreground);
   font-size: var(--text-sm);
 }
+
+.atelier-pro-pptx__canvas {
+  position: relative;
+  flex-shrink: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-bg-surface);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--ui-bg-canvas) 22%, transparent);
+  overflow: hidden;
+}
+
+.atelier-pro-pptx__canvas-shape {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.atelier-pro-pptx__canvas-para {
+  margin: 0;
+  line-height: 1.32;
+  color: var(--text-primary);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.atelier-pro-pptx__canvas-img {
+  position: absolute;
+  object-fit: contain;
+  display: block;
+}
+
+.atelier-pro-pptx__canvas-table-wrap {
+  position: absolute;
+  overflow: auto;
+  border: 1px solid var(--ui-border-subtle);
+  border-radius: 4px;
+  background: var(--ui-bg-surface);
+}
+
+.atelier-pro-pptx__canvas-table {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+}
+
+.atelier-pro-pptx__canvas-table th,
+.atelier-pro-pptx__canvas-table td {
+  padding: 4px 6px;
+  border: 1px solid var(--ui-border-subtle);
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.atelier-pro-pptx__canvas-table th {
+  background: var(--ui-bg-elevated);
+  font-weight: 600;
+}
+
+.atelier-pro-pptx__view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-bg-surface);
+}
+
+.atelier-pro-pptx__canvas-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.atelier-pro-pptx__canvas-shape-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.atelier-pro-pptx__canvas-para-layer {
+  position: relative;
+  z-index: 1;
+}
+
+.atelier-pro-pptx__pdf-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
