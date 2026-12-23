@@ -1,10 +1,10 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T15:52:00-08:00
+ * @updated 2026-12-22T18:35:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
 import {
@@ -12,17 +12,25 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
+  ClipboardPaste,
   Copy,
+  CopyPlus,
   Crosshair,
   FileCode2,
+  FileDiff,
   FilePlus2,
+  FileType,
   Folder,
   FolderOpen,
   FolderPlus,
+  FolderSearch,
+  MessageSquarePlus,
   Pencil,
   Pin,
   RefreshCw,
+  Scissors,
   Search,
+  Terminal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -38,12 +46,21 @@ import {
   validateEntryName,
 } from './file-tree-navigation';
 import {
+  buildChatPathReference,
+  buildDuplicateName,
+  buildFolderIncludeGlob,
+  canPasteIntoTarget,
+  resolvePasteDestinationDir,
+  type FileTreeClipboardEntry,
+} from './file-tree-context-actions';
+import {
   basename,
   copyText,
   fileAccentClass,
   gitStatusBadge,
   PLUGIN_ID,
   type CodeExplorerActions,
+  type CopyPathResponse,
   type CreateDirResponse,
   type CreateFileResponse,
   type DeletePathResponse,
@@ -108,6 +125,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [inlineDraft, setInlineDraft] = useState('');
   const [inlineError, setInlineError] = useState('');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [clipboard, setClipboard] = useState<FileTreeClipboardEntry | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
   const [confirmError, setConfirmError] = useState('');
   const [mutating, setMutating] = useState(false);
@@ -121,10 +139,15 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     });
   }, [actions]);
 
+  useEffect(() => {
+    setClipboard(null);
+  }, [projectId]);
+
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
   const { t } = usePluginI18n();
   const editorTabs = actions.useEditorTabs(projectId);
+  const workspaceSearch = actions.useWorkspaceSearch(projectId);
   const aiTouchedFiles = actions.useAiTouchedFiles(projectId);
   const aiTouchedSet = useMemo(
     () => new Set(aiTouchedFiles.map((item) => item.path)),
@@ -299,6 +322,19 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       confirmCancelRef.current?.focus();
     });
   }, [pendingConfirm]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu || !contextMenuRef.current || typeof window === 'undefined') return;
+    const rect = contextMenuRef.current.getBoundingClientRect();
+    const maxX = Math.max(8, window.innerWidth - rect.width - 8);
+    const maxY = Math.max(8, window.innerHeight - rect.height - 8);
+    const clampedX = Math.max(8, Math.min(contextMenu.x, maxX));
+    const clampedY = Math.max(8, Math.min(contextMenu.y, maxY));
+    if (clampedX !== contextMenu.x || clampedY !== contextMenu.y) {
+      contextMenuRef.current.style.left = `${clampedX}px`;
+      contextMenuRef.current.style.top = `${clampedY}px`;
+    }
+  }, [contextMenu]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -703,6 +739,274 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     focusTreeRow(activeFilePath);
   }, [activeFilePath, fetchDir, focusTreeRow]);
 
+  const handleFindInFolder = useCallback(
+    (dirPath: string) => {
+      workspaceSearch.setIncludePattern(buildFolderIncludeGlob(dirPath));
+      actions.openSearchSurface();
+      setContextMenu(null);
+    },
+    [actions, workspaceSearch],
+  );
+
+  const handleOpenInTerminal = useCallback(
+    async (targetPath: string, isDirectory: boolean) => {
+      setContextMenu(null);
+      if (!sdk.workbench?.terminal?.isAvailable()) {
+        sdk.ui.toast({
+          message: t('explorer.toastTerminalUnavailable'),
+          tone: 'info',
+          durationMs: 2400,
+        });
+        return;
+      }
+      const cwdRelative = resolvePasteDestinationDir(targetPath, isDirectory);
+      const result = await sdk.workbench.terminal.runInTab({
+        command: 'pwd',
+        cwdRelative: cwdRelative || undefined,
+        title: cwdRelative ? basename(cwdRelative) : 'Terminal',
+        focus: true,
+      });
+      if (!result.ok) {
+        sdk.ui.toast({
+          message: result.message || t('explorer.toastTerminalUnavailable'),
+          tone: 'error',
+          durationMs: 2800,
+        });
+      }
+    },
+    [sdk, t],
+  );
+
+  const handleAddToChat = useCallback(
+    async (targetPath: string, isDirectory: boolean) => {
+      setContextMenu(null);
+      const refText = buildChatPathReference(targetPath, isDirectory);
+      if (!refText || !sdk.workbench?.chat?.insertToComposer) return;
+      const result = await sdk.workbench.chat.insertToComposer({
+        text: `${refText} `,
+        mode: 'append',
+        focus: true,
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t('explorer.toastAddedToChat', { name: basename(targetPath) }),
+          tone: 'info',
+          durationMs: 1600,
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || 'Unable to add path to chat.',
+          tone: 'error',
+          durationMs: 2400,
+        });
+      }
+    },
+    [sdk, t],
+  );
+
+  const handleCut = useCallback(
+    (targetPath: string, isDirectory: boolean) => {
+      const clean = normalizeTreePath(targetPath);
+      if (!clean) return;
+      setClipboard({ path: clean, mode: 'cut', isDirectory });
+      setContextMenu(null);
+      sdk.ui.toast({
+        message: t('explorer.toastCut', { name: basename(clean) }),
+        tone: 'info',
+        durationMs: 1800,
+      });
+    },
+    [sdk, t],
+  );
+
+  const handleCopy = useCallback(
+    (targetPath: string, isDirectory: boolean) => {
+      const clean = normalizeTreePath(targetPath);
+      if (!clean) return;
+      setClipboard({ path: clean, mode: 'copy', isDirectory });
+      setContextMenu(null);
+      sdk.ui.toast({
+        message: t('explorer.toastCopied', { name: basename(clean) }),
+        tone: 'info',
+        durationMs: 1400,
+      });
+    },
+    [sdk, t],
+  );
+
+  const resolveUniqueDestPath = useCallback(
+    async (destDir: string, sourceName: string, isDirectory: boolean, allowOriginal: boolean) => {
+      const listing = await sdk.worker.call<ListDirResponse>(
+        'fs.listDir',
+        { dir: destDir },
+        { projectId },
+      );
+      const existingNames = new Set(
+        (Array.isArray(listing?.entries) ? listing.entries : []).map((entry) => entry.name),
+      );
+      const finalName =
+        allowOriginal && !existingNames.has(sourceName)
+          ? sourceName
+          : buildDuplicateName(sourceName, existingNames, isDirectory);
+      return destDir ? `${destDir}/${finalName}` : finalName;
+    },
+    [projectId, sdk],
+  );
+
+  const handlePaste = useCallback(
+    async (targetPath: string, isDirectory: boolean) => {
+      setContextMenu(null);
+      const destDir = resolvePasteDestinationDir(targetPath, isDirectory);
+      if (!clipboard || !canPasteIntoTarget(clipboard, destDir) || mutating) return;
+      setMutating(true);
+      try {
+        const sourceName = basename(clipboard.path);
+        const destPath = await resolveUniqueDestPath(
+          destDir,
+          sourceName,
+          clipboard.isDirectory,
+          true,
+        );
+        if (clipboard.mode === 'cut') {
+          await sdk.worker.call<RenamePathResponse>(
+            'fs.rename',
+            { fromPath: clipboard.path, toPath: destPath },
+            { projectId },
+          );
+          editorTabs.renamePath(clipboard.path, destPath);
+          actions.renamePinnedPath(projectId, clipboard.path, destPath);
+          const sourceParent = getParentDir(clipboard.path);
+          setClipboard(null);
+          await Promise.all([fetchDir(sourceParent), fetchDir(destDir), refreshGit()]);
+          sdk.ui.toast({
+            message: t('explorer.toastMoved', { path: destPath }),
+            tone: 'success',
+            durationMs: 2000,
+          });
+        } else {
+          await sdk.worker.call<CopyPathResponse>(
+            'fs.copy',
+            { fromPath: clipboard.path, toPath: destPath },
+            { projectId },
+          );
+          await Promise.all([fetchDir(destDir), refreshGit()]);
+          sdk.ui.toast({
+            message: t('explorer.toastPasted', { name: basename(destPath) }),
+            tone: 'success',
+            durationMs: 2000,
+          });
+        }
+        if (destDir) {
+          setExpanded((prev) => {
+            const next = new Set(prev);
+            next.add(destDir);
+            return next;
+          });
+        }
+        focusTreeRow(destPath);
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : 'Paste failed.',
+          tone: 'error',
+          durationMs: 2800,
+        });
+      } finally {
+        setMutating(false);
+      }
+    },
+    [
+      actions,
+      clipboard,
+      editorTabs,
+      focusTreeRow,
+      fetchDir,
+      refreshGit,
+      mutating,
+      projectId,
+      resolveUniqueDestPath,
+      sdk,
+      t,
+    ],
+  );
+
+  const handleDuplicate = useCallback(
+    async (targetPath: string, isDirectory: boolean) => {
+      setContextMenu(null);
+      const clean = normalizeTreePath(targetPath);
+      if (!clean || mutating) return;
+      setMutating(true);
+      try {
+        const parentDir = getParentDir(clean);
+        const destPath = await resolveUniqueDestPath(
+          parentDir,
+          basename(clean),
+          isDirectory,
+          false,
+        );
+        await sdk.worker.call<CopyPathResponse>(
+          'fs.copy',
+          { fromPath: clean, toPath: destPath },
+          { projectId },
+        );
+        await Promise.all([fetchDir(parentDir), refreshGit()]);
+        sdk.ui.toast({
+          message: t('explorer.toastDuplicated', { name: basename(destPath) }),
+          tone: 'success',
+          durationMs: 2000,
+        });
+        focusTreeRow(destPath);
+        if (!isDirectory) {
+          actions.openFileSurface(destPath, undefined, undefined, projectId);
+        }
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : 'Duplicate failed.',
+          tone: 'error',
+          durationMs: 2800,
+        });
+      } finally {
+        setMutating(false);
+      }
+    },
+    [
+      actions,
+      focusTreeRow,
+      fetchDir,
+      refreshGit,
+      mutating,
+      projectId,
+      resolveUniqueDestPath,
+      sdk,
+      t,
+    ],
+  );
+
+  const handleCollapseSubfolders = useCallback((dirPath: string) => {
+    const clean = normalizeTreePath(dirPath);
+    setContextMenu(null);
+    setExpanded((prev) => {
+      const next = new Set<string>();
+      for (const item of prev) {
+        if (clean) {
+          if (item === clean || item.startsWith(`${clean}/`)) continue;
+        } else if (item !== '') {
+          continue;
+        }
+        next.add(item);
+      }
+      next.add('');
+      return next;
+    });
+  }, []);
+
+  const handleRefreshFolder = useCallback(
+    (dirPath: string) => {
+      setContextMenu(null);
+      void Promise.all([fetchDir(normalizeTreePath(dirPath)), refreshGit()]);
+    },
+    [fetchDir, refreshGit],
+  );
+
   const handleCollapseAll = useCallback(() => {
     setExpanded(new Set(['']));
     setFocusedPath(null);
@@ -712,6 +1016,28 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (inlineEdit || pendingConfirm || contextMenu) return;
       if ((event.target as HTMLElement | null)?.tagName === 'INPUT') return;
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && focusedPath) {
+        const lowerKey = event.key.toLowerCase();
+        const focusedNode = visibleNodeByPath.get(focusedPath);
+        if (focusedNode && lowerKey === 'x') {
+          event.preventDefault();
+          handleCut(focusedNode.path, focusedNode.isDirectory);
+          return;
+        }
+        if (focusedNode && lowerKey === 'c') {
+          event.preventDefault();
+          handleCopy(focusedNode.path, focusedNode.isDirectory);
+          return;
+        }
+        if (focusedNode && lowerKey === 'v') {
+          const destDir = resolvePasteDestinationDir(focusedNode.path, focusedNode.isDirectory);
+          if (canPasteIntoTarget(clipboard, destDir)) {
+            event.preventDefault();
+            void handlePaste(focusedNode.path, focusedNode.isDirectory);
+          }
+          return;
+        }
+      }
       const action = resolveTreeKeyAction(visibleNodes, focusedPath, event.key);
       if (action.type === 'noop') return;
       event.preventDefault();
@@ -735,8 +1061,12 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     },
     [
       actions,
+      clipboard,
       collapseFolder,
       contextMenu,
+      handleCopy,
+      handleCut,
+      handlePaste,
       expandFolder,
       focusedPath,
       focusTreeRow,
@@ -759,8 +1089,8 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         setFocusedPath(targetPath);
         lastTriggerPathRef.current = targetPath;
       }
-      const menuWidth = 196;
-      const menuHeight = isDirectory ? 228 : 204;
+      const menuWidth = 232;
+      const menuHeight = isRoot ? 260 : isDirectory ? 400 : 380;
       const x = Math.max(
         8,
         Math.min(
@@ -1128,7 +1458,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 return (
                   <div key={node.path} className="ce-tree-branch">
                     <div
-                      className="ce-tree-row"
+                      className={
+                        clipboard?.mode === 'cut' && clipboard.path === node.path
+                          ? 'ce-tree-row ce-tree-row--cut'
+                          : 'ce-tree-row'
+                      }
                       data-focused={focusedPath === node.path || undefined}
                       onContextMenu={(e) => openContextMenu(e, node.path, true)}
                     >
@@ -1239,7 +1573,11 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
               return (
                 <div
                   key={node.path}
-                  className="ce-tree-row"
+                  className={
+                    clipboard?.mode === 'cut' && clipboard.path === node.path
+                      ? 'ce-tree-row ce-tree-row--cut'
+                      : 'ce-tree-row'
+                  }
                   data-active={isActive || undefined}
                   data-focused={focusedPath === node.path || undefined}
                   onContextMenu={(e) => openContextMenu(e, node.path, false)}
@@ -1466,126 +1804,333 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
       {contextMenu &&
         portalRoot &&
-        createPortal(
-          <div data-plugin-id={PLUGIN_ID} className="ce-portal-layer">
-            <div
-              ref={contextMenuRef}
-              className="ce-context-menu"
-              role="menu"
-              aria-label={t('explorer.menuAria')}
-              style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
-            >
-              {contextMenu.isDirectory ? (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => void startInlineCreate('create-file', contextMenu.targetPath)}
-                  >
-                    <FilePlus2 size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuNewFile')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => void startInlineCreate('create-dir', contextMenu.targetPath)}
-                  >
-                    <FolderPlus size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuNewFolder')}</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => {
-                      actions.openFileSurface(
-                        contextMenu.targetPath,
-                        undefined,
-                        undefined,
-                        projectId,
-                      );
-                      setContextMenu(null);
-                    }}
-                  >
-                    <FileCode2 size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuOpen')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => {
-                      togglePin(contextMenu.targetPath);
-                      setContextMenu(null);
-                    }}
-                  >
-                    <Pin size={13} aria-hidden="true" />
-                    <span>
-                      {pinned.includes(contextMenu.targetPath)
-                        ? t('explorer.menuUnpinFile')
-                        : t('explorer.menuPinFile')}
-                    </span>
-                  </button>
-                </>
-              )}
+        (() => {
+          const pasteDestDir = resolvePasteDestinationDir(
+            contextMenu.targetPath,
+            contextMenu.isDirectory,
+          );
+          const pasteAllowed = canPasteIntoTarget(clipboard, pasteDestDir);
+          const terminalAvailable = Boolean(sdk.workbench?.terminal?.isAvailable());
+          const hasGitChange =
+            !contextMenu.isRoot && !contextMenu.isDirectory && gitMap.has(contextMenu.targetPath);
+          const modKey =
+            typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
-              {!contextMenu.isRoot && (
-                <>
-                  <div className="ce-context-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() =>
-                      startInlineRename(contextMenu.targetPath, contextMenu.isDirectory)
-                    }
-                  >
-                    <Pencil size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuRename')}</span>
-                    <span className="ce-context-kbd">F2</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item"
-                    onClick={() => {
-                      void copyText(contextMenu.targetPath)
-                        .then(() =>
-                          sdk.ui.toast({
-                            message: t('explorer.menuCopiedRelativePath'),
-                            tone: 'info',
-                            durationMs: 1400,
-                          }),
-                        )
-                        .catch(() => undefined);
-                      setContextMenu(null);
-                    }}
-                  >
-                    <Copy size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuCopyRelativePath')}</span>
-                  </button>
-                  <div className="ce-context-sep" role="separator" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ce-context-item ce-context-item--danger"
-                    onClick={() => requestDelete(contextMenu.targetPath, contextMenu.isDirectory)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>{t('explorer.menuDelete')}</span>
-                    <span className="ce-context-kbd">Del</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>,
-          portalRoot,
-        )}
+          return createPortal(
+            <div data-plugin-id={PLUGIN_ID} className="ce-portal-layer">
+              <div
+                ref={contextMenuRef}
+                className="ce-context-menu"
+                role="menu"
+                aria-label={t('explorer.menuAria')}
+                style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+              >
+                {contextMenu.isDirectory ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void startInlineCreate('create-file', contextMenu.targetPath)}
+                    >
+                      <FilePlus2 size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuNewFile')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void startInlineCreate('create-dir', contextMenu.targetPath)}
+                    >
+                      <FolderPlus size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuNewFolder')}</span>
+                    </button>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => handleFindInFolder(contextMenu.targetPath)}
+                    >
+                      <FolderSearch size={13} aria-hidden="true" />
+                      <span>
+                        {contextMenu.isRoot
+                          ? t('explorer.menuFindInWorkspace')
+                          : t('explorer.menuFindInFolder')}
+                      </span>
+                    </button>
+                    {terminalAvailable && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => void handleOpenInTerminal(contextMenu.targetPath, true)}
+                      >
+                        <Terminal size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuOpenInTerminal')}</span>
+                      </button>
+                    )}
+                    {!contextMenu.isRoot && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => void handleAddToChat(contextMenu.targetPath, true)}
+                      >
+                        <MessageSquarePlus size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuAddToChat')}</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => {
+                        actions.openFileSurface(
+                          contextMenu.targetPath,
+                          undefined,
+                          undefined,
+                          projectId,
+                        );
+                        setContextMenu(null);
+                      }}
+                    >
+                      <FileCode2 size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuOpen')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => {
+                        togglePin(contextMenu.targetPath);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <Pin size={13} aria-hidden="true" />
+                      <span>
+                        {pinned.includes(contextMenu.targetPath)
+                          ? t('explorer.menuUnpinFile')
+                          : t('explorer.menuPinFile')}
+                      </span>
+                    </button>
+                    {terminalAvailable && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => void handleOpenInTerminal(contextMenu.targetPath, false)}
+                      >
+                        <Terminal size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuOpenInTerminal')}</span>
+                      </button>
+                    )}
+                    <div className="ce-context-sep" role="separator" />
+                    {hasGitChange && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          actions.openDiffSurface(contextMenu.targetPath);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <FileDiff size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuOpenChanges')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void handleAddToChat(contextMenu.targetPath, false)}
+                    >
+                      <MessageSquarePlus size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuAddToChat')}</span>
+                    </button>
+                  </>
+                )}
+
+                {contextMenu.isRoot ? (
+                  <>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      disabled={!pasteAllowed || mutating}
+                      onClick={() => void handlePaste('', true)}
+                    >
+                      <ClipboardPaste size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuPaste')}</span>
+                      <span className="ce-context-kbd">{`${modKey}V`}</span>
+                    </button>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => handleCollapseSubfolders('')}
+                    >
+                      <ChevronsDownUp size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuCollapseSubfolders')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => handleRefreshFolder('')}
+                    >
+                      <RefreshCw size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuRefreshFolder')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => handleCut(contextMenu.targetPath, contextMenu.isDirectory)}
+                    >
+                      <Scissors size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuCut')}</span>
+                      <span className="ce-context-kbd">{`${modKey}X`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => handleCopy(contextMenu.targetPath, contextMenu.isDirectory)}
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuCopy')}</span>
+                      <span className="ce-context-kbd">{`${modKey}C`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      disabled={!pasteAllowed || mutating}
+                      onClick={() =>
+                        void handlePaste(contextMenu.targetPath, contextMenu.isDirectory)
+                      }
+                    >
+                      <ClipboardPaste size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuPaste')}</span>
+                      <span className="ce-context-kbd">{`${modKey}V`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      disabled={mutating}
+                      onClick={() =>
+                        void handleDuplicate(contextMenu.targetPath, contextMenu.isDirectory)
+                      }
+                    >
+                      <CopyPlus size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuDuplicate')}</span>
+                    </button>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => {
+                        void copyText(contextMenu.targetPath)
+                          .then(() =>
+                            sdk.ui.toast({
+                              message: t('explorer.menuCopiedRelativePath'),
+                              tone: 'info',
+                              durationMs: 1400,
+                            }),
+                          )
+                          .catch(() => undefined);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <Copy size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuCopyRelativePath')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => {
+                        void copyText(basename(contextMenu.targetPath))
+                          .then(() =>
+                            sdk.ui.toast({
+                              message: t('explorer.menuCopiedName'),
+                              tone: 'info',
+                              durationMs: 1400,
+                            }),
+                          )
+                          .catch(() => undefined);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <FileType size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuCopyName')}</span>
+                    </button>
+                    {contextMenu.isDirectory && (
+                      <>
+                        <div className="ce-context-sep" role="separator" />
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() => handleCollapseSubfolders(contextMenu.targetPath)}
+                        >
+                          <ChevronsDownUp size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuCollapseSubfolders')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() => handleRefreshFolder(contextMenu.targetPath)}
+                        >
+                          <RefreshCw size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuRefreshFolder')}</span>
+                        </button>
+                      </>
+                    )}
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() =>
+                        startInlineRename(contextMenu.targetPath, contextMenu.isDirectory)
+                      }
+                    >
+                      <Pencil size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuRename')}</span>
+                      <span className="ce-context-kbd">F2</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item ce-context-item--danger"
+                      onClick={() => requestDelete(contextMenu.targetPath, contextMenu.isDirectory)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuDelete')}</span>
+                      <span className="ce-context-kbd">Del</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>,
+            portalRoot,
+          );
+        })()}
 
       {pendingConfirm &&
         portalRoot &&

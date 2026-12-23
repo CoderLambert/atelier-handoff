@@ -70,6 +70,13 @@ export interface RenamePathResponse {
   readonly unchanged?: boolean;
 }
 
+export interface CopyPathResponse {
+  readonly fromPath: string;
+  readonly toPath: string;
+  readonly kind: 'file' | 'directory';
+  readonly copiedCount: number;
+}
+
 export interface DeletePathResponse {
   readonly path: string;
   readonly deleted: boolean;
