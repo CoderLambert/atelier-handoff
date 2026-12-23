@@ -1,0 +1,2 @@
+Random plain text note with extension .xyz123.
+Should open cleanly as plaintext without triggering LSP or Shiki loaders.

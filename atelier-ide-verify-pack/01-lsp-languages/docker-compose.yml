@@ -1,0 +1,7 @@
+services:
+  api:
+    image: node:24-alpine
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
