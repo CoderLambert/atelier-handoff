@@ -385,12 +385,20 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     assert.equal(approvalRes.pendingApproval.actions[0]?.kind, 'approve');
   });
 
-  test('sendCloudFollowUpPrompt injects with clear:true, increments turnCount, and enforces maxTurns', async () => {
+  test('sendCloudFollowUpPrompt uses clear:false on empty box, clear:true on stale draft, increments turnCount, and enforces maxTurns', async () => {
     const calls: CloudSessionDriverCall[] = [];
+    let draftText = '';
     const driver: CloudSessionBrowserDriver = {
       async invoke(call) {
         calls.push(call);
         if (call.name === 'browser_snapshot') {
+          if (call.args.rootRef === 'r5-1') {
+            return {
+              text: draftText
+                ? `url: https://gemini.google.com/app/s1234\n- textbox "Ask" [editable] [ref=r5-1]\n  - text "${draftText}"`
+                : 'url: https://gemini.google.com/app/s1234\n- textbox "Ask" [editable] [ref=r5-1]',
+            };
+          }
           const find = call.args.find as Record<string, unknown> | undefined;
           if (find?.editable) {
             return {
@@ -416,10 +424,25 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       maxTurns: 3,
     });
     assert.equal(res.turnCount, 2);
-    const typeCall = calls.find((c) => c.name === 'browser_type');
-    assert.ok(typeCall);
-    assert.equal(typeCall.args.clear, true);
-    assert.equal(typeCall.args.text, 'Fix failing test in src/a.test.ts');
+    const emptyTypeCall = calls.find((c) => c.name === 'browser_type');
+    assert.ok(emptyTypeCall);
+    assert.equal(emptyTypeCall.args.clear, false);
+    assert.equal(emptyTypeCall.args.text, 'Fix failing test in src/a.test.ts');
+
+    draftText = 'unrelated leftover draft text';
+    calls.length = 0;
+    const res2 = await sendCloudFollowUpPrompt({
+      tabId: '33333333-3333-4333-8333-333333333333',
+      promptText: 'Fix failing test in src/a.test.ts',
+      provider: geminiWebProvider,
+      driver,
+      turnCount: 2,
+      maxTurns: 3,
+    });
+    assert.equal(res2.turnCount, 3);
+    const draftTypeCall = calls.find((c) => c.name === 'browser_type');
+    assert.ok(draftTypeCall);
+    assert.equal(draftTypeCall.args.clear, true);
 
     await assert.rejects(
       () =>
@@ -690,5 +713,105 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
         }),
       (err: unknown) => err instanceof AppError && err.code === 'CLOUD_SEND_NOT_FOUND',
     );
+  });
+
+  test('UT-04 & SSE: sendTaskFollowUp enforces inFlightLaunch mutex and lifecycle actions emit onMutation', async () => {
+    const repo = createMemoryRepo();
+    const mutations: string[] = [];
+    let releaseFirstFollowUp: (() => void) | null = null;
+    const firstEntered = new Promise<void>((resolve) => {
+      releaseFirstFollowUp = resolve;
+    });
+    let unblockFirst!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      unblockFirst = resolve;
+    });
+
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => '/tmp/nonexistent',
+      resolveBaseCommit: async () => 'deadbeef0000',
+      hooks: {
+        onMutation: (_projectId, _waveId, reason) => {
+          mutations.push(reason);
+        },
+      },
+      createDriver: () => ({
+        async invoke(call) {
+          if (call.name === 'browser_snapshot') {
+            if (call.args.rootRef === 'r9-1') {
+              return {
+                text: 'url: https://gemini.google.com/app/s9\n- textbox "Ask" [editable] [ref=r9-1]',
+              };
+            }
+            const find = call.args.find as Record<string, unknown> | undefined;
+            if (find?.editable) {
+              releaseFirstFollowUp?.();
+              await gate;
+              return {
+                text: 'url: https://gemini.google.com/app/s9\n- textbox "Ask" [editable] [ref=r9-1]',
+              };
+            }
+            return { text: 'url: https://gemini.google.com/app/s9\n- button "Send" [ref=r9-2]' };
+          }
+          return { text: 'ok' };
+        },
+      }),
+    });
+
+    const detail = await service.createWave({
+      projectId: 'proj-mutex',
+      title: 'Mutex Wave',
+      parentBranch: 'main',
+      tasks: [
+        {
+          title: 'Task A',
+          branchName: 'feat/task-a',
+          executor: 'cloud-web',
+          exclusivePaths: ['src/a.ts'],
+          sharedAppendPaths: [],
+          verificationCommands: [],
+          promptText: 'Do A',
+          dependsOnTaskIds: [],
+        },
+      ],
+    });
+    const task = detail.tasks[0];
+    repo.upsertTask({
+      ...task,
+      status: 'running',
+      cloudBinding: {
+        providerId: 'gemini-web',
+        entryUrl: 'https://gemini.google.com/app',
+        tabId: '44444444-4444-4444-8444-444444444444',
+        turnCount: 1,
+        maxTurns: 3,
+      },
+    });
+
+    const p1 = service.sendTaskFollowUp('proj-mutex', detail.wave.id, task.id, {
+      promptText: 'First follow up',
+    });
+    await firstEntered;
+
+    await assert.rejects(
+      () =>
+        service.sendTaskFollowUp('proj-mutex', detail.wave.id, task.id, {
+          promptText: 'Concurrent second follow up',
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'BRANCH_LAUNCH_IN_FLIGHT',
+    );
+
+    unblockFirst();
+    await p1;
+
+    service.updateTaskStatus('proj-mutex', detail.wave.id, task.id, 'ready_for_verify');
+    service.closeTask('proj-mutex', detail.wave.id, task.id);
+    service.reopenTask('proj-mutex', detail.wave.id, task.id);
+
+    assert.ok(mutations.includes('follow_up'));
+    assert.ok(mutations.includes('status_updated'));
+    assert.ok(mutations.includes('task_closed'));
+    assert.ok(mutations.includes('task_reopened'));
   });
 });

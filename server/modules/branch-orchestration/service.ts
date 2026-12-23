@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-23T05:30:00-08:00
+ * @updated 2026-12-23T06:08:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -396,6 +396,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
     }
     reconcileConflictStatuses(wave.id, timestamp);
+    hooks?.onMutation?.(projectId, wave.id, 'status_updated');
     return buildWaveDetail(wave);
   }
 
@@ -863,11 +864,12 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       if (!provider) continue;
       let taskAbort: AbortController | null = null;
       let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+      let onOuterAbort: (() => void) | null = null;
       try {
         let pollSignal = signal;
         if (internal?.taskTimeoutMs && internal.taskTimeoutMs > 0) {
           taskAbort = new AbortController();
-          const onOuterAbort = () => taskAbort?.abort(signal?.reason);
+          onOuterAbort = () => taskAbort?.abort(signal?.reason);
           signal?.addEventListener('abort', onOuterAbort, { once: true });
           timeoutHandle = setTimeout(() => {
             taskAbort?.abort(new Error('单任务巡检超时'));
@@ -956,6 +958,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         });
       } finally {
         if (timeoutHandle) clearTimeout(timeoutHandle);
+        if (onOuterAbort) signal?.removeEventListener('abort', onOuterAbort);
       }
     }
 
@@ -994,45 +997,57 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       );
     }
 
-    const driver = createDriver({
-      projectId,
-      runId: randomUUID(),
-      allowedOrigins: [...provider.writeOrigins],
-      writeOrigins: [...provider.writeOrigins],
-      navigationOrigins: [...provider.navigationOrigins],
-    });
+    if (inFlightLaunch.has(task.id)) {
+      throw new AppError(
+        'BRANCH_LAUNCH_IN_FLIGHT',
+        `任务「${task.title}」正在发射或发送追问中，请稍候。`,
+        409,
+      );
+    }
+    inFlightLaunch.add(task.id);
+    try {
+      const driver = createDriver({
+        projectId,
+        runId: randomUUID(),
+        allowedOrigins: [...provider.writeOrigins],
+        writeOrigins: [...provider.writeOrigins],
+        navigationOrigins: [...provider.navigationOrigins],
+      });
 
-    const sent = await sendCloudFollowUpPrompt({
-      tabId: task.cloudBinding.tabId,
-      promptText: input.promptText,
-      provider,
-      driver,
-      turnCount: task.cloudBinding.turnCount,
-      maxTurns: task.cloudBinding.maxTurns,
-      signal,
-    });
+      const sent = await sendCloudFollowUpPrompt({
+        tabId: task.cloudBinding.tabId,
+        promptText: input.promptText,
+        provider,
+        driver,
+        turnCount: task.cloudBinding.turnCount,
+        maxTurns: task.cloudBinding.maxTurns,
+        signal,
+      });
 
-    watcher.clearTask(task.id);
-    const timestamp = now();
-    deps.repo.upsertTask({
-      ...task,
-      status: 'running',
-      cloudBinding: {
-        ...task.cloudBinding,
+      watcher.clearTask(task.id);
+      const timestamp = now();
+      deps.repo.upsertTask({
+        ...task,
+        status: 'running',
+        cloudBinding: {
+          ...task.cloudBinding,
+          turnCount: sent.turnCount,
+        },
+        pendingApproval: null,
+        updatedAt: timestamp,
+      });
+
+      hooks?.onMutation?.(projectId, wave.id, 'follow_up');
+      return {
+        taskId: task.id,
+        status: 'running',
         turnCount: sent.turnCount,
-      },
-      pendingApproval: null,
-      updatedAt: timestamp,
-    });
-
-    hooks?.onMutation?.(projectId, wave.id, 'follow_up');
-    return {
-      taskId: task.id,
-      status: 'running',
-      turnCount: sent.turnCount,
-      maxTurns: task.cloudBinding.maxTurns,
-      detail: buildWaveDetail(requireWave(projectId, wave.id)),
-    };
+        maxTurns: task.cloudBinding.maxTurns,
+        detail: buildWaveDetail(requireWave(projectId, wave.id)),
+      };
+    } finally {
+      inFlightLaunch.delete(task.id);
+    }
   }
 
   async function feedbackTaskFailure(
@@ -1088,7 +1103,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       const driver = createDriver({
         projectId,
         runId: randomUUID(),
-        allowedOrigins: [new URL(task.cloudBinding.entryUrl).origin],
+        allowedOrigins: [...provider.writeOrigins],
+        writeOrigins: [...provider.writeOrigins],
+        navigationOrigins: [...provider.navigationOrigins],
       });
       await remoteApproveLowRiskCloudAction({
         tabId: task.cloudBinding.tabId,
@@ -1110,6 +1127,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       pendingApproval: null,
       updatedAt: now(),
     });
+    hooks?.onMutation?.(projectId, wave.id, 'approval_resolved');
     return buildWaveDetail(requireWave(projectId, wave.id));
   }
 
@@ -1193,7 +1211,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           const driver = createDriver({
             projectId,
             runId: randomUUID(),
-            allowedOrigins: [new URL(binding.entryUrl).origin],
+            allowedOrigins: [...provider.writeOrigins],
+            writeOrigins: [...provider.writeOrigins],
+            navigationOrigins: [...provider.navigationOrigins],
           });
 
           const sent = await sendCloudFollowUpPrompt({
@@ -1256,6 +1276,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       }
     }
 
+    hooks?.onMutation?.(projectId, wave.id, 'doc_delta_dispatched');
     return {
       results,
       detail: buildWaveDetail(requireWave(projectId, wave.id)),
@@ -1286,6 +1307,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       updatedAt: timestamp,
     });
     reconcileConflictStatuses(wave.id, timestamp);
+    hooks?.onMutation?.(projectId, wave.id, 'task_closed');
 
     return {
       taskId: task.id,
@@ -1313,6 +1335,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       updatedAt: timestamp,
     });
     reconcileConflictStatuses(wave.id, timestamp);
+    hooks?.onMutation?.(projectId, wave.id, 'task_reopened');
     return buildWaveDetail(requireWave(projectId, wave.id));
   }
 
@@ -1345,6 +1368,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       });
     }
 
+    if (cleanedTaskIds.length > 0) {
+      hooks?.onMutation?.(projectId, wave.id, 'merged_tasks_cleaned');
+    }
     return {
       cleanedTaskIds,
       closedTabIds,

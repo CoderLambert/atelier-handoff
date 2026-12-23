@@ -626,7 +626,7 @@ export async function sendCloudFollowUpPrompt(options: {
         args: {
           ref: inputRef,
           text: trimmedPrompt,
-          clear: true,
+          clear: promptState === 'has_other_text',
           submit: false,
         },
       },
