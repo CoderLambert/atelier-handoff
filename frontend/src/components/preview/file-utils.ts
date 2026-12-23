@@ -1,7 +1,7 @@
 /**
  * @file 文件预览插件注册与数据结构适配。
- * @implementation 构造包含图片、SVG、音视频、PDF、表格与源码的 FileVista 插件注册表，并将 URL、附件、交付物和 ArrayBuffer 映射为标准 FileInfo。
- * @updated 2026-12-22T18:18:00-08:00
+ * @implementation 构造包含专业图片/SVG 适配器、专业 PDF 适配器、流式音视频适配器与 FileVista 基础插件的注册表，并将 URL、附件、交付物和 ArrayBuffer 映射为标准 FileInfo。
+ * @updated 2026-12-22T19:00:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import {
@@ -85,7 +85,21 @@ export function previewRegistry() {
     textPlugin,
     csvPlugin,
     markdownPlugin,
+    {
+      id: 'atelier.pro-pdf',
+      name: 'Pro PDF Preview',
+      priority: 120,
+      match: (file) => file.fileType === 'pdf',
+      load: () => import('./pro-pdf-preview'),
+    },
     pdfPlugin,
+    {
+      id: 'atelier.pro-image',
+      name: 'Pro Image & SVG Preview',
+      priority: 120,
+      match: (file) => file.fileType === 'image' || file.fileType === 'svg',
+      load: () => import('./pro-image-preview'),
+    },
     imagePlugin,
     svgPlugin,
     {

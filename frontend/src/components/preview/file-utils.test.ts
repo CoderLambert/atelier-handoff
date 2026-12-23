@@ -1,7 +1,7 @@
 /**
- * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与插件注册表解析。
- * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF 及显式 fileType 覆盖与向后兼容默认回退。
- * @updated 2026-12-22T18:15:00-08:00
+ * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与高优先级自定义预览适配器解析。
+ * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF 及显式 fileType 覆盖，并验证 atelier.pro-image / atelier.pro-pdf / atelier.streaming-media 优先接管。
+ * @updated 2026-12-22T19:00:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -60,18 +60,37 @@ test('toFileInfo honors explicit fileType override for SVG image-canvas mode and
   assert.equal(legacyUrl.type, 'application/pdf');
 });
 
-test('previewRegistry resolves built-in plugins for image, svg, video, audio, and pdf', () => {
+test('previewRegistry prioritizes Atelier pro adapters for image, svg, pdf, and streaming media', () => {
   const registry = previewRegistry();
-  const sampleFiles = [
-    toFileInfo({ name: 'a.png', url: '/raw/a.png', size: 10 }),
-    toFileInfo({ name: 'b.svg', url: '/raw/b.svg', size: 10 }),
-    toFileInfo({ name: 'c.mp4', url: '/raw/c.mp4', size: 10 }),
-    toFileInfo({ name: 'd.mp3', url: '/raw/d.mp3', size: 10 }),
-    toFileInfo({ name: 'e.pdf', url: '/raw/e.pdf', size: 10 }),
+  const expectations: ReadonlyArray<{
+    readonly file: ReturnType<typeof toFileInfo>;
+    readonly expectedPluginId: string;
+  }> = [
+    {
+      file: toFileInfo({ name: 'a.png', url: '/raw/a.png', size: 10 }),
+      expectedPluginId: 'atelier.pro-image',
+    },
+    {
+      file: toFileInfo({ name: 'b.svg', url: '/raw/b.svg', size: 10 }),
+      expectedPluginId: 'atelier.pro-image',
+    },
+    {
+      file: toFileInfo({ name: 'c.mp4', url: '/raw/c.mp4', size: 10 }),
+      expectedPluginId: 'atelier.streaming-media',
+    },
+    {
+      file: toFileInfo({ name: 'd.mp3', url: '/raw/d.mp3', size: 10 }),
+      expectedPluginId: 'atelier.streaming-media',
+    },
+    {
+      file: toFileInfo({ name: 'e.pdf', url: '/raw/e.pdf', size: 10 }),
+      expectedPluginId: 'atelier.pro-pdf',
+    },
   ];
 
-  for (const file of sampleFiles) {
+  for (const { file, expectedPluginId } of expectations) {
     const plugin = registry.resolve(file);
     assert.ok(plugin, `expected a registered preview plugin for ${file.name} (${file.fileType})`);
+    assert.equal(plugin.id, expectedPluginId, `expected ${expectedPluginId} for ${file.name}`);
   }
 });

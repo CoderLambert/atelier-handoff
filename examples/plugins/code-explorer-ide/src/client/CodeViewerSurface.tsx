@@ -3,7 +3,7 @@
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
  * @updated 2026-12-22T12:41:00-08:00
  */
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { resolveExtensionLanguageId } from '@atelier/plugin-sdk';
 import type {
@@ -20,7 +20,9 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  ChevronDown,
   ChevronRight,
+  Layers,
   Code2,
   Copy,
   Crosshair,
@@ -43,11 +45,16 @@ import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
 import {
   buildRawProjectFileUrl,
+  BUILTIN_VIEWER_CODE,
+  BUILTIN_VIEWER_MARKDOWN,
+  BUILTIN_VIEWER_MEDIA,
   classifyEditorFile,
+  extractFileExtension,
   isOversizedMediaFile,
   MAX_INLINE_MEDIA_PREVIEW_BYTES,
-  shouldRenderMediaPreview,
-  type SvgViewMode,
+  resolveActiveViewerId,
+  resolveAvailableViewers,
+  type EditorViewerOption,
 } from './media-preview-utils';
 import {
   basename,
@@ -179,7 +186,43 @@ export function CodeViewerSurface({
   const [mediaLoading, setMediaLoading] = useState(false);
   const [mediaError, setMediaError] = useState('');
   const [mediaOversized, setMediaOversized] = useState(false);
-  const [svgViewModes, setSvgViewModes] = useState<Readonly<Record<string, SvgViewMode>>>({});
+  const [tabViewerOverrides, setTabViewerOverrides] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
+  const [viewerRegistrySeq, setViewerRegistrySeq] = useState(0);
+  const [openWithOpen, setOpenWithOpen] = useState(false);
+  const openWithRef = useRef<HTMLDivElement | null>(null);
+  const openWithTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const unsub = sdk.ui.subscribeFileViewers?.(() => {
+      setViewerRegistrySeq((n) => n + 1);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [sdk]);
+
+  useEffect(() => {
+    if (!openWithOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (openWithRef.current && !openWithRef.current.contains(event.target as Node)) {
+        setOpenWithOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenWithOpen(false);
+        openWithTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openWithOpen]);
   const [cursor, setCursor] = useState<{ readonly line: number; readonly column: number }>({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
@@ -257,7 +300,7 @@ export function CodeViewerSurface({
       setMediaError('');
       setMediaLoading(false);
       setMediaOversized(false);
-      setSvgViewModes({});
+      setTabViewerOverrides({});
       setSelection(null);
       setStreaming(false);
       setStatPending(false);
@@ -289,10 +332,58 @@ export function CodeViewerSurface({
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
   const fileMeta = useMemo(() => classifyEditorFile(filePath), [filePath]);
-  const svgViewMode: SvgViewMode = filePath ? (svgViewModes[filePath] ?? 'preview') : 'preview';
-  const isMediaPreviewActive = shouldRenderMediaPreview(filePath, svgViewMode);
+  const fileExt = useMemo(() => extractFileExtension(filePath), [filePath]);
+  const customViewers = useMemo(() => {
+    void viewerRegistrySeq;
+    return filePath ? (sdk.ui.getFileViewers?.(filePath) ?? []) : [];
+  }, [filePath, sdk, viewerRegistrySeq]);
+  const availableViewers = useMemo(
+    () => resolveAvailableViewers(filePath, customViewers),
+    [filePath, customViewers],
+  );
+  const preferredViewerId = useMemo(() => {
+    void viewerRegistrySeq;
+    return fileExt ? (sdk.ui.getPreferredFileViewer?.(fileExt) ?? null) : null;
+  }, [fileExt, sdk, viewerRegistrySeq]);
+  const activeViewerId = useMemo(
+    () =>
+      resolveActiveViewerId({
+        availableViewers,
+        tabOverrideId: filePath ? tabViewerOverrides[filePath] : null,
+        preferredViewerId,
+      }),
+    [availableViewers, filePath, tabViewerOverrides, preferredViewerId],
+  );
+  const activeViewer: EditorViewerOption | undefined = useMemo(
+    () => availableViewers.find((viewer) => viewer.id === activeViewerId) ?? availableViewers[0],
+    [availableViewers, activeViewerId],
+  );
+  const isMediaPreviewActive = activeViewer?.kind === 'media';
+  const isMarkdownPreviewActive = activeViewer?.kind === 'markdown';
+  const isCustomViewerActive = activeViewer?.kind === 'custom';
+  const isCodeEditorActive = !activeViewer || activeViewer.kind === 'code';
+
+  const selectViewerForActiveTab = useCallback(
+    (viewerId: string) => {
+      if (!filePath) return;
+      setTabViewerOverrides((prev) => ({ ...prev, [filePath]: viewerId }));
+      setOpenWithOpen(false);
+    },
+    [filePath],
+  );
+
+  const getViewerDisplayLabel = useCallback(
+    (viewer: EditorViewerOption): string => {
+      if (viewer.kind === 'media') return t('editor.viewerMediaPreview');
+      if (viewer.kind === 'markdown') return t('editor.viewerMarkdownPreview');
+      if (viewer.kind === 'code') return t('editor.viewerCodeEditor');
+      return viewer.customLabel || viewer.id;
+    },
+    [t],
+  );
+
   const rawMediaUrl = useMemo(() => {
-    if (!filePath || !isMediaPreviewActive) return null;
+    if (!filePath || (!isMediaPreviewActive && !isCustomViewerActive)) return null;
     const fromSdk = sdk.workbench?.files?.getRawUrl?.({
       path: filePath,
       projectId,
@@ -300,7 +391,7 @@ export function CodeViewerSurface({
     });
     if (fromSdk !== undefined) return fromSdk;
     return buildRawProjectFileUrl(projectId, filePath, reloadNonce);
-  }, [filePath, isMediaPreviewActive, projectId, reloadNonce, sdk]);
+  }, [filePath, isMediaPreviewActive, isCustomViewerActive, projectId, reloadNonce, sdk]);
   useEffect(() => {
     setSelection(null);
   }, [filePath]);
@@ -337,7 +428,10 @@ export function CodeViewerSurface({
       return;
     }
 
-    if (isMediaPreviewActive) {
+    const shouldSkipTextLoad =
+      isMediaPreviewActive ||
+      (isCustomViewerActive && fileMeta.isMedia && !fileMeta.supportsSourceToggle);
+    if (shouldSkipTextLoad) {
       setStreaming(false);
       setStatPending(false);
       setError('');
@@ -555,7 +649,7 @@ export function CodeViewerSurface({
       subscription?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, isMediaPreviewActive, rawMediaUrl, reloadNonce, projectId, sdk]);
+  }, [filePath, isMediaPreviewActive, isCustomViewerActive, fileMeta.isMedia, fileMeta.supportsSourceToggle, rawMediaUrl, reloadNonce, projectId, sdk]);
 
   const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
@@ -861,7 +955,7 @@ export function CodeViewerSurface({
             </div>
 
             <div className="ce-toolbar-actions">
-              {fileMeta.supportsSourceToggle && (
+              {(fileMeta.supportsSourceToggle || fileMeta.isMarkdown) && (
                 <>
                   <div
                     className="ce-segmented-toggle"
@@ -871,10 +965,16 @@ export function CodeViewerSurface({
                     <button
                       type="button"
                       className="ce-segmented-btn"
-                      data-active={svgViewMode === 'preview'}
-                      aria-pressed={svgViewMode === 'preview'}
+                      data-active={
+                        fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive
+                      }
+                      aria-pressed={
+                        fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive
+                      }
                       onClick={() =>
-                        setSvgViewModes((prev) => ({ ...prev, [filePath]: 'preview' }))
+                        selectViewerForActiveTab(
+                          fileMeta.isMarkdown ? BUILTIN_VIEWER_MARKDOWN : BUILTIN_VIEWER_MEDIA,
+                        )
                       }
                     >
                       <Eye size={11} aria-hidden="true" />
@@ -883,11 +983,9 @@ export function CodeViewerSurface({
                     <button
                       type="button"
                       className="ce-segmented-btn"
-                      data-active={svgViewMode === 'source'}
-                      aria-pressed={svgViewMode === 'source'}
-                      onClick={() =>
-                        setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
-                      }
+                      data-active={isCodeEditorActive}
+                      aria-pressed={isCodeEditorActive}
+                      onClick={() => selectViewerForActiveTab(BUILTIN_VIEWER_CODE)}
                     >
                       <Code2 size={11} aria-hidden="true" />
                       <span>{t('editor.svgSourceMode')}</span>
@@ -897,7 +995,85 @@ export function CodeViewerSurface({
                 </>
               )}
 
-              {!isMediaPreviewActive && (
+              {availableViewers.length >= 2 && (
+                <>
+                  <div ref={openWithRef} className="ce-open-with-wrap">
+                    <button
+                      ref={openWithTriggerRef}
+                      type="button"
+                      className="ce-btn"
+                      aria-haspopup="menu"
+                      aria-expanded={openWithOpen}
+                      aria-label={t('editor.openWithAria')}
+                      title={t('editor.openWithAria')}
+                      onClick={() => setOpenWithOpen((prev) => !prev)}
+                    >
+                      <Layers size={12} aria-hidden="true" />
+                      <span>{t('editor.openWith')}</span>
+                      <ChevronDown size={11} aria-hidden="true" />
+                    </button>
+                    {openWithOpen && (
+                      <div className="ce-open-with-menu" role="menu">
+                        {availableViewers.map((viewer) => {
+                          const isCurrent = viewer.id === activeViewerId;
+                          const isDefault = preferredViewerId === viewer.id;
+                          return (
+                            <button
+                              key={viewer.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={isCurrent}
+                              className="ce-open-with-item"
+                              data-active={isCurrent ? 'true' : 'false'}
+                              onClick={() => selectViewerForActiveTab(viewer.id)}
+                            >
+                              <span className="ce-open-with-item-left">
+                                <span className="ce-open-with-check" aria-hidden="true">
+                                  {isCurrent ? <Check size={11} /> : null}
+                                </span>
+                                <span>{getViewerDisplayLabel(viewer)}</span>
+                              </span>
+                              {isDefault && (
+                                <span className="ce-open-with-badge">
+                                  {t('editor.viewerDefaultBadge')}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                        {fileExt && sdk.ui.setPreferredFileViewer && (
+                          <>
+                            <div className="ce-open-with-sep" role="separator" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="ce-open-with-item"
+                              onClick={() => {
+                                sdk.ui.setPreferredFileViewer?.(
+                                  fileExt,
+                                  preferredViewerId === activeViewerId ? null : activeViewerId,
+                                );
+                                setOpenWithOpen(false);
+                              }}
+                            >
+                              <span className="ce-open-with-item-left">
+                                <span>
+                                  {preferredViewerId === activeViewerId
+                                    ? t('editor.resetDefaultForExt', { ext: fileExt })
+                                    : t('editor.setDefaultForExt', { ext: fileExt })}
+                                </span>
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
+              )}
+
+              {isCodeEditorActive && (
                 <>
                   {canSave && (
                     <button
@@ -1230,7 +1406,7 @@ export function CodeViewerSurface({
                         type="button"
                         className="ce-btn"
                         onClick={() =>
-                          setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
+                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
                         }
                       >
                         {t('editor.mediaOpenSource')}
@@ -1261,7 +1437,7 @@ export function CodeViewerSurface({
                         type="button"
                         className="ce-btn"
                         onClick={() =>
-                          setSvgViewModes((prev) => ({ ...prev, [filePath]: 'source' }))
+                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
                         }
                       >
                         {t('editor.mediaOpenSource')}
@@ -1311,6 +1487,41 @@ export function CodeViewerSurface({
                 />
               </div>
             )
+          ) : isMarkdownPreviewActive ? (
+            error ? (
+              <div className="ce-error-box">{error}</div>
+            ) : !FilePreview ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <p className="ce-media-state-desc">{t('editor.mediaUnavailable')}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="ce-media-preview-shell">
+                <FilePreview
+                  key={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  id={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  name={basename(filePath)}
+                  text={content}
+                  fileType="markdown"
+                  className="ce-media-preview-host"
+                />
+              </div>
+            )
+          ) : isCustomViewerActive && activeViewer?.customViewer ? (
+            <div className="ce-custom-viewer-shell">
+              {activeViewer.customViewer.render({
+                filePath,
+                fileName: basename(filePath),
+                projectId: projectId ?? null,
+                rawUrl: rawMediaUrl,
+                mimeType: fileMeta.mimeType,
+                sizeBytes: fileSize,
+                content: fileMeta.isMedia ? undefined : content,
+                onReload: () => setReloadNonce((n) => n + 1),
+              }) as ReactNode}
+            </div>
           ) : error ? (
             <div className="ce-error-box">{error}</div>
           ) : (

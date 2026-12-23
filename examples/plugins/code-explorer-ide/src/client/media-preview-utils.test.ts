@@ -1,15 +1,21 @@
 /**
- * @file 验证 Code Explorer IDE 编辑器文件类型分流、SVG 预览/源码切换与原始媒体 URL 构造逻辑。
- * @implementation 覆盖全量图片、SVG、视频、音频、PDF 与源码扩展名分流，验证大小写无关性、SVG 模式切换与超大文件阈值判断。
- * @updated 2026-12-22T18:28:00-08:00
+ * @file 验证 Code Explorer IDE 编辑器文件类型分流、通用多查看器解析（Open With）、SVG/Markdown 预览切换与原始媒体 URL 构造逻辑。
+ * @implementation 覆盖全量图片、SVG、视频、音频、PDF、Markdown 与源码扩展名分流，验证多查看器优先级、用户默认偏好与单标签覆盖。
+ * @updated 2026-12-22T19:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildRawProjectFileUrl,
+  BUILTIN_VIEWER_CODE,
+  BUILTIN_VIEWER_MARKDOWN,
+  BUILTIN_VIEWER_MEDIA,
   classifyEditorFile,
+  extractFileExtension,
   isOversizedMediaFile,
   MAX_INLINE_MEDIA_PREVIEW_BYTES,
+  resolveActiveViewerId,
+  resolveAvailableViewers,
   shouldRenderMediaPreview,
 } from './media-preview-utils';
 
@@ -78,6 +84,61 @@ test('shouldRenderMediaPreview honors SVG preview/source toggle while keeping bi
   assert.equal(shouldRenderMediaPreview('icon.svg', 'preview'), true);
   assert.equal(shouldRenderMediaPreview('icon.svg', 'source'), false);
   assert.equal(shouldRenderMediaPreview('src/app.tsx', 'preview'), false);
+});
+
+test('resolveAvailableViewers and resolveActiveViewerId handle SVG, Markdown, binary media, and plugin viewers', () => {
+  const customViewer = {
+    id: 'plugin.excalidraw',
+    pluginId: 'community.excalidraw',
+    label: 'Excalidraw Canvas',
+    priority: 120,
+    render: () => null,
+  };
+
+  assert.equal(extractFileExtension('docs/README.MD'), 'md');
+
+  const svgViewers = resolveAvailableViewers('assets/icon.svg', []);
+  assert.deepEqual(
+    svgViewers.map((v) => v.id),
+    [BUILTIN_VIEWER_MEDIA, BUILTIN_VIEWER_CODE],
+  );
+
+  const mdViewers = resolveAvailableViewers('docs/guide.md', []);
+  assert.deepEqual(
+    mdViewers.map((v) => v.id),
+    [BUILTIN_VIEWER_CODE, BUILTIN_VIEWER_MARKDOWN],
+  );
+
+  const customJsonViewers = resolveAvailableViewers('diagram.excalidraw', [customViewer]);
+  assert.deepEqual(
+    customJsonViewers.map((v) => v.id),
+    [BUILTIN_VIEWER_CODE, 'plugin.excalidraw'],
+  );
+
+  assert.equal(
+    resolveActiveViewerId({
+      availableViewers: mdViewers,
+      tabOverrideId: null,
+      preferredViewerId: BUILTIN_VIEWER_MARKDOWN,
+    }),
+    BUILTIN_VIEWER_MARKDOWN,
+  );
+  assert.equal(
+    resolveActiveViewerId({
+      availableViewers: mdViewers,
+      tabOverrideId: BUILTIN_VIEWER_CODE,
+      preferredViewerId: BUILTIN_VIEWER_MARKDOWN,
+    }),
+    BUILTIN_VIEWER_CODE,
+  );
+  assert.equal(
+    resolveActiveViewerId({
+      availableViewers: mdViewers,
+      tabOverrideId: 'nonexistent.viewer',
+      preferredViewerId: null,
+    }),
+    BUILTIN_VIEWER_CODE,
+  );
 });
 
 test('buildRawProjectFileUrl encodes project/path, adds cache-bust nonce, and rejects external paths', () => {

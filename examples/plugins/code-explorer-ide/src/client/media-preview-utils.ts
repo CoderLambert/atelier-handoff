@@ -1,12 +1,19 @@
 /**
- * @file 提供 Code Explorer IDE 媒体/二进制文件类型分流、SVG 预览/源码模式判定与原始流 URL 构造工具。
- * @implementation 按扩展名精确识别图片、SVG、视频、音频与 PDF 文件，确保非文本媒体跳过 Monaco 挂载并直连受控 /files/raw 端点。
- * @updated 2026-12-22T18:30:00-08:00
+ * @file 提供 Code Explorer IDE 媒体/二进制文件类型分流、通用多查看器解析（Open With）与原始流 URL 构造工具。
+ * @implementation 按扩展名精确识别图片、SVG、视频、音频、PDF 与 Markdown 文件，结合宿主 FileViewerRegistry 动态解析可用查看器与默认偏好。
+ * @updated 2026-12-22T19:12:00-08:00
  */
-import type { AtelierHostFilePreviewProps } from '@atelier/plugin-sdk';
+import type {
+  AtelierHostFilePreviewProps,
+  AtelierRegisteredFileViewer,
+} from '@atelier/plugin-sdk';
 
 export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf';
 export type SvgViewMode = 'preview' | 'source';
+
+export const BUILTIN_VIEWER_MEDIA = 'builtin.media-preview';
+export const BUILTIN_VIEWER_MARKDOWN = 'builtin.markdown-preview';
+export const BUILTIN_VIEWER_CODE = 'builtin.code-editor';
 
 export const MAX_INLINE_MEDIA_PREVIEW_BYTES = 100 * 1024 * 1024;
 
@@ -150,13 +157,21 @@ const MEDIA_EXTENSION_MAP: Readonly<Record<string, MediaDescriptor>> = Object.fr
 export interface ClassifiedEditorFile {
   readonly kind: EditorFileKind;
   readonly isMedia: boolean;
+  readonly isMarkdown: boolean;
   readonly supportsSourceToggle: boolean;
   readonly mimeType: string;
   readonly label: string;
   readonly previewFileType?: AtelierHostFilePreviewProps['fileType'];
 }
 
-function extractExtension(filePath: string): string {
+export interface EditorViewerOption {
+  readonly id: string;
+  readonly kind: 'media' | 'markdown' | 'code' | 'custom';
+  readonly customLabel?: string;
+  readonly customViewer?: AtelierRegisteredFileViewer;
+}
+
+export function extractFileExtension(filePath: string): string {
   const normalized = filePath.replace(/\\/gu, '/');
   const name = normalized.slice(normalized.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
@@ -165,25 +180,75 @@ function extractExtension(filePath: string): string {
 }
 
 export function classifyEditorFile(filePath: string): ClassifiedEditorFile {
-  const ext = extractExtension(filePath);
+  const ext = extractFileExtension(filePath);
   const descriptor = ext ? MEDIA_EXTENSION_MAP[ext] : undefined;
   if (!descriptor) {
+    const isMarkdown = ext === 'md' || ext === 'markdown';
     return {
       kind: 'code',
       isMedia: false,
+      isMarkdown,
       supportsSourceToggle: false,
-      mimeType: 'text/plain',
+      mimeType: isMarkdown ? 'text/markdown' : 'text/plain',
       label: ext ? ext.toUpperCase() : 'TEXT',
     };
   }
   return {
     kind: descriptor.kind,
     isMedia: true,
+    isMarkdown: false,
     supportsSourceToggle: descriptor.supportsSourceToggle,
     mimeType: descriptor.mimeType,
     label: descriptor.label,
     previewFileType: descriptor.previewFileType,
   };
+}
+
+export function resolveAvailableViewers(
+  filePath: string,
+  customViewers: readonly AtelierRegisteredFileViewer[],
+): readonly EditorViewerOption[] {
+  const info = classifyEditorFile(filePath);
+  const customOptions: EditorViewerOption[] = customViewers.map((viewer) => ({
+    id: viewer.id,
+    kind: 'custom',
+    customLabel: viewer.label,
+    customViewer: viewer,
+  }));
+
+  if (info.kind === 'svg') {
+    return [
+      { id: BUILTIN_VIEWER_MEDIA, kind: 'media' },
+      ...customOptions,
+      { id: BUILTIN_VIEWER_CODE, kind: 'code' },
+    ];
+  }
+  if (info.isMedia) {
+    return [{ id: BUILTIN_VIEWER_MEDIA, kind: 'media' }, ...customOptions];
+  }
+  if (info.isMarkdown) {
+    return [
+      { id: BUILTIN_VIEWER_CODE, kind: 'code' },
+      { id: BUILTIN_VIEWER_MARKDOWN, kind: 'markdown' },
+      ...customOptions,
+    ];
+  }
+  return [{ id: BUILTIN_VIEWER_CODE, kind: 'code' }, ...customOptions];
+}
+
+export function resolveActiveViewerId(params: {
+  readonly availableViewers: readonly EditorViewerOption[];
+  readonly tabOverrideId: string | null | undefined;
+  readonly preferredViewerId: string | null | undefined;
+}): string {
+  const { availableViewers, tabOverrideId, preferredViewerId } = params;
+  if (tabOverrideId && availableViewers.some((viewer) => viewer.id === tabOverrideId)) {
+    return tabOverrideId;
+  }
+  if (preferredViewerId && availableViewers.some((viewer) => viewer.id === preferredViewerId)) {
+    return preferredViewerId;
+  }
+  return availableViewers[0]?.id ?? BUILTIN_VIEWER_CODE;
 }
 
 export function shouldRenderMediaPreview(

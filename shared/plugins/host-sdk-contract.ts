@@ -311,6 +311,34 @@ export interface AtelierHostFilePreviewProps {
   readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
 }
 
+export interface AtelierFileViewerRenderProps {
+  readonly filePath: string;
+  readonly fileName: string;
+  readonly projectId: string | null;
+  readonly rawUrl: string | null;
+  readonly mimeType?: string;
+  readonly sizeBytes?: number;
+  readonly content?: string;
+  readonly onReload?: () => void;
+}
+
+export interface AtelierFileViewerRegistration {
+  readonly id: string;
+  readonly label: string;
+  readonly extensions?: readonly string[];
+  readonly priority?: number;
+  readonly match?: (filePath: string) => boolean;
+  readonly render: (props: AtelierFileViewerRenderProps) => unknown;
+}
+
+export interface AtelierRegisteredFileViewer {
+  readonly id: string;
+  readonly pluginId: string;
+  readonly label: string;
+  readonly priority: number;
+  readonly render: (props: AtelierFileViewerRenderProps) => unknown;
+}
+
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
@@ -372,6 +400,11 @@ export interface AtelierHostUiApi {
   openSurface(request: OpenPluginSurfaceRequest): string;
   closeSurface(surfaceId: string, resourceKey?: string): void;
   focusSlot?(slot: 'ide-sidebar' | 'ide-bottom-panel', contributionId?: string): boolean;
+  registerFileViewer?(registration: AtelierFileViewerRegistration): () => void;
+  getFileViewers?(filePath: string): readonly AtelierRegisteredFileViewer[];
+  subscribeFileViewers?(listener: () => void): () => void;
+  getPreferredFileViewer?(extension: string): string | null;
+  setPreferredFileViewer?(extension: string, viewerId: string | null): void;
   toast(options: PluginToastOptions): () => void;
   readonly components: Readonly<AtelierHostUiPrimitives>;
 }
