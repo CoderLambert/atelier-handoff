@@ -85,7 +85,7 @@ export default function CodeEditorMonaco({
   onNavigationJump,
   onCursorChange,
   onSelectionChange,
-  onFindReferences,
+  onFindReferences: _onFindReferences,
   onMarkersChange,
   editorActionRequest,
   onVimCommand,
@@ -117,7 +117,6 @@ export default function CodeEditorMonaco({
     readonly column: number;
   } | null>(null);
   const onSelectionChangeRef = useRef(onSelectionChange);
-  const onFindReferencesRef = useRef(onFindReferences);
   const onMarkersChangeRef = useRef(onMarkersChange);
   const onVimCommandRef = useRef(onVimCommand);
   const filePathRef = useRef(filePath);
@@ -134,7 +133,6 @@ export default function CodeEditorMonaco({
   onCursorChangeRef.current = onCursorChange;
   contentReadyRef.current = contentReady;
   onSelectionChangeRef.current = onSelectionChange;
-  onFindReferencesRef.current = onFindReferences;
   onMarkersChangeRef.current = onMarkersChange;
   onVimCommandRef.current = onVimCommand;
   filePathRef.current = filePath;
@@ -709,21 +707,6 @@ export default function CodeEditorMonaco({
       statusBarNode: vimStatusBarRef.current,
       getCallbacks: () => ({
         onSave: () => triggerSaveWithFormat(editor),
-        onFindReferences: onFindReferencesRef.current
-          ? () => {
-              const cb = onFindReferencesRef.current;
-              const activePath = filePathRef.current;
-              const pos = editor.getPosition();
-              if (!cb || !activePath || !pos) return;
-              const target = { path: activePath, line: pos.lineNumber, column: pos.column };
-              const flush = lspHandleRef.current?.flushSyncNow();
-              if (flush) {
-                void flush.catch(() => undefined).finally(() => cb(target));
-              } else {
-                cb(target);
-              }
-            }
-          : undefined,
         onVimCommand: (cmd) => onVimCommandRef.current?.(cmd),
       }),
       getVimOptions: () => vimOptionsRef.current,
@@ -745,27 +728,6 @@ export default function CodeEditorMonaco({
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       triggerSaveWithFormat(editor);
     });
-
-    if (onFindReferencesRef.current) {
-      editor.addAction({
-        id: 'atelier.findReferences',
-        label: getTranslator('plugins')('code.findReferences'),
-        keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12],
-        run(ed) {
-          const cb = onFindReferencesRef.current;
-          const activePath = filePathRef.current;
-          const pos = ed.getPosition();
-          if (!cb || !activePath || !pos) return;
-          const target = { path: activePath, line: pos.lineNumber, column: pos.column };
-          const flush = lspHandleRef.current?.flushSyncNow();
-          if (flush) {
-            void flush.catch(() => undefined).finally(() => cb(target));
-          } else {
-            cb(target);
-          }
-        },
-      });
-    }
 
     editor.onDidChangeCursorPosition((ev) => {
       const nextPos = {

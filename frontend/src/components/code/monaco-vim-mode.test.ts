@@ -88,7 +88,17 @@ function createFakeVimHarness() {
     handler({ editor, dispose() {} });
   };
 
-  return { vimApi, vimModule, exHandlers, actions, mappings, unmapped, adapters, triggerKey, triggerEx };
+  return {
+    vimApi,
+    vimModule,
+    exHandlers,
+    actions,
+    mappings,
+    unmapped,
+    adapters,
+    triggerKey,
+    triggerEx,
+  };
 }
 
 function createFakeEditor() {
@@ -97,7 +107,7 @@ function createFakeEditor() {
     'editor.action.revealDefinition',
     'atelier.goToImplementation',
     'atelier.goToTypeDefinition',
-    'atelier.findReferences',
+    'editor.action.goToReferences',
     'editor.action.showHover',
     'atelier.prevDiagnostic',
     'atelier.nextDiagnostic',
@@ -165,11 +175,12 @@ test('registers Nvim LSP, diagnostic, history, leader, and Ex bindings idempoten
     'editor.action.revealDefinition',
     'atelier.goToImplementation',
     'atelier.goToTypeDefinition',
+    'editor.action.goToReferences',
     'editor.action.showHover',
     'atelier.prevDiagnostic',
     'atelier.nextDiagnostic',
   ]);
-  assert.deepEqual(events, ['find-refs']);
+  assert.deepEqual(events, []);
 
   // History navigation & <Space> leader workbench shortcuts
   harness.triggerKey('<C-o>', editor);
@@ -184,7 +195,6 @@ test('registers Nvim LSP, diagnostic, history, leader, and Ex bindings idempoten
   harness.triggerEx('quit', editor);
 
   assert.deepEqual(events, [
-    'find-refs',
     'cmd:nav-back',
     'cmd:nav-forward',
     'cmd:quick-open',
@@ -244,13 +254,21 @@ test('routes callbacks per editor instance and ignores callbacks after dispose',
   const h1 = mountMonacoVimMode({
     editor: first.editor,
     statusBarNode: null,
-    getCallbacks: () => ({ onSave: () => { hits.push('first'); } }),
+    getCallbacks: () => ({
+      onSave: () => {
+        hits.push('first');
+      },
+    }),
     loadModule: async () => harness.vimModule,
   });
   const h2 = mountMonacoVimMode({
     editor: second.editor,
     statusBarNode: null,
-    getCallbacks: () => ({ onSave: () => { hits.push('second'); } }),
+    getCallbacks: () => ({
+      onSave: () => {
+        hits.push('second');
+      },
+    }),
     loadModule: async () => harness.vimModule,
   });
   await Promise.all([h1.ready, h2.ready]);
@@ -353,7 +371,10 @@ test('extractMonacoVimModule preserves VimMode.Vim when VimMode is a class const
 });
 
 test('Vim extensions respect live per-editor toggle options for gcc, gt/gT, Esc :noh, and clipboard registers', async () => {
-  const registeredRegisters = new Map<string, { setText(text: string): void; toString(): string }>();
+  const registeredRegisters = new Map<
+    string,
+    { setText(text: string): void; toString(): string }
+  >();
   const exExecuted: string[] = [];
   const harness = createFakeVimHarness();
   harness.vimApi.defineRegister = (name, reg) => {
@@ -601,15 +622,30 @@ test('buildActiveVimCheatsheet dynamically reflects active Vim extensions, setti
   const snapshot = {
     projectId: null,
     items: [
-      { manifest: { id: 'builtin.vim-folding', kind: 'vim-extension' }, effectiveEnabled: false, effectiveSettings: {} },
-      { manifest: { id: 'builtin.vim-insert-escape', kind: 'vim-extension' }, effectiveEnabled: true, effectiveSettings: { sequence: 'jj' } },
-      { manifest: { id: 'builtin.vim-clipboard', kind: 'vim-extension' }, effectiveEnabled: true, effectiveSettings: { unnamedplus: true } },
+      {
+        manifest: { id: 'builtin.vim-folding', kind: 'vim-extension' },
+        effectiveEnabled: false,
+        effectiveSettings: {},
+      },
+      {
+        manifest: { id: 'builtin.vim-insert-escape', kind: 'vim-extension' },
+        effectiveEnabled: true,
+        effectiveSettings: { sequence: 'jj' },
+      },
+      {
+        manifest: { id: 'builtin.vim-clipboard', kind: 'vim-extension' },
+        effectiveEnabled: true,
+        effectiveSettings: { unnamedplus: true },
+      },
     ],
   } as Parameters<typeof buildActiveVimCheatsheet>[0];
 
   const activeOnly = buildActiveVimCheatsheet(snapshot);
   assert.equal(activeOnly.categories.length, 4);
-  assert.equal(activeOnly.entries.some((e) => e.extensionId === 'builtin.vim-folding'), false);
+  assert.equal(
+    activeOnly.entries.some((e) => e.extensionId === 'builtin.vim-folding'),
+    false,
+  );
 
   const escEntry = activeOnly.entries.find((e) => e.extensionId === 'builtin.vim-insert-escape');
   assert.deepEqual(escEntry?.keys, ['jj']);

@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  isAllowedExternalOpenUrl,
   isTrustedOriginUrl,
   isWorkbenchPermissionAllowed,
   isWorkbenchPermissionRequestAllowed,
@@ -43,4 +44,17 @@ test('window permission request enforces audio-only media and allows trusted cli
   assert.equal(isWorkbenchPermissionRequestAllowed('media', true, ['audio', 'video']), false);
   assert.equal(isWorkbenchPermissionRequestAllowed('clipboard-sanitized-write', false), false);
   assert.equal(isWorkbenchPermissionRequestAllowed('notifications', true), false);
+});
+
+test('isAllowedExternalOpenUrl allows only http/https URLs for system browser openExternal', () => {
+  assert.equal(
+    isAllowedExternalOpenUrl('https://developer.mozilla.org/docs/Web/API/Navigator/platform'),
+    true,
+  );
+  assert.equal(isAllowedExternalOpenUrl('http://localhost:3000/docs'), true);
+  assert.equal(isAllowedExternalOpenUrl('file:///etc/passwd'), false);
+  assert.equal(isAllowedExternalOpenUrl('javascript:alert(1)'), false);
+  assert.equal(isAllowedExternalOpenUrl('data:text/html,<h1>x</h1>'), false);
+  assert.equal(isAllowedExternalOpenUrl(''), false);
+  assert.equal(isAllowedExternalOpenUrl(undefined), false);
 });

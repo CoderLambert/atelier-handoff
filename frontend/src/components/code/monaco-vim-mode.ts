@@ -157,7 +157,10 @@ export function scrollEditorCursorTo(
       return;
     }
   } else if (position === 'top') {
-    if (typeof editor.getTopForLineNumber === 'function' && typeof editor.setScrollTop === 'function') {
+    if (
+      typeof editor.getTopForLineNumber === 'function' &&
+      typeof editor.setScrollTop === 'function'
+    ) {
       editor.setScrollTop(Math.max(0, editor.getTopForLineNumber(line)));
       return;
     }
@@ -285,15 +288,10 @@ export function registerAtelierNvimBindings(
   vimApi.mapCommand('gy', 'action', 'atelierGoToTypeDefinition', {}, NORMAL_CONTEXT);
 
   vimApi.defineAction('atelierFindReferences', (cm) => {
-    const callbacks = getEditorCallbacks(cm);
-    if (callbacks?.onFindReferences) {
-      callbacks.onFindReferences();
-      return;
-    }
     const editor = cm.editor;
     if (!editor) return;
-    if (editor.getAction('atelier.findReferences')) {
-      runMonacoAction(editor, 'atelier.findReferences');
+    if (editor.getAction('editor.action.goToReferences')) {
+      runMonacoAction(editor, 'editor.action.goToReferences');
       return;
     }
     runMonacoAction(editor, 'editor.action.referenceSearch.trigger');
@@ -424,7 +422,11 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
       }
       focusSub?.dispose();
       focusSub = null;
-      if (windowFocusHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      if (
+        windowFocusHandler &&
+        typeof window !== 'undefined' &&
+        typeof window.removeEventListener === 'function'
+      ) {
         window.removeEventListener('focus', windowFocusHandler);
         windowFocusHandler = null;
       }
