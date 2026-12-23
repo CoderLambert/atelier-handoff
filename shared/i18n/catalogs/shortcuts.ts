@@ -108,6 +108,10 @@ export const shortcuts = {
     'Common reserved keys are excluded. Adjust for shortcuts customized by your system or browser extensions.',
   ],
   editorSectionTitle: ['编辑器与 IDE 快捷键', 'Editor & IDE shortcuts'],
+  tabWorkbench: ['工作台快捷键', 'Workbench'],
+  tabEditor: ['编辑器与 IDE', 'Editor & IDE'],
+  searchPlaceholder: ['搜索操作或快捷键...', 'Filter actions or keys...'],
+  noMatchingShortcuts: ['没有匹配的快捷键。', 'No matching shortcuts.'],
   editorSectionDescription: [
     '仅在代码编辑器与 IDE 工作台内生效；可自由改键、停用或恢复默认。',
     'Active inside the code editor and IDE workbench. Rebind, disable, or reset individual commands.',

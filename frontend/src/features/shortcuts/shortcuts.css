@@ -61,9 +61,77 @@
   padding: 0;
   border: 0;
 }
+.shortcut-top-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--ui-surface-subtle, color-mix(in srgb, var(--ui-muted) 35%, transparent));
+}
+.shortcut-top-grid .settings-field-row {
+  padding-block: 4px;
+  border-bottom: 0;
+}
+.shortcut-top-grid .settings-field-row + .settings-field-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-border);
+}
+.shortcut-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+.shortcut-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+.shortcut-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: calc(var(--radius-md, 8px) - 2px);
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.shortcut-tab-btn:hover {
+  color: var(--ui-foreground);
+}
+.shortcut-tab-btn[data-active='true'] {
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.shortcut-tab-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+.shortcut-search-input {
+  width: 220px;
+  max-width: 100%;
+  min-height: var(--ui-size-sm);
+  font-size: var(--text-xs);
+}
 .shortcut-config-scroll {
   overflow-x: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
 }
 .shortcut-config-table {
   width: 100%;
@@ -73,10 +141,13 @@
 }
 .shortcut-config-table th,
 .shortcut-config-table td {
-  padding: 12px 8px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--ui-border);
   text-align: start;
-  vertical-align: top;
+  vertical-align: middle;
+}
+.shortcut-config-table tbody tr:hover {
+  background: color-mix(in srgb, var(--ui-muted) 45%, transparent);
 }
 .shortcut-config-table th:first-child {
   padding-inline-start: 0;
@@ -130,11 +201,24 @@
   margin: 12px 0 0;
 }
 .shortcut-settings-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding-block: 8px;
+  padding: 10px 4px;
+  margin-top: 8px;
+  border-top: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-background) 92%, transparent);
+  backdrop-filter: blur(6px);
+}
+.shortcut-empty-row {
+  padding: 20px 8px;
+  text-align: center;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-sm);
 }
 .shortcut-save-status {
   flex: 1;
