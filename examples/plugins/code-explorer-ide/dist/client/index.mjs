@@ -4,7 +4,7 @@
 import { useCallback as useCallback9, useEffect as useEffect9, useMemo as useMemo12, useState as useState10 } from "react";
 
 // examples/plugins/code-explorer-ide/src/client/styles.css
-var styles_default = "[data-plugin-id='community.code-explorer-ide'] {\n  --ce-radius: var(--radius-sm, 6px);\n  --ce-bg: var(--ui-background);\n  --ce-fg: var(--ui-foreground);\n  --ce-card: var(--ui-card, var(--ui-background));\n  --ce-sidebar: var(--ui-sidebar, var(--ui-background));\n  --ce-muted: var(--ui-muted);\n  --ce-muted-fg: var(--ui-muted-foreground);\n  --ce-hover: var(--ui-accent);\n  --ce-active: var(--ui-selected);\n  --ce-primary: var(--ui-primary);\n  --ce-primary-fg: var(--ui-primary-foreground);\n  --ce-border: var(--ui-border);\n  --ce-success: var(--ui-success);\n  --ce-warning: var(--ui-warning);\n  --ce-destructive: var(--ui-destructive);\n  --ce-info: var(--ui-info);\n  --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --ce-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--ce-fg);\n  font-family: var(--ce-font-body);\n}\n\n/* \u2500\u2500 Shared Controls \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: inherit;\n  border-radius: var(--ce-radius);\n  padding: 2px 7px;\n  height: 24px;\n  font-size: 11px;\n  font-weight: 450;\n  line-height: 1.3;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {\n  background: var(--ce-primary);\n  color: var(--ce-primary-fg);\n  border-color: var(--ce-primary);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 5px;\n  cursor: pointer;\n  padding: 0;\n  flex-shrink: 0;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {\n  width: 18px;\n  height: 18px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  font-family: var(--ce-font-body);\n  outline: none;\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {\n  padding-right: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--find {\n  width: 148px;\n  height: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--search {\n  flex: 1;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--ce-radius) + 1px);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {\n  height: 20px;\n  padding: 0 7px;\n  border-radius: calc(var(--ce-radius) - 2px);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  color: var(--ce-fg);\n  font-weight: 550;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n/* \u2500\u2500 Rows & Tree \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  width: 100%;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row[data-active='true'] {\n  background: var(--ce-active);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label--compact {\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n  opacity: 0;\n  transition: opacity 100ms ease;\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n/* \u2500\u2500 Pills, Badges & Dots \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 5px;\n  min-width: 16px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--muted {\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--active {\n  background: var(--ce-active);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--success {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--warning {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--destructive {\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--info {\n  color: var(--ce-info);\n  background: color-mix(in srgb, var(--ce-info) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--warning {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--success {\n  background: var(--ce-success);\n}\n\n/* \u2500\u2500 File & Folder Icon Accents \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-muted {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-folder-icon {\n  color: var(--ce-info);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon {\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--ts {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--js,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--json {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--css {\n  color: color-mix(in srgb, var(--ce-info) 65%, var(--ce-destructive));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--py {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--rs {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--md,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--default {\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Sidebar Explorer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-sidebar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-sticky {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--ce-sidebar);\n  padding: 2px 0 6px;\n  border-bottom: 1px solid var(--ce-border);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-clear {\n  position: absolute;\n  right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-loading-row {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-block: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding: 8px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error {\n  font-size: 11px;\n  color: var(--ce-destructive);\n  padding: 2px 4px;\n}\n\n/* \u2500\u2500 Surfaces (CodeViewer, Search) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n}\n\n/* \u2500\u2500 Workspace Search \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {\n  padding: 6px 8px;\n  min-width: 0;\n  width: 100%;\n  box-sizing: border-box;\n  overflow-x: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {\n  flex-direction: column;\n  align-items: stretch;\n  min-width: 0;\n  width: 100%;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {\n  justify-content: space-between;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n  padding-right: 2px;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);\n  border-radius: 999px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {\n  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group {\n  flex-shrink: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 8px;\n  background: var(--ce-muted);\n  font-size: 11px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match {\n  border-radius: 0;\n  padding: 3px 8px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-line {\n  color: var(--ce-muted-fg);\n  min-width: 34px;\n  text-align: right;\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Status Bar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-status-bar {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {\n  font-family: var(--ce-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-left: 2px;\n}\n\n/* \u2500\u2500 Monaco Editable Surface, Conflict Banner & Problems Drawer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {\n  flex: 1 1 0;\n  min-height: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono,\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc,\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {\n  background: var(--ce-destructive);\n  color: var(--ui-destructive-foreground, #ffffff);\n  border-color: var(--ce-destructive);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  height: 20px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 550;\n  white-space: nowrap;\n  flex-shrink: 0;\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-trigger,\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  padding: 0 6px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--error {\n  color: var(--ce-destructive);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--warning {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 7px 10px;\n  margin-bottom: 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy svg {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-bottom-slot {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {\n  display: flex;\n  flex-direction: column;\n  margin-top: 2px;\n  max-height: 210px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  overflow: hidden;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer--embedded {\n  margin-top: 0;\n  max-height: none;\n  flex: 1 1 auto;\n  min-height: 0;\n  height: 100%;\n  width: 100%;\n  border: none;\n  border-radius: 0;\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-list {\n  overflow-y: auto;\n  padding: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-empty {\n  padding: 16px 12px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group + .ce-problems-group {\n  margin-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 6px;\n  font-size: 11px;\n  font-weight: 550;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path {\n  font-family: var(--ce-font-mono);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--info,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--hint {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-message {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-code {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-icon-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {\n  color: #0284c7;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-file-icon--go {\n  color: #38bdf8;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  display: flex;\n  align-items: stretch;\n  gap: 4px;\n  min-width: 0;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  display: flex;\n  align-items: stretch;\n  gap: 2px;\n  flex: 1;\n  min-width: 0;\n  overflow-x: auto;\n  padding: 2px 2px 0;\n  scrollbar-width: thin;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 5px 6px 5px 9px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n  line-height: 1.3;\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab {\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-label {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 16px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {\n  background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);\n  color: #b91c1c;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: #92400e;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--error,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--error {\n  color: #fca5a5;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--warning,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--warning {\n  color: #fcd34d;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  margin-right: 4px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:hover {\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-close-confirm-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 6px 10px;\n  margin-bottom: 8px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-editor {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex: 1;\n  min-height: 220px;\n  font-size: 13px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-origin {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 280px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path {\n  font-family: var(--ce-font-mono);\n  font-size: 12px;\n  font-weight: 550;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error-box {\n  padding: 12px;\n  border: 1px solid color-mix(in srgb, var(--ce-destructive) 40%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, var(--ce-card));\n  color: var(--ce-destructive);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 4px 2px 0;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 UI Final Review Polish: Toolbar Hierarchy, Tab Disambiguation, Reference Previews & A11y \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-clean {\n  color: var(--ce-muted-fg);\n  border-color: var(--ce-border);\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-copied='true'] {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  flex-wrap: nowrap;\n  gap: 10px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-path-group {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-file {\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-meta {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-divider {\n  width: 1px;\n  height: 14px;\n  margin: 0 3px;\n  background: var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-dir {\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n  opacity: 0.85;\n  max-width: 88px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  opacity: 0;\n  transition:\n    opacity 100ms ease,\n    background-color 100ms ease,\n    color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-dirty='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap:focus-within\n  .ce-editor-tab-close {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs-overflow {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  padding: 0 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-menu {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 30;\n  min-width: 176px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  box-shadow: 0 6px 18px var(--ui-shadow, rgb(0 0 0 / 0.12));\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-header {\n  padding: 3px 8px 4px;\n  font-size: 10.5px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  border-bottom: 1px solid var(--ce-border);\n  margin-bottom: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  padding: 5px 8px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:disabled {\n  opacity: 0.45;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-name {\n  color: var(--ce-fg);\n  font-weight: 600;\n  margin-right: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-snippet {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-fallback {\n  font-size: 11.5px;\n  color: var(--ce-muted-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 100ms ease,\n    color 100ms ease,\n    border-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync--dirty {\n  color: var(--ce-warning);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] .ce-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item .ce-row-actions {\n  padding-right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-reset {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  height: 22px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n@media (max-width: 900px) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n    flex-wrap: wrap;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close,\n  [data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {\n  height: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);\n  border-radius: 999px;\n}\n\n/* \u2500\u2500 Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 15px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-icon {\n  position: absolute;\n  left: 8px;\n  color: var(--ce-muted-fg);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--with-icon {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 2px 0;\n  min-height: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-title {\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.06em;\n  color: var(--ce-muted-fg);\n  user-select: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions .ce-icon-btn:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  gap: 0;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-branch {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  min-height: 26px;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true']::before {\n  content: '';\n  position: absolute;\n  left: 0;\n  top: 4px;\n  bottom: 4px;\n  width: 2.5px;\n  border-radius: 0 2px 2px 0;\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  min-height: 26px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] .ce-tree-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row .ce-row-actions {\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-indent-guide {\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  width: 1px;\n  background: color-mix(in srgb, var(--ce-border) 75%, transparent);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  width: 12px;\n  text-align: center;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--success {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--destructive {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--info {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pinned-dir {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 110px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap {\n  position: relative;\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding-top: 3px;\n  padding-bottom: 3px;\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap > svg {\n  margin-top: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input-col {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n  width: 100%;\n  min-width: 0;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ce-primary);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 12px;\n  font-family: var(--ce-font-mono);\n  outline: none;\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-primary) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input[aria-invalid='true'] {\n  border-color: var(--ce-destructive);\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-error {\n  font-size: 10.5px;\n  line-height: 1.3;\n  color: var(--ce-destructive);\n}\n\n/* \u2500\u2500 Portal Context Menu & Controlled Confirmation Dialog \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-portal-layer {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-menu {\n  position: fixed;\n  pointer-events: auto;\n  min-width: 224px;\n  max-height: calc(100vh - 16px);\n  overflow-y: auto;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 8px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 10px 28px var(--ui-shadow, rgb(0 0 0 / 0.16));\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled:hover {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row--cut {\n  opacity: 0.55;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger:hover {\n  background: color-mix(in srgb, var(--ce-destructive) 12%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-kbd {\n  margin-left: auto;\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-sep {\n  height: 1px;\n  margin: 3px 4px;\n  background: var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-dialog-backdrop {\n  pointer-events: auto;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 16px;\n  background: rgb(0 0 0 / 0.42);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog {\n  width: min(420px, 100%);\n  border-radius: 10px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 42px var(--ui-shadow, rgb(0 0 0 / 0.24));\n  padding: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-header {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-warn-icon {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-text {\n  margin: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-path {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  background: var(--ce-muted);\n  padding: 1px 5px;\n  border-radius: 4px;\n  word-break: break-all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-box {\n  padding: 8px 10px;\n  border-radius: 6px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 42%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-list {\n  margin: 5px 0 0;\n  padding-left: 16px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer .ce-btn {\n  height: 28px;\n  padding: 0 11px;\n  font-size: 12px;\n}\n\n/* \u2500\u2500 Connected Editor Tab Bar & Slim Breadcrumb Strip (v3) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  background: var(--ce-muted);\n  border-bottom: 1px solid var(--ce-border);\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  padding: 3px 4px 0;\n  overflow-y: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-bg);\n  border-color: var(--ce-border);\n  margin-bottom: -1px;\n  padding-bottom: 1px;\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  min-height: 29px;\n  padding: 2px 8px;\n  background: var(--ce-bg);\n  border-bottom: 1px solid var(--ce-border);\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumbs {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  min-width: 0;\n  overflow: hidden;\n  font-size: 11.5px;\n  line-height: 1.3;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-seg {\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-sep {\n  color: var(--ce-muted-fg);\n  opacity: 0.65;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-current {\n  color: var(--ce-fg);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  border-color: color-mix(in srgb, var(--ce-warning) 42%, transparent);\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-warning) 24%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor .ce-editor-shell {\n  border-top: none;\n  border-radius: 0 0 var(--ce-radius) var(--ce-radius);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-tree-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-context-item,\n  [data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Batch P0-2: Workspace Search & Safe Replace \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row--replace {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-toggle-replace {\n  width: 20px;\n  height: 24px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--replace {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--filter {\n  flex: 1 1 auto;\n  width: 100%;\n  min-width: 0;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flags {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flag-btn {\n  min-width: 24px;\n  padding: 0 5px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-word-glyph {\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filters {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  padding: 6px 0 2px 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-field {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 9%, var(--ce-card));\n  font-size: 11.5px;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-hdr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-note {\n  margin: 0;\n  font-size: 11px;\n  line-height: 1.45;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-dirty {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-status {\n  flex-shrink: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  font-size: 10px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  border-top: 1px solid color-mix(in srgb, var(--ce-border) 50%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row .ce-search-match {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn {\n  margin-right: 4px;\n  flex-shrink: 0;\n  opacity: 0.72;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-search-match-row:hover\n  .ce-search-match-replace-btn,\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn:focus-visible {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: inherit;\n  border-radius: 2px;\n  padding: 0 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--del {\n  background: color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n  text-decoration: line-through;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--ins {\n  background: color-mix(in srgb, var(--ce-success) 20%, transparent);\n  color: var(--ce-success);\n  text-decoration: none;\n  margin-left: 2px;\n}\n\n/* \u2500\u2500 P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-qo-anchor {\n  display: inline-flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 9px;\n  border: 1px solid var(--ce-border);\n  border-radius: 6px;\n  background: var(--ce-card);\n  color: var(--ce-muted-fg);\n  font-size: 11.5px;\n  line-height: 1;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger-label {\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-kbd {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  line-height: 1.2;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-qo-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 1200;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 64px 16px 24px;\n  background: color-mix(in srgb, var(--ce-fg) 22%, transparent);\n  backdrop-filter: blur(2px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-dialog {\n  width: min(620px, 100%);\n  max-height: min(520px, calc(100vh - 96px));\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ce-border);\n  border-radius: 10px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 48px color-mix(in srgb, var(--ce-fg) 20%, transparent);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 13px;\n  line-height: 1.4;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 6px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item[data-selected='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-main {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-name {\n  font-weight: 550;\n  color: var(--ce-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-dir {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: var(--ce-primary);\n  border-radius: 2px;\n  padding: 0 1px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-pin-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-git-badge {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 600;\n  color: var(--ce-warning);\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-empty,\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status {\n  padding: 20px 14px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer-hints {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 P1: Collapsible Outline Panel, AI-Modified Badges & Quote-to-Chat Button \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote {\n  color: var(--ce-primary);\n  border-color: color-mix(in srgb, var(--ce-primary) 35%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-primary) 8%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote:hover {\n  background: color-mix(in srgb, var(--ce-primary) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-group {\n  margin-bottom: 8px;\n  padding-bottom: 6px;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header--compact {\n  padding: 2px 6px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-section {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n  max-height: 75%;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer {\n  position: absolute;\n  top: -3px;\n  left: 0;\n  right: 0;\n  height: 7px;\n  cursor: row-resize;\n  z-index: 4;\n  touch-action: none;\n  outline: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer::after {\n  content: '';\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 2px;\n  height: 2px;\n  background: transparent;\n  transition: background 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:hover::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:focus-visible::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer[data-resizing='true']::after {\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-count {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-body {\n  display: flex;\n  flex-direction: column;\n  min-height: 80px;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter-wrap {\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter {\n  width: 100%;\n  height: 22px;\n  padding: 0 6px;\n  border: 1px solid var(--ce-border);\n  border-radius: 5px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  outline: none;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 3px 4px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 24px;\n  padding-right: 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 15px;\n  border-radius: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  flex-shrink: 0;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--fn {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--cls {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--iface {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--heading {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 10%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-line {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-empty {\n  padding: 10px 10px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Editor Extensions Sidebar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-sidebar {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  min-width: 0;\n  background: var(--ce-sidebar);\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 10px 6px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title {\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-count {\n  font-size: 10px;\n  font-weight: 550;\n  font-variant-numeric: tabular-nums;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-controls {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-bar {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 4px 6px;\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:hover:not(:disabled) {\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-input {\n  width: 100%;\n  min-width: 0;\n  padding-right: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-clear {\n  position: absolute;\n  right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tabs {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab {\n  border: 1px solid var(--ce-border);\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 999px;\n  padding: 2px 8px;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 40%, var(--ce-border));\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 9px 10px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-enabled='false'] {\n  opacity: 0.78;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-heading {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  line-height: 1.3;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badges {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--rec {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--override {\n  background: color-mix(in srgb, var(--ce-warning) 18%, transparent);\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-desc {\n  font-size: 11px;\n  line-height: 1.42;\n  color: var(--ce-muted-fg);\n  word-break: break-word;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-footer {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-actions {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 4px;\n  margin-left: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-lang-tag {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 999px;\n  flex-shrink: 0;\n  background: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='ok'] .ce-ext-status-dot {\n  background: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='warn'] .ce-ext-status-dot {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='err'] .ce-ext-status-dot {\n  background: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-version {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-restart-btn {\n  height: 22px;\n  padding: 0 7px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 30px;\n  height: 17px;\n  padding: 2px;\n  border-radius: 999px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition:\n    background-color 140ms ease,\n    border-color 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch[data-checked='true'] {\n  background: var(--ce-primary);\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n  width: 11px;\n  height: 11px;\n  border-radius: 999px;\n  background: var(--ce-card);\n  transform: translateX(0);\n  transition: transform 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-switch[data-checked='true']\n  .ce-ext-switch-thumb {\n  background: var(--ce-primary-fg);\n  transform: translateX(13px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-bar {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 4px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-hint {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 6px 4px 8px;\n  border-radius: calc(var(--ce-radius) - 1px);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-cmd {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  line-height: 1.35;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1 1 auto;\n  min-width: 0;\n  user-select: all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn {\n  height: 20px;\n  padding: 0 6px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn[data-copied='true'] {\n  color: var(--ce-success);\n  border-color: color-mix(in srgb, var(--ce-success) 45%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-error-note {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, transparent);\n  padding: 4px 6px;\n  border-radius: 4px;\n  word-break: break-word;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-tab,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 8px;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-label {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-desc {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-group {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn {\n  flex: 1 1 auto;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 6px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 24px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-installing='true'] {\n  border-color: color-mix(in srgb, var(--ce-primary) 42%, var(--ce-border));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='installing'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-status[data-tone='installing']\n  .ce-ext-status-dot {\n  background: transparent;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner {\n  display: inline-block;\n  width: 10px;\n  height: 10px;\n  border-radius: 999px;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-elapsed {\n  font-family: var(--ce-font-mono);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-track {\n  position: relative;\n  height: 3px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, var(--ce-muted));\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 38%;\n  border-radius: 999px;\n  background: var(--ce-primary);\n  animation: ce-ext-indeterminate 1.3s ease-in-out infinite;\n}\n\n@keyframes ce-ext-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes ce-ext-indeterminate {\n  0% {\n    transform: translateX(-110%);\n  }\n  100% {\n    transform: translateX(320%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide']\n    .ce-ext-status[data-tone='installing']\n    .ce-ext-status-dot,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    animation: none;\n  }\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    width: 100%;\n    opacity: 0.65;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item[data-active='true'],\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match[data-active='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 34px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='function'],\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='method'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-line {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n";
+var styles_default = "[data-plugin-id='community.code-explorer-ide'] {\n  --ce-radius: var(--radius-sm, 6px);\n  --ce-bg: var(--ui-background);\n  --ce-fg: var(--ui-foreground);\n  --ce-card: var(--ui-card, var(--ui-background));\n  --ce-sidebar: var(--ui-sidebar, var(--ui-background));\n  --ce-muted: var(--ui-muted);\n  --ce-muted-fg: var(--ui-muted-foreground);\n  --ce-hover: var(--ui-accent);\n  --ce-active: var(--ui-selected);\n  --ce-primary: var(--ui-primary);\n  --ce-primary-fg: var(--ui-primary-foreground);\n  --ce-border: var(--ui-border);\n  --ce-success: var(--ui-success);\n  --ce-warning: var(--ui-warning);\n  --ce-destructive: var(--ui-destructive);\n  --ce-info: var(--ui-info);\n  --ce-font-body: var(--font-body, system-ui, -apple-system, sans-serif);\n  --ce-font-mono: var(\n    --font-mono,\n    ui-monospace,\n    SFMono-Regular,\n    Menlo,\n    Monaco,\n    Consolas,\n    monospace\n  );\n\n  color: var(--ce-fg);\n  font-family: var(--ce-font-body);\n}\n\n/* \u2500\u2500 Shared Controls \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  border: 1px solid transparent;\n  background: transparent;\n  color: inherit;\n  border-radius: var(--ce-radius);\n  padding: 2px 7px;\n  height: 24px;\n  font-size: 11px;\n  font-weight: 450;\n  line-height: 1.3;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-outline {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary {\n  background: var(--ce-primary);\n  color: var(--ce-primary-fg);\n  border-color: var(--ce-primary);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-primary) 88%, var(--ce-bg));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 5px;\n  cursor: pointer;\n  padding: 0;\n  flex-shrink: 0;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn--sm {\n  width: 18px;\n  height: 18px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-pinned='true'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input {\n  width: 100%;\n  min-width: 0;\n  height: 26px;\n  padding: 0 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  font-family: var(--ce-font-body);\n  outline: none;\n  transition:\n    border-color 120ms ease,\n    box-shadow 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--clearable {\n  padding-right: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--find {\n  width: 148px;\n  height: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--search {\n  flex: 1;\n  height: 28px;\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border-radius: calc(var(--ce-radius) + 1px);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn {\n  height: 20px;\n  padding: 0 7px;\n  border-radius: calc(var(--ce-radius) - 2px);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs .ce-btn[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  color: var(--ce-fg);\n  font-weight: 550;\n  box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));\n}\n\n/* \u2500\u2500 Rows & Tree \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  width: 100%;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row[data-active='true'] {\n  background: var(--ce-active);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label {\n  flex: 1;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-label--compact {\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n  opacity: 0;\n  transition: opacity 100ms ease;\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n/* \u2500\u2500 Pills, Badges & Dots \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 999px;\n  padding: 0 5px;\n  min-width: 16px;\n  height: 16px;\n  font-size: 10px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--muted {\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--active {\n  background: var(--ce-active);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--success {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--warning {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--destructive {\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--info {\n  color: var(--ce-info);\n  background: color-mix(in srgb, var(--ce-info) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--warning {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dot--success {\n  background: var(--ce-success);\n}\n\n/* \u2500\u2500 File & Folder Icon Accents \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-muted {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-folder-icon {\n  color: var(--ce-info);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon {\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--ts {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--js,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--json {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--css {\n  color: color-mix(in srgb, var(--ce-info) 65%, var(--ce-destructive));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--py {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--rs {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--md,\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--default {\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Sidebar Explorer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-sidebar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-sticky {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--ce-sidebar);\n  padding: 2px 0 6px;\n  border-bottom: 1px solid var(--ce-border);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-sidebar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-clear {\n  position: absolute;\n  right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-list {\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-loading-row {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-block: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding: 8px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error {\n  font-size: 11px;\n  color: var(--ce-destructive);\n  padding: 2px 4px;\n}\n\n/* \u2500\u2500 Surfaces (CodeViewer, Search) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n  overflow: hidden;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-group {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-wrap: wrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n}\n\n/* \u2500\u2500 Workspace Search \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search {\n  padding: 6px 8px;\n  min-width: 0;\n  width: 100%;\n  box-sizing: border-box;\n  overflow-x: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-form {\n  flex-direction: column;\n  align-items: stretch;\n  min-width: 0;\n  width: 100%;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-input--search {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--sidebar-search .ce-search-controls {\n  justify-content: space-between;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-summary {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  flex: 1 1 0;\n  min-width: 0;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n  padding-right: 2px;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);\n  border-radius: 999px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {\n  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group {\n  flex-shrink: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-card);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-hdr {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 8px;\n  background: var(--ce-muted);\n  font-size: 11px;\n  font-family: var(--ce-font-mono);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match {\n  border-radius: 0;\n  padding: 3px 8px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-line {\n  color: var(--ce-muted-fg);\n  min-width: 34px;\n  text-align: right;\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Status Bar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-status-bar {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-branch {\n  font-family: var(--ce-font-mono);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-dirty {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-tools {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  padding-left: 2px;\n}\n\n/* \u2500\u2500 Monaco Editable Surface, Conflict Banner & Problems Drawer \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-shell {\n  flex: 1 1 0;\n  min-height: 0;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  overflow: hidden;\n  background: var(--ce-bg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-mono,\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc,\n[data-plugin-id='community.code-explorer-ide'] .ce-pill {\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger {\n  background: var(--ce-destructive);\n  color: var(--ui-destructive-foreground, #ffffff);\n  border-color: var(--ce-destructive);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-danger:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  padding: 1px 7px;\n  height: 20px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 550;\n  white-space: nowrap;\n  flex-shrink: 0;\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 35%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-trigger,\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-status-diag {\n  padding: 0 6px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--error {\n  color: var(--ce-destructive);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-count--warning {\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-banner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 7px 10px;\n  margin-bottom: 8px;\n  border-radius: var(--ce-radius);\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 12%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-conflict-copy svg {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-bottom-slot {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  height: 100%;\n  min-width: 0;\n  min-height: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer {\n  display: flex;\n  flex-direction: column;\n  margin-top: 2px;\n  max-height: 210px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  overflow: hidden;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-drawer--embedded {\n  margin-top: 0;\n  max-height: none;\n  flex: 1 1 auto;\n  min-height: 0;\n  height: 100%;\n  width: 100%;\n  border: none;\n  border-radius: 0;\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 5px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-list {\n  overflow-y: auto;\n  padding: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-empty {\n  padding: 16px 12px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group + .ce-problems-group {\n  margin-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-group-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 6px;\n  font-size: 11px;\n  font-weight: 550;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path {\n  font-family: var(--ce-font-mono);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--info,\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-icon--hint {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-message {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-code {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-loc {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-icon-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-actions {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {\n  color: #0284c7;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-file-icon--go {\n  color: #38bdf8;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  display: flex;\n  align-items: stretch;\n  gap: 4px;\n  min-width: 0;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  display: flex;\n  align-items: stretch;\n  gap: 2px;\n  flex: 1;\n  min-width: 0;\n  overflow-x: auto;\n  padding: 2px 2px 0;\n  scrollbar-width: thin;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n  display: inline-flex;\n  align-items: center;\n  flex-shrink: 0;\n  border: 1px solid transparent;\n  border-bottom: none;\n  border-radius: 6px 6px 0 0;\n  background: transparent;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-card);\n  border-color: var(--ce-border);\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 5px 6px 5px 9px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n  line-height: 1.3;\n  white-space: nowrap;\n  flex-shrink: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab {\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-label {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-dirty-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 999px;\n  background: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 16px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {\n  background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);\n  color: #b91c1c;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: #92400e;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--error,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--error {\n  color: #fca5a5;\n}\n\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tab-diag--warning,\n:is(.dark, [data-theme='dark'], [data-theme='midnight'])\n  [data-plugin-id='community.code-explorer-ide']\n  .ce-tree-diag-badge--warning {\n  color: #fcd34d;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  margin-right: 4px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:hover {\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-close-confirm-bar {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n  padding: 6px 10px;\n  margin-bottom: 8px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-editor {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex: 1;\n  min-height: 220px;\n  font-size: 13px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-origin {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 280px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item {\n  display: grid;\n  grid-template-columns: 16px minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 4px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  line-height: 1.4;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 16px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path {\n  font-family: var(--ce-font-mono);\n  font-size: 12px;\n  font-weight: 550;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-error-box {\n  padding: 12px;\n  border: 1px solid color-mix(in srgb, var(--ce-destructive) 40%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, var(--ce-card));\n  color: var(--ce-destructive);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n  padding: 4px 2px 0;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 UI Final Review Polish: Toolbar Hierarchy, Tab Disambiguation, Reference Previews & A11y \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-clean {\n  color: var(--ce-muted-fg);\n  border-color: var(--ce-border);\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-icon-btn[data-copied='true'] {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  flex-wrap: nowrap;\n  gap: 10px;\n  padding: 2px 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-path-group {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-path-file {\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-meta {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar-divider {\n  width: 1px;\n  height: 14px;\n  margin: 0 3px;\n  background: var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-dir {\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n  opacity: 0.85;\n  max-width: 88px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {\n  opacity: 0;\n  transition:\n    opacity 100ms ease,\n    background-color 100ms ease,\n    color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-active='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap[data-dirty='true']\n  .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap:hover .ce-editor-tab-close,\n[data-plugin-id='community.code-explorer-ide']\n  .ce-editor-tab-wrap:focus-within\n  .ce-editor-tab-close {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tabs-overflow {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  padding: 0 2px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-menu {\n  position: absolute;\n  top: calc(100% + 4px);\n  right: 0;\n  z-index: 30;\n  min-width: 176px;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-card);\n  box-shadow: 0 6px 18px var(--ui-shadow, rgb(0 0 0 / 0.12));\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-header {\n  padding: 3px 8px 4px;\n  font-size: 10.5px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  border-bottom: 1px solid var(--ce-border);\n  margin-bottom: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item {\n  display: flex;\n  align-items: center;\n  width: 100%;\n  padding: 5px 8px;\n  border: none;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:hover:not(:disabled) {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:disabled {\n  opacity: 0.45;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-name {\n  color: var(--ce-fg);\n  font-weight: 600;\n  margin-right: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-problems-path-dir {\n  color: var(--ce-muted-fg);\n  font-weight: 400;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-snippet {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-fallback {\n  font-size: 11.5px;\n  color: var(--ce-muted-fg);\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-group {\n  display: inline-flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 100ms ease,\n    color 100ms ease,\n    border-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-sync--dirty {\n  color: var(--ce-warning);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex: 1;\n  min-width: 0;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item[data-active='true'] .ce-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item .ce-row-actions {\n  padding-right: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-item:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-empty-reset {\n  border-color: var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  height: 22px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ref-item:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-row-main:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger:focus-visible,\n[data-plugin-id='community.code-explorer-ide'] .ce-popover-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n@media (max-width: 900px) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n    flex-wrap: wrap;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close,\n  [data-plugin-id='community.code-explorer-ide'] .ce-meta-trigger,\n  [data-plugin-id='community.code-explorer-ide'] .ce-row-item {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar {\n  height: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 35%, transparent);\n  border-radius: 999px;\n}\n\n/* \u2500\u2500 Batch P0-1: File Tree CRUD, Keyboard Nav, Context Menu, Dialog & Connected Editor Header \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-tab-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 15px;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 999px;\n  background: var(--ce-hover);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-filter-icon {\n  position: absolute;\n  left: 8px;\n  color: var(--ce-muted-fg);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--with-icon {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 3px 2px 0;\n  min-height: 22px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-title {\n  font-size: 10.5px;\n  font-weight: 650;\n  letter-spacing: 0.06em;\n  color: var(--ce-muted-fg);\n  user-select: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-actions .ce-icon-btn:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  gap: 0;\n  padding-bottom: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-branch {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  width: 100%;\n  min-width: 0;\n  min-height: 26px;\n  border-radius: 5px;\n  transition: background-color 100ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true']::before {\n  content: '';\n  position: absolute;\n  left: 0;\n  top: 4px;\n  bottom: 4px;\n  width: 2.5px;\n  border-radius: 0 2px 2px 0;\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex: 1;\n  min-width: 0;\n  min-height: 26px;\n  padding: 3px 6px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font-size: 12.5px;\n  line-height: 1.35;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-active='true'] .ce-tree-row-main {\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row-main:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row .ce-row-actions {\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:hover .ce-row-actions,\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row:focus-within .ce-row-actions {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-indent-guide {\n  position: absolute;\n  top: 0;\n  bottom: 0;\n  width: 1px;\n  background: color-mix(in srgb, var(--ce-border) 75%, transparent);\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  line-height: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-diag-num--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 650;\n  font-variant-numeric: tabular-nums;\n  width: 12px;\n  text-align: center;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--warning {\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--success {\n  color: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--destructive {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-git-letter--info {\n  color: var(--ce-info);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pinned-dir {\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 110px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap {\n  position: relative;\n  display: flex;\n  align-items: flex-start;\n  gap: 6px;\n  padding-top: 3px;\n  padding-bottom: 3px;\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-edit-wrap > svg {\n  margin-top: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input-col {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n  width: 100%;\n  min-width: 0;\n  height: 24px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--ce-primary);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 12px;\n  font-family: var(--ce-font-mono);\n  outline: none;\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-primary) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-input[aria-invalid='true'] {\n  border-color: var(--ce-destructive);\n  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-inline-error {\n  font-size: 10.5px;\n  line-height: 1.3;\n  color: var(--ce-destructive);\n}\n\n/* \u2500\u2500 Portal Context Menu & Controlled Confirmation Dialog \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-portal-layer {\n  position: fixed;\n  inset: 0;\n  z-index: 90;\n  pointer-events: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-menu {\n  position: fixed;\n  pointer-events: auto;\n  min-width: 224px;\n  max-height: calc(100vh - 16px);\n  overflow-y: auto;\n  padding: 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 8px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 10px 28px var(--ui-shadow, rgb(0 0 0 / 0.16));\n  display: flex;\n  flex-direction: column;\n  gap: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: -2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item:disabled:hover {\n  background: transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row--cut {\n  opacity: 0.55;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-item--danger:hover {\n  background: color-mix(in srgb, var(--ce-destructive) 12%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-kbd {\n  margin-left: auto;\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-context-sep {\n  height: 1px;\n  margin: 3px 4px;\n  background: var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-dialog-backdrop {\n  pointer-events: auto;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 16px;\n  background: rgb(0 0 0 / 0.42);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog {\n  width: min(420px, 100%);\n  border-radius: 10px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 42px var(--ui-shadow, rgb(0 0 0 / 0.24));\n  padding: 16px;\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-header {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-warn-icon {\n  color: var(--ce-warning);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-text {\n  margin: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-path {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  color: var(--ce-fg);\n  background: var(--ce-muted);\n  padding: 1px 5px;\n  border-radius: 4px;\n  word-break: break-all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-box {\n  padding: 8px 10px;\n  border-radius: 6px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 42%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-warning) 10%, var(--ce-card));\n  color: var(--ce-fg);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-dirty-list {\n  margin: 5px 0 0;\n  padding-left: 16px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-dialog-footer .ce-btn {\n  height: 28px;\n  padding: 0 11px;\n  font-size: 12px;\n}\n\n/* \u2500\u2500 Connected Editor Tab Bar & Slim Breadcrumb Strip (v3) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor {\n  gap: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {\n  background: var(--ce-muted);\n  border-bottom: 1px solid var(--ce-border);\n  padding-right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs {\n  padding: 3px 4px 0;\n  overflow-y: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-wrap[data-active='true'] {\n  background: var(--ce-bg);\n  border-color: var(--ce-border);\n  margin-bottom: -1px;\n  padding-bottom: 1px;\n  box-shadow: inset 0 2px 0 var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-toolbar--editor {\n  min-height: 29px;\n  padding: 2px 8px;\n  background: var(--ce-bg);\n  border-bottom: 1px solid var(--ce-border);\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumbs {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  min-width: 0;\n  overflow: hidden;\n  font-size: 11.5px;\n  line-height: 1.3;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-seg {\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-sep {\n  color: var(--ce-muted-fg);\n  opacity: 0.65;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-breadcrumb-current {\n  color: var(--ce-fg);\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  border-color: color-mix(in srgb, var(--ce-warning) 42%, transparent);\n  color: var(--ce-warning);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-save-dirty:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--ce-warning) 24%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-surface--editor .ce-editor-shell {\n  border-top: none;\n  border-radius: 0 0 var(--ce-radius) var(--ce-radius);\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-tree-row,\n  [data-plugin-id='community.code-explorer-ide'] .ce-context-item,\n  [data-plugin-id='community.code-explorer-ide'] .ce-inline-input {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 Batch P0-2: Workspace Search & Safe Replace \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-search-form {\n  display: flex;\n  flex-direction: column;\n  align-items: stretch;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-row--replace {\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-toggle-replace {\n  width: 20px;\n  height: 24px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--replace {\n  flex: 1 1 0;\n  width: 0;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-input--filter {\n  flex: 1 1 auto;\n  width: 100%;\n  min-width: 0;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-all-btn {\n  flex-shrink: 0;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-controls {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 4px;\n  padding-left: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flags {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-flag-btn {\n  min-width: 24px;\n  padding: 0 5px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-word-glyph {\n  text-decoration: underline;\n  text-underline-offset: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filters {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  padding: 6px 0 2px 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-field {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-filter-label {\n  font-size: 10px;\n  font-weight: 500;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm {\n  display: flex;\n  flex-direction: column;\n  flex-shrink: 0;\n  gap: 6px;\n  padding: 8px 10px;\n  border: 1px solid color-mix(in srgb, var(--ce-warning) 45%, var(--ce-border));\n  border-radius: var(--ce-radius);\n  background: color-mix(in srgb, var(--ce-warning) 9%, var(--ce-card));\n  font-size: 11.5px;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-hdr {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-note {\n  margin: 0;\n  font-size: 11px;\n  line-height: 1.45;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-dirty {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-replace-confirm-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-replace-status {\n  flex-shrink: 0;\n  padding: 5px 8px;\n  border: 1px solid var(--ce-border);\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  color: var(--ce-fg);\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-group-right {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-pill--dirty {\n  background: color-mix(in srgb, var(--ce-warning) 16%, transparent);\n  color: var(--ce-warning);\n  font-size: 10px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  min-width: 0;\n  border-top: 1px solid color-mix(in srgb, var(--ce-border) 50%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-row .ce-search-match {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn {\n  margin-right: 4px;\n  flex-shrink: 0;\n  opacity: 0.72;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-search-match-row:hover\n  .ce-search-match-replace-btn,\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match-replace-btn:focus-visible {\n  opacity: 1;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: inherit;\n  border-radius: 2px;\n  padding: 0 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--del {\n  background: color-mix(in srgb, var(--ce-destructive) 18%, transparent);\n  text-decoration: line-through;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-search-hit--ins {\n  background: color-mix(in srgb, var(--ce-success) 20%, transparent);\n  color: var(--ce-success);\n  text-decoration: none;\n  margin-left: 2px;\n}\n\n/* \u2500\u2500 P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'].ce-qo-anchor {\n  display: inline-flex;\n  align-items: center;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 26px;\n  padding: 0 9px;\n  border: 1px solid var(--ce-border);\n  border-radius: 6px;\n  background: var(--ce-card);\n  color: var(--ce-muted-fg);\n  font-size: 11.5px;\n  line-height: 1;\n  cursor: pointer;\n  white-space: nowrap;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease,\n    border-color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger:focus-visible {\n  outline: 2px solid var(--ce-primary);\n  outline-offset: 1px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger-label {\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-kbd {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 4px;\n  border: 1px solid var(--ce-border);\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  line-height: 1.2;\n}\n\n[data-plugin-id='community.code-explorer-ide'].ce-qo-backdrop {\n  position: fixed;\n  inset: 0;\n  z-index: 1200;\n  display: flex;\n  align-items: flex-start;\n  justify-content: center;\n  padding: 64px 16px 24px;\n  background: color-mix(in srgb, var(--ce-fg) 22%, transparent);\n  backdrop-filter: blur(2px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-dialog {\n  width: min(620px, 100%);\n  max-height: min(520px, calc(100vh - 96px));\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--ce-border);\n  border-radius: 10px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  box-shadow: 0 18px 48px color-mix(in srgb, var(--ce-fg) 20%, transparent);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-wrap {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 13px;\n  line-height: 1.4;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-input::placeholder {\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 6px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 6px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item[data-selected='true'] {\n  background: var(--ce-active);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-icon {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-main {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-name {\n  font-weight: 550;\n  color: var(--ce-fg);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-dir {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-hit {\n  background: color-mix(in srgb, var(--ce-primary) 22%, transparent);\n  color: var(--ce-primary);\n  border-radius: 2px;\n  padding: 0 1px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-item-badges {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-pin-icon {\n  color: var(--ce-primary);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-git-badge {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  font-weight: 600;\n  color: var(--ce-warning);\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-empty,\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status {\n  padding: 20px 14px;\n  text-align: center;\n  font-size: 12px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-status--error {\n  color: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 12px;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-footer-hints {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  white-space: nowrap;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-qo-trigger {\n    transition: none;\n  }\n}\n\n/* \u2500\u2500 P1: Collapsible Outline Panel, AI-Modified Badges & Quote-to-Chat Button \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote {\n  color: var(--ce-primary);\n  border-color: color-mix(in srgb, var(--ce-primary) 35%, var(--ce-border));\n  background: color-mix(in srgb, var(--ce-primary) 8%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-btn-quote:hover {\n  background: color-mix(in srgb, var(--ce-primary) 15%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-badge {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  height: 15px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  letter-spacing: 0.02em;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ai-group {\n  margin-bottom: 8px;\n  padding-bottom: 6px;\n  border-bottom: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-section-header--compact {\n  padding: 2px 6px 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-section {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  border-top: 1px solid var(--ce-border);\n  background: var(--ce-bg);\n  flex-shrink: 0;\n  max-height: 75%;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer {\n  position: absolute;\n  top: -3px;\n  left: 0;\n  right: 0;\n  height: 7px;\n  cursor: row-resize;\n  z-index: 4;\n  touch-action: none;\n  outline: none;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer::after {\n  content: '';\n  position: absolute;\n  left: 0;\n  right: 0;\n  top: 2px;\n  height: 2px;\n  background: transparent;\n  transition: background 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:hover::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer:focus-visible::after,\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-resizer[data-resizing='true']::after {\n  background: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  width: 100%;\n  height: 26px;\n  padding: 0 8px;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  cursor: pointer;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-header-left {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-count {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-body {\n  display: flex;\n  flex-direction: column;\n  min-height: 80px;\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter-wrap {\n  padding: 4px 8px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter {\n  width: 100%;\n  height: 22px;\n  padding: 0 6px;\n  border: 1px solid var(--ce-border);\n  border-radius: 5px;\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-size: 11px;\n  outline: none;\n  box-sizing: border-box;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-filter:focus {\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  padding: 3px 4px;\n  scrollbar-width: thin;\n  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar {\n  width: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-list::-webkit-scrollbar-thumb {\n  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);\n  border-radius: 3px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  width: 100%;\n  height: 24px;\n  padding-right: 8px;\n  border: none;\n  border-radius: 5px;\n  background: transparent;\n  color: var(--ce-fg);\n  font-size: 11.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item:hover {\n  background: var(--ce-hover);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 16px;\n  height: 15px;\n  border-radius: 3px;\n  font-family: var(--ce-font-mono);\n  font-size: 9.5px;\n  font-weight: 700;\n  flex-shrink: 0;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--fn {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--cls {\n  color: var(--ce-warning);\n  background: color-mix(in srgb, var(--ce-warning) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--iface {\n  color: var(--ce-success);\n  background: color-mix(in srgb, var(--ce-success) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--heading {\n  color: var(--ce-primary);\n  background: color-mix(in srgb, var(--ce-primary) 10%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-name {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-line {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-empty {\n  padding: 10px 10px;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n/* \u2500\u2500 Editor Extensions Sidebar \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-sidebar {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  min-width: 0;\n  background: var(--ce-sidebar);\n  color: var(--ce-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 8px 10px 6px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title-row {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-title {\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: 0.04em;\n  color: var(--ce-muted-fg);\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-count {\n  font-size: 10px;\n  font-weight: 550;\n  font-variant-numeric: tabular-nums;\n  padding: 1px 6px;\n  border-radius: 999px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-controls {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--ce-border);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-bar {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 4px 6px;\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  transition:\n    background-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:hover:not(:disabled) {\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn:disabled {\n  opacity: 0.45;\n  cursor: not-allowed;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-wrap {\n  position: relative;\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-input {\n  width: 100%;\n  min-width: 0;\n  padding-right: 24px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-search-clear {\n  position: absolute;\n  right: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tabs {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n  flex-wrap: wrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab {\n  border: 1px solid var(--ce-border);\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: 999px;\n  padding: 2px 8px;\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  transition:\n    background-color 120ms ease,\n    border-color 120ms ease,\n    color 120ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab:hover {\n  background: var(--ce-hover);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-tab[data-active='true'] {\n  background: var(--ce-active);\n  border-color: color-mix(in srgb, var(--ce-primary) 40%, var(--ce-border));\n  color: var(--ce-fg);\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-list {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow-y: auto;\n  padding: 8px 10px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  padding: 24px 12px;\n  text-align: center;\n  color: var(--ce-muted-fg);\n  font-size: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 9px 10px;\n  border-radius: var(--ce-radius);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-card);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-enabled='false'] {\n  opacity: 0.78;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-heading {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-name {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--ce-fg);\n  line-height: 1.3;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badges {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--rec {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-badge--override {\n  background: color-mix(in srgb, var(--ce-warning) 18%, transparent);\n  color: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-desc {\n  font-size: 11px;\n  line-height: 1.42;\n  color: var(--ce-muted-fg);\n  word-break: break-word;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card-footer {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-meta {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  flex: 1 1 auto;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-footer-actions {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 4px;\n  margin-left: auto;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-lang-tag {\n  font-size: 10px;\n  line-height: 1.35;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  color: var(--ce-muted-fg);\n  font-weight: 500;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  min-width: 0;\n  font-size: 11px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 999px;\n  flex-shrink: 0;\n  background: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='ok'] .ce-ext-status-dot {\n  background: var(--ce-success);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='warn'] .ce-ext-status-dot {\n  background: var(--ce-warning);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='err'] .ce-ext-status-dot {\n  background: var(--ce-destructive);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-version {\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-restart-btn {\n  height: 22px;\n  padding: 0 7px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch {\n  position: relative;\n  display: inline-flex;\n  align-items: center;\n  width: 30px;\n  height: 17px;\n  padding: 2px;\n  border-radius: 999px;\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  cursor: pointer;\n  flex-shrink: 0;\n  transition:\n    background-color 140ms ease,\n    border-color 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch[data-checked='true'] {\n  background: var(--ce-primary);\n  border-color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n  width: 11px;\n  height: 11px;\n  border-radius: 999px;\n  background: var(--ce-card);\n  transform: translateX(0);\n  transition: transform 140ms ease;\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-switch[data-checked='true']\n  .ce-ext-switch-thumb {\n  background: var(--ce-primary-fg);\n  transform: translateX(13px);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-bar {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn {\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 4px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-override-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-hint {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  padding: 4px 6px 4px 8px;\n  border-radius: calc(var(--ce-radius) - 1px);\n  border: 1px solid var(--ce-border);\n  background: var(--ce-muted);\n  min-width: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-install-cmd {\n  font-family: var(--ce-font-mono);\n  font-size: 10.5px;\n  line-height: 1.35;\n  color: var(--ce-fg);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1 1 auto;\n  min-width: 0;\n  user-select: all;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn {\n  height: 20px;\n  padding: 0 6px;\n  font-size: 10px;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-copy-btn[data-copied='true'] {\n  color: var(--ce-success);\n  border-color: color-mix(in srgb, var(--ce-success) 45%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-error-note {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-destructive);\n  background: color-mix(in srgb, var(--ce-destructive) 10%, transparent);\n  padding: 4px 6px;\n  border-radius: 4px;\n  word-break: break-word;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-scope-btn,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-tab,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-switch-thumb {\n    transition: none;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-settings {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 8px;\n  margin-top: 2px;\n  border-top: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-field {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-label {\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-desc {\n  font-size: 10px;\n  line-height: 1.35;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-group {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 3px;\n  padding: 2px;\n  border-radius: var(--ce-radius);\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn {\n  flex: 1 1 auto;\n  border: none;\n  background: transparent;\n  color: var(--ce-muted-fg);\n  border-radius: calc(var(--ce-radius) - 2px);\n  padding: 3px 6px;\n  font-size: 10px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-enum-btn[data-active='true'] {\n  background: var(--ce-card);\n  color: var(--ce-fg);\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input-row {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-setting-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 24px;\n  font-size: 11px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-card[data-installing='true'] {\n  border-color: color-mix(in srgb, var(--ce-primary) 42%, var(--ce-border));\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-status[data-tone='installing'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide']\n  .ce-ext-status[data-tone='installing']\n  .ce-ext-status-dot {\n  background: transparent;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner {\n  display: inline-block;\n  width: 10px;\n  height: 10px;\n  border-radius: 999px;\n  border: 1.5px solid color-mix(in srgb, var(--ce-primary) 28%, transparent);\n  border-top-color: var(--ce-primary);\n  animation: ce-ext-spin 0.8s linear infinite;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding-top: 2px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  font-size: 10px;\n  color: var(--ce-muted-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-elapsed {\n  font-family: var(--ce-font-mono);\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-track {\n  position: relative;\n  height: 3px;\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ce-primary) 16%, var(--ce-muted));\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n  position: absolute;\n  inset: 0 auto 0 0;\n  width: 38%;\n  border-radius: 999px;\n  background: var(--ce-primary);\n  animation: ce-ext-indeterminate 1.3s ease-in-out infinite;\n}\n\n@keyframes ce-ext-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n@keyframes ce-ext-indeterminate {\n  0% {\n    transform: translateX(-110%);\n  }\n  100% {\n    transform: translateX(320%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  [data-plugin-id='community.code-explorer-ide']\n    .ce-ext-status[data-tone='installing']\n    .ce-ext-status-dot,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-spinner,\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    animation: none;\n  }\n  [data-plugin-id='community.code-explorer-ide'] .ce-ext-progress-bar {\n    width: 100%;\n    opacity: 0.65;\n  }\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-outline-item[data-active='true'],\n[data-plugin-id='community.code-explorer-ide'] .ce-search-match[data-active='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 16%, transparent);\n  color: var(--ce-fg);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 34px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 4px;\n  background: var(--ce-muted);\n  border: 1px solid var(--ce-border);\n  color: var(--ce-muted-fg);\n  font-family: var(--ce-font-mono);\n  font-size: 10px;\n  font-weight: 600;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='function'],\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-kind[data-kind='method'] {\n  color: var(--ce-primary);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-qo-sym-line {\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-variant-numeric: tabular-nums;\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n/* \u2500\u2500 Multi-select, Drag & Drop, and File Compare Modal \u2500\u2500 */\n[data-plugin-id='community.code-explorer-ide'] .ce-selection-pill {\n  display: inline-flex;\n  align-items: center;\n  margin-left: 6px;\n  padding: 1px 6px;\n  border: 1px solid color-mix(in srgb, var(--ce-primary) 35%, transparent);\n  border-radius: 999px;\n  background: color-mix(in srgb, var(--ce-primary) 12%, transparent);\n  color: var(--ce-primary);\n  font-size: 10px;\n  font-weight: 600;\n  letter-spacing: 0;\n  cursor: pointer;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-selection-pill:hover {\n  background: color-mix(in srgb, var(--ce-primary) 20%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-selected='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 14%, transparent);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree-row[data-drop-target='true'] {\n  background: color-mix(in srgb, var(--ce-primary) 18%, transparent);\n  outline: 1.5px dashed var(--ce-primary);\n  outline-offset: -1.5px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-tree[data-drop-target='true'] {\n  outline: 1.5px dashed var(--ce-primary);\n  outline-offset: -2px;\n  border-radius: 6px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-dialog {\n  display: flex;\n  flex-direction: column;\n  width: min(1080px, calc(100vw - 48px));\n  height: min(80vh, 760px);\n  border: 1px solid var(--ce-border);\n  border-radius: 10px;\n  background: var(--ce-surface);\n  color: var(--ce-fg);\n  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.28);\n  overflow: hidden;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 14px;\n  border-bottom: 1px solid var(--ce-border);\n  background: var(--ce-subtle);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-title-group {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  font-size: 12px;\n  font-weight: 550;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-path {\n  font-family: var(--ce-font-mono);\n  font-size: 11.5px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 340px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-arrow {\n  color: var(--ce-muted-fg);\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-stats {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: 4px;\n  font-family: var(--ce-font-mono);\n  font-size: 11px;\n  font-weight: 600;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-stat-add {\n  color: var(--ce-success, #16a34a);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-stat-del {\n  color: var(--ce-danger, #dc2626);\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-actions {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  flex-shrink: 0;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n  padding: 12px;\n}\n\n[data-plugin-id='community.code-explorer-ide'] .ce-compare-fallback {\n  margin: 0;\n  font-family: var(--ce-font-mono);\n  font-size: 12px;\n  line-height: 1.5;\n  white-space: pre-wrap;\n}\n";
 
 // examples/plugins/code-explorer-ide/src/client/BranchStatusBar.tsx
 import { useEffect, useMemo as useMemo2, useState } from "react";
@@ -260,6 +260,44 @@ var EN_MESSAGES = {
   "explorer.toastAddedToChat": "Added {name} to chat",
   "explorer.toastTerminalUnavailable": "Integrated terminal is unavailable in the current session.",
   "explorer.toastRevealFailed": "Unable to open file manager.",
+  "explorer.selectedCount": "{count} selected",
+  "explorer.clearSelection": "Clear selection",
+  "explorer.menuAddSelectedToChat": "Add {count} Items to Chat",
+  "explorer.menuDeleteSelected": "Delete {count} Items",
+  "explorer.menuCompareSelected": "Compare Selected",
+  "explorer.menuSelectForCompare": "Select for Compare",
+  "explorer.menuCompareWithSelected": "Compare with {name}",
+  "explorer.menuRunTestInTerminal": "Run Test in Terminal",
+  "explorer.menuAskAiReviewChanges": "Ask AI to Review Changes",
+  "explorer.menuAskAiExplainFolder": "Ask AI to Explain Folder",
+  "explorer.dialogDeleteBatchTitle": "Delete {count} selected items?",
+  "explorer.dialogDeleteBatchDesc": "This will permanently remove {count} selected item(s) and any nested files from the workspace:",
+  "explorer.toastBatchDeleted": "Deleted {count} item(s)",
+  "explorer.toastBatchMoved": "Moved {count} item(s) to {dest}",
+  "explorer.toastBatchAddedToChat": "Added {count} item(s) to chat",
+  "explorer.toastUploadedFiles": "Added {count} file(s) to {dest}",
+  "explorer.toastUploadSkipped": "Skipped {count} binary or oversized file(s)",
+  "explorer.toastSelectedForCompare": "Selected {name} for compare",
+  "explorer.toastTestStarted": "Running test for {name} in terminal",
+  "explorer.toastAiPromptInserted": "Prompt inserted into chat composer",
+  "explorer.compareTitle": "Compare Files",
+  "explorer.compareSwap": "Swap",
+  "explorer.compareIdentical": "Files are identical.",
+  "explorer.compareLoading": "Loading files for comparison...",
+  "explorer.compareUnified": "Unified",
+  "explorer.compareSplit": "Split",
+  "explorer.compareClose": "Close",
+  "tabs.menuAria": "Editor tab actions",
+  "tabs.close": "Close",
+  "tabs.closeOthers": "Close Others",
+  "tabs.closeToRight": "Close to the Right",
+  "tabs.closeSaved": "Close Saved",
+  "tabs.pin": "Pin File",
+  "tabs.unpin": "Unpin File",
+  "tabs.revealInExplorer": "Reveal in Explorer",
+  "tabs.revealInFileManager": "Reveal in File Manager",
+  "tabs.copyRelativePath": "Copy Relative Path",
+  "tabs.copyName": "Copy Name",
   "explorer.dialogDeleteFolderTitle": "Delete folder and its contents?",
   "explorer.dialogDeleteFileTitle": "Delete file?",
   "explorer.dialogRenameDirtyTitle": "Rename with unsaved drafts?",
@@ -654,6 +692,44 @@ var ZH_MESSAGES = {
   "explorer.toastAddedToChat": "\u5DF2\u5C06 {name} \u6DFB\u52A0\u5230\u5BF9\u8BDD",
   "explorer.toastTerminalUnavailable": "\u5F53\u524D\u4F1A\u8BDD\u6682\u4E0D\u53EF\u7528\u96C6\u6210\u7EC8\u7AEF\u3002",
   "explorer.toastRevealFailed": "\u65E0\u6CD5\u6253\u5F00\u6587\u4EF6\u7BA1\u7406\u5668\u3002",
+  "explorer.selectedCount": "\u5DF2\u9009 {count} \u9879",
+  "explorer.clearSelection": "\u53D6\u6D88\u9009\u62E9",
+  "explorer.menuAddSelectedToChat": "\u5C06\u5DF2\u9009 {count} \u9879\u6DFB\u52A0\u5230\u5BF9\u8BDD",
+  "explorer.menuDeleteSelected": "\u5220\u9664\u5DF2\u9009 {count} \u9879",
+  "explorer.menuCompareSelected": "\u5BF9\u6BD4\u9009\u4E2D\u7684\u4E24\u4E2A\u6587\u4EF6",
+  "explorer.menuSelectForCompare": "\u9009\u62E9\u4EE5\u8FDB\u884C\u6BD4\u8F83",
+  "explorer.menuCompareWithSelected": "\u4E0E {name} \u5BF9\u6BD4",
+  "explorer.menuRunTestInTerminal": "\u5728\u7EC8\u7AEF\u8FD0\u884C\u6B64\u6D4B\u8BD5",
+  "explorer.menuAskAiReviewChanges": "\u8BA9 AI Review \u66F4\u6539",
+  "explorer.menuAskAiExplainFolder": "\u8BA9 AI \u6982\u89C8\u6B64\u76EE\u5F55",
+  "explorer.dialogDeleteBatchTitle": "\u786E\u8BA4\u5220\u9664\u5DF2\u9009\u7684 {count} \u4E2A\u9879\u76EE\uFF1F",
+  "explorer.dialogDeleteBatchDesc": "\u5C06\u4ECE\u5DE5\u4F5C\u533A\u6C38\u4E45\u5220\u9664\u4EE5\u4E0B {count} \u4E2A\u9879\u76EE\u53CA\u5176\u5168\u90E8\u5B50\u6587\u4EF6\uFF1A",
+  "explorer.toastBatchDeleted": "\u5DF2\u5220\u9664 {count} \u4E2A\u9879\u76EE",
+  "explorer.toastBatchMoved": "\u5DF2\u79FB\u52A8 {count} \u4E2A\u9879\u76EE\u5230 {dest}",
+  "explorer.toastBatchAddedToChat": "\u5DF2\u5C06 {count} \u4E2A\u9879\u76EE\u6DFB\u52A0\u5230\u5BF9\u8BDD",
+  "explorer.toastUploadedFiles": "\u5DF2\u62D6\u5165 {count} \u4E2A\u6587\u4EF6\u5230 {dest}",
+  "explorer.toastUploadSkipped": "\u5DF2\u8DF3\u8FC7 {count} \u4E2A\u4E8C\u8FDB\u5236\u6216\u8D85\u5927\u6587\u4EF6",
+  "explorer.toastSelectedForCompare": "\u5DF2\u9009\u62E9 {name} \u7528\u4E8E\u5BF9\u6BD4",
+  "explorer.toastTestStarted": "\u5DF2\u5728\u7EC8\u7AEF\u8FD0\u884C {name} \u6D4B\u8BD5",
+  "explorer.toastAiPromptInserted": "\u5DF2\u63D2\u5165\u5230\u53F3\u4FA7\u5BF9\u8BDD\u8F93\u5165\u6846",
+  "explorer.compareTitle": "\u6587\u4EF6\u5BF9\u6BD4",
+  "explorer.compareSwap": "\u4EA4\u6362\u5DE6\u53F3",
+  "explorer.compareIdentical": "\u4E24\u4E2A\u6587\u4EF6\u5185\u5BB9\u5B8C\u5168\u4E00\u81F4\u3002",
+  "explorer.compareLoading": "\u6B63\u5728\u52A0\u8F7D\u5BF9\u6BD4\u6587\u4EF6...",
+  "explorer.compareUnified": "\u5355\u680F",
+  "explorer.compareSplit": "\u5206\u680F",
+  "explorer.compareClose": "\u5173\u95ED",
+  "tabs.menuAria": "\u6807\u7B7E\u9875\u64CD\u4F5C",
+  "tabs.close": "\u5173\u95ED",
+  "tabs.closeOthers": "\u5173\u95ED\u5176\u4ED6",
+  "tabs.closeToRight": "\u5173\u95ED\u53F3\u4FA7",
+  "tabs.closeSaved": "\u5173\u95ED\u5DF2\u4FDD\u5B58",
+  "tabs.pin": "\u7F6E\u9876\u6587\u4EF6",
+  "tabs.unpin": "\u53D6\u6D88\u7F6E\u9876",
+  "tabs.revealInExplorer": "\u5728\u6587\u4EF6\u6811\u4E2D\u5B9A\u4F4D",
+  "tabs.revealInFileManager": "\u5728\u6587\u4EF6\u7BA1\u7406\u5668\u4E2D\u663E\u793A",
+  "tabs.copyRelativePath": "\u590D\u5236\u76F8\u5BF9\u8DEF\u5F84",
+  "tabs.copyName": "\u590D\u5236\u540D\u79F0",
   "explorer.dialogDeleteFolderTitle": "\u786E\u8BA4\u5220\u9664\u6587\u4EF6\u5939\u53CA\u5176\u5168\u90E8\u5185\u5BB9\uFF1F",
   "explorer.dialogDeleteFileTitle": "\u786E\u8BA4\u5220\u9664\u6587\u4EF6\uFF1F",
   "explorer.dialogRenameDirtyTitle": "\u5B58\u5728\u672A\u4FDD\u5B58\u8349\u7A3F\uFF0C\u662F\u5426\u7EE7\u7EED\u91CD\u547D\u540D\uFF1F",
@@ -1133,35 +1209,49 @@ function createLucideIcon(iconDataOrName, iconNode = [], aliases = []) {
   return Component;
 }
 
-// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/arrow-left-right.mjs
 var __iconData = {
+  name: "arrow-left-right",
+  size: 24,
+  node: [
+    ["path", { d: "M8 3 4 7l4 4", key: "9rb6wj" }],
+    ["path", { d: "M4 7h16", key: "6tx8e3" }],
+    ["path", { d: "m16 21 4-4-4-4", key: "siv7j2" }],
+    ["path", { d: "M20 17H4", key: "h6l3hr" }]
+  ]
+};
+__iconData.node;
+var ArrowLeftRight = createLucideIcon(__iconData);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/check.mjs
+var __iconData2 = {
   name: "check",
   size: 24,
   node: [["path", { d: "M20 6 9 17l-5-5", key: "1gmf2c" }]]
 };
-__iconData.node;
-var Check = createLucideIcon(__iconData);
+__iconData2.node;
+var Check = createLucideIcon(__iconData2);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-down.mjs
-var __iconData2 = {
+var __iconData3 = {
   name: "chevron-down",
   size: 24,
   node: [["path", { d: "m6 9 6 6 6-6", key: "qrunsl" }]]
 };
-__iconData2.node;
-var ChevronDown = createLucideIcon(__iconData2);
+__iconData3.node;
+var ChevronDown = createLucideIcon(__iconData3);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevron-right.mjs
-var __iconData3 = {
+var __iconData4 = {
   name: "chevron-right",
   size: 24,
   node: [["path", { d: "m9 18 6-6-6-6", key: "mthhwq" }]]
 };
-__iconData3.node;
-var ChevronRight = createLucideIcon(__iconData3);
+__iconData4.node;
+var ChevronRight = createLucideIcon(__iconData4);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/chevrons-down-up.mjs
-var __iconData4 = {
+var __iconData5 = {
   name: "chevrons-down-up",
   size: 24,
   node: [
@@ -1169,11 +1259,11 @@ var __iconData4 = {
     ["path", { d: "m7 4 5 5 5-5", key: "1kwcof" }]
   ]
 };
-__iconData4.node;
-var ChevronsDownUp = createLucideIcon(__iconData4);
+__iconData5.node;
+var ChevronsDownUp = createLucideIcon(__iconData5);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/circle-exclamation-point.mjs
-var __iconData5 = {
+var __iconData6 = {
   name: "circle-exclamation-point",
   size: 24,
   node: [
@@ -1183,11 +1273,11 @@ var __iconData5 = {
   ],
   aliases: ["alert-circle", "circle-alert"]
 };
-__iconData5.node;
-var CircleExclamationPoint = createLucideIcon(__iconData5);
+__iconData6.node;
+var CircleExclamationPoint = createLucideIcon(__iconData6);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/clipboard-paste.mjs
-var __iconData6 = {
+var __iconData7 = {
   name: "clipboard-paste",
   size: 24,
   node: [
@@ -1201,11 +1291,11 @@ var __iconData6 = {
     ["rect", { x: "8", y: "2", width: "8", height: "4", rx: "1", key: "ublpy" }]
   ]
 };
-__iconData6.node;
-var ClipboardPaste = createLucideIcon(__iconData6);
+__iconData7.node;
+var ClipboardPaste = createLucideIcon(__iconData7);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy-plus.mjs
-var __iconData7 = {
+var __iconData8 = {
   name: "copy-plus",
   size: 24,
   node: [
@@ -1215,11 +1305,11 @@ var __iconData7 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData7.node;
-var CopyPlus = createLucideIcon(__iconData7);
+__iconData8.node;
+var CopyPlus = createLucideIcon(__iconData8);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/copy.mjs
-var __iconData8 = {
+var __iconData9 = {
   name: "copy",
   size: 24,
   node: [
@@ -1227,11 +1317,11 @@ var __iconData8 = {
     ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2", key: "zix9uf" }]
   ]
 };
-__iconData8.node;
-var Copy = createLucideIcon(__iconData8);
+__iconData9.node;
+var Copy = createLucideIcon(__iconData9);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/crosshair.mjs
-var __iconData9 = {
+var __iconData10 = {
   name: "crosshair",
   size: 24,
   node: [
@@ -1242,11 +1332,11 @@ var __iconData9 = {
     ["line", { x1: "12", x2: "12", y1: "22", y2: "18", key: "15g9kq" }]
   ]
 };
-__iconData9.node;
-var Crosshair = createLucideIcon(__iconData9);
+__iconData10.node;
+var Crosshair = createLucideIcon(__iconData10);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/ellipsis.mjs
-var __iconData10 = {
+var __iconData11 = {
   name: "ellipsis",
   size: 24,
   node: [
@@ -1256,11 +1346,11 @@ var __iconData10 = {
   ],
   aliases: ["more-horizontal"]
 };
-__iconData10.node;
-var Ellipsis = createLucideIcon(__iconData10);
+__iconData11.node;
+var Ellipsis = createLucideIcon(__iconData11);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/external-link.mjs
-var __iconData11 = {
+var __iconData12 = {
   name: "external-link",
   size: 24,
   node: [
@@ -1269,11 +1359,11 @@ var __iconData11 = {
     ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", key: "a6xqqp" }]
   ]
 };
-__iconData11.node;
-var ExternalLink = createLucideIcon(__iconData11);
+__iconData12.node;
+var ExternalLink = createLucideIcon(__iconData12);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code-corner.mjs
-var __iconData12 = {
+var __iconData13 = {
   name: "file-code-corner",
   size: 24,
   node: [
@@ -1290,11 +1380,11 @@ var __iconData12 = {
   ],
   aliases: ["file-code-2"]
 };
-__iconData12.node;
-var FileCodeCorner = createLucideIcon(__iconData12);
+__iconData13.node;
+var FileCodeCorner = createLucideIcon(__iconData13);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-code.mjs
-var __iconData13 = {
+var __iconData14 = {
   name: "file-code",
   size: 24,
   node: [
@@ -1310,11 +1400,11 @@ var __iconData13 = {
     ["path", { d: "m14 12.5 2 2.5-2 2.5", key: "yinavb" }]
   ]
 };
-__iconData13.node;
-var FileCode = createLucideIcon(__iconData13);
+__iconData14.node;
+var FileCode = createLucideIcon(__iconData14);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-diff.mjs
-var __iconData14 = {
+var __iconData15 = {
   name: "file-diff",
   size: 24,
   node: [
@@ -1330,11 +1420,11 @@ var __iconData14 = {
     ["path", { d: "M9 17h6", key: "r8uit2" }]
   ]
 };
-__iconData14.node;
-var FileDiff = createLucideIcon(__iconData14);
+__iconData15.node;
+var FileDiff = createLucideIcon(__iconData15);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-plus-corner.mjs
-var __iconData15 = {
+var __iconData16 = {
   name: "file-plus-corner",
   size: 24,
   node: [
@@ -1351,11 +1441,11 @@ var __iconData15 = {
   ],
   aliases: ["file-plus-2"]
 };
-__iconData15.node;
-var FilePlusCorner = createLucideIcon(__iconData15);
+__iconData16.node;
+var FilePlusCorner = createLucideIcon(__iconData16);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/file-type.mjs
-var __iconData16 = {
+var __iconData17 = {
   name: "file-type",
   size: 24,
   node: [
@@ -1372,11 +1462,11 @@ var __iconData16 = {
     ["path", { d: "M9 13v-.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 .5.5v.5", key: "qbrxap" }]
   ]
 };
-__iconData16.node;
-var FileType = createLucideIcon(__iconData16);
+__iconData17.node;
+var FileType = createLucideIcon(__iconData17);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-open.mjs
-var __iconData17 = {
+var __iconData18 = {
   name: "folder-open",
   size: 24,
   node: [
@@ -1389,11 +1479,11 @@ var __iconData17 = {
     ]
   ]
 };
-__iconData17.node;
-var FolderOpen = createLucideIcon(__iconData17);
+__iconData18.node;
+var FolderOpen = createLucideIcon(__iconData18);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-plus.mjs
-var __iconData18 = {
+var __iconData19 = {
   name: "folder-plus",
   size: 24,
   node: [
@@ -1408,11 +1498,11 @@ var __iconData18 = {
     ]
   ]
 };
-__iconData18.node;
-var FolderPlus = createLucideIcon(__iconData18);
+__iconData19.node;
+var FolderPlus = createLucideIcon(__iconData19);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder-search.mjs
-var __iconData19 = {
+var __iconData20 = {
   name: "folder-search",
   size: 24,
   node: [
@@ -1427,11 +1517,11 @@ var __iconData19 = {
     ["circle", { cx: "17", cy: "17", r: "3", key: "18b49y" }]
   ]
 };
-__iconData19.node;
-var FolderSearch = createLucideIcon(__iconData19);
+__iconData20.node;
+var FolderSearch = createLucideIcon(__iconData20);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/folder.mjs
-var __iconData20 = {
+var __iconData21 = {
   name: "folder",
   size: 24,
   node: [
@@ -1444,11 +1534,11 @@ var __iconData20 = {
     ]
   ]
 };
-__iconData20.node;
-var Folder = createLucideIcon(__iconData20);
+__iconData21.node;
+var Folder = createLucideIcon(__iconData21);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/funnel.mjs
-var __iconData21 = {
+var __iconData22 = {
   name: "funnel",
   size: 24,
   node: [
@@ -1462,11 +1552,11 @@ var __iconData21 = {
   ],
   aliases: ["filter"]
 };
-__iconData21.node;
-var Funnel = createLucideIcon(__iconData21);
+__iconData22.node;
+var Funnel = createLucideIcon(__iconData22);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/git-branch.mjs
-var __iconData22 = {
+var __iconData23 = {
   name: "git-branch",
   size: 24,
   node: [
@@ -1475,11 +1565,11 @@ var __iconData22 = {
     ["circle", { cx: "6", cy: "18", r: "3", key: "fqmcym" }]
   ]
 };
-__iconData22.node;
-var GitBranch = createLucideIcon(__iconData22);
+__iconData23.node;
+var GitBranch = createLucideIcon(__iconData23);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/info.mjs
-var __iconData23 = {
+var __iconData24 = {
   name: "info",
   size: 24,
   node: [
@@ -1488,11 +1578,11 @@ var __iconData23 = {
     ["path", { d: "M12 8h.01", key: "e9boi3" }]
   ]
 };
-__iconData23.node;
-var Info = createLucideIcon(__iconData23);
+__iconData24.node;
+var Info = createLucideIcon(__iconData24);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/list-tree.mjs
-var __iconData24 = {
+var __iconData25 = {
   name: "list-tree",
   size: 24,
   node: [
@@ -1503,11 +1593,11 @@ var __iconData24 = {
     ["path", { d: "M3 5v12a2 2 0 0 0 2 2h3", key: "x1gjn2" }]
   ]
 };
-__iconData24.node;
-var ListTree = createLucideIcon(__iconData24);
+__iconData25.node;
+var ListTree = createLucideIcon(__iconData25);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/lock.mjs
-var __iconData25 = {
+var __iconData26 = {
   name: "lock",
   size: 24,
   node: [
@@ -1515,11 +1605,11 @@ var __iconData25 = {
     ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4", key: "fwvmzm" }]
   ]
 };
-__iconData25.node;
-var Lock = createLucideIcon(__iconData25);
+__iconData26.node;
+var Lock = createLucideIcon(__iconData26);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/message-square-plus.mjs
-var __iconData26 = {
+var __iconData27 = {
   name: "message-square-plus",
   size: 24,
   node: [
@@ -1534,11 +1624,11 @@ var __iconData26 = {
     ["path", { d: "M9 11h6", key: "1fldmi" }]
   ]
 };
-__iconData26.node;
-var MessageSquarePlus = createLucideIcon(__iconData26);
+__iconData27.node;
+var MessageSquarePlus = createLucideIcon(__iconData27);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pencil.mjs
-var __iconData27 = {
+var __iconData28 = {
   name: "pencil",
   size: 24,
   node: [
@@ -1552,11 +1642,11 @@ var __iconData27 = {
     ["path", { d: "m15 5 4 4", key: "1mk7zo" }]
   ]
 };
-__iconData27.node;
-var Pencil = createLucideIcon(__iconData27);
+__iconData28.node;
+var Pencil = createLucideIcon(__iconData28);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/pin.mjs
-var __iconData28 = {
+var __iconData29 = {
   name: "pin",
   size: 24,
   node: [
@@ -1570,11 +1660,28 @@ var __iconData28 = {
     ]
   ]
 };
-__iconData28.node;
-var Pin = createLucideIcon(__iconData28);
+__iconData29.node;
+var Pin = createLucideIcon(__iconData29);
+
+// ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/play.mjs
+var __iconData30 = {
+  name: "play",
+  size: 24,
+  node: [
+    [
+      "path",
+      {
+        d: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+        key: "10ikf1"
+      }
+    ]
+  ]
+};
+__iconData30.node;
+var Play = createLucideIcon(__iconData30);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/refresh-cw.mjs
-var __iconData29 = {
+var __iconData31 = {
   name: "refresh-cw",
   size: 24,
   node: [
@@ -1584,11 +1691,11 @@ var __iconData29 = {
     ["path", { d: "M8 16H3v5", key: "1cv678" }]
   ]
 };
-__iconData29.node;
-var RefreshCw = createLucideIcon(__iconData29);
+__iconData31.node;
+var RefreshCw = createLucideIcon(__iconData31);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace-all.mjs
-var __iconData30 = {
+var __iconData32 = {
   name: "replace-all",
   size: 24,
   node: [
@@ -1603,11 +1710,11 @@ var __iconData30 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData30.node;
-var ReplaceAll = createLucideIcon(__iconData30);
+__iconData32.node;
+var ReplaceAll = createLucideIcon(__iconData32);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/replace.mjs
-var __iconData31 = {
+var __iconData33 = {
   name: "replace",
   size: 24,
   node: [
@@ -1620,11 +1727,11 @@ var __iconData31 = {
     ["rect", { x: "3", y: "14", width: "7", height: "7", rx: "1", key: "1bkyp8" }]
   ]
 };
-__iconData31.node;
-var Replace = createLucideIcon(__iconData31);
+__iconData33.node;
+var Replace = createLucideIcon(__iconData33);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/save.mjs
-var __iconData32 = {
+var __iconData34 = {
   name: "save",
   size: 24,
   node: [
@@ -1639,11 +1746,11 @@ var __iconData32 = {
     ["path", { d: "M7 3v4a1 1 0 0 0 1 1h7", key: "t51u73" }]
   ]
 };
-__iconData32.node;
-var Save = createLucideIcon(__iconData32);
+__iconData34.node;
+var Save = createLucideIcon(__iconData34);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/scissors.mjs
-var __iconData33 = {
+var __iconData35 = {
   name: "scissors",
   size: 24,
   node: [
@@ -1654,11 +1761,11 @@ var __iconData33 = {
     ["path", { d: "M14.8 14.8 20 20", key: "ptml3r" }]
   ]
 };
-__iconData33.node;
-var Scissors = createLucideIcon(__iconData33);
+__iconData35.node;
+var Scissors = createLucideIcon(__iconData35);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/search.mjs
-var __iconData34 = {
+var __iconData36 = {
   name: "search",
   size: 24,
   node: [
@@ -1666,11 +1773,11 @@ var __iconData34 = {
     ["circle", { cx: "11", cy: "11", r: "8", key: "4ej97u" }]
   ]
 };
-__iconData34.node;
-var Search = createLucideIcon(__iconData34);
+__iconData36.node;
+var Search = createLucideIcon(__iconData36);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/sparkles.mjs
-var __iconData35 = {
+var __iconData37 = {
   name: "sparkles",
   size: 24,
   node: [
@@ -1687,11 +1794,11 @@ var __iconData35 = {
   ],
   aliases: ["stars"]
 };
-__iconData35.node;
-var Sparkles = createLucideIcon(__iconData35);
+__iconData37.node;
+var Sparkles = createLucideIcon(__iconData37);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/terminal.mjs
-var __iconData36 = {
+var __iconData38 = {
   name: "terminal",
   size: 24,
   node: [
@@ -1699,11 +1806,11 @@ var __iconData36 = {
     ["path", { d: "m4 17 6-6-6-6", key: "1yngyt" }]
   ]
 };
-__iconData36.node;
-var Terminal = createLucideIcon(__iconData36);
+__iconData38.node;
+var Terminal = createLucideIcon(__iconData38);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/text-wrap.mjs
-var __iconData37 = {
+var __iconData39 = {
   name: "text-wrap",
   size: 24,
   node: [
@@ -1714,11 +1821,11 @@ var __iconData37 = {
   ],
   aliases: ["wrap-text"]
 };
-__iconData37.node;
-var TextWrap = createLucideIcon(__iconData37);
+__iconData39.node;
+var TextWrap = createLucideIcon(__iconData39);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/trash.mjs
-var __iconData38 = {
+var __iconData40 = {
   name: "trash",
   size: 24,
   node: [
@@ -1730,11 +1837,11 @@ var __iconData38 = {
   ],
   aliases: ["trash-2"]
 };
-__iconData38.node;
-var Trash = createLucideIcon(__iconData38);
+__iconData40.node;
+var Trash = createLucideIcon(__iconData40);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/triangle-exclamation-point.mjs
-var __iconData39 = {
+var __iconData41 = {
   name: "triangle-exclamation-point",
   size: 24,
   node: [
@@ -1750,11 +1857,11 @@ var __iconData39 = {
   ],
   aliases: ["alert-triangle", "triangle-alert"]
 };
-__iconData39.node;
-var TriangleExclamationPoint = createLucideIcon(__iconData39);
+__iconData41.node;
+var TriangleExclamationPoint = createLucideIcon(__iconData41);
 
 // ../../../tmp/atelier-deps/node_modules/lucide-react/dist/esm/icons/x.mjs
-var __iconData40 = {
+var __iconData42 = {
   name: "x",
   size: 24,
   node: [
@@ -1762,8 +1869,8 @@ var __iconData40 = {
     ["path", { d: "m6 6 12 12", key: "d8bk6v" }]
   ]
 };
-__iconData40.node;
-var X = createLucideIcon(__iconData40);
+__iconData42.node;
+var X = createLucideIcon(__iconData42);
 
 // shared/lsp/language-descriptors.ts
 var LANGUAGE_DESCRIPTORS = [
@@ -2409,7 +2516,7 @@ function BranchStatusBar({ projectId, sdk, actions }) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
-import { Fragment, useCallback as useCallback2, useEffect as useEffect3, useMemo as useMemo4, useRef as useRef2, useState as useState3 } from "react";
+import { Fragment as Fragment2, useCallback as useCallback2, useEffect as useEffect3, useMemo as useMemo4, useRef as useRef2, useState as useState3 } from "react";
 
 // examples/plugins/code-explorer-ide/src/client/ai-link-utils.ts
 function formatCodeReferenceForChat(input) {
@@ -2585,6 +2692,17 @@ function closeOtherTabs(state, keepPath) {
   const nextActive = keepStillOpen ? keepPath : nextTabs[nextTabs.length - 1]?.path ?? null;
   return { tabs: nextTabs, activePath: nextActive };
 }
+function closeTabsToRight(state, anchorPath) {
+  const anchorIdx = state.tabs.findIndex((t) => t.path === anchorPath);
+  if (anchorIdx < 0 || anchorIdx >= state.tabs.length - 1) return state;
+  const nextTabs = state.tabs.filter((t, idx) => idx <= anchorIdx || t.isDirty);
+  if (nextTabs.length === state.tabs.length) return state;
+  const activeStillOpen = Boolean(
+    state.activePath && nextTabs.some((t) => t.path === state.activePath)
+  );
+  const nextActive = activeStillOpen ? state.activePath : anchorPath;
+  return { tabs: nextTabs, activePath: nextActive };
+}
 function closeCleanTabs(state) {
   const nextTabs = state.tabs.filter((t) => t.isDirty);
   if (nextTabs.length === state.tabs.length) return state;
@@ -2742,22 +2860,37 @@ function hydrateEditorTabs(current, persisted) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx
-import { useEffect as useEffect2, useMemo as useMemo3, useRef, useState as useState2 } from "react";
-import { jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
+import { useEffect as useEffect2, useLayoutEffect, useMemo as useMemo3, useRef, useState as useState2 } from "react";
+import { createPortal } from "react-dom";
+import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 function EditorTabBar({
   tabs,
   activePath,
   diagnosticsByFile,
+  pinnedPaths,
   onSelectTab,
   onRequestCloseTab,
   onCloseOtherTabs,
-  onCloseCleanTabs
+  onCloseTabsToRight,
+  onCloseCleanTabs,
+  onTogglePin,
+  onRevealInExplorer,
+  onRevealInFileManager,
+  onCopyRelativePath,
+  onCopyName
 }) {
+  const { t } = usePluginI18n();
   const tabRefs = useRef(/* @__PURE__ */ new Map());
   const menuWrapRef = useRef(null);
   const menuBtnRef = useRef(null);
+  const contextMenuRef = useRef(null);
   const [menuOpen, setMenuOpen] = useState2(false);
-  const disambiguation = useMemo3(() => computeTabDisambiguation(tabs.map((t) => t.path)), [tabs]);
+  const [contextMenu, setContextMenu] = useState2(null);
+  const [menuPos, setMenuPos] = useState2(
+    null
+  );
+  const disambiguation = useMemo3(() => computeTabDisambiguation(tabs.map((t2) => t2.path)), [tabs]);
+  const portalRoot = typeof document !== "undefined" ? document.body : null;
   useEffect2(() => {
     if (!activePath) return;
     tabRefs.current.get(activePath)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -2783,13 +2916,49 @@ function EditorTabBar({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [menuOpen]);
+  useEffect2(() => {
+    if (!contextMenu) return;
+    const onMouseDown = (event) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(event.target)) {
+        setContextMenu(null);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setContextMenu(null);
+      }
+    };
+    const onScroll = () => setContextMenu(null);
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [contextMenu]);
+  useLayoutEffect(() => {
+    if (!contextMenu) {
+      setMenuPos(null);
+      return;
+    }
+    const el = contextMenuRef.current;
+    const pad = 8;
+    const width = el?.offsetWidth || 220;
+    const height = el?.offsetHeight || 280;
+    const left = Math.max(pad, Math.min(contextMenu.x, window.innerWidth - width - pad));
+    const top = Math.max(pad, Math.min(contextMenu.y, window.innerHeight - height - pad));
+    setMenuPos({ left, top });
+  }, [contextMenu]);
   if (tabs.length === 0) return null;
   const hasOtherCleanTabs = Boolean(
-    activePath && tabs.some((t) => t.path !== activePath && !t.isDirty)
+    activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty)
   );
-  const hasAnyCleanTabs = tabs.some((t) => !t.isDirty);
+  const hasAnyCleanTabs = tabs.some((tab) => !tab.isDirty);
   const handleKeyDown = (event) => {
-    const idx = tabs.findIndex((t) => t.path === activePath);
+    const idx = tabs.findIndex((tab) => tab.path === activePath);
     if (idx < 0) return;
     let nextIdx = null;
     if (event.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
@@ -2804,6 +2973,12 @@ function EditorTabBar({
         tabRefs.current.get(target.path)?.focus();
       }
     }
+  };
+  const openTabContextMenu = (event, tabPath) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuOpen(false);
+    setContextMenu({ x: event.clientX, y: event.clientY, path: tabPath });
   };
   return /* @__PURE__ */ jsxs2("div", { className: "ce-editor-tabs-bar", children: [
     /* @__PURE__ */ jsx2(
@@ -2827,6 +3002,7 @@ function EditorTabBar({
               className: "ce-editor-tab-wrap",
               "data-active": active || void 0,
               "data-dirty": tab.isDirty || void 0,
+              onContextMenu: (e) => openTabContextMenu(e, tab.path),
               onMouseDown: (e) => {
                 if (e.button === 1) {
                   e.preventDefault();
@@ -2923,7 +3099,7 @@ function EditorTabBar({
               setMenuOpen(false);
               menuBtnRef.current?.focus();
             },
-            children: "Close other saved tabs"
+            children: t("tabs.closeOthers")
           }
         ),
         onCloseCleanTabs && /* @__PURE__ */ jsx2(
@@ -2938,16 +3114,185 @@ function EditorTabBar({
               setMenuOpen(false);
               menuBtnRef.current?.focus();
             },
-            children: "Close all saved tabs"
+            children: t("tabs.closeSaved")
           }
         )
       ] })
-    ] })
+    ] }),
+    contextMenu && portalRoot && (() => {
+      const targetIdx = tabs.findIndex((item) => item.path === contextMenu.path);
+      const hasOthers = tabs.some((item) => item.path !== contextMenu.path && !item.isDirty);
+      const hasRightClean = targetIdx >= 0 && tabs.slice(targetIdx + 1).some((item) => !item.isDirty);
+      const isExternal = contextMenu.path.startsWith("@external/");
+      const isPinned = Boolean(pinnedPaths?.includes(contextMenu.path));
+      return createPortal(
+        /* @__PURE__ */ jsx2("div", { "data-plugin-id": PLUGIN_ID, className: "ce-portal-layer", children: /* @__PURE__ */ jsxs2(
+          "div",
+          {
+            ref: contextMenuRef,
+            role: "menu",
+            "aria-label": t("tabs.menuAria"),
+            className: "ce-context-menu",
+            style: {
+              left: menuPos?.left ?? Math.max(8, Math.min(contextMenu.x, window.innerWidth - 220)),
+              top: menuPos?.top ?? Math.max(8, Math.min(contextMenu.y, window.innerHeight - 280))
+            },
+            children: [
+              /* @__PURE__ */ jsxs2(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "ce-context-item",
+                  onClick: () => {
+                    onRequestCloseTab(contextMenu.path);
+                    setContextMenu(null);
+                  },
+                  children: [
+                    /* @__PURE__ */ jsx2(X, { size: 13, "aria-hidden": "true" }),
+                    /* @__PURE__ */ jsx2("span", { children: t("tabs.close") })
+                  ]
+                }
+              ),
+              onCloseOtherTabs && /* @__PURE__ */ jsx2(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "ce-context-item",
+                  disabled: !hasOthers,
+                  onClick: () => {
+                    onCloseOtherTabs(contextMenu.path);
+                    setContextMenu(null);
+                  },
+                  children: /* @__PURE__ */ jsx2("span", { children: t("tabs.closeOthers") })
+                }
+              ),
+              onCloseTabsToRight && /* @__PURE__ */ jsx2(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "ce-context-item",
+                  disabled: !hasRightClean,
+                  onClick: () => {
+                    onCloseTabsToRight(contextMenu.path);
+                    setContextMenu(null);
+                  },
+                  children: /* @__PURE__ */ jsx2("span", { children: t("tabs.closeToRight") })
+                }
+              ),
+              onCloseCleanTabs && /* @__PURE__ */ jsx2(
+                "button",
+                {
+                  type: "button",
+                  role: "menuitem",
+                  className: "ce-context-item",
+                  disabled: !hasAnyCleanTabs,
+                  onClick: () => {
+                    onCloseCleanTabs();
+                    setContextMenu(null);
+                  },
+                  children: /* @__PURE__ */ jsx2("span", { children: t("tabs.closeSaved") })
+                }
+              ),
+              !isExternal && (onTogglePin || onRevealInExplorer || onRevealInFileManager) && /* @__PURE__ */ jsxs2(Fragment, { children: [
+                /* @__PURE__ */ jsx2("div", { className: "ce-context-sep", role: "separator" }),
+                onTogglePin && /* @__PURE__ */ jsxs2(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      onTogglePin(contextMenu.path);
+                      setContextMenu(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(Pin, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx2("span", { children: isPinned ? t("tabs.unpin") : t("tabs.pin") })
+                    ]
+                  }
+                ),
+                onRevealInExplorer && /* @__PURE__ */ jsxs2(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      onRevealInExplorer(contextMenu.path);
+                      setContextMenu(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(Crosshair, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx2("span", { children: t("tabs.revealInExplorer") })
+                    ]
+                  }
+                ),
+                onRevealInFileManager && /* @__PURE__ */ jsxs2(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      onRevealInFileManager(contextMenu.path);
+                      setContextMenu(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(FolderOpen, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx2("span", { children: t("tabs.revealInFileManager") })
+                    ]
+                  }
+                )
+              ] }),
+              (onCopyRelativePath || onCopyName) && /* @__PURE__ */ jsxs2(Fragment, { children: [
+                /* @__PURE__ */ jsx2("div", { className: "ce-context-sep", role: "separator" }),
+                onCopyRelativePath && /* @__PURE__ */ jsxs2(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      onCopyRelativePath(contextMenu.path);
+                      setContextMenu(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(Copy, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx2("span", { children: t("tabs.copyRelativePath") })
+                    ]
+                  }
+                ),
+                onCopyName && /* @__PURE__ */ jsxs2(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      onCopyName(contextMenu.path);
+                      setContextMenu(null);
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx2(FileType, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx2("span", { children: t("tabs.copyName") })
+                    ]
+                  }
+                )
+              ] })
+            ]
+          }
+        ) }),
+        portalRoot
+      );
+    })()
   ] });
 }
 
 // examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx
-import { Fragment as Fragment2, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
+import { Fragment as Fragment3, jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 function isDependencyReadOnlyPath(filePath) {
   if (filePath.startsWith("@external/")) return true;
   return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, "/"));
@@ -3467,7 +3812,9 @@ function CodeViewerSurface({
   const canSave = Boolean(
     !isReadOnlyFile && typeof sdk.workbench?.files?.saveContent === "function" && CodeEditor && filePath
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/"));
+  const canFindRefs = Boolean(
+    sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/")
+  );
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath ? getEditorTab(editorTabs.state, pendingClosePath) : void 0;
   const pathSegments = useMemo4(() => {
@@ -3485,6 +3832,7 @@ function CodeViewerSurface({
         tabs: editorTabs.state.tabs,
         activePath: editorTabs.state.activePath,
         diagnosticsByFile: diagSummary.byFile,
+        pinnedPaths: pinned,
         onSelectTab: (targetPath) => {
           setPendingClosePath(null);
           editorTabs.setActiveTab(targetPath);
@@ -3494,18 +3842,52 @@ function CodeViewerSurface({
           setPendingClosePath(null);
           editorTabs.closeOtherTabs(keepPath);
         },
+        onCloseTabsToRight: (anchorPath) => {
+          setPendingClosePath(null);
+          editorTabs.closeTabsToRight(anchorPath);
+        },
         onCloseCleanTabs: () => {
           setPendingClosePath(null);
           editorTabs.closeCleanTabs();
+        },
+        onTogglePin: (targetPath) => togglePin(targetPath),
+        onRevealInExplorer: (targetPath) => actions.revealPathInExplorer(targetPath),
+        onRevealInFileManager: (targetPath) => {
+          void sdk.worker.call("fs.reveal", { path: targetPath }, { projectId }).catch((err) => {
+            const message = err instanceof Error ? err.message : t("explorer.toastRevealFailed");
+            sdk.ui.toast({
+              message: message || t("explorer.toastRevealFailed"),
+              tone: "error",
+              durationMs: 2800
+            });
+          });
+        },
+        onCopyRelativePath: (targetPath) => {
+          void copyText(targetPath).then(
+            () => sdk.ui.toast({
+              message: t("explorer.menuCopiedRelativePath"),
+              tone: "info",
+              durationMs: 1400
+            })
+          ).catch(() => void 0);
+        },
+        onCopyName: (targetPath) => {
+          void copyText(basename(targetPath)).then(
+            () => sdk.ui.toast({
+              message: t("explorer.menuCopiedName"),
+              tone: "info",
+              durationMs: 1400
+            })
+          ).catch(() => void 0);
         }
       }
     ),
-    !filePath ? /* @__PURE__ */ jsx3("div", { className: "ce-empty-editor", children: t("editor.empty") }) : /* @__PURE__ */ jsxs3(Fragment2, { children: [
+    !filePath ? /* @__PURE__ */ jsx3("div", { className: "ce-empty-editor", children: t("editor.empty") }) : /* @__PURE__ */ jsxs3(Fragment3, { children: [
       /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar ce-toolbar--editor", children: [
         /* @__PURE__ */ jsxs3("div", { className: "ce-toolbar-path-group", children: [
           /* @__PURE__ */ jsx3("nav", { className: "ce-breadcrumbs", "aria-label": "File path", title: filePath, children: pathSegments.map((seg, idx) => {
             const isLast = idx === pathSegments.length - 1;
-            return /* @__PURE__ */ jsxs3(Fragment, { children: [
+            return /* @__PURE__ */ jsxs3(Fragment2, { children: [
               idx > 0 && /* @__PURE__ */ jsx3(ChevronRight, { size: 11, className: "ce-breadcrumb-sep", "aria-hidden": "true" }),
               /* @__PURE__ */ jsx3("span", { className: isLast ? "ce-breadcrumb-current" : "ce-breadcrumb-seg", children: seg })
             ] }, `${idx}:${seg}`);
@@ -3566,7 +3948,7 @@ function CodeViewerSurface({
             }
           ),
           /* @__PURE__ */ jsx3("span", { className: "ce-toolbar-divider", "aria-hidden": "true" }),
-          CodeEditor && /* @__PURE__ */ jsxs3(Fragment2, { children: [
+          CodeEditor && /* @__PURE__ */ jsxs3(Fragment3, { children: [
             /* @__PURE__ */ jsx3(
               "button",
               {
@@ -4198,7 +4580,7 @@ function removePinnedByPrefix(pinned, targetPath) {
 
 // examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx
 import { useCallback as useCallback3, useEffect as useEffect4, useMemo as useMemo5, useRef as useRef3, useState as useState4 } from "react";
-import { Fragment as Fragment3, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+import { Fragment as Fragment4, jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
 var FILTER_TABS = [
   { id: "all", labelKey: "extensions.filterAll" },
   { id: "recommended", labelKey: "extensions.filterRecommended" },
@@ -4795,7 +5177,7 @@ function ExtensionsSidebar({ projectId, sdk }) {
                     ]
                   }
                 ),
-                item.manifest.installable && item.installState === "installed" && item.resolvedSource === "managed" && (confirmUninstallId === id ? /* @__PURE__ */ jsxs4(Fragment3, { children: [
+                item.manifest.installable && item.installState === "installed" && item.resolvedSource === "managed" && (confirmUninstallId === id ? /* @__PURE__ */ jsxs4(Fragment4, { children: [
                   /* @__PURE__ */ jsx4(
                     "button",
                     {
@@ -5039,8 +5421,8 @@ function ExtensionsSidebar({ projectId, sdk }) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx
-import { useCallback as useCallback5, useEffect as useEffect6, useLayoutEffect, useMemo as useMemo7, useRef as useRef5, useState as useState6 } from "react";
-import { createPortal } from "react-dom";
+import { useCallback as useCallback5, useEffect as useEffect6, useLayoutEffect as useLayoutEffect2, useMemo as useMemo7, useRef as useRef5, useState as useState6 } from "react";
+import { createPortal as createPortal2 } from "react-dom";
 
 // examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx
 import {
@@ -5340,7 +5722,7 @@ function mapLspDocumentSymbolsToOutline(symbols) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/OutlinePanel.tsx
-import { Fragment as Fragment4, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
+import { Fragment as Fragment5, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 var OUTLINE_HEIGHT_STORAGE_KEY = "ce.outline.height";
 var DEFAULT_OUTLINE_HEIGHT = 220;
 var MIN_OUTLINE_HEIGHT = 80;
@@ -5614,7 +5996,7 @@ function OutlinePanel({
             ]
           }
         ),
-        expanded && /* @__PURE__ */ jsx5("div", { className: "ce-outline-body", style: { height: `${bodyHeight}px` }, children: !activePath ? /* @__PURE__ */ jsx5("div", { className: "ce-outline-empty", children: t("outline.noActiveFile") }) : /* @__PURE__ */ jsxs5(Fragment4, { children: [
+        expanded && /* @__PURE__ */ jsx5("div", { className: "ce-outline-body", style: { height: `${bodyHeight}px` }, children: !activePath ? /* @__PURE__ */ jsx5("div", { className: "ce-outline-empty", children: t("outline.noActiveFile") }) : /* @__PURE__ */ jsxs5(Fragment5, { children: [
           (allSymbols.length > 0 || filter.trim().length > 0) && /* @__PURE__ */ jsx5("div", { className: "ce-outline-filter-wrap", children: /* @__PURE__ */ jsx5(
             "input",
             {
@@ -5722,8 +6104,291 @@ function buildFolderIncludeGlob(dirPath) {
   return clean ? `${clean}/**` : "";
 }
 
+// examples/plugins/code-explorer-ide/src/client/file-tree-enhancements.ts
+function resolveTreeSelection(currentSelected, anchorPath, visibleOrder, targetPath, modifiers) {
+  const target = normalizeTreePath(targetPath);
+  if (!target) {
+    return { selected: currentSelected, anchor: anchorPath ?? "" };
+  }
+  if (modifiers.range && anchorPath) {
+    const startIdx = visibleOrder.indexOf(anchorPath);
+    const endIdx = visibleOrder.indexOf(target);
+    if (startIdx >= 0 && endIdx >= 0) {
+      const lo = Math.min(startIdx, endIdx);
+      const hi = Math.max(startIdx, endIdx);
+      const next = modifiers.multi ? new Set(currentSelected) : /* @__PURE__ */ new Set();
+      for (let i = lo; i <= hi; i += 1) {
+        const p = visibleOrder[i];
+        if (p) next.add(p);
+      }
+      return { selected: next, anchor: anchorPath };
+    }
+  }
+  if (modifiers.multi) {
+    const next = new Set(currentSelected);
+    if (next.has(target)) {
+      next.delete(target);
+    } else {
+      next.add(target);
+    }
+    return { selected: next, anchor: target };
+  }
+  return { selected: /* @__PURE__ */ new Set([target]), anchor: target };
+}
+function filterMinimalBatchTargets(paths) {
+  const unique = Array.from(new Set(paths.map((p) => normalizeTreePath(p)).filter(Boolean)));
+  const byShortest = [...unique].sort((a, b) => a.length - b.length || a.localeCompare(b));
+  const keptSet = /* @__PURE__ */ new Set();
+  for (const candidate of byShortest) {
+    let covered = false;
+    for (const ancestor of keptSet) {
+      if (candidate.startsWith(`${ancestor}/`)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) {
+      keptSet.add(candidate);
+    }
+  }
+  return unique.filter((p) => keptSet.has(p));
+}
+function resolveDropDestinationDir(targetPath, isDirectory) {
+  const norm = normalizeTreePath(targetPath);
+  if (!norm) return "";
+  return isDirectory ? norm : getParentDir(norm);
+}
+function canDropTreeNodes(sourcePaths, targetDir) {
+  const minimal = filterMinimalBatchTargets(sourcePaths);
+  if (minimal.length === 0) return false;
+  const dest = normalizeTreePath(targetDir);
+  let hasEffectiveMove = false;
+  for (const src of minimal) {
+    if (dest === src || dest.startsWith(`${src}/`)) {
+      return false;
+    }
+    if (getParentDir(src) !== dest) {
+      hasEffectiveMove = true;
+    }
+  }
+  return hasEffectiveMove;
+}
+var MAX_LCS_CELLS = 25e5;
+function splitLines(content) {
+  if (!content) return [];
+  const normalized = content.replace(/\r\n/gu, "\n");
+  const lines = normalized.split("\n");
+  if (lines.length > 0 && lines[lines.length - 1] === "") {
+    lines.pop();
+  }
+  return lines;
+}
+function computeLineDiffOps(leftLines, rightLines) {
+  let prefix = 0;
+  const minLen = Math.min(leftLines.length, rightLines.length);
+  while (prefix < minLen && leftLines[prefix] === rightLines[prefix]) {
+    prefix += 1;
+  }
+  let suffix = 0;
+  while (suffix < minLen - prefix && leftLines[leftLines.length - 1 - suffix] === rightLines[rightLines.length - 1 - suffix]) {
+    suffix += 1;
+  }
+  const midLeft = leftLines.slice(prefix, leftLines.length - suffix);
+  const midRight = rightLines.slice(prefix, rightLines.length - suffix);
+  const ops = [];
+  for (let i = 0; i < prefix; i += 1) {
+    ops.push({ kind: "equal", line: leftLines[i] ?? "" });
+  }
+  const n = midLeft.length;
+  const m = midRight.length;
+  if (n === 0 && m === 0) {
+  } else if (n === 0) {
+    for (const line of midRight) ops.push({ kind: "insert", line });
+  } else if (m === 0) {
+    for (const line of midLeft) ops.push({ kind: "delete", line });
+  } else if (n * m > MAX_LCS_CELLS) {
+    for (const line of midLeft) ops.push({ kind: "delete", line });
+    for (const line of midRight) ops.push({ kind: "insert", line });
+  } else {
+    const cols = m + 1;
+    const dp = new Int32Array((n + 1) * cols);
+    for (let i2 = n - 1; i2 >= 0; i2 -= 1) {
+      const rowOffset = i2 * cols;
+      const nextRowOffset = (i2 + 1) * cols;
+      const lLine = midLeft[i2];
+      for (let j2 = m - 1; j2 >= 0; j2 -= 1) {
+        if (lLine === midRight[j2]) {
+          dp[rowOffset + j2] = (dp[nextRowOffset + j2 + 1] ?? 0) + 1;
+        } else {
+          const down = dp[nextRowOffset + j2] ?? 0;
+          const right = dp[rowOffset + j2 + 1] ?? 0;
+          dp[rowOffset + j2] = down >= right ? down : right;
+        }
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (midLeft[i] === midRight[j]) {
+        ops.push({ kind: "equal", line: midLeft[i] ?? "" });
+        i += 1;
+        j += 1;
+      } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + (j + 1)] ?? 0)) {
+        ops.push({ kind: "delete", line: midLeft[i] ?? "" });
+        i += 1;
+      } else {
+        ops.push({ kind: "insert", line: midRight[j] ?? "" });
+        j += 1;
+      }
+    }
+    while (i < n) {
+      ops.push({ kind: "delete", line: midLeft[i] ?? "" });
+      i += 1;
+    }
+    while (j < m) {
+      ops.push({ kind: "insert", line: midRight[j] ?? "" });
+      j += 1;
+    }
+  }
+  for (let i = leftLines.length - suffix; i < leftLines.length; i += 1) {
+    ops.push({ kind: "equal", line: leftLines[i] ?? "" });
+  }
+  return ops;
+}
+function buildUnifiedFileDiff(leftPath, leftContent, rightPath, rightContent, contextLines = 3) {
+  const leftLines = splitLines(leftContent);
+  const rightLines = splitLines(rightContent);
+  const ops = computeLineDiffOps(leftLines, rightLines);
+  let additions = 0;
+  let deletions = 0;
+  const changeIndices = [];
+  for (let idx = 0; idx < ops.length; idx += 1) {
+    const op = ops[idx];
+    if (!op) continue;
+    if (op.kind === "insert") {
+      additions += 1;
+      changeIndices.push(idx);
+    } else if (op.kind === "delete") {
+      deletions += 1;
+      changeIndices.push(idx);
+    }
+  }
+  if (changeIndices.length === 0) {
+    return { diff: "", additions: 0, deletions: 0, identical: true };
+  }
+  const hunks = [];
+  for (const idx of changeIndices) {
+    const start = Math.max(0, idx - contextLines);
+    const end = Math.min(ops.length - 1, idx + contextLines);
+    const prev = hunks[hunks.length - 1];
+    if (prev && start <= prev.end + 1) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      hunks.push({ start, end });
+    }
+  }
+  const out = [
+    `--- a/${normalizeTreePath(leftPath) || leftPath}`,
+    `+++ b/${normalizeTreePath(rightPath) || rightPath}`
+  ];
+  const leftLineBefore = new Int32Array(ops.length + 1);
+  const rightLineBefore = new Int32Array(ops.length + 1);
+  let lCur = 1;
+  let rCur = 1;
+  for (let idx = 0; idx < ops.length; idx += 1) {
+    leftLineBefore[idx] = lCur;
+    rightLineBefore[idx] = rCur;
+    const op = ops[idx];
+    if (op?.kind === "equal") {
+      lCur += 1;
+      rCur += 1;
+    } else if (op?.kind === "delete") {
+      lCur += 1;
+    } else if (op?.kind === "insert") {
+      rCur += 1;
+    }
+  }
+  leftLineBefore[ops.length] = lCur;
+  rightLineBefore[ops.length] = rCur;
+  for (const hunk of hunks) {
+    const lStart = leftLineBefore[hunk.start] ?? 1;
+    const rStart = rightLineBefore[hunk.start] ?? 1;
+    let lCount = 0;
+    let rCount = 0;
+    const body = [];
+    for (let idx = hunk.start; idx <= hunk.end; idx += 1) {
+      const op = ops[idx];
+      if (!op) continue;
+      if (op.kind === "equal") {
+        lCount += 1;
+        rCount += 1;
+        body.push(` ${op.line}`);
+      } else if (op.kind === "delete") {
+        lCount += 1;
+        body.push(`-${op.line}`);
+      } else {
+        rCount += 1;
+        body.push(`+${op.line}`);
+      }
+    }
+    out.push(`@@ -${lStart},${lCount} +${rStart},${rCount} @@`);
+    out.push(...body);
+  }
+  return {
+    diff: out.join("\n"),
+    additions,
+    deletions,
+    identical: false
+  };
+}
+function shellSingleQuote(value) {
+  return `'${value.replace(/'/gu, "'\\''")}'`;
+}
+function isTestFilePath(filePath) {
+  const norm = normalizeTreePath(filePath).toLowerCase();
+  if (!norm) return false;
+  return /(?:^|\/)[^/]+\.(?:test|spec)\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/u.test(norm) || /(?:^|\/)[^/]+_test\.(?:go|py|rs)$/u.test(norm) || /(?:^|\/)test_[^/]+\.py$/u.test(norm);
+}
+function buildRunTestCommand(filePath) {
+  const norm = normalizeTreePath(filePath);
+  if (!norm || !isTestFilePath(norm)) return null;
+  const lower = norm.toLowerCase();
+  if (lower.endsWith(".py")) {
+    return `pytest ${shellSingleQuote(norm)}`;
+  }
+  if (lower.endsWith("_test.go")) {
+    const dir = getParentDir(norm);
+    return `go test ${shellSingleQuote(dir ? `./${dir}` : "./...")}`;
+  }
+  if (lower.endsWith("_test.rs")) {
+    return "cargo test";
+  }
+  if (norm.startsWith("frontend/") || norm.startsWith("examples/plugins/")) {
+    return `npm run test:frontend -- ${shellSingleQuote(norm)}`;
+  }
+  if (/\.(?:ts|tsx|mts|cts)$/u.test(lower)) {
+    return `npx tsx --test ${shellSingleQuote(norm)}`;
+  }
+  return `node --test ${shellSingleQuote(norm)}`;
+}
+function buildBatchChatPrompt(paths, kind, locale) {
+  const normalized = paths.map((p) => normalizeTreePath(p)).filter(Boolean);
+  if (normalized.length === 0) return "";
+  if (kind === "reference") {
+    return normalized.map((p) => buildChatPathReference(p, false)).join(" ");
+  }
+  if (kind === "review-changes") {
+    const refs = normalized.map((p) => buildChatPathReference(p, false)).join(" ");
+    return locale === "zh" ? `\u8BF7\u5E2E\u6211 Review ${refs} \u7684\u5F53\u524D Git \u6539\u52A8\uFF0C\u91CD\u70B9\u68C0\u67E5\u6F5C\u5728 bug\u3001\u8FB9\u754C\u6761\u4EF6\u548C\u53EF\u7EF4\u62A4\u6027\u3002` : `Please review the current Git changes in ${refs}, focusing on potential bugs, edge cases, and maintainability.`;
+  }
+  const folderRef = buildChatPathReference(normalized[0] ?? "", true);
+  return locale === "zh" ? `\u8BF7\u5E2E\u6211\u6982\u89C8 ${folderRef} \u76EE\u5F55\u7684\u6A21\u5757\u7ED3\u6784\u3001\u6838\u5FC3\u804C\u8D23\u548C\u4E3B\u8981\u6587\u4EF6\u5173\u7CFB\u3002` : `Please explain the module structure, core responsibilities, and key files inside ${folderRef}.`;
+}
+
 // examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx
-import { Fragment as Fragment5, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+import { Fragment as Fragment6, jsx as jsx6, jsxs as jsxs6 } from "react/jsx-runtime";
+var MAX_DROPPED_FILE_BYTES = 2 * 1024 * 1024;
+var TREE_DRAG_MIME = "application/x-atelier-tree-paths";
 function FileTreeSidebar({ projectId, sdk, actions }) {
   const [tab, setTab] = useState6("files");
   const [filter, setFilter] = useState6("");
@@ -5737,11 +6402,18 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   const [inlineError, setInlineError] = useState6("");
   const [contextMenu, setContextMenu] = useState6(null);
   const [clipboard, setClipboard] = useState6(null);
+  const [selectedPaths, setSelectedPaths] = useState6(() => /* @__PURE__ */ new Set());
+  const [dropTargetDir, setDropTargetDir] = useState6(null);
+  const [compareAnchorPath, setCompareAnchorPath] = useState6(null);
+  const [compareModal, setCompareModal] = useState6(null);
   const [pendingConfirm, setPendingConfirm] = useState6(null);
   const [confirmError, setConfirmError] = useState6("");
   const [mutating, setMutating] = useState6(false);
   const [error, setError] = useState6("");
   const [outlineFocusSeq, setOutlineFocusSeq] = useState6(0);
+  const selectionAnchorRef = useRef5(null);
+  const dragPathsRef = useRef5([]);
+  const compareReqSeqRef = useRef5(0);
   useEffect6(() => {
     return actions.subscribeFocusOutline(() => {
       setTab("files");
@@ -5750,10 +6422,16 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
   }, [actions]);
   useEffect6(() => {
     setClipboard(null);
+    setSelectedPaths(/* @__PURE__ */ new Set());
+    selectionAnchorRef.current = null;
+    dragPathsRef.current = [];
+    setDropTargetDir(null);
+    setCompareAnchorPath(null);
+    setCompareModal(null);
   }, [projectId]);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
-  const { t } = usePluginI18n();
+  const { locale, t } = usePluginI18n();
   const editorTabs = actions.useEditorTabs(projectId);
   const workspaceSearch = actions.useWorkspaceSearch(projectId);
   const aiTouchedFiles = actions.useAiTouchedFiles(projectId);
@@ -5914,7 +6592,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       confirmCancelRef.current?.focus();
     });
   }, [pendingConfirm]);
-  useLayoutEffect(() => {
+  useLayoutEffect2(() => {
     if (!contextMenu || !contextMenuRef.current || typeof window === "undefined") return;
     const rect = contextMenuRef.current.getBoundingClientRect();
     const maxX = Math.max(8, window.innerWidth - rect.width - 8);
@@ -6289,23 +6967,405 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     refreshGit,
     sdk
   ]);
+  const revealPathInTree = useCallback5(
+    async (targetPath) => {
+      const clean = normalizeTreePath(targetPath);
+      if (!clean) return;
+      setTab("files");
+      setFilter("");
+      const ancestors = getAncestorDirs(clean);
+      for (const dir of ancestors) {
+        if (!dirCacheRef.current[dir]) {
+          await fetchDir(dir);
+        }
+      }
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        for (const dir of ancestors) next.add(dir);
+        return next;
+      });
+      setSelectedPaths(/* @__PURE__ */ new Set([clean]));
+      selectionAnchorRef.current = clean;
+      focusTreeRow(clean);
+    },
+    [fetchDir, focusTreeRow]
+  );
   const handleRevealActiveFile = useCallback5(async () => {
     if (!activeFilePath) return;
-    setTab("files");
-    setFilter("");
-    const ancestors = getAncestorDirs(activeFilePath);
-    for (const dir of ancestors) {
-      if (!dirCacheRef.current[dir]) {
-        await fetchDir(dir);
-      }
-    }
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (const dir of ancestors) next.add(dir);
-      return next;
+    await revealPathInTree(activeFilePath);
+  }, [activeFilePath, revealPathInTree]);
+  useEffect6(() => {
+    return actions.subscribeRevealInExplorer((targetPath) => {
+      void revealPathInTree(targetPath);
     });
-    focusTreeRow(activeFilePath);
-  }, [activeFilePath, fetchDir, focusTreeRow]);
+  }, [actions, revealPathInTree]);
+  const handleBatchAddToChat = useCallback5(
+    async (paths) => {
+      setContextMenu(null);
+      const minimal = filterMinimalBatchTargets(paths);
+      const textToInsert = buildBatchChatPrompt(minimal, "reference", locale);
+      if (!textToInsert || !sdk.workbench?.chat?.insertToComposer) return;
+      const result = await sdk.workbench.chat.insertToComposer({
+        text: `${textToInsert} `,
+        mode: "append",
+        focus: true
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t("explorer.toastBatchAddedToChat", { count: minimal.length }),
+          tone: "info",
+          durationMs: 1800
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || "Unable to add paths to chat.",
+          tone: "error",
+          durationMs: 2400
+        });
+      }
+    },
+    [locale, sdk, t]
+  );
+  const handleAskAiPrompt = useCallback5(
+    async (paths, kind) => {
+      setContextMenu(null);
+      const promptText = buildBatchChatPrompt(paths, kind, locale);
+      if (!promptText || !sdk.workbench?.chat?.insertToComposer) return;
+      const result = await sdk.workbench.chat.insertToComposer({
+        text: promptText,
+        mode: "append",
+        focus: true
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t("explorer.toastAiPromptInserted"),
+          tone: "info",
+          durationMs: 1800
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || "Unable to insert prompt into chat.",
+          tone: "error",
+          durationMs: 2400
+        });
+      }
+    },
+    [locale, sdk, t]
+  );
+  const handleRunTestInTerminal = useCallback5(
+    async (targetPath) => {
+      setContextMenu(null);
+      const command = buildRunTestCommand(targetPath);
+      if (!command) return;
+      if (!sdk.workbench?.terminal?.isAvailable()) {
+        sdk.ui.toast({
+          message: t("explorer.toastTerminalUnavailable"),
+          tone: "info",
+          durationMs: 2400
+        });
+        return;
+      }
+      const result = await sdk.workbench.terminal.runInTab({
+        command,
+        title: `Test: ${basename(targetPath)}`,
+        reuseByTitle: true,
+        focus: true
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t("explorer.toastTestStarted", { name: basename(targetPath) }),
+          tone: "info",
+          durationMs: 1800
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || t("explorer.toastTerminalUnavailable"),
+          tone: "error",
+          durationMs: 2800
+        });
+      }
+    },
+    [sdk, t]
+  );
+  const handleOpenCompare = useCallback5(
+    async (leftPath, rightPath) => {
+      setContextMenu(null);
+      const seq = ++compareReqSeqRef.current;
+      setCompareModal({
+        leftPath,
+        rightPath,
+        loading: true,
+        diff: "",
+        additions: 0,
+        deletions: 0,
+        identical: false,
+        error: ""
+      });
+      try {
+        const [leftRes, rightRes] = await Promise.all([
+          sdk.worker.call("fs.readFile", { path: leftPath }, { projectId }),
+          sdk.worker.call("fs.readFile", { path: rightPath }, { projectId })
+        ]);
+        if (compareReqSeqRef.current !== seq) return;
+        const leftContent = typeof leftRes?.content === "string" ? leftRes.content : "";
+        const rightContent = typeof rightRes?.content === "string" ? rightRes.content : "";
+        const computed = buildUnifiedFileDiff(leftPath, leftContent, rightPath, rightContent);
+        setCompareModal({
+          leftPath,
+          rightPath,
+          loading: false,
+          diff: computed.diff,
+          additions: computed.additions,
+          deletions: computed.deletions,
+          identical: computed.identical,
+          error: ""
+        });
+      } catch (err) {
+        if (compareReqSeqRef.current !== seq) return;
+        const message = err instanceof Error ? err.message : String(err);
+        setCompareModal({
+          leftPath,
+          rightPath,
+          loading: false,
+          diff: "",
+          additions: 0,
+          deletions: 0,
+          identical: false,
+          error: message
+        });
+      }
+    },
+    [projectId, sdk]
+  );
+  const requestBatchDelete = useCallback5(
+    (rawPaths) => {
+      setContextMenu(null);
+      const minimal = filterMinimalBatchTargets(rawPaths);
+      if (minimal.length === 0) return;
+      const targets = minimal.map((targetPath) => {
+        const parent = getParentDir(targetPath);
+        const name = basename(targetPath);
+        const entry = (dirCacheRef.current[parent] ?? []).find((e) => e.name === name);
+        const isDir = Boolean(entry && (entry.isDirectory || entry.kind === "directory"));
+        return { path: targetPath, isDirectory: isDir };
+      });
+      const dirtySet = /* @__PURE__ */ new Set();
+      for (const item of targets) {
+        for (const tab2 of editorTabs.findDirtyByPrefix(item.path)) {
+          dirtySet.add(tab2.path);
+        }
+      }
+      setConfirmError("");
+      setPendingConfirm({
+        kind: "delete-batch",
+        targets,
+        dirtyPaths: [...dirtySet]
+      });
+    },
+    [editorTabs]
+  );
+  const performBatchDelete = useCallback5(
+    async (targets) => {
+      if (targets.length === 0) return;
+      const gen = refreshGenRef.current;
+      setMutating(true);
+      setConfirmError("");
+      const parentsToRefresh = /* @__PURE__ */ new Set();
+      let deletedCount = 0;
+      try {
+        for (const target of targets) {
+          await sdk.worker.call(
+            "fs.delete",
+            { path: target.path, recursive: target.isDirectory },
+            { projectId }
+          );
+          if (refreshGenRef.current !== gen) return;
+          deletedCount += 1;
+          parentsToRefresh.add(getParentDir(target.path));
+          editorTabs.closeByPrefix(target.path);
+          actions.removePinnedByPrefix(projectId, target.path);
+        }
+        for (const parent of parentsToRefresh) {
+          await fetchDir(parent);
+          if (refreshGenRef.current !== gen) return;
+        }
+        void refreshGit();
+        setSelectedPaths(/* @__PURE__ */ new Set());
+        selectionAnchorRef.current = null;
+        setPendingConfirm(null);
+        setConfirmError("");
+        sdk.ui.toast({
+          message: t("explorer.toastBatchDeleted", { count: deletedCount }),
+          tone: "info",
+          durationMs: 2e3
+        });
+      } catch (err) {
+        if (refreshGenRef.current !== gen) return;
+        const message = err instanceof Error ? err.message : String(err);
+        setConfirmError(message);
+        sdk.ui.toast({ message, tone: "error", durationMs: 3200 });
+      } finally {
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
+      }
+    },
+    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t]
+  );
+  const handleDropOnDir = useCallback5(
+    async (event, targetDir) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setDropTargetDir(null);
+      if (mutating) return;
+      const cleanDest = normalizeTreePath(targetDir);
+      let internalSources = dragPathsRef.current;
+      if (internalSources.length === 0) {
+        const rawJson = event.dataTransfer.getData(TREE_DRAG_MIME);
+        if (rawJson) {
+          try {
+            const parsed = JSON.parse(rawJson);
+            if (Array.isArray(parsed)) {
+              internalSources = parsed.filter((x) => typeof x === "string");
+            }
+          } catch {
+          }
+        }
+      }
+      dragPathsRef.current = [];
+      if (internalSources.length > 0) {
+        if (!canDropTreeNodes(internalSources, cleanDest)) return;
+        const minimal = filterMinimalBatchTargets(internalSources).filter(
+          (src) => getParentDir(src) !== cleanDest
+        );
+        if (minimal.length === 0) return;
+        const gen2 = refreshGenRef.current;
+        setMutating(true);
+        const dirsToRefresh = /* @__PURE__ */ new Set([cleanDest]);
+        let movedCount = 0;
+        try {
+          for (const src of minimal) {
+            const toPath = cleanDest ? `${cleanDest}/${basename(src)}` : basename(src);
+            await sdk.worker.call(
+              "fs.rename",
+              { fromPath: src, toPath },
+              { projectId }
+            );
+            if (refreshGenRef.current !== gen2) return;
+            movedCount += 1;
+            dirsToRefresh.add(getParentDir(src));
+            editorTabs.renamePath(src, toPath);
+            actions.renamePinnedPath(projectId, src, toPath);
+          }
+          if (cleanDest) {
+            setExpanded((prev) => {
+              const next = new Set(prev);
+              next.add(cleanDest);
+              return next;
+            });
+          }
+          for (const dir of dirsToRefresh) {
+            await fetchDir(dir);
+            if (refreshGenRef.current !== gen2) return;
+          }
+          void refreshGit();
+          setSelectedPaths(/* @__PURE__ */ new Set());
+          selectionAnchorRef.current = null;
+          sdk.ui.toast({
+            message: t("explorer.toastBatchMoved", {
+              count: movedCount,
+              dest: cleanDest || "/"
+            }),
+            tone: "info",
+            durationMs: 2e3
+          });
+        } catch (err) {
+          if (refreshGenRef.current !== gen2) return;
+          sdk.ui.toast({
+            message: err instanceof Error ? err.message : String(err),
+            tone: "error",
+            durationMs: 3200
+          });
+        } finally {
+          if (refreshGenRef.current === gen2) {
+            setMutating(false);
+          }
+        }
+        return;
+      }
+      const droppedFiles = Array.from(event.dataTransfer.files ?? []);
+      if (droppedFiles.length === 0) return;
+      const gen = refreshGenRef.current;
+      setMutating(true);
+      let uploaded = 0;
+      let skipped = 0;
+      try {
+        for (const file of droppedFiles) {
+          if (!file.name || file.size > MAX_DROPPED_FILE_BYTES) {
+            skipped += 1;
+            continue;
+          }
+          const validation = validateEntryName(file.name);
+          if (!validation.ok) {
+            skipped += 1;
+            continue;
+          }
+          const content = await file.text();
+          if (content.includes("\0")) {
+            skipped += 1;
+            continue;
+          }
+          const destPath = cleanDest ? `${cleanDest}/${validation.name}` : validation.name;
+          await sdk.worker.call(
+            "fs.createFile",
+            { path: destPath, content },
+            { projectId }
+          );
+          if (refreshGenRef.current !== gen) return;
+          uploaded += 1;
+        }
+        if (uploaded > 0) {
+          if (cleanDest) {
+            setExpanded((prev) => {
+              const next = new Set(prev);
+              next.add(cleanDest);
+              return next;
+            });
+          }
+          await fetchDir(cleanDest);
+          if (refreshGenRef.current !== gen) return;
+          void refreshGit();
+          sdk.ui.toast({
+            message: t("explorer.toastUploadedFiles", {
+              count: uploaded,
+              dest: cleanDest || "/"
+            }),
+            tone: "info",
+            durationMs: 2200
+          });
+        }
+        if (skipped > 0) {
+          sdk.ui.toast({
+            message: t("explorer.toastUploadSkipped", { count: skipped }),
+            tone: "warning",
+            durationMs: 2800
+          });
+        }
+      } catch (err) {
+        if (refreshGenRef.current !== gen) return;
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: "error",
+          durationMs: 3200
+        });
+      } finally {
+        if (refreshGenRef.current === gen) {
+          setMutating(false);
+        }
+      }
+    },
+    [actions, editorTabs, fetchDir, mutating, projectId, refreshGit, sdk, t]
+  );
   const handleFindInFolder = useCallback5(
     (dirPath) => {
       workspaceSearch.setIncludePattern(buildFolderIncludeGlob(dirPath));
@@ -6656,6 +7716,13 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       if (!isRoot && targetPath) {
         setFocusedPath(targetPath);
         lastTriggerPathRef.current = targetPath;
+        setSelectedPaths((prev) => {
+          if (prev.has(targetPath) && prev.size > 1) return prev;
+          selectionAnchorRef.current = targetPath;
+          return /* @__PURE__ */ new Set([targetPath]);
+        });
+      } else if (isRoot) {
+        setSelectedPaths(/* @__PURE__ */ new Set());
       }
       const menuWidth = 232;
       const menuHeight = isRoot ? 260 : isDirectory ? 400 : 380;
@@ -6875,7 +7942,22 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         )
       ] }),
       tab === "files" && /* @__PURE__ */ jsxs6("div", { className: "ce-section-header", children: [
-        /* @__PURE__ */ jsx6("span", { className: "ce-section-title", children: t("explorer.sectionTitle") }),
+        /* @__PURE__ */ jsxs6("span", { className: "ce-section-title", children: [
+          t("explorer.sectionTitle"),
+          selectedPaths.size > 1 && /* @__PURE__ */ jsx6(
+            "button",
+            {
+              type: "button",
+              className: "ce-selection-pill",
+              title: t("explorer.clearSelection"),
+              onClick: () => {
+                setSelectedPaths(/* @__PURE__ */ new Set());
+                selectionAnchorRef.current = null;
+              },
+              children: t("explorer.selectedCount", { count: selectedPaths.size })
+            }
+          )
+        ] }),
         /* @__PURE__ */ jsxs6("div", { className: "ce-section-actions", children: [
           /* @__PURE__ */ jsx6(
             "button",
@@ -6943,7 +8025,27 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         className: "ce-list ce-tree",
         role: "tree",
         "aria-label": "Workspace files",
+        "aria-multiselectable": "true",
+        "data-drop-target": dropTargetDir === "" || void 0,
         onKeyDown: handleTreeKeyDown,
+        onDragOver: (e) => {
+          if (e.target !== e.currentTarget) return;
+          const sources = dragPathsRef.current;
+          if (sources.length > 0 && !canDropTreeNodes(sources, "")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = sources.length > 0 ? "move" : "copy";
+          if (dropTargetDir !== "") setDropTargetDir("");
+        },
+        onDragLeave: (e) => {
+          if (e.target === e.currentTarget && dropTargetDir === "") {
+            setDropTargetDir(null);
+          }
+        },
+        onDrop: (e) => {
+          if (e.target === e.currentTarget) {
+            void handleDropOnDir(e, "");
+          }
+        },
         onContextMenu: (e) => {
           if (e.target === e.currentTarget) {
             openContextMenu(e, "", true, true);
@@ -7034,7 +8136,34 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   "div",
                   {
                     className: clipboard?.mode === "cut" && clipboard.path === node.path ? "ce-tree-row ce-tree-row--cut" : "ce-tree-row",
+                    draggable: !mutating,
                     "data-focused": focusedPath === node.path || void 0,
+                    "data-selected": selectedPaths.has(node.path) || void 0,
+                    "data-drop-target": dropTargetDir === node.path || void 0,
+                    onDragStart: (e) => {
+                      const dragList = selectedPaths.has(node.path) && selectedPaths.size > 1 ? filterMinimalBatchTargets([...selectedPaths]) : [node.path];
+                      dragPathsRef.current = dragList;
+                      e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
+                      e.dataTransfer.effectAllowed = "move";
+                    },
+                    onDragEnd: () => {
+                      dragPathsRef.current = [];
+                      setDropTargetDir(null);
+                    },
+                    onDragOver: (e) => {
+                      const sources = dragPathsRef.current;
+                      if (sources.length > 0 && !canDropTreeNodes(sources, node.path)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = sources.length > 0 ? "move" : "copy";
+                      if (dropTargetDir !== node.path) setDropTargetDir(node.path);
+                    },
+                    onDragLeave: (e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) {
+                        if (dropTargetDir === node.path) setDropTargetDir(null);
+                      }
+                    },
+                    onDrop: (e) => void handleDropOnDir(e, node.path),
                     onContextMenu: (e) => openContextMenu(e, node.path, true),
                     children: [
                       renderIndentGuides(node.depth),
@@ -7048,14 +8177,28 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                           type: "button",
                           role: "treeitem",
                           "aria-expanded": node.isExpanded,
-                          "aria-selected": focusedPath === node.path,
+                          "aria-selected": selectedPaths.has(node.path) || focusedPath === node.path,
                           "aria-level": node.depth + 1,
                           tabIndex: isFocused ? 0 : -1,
                           className: "ce-tree-row-main",
                           style: { paddingLeft: `${node.depth * 14 + 6}px` },
                           onFocus: () => setFocusedPath(node.path),
-                          onClick: () => {
+                          onClick: (e) => {
                             setFocusedPath(node.path);
+                            if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                              const nextSel = resolveTreeSelection(
+                                selectedPaths,
+                                selectionAnchorRef.current,
+                                visibleNodes.map((n) => n.path),
+                                node.path,
+                                { multi: e.metaKey || e.ctrlKey, range: e.shiftKey }
+                              );
+                              setSelectedPaths(nextSel.selected);
+                              selectionAnchorRef.current = nextSel.anchor;
+                              return;
+                            }
+                            setSelectedPaths(/* @__PURE__ */ new Set([node.path]));
+                            selectionAnchorRef.current = node.path;
                             toggleFolder(node.path);
                           },
                           title: node.path,
@@ -7143,8 +8286,30 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
               "div",
               {
                 className: clipboard?.mode === "cut" && clipboard.path === node.path ? "ce-tree-row ce-tree-row--cut" : "ce-tree-row",
+                draggable: !mutating,
                 "data-active": isActive || void 0,
                 "data-focused": focusedPath === node.path || void 0,
+                "data-selected": selectedPaths.has(node.path) || void 0,
+                onDragStart: (e) => {
+                  const dragList = selectedPaths.has(node.path) && selectedPaths.size > 1 ? filterMinimalBatchTargets([...selectedPaths]) : [node.path];
+                  dragPathsRef.current = dragList;
+                  e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
+                  e.dataTransfer.effectAllowed = "move";
+                },
+                onDragEnd: () => {
+                  dragPathsRef.current = [];
+                  setDropTargetDir(null);
+                },
+                onDragOver: (e) => {
+                  const dest = resolveDropDestinationDir(node.path, false);
+                  const sources = dragPathsRef.current;
+                  if (sources.length > 0 && !canDropTreeNodes(sources, dest)) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = sources.length > 0 ? "move" : "copy";
+                  if (dropTargetDir !== dest) setDropTargetDir(dest);
+                },
+                onDrop: (e) => void handleDropOnDir(e, resolveDropDestinationDir(node.path, false)),
                 onContextMenu: (e) => openContextMenu(e, node.path, false),
                 children: [
                   renderIndentGuides(node.depth),
@@ -7157,14 +8322,28 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       },
                       type: "button",
                       role: "treeitem",
-                      "aria-selected": isActive || focusedPath === node.path,
+                      "aria-selected": selectedPaths.has(node.path) || isActive || focusedPath === node.path,
                       "aria-level": node.depth + 1,
                       tabIndex: isFocused ? 0 : -1,
                       className: "ce-tree-row-main",
                       style: { paddingLeft: `${node.depth * 14 + 22}px` },
                       onFocus: () => setFocusedPath(node.path),
-                      onClick: () => {
+                      onClick: (e) => {
                         setFocusedPath(node.path);
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                          const nextSel = resolveTreeSelection(
+                            selectedPaths,
+                            selectionAnchorRef.current,
+                            visibleNodes.map((n) => n.path),
+                            node.path,
+                            { multi: e.metaKey || e.ctrlKey, range: e.shiftKey }
+                          );
+                          setSelectedPaths(nextSel.selected);
+                          selectionAnchorRef.current = nextSel.anchor;
+                          return;
+                        }
+                        setSelectedPaths(/* @__PURE__ */ new Set([node.path]));
+                        selectionAnchorRef.current = node.path;
                         actions.openFileSurface(node.path, void 0, void 0, projectId);
                       },
                       title: node.path,
@@ -7381,8 +8560,18 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       const pasteAllowed = canPasteIntoTarget(clipboard, pasteDestDir);
       const terminalAvailable = Boolean(sdk.workbench?.terminal?.isAvailable());
       const hasGitChange = !contextMenu.isRoot && !contextMenu.isDirectory && gitMap.has(contextMenu.targetPath);
+      const isTestFile = !contextMenu.isRoot && !contextMenu.isDirectory && isTestFilePath(contextMenu.targetPath);
+      const isBatchSelection = !contextMenu.isRoot && selectedPaths.size > 1 && selectedPaths.has(contextMenu.targetPath);
+      const batchList = isBatchSelection ? filterMinimalBatchTargets([...selectedPaths]) : [];
+      const batchSelectedFiles = batchList.length === 2 ? batchList.filter((itemPath) => {
+        const parent = getParentDir(itemPath);
+        const entry = (dirCacheRef.current[parent] ?? []).find(
+          (e) => e.name === basename(itemPath)
+        );
+        return !(entry && (entry.isDirectory || entry.kind === "directory"));
+      }) : [];
       const modKey = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "\u2318" : "Ctrl+";
-      return createPortal(
+      return createPortal2(
         /* @__PURE__ */ jsx6("div", { "data-plugin-id": PLUGIN_ID, className: "ce-portal-layer", children: /* @__PURE__ */ jsxs6(
           "div",
           {
@@ -7392,7 +8581,51 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
             "aria-label": t("explorer.menuAria"),
             style: { left: `${contextMenu.x}px`, top: `${contextMenu.y}px` },
             children: [
-              contextMenu.isDirectory ? /* @__PURE__ */ jsxs6(Fragment5, { children: [
+              isBatchSelection ? /* @__PURE__ */ jsxs6(Fragment6, { children: [
+                /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => void handleBatchAddToChat(batchList),
+                    children: [
+                      /* @__PURE__ */ jsx6(MessageSquarePlus, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAddSelectedToChat", { count: batchList.length }) })
+                    ]
+                  }
+                ),
+                batchSelectedFiles.length === 2 && /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => void handleOpenCompare(
+                      batchSelectedFiles[0] ?? "",
+                      batchSelectedFiles[1] ?? ""
+                    ),
+                    children: [
+                      /* @__PURE__ */ jsx6(ArrowLeftRight, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuCompareSelected") })
+                    ]
+                  }
+                ),
+                /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
+                /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item ce-context-item--danger",
+                    onClick: () => requestBatchDelete(batchList),
+                    children: [
+                      /* @__PURE__ */ jsx6(Trash, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuDeleteSelected", { count: batchList.length }) })
+                    ]
+                  }
+                )
+              ] }) : contextMenu.isDirectory ? /* @__PURE__ */ jsxs6(Fragment6, { children: [
                 /* @__PURE__ */ jsxs6(
                   "button",
                   {
@@ -7459,20 +8692,35 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     ]
                   }
                 ),
-                !contextMenu.isRoot && /* @__PURE__ */ jsxs6(
-                  "button",
-                  {
-                    type: "button",
-                    role: "menuitem",
-                    className: "ce-context-item",
-                    onClick: () => void handleAddToChat(contextMenu.targetPath, true),
-                    children: [
-                      /* @__PURE__ */ jsx6(MessageSquarePlus, { size: 13, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAddToChat") })
-                    ]
-                  }
-                )
-              ] }) : /* @__PURE__ */ jsxs6(Fragment5, { children: [
+                !contextMenu.isRoot && /* @__PURE__ */ jsxs6(Fragment6, { children: [
+                  /* @__PURE__ */ jsxs6(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "ce-context-item",
+                      onClick: () => void handleAddToChat(contextMenu.targetPath, true),
+                      children: [
+                        /* @__PURE__ */ jsx6(MessageSquarePlus, { size: 13, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAddToChat") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs6(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "ce-context-item",
+                      onClick: () => void handleAskAiPrompt([contextMenu.targetPath], "explain-folder"),
+                      children: [
+                        /* @__PURE__ */ jsx6(Sparkles, { size: 13, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAskAiExplainFolder") })
+                      ]
+                    }
+                  )
+                ] })
+              ] }) : /* @__PURE__ */ jsxs6(Fragment6, { children: [
                 /* @__PURE__ */ jsxs6(
                   "button",
                   {
@@ -7537,22 +8785,50 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                   }
                 ),
                 /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
-                hasGitChange && /* @__PURE__ */ jsxs6(
+                isTestFile && terminalAvailable && /* @__PURE__ */ jsxs6(
                   "button",
                   {
                     type: "button",
                     role: "menuitem",
                     className: "ce-context-item",
-                    onClick: () => {
-                      actions.openDiffSurface(contextMenu.targetPath);
-                      setContextMenu(null);
-                    },
+                    onClick: () => void handleRunTestInTerminal(contextMenu.targetPath),
                     children: [
-                      /* @__PURE__ */ jsx6(FileDiff, { size: 13, "aria-hidden": "true" }),
-                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuOpenChanges") })
+                      /* @__PURE__ */ jsx6(Play, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuRunTestInTerminal") })
                     ]
                   }
                 ),
+                hasGitChange && /* @__PURE__ */ jsxs6(Fragment6, { children: [
+                  /* @__PURE__ */ jsxs6(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "ce-context-item",
+                      onClick: () => {
+                        actions.openDiffSurface(contextMenu.targetPath);
+                        setContextMenu(null);
+                      },
+                      children: [
+                        /* @__PURE__ */ jsx6(FileDiff, { size: 13, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx6("span", { children: t("explorer.menuOpenChanges") })
+                      ]
+                    }
+                  ),
+                  /* @__PURE__ */ jsxs6(
+                    "button",
+                    {
+                      type: "button",
+                      role: "menuitem",
+                      className: "ce-context-item",
+                      onClick: () => void handleAskAiPrompt([contextMenu.targetPath], "review-changes"),
+                      children: [
+                        /* @__PURE__ */ jsx6(Sparkles, { size: 13, "aria-hidden": "true" }),
+                        /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAskAiReviewChanges") })
+                      ]
+                    }
+                  )
+                ] }),
                 /* @__PURE__ */ jsxs6(
                   "button",
                   {
@@ -7565,9 +8841,48 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       /* @__PURE__ */ jsx6("span", { children: t("explorer.menuAddToChat") })
                     ]
                   }
+                ),
+                /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
+                /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => {
+                      setCompareAnchorPath(contextMenu.targetPath);
+                      setContextMenu(null);
+                      sdk.ui.toast({
+                        message: t("explorer.toastSelectedForCompare", {
+                          name: basename(contextMenu.targetPath)
+                        }),
+                        tone: "info",
+                        durationMs: 2e3
+                      });
+                    },
+                    children: [
+                      /* @__PURE__ */ jsx6(ArrowLeftRight, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuSelectForCompare") })
+                    ]
+                  }
+                ),
+                compareAnchorPath && compareAnchorPath !== contextMenu.targetPath && /* @__PURE__ */ jsxs6(
+                  "button",
+                  {
+                    type: "button",
+                    role: "menuitem",
+                    className: "ce-context-item",
+                    onClick: () => void handleOpenCompare(compareAnchorPath, contextMenu.targetPath),
+                    children: [
+                      /* @__PURE__ */ jsx6(FileDiff, { size: 13, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { children: t("explorer.menuCompareWithSelected", {
+                        name: basename(compareAnchorPath)
+                      }) })
+                    ]
+                  }
                 )
               ] }),
-              contextMenu.isRoot ? /* @__PURE__ */ jsxs6(Fragment5, { children: [
+              isBatchSelection ? null : contextMenu.isRoot ? /* @__PURE__ */ jsxs6(Fragment6, { children: [
                 /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
                 /* @__PURE__ */ jsxs6(
                   "button",
@@ -7611,7 +8926,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     ]
                   }
                 )
-              ] }) : /* @__PURE__ */ jsxs6(Fragment5, { children: [
+              ] }) : /* @__PURE__ */ jsxs6(Fragment6, { children: [
                 /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
                 /* @__PURE__ */ jsxs6(
                   "button",
@@ -7715,7 +9030,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                     ]
                   }
                 ),
-                contextMenu.isDirectory && /* @__PURE__ */ jsxs6(Fragment5, { children: [
+                contextMenu.isDirectory && /* @__PURE__ */ jsxs6(Fragment6, { children: [
                   /* @__PURE__ */ jsx6("div", { className: "ce-context-sep", role: "separator" }),
                   /* @__PURE__ */ jsxs6(
                     "button",
@@ -7780,7 +9095,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         portalRoot
       );
     })(),
-    pendingConfirm && portalRoot && createPortal(
+    pendingConfirm && portalRoot && createPortal2(
       /* @__PURE__ */ jsx6(
         "div",
         {
@@ -7831,9 +9146,24 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
               children: [
                 /* @__PURE__ */ jsxs6("div", { className: "ce-dialog-header", children: [
                   /* @__PURE__ */ jsx6(TriangleExclamationPoint, { size: 16, className: "ce-dialog-warn-icon", "aria-hidden": "true" }),
-                  /* @__PURE__ */ jsx6("h3", { id: "ce-confirm-title", className: "ce-dialog-title", children: pendingConfirm.kind === "delete" ? pendingConfirm.isDirectory ? t("explorer.dialogDeleteFolderTitle") : t("explorer.dialogDeleteFileTitle") : t("explorer.dialogRenameDirtyTitle") })
+                  /* @__PURE__ */ jsx6("h3", { id: "ce-confirm-title", className: "ce-dialog-title", children: pendingConfirm.kind === "delete" ? pendingConfirm.isDirectory ? t("explorer.dialogDeleteFolderTitle") : t("explorer.dialogDeleteFileTitle") : pendingConfirm.kind === "delete-batch" ? t("explorer.dialogDeleteBatchTitle", {
+                    count: pendingConfirm.targets.length
+                  }) : t("explorer.dialogRenameDirtyTitle") })
                 ] }),
-                /* @__PURE__ */ jsx6("div", { id: "ce-confirm-desc", className: "ce-dialog-body", children: pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsxs6(Fragment5, { children: [
+                /* @__PURE__ */ jsx6("div", { id: "ce-confirm-desc", className: "ce-dialog-body", children: pendingConfirm.kind === "delete-batch" ? /* @__PURE__ */ jsxs6(Fragment6, { children: [
+                  /* @__PURE__ */ jsx6("p", { className: "ce-dialog-text", children: t("explorer.dialogDeleteBatchDesc", {
+                    count: pendingConfirm.targets.length
+                  }) }),
+                  /* @__PURE__ */ jsx6("div", { className: "ce-dialog-dirty-box", children: /* @__PURE__ */ jsxs6("ul", { className: "ce-dialog-dirty-list", children: [
+                    pendingConfirm.targets.slice(0, 6).map((item) => /* @__PURE__ */ jsx6("li", { children: item.path }, item.path)),
+                    pendingConfirm.targets.length > 6 && /* @__PURE__ */ jsx6("li", { children: t("explorer.dialogMoreItems", {
+                      count: pendingConfirm.targets.length - 6
+                    }) })
+                  ] }) }),
+                  pendingConfirm.dirtyPaths.length > 0 && /* @__PURE__ */ jsx6("div", { className: "ce-dialog-dirty-box", children: /* @__PURE__ */ jsx6("strong", { children: t("explorer.dialogDeleteDirtyWarn", {
+                    count: pendingConfirm.dirtyPaths.length
+                  }) }) })
+                ] }) : pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsxs6(Fragment6, { children: [
                   /* @__PURE__ */ jsx6("p", { className: "ce-dialog-text", children: pendingConfirm.isDirectory ? t("explorer.dialogDeleteFolderDesc", { path: pendingConfirm.targetPath }) : t("explorer.dialogDeleteFileDesc", { path: pendingConfirm.targetPath }) }),
                   pendingConfirm.dirtyPaths.length > 0 && /* @__PURE__ */ jsxs6("div", { className: "ce-dialog-dirty-box", children: [
                     /* @__PURE__ */ jsx6("strong", { children: t("explorer.dialogDeleteDirtyWarn", {
@@ -7846,7 +9176,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       }) })
                     ] })
                   ] })
-                ] }) : /* @__PURE__ */ jsxs6(Fragment5, { children: [
+                ] }) : /* @__PURE__ */ jsxs6(Fragment6, { children: [
                   /* @__PURE__ */ jsx6("p", { className: "ce-dialog-text", children: t("explorer.dialogRenameDirtyDesc", {
                     from: pendingConfirm.fromPath,
                     to: pendingConfirm.toPath,
@@ -7875,7 +9205,16 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
                       children: t("explorer.cancel")
                     }
                   ),
-                  pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsx6(
+                  pendingConfirm.kind === "delete-batch" ? /* @__PURE__ */ jsx6(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ce-btn ce-btn-danger",
+                      disabled: mutating,
+                      onClick: () => void performBatchDelete(pendingConfirm.targets),
+                      children: mutating ? t("explorer.dialogDeleting") : t("explorer.dialogDeleteConfirm")
+                    }
+                  ) : pendingConfirm.kind === "delete" ? /* @__PURE__ */ jsx6(
                     "button",
                     {
                       type: "button",
@@ -7906,7 +9245,91 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
         }
       ),
       portalRoot
-    )
+    ),
+    compareModal && portalRoot && (() => {
+      const DiffBlock = sdk.ui.components.DiffBlock;
+      return createPortal2(
+        /* @__PURE__ */ jsx6(
+          "div",
+          {
+            "data-plugin-id": PLUGIN_ID,
+            className: "ce-portal-layer ce-dialog-backdrop",
+            onMouseDown: (e) => {
+              if (e.target === e.currentTarget) setCompareModal(null);
+            },
+            onKeyDown: (e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setCompareModal(null);
+              }
+            },
+            children: /* @__PURE__ */ jsxs6(
+              "div",
+              {
+                className: "ce-compare-dialog",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": t("explorer.compareTitle"),
+                children: [
+                  /* @__PURE__ */ jsxs6("div", { className: "ce-compare-header", children: [
+                    /* @__PURE__ */ jsxs6("div", { className: "ce-compare-title-group", children: [
+                      /* @__PURE__ */ jsx6(ArrowLeftRight, { size: 14, "aria-hidden": "true" }),
+                      /* @__PURE__ */ jsx6("span", { className: "ce-compare-path", title: compareModal.leftPath, children: compareModal.leftPath }),
+                      /* @__PURE__ */ jsx6("span", { className: "ce-compare-arrow", "aria-hidden": "true", children: "\u2194" }),
+                      /* @__PURE__ */ jsx6("span", { className: "ce-compare-path", title: compareModal.rightPath, children: compareModal.rightPath }),
+                      !compareModal.loading && !compareModal.error && !compareModal.identical && /* @__PURE__ */ jsxs6("span", { className: "ce-compare-stats", children: [
+                        /* @__PURE__ */ jsx6("span", { className: "ce-compare-stat-add", children: `+${compareModal.additions}` }),
+                        /* @__PURE__ */ jsx6("span", { className: "ce-compare-stat-del", children: `-${compareModal.deletions}` })
+                      ] })
+                    ] }),
+                    /* @__PURE__ */ jsxs6("div", { className: "ce-compare-actions", children: [
+                      /* @__PURE__ */ jsxs6(
+                        "button",
+                        {
+                          type: "button",
+                          className: "ce-btn ce-btn-outline",
+                          disabled: compareModal.loading,
+                          onClick: () => void handleOpenCompare(compareModal.rightPath, compareModal.leftPath),
+                          children: [
+                            /* @__PURE__ */ jsx6(ArrowLeftRight, { size: 12, "aria-hidden": "true" }),
+                            /* @__PURE__ */ jsx6("span", { children: t("explorer.compareSwap") })
+                          ]
+                        }
+                      ),
+                      /* @__PURE__ */ jsx6(
+                        "button",
+                        {
+                          type: "button",
+                          className: "ce-icon-btn",
+                          "aria-label": t("explorer.compareClose"),
+                          title: t("explorer.compareClose"),
+                          onClick: () => setCompareModal(null),
+                          children: /* @__PURE__ */ jsx6(X, { size: 14, "aria-hidden": "true" })
+                        }
+                      )
+                    ] })
+                  ] }),
+                  /* @__PURE__ */ jsx6("div", { className: "ce-compare-body", children: compareModal.loading ? /* @__PURE__ */ jsx6("div", { className: "ce-empty", children: t("explorer.compareLoading") }) : compareModal.error ? /* @__PURE__ */ jsx6("div", { className: "ce-error", role: "alert", children: compareModal.error }) : compareModal.identical ? /* @__PURE__ */ jsx6("div", { className: "ce-empty", children: t("explorer.compareIdentical") }) : DiffBlock ? /* @__PURE__ */ jsx6(
+                    DiffBlock,
+                    {
+                      diff: compareModal.diff,
+                      filePath: compareModal.rightPath,
+                      defaultMode: "split",
+                      labels: {
+                        unified: t("explorer.compareUnified"),
+                        split: t("explorer.compareSplit"),
+                        empty: t("explorer.compareIdentical")
+                      }
+                    }
+                  ) : /* @__PURE__ */ jsx6("pre", { className: "ce-compare-fallback", children: compareModal.diff }) })
+                ]
+              }
+            )
+          }
+        ),
+        portalRoot
+      );
+    })()
   ] });
 }
 
@@ -8273,7 +9696,7 @@ function ProblemsPanelSlot({ projectId, actions }) {
 
 // examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx
 import { useCallback as useCallback7, useEffect as useEffect7, useMemo as useMemo10, useRef as useRef7, useState as useState8 } from "react";
-import { createPortal as createPortal2 } from "react-dom";
+import { createPortal as createPortal3 } from "react-dom";
 
 // examples/plugins/code-explorer-ide/src/client/quick-open-utils.ts
 function parseQuickOpenQuery(raw) {
@@ -8832,7 +10255,7 @@ function QuickOpenPalette({ projectId, sdk, actions }) {
         ]
       }
     ),
-    open && typeof document !== "undefined" && createPortal2(
+    open && typeof document !== "undefined" && createPortal3(
       /* @__PURE__ */ jsx9(
         "div",
         {
@@ -9721,6 +11144,7 @@ var cleanupDisposables = [];
 var quickOpenListeners = /* @__PURE__ */ new Set();
 var focusSearchListeners = /* @__PURE__ */ new Set();
 var focusOutlineListeners = /* @__PURE__ */ new Set();
+var revealInExplorerListeners = /* @__PURE__ */ new Set();
 var EMPTY_DIAGNOSTICS = {
   diagnostics: [],
   lspDiagnostics: [],
@@ -10054,6 +11478,7 @@ function activate(sdk) {
         markSaved: (filePath, savedContent, options) => updateTabsState(projectId, (prev) => markTabSaved(prev, filePath, savedContent, options)),
         closeTab: (filePath) => updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
         closeOtherTabs: (keepPath) => updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
+        closeTabsToRight: (anchorPath) => updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
         renamePath: (fromPath, toPath) => updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
         closeByPrefix: (targetPath) => updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
@@ -10493,6 +11918,22 @@ function activate(sdk) {
       focusOutlineListeners.add(listener);
       return () => {
         focusOutlineListeners.delete(listener);
+      };
+    },
+    revealPathInExplorer(filePath) {
+      if (!filePath) return;
+      sdk.ui.focusSlot?.("ide-sidebar", "explorer");
+      for (const listener of revealInExplorerListeners) {
+        try {
+          listener(filePath);
+        } catch {
+        }
+      }
+    },
+    subscribeRevealInExplorer(listener) {
+      revealInExplorerListeners.add(listener);
+      return () => {
+        revealInExplorerListeners.delete(listener);
       };
     },
     useAiTouchedFiles,

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-22T13:28:00-08:00
+ * @updated 2026-12-22T20:10:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
@@ -22,6 +22,7 @@ import {
   closeCleanTabs,
   closeEditorTab,
   closeOtherTabs,
+  closeTabsToRight,
   closeTabsByPrefix,
   editorTabsPersistenceKey,
   EMPTY_EDITOR_TABS_STATE,
@@ -88,6 +89,7 @@ let cleanupDisposables: Array<() => void> = [];
 const quickOpenListeners = new Set<() => void>();
 const focusSearchListeners = new Set<(options?: { readonly showReplace?: boolean }) => void>();
 const focusOutlineListeners = new Set<() => void>();
+const revealInExplorerListeners = new Set<(filePath: string) => void>();
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
@@ -528,6 +530,8 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
+        closeTabsToRight: (anchorPath) =>
+          updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
         renamePath: (fromPath, toPath) =>
           updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
@@ -1037,6 +1041,23 @@ export function activate(sdk: AtelierHostSDK): void {
       focusOutlineListeners.add(listener);
       return () => {
         focusOutlineListeners.delete(listener);
+      };
+    },
+    revealPathInExplorer(filePath: string) {
+      if (!filePath) return;
+      sdk.ui.focusSlot?.('ide-sidebar', 'explorer');
+      for (const listener of revealInExplorerListeners) {
+        try {
+          listener(filePath);
+        } catch {
+          // isolate individual subscriber errors
+        }
+      }
+    },
+    subscribeRevealInExplorer(listener) {
+      revealInExplorerListeners.add(listener);
+      return () => {
+        revealInExplorerListeners.delete(listener);
       };
     },
     useAiTouchedFiles,

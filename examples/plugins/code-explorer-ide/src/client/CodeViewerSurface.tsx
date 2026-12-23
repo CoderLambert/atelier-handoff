@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-22T12:41:00-08:00
+ * @updated 2026-12-22T20:10:00-08:00
  */
 import type { ComponentType } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -676,7 +676,9 @@ export function CodeViewerSurface({
     CodeEditor &&
     filePath,
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
+  const canFindRefs = Boolean(
+    sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'),
+  );
   const language = inferLanguage(filePath);
   const pendingCloseTab = pendingClosePath
     ? getEditorTab(editorTabs.state, pendingClosePath)
@@ -701,6 +703,7 @@ export function CodeViewerSurface({
         tabs={editorTabs.state.tabs}
         activePath={editorTabs.state.activePath}
         diagnosticsByFile={diagSummary.byFile}
+        pinnedPaths={pinned}
         onSelectTab={(targetPath) => {
           setPendingClosePath(null);
           editorTabs.setActiveTab(targetPath);
@@ -710,9 +713,47 @@ export function CodeViewerSurface({
           setPendingClosePath(null);
           editorTabs.closeOtherTabs(keepPath);
         }}
+        onCloseTabsToRight={(anchorPath) => {
+          setPendingClosePath(null);
+          editorTabs.closeTabsToRight(anchorPath);
+        }}
         onCloseCleanTabs={() => {
           setPendingClosePath(null);
           editorTabs.closeCleanTabs();
+        }}
+        onTogglePin={(targetPath) => togglePin(targetPath)}
+        onRevealInExplorer={(targetPath) => actions.revealPathInExplorer(targetPath)}
+        onRevealInFileManager={(targetPath) => {
+          void sdk.worker.call('fs.reveal', { path: targetPath }, { projectId }).catch((err) => {
+            const message = err instanceof Error ? err.message : t('explorer.toastRevealFailed');
+            sdk.ui.toast({
+              message: message || t('explorer.toastRevealFailed'),
+              tone: 'error',
+              durationMs: 2800,
+            });
+          });
+        }}
+        onCopyRelativePath={(targetPath) => {
+          void copyText(targetPath)
+            .then(() =>
+              sdk.ui.toast({
+                message: t('explorer.menuCopiedRelativePath'),
+                tone: 'info',
+                durationMs: 1400,
+              }),
+            )
+            .catch(() => undefined);
+        }}
+        onCopyName={(targetPath) => {
+          void copyText(basename(targetPath))
+            .then(() =>
+              sdk.ui.toast({
+                message: t('explorer.menuCopiedName'),
+                tone: 'info',
+                durationMs: 1400,
+              }),
+            )
+            .catch(() => undefined);
         }}
       />
 
@@ -1129,11 +1170,17 @@ export function CodeViewerSurface({
                   <span>{t('editor.refsCount', { count: referencesState.locations.length })}</span>
                 </button>
               )}
-              <span>{t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}</span>
+              <span>
+                {t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}
+              </span>
               <span>{t('editor.lineCount', { count: lineCount })}</span>
             </div>
             <div className="ce-meta-group">
-              {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}
+              {mtimeMs ? (
+                <span>
+                  {t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}
+                </span>
+              ) : null}
               <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
                 {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}
               </span>
