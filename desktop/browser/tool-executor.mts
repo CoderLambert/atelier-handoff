@@ -273,6 +273,29 @@ export async function executeBrowserTool(
     return { text: `${text}\n\n${snap.text}` };
   };
 
+  if (request.name === 'browser_open_tab') {
+    const destination = siteUrl(request.args.url);
+    if (allowedOrigins && !allowedOrigins.includes(new URL(destination).origin))
+      throw new Error('站点未在项目的浏览器授权范围内。');
+    const dialog = await navigateWithWaitUntil(
+      wc,
+      destination,
+      request.args.waitUntil ?? 'domcontentloaded',
+      signal,
+      waitForNative,
+      dialogOpened,
+    );
+    if (dialog) return { text: `tabId: ${tab.id}
+${formatPendingDialogNotice(dialog, true)}` };
+    signal.throwIfAborted();
+    assertOwned();
+    return {
+      text: `tabId: ${tab.id}
+已打开 ${wc.getURL()}
+页面标题：${wc.getTitle()}`,
+    };
+  }
+
   if (request.name === 'browser_navigate') {
     const destination = siteUrl(request.args.url);
     if (allowedOrigins && !allowedOrigins.includes(new URL(destination).origin))

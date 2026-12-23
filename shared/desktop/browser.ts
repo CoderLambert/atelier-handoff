@@ -161,6 +161,7 @@ const callHeader = {
   id: desktopBrowserRequestIdSchema,
   projectId: desktopBrowserProjectIdSchema,
   runId: z.uuid(),
+  tabId: z.uuid().optional(),
   allowedOrigins: z
     .array(
       desktopBrowserUrlSchema.refine(
@@ -196,6 +197,11 @@ const hasTarget = (value: z.infer<typeof targetSchema>) =>
   Boolean(value.target || value.ref) && (!value.target || !value.ref || value.target === value.ref);
 
 export const desktopBrowserArgs = {
+  browser_open_tab: z.strictObject({
+    url: desktopBrowserUrlSchema,
+    waitUntil: z.enum(['domcontentloaded', 'load']).optional(),
+    activate: z.boolean().optional(),
+  }),
   browser_navigate: z.strictObject({
     url: desktopBrowserUrlSchema,
     waitUntil: z.enum(['domcontentloaded', 'load']).optional(),
@@ -232,7 +238,7 @@ export const desktopBrowserArgs = {
   browser_type: z
     .strictObject({
       ...targetSchema.shape,
-      text: z.string().max(4_000),
+      text: z.string().max(32_000),
       clear: z.boolean().optional(),
       submit: z.boolean().optional(),
       slowly: z.literal(false).optional(),
@@ -332,7 +338,9 @@ export const isDesktopBrowserInputTool = (name: DesktopBrowserToolName): boolean
   desktopBrowserInputTools.has(name);
 
 export const desktopBrowserTimeoutMs = (name: DesktopBrowserToolName) =>
-  name === 'browser_navigate' || name === 'browser_navigate_history' ? 60_000 : 30_000;
+  name === 'browser_open_tab' || name === 'browser_navigate' || name === 'browser_navigate_history'
+    ? 60_000
+    : 30_000;
 export const desktopBrowserIpcGraceMs = 5_000;
 export const desktopBrowserErrorCodeSchema = z.enum([
   'DESKTOP_BROWSER_TIMEOUT',
@@ -341,6 +349,11 @@ export const desktopBrowserErrorCodeSchema = z.enum([
 ]);
 
 export const desktopBrowserCallSchema = z.discriminatedUnion('name', [
+  z.strictObject({
+    ...callHeader,
+    name: z.literal('browser_open_tab'),
+    args: desktopBrowserArgs.browser_open_tab,
+  }),
   z.strictObject({
     ...callHeader,
     name: z.literal('browser_navigate'),

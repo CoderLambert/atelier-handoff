@@ -609,7 +609,24 @@ export function createBrowserController(host: BrowserHost) {
     const { projectId, allowedOrigins } = request;
     if (isProjectDisabled(projectId)) throw createPluginDisabledError();
     if (human.has(projectId) || transferring.has(projectId)) throw new Error('浏览器由用户控制。');
-    const tab = getTab(projectId, 'agent');
+    let tab: BrowserTab;
+    if (request.name === 'browser_open_tab') {
+      tab = createTab(projectId);
+      if (request.args.activate !== false) {
+        selected.set(projectId, tab.id);
+        repaint(projectId);
+      }
+      agentTarget.set(projectId, tab.id);
+    } else if (request.tabId) {
+      const targeted = tabs.get(request.tabId);
+      if (!targeted || targeted.projectId !== projectId) {
+        throw new Error('该标签不属于当前项目。');
+      }
+      tab = targeted;
+      tabContents(tab);
+    } else {
+      tab = getTab(projectId, 'agent');
+    }
     if (tab.busy) throw new Error('该浏览器标签正在处理上一条操作，请稍后重试。');
     const wc = tabContents(tab);
     const cdp = wc.debugger;
@@ -620,7 +637,9 @@ export function createBrowserController(host: BrowserHost) {
       timeoutMs: desktopBrowserTimeoutMs(request.name),
       readOnly,
       isNavigate:
-        request.name === 'browser_navigate' || request.name === 'browser_navigate_history',
+        request.name === 'browser_open_tab' ||
+        request.name === 'browser_navigate' ||
+        request.name === 'browser_navigate_history',
       attachHandle: (handle) => {
         tab.operation = handle;
         tab.busy = true;

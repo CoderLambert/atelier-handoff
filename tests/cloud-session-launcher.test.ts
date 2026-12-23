@@ -1,0 +1,325 @@
+/**
+ * @file 验证云端会话启动器（以 Gemini Web 为例）与多标签浏览器协议的底层能力。
+ * @implementation 覆盖 browser_open_tab/tabId/长文本协议校验、Gemini Web 语义定位注入、预填与自动发送模式、登录拦截、DOM 改版降级与错峰批量调度。
+ * @updated 2026-12-22T20:45:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { describe, test } from 'node:test';
+import {
+  desktopBrowserCallSchema,
+  desktopBrowserProtocolVersion,
+} from '../shared/desktop/browser.js';
+import {
+  geminiWebProvider,
+  launchCloudSession,
+  launchCloudSessionBatch,
+  parseOpenTabResult,
+  parseSnapshotFirstRef,
+  type CloudSessionBrowserDriver,
+  type CloudSessionDriverCall,
+} from '../server/modules/cloud-sessions/index.js';
+
+describe('desktop browser multi-tab & long-prompt protocol', () => {
+  test('accepts browser_open_tab call with url and activate option', () => {
+    const parsed = desktopBrowserCallSchema.safeParse({
+      type: 'desktop-browser-call',
+      protocolVersion: desktopBrowserProtocolVersion,
+      id: randomUUID(),
+      projectId: randomUUID(),
+      runId: randomUUID(),
+      name: 'browser_open_tab',
+      args: {
+        url: 'https://gemini.google.com/app',
+        waitUntil: 'domcontentloaded',
+        activate: true,
+      },
+    });
+    assert.equal(parsed.success, true);
+  });
+
+  test('accepts optional tabId on browser_type and prompts longer than 4000 chars', () => {
+    const tabId = randomUUID();
+    const longPrompt = 'Task context line.\n'.repeat(400); // ~7600 chars
+    const parsed = desktopBrowserCallSchema.safeParse({
+      type: 'desktop-browser-call',
+      protocolVersion: desktopBrowserProtocolVersion,
+      id: randomUUID(),
+      projectId: randomUUID(),
+      runId: randomUUID(),
+      tabId,
+      name: 'browser_type',
+      args: {
+        target: 'r1-1',
+        text: longPrompt,
+        submit: false,
+      },
+    });
+    assert.equal(parsed.success, true);
+    if (parsed.success) {
+      assert.equal(parsed.data.tabId, tabId);
+    }
+  });
+});
+
+describe('gemini-web provider URL classification and parsers', () => {
+  test('distinguishes entry URL, conversation session URL, and Google sign-in wall', () => {
+    assert.equal(geminiWebProvider.isAuthWallUrl('https://accounts.google.com/v3/signin/identifier'), true);
+    assert.equal(geminiWebProvider.isAuthWallUrl('https://gemini.google.com/app'), false);
+
+    assert.equal(geminiWebProvider.extractSessionUrl('https://gemini.google.com/app'), undefined);
+    assert.equal(
+      geminiWebProvider.extractSessionUrl('https://gemini.google.com/app/8f3a92c1b4d0e712'),
+      'https://gemini.google.com/app/8f3a92c1b4d0e712',
+    );
+    assert.equal(
+      geminiWebProvider.extractSessionUrl('https://gemini.google.com/gem/coding-partner/99ab12cd'),
+      'https://gemini.google.com/gem/coding-partner/99ab12cd',
+    );
+  });
+
+  test('parses tabId and url from browser_open_tab output and ref from snapshot output', () => {
+    const tabId = randomUUID();
+    const openParsed = parseOpenTabResult(
+      `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini`,
+    );
+    assert.deepEqual(openParsed, {
+      tabId,
+      url: 'https://gemini.google.com/app',
+      title: 'Gemini',
+    });
+
+    const snapText = [
+      'url: https://gemini.google.com/app',
+      'title: Gemini',
+      'matches: 1',
+      '- textbox "Enter a prompt here" [ref=r2-1] [editable]',
+    ].join('\n');
+    assert.equal(parseSnapshotFirstRef(snapText), 'r2-1');
+    assert.equal(
+      parseSnapshotFirstRef('url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)'),
+      undefined,
+    );
+  });
+});
+
+describe('launchCloudSession', () => {
+  test('prefill mode opens a dedicated tab, locates textbox semantically, and injects prompt without submitting', async () => {
+    const tabId = randomUUID();
+    const calls: CloudSessionDriverCall[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        calls.push(call);
+        if (call.name === 'browser_open_tab') {
+          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+        }
+        if (call.name === 'browser_snapshot') {
+          return {
+            text: [
+              'url: https://gemini.google.com/app',
+              'title: Gemini',
+              'matches: 1',
+              '- textbox "Ask Gemini" [ref=r1-1] [editable]',
+            ].join('\n'),
+          };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const result = await launchCloudSession(
+      {
+        branchName: 'feat/ide-media-preview',
+        promptText: 'Implement media preview panel for images and videos.',
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(result.status, 'prefilled');
+    assert.equal(result.tabId, tabId);
+    assert.equal(result.branchName, 'feat/ide-media-preview');
+    assert.equal(result.currentUrl, 'https://gemini.google.com/app');
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0]?.name, 'browser_open_tab');
+    assert.equal(calls[1]?.tabId, tabId);
+    assert.equal(calls[2]?.name, 'browser_type');
+    assert.equal(calls[2]?.tabId, tabId);
+    assert.equal(calls[2]?.args.submit, false);
+  });
+
+  test('auto-send mode clicks Send button and captures newly generated Gemini session URL', async () => {
+    const tabId = randomUUID();
+    let snapshotCount = 0;
+    const calls: CloudSessionDriverCall[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        calls.push(call);
+        if (call.name === 'browser_open_tab') {
+          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+        }
+        if (call.name === 'browser_snapshot') {
+          snapshotCount += 1;
+          if (snapshotCount === 1) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+            };
+          }
+          if (snapshotCount === 2) {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "Send message" [ref=r2-1]',
+            };
+          }
+          return {
+            text: 'url: https://gemini.google.com/app/77aabbcc1122\ntitle: Media Preview Task\n(no matching elements)',
+          };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        if (call.name === 'browser_click') {
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const result = await launchCloudSession(
+      {
+        branchName: 'feat/ide-unknown-languages',
+        promptText: 'Add unknown language fallback for .conf and Dockerfile.',
+        provider: geminiWebProvider,
+        mode: 'auto-send',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(result.status, 'sent');
+    assert.equal(result.tabId, tabId);
+    assert.equal(result.sessionUrl, 'https://gemini.google.com/app/77aabbcc1122');
+    assert.ok(calls.some((c) => c.name === 'browser_click' && c.tabId === tabId));
+  });
+
+  test('detects Google login redirect and stops with needs_human_auth', async () => {
+    const tabId = randomUUID();
+    const calls: CloudSessionDriverCall[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        calls.push(call);
+        if (call.name === 'browser_open_tab') {
+          return {
+            text: `tabId: ${tabId}\n已打开 https://accounts.google.com/v3/signin/identifier\n页面标题：Sign in`,
+          };
+        }
+        throw new Error(`Should not invoke ${call.name} after auth wall`);
+      },
+    };
+
+    const result = await launchCloudSession(
+      {
+        branchName: 'feat/ide-terminal-auto-create',
+        promptText: 'Auto-create bottom terminal when none exists.',
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(result.status, 'needs_human_auth');
+    assert.equal(result.tabId, tabId);
+    assert.equal(calls.length, 1);
+  });
+
+  test('falls back to clipboard status when editable textbox cannot be found', async () => {
+    const tabId = randomUUID();
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+        }
+        if (call.name === 'browser_snapshot') {
+          return { text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const result = await launchCloudSession(
+      {
+        branchName: 'feat/dom-changed',
+        promptText: 'Prompt that must be preserved for clipboard fallback.',
+        provider: geminiWebProvider,
+        mode: 'prefill',
+        maxInputAttempts: 2,
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(result.status, 'fallback_clipboard');
+    assert.equal(result.tabId, tabId);
+    assert.equal(result.promptText, 'Prompt that must be preserved for clipboard fallback.');
+  });
+});
+
+describe('launchCloudSessionBatch', () => {
+  test('launches multiple branch sessions serially with stagger and isolates per-task issues', async () => {
+    const sleepCalls: number[] = [];
+    const createdTabIds: string[] = [];
+    let openIndex = 0;
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          openIndex += 1;
+          const tabId = randomUUID();
+          createdTabIds.push(tabId);
+          if (openIndex === 2) {
+            return {
+              text: `tabId: ${tabId}\n已打开 https://accounts.google.com/v3/signin\n页面标题：Sign in`,
+            };
+          }
+          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+        }
+        if (call.name === 'browser_snapshot') {
+          return {
+            text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+          };
+        }
+        if (call.name === 'browser_type') {
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const results = await launchCloudSessionBatch(
+      [
+        { branchName: 'feat/task-1', promptText: 'Prompt 1', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
+        { branchName: 'feat/task-2', promptText: 'Prompt 2', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
+        { branchName: 'feat/task-3', promptText: 'Prompt 3', provider: geminiWebProvider, mode: 'prefill', pollIntervalMs: 1 },
+      ],
+      driver,
+      {
+        staggerMs: 1500,
+        sleep: async (ms) => {
+          sleepCalls.push(ms);
+        },
+      },
+    );
+
+    assert.equal(results.length, 3);
+    assert.equal(results[0]?.status, 'prefilled');
+    assert.equal(results[1]?.status, 'needs_human_auth');
+    assert.equal(results[2]?.status, 'prefilled');
+    assert.equal(new Set(results.map((r) => r.tabId)).size, 3);
+    assert.deepEqual(sleepCalls, [1500, 1500]);
+  });
+});
