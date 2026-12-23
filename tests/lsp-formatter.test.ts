@@ -1,7 +1,7 @@
 /**
  * @file 验证受控代码格式化执行器（Prettier / Biome 路由、超时保护、停用拦截与路径穿越护栏）。
  * @implementation 使用临时项目目录与受控 mock JS 格式化脚本验证 workspace node_modules 安全解析、biome.json 优先级与失败降级。
- * @updated 2026-12-22T06:15:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -528,6 +528,53 @@ test('formatProjectDocument falls back to next candidate formatter when primary 
     assert.equal(res.formatted, true);
     assert.equal(res.formatterId, 'formatter.prettier');
     assert.ok(res.edits.length >= 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument retries shfmt without -filename on unknown flag / invalid option stderr variants', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-flag-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-flag-data-'));
+  try {
+    const input = 'usage(  ) { echo hi; }\n';
+    await writeFile(join(root, 'script.sh'), input, 'utf8');
+    const invocations: (readonly string[])[] = [];
+
+    const res = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'script.sh',
+      content: input,
+      tabSize: 2,
+      insertSpaces: true,
+      isExtensionEnabled: () => true,
+      resolveExecutable: async () => ({
+        source: 'system-path',
+        command: '/usr/bin/shfmt',
+        args: [],
+        entryPath: '/usr/bin/shfmt',
+      }),
+      runProcess: async (params) => {
+        invocations.push(params.args);
+        if (params.args.includes('-filename')) {
+          return {
+            ok: false,
+            stdout: '',
+            stderr: 'shfmt: unknown flag: -filename\n',
+          };
+        }
+        return { ok: true, stdout: 'usage() {\n  echo hi\n}\n' };
+      },
+    });
+
+    assert.equal(res.formatted, true);
+    assert.equal(res.formatterId, 'formatter.shfmt');
+    assert.equal(invocations.length, 2);
+    assert.ok(invocations[0]?.includes('-filename'));
+    assert.deepEqual(invocations[1], ['-i', '2', '-']);
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(dataDir, { recursive: true, force: true });

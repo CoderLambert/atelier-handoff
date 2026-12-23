@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T06:28:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -2998,4 +2998,64 @@ test('inlineGitBlame hover card includes View Commit Diff command and invokes on
     disposable.dispose();
   }
   assert.equal(openDiffDisposed, true);
+});
+
+test('shouldFormatOnSave allows enabled non-installable system formatters like shfmt even when cached installState is stale not-installed', () => {
+  const shfmtManifest = BUILTIN_EDITOR_EXTENSIONS.find((item) => item.id === 'formatter.shfmt');
+  assert.ok(shfmtManifest, 'formatter.shfmt manifest must exist');
+  assert.equal(shfmtManifest.installable, false);
+
+  const makeShfmtSnapshot = (
+    overrides: Partial<EditorExtensionsSnapshot['items'][number]>,
+  ): EditorExtensionsSnapshot => ({
+    projectId: 'proj-sh-stale',
+    updatedAt: new Date().toISOString(),
+    items: [
+      {
+        manifest: shfmtManifest,
+        globalEnabled: true,
+        projectOverride: null,
+        effectiveEnabled: true,
+        recommended: false,
+        installState: 'not-installed',
+        effectiveSettings: { formatOnSave: true },
+        ...overrides,
+      },
+    ],
+  });
+
+  // Newly installed system CLI on PATH should not be blocked by stale not-installed cache.
+  assert.equal(
+    shouldFormatOnSave(
+      makeShfmtSnapshot({ installState: 'not-installed' }),
+      '.agents/skills/agy-review/scripts/agy-review.sh',
+      'shell',
+    ),
+    true,
+  );
+  // Respects explicit opt-out and failure states.
+  assert.equal(
+    shouldFormatOnSave(
+      makeShfmtSnapshot({ effectiveEnabled: false }),
+      '.agents/skills/agy-review/scripts/agy-review.sh',
+      'shell',
+    ),
+    false,
+  );
+  assert.equal(
+    shouldFormatOnSave(
+      makeShfmtSnapshot({ effectiveSettings: { formatOnSave: false } }),
+      '.agents/skills/agy-review/scripts/agy-review.sh',
+      'shell',
+    ),
+    false,
+  );
+  assert.equal(
+    shouldFormatOnSave(
+      makeShfmtSnapshot({ installState: 'failed' }),
+      '.agents/skills/agy-review/scripts/agy-review.sh',
+      'shell',
+    ),
+    false,
+  );
 });

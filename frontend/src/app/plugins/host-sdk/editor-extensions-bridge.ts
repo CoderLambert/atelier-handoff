@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.editorExtensions 桥接实现。
  * @implementation 统一执行插件 disposed 短路、默认项目上下文解析、ApiError 到 WorkbenchActionResult 映射与 SSE 变更订阅清理，并在变更成功后同步刷新前端扩展 Store。
- * @updated 2026-12-21T04:00:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import type {
   AtelierHostWorkbenchEditorExtensionsApi,
@@ -18,7 +18,10 @@ import {
   updateEditorExtensionSettings,
 } from '@/api/editor-extensions';
 import { subscribeEditorExtensionsUpdated } from '@/app/editor-extensions/events-bus';
-import { refreshEditorExtensionsSnapshot } from '@/app/editor-extensions/store';
+import {
+  publishEditorExtensionsSnapshot,
+  refreshEditorExtensionsSnapshot,
+} from '@/app/editor-extensions/store';
 
 export interface WorkbenchEditorExtensionsBridgeDeps {
   readonly isDisposed: () => boolean;
@@ -58,6 +61,14 @@ export function createWorkbenchEditorExtensionsBridge(
   const resolveProjectId = (explicitProjectId?: string | null): string | null =>
     explicitProjectId === undefined ? deps.getActiveProjectId() : explicitProjectId;
 
+  const refreshTargetAndActiveProject = (projectId: string | null): void => {
+    refreshTargetAndActiveProject(projectId);
+    const activeProjectId = deps.getActiveProjectId();
+    if (projectId === null && activeProjectId) {
+      void refreshEditorExtensionsSnapshot(activeProjectId);
+    }
+  };
+
   async function runGuarded<TData>(
     task: () => Promise<TData>,
   ): Promise<WorkbenchActionResult<TData>> {
@@ -78,7 +89,15 @@ export function createWorkbenchEditorExtensionsBridge(
   const bridge: AtelierHostWorkbenchEditorExtensionsApi = {
     list(options) {
       const projectId = resolveProjectId(options?.projectId);
-      return runGuarded(() => listEditorExtensions(projectId, deps.signal));
+      return runGuarded(async () => {
+        const snapshot = await listEditorExtensions(projectId, deps.signal);
+        publishEditorExtensionsSnapshot(projectId, snapshot);
+        const activeProjectId = deps.getActiveProjectId();
+        if (projectId === null && activeProjectId) {
+          void refreshEditorExtensionsSnapshot(activeProjectId);
+        }
+        return snapshot;
+      });
     },
 
     setEnabled(request) {
@@ -93,7 +112,7 @@ export function createWorkbenchEditorExtensionsBridge(
           },
           deps.signal,
         );
-        void refreshEditorExtensionsSnapshot(projectId);
+        refreshTargetAndActiveProject(projectId);
         return updated;
       });
     },
@@ -110,7 +129,7 @@ export function createWorkbenchEditorExtensionsBridge(
           },
           deps.signal,
         );
-        void refreshEditorExtensionsSnapshot(projectId);
+        refreshTargetAndActiveProject(projectId);
         return updated;
       });
     },
@@ -122,7 +141,7 @@ export function createWorkbenchEditorExtensionsBridge(
           { extensionId: request.extensionId, projectId },
           deps.signal,
         );
-        void refreshEditorExtensionsSnapshot(projectId);
+        refreshTargetAndActiveProject(projectId);
         return updated;
       });
     },
@@ -134,7 +153,7 @@ export function createWorkbenchEditorExtensionsBridge(
           { extensionId: request.extensionId, projectId },
           deps.signal,
         );
-        void refreshEditorExtensionsSnapshot(projectId);
+        refreshTargetAndActiveProject(projectId);
         return updated;
       });
     },
@@ -146,7 +165,7 @@ export function createWorkbenchEditorExtensionsBridge(
           { extensionId: request.extensionId, projectId },
           deps.signal,
         );
-        void refreshEditorExtensionsSnapshot(projectId);
+        refreshTargetAndActiveProject(projectId);
         return updated;
       });
     },

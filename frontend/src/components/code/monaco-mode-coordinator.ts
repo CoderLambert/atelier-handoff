@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
  * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T05:45:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -119,6 +119,17 @@ export function inferExtensionLanguageFromPath(
   return resolveExtensionLanguageId(filePath, monacoLanguage);
 }
 
+function isFormatterEligibleForSave(item: EditorExtensionsSnapshot['items'][number]): boolean {
+  if (item.manifest.kind !== 'formatter' || !item.effectiveEnabled) return false;
+  // For non-installable system CLI formatters (shfmt/gofmt/rustfmt/ruff), let the backend
+  // resolve PATH live so newly installed CLIs work immediately even if the client snapshot
+  // was cached before installation.
+  if (!item.manifest.installable) {
+    return item.installState !== 'failed';
+  }
+  return item.installState === 'installed' || item.installState === 'workspace-local';
+}
+
 export function shouldFormatOnSave(
   snapshot: EditorExtensionsSnapshot | null,
   filePath?: string,
@@ -129,7 +140,7 @@ export function shouldFormatOnSave(
   if (!lang) return false;
   return snapshot.items.some(
     (item) =>
-      isFormatterAvailable(item) &&
+      isFormatterEligibleForSave(item) &&
       item.manifest.languages.includes(lang) &&
       item.effectiveSettings.formatOnSave !== false,
   );

@@ -1,7 +1,7 @@
 /**
  * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
  * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
- * @updated 2026-12-22T06:08:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -636,11 +636,17 @@ export async function formatProjectDocument(
         timeoutMs,
         signal: options.signal,
       });
-      // Legacy shfmt v2 does not support `-filename`; retry once without it if rejected.
+      // Legacy shfmt v2 or wrapper scripts may reject `-filename`; retry once without it.
       if (
         formatterId === 'formatter.shfmt' &&
         !result.ok &&
-        result.stderr?.includes('flag provided but not defined: -filename')
+        args.includes('-filename') &&
+        Boolean(
+          result.stderr &&
+          /flag provided but not defined:\s*-filename|unknown flag[^\r\n]*-filename|invalid option[^\r\n]*filename/iu.test(
+            result.stderr,
+          ),
+        )
       ) {
         const filenameIdx = args.indexOf('-filename');
         const fallbackArgs = args.filter(

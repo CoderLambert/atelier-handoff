@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-22T06:08:00-08:00
+ * @updated 2026-12-22T16:55:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -9,7 +9,10 @@ import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
-import { getCachedEditorExtensionsSnapshot } from '@/app/editor-extensions/store';
+import {
+  getCachedEditorExtensionsSnapshot,
+  refreshEditorExtensionsSnapshot,
+} from '@/app/editor-extensions/store';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
@@ -255,13 +258,20 @@ export default function CodeEditorMonaco({
         const targetModel = editor.getModel();
         let finalValue: string;
         if (activeProjectId && activeFilePath) {
+          let activeSnapshot =
+            getCachedEditorExtensionsSnapshot(activeProjectId) ??
+            getSharedMonacoExtensionHost().getLatestSnapshot();
+          if (!activeSnapshot) {
+            activeSnapshot = await Promise.race([
+              refreshEditorExtensionsSnapshot(activeProjectId),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 600)),
+            ]);
+          }
           finalValue = await runFormatOnSave({
             editor,
             projectId: activeProjectId,
             filePath: activeFilePath,
-            snapshot:
-              getCachedEditorExtensionsSnapshot(activeProjectId) ??
-              getSharedMonacoExtensionHost().getLatestSnapshot(),
+            snapshot: activeSnapshot,
             monacoLanguage: resolvedLanguageRef.current,
             flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
           });
