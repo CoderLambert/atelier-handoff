@@ -632,3 +632,101 @@ test('buildActiveVimCheatsheet dynamically reflects active Vim extensions, setti
   assert.equal(byCategoryAndZh.length, 1);
   assert.equal(byCategoryAndZh[0]?.id, 'ext.diagnosticNav');
 });
+
+test('systemClipboard + unnamedplus enables bidirectional OS clipboard sync without write-back loops', async () => {
+  const registeredRegisters = new Map<
+    string,
+    { setText(text: string, linewise?: boolean, blockwise?: boolean): void; toString(): string }
+  >();
+  let unnamedText = '';
+  const unnamedRegister = {
+    keyBuffer: [''],
+    linewise: false,
+    blockwise: false,
+    setText(text: string, linewise = false, blockwise = false) {
+      unnamedText = text;
+      this.linewise = Boolean(linewise);
+      this.blockwise = Boolean(blockwise);
+      this.keyBuffer = [text];
+    },
+    pushText(text: string) {
+      unnamedText += text;
+      this.keyBuffer = [unnamedText];
+    },
+    toString() {
+      return unnamedText;
+    },
+  };
+
+  const harness = createFakeVimHarness();
+  harness.vimApi.defineRegister = (name, reg) => {
+    registeredRegisters.set(name, reg);
+  };
+  harness.vimApi.getRegisterController = () => ({ unnamedRegister });
+
+  const writtenToOs: string[] = [];
+  let osClipboardContent = '';
+  const fakeClipboard = {
+    writeText: async (text: string) => {
+      writtenToOs.push(text);
+      osClipboardContent = text;
+    },
+    readText: async () => osClipboardContent,
+  };
+
+  let focusListener: (() => void) | null = null;
+  const { editor } = createFakeEditor();
+  editor.onDidFocusEditorText = (listener) => {
+    focusListener = listener;
+    return {
+      dispose() {
+        focusListener = null;
+      },
+    };
+  };
+
+  let liveOptions = {
+    ...defaultResolvedVimExtensionOptions,
+    systemClipboard: true,
+    unnamedplus: true,
+  };
+
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({}),
+    getVimOptions: () => liveOptions,
+    loadModule: async () => harness.vimModule,
+    getClipboard: () => fakeClipboard,
+  });
+  await handle.ready;
+
+  // 1. unnamedplus ON: standard yank (unnamedRegister.setText) syncs to OS clipboard + "+
+  unnamedRegister.setText('const x = 1;\n', true, false);
+  assert.deepEqual(writtenToOs, ['const x = 1;\n']);
+  assert.equal(registeredRegisters.get('+')?.toString(), 'const x = 1;\n');
+
+  // 2. External copy into OS clipboard -> editor focus hydrates both "+ and unnamedRegister without writing back
+  osClipboardContent = 'copied-from-browser';
+  focusListener?.();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(registeredRegisters.get('+')?.toString(), 'copied-from-browser');
+  assert.equal(unnamedRegister.toString(), 'copied-from-browser');
+  assert.equal(writtenToOs.length, 1, 'hydrating from OS must not trigger write-back');
+
+  // 3. unnamedplus OFF: standard yank stays internal; "+y still writes to OS
+  liveOptions = { ...liveOptions, unnamedplus: false };
+  unnamedRegister.setText('internal-only', false, false);
+  assert.equal(writtenToOs.length, 1);
+  registeredRegisters.get('+')?.setText('explicit-plus', false, false);
+  assert.deepEqual(writtenToOs, ['const x = 1;\n', 'explicit-plus']);
+
+  // External focus with unnamedplus OFF updates "+ only, leaving unnamedRegister intact
+  osClipboardContent = 'external-plus-only';
+  focusListener?.();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(registeredRegisters.get('+')?.toString(), 'external-plus-only');
+  assert.equal(unnamedRegister.toString(), 'internal-only');
+
+  handle.dispose();
+});

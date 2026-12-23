@@ -90,12 +90,23 @@ export interface VimRegisterLike {
   toString(): string;
 }
 
+export interface ClipboardAdapterLike {
+  writeText?(text: string): Promise<void> | void;
+  readText?(): Promise<string>;
+}
+
+export interface VimClipboardBridge {
+  syncFromOs(options: { readonly systemClipboard: boolean; readonly unnamedplus: boolean }): Promise<boolean>;
+}
+
 export interface VimExtensionContext {
   readonly vimApi: MonacoVimApiLike;
   readonly getCallbacks: (cm: MonacoVimAdapterLike) => AtelierVimCallbacks | null;
   readonly getOptions: (cm: MonacoVimAdapterLike) => ResolvedVimExtensionOptions;
+  readonly getActiveOptions: () => ResolvedVimExtensionOptions;
   readonly runAction: (editor: MonacoVimEditorLike | undefined, actionId: string) => void;
   readonly centerCursor: (editor: MonacoVimEditorLike | undefined) => void;
+  readonly getClipboard?: () => ClipboardAdapterLike | undefined;
 }
 
 export interface VimExtensionDefinition {
@@ -106,16 +117,30 @@ export interface VimExtensionDefinition {
 const NORMAL_CONTEXT = { context: 'normal' } as const;
 const VISUAL_CONTEXT = { context: 'visual' } as const;
 
-function createSystemClipboardRegister(): VimRegisterLike {
+const clipboardBridgeByApi = new WeakMap<MonacoVimApiLike, VimClipboardBridge>();
+
+export function getVimClipboardBridge(vimApi: MonacoVimApiLike): VimClipboardBridge | undefined {
+  return clipboardBridgeByApi.get(vimApi);
+}
+
+function defaultGetClipboard(): ClipboardAdapterLike | undefined {
+  return typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+}
+
+function createSystemClipboardRegister(
+  shouldSyncWrite: () => boolean,
+  getClipboard: () => ClipboardAdapterLike | undefined,
+): VimRegisterLike & { hydrate(text: string): void } {
   let cachedText = '';
   let cachedLinewise = false;
   let cachedBlockwise = false;
 
   const syncWrite = (text: string) => {
+    if (!shouldSyncWrite()) return;
     try {
-      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      const clipboard = getClipboard();
       if (clipboard && typeof clipboard.writeText === 'function') {
-        void clipboard.writeText(text).catch(() => undefined);
+        void Promise.resolve(clipboard.writeText(text)).catch(() => undefined);
       }
     } catch {
       // Ignore clipboard permission errors in restricted contexts.
@@ -126,6 +151,14 @@ function createSystemClipboardRegister(): VimRegisterLike {
     keyBuffer: [''],
     linewise: false,
     blockwise: false,
+    hydrate(text: string) {
+      cachedText = text;
+      cachedLinewise = text.endsWith('\n');
+      cachedBlockwise = false;
+      this.linewise = cachedLinewise;
+      this.blockwise = false;
+      this.keyBuffer = [cachedText];
+    },
     setText(text: string, linewise = false, blockwise = false) {
       cachedText = text;
       cachedLinewise = Boolean(linewise);
@@ -270,11 +303,64 @@ export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
   },
   {
     id: 'systemClipboard',
-    register({ vimApi }) {
-      if (typeof vimApi.defineRegister !== 'function') return;
-      const clipboardReg = createSystemClipboardRegister();
-      vimApi.defineRegister('+', clipboardReg);
-      vimApi.defineRegister('*', clipboardReg);
+    register({ vimApi, getActiveOptions, getClipboard = defaultGetClipboard }) {
+      const clipboardReg = createSystemClipboardRegister(
+        () => getActiveOptions().systemClipboard,
+        getClipboard,
+      );
+      if (typeof vimApi.defineRegister === 'function') {
+        vimApi.defineRegister('+', clipboardReg);
+        vimApi.defineRegister('*', clipboardReg);
+      }
+
+      let hydratingFromOs = false;
+      const unnamed = vimApi.getRegisterController?.()?.unnamedRegister;
+      if (unnamed && typeof unnamed.setText === 'function' && typeof unnamed.pushText === 'function') {
+        const origSetText = unnamed.setText.bind(unnamed);
+        const origPushText = unnamed.pushText.bind(unnamed);
+        unnamed.setText = (nextText: string, linewise?: boolean, blockwise?: boolean) => {
+          origSetText(nextText, linewise, blockwise);
+          if (!hydratingFromOs) {
+            const opts = getActiveOptions();
+            if (opts.systemClipboard && opts.unnamedplus) {
+              clipboardReg.setText(nextText, linewise, blockwise);
+            }
+          }
+        };
+        unnamed.pushText = (nextText: string, linewise?: boolean) => {
+          origPushText(nextText, linewise);
+          if (!hydratingFromOs) {
+            const opts = getActiveOptions();
+            if (opts.systemClipboard && opts.unnamedplus) {
+              clipboardReg.setText(unnamed.toString(), Boolean(unnamed.linewise), Boolean(unnamed.blockwise));
+            }
+          }
+        };
+      }
+
+      clipboardBridgeByApi.set(vimApi, {
+        async syncFromOs(opts) {
+          if (!opts.systemClipboard) return false;
+          const clipboard = getClipboard();
+          if (!clipboard || typeof clipboard.readText !== 'function') return false;
+          try {
+            const osText = await clipboard.readText();
+            if (typeof osText !== 'string' || osText.length === 0) return false;
+            hydratingFromOs = true;
+            try {
+              clipboardReg.hydrate(osText);
+              if (opts.unnamedplus && unnamed && typeof unnamed.setText === 'function') {
+                unnamed.setText(osText, osText.endsWith('\n'), false);
+              }
+            } finally {
+              hydratingFromOs = false;
+            }
+            return true;
+          } catch {
+            return false;
+          }
+        },
+      });
     },
   },
 ];

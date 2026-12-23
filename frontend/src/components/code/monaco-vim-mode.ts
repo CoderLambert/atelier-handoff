@@ -6,7 +6,9 @@
 import type { AtelierEditorVimCommand } from '@shared/plugins';
 import {
   defaultResolvedVimExtensionOptions,
+  getVimClipboardBridge,
   registerAtelierVimExtensions,
+  type ClipboardAdapterLike,
   type ResolvedVimExtensionOptions,
   type VimRegisterLike,
 } from './monaco-vim-extensions';
@@ -30,6 +32,7 @@ export interface MonacoVimEditorLike {
   getTopForLineNumber?(lineNumber: number): number;
   setScrollTop?(newScrollTop: number): void;
   getLayoutInfo?(): { readonly height: number };
+  onDidFocusEditorText?(listener: () => void): { dispose(): void };
 }
 
 export interface MonacoVimAdapterLike {
@@ -43,6 +46,7 @@ export interface MonacoVimApiLike {
   defineEx(name: string, prefix: string, fn: (cm: MonacoVimAdapterLike) => void): void;
   defineAction(name: string, fn: (cm: MonacoVimAdapterLike) => void): void;
   defineRegister?(name: string, register: VimRegisterLike): void;
+  getRegisterController?(): { readonly unnamedRegister?: VimRegisterLike } | undefined;
   handleEx?(cm: MonacoVimAdapterLike, input: string): void;
   mapCommand(
     keys: string,
@@ -75,6 +79,7 @@ export interface MountMonacoVimModeOptions {
   readonly getCallbacks: () => AtelierVimCallbacks;
   readonly getVimOptions?: () => ResolvedVimExtensionOptions;
   readonly loadModule?: () => Promise<MonacoVimModuleLike | null>;
+  readonly getClipboard?: () => ClipboardAdapterLike | undefined;
 }
 
 export interface AtelierVimModeHandle {
@@ -85,6 +90,11 @@ export interface AtelierVimModeHandle {
 const registeredVimApis = new WeakSet<object>();
 const callbacksByEditor = new WeakMap<MonacoVimEditorLike, () => AtelierVimCallbacks>();
 const optionsByEditor = new WeakMap<MonacoVimEditorLike, () => ResolvedVimExtensionOptions>();
+let activeOptionsGetter: (() => ResolvedVimExtensionOptions) | null = null;
+
+function getActiveVimOptions(): ResolvedVimExtensionOptions {
+  return activeOptionsGetter ? activeOptionsGetter() : defaultResolvedVimExtensionOptions;
+}
 
 function isObjectOrFunction(value: unknown): value is Record<string, unknown> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null;
@@ -206,7 +216,10 @@ export function applyInsertEscapeSequence(
 
 const NORMAL_CONTEXT = { context: 'normal' } as const;
 
-export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
+export function registerAtelierNvimBindings(
+  vimApi: MonacoVimApiLike,
+  getClipboard?: () => ClipboardAdapterLike | undefined,
+): void {
   if (registeredVimApis.has(vimApi)) return;
   registeredVimApis.add(vimApi);
 
@@ -335,8 +348,10 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
     vimApi,
     getCallbacks: getEditorCallbacks,
     getOptions: getEditorVimOptions,
+    getActiveOptions: getActiveVimOptions,
     runAction: runMonacoAction,
     centerCursor: (editor) => scrollEditorCursorTo(editor, 'center'),
+    getClipboard,
   });
 }
 
@@ -347,25 +362,43 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
     getCallbacks,
     getVimOptions,
     loadModule = defaultLoadMonacoVim,
+    getClipboard,
   } = options;
   let disposed = false;
   let adapter: MonacoVimAdapterLike | null = null;
+  let focusSub: { dispose(): void } | null = null;
+  let windowFocusHandler: (() => void) | null = null;
 
+  const resolveOpts = () => (getVimOptions ? getVimOptions() : defaultResolvedVimExtensionOptions);
   callbacksByEditor.set(editor, getCallbacks);
   if (getVimOptions) {
     optionsByEditor.set(editor, getVimOptions);
+    activeOptionsGetter = getVimOptions;
   }
 
   const ready = loadModule()
     .then((mod) => {
       if (disposed || !mod) return false;
-      if (mod.VimMode?.Vim) {
-        registerAtelierNvimBindings(mod.VimMode.Vim);
-        applyInsertEscapeSequence(
-          mod.VimMode.Vim,
-          (getVimOptions ? getVimOptions() : defaultResolvedVimExtensionOptions)
-            .insertEscapeSequence,
-        );
+      const vimApi = mod.VimMode?.Vim;
+      if (vimApi) {
+        registerAtelierNvimBindings(vimApi, getClipboard);
+        const currentOpts = resolveOpts();
+        applyInsertEscapeSequence(vimApi, currentOpts.insertEscapeSequence);
+        const syncClipboard = () => {
+          if (disposed) return;
+          if (getVimOptions) activeOptionsGetter = getVimOptions;
+          const opts = resolveOpts();
+          void getVimClipboardBridge(vimApi)?.syncFromOs({
+            systemClipboard: opts.systemClipboard,
+            unnamedplus: opts.unnamedplus,
+          });
+        };
+        syncClipboard();
+        focusSub = editor.onDidFocusEditorText?.(syncClipboard) ?? null;
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          windowFocusHandler = syncClipboard;
+          window.addEventListener('focus', windowFocusHandler);
+        }
       }
       adapter = mod.initVimMode(editor, statusBarNode);
       return true;
@@ -385,6 +418,15 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
       }
       if (getVimOptions && optionsByEditor.get(editor) === getVimOptions) {
         optionsByEditor.delete(editor);
+      }
+      if (getVimOptions && activeOptionsGetter === getVimOptions) {
+        activeOptionsGetter = null;
+      }
+      focusSub?.dispose();
+      focusSub = null;
+      if (windowFocusHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('focus', windowFocusHandler);
+        windowFocusHandler = null;
       }
       adapter?.dispose();
       adapter = null;
