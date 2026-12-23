@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
- * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-23T01:22:00-08:00
+ * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、导航位置聚合去重、文档高亮取消透传、补全双水位超时熔断及扩展启停/重启实时联动。
+ * @updated 2026-12-23T01:41:00-08:00
  */
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -155,6 +155,38 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     Math.min(IDLE_SWEEP_INTERVAL_MS, Math.max(1000, Math.floor(idleTimeoutMs / 2))),
   );
   sweepTimer.unref?.();
+
+  const queryMergedLocations = async (
+    projectId: string,
+    relativePath: string,
+    signal: AbortSignal | undefined,
+    query: (
+      client: LspBackendClient,
+      normalizedRelative: string,
+    ) => Promise<readonly LspLocation[]> | null,
+  ): Promise<readonly LspLocation[]> => {
+    const projectRoot = requireProjectRoot(projectId);
+    const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+    const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+    const tasks: Array<Promise<readonly LspLocation[]>> = [];
+    for (const client of activeClients) {
+      const task = query(client, normalizedRelative);
+      if (task) tasks.push(task);
+    }
+    if (tasks.length === 0) return [];
+    if (tasks.length === 1 && tasks[0]) return tasks[0];
+    const settled = await Promise.allSettled(tasks);
+    for (const r of settled) {
+      if (r.status === 'rejected' && signal?.aborted) throw r.reason;
+    }
+    return dedupeLocations(
+      settled
+        .filter(
+          (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
+        )
+        .map((r) => r.value),
+    );
+  };
 
   const requireProjectRoot = (projectId: string): string => {
     const root = options.resolveProjectRoot(projectId);
@@ -591,35 +623,8 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       column,
       signal,
     ): Promise<readonly LspLocation[]> {
-      const projectRoot = requireProjectRoot(projectId);
-      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
-      const candidates = activeClients.filter(
-        (
-          client,
-        ): client is LspBackendClient & {
-          getTypeDefinition: NonNullable<LspBackendClient['getTypeDefinition']>;
-        } => typeof client.getTypeDefinition === 'function',
-      );
-      if (candidates.length === 0) return [];
-      if (candidates.length === 1) {
-        const single = candidates[0];
-        return single ? single.getTypeDefinition(normalizedRelative, line, column, signal) : [];
-      }
-      const settled = await Promise.allSettled(
-        candidates.map((client) =>
-          client.getTypeDefinition(normalizedRelative, line, column, signal),
-        ),
-      );
-      for (const r of settled) {
-        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
-      }
-      return dedupeLocations(
-        settled
-          .filter(
-            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
-          )
-          .map((r) => r.value),
+      return queryMergedLocations(projectId, relativePath, signal, (client, rel) =>
+        client.getTypeDefinition ? client.getTypeDefinition(rel, line, column, signal) : null,
       );
     },
 
@@ -630,35 +635,8 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       column,
       signal,
     ): Promise<readonly LspLocation[]> {
-      const projectRoot = requireProjectRoot(projectId);
-      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
-      const candidates = activeClients.filter(
-        (
-          client,
-        ): client is LspBackendClient & {
-          getImplementation: NonNullable<LspBackendClient['getImplementation']>;
-        } => typeof client.getImplementation === 'function',
-      );
-      if (candidates.length === 0) return [];
-      if (candidates.length === 1) {
-        const single = candidates[0];
-        return single ? single.getImplementation(normalizedRelative, line, column, signal) : [];
-      }
-      const settled = await Promise.allSettled(
-        candidates.map((client) =>
-          client.getImplementation(normalizedRelative, line, column, signal),
-        ),
-      );
-      for (const r of settled) {
-        if (r.status === 'rejected' && signal?.aborted) throw r.reason;
-      }
-      return dedupeLocations(
-        settled
-          .filter(
-            (r): r is PromiseFulfilledResult<readonly LspLocation[]> => r.status === 'fulfilled',
-          )
-          .map((r) => r.value),
+      return queryMergedLocations(projectId, relativePath, signal, (client, rel) =>
+        client.getImplementation ? client.getImplementation(rel, line, column, signal) : null,
       );
     },
 
@@ -673,11 +651,20 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
       const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
       for (const client of activeClients) {
+        if (signal?.aborted)
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
         if (typeof client.getDocumentHighlights !== 'function') continue;
-        const highlights = await client
-          .getDocumentHighlights(normalizedRelative, line, column, signal)
-          .catch(() => []);
-        if (highlights.length > 0) return highlights;
+        try {
+          const highlights = await client.getDocumentHighlights(
+            normalizedRelative,
+            line,
+            column,
+            signal,
+          );
+          if (highlights.length > 0) return highlights;
+        } catch (err) {
+          if (signal?.aborted) throw err;
+        }
       }
       return [];
     },

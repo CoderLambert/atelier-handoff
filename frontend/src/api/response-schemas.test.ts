@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
  * @implementation 覆盖 Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2026-12-17T23:30:00+08:00
+ * @updated 2026-12-23T01:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -14,7 +14,9 @@ import {
   publicImportExtensionResponseSchema,
 } from '@shared/types';
 import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-extension-mutation';
+import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
+import { lspDocumentHighlightsResponseSchema } from './lsp';
 import { configInfoSchema } from './types';
 import {
   attachmentResponseSchema,
@@ -579,4 +581,32 @@ test('pluginWsTicketResponseSchema preserves forward-compatible fields with loos
   });
   assert.equal(parsed.protocol, 'atelier.plugin.v1');
   assert.equal((parsed as Record<string, unknown>).futureField, 'preserved');
+});
+
+test('lspDocumentHighlightSchema and lspDocumentHighlightsResponseSchema validate ranges, kinds, and forward fields', () => {
+  const parsed = lspDocumentHighlightsResponseSchema.parse({
+    highlights: [
+      { range: { line: 1, column: 2, endLine: 1, endColumn: 8 }, kind: 1, future: true },
+      { range: { line: 3, column: 5, endLine: 3, endColumn: 11 }, kind: 2 },
+      { range: { line: 4, column: 1, endLine: 4, endColumn: 7 } },
+    ],
+    extraMeta: 'ok',
+  });
+  assert.equal(parsed.highlights.length, 3);
+  assert.equal((parsed.highlights[0] as Record<string, unknown>).future, true);
+  assert.equal((parsed as Record<string, unknown>).extraMeta, 'ok');
+  assert.equal(
+    lspDocumentHighlightSchema.safeParse({
+      range: { line: 0, column: 1, endLine: 1, endColumn: 2 },
+      kind: 1,
+    }).success,
+    false,
+  );
+  assert.equal(
+    lspDocumentHighlightSchema.safeParse({
+      range: { line: 1, column: 1, endLine: 1, endColumn: 2 },
+      kind: 4,
+    }).success,
+    false,
+  );
 });

@@ -68,7 +68,7 @@ const lspDocumentSymbolsResponseSchema = z.looseObject({
   symbols: z.array(lspDocumentSymbolSchema),
 });
 
-const lspDocumentHighlightsResponseSchema = z.looseObject({
+export const lspDocumentHighlightsResponseSchema = z.looseObject({
   highlights: z.array(lspDocumentHighlightSchema),
 });
 
