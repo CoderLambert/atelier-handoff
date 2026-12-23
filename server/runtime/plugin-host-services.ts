@@ -1,18 +1,82 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-22T20:50:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { watch as chokidarWatch, type FSWatcher } from 'chokidar';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runRipgrepListFiles, runRipgrepSearch } from './ripgrep-search.js';
 
 const execFileAsync = promisify(execFile);
+
+export interface FileManagerRevealCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+export function buildFileManagerRevealCommand(
+  platform: NodeJS.Platform,
+  targetPath: string,
+  isDirectory: boolean,
+): FileManagerRevealCommand {
+  if (platform === 'darwin') {
+    return isDirectory
+      ? { command: 'open', args: [targetPath] }
+      : { command: 'open', args: ['-R', targetPath] };
+  }
+  if (platform === 'win32') {
+    return isDirectory
+      ? { command: 'explorer.exe', args: [targetPath] }
+      : { command: 'explorer.exe', args: [`/select,${targetPath}`] };
+  }
+  return {
+    command: 'xdg-open',
+    args: [isDirectory ? targetPath : dirname(targetPath)],
+  };
+}
+
+function launchFileManagerReveal(targetPath: string, isDirectory: boolean): Promise<void> {
+  const spec = buildFileManagerRevealCommand(process.platform, targetPath, isDirectory);
+  return new Promise<void>((resolveLaunch, rejectLaunch) => {
+    let child;
+    try {
+      child = spawn(spec.command, [...spec.args], {
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      });
+    } catch (err) {
+      rejectLaunch(
+        new AppError(
+          'FILE_UNAVAILABLE',
+          err instanceof Error ? err.message : '无法打开系统文件管理器。',
+          500,
+        ),
+      );
+      return;
+    }
+    child.once('error', (err) => {
+      rejectLaunch(
+        new AppError(
+          'FILE_UNAVAILABLE',
+          err instanceof Error ? err.message : '无法打开系统文件管理器。',
+          500,
+        ),
+      );
+    });
+    child.once('spawn', () => {
+      child.unref();
+      resolveLaunch();
+    });
+  });
+}
+
 import {
   chmod,
+  copyFile,
   lstat,
   mkdir,
   open,
@@ -294,6 +358,23 @@ export function createPluginHostFsAdapter(options: {
       };
     },
 
+    async reveal(projectId: string, relativePath = ''): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const trimmed = relativePath.trim();
+      let targetPath = root;
+      let isDirectory = true;
+      if (trimmed) {
+        const { openPath } = await resolveProjectReadTarget(root, trimmed, {
+          anyType: true,
+          allowReadOnlyDependencies: false,
+        });
+        const info = await lstat(openPath);
+        targetPath = openPath;
+        isDirectory = info.isDirectory();
+      }
+      await launchFileManagerReveal(targetPath, isDirectory);
+    },
+
     async search(
       projectId: string,
       options: PluginFsSearchOptions,
@@ -560,6 +641,147 @@ export function createPluginHostFsAdapter(options: {
         operation: 'rename',
         path: `${sourceRel} -> ${targetRel}`,
       });
+    },
+
+    async copy(
+      pluginId: string,
+      projectId: string,
+      fromPath: string,
+      toPath: string,
+    ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }> {
+      const MAX_COPY_ENTRIES = 500;
+      const MAX_COPY_DEPTH = 32;
+      const MAX_COPY_BYTES = 100 * 1024 * 1024;
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const source = await resolveProjectPath(root, fromPath, { anyType: true });
+      const target = await resolveProjectPath(root, toPath, { anyType: true, create: true });
+      const sourceRel = assertNonRootPath(root, source);
+      const targetRel = assertNonRootPath(root, target);
+      assertNotTopLevelClaudeDir(sourceRel);
+      assertNotTopLevelClaudeDir(targetRel);
+      if (source === target || isPathInside(source, target)) {
+        throw new AppError('INVALID_INPUT', '不能将目录复制到自身或其子目录中。', 400);
+      }
+      const targetParentRel = relative(root, dirname(target));
+      if (targetParentRel) {
+        await resolveProjectPath(root, targetParentRel, { directory: true });
+      }
+      await assertNotInDataDir(source);
+      await assertNotInDataDir(target);
+
+      const sourceInfo = await lstat(source);
+      if (sourceInfo.isSymbolicLink()) {
+        throw new AppError('PATH_DENIED', '不支持复制符号链接。', 403);
+      }
+      let targetExists = false;
+      try {
+        await lstat(target);
+        targetExists = true;
+      } catch (err) {
+        if (!isErrnoException(err) || err.code !== 'ENOENT') throw err;
+      }
+      if (targetExists) {
+        throw new AppError('ALREADY_EXISTS', '目标路径已存在。', 409);
+      }
+
+      if (sourceInfo.isFile()) {
+        if (sourceInfo.size > MAX_COPY_BYTES) {
+          throw new AppError(
+            'FILE_TOO_LARGE',
+            `待复制文件大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+            413,
+          );
+        }
+        await copyFile(source, target, constants.COPYFILE_EXCL);
+        onAudit?.({
+          pluginId,
+          projectId,
+          operation: 'copy',
+          path: `${sourceRel} -> ${targetRel}`,
+        });
+        return { kind: 'file', copiedCount: 1 };
+      }
+
+      if (!sourceInfo.isDirectory()) {
+        throw new AppError('INVALID_INPUT', '仅支持复制普通文件或目录。', 400);
+      }
+
+      // Pre-scan entire tree before mutating disk so limits & security violations fail atomically.
+      const dirsToCreate: string[] = [];
+      const filesToCopy: Array<{ readonly src: string; readonly dst: string }> = [];
+      const stack: Array<{
+        readonly srcDir: string;
+        readonly dstDir: string;
+        readonly depth: number;
+      }> = [{ srcDir: source, dstDir: target, depth: 0 }];
+      let scannedEntries = 0;
+      let scannedBytes = 0;
+
+      while (stack.length > 0) {
+        const current = stack.pop();
+        if (!current) continue;
+        if (current.depth > MAX_COPY_DEPTH) {
+          throw new AppError('PATH_DENIED', '目录层级过深，已拒绝复制。', 400);
+        }
+        const entries = await readdir(current.srcDir, { withFileTypes: true });
+        for (const entry of entries) {
+          scannedEntries += 1;
+          if (scannedEntries > MAX_COPY_ENTRIES) {
+            throw new AppError(
+              'INVALID_INPUT',
+              `目录内条目数超过单次复制上限（最多 ${MAX_COPY_ENTRIES} 项）。`,
+              413,
+            );
+          }
+          const srcChild = join(current.srcDir, entry.name);
+          const dstChild = join(current.dstDir, entry.name);
+          const srcChildRel = relative(root, srcChild);
+          const srcParts = srcChildRel ? srcChildRel.split(sep).filter(Boolean) : [];
+          if (entry.isSymbolicLink()) {
+            throw new AppError('PATH_DENIED', '目录内包含符号链接，已拒绝复制。', 403);
+          }
+          if (isSensitiveProjectParts(srcParts, { directory: entry.isDirectory() })) {
+            throw new AppError('PATH_DENIED', '目录内包含受保护或敏感路径，已拒绝复制。', 403);
+          }
+          await assertNotInDataDir(srcChild);
+          if (entry.isDirectory()) {
+            dirsToCreate.push(dstChild);
+            stack.push({ srcDir: srcChild, dstDir: dstChild, depth: current.depth + 1 });
+          } else if (entry.isFile()) {
+            const fileInfo = await lstat(srcChild);
+            scannedBytes += fileInfo.size;
+            if (scannedBytes > MAX_COPY_BYTES) {
+              throw new AppError(
+                'FILE_TOO_LARGE',
+                `目录内文件总大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+                413,
+              );
+            }
+            filesToCopy.push({ src: srcChild, dst: dstChild });
+          }
+        }
+      }
+
+      await mkdir(target);
+      try {
+        for (const dirPath of dirsToCreate) {
+          await mkdir(dirPath);
+        }
+        for (const pair of filesToCopy) {
+          await copyFile(pair.src, pair.dst, constants.COPYFILE_EXCL);
+        }
+      } catch (err) {
+        await rm(target, { recursive: true, force: true }).catch(() => undefined);
+        throw err;
+      }
+
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'copy',
+        path: `${sourceRel} -> ${targetRel}`,
+      });
+      return { kind: 'directory', copiedCount: filesToCopy.length };
     },
 
     async unlink(pluginId: string, projectId: string, relativePath: string): Promise<void> {

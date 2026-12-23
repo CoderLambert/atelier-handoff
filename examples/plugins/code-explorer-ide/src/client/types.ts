@@ -1,7 +1,7 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-22T13:28:00-08:00
+ * @updated 2026-12-22T20:10:00-08:00
  */
 import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
 import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
@@ -187,6 +187,7 @@ export interface EditorTabsActions {
   ) => void;
   readonly closeTab: (filePath: string) => void;
   readonly closeOtherTabs: (keepPath: string) => void;
+  readonly closeTabsToRight: (anchorPath: string) => void;
   readonly closeCleanTabs: () => void;
   readonly renamePath: (fromPath: string, toPath: string) => void;
   readonly closeByPrefix: (targetPath: string) => void;
@@ -272,6 +273,8 @@ export interface CodeExplorerActions {
     listener: (options?: { readonly showReplace?: boolean }) => void,
   ) => () => void;
   readonly subscribeFocusOutline: (listener: () => void) => () => void;
+  readonly revealPathInExplorer: (filePath: string) => void;
+  readonly subscribeRevealInExplorer: (listener: (filePath: string) => void) => () => void;
   readonly useAiTouchedFiles: (projectId: string | null) => readonly AiTouchedFileEntry[];
   readonly clearAiTouchedFiles: (projectId: string | null) => Promise<void>;
 }

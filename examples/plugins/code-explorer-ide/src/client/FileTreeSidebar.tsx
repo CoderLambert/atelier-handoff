@@ -1,14 +1,24 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T18:35:00-08:00
+ * @updated 2026-12-22T20:50:00-08:00
  */
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type {
+  ComponentType,
+  DragEvent as ReactDragEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+} from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
+import type {
+  AtelierHostDiffBlockProps,
+  AtelierHostSDK,
+  PluginSlotRenderProps,
+} from '@atelier/plugin-sdk';
 import {
   AlertTriangle,
+  ArrowLeftRight,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -27,9 +37,11 @@ import {
   MessageSquarePlus,
   Pencil,
   Pin,
+  Play,
   RefreshCw,
   Scissors,
   Search,
+  Sparkles,
   Terminal,
   Trash2,
   X,
@@ -54,6 +66,16 @@ import {
   type FileTreeClipboardEntry,
 } from './file-tree-context-actions';
 import {
+  buildBatchChatPrompt,
+  buildRunTestCommand,
+  buildUnifiedFileDiff,
+  canDropTreeNodes,
+  filterMinimalBatchTargets,
+  isTestFilePath,
+  resolveDropDestinationDir,
+  resolveTreeSelection,
+} from './file-tree-enhancements';
+import {
   basename,
   copyText,
   fileAccentClass,
@@ -68,6 +90,7 @@ import {
   type GitStatusFile,
   type GitStatusResponse,
   type ListDirResponse,
+  type ReadFileResponse,
   type RenamePathResponse,
 } from './types';
 
@@ -101,12 +124,31 @@ type PendingConfirmState =
       readonly dirtyPaths: readonly string[];
     }
   | {
+      readonly kind: 'delete-batch';
+      readonly targets: readonly { readonly path: string; readonly isDirectory: boolean }[];
+      readonly dirtyPaths: readonly string[];
+    }
+  | {
       readonly kind: 'rename-dirty';
       readonly fromPath: string;
       readonly toPath: string;
       readonly isDirectory: boolean;
       readonly dirtyPaths: readonly string[];
     };
+
+interface CompareModalState {
+  readonly leftPath: string;
+  readonly rightPath: string;
+  readonly loading: boolean;
+  readonly diff: string;
+  readonly additions: number;
+  readonly deletions: number;
+  readonly identical: boolean;
+  readonly error: string;
+}
+
+const MAX_DROPPED_FILE_BYTES = 2 * 1024 * 1024;
+const TREE_DRAG_MIME = 'application/x-atelier-tree-paths';
 
 export interface FileTreeSidebarProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
@@ -126,11 +168,19 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
   const [inlineError, setInlineError] = useState('');
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [clipboard, setClipboard] = useState<FileTreeClipboardEntry | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(() => new Set());
+  const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
+  const [compareAnchorPath, setCompareAnchorPath] = useState<string | null>(null);
+  const [compareModal, setCompareModal] = useState<CompareModalState | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirmState | null>(null);
   const [confirmError, setConfirmError] = useState('');
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
   const [outlineFocusSeq, setOutlineFocusSeq] = useState(0);
+  const selectionAnchorRef = useRef<string | null>(null);
+  const dragPathsRef = useRef<readonly string[]>([]);
+  const compareReqSeqRef = useRef(0);
+  const compareCloseBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     return actions.subscribeFocusOutline(() => {
@@ -141,11 +191,17 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
   useEffect(() => {
     setClipboard(null);
+    setSelectedPaths(new Set());
+    selectionAnchorRef.current = null;
+    dragPathsRef.current = [];
+    setDropTargetDir(null);
+    setCompareAnchorPath(null);
+    setCompareModal(null);
   }, [projectId]);
 
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
   const { diagnostics } = actions.useProjectDiagnostics(projectId);
-  const { t } = usePluginI18n();
+  const { locale, t } = usePluginI18n();
   const editorTabs = actions.useEditorTabs(projectId);
   const workspaceSearch = actions.useWorkspaceSearch(projectId);
   const aiTouchedFiles = actions.useAiTouchedFiles(projectId);
@@ -553,7 +609,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         }
       }
     },
-    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk],
+    [actions, editorTabs, fetchDir, focusTreeRow, projectId, refreshGit, sdk, t],
   );
 
   const performDelete = useCallback(
@@ -611,7 +667,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
         }
       }
     },
-    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk],
+    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
   );
 
   const submitInlineEdit = useCallback(async () => {
@@ -721,23 +777,461 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     sdk,
   ]);
 
+  const revealPathInTree = useCallback(
+    async (targetPath: string) => {
+      const clean = normalizeTreePath(targetPath);
+      if (!clean) return;
+      setTab('files');
+      setFilter('');
+      const ancestors = getAncestorDirs(clean);
+      for (const dir of ancestors) {
+        if (!dirCacheRef.current[dir]) {
+          await fetchDir(dir);
+        }
+      }
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        for (const dir of ancestors) next.add(dir);
+        return next;
+      });
+      setSelectedPaths(new Set([clean]));
+      selectionAnchorRef.current = clean;
+      focusTreeRow(clean);
+    },
+    [fetchDir, focusTreeRow],
+  );
+
   const handleRevealActiveFile = useCallback(async () => {
     if (!activeFilePath) return;
-    setTab('files');
-    setFilter('');
-    const ancestors = getAncestorDirs(activeFilePath);
-    for (const dir of ancestors) {
-      if (!dirCacheRef.current[dir]) {
-        await fetchDir(dir);
-      }
-    }
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (const dir of ancestors) next.add(dir);
-      return next;
+    await revealPathInTree(activeFilePath);
+  }, [activeFilePath, revealPathInTree]);
+
+  useEffect(() => {
+    return actions.subscribeRevealInExplorer((targetPath) => {
+      void revealPathInTree(targetPath);
     });
-    focusTreeRow(activeFilePath);
-  }, [activeFilePath, fetchDir, focusTreeRow]);
+  }, [actions, revealPathInTree]);
+
+  const handleBatchAddToChat = useCallback(
+    async (paths: readonly string[]) => {
+      setContextMenu(null);
+      const minimal = filterMinimalBatchTargets(paths);
+      const textToInsert = buildBatchChatPrompt(minimal, 'reference', locale);
+      if (!textToInsert || !sdk.workbench?.chat?.insertToComposer) return;
+      const result = await sdk.workbench.chat.insertToComposer({
+        text: `${textToInsert} `,
+        mode: 'append',
+        focus: true,
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t('explorer.toastBatchAddedToChat', { count: minimal.length }),
+          tone: 'info',
+          durationMs: 1800,
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || 'Unable to add paths to chat.',
+          tone: 'error',
+          durationMs: 2400,
+        });
+      }
+    },
+    [locale, sdk, t],
+  );
+
+  const handleAskAiPrompt = useCallback(
+    async (paths: readonly string[], kind: 'review-changes' | 'explain-folder') => {
+      setContextMenu(null);
+      const promptText = buildBatchChatPrompt(paths, kind, locale);
+      if (!promptText || !sdk.workbench?.chat?.insertToComposer) return;
+      const result = await sdk.workbench.chat.insertToComposer({
+        text: promptText,
+        mode: 'append',
+        focus: true,
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t('explorer.toastAiPromptInserted'),
+          tone: 'info',
+          durationMs: 1800,
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || 'Unable to insert prompt into chat.',
+          tone: 'error',
+          durationMs: 2400,
+        });
+      }
+    },
+    [locale, sdk, t],
+  );
+
+  const handleRunTestInTerminal = useCallback(
+    async (targetPath: string) => {
+      setContextMenu(null);
+      const command = buildRunTestCommand(targetPath);
+      if (!command) return;
+      if (!sdk.workbench?.terminal?.isAvailable()) {
+        sdk.ui.toast({
+          message: t('explorer.toastTerminalUnavailable'),
+          tone: 'info',
+          durationMs: 2400,
+        });
+        return;
+      }
+      const result = await sdk.workbench.terminal.runInTab({
+        command,
+        title: `Test: ${basename(targetPath)}`,
+        reuseByTitle: true,
+        focus: true,
+      });
+      if (result.ok) {
+        sdk.ui.toast({
+          message: t('explorer.toastTestStarted', { name: basename(targetPath) }),
+          tone: 'info',
+          durationMs: 1800,
+        });
+      } else {
+        sdk.ui.toast({
+          message: result.message || t('explorer.toastTerminalUnavailable'),
+          tone: 'error',
+          durationMs: 2800,
+        });
+      }
+    },
+    [sdk, t],
+  );
+
+  const handleOpenCompare = useCallback(
+    async (leftPath: string, rightPath: string) => {
+      setContextMenu(null);
+      const seq = ++compareReqSeqRef.current;
+      setCompareModal({
+        leftPath,
+        rightPath,
+        loading: true,
+        diff: '',
+        additions: 0,
+        deletions: 0,
+        identical: false,
+        error: '',
+      });
+      try {
+        const [leftRes, rightRes] = await Promise.all([
+          sdk.worker.call<ReadFileResponse>('fs.readFile', { path: leftPath }, { projectId }),
+          sdk.worker.call<ReadFileResponse>('fs.readFile', { path: rightPath }, { projectId }),
+        ]);
+        if (compareReqSeqRef.current !== seq) return;
+        const leftContent = typeof leftRes?.content === 'string' ? leftRes.content : '';
+        const rightContent = typeof rightRes?.content === 'string' ? rightRes.content : '';
+        const computed = buildUnifiedFileDiff(leftPath, leftContent, rightPath, rightContent);
+        setCompareModal({
+          leftPath,
+          rightPath,
+          loading: false,
+          diff: computed.diff,
+          additions: computed.additions,
+          deletions: computed.deletions,
+          identical: computed.identical,
+          error: '',
+        });
+      } catch (err) {
+        if (compareReqSeqRef.current !== seq) return;
+        const message = err instanceof Error ? err.message : String(err);
+        setCompareModal({
+          leftPath,
+          rightPath,
+          loading: false,
+          diff: '',
+          additions: 0,
+          deletions: 0,
+          identical: false,
+          error: message,
+        });
+      }
+    },
+    [projectId, sdk],
+  );
+
+  const isCompareModalOpen = Boolean(compareModal);
+  useEffect(() => {
+    if (!isCompareModalOpen) return;
+    const rafId = window.requestAnimationFrame(() => {
+      compareCloseBtnRef.current?.focus();
+    });
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setCompareModal(null);
+        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isCompareModalOpen, focusTreeRow]);
+
+  const requestBatchDelete = useCallback(
+    (rawPaths: readonly string[]) => {
+      setContextMenu(null);
+      const minimal = filterMinimalBatchTargets(rawPaths);
+      if (minimal.length === 0) return;
+      const targets = minimal.map((targetPath) => {
+        const parent = getParentDir(targetPath);
+        const name = basename(targetPath);
+        const entry = (dirCacheRef.current[parent] ?? []).find((e) => e.name === name);
+        const isDir = Boolean(entry && (entry.isDirectory || entry.kind === 'directory'));
+        return { path: targetPath, isDirectory: isDir };
+      });
+      const dirtySet = new Set<string>();
+      for (const item of targets) {
+        for (const tab of editorTabs.findDirtyByPrefix(item.path)) {
+          dirtySet.add(tab.path);
+        }
+      }
+      setConfirmError('');
+      setPendingConfirm({
+        kind: 'delete-batch',
+        targets,
+        dirtyPaths: [...dirtySet],
+      });
+    },
+    [editorTabs],
+  );
+
+  const performBatchDelete = useCallback(
+    async (targets: readonly { readonly path: string; readonly isDirectory: boolean }[]) => {
+      if (targets.length === 0) return;
+      const gen = refreshGenRef.current;
+      setMutating(true);
+      setConfirmError('');
+      const parentsToRefresh = new Set<string>();
+      let deletedCount = 0;
+      try {
+        for (const target of targets) {
+          await sdk.worker.call<DeletePathResponse>(
+            'fs.delete',
+            { path: target.path, recursive: target.isDirectory },
+            { projectId },
+          );
+          if (refreshGenRef.current !== gen) return;
+          deletedCount += 1;
+          parentsToRefresh.add(getParentDir(target.path));
+          editorTabs.closeByPrefix(target.path);
+          actions.removePinnedByPrefix(projectId, target.path);
+        }
+        setSelectedPaths(new Set());
+        selectionAnchorRef.current = null;
+        setPendingConfirm(null);
+        setConfirmError('');
+        sdk.ui.toast({
+          message: t('explorer.toastBatchDeleted', { count: deletedCount }),
+          tone: 'info',
+          durationMs: 2000,
+        });
+      } catch (err) {
+        if (refreshGenRef.current !== gen) return;
+        const message = err instanceof Error ? err.message : String(err);
+        setConfirmError(message);
+        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
+      } finally {
+        if (refreshGenRef.current === gen) {
+          if (deletedCount > 0) {
+            for (const parent of parentsToRefresh) {
+              await fetchDir(parent);
+              if (refreshGenRef.current !== gen) break;
+            }
+            if (refreshGenRef.current === gen) {
+              void refreshGit();
+            }
+          }
+          if (refreshGenRef.current === gen) {
+            setMutating(false);
+          }
+        }
+      }
+    },
+    [actions, editorTabs, fetchDir, projectId, refreshGit, sdk, t],
+  );
+
+  const handleDropOnDir = useCallback(
+    async (event: ReactDragEvent, targetDir: string) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setDropTargetDir(null);
+      if (mutating) return;
+
+      const cleanDest = normalizeTreePath(targetDir);
+
+      // 1. Internal tree drag-and-drop move
+      let internalSources = dragPathsRef.current;
+      if (internalSources.length === 0) {
+        const rawJson = event.dataTransfer.getData(TREE_DRAG_MIME);
+        if (rawJson) {
+          try {
+            const parsed: unknown = JSON.parse(rawJson);
+            if (Array.isArray(parsed)) {
+              internalSources = parsed.filter((x): x is string => typeof x === 'string');
+            }
+          } catch {
+            // ignore malformed drag payload
+          }
+        }
+      }
+      dragPathsRef.current = [];
+
+      if (internalSources.length > 0) {
+        if (!canDropTreeNodes(internalSources, cleanDest)) return;
+        const minimal = filterMinimalBatchTargets(internalSources).filter(
+          (src) => getParentDir(src) !== cleanDest,
+        );
+        if (minimal.length === 0) return;
+
+        const gen = refreshGenRef.current;
+        setMutating(true);
+        const dirsToRefresh = new Set<string>([cleanDest]);
+        let movedCount = 0;
+        try {
+          for (const src of minimal) {
+            const toPath = cleanDest ? `${cleanDest}/${basename(src)}` : basename(src);
+            await sdk.worker.call<RenamePathResponse>(
+              'fs.rename',
+              { fromPath: src, toPath },
+              { projectId },
+            );
+            if (refreshGenRef.current !== gen) return;
+            movedCount += 1;
+            dirsToRefresh.add(getParentDir(src));
+            editorTabs.renamePath(src, toPath);
+            actions.renamePinnedPath(projectId, src, toPath);
+          }
+          setSelectedPaths(new Set());
+          selectionAnchorRef.current = null;
+          sdk.ui.toast({
+            message: t('explorer.toastBatchMoved', {
+              count: movedCount,
+              dest: cleanDest || '/',
+            }),
+            tone: 'info',
+            durationMs: 2000,
+          });
+        } catch (err) {
+          if (refreshGenRef.current !== gen) return;
+          sdk.ui.toast({
+            message: err instanceof Error ? err.message : String(err),
+            tone: 'error',
+            durationMs: 3200,
+          });
+        } finally {
+          if (refreshGenRef.current === gen) {
+            if (movedCount > 0) {
+              if (cleanDest) {
+                setExpanded((prev) => {
+                  const next = new Set(prev);
+                  next.add(cleanDest);
+                  return next;
+                });
+              }
+              for (const dir of dirsToRefresh) {
+                await fetchDir(dir);
+                if (refreshGenRef.current !== gen) break;
+              }
+              if (refreshGenRef.current === gen) {
+                void refreshGit();
+              }
+            }
+            if (refreshGenRef.current === gen) {
+              setMutating(false);
+            }
+          }
+        }
+        return;
+      }
+
+      // 2. External OS files dropped into workspace folder
+      const droppedFiles = Array.from(event.dataTransfer.files ?? []);
+      if (droppedFiles.length === 0) return;
+
+      const gen = refreshGenRef.current;
+      setMutating(true);
+      let uploaded = 0;
+      let skipped = 0;
+      const decoder = new TextDecoder('utf-8', { fatal: true });
+      try {
+        for (const file of droppedFiles) {
+          if (!file.name || file.size > MAX_DROPPED_FILE_BYTES) {
+            skipped += 1;
+            continue;
+          }
+          const validation = validateEntryName(file.name);
+          if (!validation.ok) {
+            skipped += 1;
+            continue;
+          }
+          let content: string;
+          try {
+            const buf = await file.arrayBuffer();
+            content = decoder.decode(buf);
+          } catch {
+            skipped += 1;
+            continue;
+          }
+          if (content.includes('\u0000')) {
+            skipped += 1;
+            continue;
+          }
+          const destPath = cleanDest ? `${cleanDest}/${validation.name}` : validation.name;
+          try {
+            await sdk.worker.call<CreateFileResponse>(
+              'fs.createFile',
+              { path: destPath, content },
+              { projectId },
+            );
+            if (refreshGenRef.current !== gen) return;
+            uploaded += 1;
+          } catch {
+            skipped += 1;
+          }
+        }
+      } finally {
+        if (refreshGenRef.current === gen) {
+          if (uploaded > 0) {
+            if (cleanDest) {
+              setExpanded((prev) => {
+                const next = new Set(prev);
+                next.add(cleanDest);
+                return next;
+              });
+            }
+            await fetchDir(cleanDest);
+            if (refreshGenRef.current === gen) {
+              void refreshGit();
+              sdk.ui.toast({
+                message: t('explorer.toastUploadedFiles', {
+                  count: uploaded,
+                  dest: cleanDest || '/',
+                }),
+                tone: 'info',
+                durationMs: 2200,
+              });
+            }
+          }
+          if (skipped > 0 && refreshGenRef.current === gen) {
+            sdk.ui.toast({
+              message: t('explorer.toastUploadSkipped', { count: skipped }),
+              tone: 'warning',
+              durationMs: 2800,
+            });
+          }
+          setMutating(false);
+        }
+      }
+    },
+    [actions, editorTabs, fetchDir, mutating, projectId, refreshGit, sdk, t],
+  );
 
   const handleFindInFolder = useCallback(
     (dirPath: string) => {
@@ -746,6 +1240,23 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       setContextMenu(null);
     },
     [actions, workspaceSearch],
+  );
+
+  const handleRevealInFileManager = useCallback(
+    async (targetPath: string) => {
+      setContextMenu(null);
+      try {
+        await sdk.worker.call('fs.reveal', { path: targetPath }, { projectId });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : t('explorer.toastRevealFailed');
+        sdk.ui.toast({
+          message: message || t('explorer.toastRevealFailed'),
+          tone: 'error',
+          durationMs: 2800,
+        });
+      }
+    },
+    [projectId, sdk, t],
   );
 
   const handleOpenInTerminal = useCallback(
@@ -1088,6 +1599,13 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       if (!isRoot && targetPath) {
         setFocusedPath(targetPath);
         lastTriggerPathRef.current = targetPath;
+        setSelectedPaths((prev) => {
+          if (prev.has(targetPath) && prev.size > 1) return prev;
+          selectionAnchorRef.current = targetPath;
+          return new Set([targetPath]);
+        });
+      } else if (isRoot) {
+        setSelectedPaths(new Set());
       }
       const menuWidth = 232;
       const menuHeight = isRoot ? 260 : isDirectory ? 400 : 380;
@@ -1304,7 +1822,22 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
 
         {tab === 'files' && (
           <div className="ce-section-header">
-            <span className="ce-section-title">{t('explorer.sectionTitle')}</span>
+            <span className="ce-section-title">
+              {t('explorer.sectionTitle')}
+              {selectedPaths.size > 1 && (
+                <button
+                  type="button"
+                  className="ce-selection-pill"
+                  title={t('explorer.clearSelection')}
+                  onClick={() => {
+                    setSelectedPaths(new Set());
+                    selectionAnchorRef.current = null;
+                  }}
+                >
+                  {t('explorer.selectedCount', { count: selectedPaths.size })}
+                </button>
+              )}
+            </span>
             <div className="ce-section-actions">
               <button
                 type="button"
@@ -1364,7 +1897,27 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           className="ce-list ce-tree"
           role="tree"
           aria-label="Workspace files"
+          aria-multiselectable="true"
+          data-drop-target={dropTargetDir === '' || undefined}
           onKeyDown={handleTreeKeyDown}
+          onDragOver={(e) => {
+            if (e.target !== e.currentTarget) return;
+            const sources = dragPathsRef.current;
+            if (sources.length > 0 && !canDropTreeNodes(sources, '')) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
+            if (dropTargetDir !== '') setDropTargetDir('');
+          }}
+          onDragLeave={(e) => {
+            if (e.target === e.currentTarget && dropTargetDir === '') {
+              setDropTargetDir(null);
+            }
+          }}
+          onDrop={(e) => {
+            if (e.target === e.currentTarget) {
+              void handleDropOnDir(e, '');
+            }
+          }}
           onContextMenu={(e) => {
             if (e.target === e.currentTarget) {
               openContextMenu(e, '', true, true);
@@ -1463,7 +2016,37 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                           ? 'ce-tree-row ce-tree-row--cut'
                           : 'ce-tree-row'
                       }
+                      draggable={!mutating}
                       data-focused={focusedPath === node.path || undefined}
+                      data-selected={selectedPaths.has(node.path) || undefined}
+                      data-drop-target={dropTargetDir === node.path || undefined}
+                      onDragStart={(e) => {
+                        const dragList =
+                          selectedPaths.has(node.path) && selectedPaths.size > 1
+                            ? filterMinimalBatchTargets([...selectedPaths])
+                            : [node.path];
+                        dragPathsRef.current = dragList;
+                        e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
+                        e.dataTransfer.effectAllowed = 'move';
+                      }}
+                      onDragEnd={() => {
+                        dragPathsRef.current = [];
+                        setDropTargetDir(null);
+                      }}
+                      onDragOver={(e) => {
+                        const sources = dragPathsRef.current;
+                        if (sources.length > 0 && !canDropTreeNodes(sources, node.path)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
+                        if (dropTargetDir !== node.path) setDropTargetDir(node.path);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          if (dropTargetDir === node.path) setDropTargetDir(null);
+                        }
+                      }}
+                      onDrop={(e) => void handleDropOnDir(e, node.path)}
                       onContextMenu={(e) => openContextMenu(e, node.path, true)}
                     >
                       {renderIndentGuides(node.depth)}
@@ -1475,14 +2058,28 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                         type="button"
                         role="treeitem"
                         aria-expanded={node.isExpanded}
-                        aria-selected={focusedPath === node.path}
+                        aria-selected={selectedPaths.has(node.path) || focusedPath === node.path}
                         aria-level={node.depth + 1}
                         tabIndex={isFocused ? 0 : -1}
                         className="ce-tree-row-main"
                         style={{ paddingLeft: `${node.depth * 14 + 6}px` }}
                         onFocus={() => setFocusedPath(node.path)}
-                        onClick={() => {
+                        onClick={(e) => {
                           setFocusedPath(node.path);
+                          if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                            const nextSel = resolveTreeSelection(
+                              selectedPaths,
+                              selectionAnchorRef.current,
+                              visibleNodes.map((n) => n.path),
+                              node.path,
+                              { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
+                            );
+                            setSelectedPaths(nextSel.selected);
+                            selectionAnchorRef.current = nextSel.anchor;
+                            return;
+                          }
+                          setSelectedPaths(new Set([node.path]));
+                          selectionAnchorRef.current = node.path;
                           toggleFolder(node.path);
                         }}
                         title={node.path}
@@ -1578,8 +2175,35 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       ? 'ce-tree-row ce-tree-row--cut'
                       : 'ce-tree-row'
                   }
+                  draggable={!mutating}
                   data-active={isActive || undefined}
                   data-focused={focusedPath === node.path || undefined}
+                  data-selected={selectedPaths.has(node.path) || undefined}
+                  onDragStart={(e) => {
+                    const dragList =
+                      selectedPaths.has(node.path) && selectedPaths.size > 1
+                        ? filterMinimalBatchTargets([...selectedPaths])
+                        : [node.path];
+                    dragPathsRef.current = dragList;
+                    e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragEnd={() => {
+                    dragPathsRef.current = [];
+                    setDropTargetDir(null);
+                  }}
+                  onDragOver={(e) => {
+                    const dest = resolveDropDestinationDir(node.path, false);
+                    const sources = dragPathsRef.current;
+                    if (sources.length > 0 && !canDropTreeNodes(sources, dest)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
+                    if (dropTargetDir !== dest) setDropTargetDir(dest);
+                  }}
+                  onDrop={(e) =>
+                    void handleDropOnDir(e, resolveDropDestinationDir(node.path, false))
+                  }
                   onContextMenu={(e) => openContextMenu(e, node.path, false)}
                 >
                   {renderIndentGuides(node.depth)}
@@ -1590,14 +2214,30 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     }}
                     type="button"
                     role="treeitem"
-                    aria-selected={isActive || focusedPath === node.path}
+                    aria-selected={
+                      selectedPaths.has(node.path) || isActive || focusedPath === node.path
+                    }
                     aria-level={node.depth + 1}
                     tabIndex={isFocused ? 0 : -1}
                     className="ce-tree-row-main"
                     style={{ paddingLeft: `${node.depth * 14 + 22}px` }}
                     onFocus={() => setFocusedPath(node.path)}
-                    onClick={() => {
+                    onClick={(e) => {
                       setFocusedPath(node.path);
+                      if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                        const nextSel = resolveTreeSelection(
+                          selectedPaths,
+                          selectionAnchorRef.current,
+                          visibleNodes.map((n) => n.path),
+                          node.path,
+                          { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
+                        );
+                        setSelectedPaths(nextSel.selected);
+                        selectionAnchorRef.current = nextSel.anchor;
+                        return;
+                      }
+                      setSelectedPaths(new Set([node.path]));
+                      selectionAnchorRef.current = node.path;
                       actions.openFileSurface(node.path, undefined, undefined, projectId);
                     }}
                     title={node.path}
@@ -1813,6 +2453,25 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           const terminalAvailable = Boolean(sdk.workbench?.terminal?.isAvailable());
           const hasGitChange =
             !contextMenu.isRoot && !contextMenu.isDirectory && gitMap.has(contextMenu.targetPath);
+          const isTestFile =
+            !contextMenu.isRoot &&
+            !contextMenu.isDirectory &&
+            isTestFilePath(contextMenu.targetPath);
+          const isBatchSelection =
+            !contextMenu.isRoot &&
+            selectedPaths.size > 1 &&
+            selectedPaths.has(contextMenu.targetPath);
+          const batchList = isBatchSelection ? filterMinimalBatchTargets([...selectedPaths]) : [];
+          const batchSelectedFiles =
+            batchList.length === 2
+              ? batchList.filter((itemPath) => {
+                  const parent = getParentDir(itemPath);
+                  const entry = (dirCacheRef.current[parent] ?? []).find(
+                    (e) => e.name === basename(itemPath),
+                  );
+                  return !(entry && (entry.isDirectory || entry.kind === 'directory'));
+                })
+              : [];
           const modKey =
             typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -1825,7 +2484,47 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 aria-label={t('explorer.menuAria')}
                 style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
               >
-                {contextMenu.isDirectory ? (
+                {isBatchSelection ? (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void handleBatchAddToChat(batchList)}
+                    >
+                      <MessageSquarePlus size={13} aria-hidden="true" />
+                      <span>
+                        {t('explorer.menuAddSelectedToChat', { count: batchList.length })}
+                      </span>
+                    </button>
+                    {batchSelectedFiles.length === 2 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() =>
+                          void handleOpenCompare(
+                            batchSelectedFiles[0] ?? '',
+                            batchSelectedFiles[1] ?? '',
+                          )
+                        }
+                      >
+                        <ArrowLeftRight size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuCompareSelected')}</span>
+                      </button>
+                    )}
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item ce-context-item--danger"
+                      onClick={() => requestBatchDelete(batchList)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuDeleteSelected', { count: batchList.length })}</span>
+                    </button>
+                  </>
+                ) : contextMenu.isDirectory ? (
                   <>
                     <button
                       type="button"
@@ -1859,6 +2558,15 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                           : t('explorer.menuFindInFolder')}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void handleRevealInFileManager(contextMenu.targetPath)}
+                    >
+                      <FolderOpen size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuRevealInFileManager')}</span>
+                    </button>
                     {terminalAvailable && (
                       <button
                         type="button"
@@ -1871,15 +2579,28 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       </button>
                     )}
                     {!contextMenu.isRoot && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="ce-context-item"
-                        onClick={() => void handleAddToChat(contextMenu.targetPath, true)}
-                      >
-                        <MessageSquarePlus size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuAddToChat')}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() => void handleAddToChat(contextMenu.targetPath, true)}
+                        >
+                          <MessageSquarePlus size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuAddToChat')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() =>
+                            void handleAskAiPrompt([contextMenu.targetPath], 'explain-folder')
+                          }
+                        >
+                          <Sparkles size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuAskAiExplainFolder')}</span>
+                        </button>
+                      </>
                     )}
                   </>
                 ) : (
@@ -1917,6 +2638,15 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                           : t('explorer.menuPinFile')}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => void handleRevealInFileManager(contextMenu.targetPath)}
+                    >
+                      <FolderOpen size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuRevealInFileManager')}</span>
+                    </button>
                     {terminalAvailable && (
                       <button
                         type="button"
@@ -1929,19 +2659,43 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       </button>
                     )}
                     <div className="ce-context-sep" role="separator" />
-                    {hasGitChange && (
+                    {isTestFile && terminalAvailable && (
                       <button
                         type="button"
                         role="menuitem"
                         className="ce-context-item"
-                        onClick={() => {
-                          actions.openDiffSurface(contextMenu.targetPath);
-                          setContextMenu(null);
-                        }}
+                        onClick={() => void handleRunTestInTerminal(contextMenu.targetPath)}
                       >
-                        <FileDiff size={13} aria-hidden="true" />
-                        <span>{t('explorer.menuOpenChanges')}</span>
+                        <Play size={13} aria-hidden="true" />
+                        <span>{t('explorer.menuRunTestInTerminal')}</span>
                       </button>
+                    )}
+                    {hasGitChange && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() => {
+                            actions.openDiffSurface(contextMenu.targetPath);
+                            setContextMenu(null);
+                          }}
+                        >
+                          <FileDiff size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuOpenChanges')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="ce-context-item"
+                          onClick={() =>
+                            void handleAskAiPrompt([contextMenu.targetPath], 'review-changes')
+                          }
+                        >
+                          <Sparkles size={13} aria-hidden="true" />
+                          <span>{t('explorer.menuAskAiReviewChanges')}</span>
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -1952,10 +2706,47 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                       <MessageSquarePlus size={13} aria-hidden="true" />
                       <span>{t('explorer.menuAddToChat')}</span>
                     </button>
+                    <div className="ce-context-sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-context-item"
+                      onClick={() => {
+                        setCompareAnchorPath(contextMenu.targetPath);
+                        setContextMenu(null);
+                        sdk.ui.toast({
+                          message: t('explorer.toastSelectedForCompare', {
+                            name: basename(contextMenu.targetPath),
+                          }),
+                          tone: 'info',
+                          durationMs: 2000,
+                        });
+                      }}
+                    >
+                      <ArrowLeftRight size={13} aria-hidden="true" />
+                      <span>{t('explorer.menuSelectForCompare')}</span>
+                    </button>
+                    {compareAnchorPath && compareAnchorPath !== contextMenu.targetPath && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() =>
+                          void handleOpenCompare(compareAnchorPath, contextMenu.targetPath)
+                        }
+                      >
+                        <FileDiff size={13} aria-hidden="true" />
+                        <span>
+                          {t('explorer.menuCompareWithSelected', {
+                            name: basename(compareAnchorPath),
+                          })}
+                        </span>
+                      </button>
+                    )}
                   </>
                 )}
 
-                {contextMenu.isRoot ? (
+                {isBatchSelection ? null : contextMenu.isRoot ? (
                   <>
                     <div className="ce-context-sep" role="separator" />
                     <button
@@ -2193,12 +2984,47 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                     ? pendingConfirm.isDirectory
                       ? t('explorer.dialogDeleteFolderTitle')
                       : t('explorer.dialogDeleteFileTitle')
-                    : t('explorer.dialogRenameDirtyTitle')}
+                    : pendingConfirm.kind === 'delete-batch'
+                      ? t('explorer.dialogDeleteBatchTitle', {
+                          count: pendingConfirm.targets.length,
+                        })
+                      : t('explorer.dialogRenameDirtyTitle')}
                 </h3>
               </div>
 
               <div id="ce-confirm-desc" className="ce-dialog-body">
-                {pendingConfirm.kind === 'delete' ? (
+                {pendingConfirm.kind === 'delete-batch' ? (
+                  <>
+                    <p className="ce-dialog-text">
+                      {t('explorer.dialogDeleteBatchDesc', {
+                        count: pendingConfirm.targets.length,
+                      })}
+                    </p>
+                    <div className="ce-dialog-dirty-box">
+                      <ul className="ce-dialog-dirty-list">
+                        {pendingConfirm.targets.slice(0, 6).map((item) => (
+                          <li key={item.path}>{item.path}</li>
+                        ))}
+                        {pendingConfirm.targets.length > 6 && (
+                          <li>
+                            {t('explorer.dialogMoreItems', {
+                              count: pendingConfirm.targets.length - 6,
+                            })}
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+                    {pendingConfirm.dirtyPaths.length > 0 && (
+                      <div className="ce-dialog-dirty-box">
+                        <strong>
+                          {t('explorer.dialogDeleteDirtyWarn', {
+                            count: pendingConfirm.dirtyPaths.length,
+                          })}
+                        </strong>
+                      </div>
+                    )}
+                  </>
+                ) : pendingConfirm.kind === 'delete' ? (
                   <>
                     <p className="ce-dialog-text">
                       {pendingConfirm.isDirectory
@@ -2273,7 +3099,16 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
                 >
                   {t('explorer.cancel')}
                 </button>
-                {pendingConfirm.kind === 'delete' ? (
+                {pendingConfirm.kind === 'delete-batch' ? (
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn-danger"
+                    disabled={mutating}
+                    onClick={() => void performBatchDelete(pendingConfirm.targets)}
+                  >
+                    {mutating ? t('explorer.dialogDeleting') : t('explorer.dialogDeleteConfirm')}
+                  </button>
+                ) : pendingConfirm.kind === 'delete' ? (
                   <button
                     type="button"
                     className="ce-btn ce-btn-danger"
@@ -2306,6 +3141,107 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           </div>,
           portalRoot,
         )}
+
+      {compareModal &&
+        portalRoot &&
+        (() => {
+          const DiffBlock = sdk.ui.components.DiffBlock as
+            ComponentType<AtelierHostDiffBlockProps> | undefined;
+          return createPortal(
+            <div
+              data-plugin-id={PLUGIN_ID}
+              className="ce-portal-layer ce-dialog-backdrop"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setCompareModal(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setCompareModal(null);
+                }
+              }}
+            >
+              <div
+                className="ce-compare-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={t('explorer.compareTitle')}
+              >
+                <div className="ce-compare-header">
+                  <div className="ce-compare-title-group">
+                    <ArrowLeftRight size={14} aria-hidden="true" />
+                    <span className="ce-compare-path" title={compareModal.leftPath}>
+                      {compareModal.leftPath}
+                    </span>
+                    <span className="ce-compare-arrow" aria-hidden="true">
+                      ↔
+                    </span>
+                    <span className="ce-compare-path" title={compareModal.rightPath}>
+                      {compareModal.rightPath}
+                    </span>
+                    {!compareModal.loading && !compareModal.error && !compareModal.identical && (
+                      <span className="ce-compare-stats">
+                        <span className="ce-compare-stat-add">{`+${compareModal.additions}`}</span>
+                        <span className="ce-compare-stat-del">{`-${compareModal.deletions}`}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="ce-compare-actions">
+                    <button
+                      type="button"
+                      className="ce-btn ce-btn-outline"
+                      disabled={compareModal.loading}
+                      onClick={() =>
+                        void handleOpenCompare(compareModal.rightPath, compareModal.leftPath)
+                      }
+                    >
+                      <ArrowLeftRight size={12} aria-hidden="true" />
+                      <span>{t('explorer.compareSwap')}</span>
+                    </button>
+                    <button
+                      ref={compareCloseBtnRef}
+                      type="button"
+                      className="ce-icon-btn"
+                      aria-label={t('explorer.compareClose')}
+                      title={t('explorer.compareClose')}
+                      onClick={() => {
+                        setCompareModal(null);
+                        if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+                      }}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+                <div className="ce-compare-body">
+                  {compareModal.loading ? (
+                    <div className="ce-empty">{t('explorer.compareLoading')}</div>
+                  ) : compareModal.error ? (
+                    <div className="ce-error" role="alert">
+                      {compareModal.error}
+                    </div>
+                  ) : compareModal.identical ? (
+                    <div className="ce-empty">{t('explorer.compareIdentical')}</div>
+                  ) : DiffBlock ? (
+                    <DiffBlock
+                      diff={compareModal.diff}
+                      filePath={compareModal.rightPath}
+                      defaultMode="split"
+                      labels={{
+                        unified: t('explorer.compareUnified'),
+                        split: t('explorer.compareSplit'),
+                        empty: t('explorer.compareIdentical'),
+                      }}
+                    />
+                  ) : (
+                    <pre className="ce-compare-fallback">{compareModal.diff}</pre>
+                  )}
+                </div>
+              </div>
+            </div>,
+            portalRoot,
+          );
+        })()}
     </div>
   );
 }

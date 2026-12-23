@@ -94,4 +94,9 @@ test('i18n covers all enriched VS Code-style explorer context menu strings in en
   assert.equal(formatPluginMessage('zh', 'explorer.menuDuplicate'), '创建副本');
   assert.equal(formatPluginMessage('en', 'explorer.menuCopyName'), 'Copy Name');
   assert.equal(formatPluginMessage('zh', 'explorer.menuCopyName'), '复制名称');
+  assert.equal(
+    formatPluginMessage('en', 'explorer.menuRevealInFileManager'),
+    'Reveal in File Manager',
+  );
+  assert.equal(formatPluginMessage('zh', 'explorer.menuRevealInFileManager'), '在文件管理器中显示');
 });
