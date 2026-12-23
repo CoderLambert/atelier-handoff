@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
- * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
- * @updated 2026-12-23T01:22:00-08:00
+ * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、区间诊断命中检测、补全/签名提示、代码动作能力查询与重启/启停联动接口。
+ * @updated 2026-12-24T01:22:00+08:00
  */
 import type { MessageConnection } from 'vscode-jsonrpc/node';
 import type {
@@ -38,6 +38,8 @@ export interface LspLogEntry {
 
 export type LspNavigationCapability =
   'definition' | 'references' | 'typeDefinition' | 'implementation';
+
+export type LspClientCapability = LspNavigationCapability | 'codeAction';
 
 export interface LspBackendClient {
   readonly serverId: string;
@@ -157,7 +159,8 @@ export interface LspBackendClient {
     signal?: AbortSignal,
   ): Promise<readonly LspTextEdit[] | null>;
   getLogs?(): readonly LspLogEntry[];
-  supportsCapability?(capability: LspNavigationCapability): boolean;
+  supportsCapability?(capability: LspClientCapability): boolean;
+  hasDiagnosticsAtRange?(relativePath: string, range: LspRange): boolean;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }

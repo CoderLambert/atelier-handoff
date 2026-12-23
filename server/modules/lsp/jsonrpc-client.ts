@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
- * @implementation 负责子进程拉起、initialize/initialized 握手、动态能力注册/注销、文档版本同步、publishDiagnostics 150ms 防抖缓存、definition/typeDefinition/implementation/references/documentHighlight/hover/formatting 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-23T01:41:00-08:00
+ * @implementation 负责子进程拉起、initialize/initialized 握手、动态能力注册/注销、文档版本同步、publishDiagnostics 150ms 防抖与 Pull/Push 诊断已结算/脏态追踪（含 in-flight 去重与 workspace/diagnostic/refresh 失效）、onlyQuickFix 零诊断短路、definition/typeDefinition/implementation/references/documentHighlight/hover/formatting 查询、AbortSignal 取消与 2s 优雅停机兜底。
+ * @updated 2026-12-24T01:22:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -23,6 +23,7 @@ import {
   CompletionResolveRequest,
   ConfigurationRequest,
   DefinitionRequest,
+  DiagnosticRefreshRequest,
   DidChangeConfigurationNotification,
   DidChangeWatchedFilesNotification,
   DidChangeTextDocumentNotification,
@@ -73,6 +74,7 @@ import type {
   LspHoverResult,
   LspLocation,
   LspProgressEvent,
+  LspRange,
   LspServerStatus,
   LspSeverity,
 } from '#shared/lsp/index.js';
@@ -133,6 +135,29 @@ function mapSeverity(severity?: number): LspSeverity {
     default:
       return 'warning';
   }
+}
+
+function filterDiagnosticsAtRange(
+  items: readonly LspDiagnostic[],
+  range: LspRange,
+): LspDiagnostic[] {
+  return items.filter(
+    (diag) =>
+      !(
+        diag.endLine < range.line ||
+        diag.line > range.endLine ||
+        (diag.endLine === range.line && diag.endColumn < range.column) ||
+        (diag.line === range.endLine && diag.column > range.endColumn)
+      ),
+  );
+}
+
+function isOnlyQuickFixKinds(only?: readonly string[]): boolean {
+  return (
+    only !== undefined &&
+    only.length > 0 &&
+    only.every((kind) => kind === 'quickfix' || kind.startsWith('quickfix.'))
+  );
 }
 
 function toProjectRelativePath(uri: string, projectRoot: string): string | null {
@@ -361,6 +386,15 @@ export async function createStdioLspClient(options: {
   const openDocuments = new Map<string, OpenDocumentState>();
   const openingDocuments = new Map<string, Promise<void>>();
   const pendingPushFiles = new Set<string>();
+  const pendingPullFiles = new Set<string>();
+  const diagnosticsSettledFiles = new Set<string>();
+  const inflightPulls = new Map<
+    string,
+    {
+      readonly version: number | null;
+      readonly promise: Promise<readonly LspDiagnostic[]>;
+    }
+  >();
   const diagnosticsByFile = new Map<string, LspDiagnostic[]>();
   const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const diagnosticWaiters = new Map<string, Set<() => void>>();
@@ -393,6 +427,7 @@ export async function createStdioLspClient(options: {
       if (!openDocuments.has(fileKey)) {
         total -= list.length;
         diagnosticsByFile.delete(fileKey);
+        diagnosticsSettledFiles.delete(fileKey);
       }
     }
     if (total > MAX_DIAGNOSTICS_PER_CLIENT) {
@@ -400,6 +435,7 @@ export async function createStdioLspClient(options: {
         if (total <= MAX_DIAGNOSTICS_PER_CLIENT) break;
         total -= list.length;
         diagnosticsByFile.delete(fileKey);
+        diagnosticsSettledFiles.delete(fileKey);
       }
     }
   };
@@ -429,6 +465,8 @@ export async function createStdioLspClient(options: {
     immediate: boolean,
   ): readonly LspDiagnostic[] => {
     pendingPushFiles.delete(relPath);
+    pendingPullFiles.delete(relPath);
+    diagnosticsSettledFiles.add(relPath);
     const normalized = rawItems
       .slice(0, MAX_DIAGNOSTICS_PER_FILE)
       .map((item) => normalizeDiagnostic(item, relPath, spec.serverId));
@@ -664,6 +702,9 @@ export async function createStdioLspClient(options: {
       } else if (method === 'textDocument/completion') {
         supportsCompletion = false;
         supportsCompletionResolve = false;
+      } else if (method === 'textDocument/codeAction') {
+        supportsCodeAction = false;
+        supportsCodeActionResolve = false;
       } else if (method === 'textDocument/hover') {
         supportsHover = false;
       } else if (method === 'textDocument/definition') {
@@ -680,6 +721,15 @@ export async function createStdioLspClient(options: {
         supportsDocumentColor = false;
       }
     }
+  });
+  connection.onRequest(DiagnosticRefreshRequest.type, () => {
+    if (disposed) return undefined;
+    if (supportsPullDiagnostics) {
+      for (const relPath of openDocuments.keys()) {
+        pendingPullFiles.add(relPath);
+      }
+    }
+    return undefined;
   });
   connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
   const activeProgressTokens = new Map<
@@ -887,6 +937,9 @@ export async function createStdioLspClient(options: {
                   dynamicRegistration: true,
                   relativePatternSupport: true,
                 },
+                diagnostics: {
+                  refreshSupport: true,
+                },
               },
               textDocument: {
                 synchronization: {
@@ -1034,6 +1087,29 @@ export async function createStdioLspClient(options: {
   const uriForRelative = (relativePath: string): string =>
     pathToFileURL(resolve(projectRoot, relativePath)).href;
 
+  const awaitWithAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+    if (!signal) return promise;
+    if (signal.aborted) {
+      return Promise.reject(signal.reason ?? new AppError('LSP_ABORTED', 'LSP 请求已取消。', 499));
+    }
+    return new Promise<T>((resolveWait, rejectWait) => {
+      const onAbort = () => {
+        rejectWait(signal.reason ?? new AppError('LSP_ABORTED', 'LSP 请求已取消。', 499));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        (value) => {
+          signal.removeEventListener('abort', onAbort);
+          resolveWait(value);
+        },
+        (err: unknown) => {
+          signal.removeEventListener('abort', onAbort);
+          rejectWait(err);
+        },
+      );
+    });
+  };
+
   const pullDiagnostics = async (
     relativePath: string,
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
@@ -1043,21 +1119,53 @@ export async function createStdioLspClient(options: {
     if (!supportsPullDiagnostics || disposed) {
       return diagnosticsByFile.get(relativePath) ?? [];
     }
-    const report = await sendCancellableRequest(
-      (token) =>
-        connection.sendRequest(
-          DocumentDiagnosticRequest.type,
-          { textDocument: { uri: uriForRelative(relativePath) } },
-          token,
-        ),
-      signal,
-      Math.max(500, Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)),
-    );
-    if (disposed) return [];
-    if (report && report.kind === DocumentDiagnosticReportKind.Full) {
-      return storeDiagnostics(relativePath, report.items, true);
+    const requestVersion = openDocuments.get(relativePath)?.version ?? null;
+    const existing = inflightPulls.get(relativePath);
+    if (existing && existing.version === requestVersion) {
+      return awaitWithAbort(existing.promise, signal);
     }
-    return diagnosticsByFile.get(relativePath) ?? [];
+
+    const effectiveTimeout = Math.max(500, Math.min(timeoutMs, DEFAULT_REQUEST_TIMEOUT_MS));
+    const entry = {
+      version: requestVersion,
+      promise: (async (): Promise<readonly LspDiagnostic[]> => {
+        const report = await sendCancellableRequest(
+          (token) =>
+            connection.sendRequest(
+              DocumentDiagnosticRequest.type,
+              { textDocument: { uri: uriForRelative(relativePath) } },
+              token,
+            ),
+          undefined,
+          effectiveTimeout,
+        );
+        if (disposed) return [];
+        const latestVersion = openDocuments.get(relativePath)?.version ?? null;
+        const versionChanged = latestVersion !== requestVersion;
+        if (report && report.kind === DocumentDiagnosticReportKind.Full) {
+          const stored = storeDiagnostics(relativePath, report.items, true);
+          if (versionChanged) {
+            pendingPullFiles.add(relativePath);
+          }
+          return stored;
+        }
+        if (report && report.kind === DocumentDiagnosticReportKind.Unchanged) {
+          if (!versionChanged) {
+            pendingPullFiles.delete(relativePath);
+            diagnosticsSettledFiles.add(relativePath);
+          }
+          return diagnosticsByFile.get(relativePath) ?? [];
+        }
+        return diagnosticsByFile.get(relativePath) ?? [];
+      })(),
+    };
+    inflightPulls.set(relativePath, entry);
+    void entry.promise.finally(() => {
+      if (inflightPulls.get(relativePath) === entry) {
+        inflightPulls.delete(relativePath);
+      }
+    });
+    return awaitWithAbort(entry.promise, signal);
   };
 
   const schedulePullDiagnostics = (relativePath: string) => {
@@ -1066,6 +1174,7 @@ export async function createStdioLspClient(options: {
       pendingPushFiles.add(relativePath);
       return;
     }
+    pendingPullFiles.add(relativePath);
     const existingTimer = debounceTimers.get(relativePath);
     if (existingTimer) clearTimeout(existingTimer);
     const timer = setTimeout(() => {
@@ -1100,7 +1209,8 @@ export async function createStdioLspClient(options: {
           dirty: false,
           text,
         });
-        if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
+        if (supportsPullDiagnostics) pendingPullFiles.add(relativePath);
+        else pendingPushFiles.add(relativePath);
         await connection.sendNotification(DidOpenTextDocumentNotification.type, {
           textDocument: {
             uri: uriForRelative(relativePath),
@@ -1120,7 +1230,8 @@ export async function createStdioLspClient(options: {
         latest.version = nextVersion;
         latest.mtimeMs = info.mtimeMs;
         latest.text = text;
-        if (!supportsPullDiagnostics) pendingPushFiles.add(relativePath);
+        if (supportsPullDiagnostics) pendingPullFiles.add(relativePath);
+        else pendingPushFiles.add(relativePath);
         await connection.sendNotification(DidChangeTextDocumentNotification.type, {
           textDocument: { uri: uriForRelative(relativePath), version: nextVersion },
           contentChanges: [{ text }],
@@ -1154,6 +1265,8 @@ export async function createStdioLspClient(options: {
         dirty: true,
         text: content,
       });
+      if (supportsPullDiagnostics) pendingPullFiles.add(relativePath);
+      else pendingPushFiles.add(relativePath);
       await connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: {
           uri,
@@ -1183,6 +1296,8 @@ export async function createStdioLspClient(options: {
     }
     existing.dirty = true;
     existing.text = content;
+    if (supportsPullDiagnostics) pendingPullFiles.add(relativePath);
+    else pendingPushFiles.add(relativePath);
     await connection.sendNotification(DidChangeTextDocumentNotification.type, {
       textDocument: { uri, version: nextVersion },
       contentChanges: [{ text: content }],
@@ -1201,9 +1316,12 @@ export async function createStdioLspClient(options: {
     if (supportsPullDiagnostics) {
       return pullDiagnostics(relativePath, timeoutMs, signal);
     }
-    const existing = diagnosticsByFile.get(relativePath);
-    if (existing && !debounceTimers.has(relativePath) && !pendingPushFiles.has(relativePath)) {
-      return existing;
+    if (
+      diagnosticsSettledFiles.has(relativePath) &&
+      !debounceTimers.has(relativePath) &&
+      !pendingPushFiles.has(relativePath)
+    ) {
+      return diagnosticsByFile.get(relativePath) ?? [];
     }
     await new Promise<void>((resolveWait, rejectWait) => {
       const cleanup = () => {
@@ -1288,6 +1406,9 @@ export async function createStdioLspClient(options: {
         debounceTimers.delete(relativePath);
       }
       pendingPushFiles.delete(relativePath);
+      pendingPullFiles.delete(relativePath);
+      diagnosticsSettledFiles.delete(relativePath);
+      inflightPulls.delete(relativePath);
       const hadDiagnostics = diagnosticsByFile.delete(relativePath);
       if (hadDiagnostics) {
         emitFileDiagnostics(relativePath);
@@ -1658,32 +1779,33 @@ export async function createStdioLspClient(options: {
     async getCodeActions(relativePath, range, reqOptions = {}) {
       if (!supportsCodeAction || disposed) return [];
       await ensureFileOpened(relativePath);
-      const filterMatching = (items: readonly LspDiagnostic[]) =>
-        items.filter(
-          (diag) =>
-            !(
-              diag.endLine < range.line ||
-              diag.line > range.endLine ||
-              (diag.endLine === range.line && diag.endColumn < range.column) ||
-              (diag.line === range.endLine && diag.column > range.endColumn)
-            ),
-        );
 
       let cached: readonly LspDiagnostic[] = diagnosticsByFile.get(relativePath) ?? [];
-      let matchingLspDiagnostics = filterMatching(cached);
+      let matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
       if (matchingLspDiagnostics.length === 0 && !disposed) {
         if (supportsPullDiagnostics) {
-          cached = await pullDiagnostics(
-            relativePath,
-            DEFAULT_REQUEST_TIMEOUT_MS,
-            reqOptions.signal,
-          ).catch(() => cached);
-          matchingLspDiagnostics = filterMatching(cached);
-        } else if (!diagnosticsByFile.has(relativePath) || pendingPushFiles.has(relativePath)) {
+          if (!diagnosticsSettledFiles.has(relativePath) || pendingPullFiles.has(relativePath)) {
+            cached = await pullDiagnostics(
+              relativePath,
+              DEFAULT_REQUEST_TIMEOUT_MS,
+              reqOptions.signal,
+            ).catch(() => cached);
+            matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
+          }
+        } else if (
+          !diagnosticsSettledFiles.has(relativePath) ||
+          pendingPushFiles.has(relativePath)
+        ) {
           await waitForDiagnostics(relativePath, 3_000, reqOptions.signal).catch(() => undefined);
           cached = diagnosticsByFile.get(relativePath) ?? cached;
-          matchingLspDiagnostics = filterMatching(cached);
+          matchingLspDiagnostics = filterDiagnosticsAtRange(cached, range);
         }
+      }
+
+      if (disposed || reqOptions.signal?.aborted) return [];
+      const onlyQuickFix = isOnlyQuickFixKinds(reqOptions.only);
+      if (onlyQuickFix && matchingLspDiagnostics.length === 0) {
+        return [];
       }
 
       const matchingDiagnostics: ProtocolDiagnostic[] = matchingLspDiagnostics.map((diag) => ({
@@ -1960,7 +2082,14 @@ export async function createStdioLspClient(options: {
       if (capability === 'references') return supportsReferences;
       if (capability === 'typeDefinition') return supportsTypeDefinition;
       if (capability === 'implementation') return supportsImplementation;
+      if (capability === 'codeAction') return supportsCodeAction;
       return false;
+    },
+
+    hasDiagnosticsAtRange(relativePath, range) {
+      const cached = diagnosticsByFile.get(relativePath);
+      if (!cached || cached.length === 0) return false;
+      return filterDiagnosticsAtRange(cached, range).length > 0;
     },
 
     getStatus() {
@@ -1998,6 +2127,10 @@ export async function createStdioLspClient(options: {
       }
       for (const timer of debounceTimers.values()) clearTimeout(timer);
       debounceTimers.clear();
+      pendingPushFiles.clear();
+      pendingPullFiles.clear();
+      diagnosticsSettledFiles.clear();
+      inflightPulls.clear();
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
       notifyCapabilityChange();
       capabilityWaiters.clear();

@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
- * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、导航位置聚合去重、文档高亮取消透传、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-23T08:36:00-08:00
+ * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、导航位置聚合去重、Quick Fix 已就绪优先与按区间诊断命中精准路由、文档高亮取消透传、补全双水位超时熔断及扩展启停/重启实时联动。
+ * @updated 2026-12-24T01:22:00+08:00
  */
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +41,7 @@ import { createStdioLspClient } from './jsonrpc-client.js';
 import { createDefaultLspAdapters } from './registry.js';
 import type {
   LspBackendClient,
+  LspClientCapability,
   LspManager,
   LspManagerOptions,
   LspNavigationCapability,
@@ -613,11 +614,16 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     return active;
   };
 
-  const clientSupportsNavCapability = (
+  const clientSupportsCapability = (
     client: LspBackendClient,
-    capability: LspNavigationCapability,
+    capability: LspClientCapability,
   ): boolean =>
     typeof client.supportsCapability === 'function' ? client.supportsCapability(capability) : true;
+
+  const isOnlyQuickFixRequest = (only?: readonly string[]): boolean =>
+    only !== undefined &&
+    only.length > 0 &&
+    only.every((kind) => kind === 'quickfix' || kind.startsWith('quickfix.'));
 
   const getClientsForNavigation = async (
     projectId: string,
@@ -648,7 +654,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         pending.push(adapter);
       }
     }
-    const readyCapable = ready.filter((client) => clientSupportsNavCapability(client, capability));
+    const readyCapable = ready.filter((client) => clientSupportsCapability(client, capability));
     if (readyCapable.length > 0) {
       // Only short-circuit when at least one ready client actually supports this navigation capability.
       for (const adapter of pending) {
@@ -659,6 +665,52 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       return readyCapable;
     }
     return getOrSpawnClientsForPath(projectId, projectRoot, absoluteFilePath);
+  };
+
+  const getClientsForCodeActions = async (
+    projectId: string,
+    projectRoot: string,
+    absoluteFilePath: string,
+    onlyQuickFix: boolean,
+  ): Promise<LspBackendClient[]> => {
+    if (!onlyQuickFix) {
+      const active = await getOrSpawnClientsForPath(projectId, projectRoot, absoluteFilePath);
+      return active.filter((client) => clientSupportsCapability(client, 'codeAction'));
+    }
+    const matched = findAdaptersForPath(absoluteFilePath, projectId);
+    if (matched.length === 0) return [];
+    const enabled = matched.filter((adapter) => isServerEnabled(projectId, adapter.id));
+    if (enabled.length === 0) return [];
+    const resolvedRoots = await Promise.all(
+      enabled.map(async (adapter) => ({
+        adapter,
+        nearestRoot: await adapter.resolveRoot(absoluteFilePath, projectRoot),
+      })),
+    );
+    const ready: LspBackendClient[] = [];
+    const pending: LspServerAdapter[] = [];
+    for (const { adapter, nearestRoot } of resolvedRoots) {
+      if (!nearestRoot) continue;
+      const key = `${projectId}:${adapter.id}:${nearestRoot}`;
+      const existing = clients.get(key);
+      if (existing && existing.client.state === 'ready') {
+        existing.lastActivityAt = Date.now();
+        ready.push(existing.client);
+      } else {
+        pending.push(adapter);
+      }
+    }
+    const readyCapable = ready.filter((client) => clientSupportsCapability(client, 'codeAction'));
+    if (readyCapable.length > 0) {
+      for (const adapter of pending) {
+        void getOrSpawnClientForAdapter(projectId, projectRoot, absoluteFilePath, adapter).catch(
+          () => undefined,
+        );
+      }
+      return readyCapable;
+    }
+    const spawned = await getOrSpawnClientsForPath(projectId, projectRoot, absoluteFilePath);
+    return spawned.filter((client) => clientSupportsCapability(client, 'codeAction'));
   };
 
   const disposeMatchingClients = async (
@@ -1116,7 +1168,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     async getCodeActions(projectId, relativePath, range, queryOptions = {}) {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const onlyQuickFix = isOnlyQuickFixRequest(queryOptions.only);
+      const activeClients = await getClientsForCodeActions(
+        projectId,
+        projectRoot,
+        absolutePath,
+        onlyQuickFix,
+      );
       const candidates = activeClients.filter(
         (
           client,
@@ -1125,8 +1183,19 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         } => typeof client.getCodeActions === 'function',
       );
       if (candidates.length === 0) return [];
+
+      let targets = candidates;
+      if (onlyQuickFix && candidates.length > 1) {
+        const matching = candidates.filter(
+          (client) => client.hasDiagnosticsAtRange?.(normalizedRelative, range) === true,
+        );
+        if (matching.length > 0) {
+          targets = matching;
+        }
+      }
+
       const lists = await Promise.all(
-        candidates.map((client) =>
+        targets.map((client) =>
           client
             .getCodeActions(normalizedRelative, range, {
               only: queryOptions.only,

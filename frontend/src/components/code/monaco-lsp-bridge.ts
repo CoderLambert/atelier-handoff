@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
- * @implementation 转换诊断、大纲与文档高亮结构（含单行 endColumn 夹紧），注册 Definition/Reference/TypeDefinition/Implementation/DocumentHighlight/Hover/DocumentSymbol/Completion/SignatureHelp Provider，为跨文件 Peek 预加载只读预览模型，并在光标高亮路径避免强制 flushSyncNow。
- * @updated 2026-12-23T01:42:00-08:00
+ * @implementation 转换诊断、大纲与文档高亮结构（含单行 endColumn 夹紧），注册 Definition/Reference/TypeDefinition/Implementation/DocumentHighlight/Hover/DocumentSymbol/Completion/SignatureHelp/CodeAction Provider，对非后端 LSP 告警或空告警的 onlyQuickFix 本地短路，为跨文件 Peek 预加载只读预览模型，并在光标高亮路径避免强制 flushSyncNow。
+ * @updated 2026-12-24T01:22:00+08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { hostToastStore } from '@components/ui/toast-store';
@@ -55,6 +55,33 @@ import {
 } from './monaco-lsp-completion-mappers';
 
 export const ATELIER_LSP_MARKER_OWNER = 'atelier-lsp';
+
+function isAtelierLspMarkerOwner(owner?: string): boolean {
+  if (!owner) return false;
+  return owner === ATELIER_LSP_MARKER_OWNER || owner.startsWith(`${ATELIER_LSP_MARKER_OWNER}:`);
+}
+
+function readMarkerOwner(marker: Monaco.editor.IMarkerData): string | undefined {
+  if ('owner' in marker && typeof marker.owner === 'string') {
+    return marker.owner;
+  }
+  return undefined;
+}
+
+function isRangeOverlappingMarker(
+  range: Pick<Monaco.IRange, 'startLineNumber' | 'startColumn' | 'endLineNumber' | 'endColumn'>,
+  marker: Pick<
+    Monaco.editor.IMarkerData,
+    'startLineNumber' | 'startColumn' | 'endLineNumber' | 'endColumn'
+  >,
+): boolean {
+  return !(
+    marker.endLineNumber < range.startLineNumber ||
+    marker.startLineNumber > range.endLineNumber ||
+    (marker.endLineNumber === range.startLineNumber && marker.endColumn < range.startColumn) ||
+    (marker.startLineNumber === range.endLineNumber && marker.startColumn > range.endColumn)
+  );
+}
 
 interface RegisteredCompletionProviderEntry {
   readonly disposable: Monaco.IDisposable;
@@ -238,6 +265,7 @@ export interface MonacoModelLspContext {
 
 interface InternalModelLspContext extends MonacoModelLspContext {
   readonly flushSyncNow: () => Promise<void>;
+  readonly getCodeActions?: typeof getLspCodeActions;
 }
 
 interface HostEditorLspBinding {
@@ -343,10 +371,7 @@ export function mapMonacoMarkersToLspDiagnostics(
 ): LspDiagnostic[] {
   const results: LspDiagnostic[] = [];
   for (const marker of markers) {
-    if (
-      marker.owner === ATELIER_LSP_MARKER_OWNER ||
-      marker.owner.startsWith(`${ATELIER_LSP_MARKER_OWNER}:`)
-    ) {
+    if (isAtelierLspMarkerOwner(marker.owner)) {
       continue;
     }
     let severity: LspDiagnostic['severity'] = 'info';
@@ -817,6 +842,31 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
         async provideCodeActions(model, range, context, token) {
           const ctx = modelContexts.get(model);
           if (!ctx) return { actions: [], dispose: () => {} };
+          const onlyQuickFix =
+            context.only === 'quickfix' || Boolean(context.only?.startsWith('quickfix.'));
+          if (onlyQuickFix) {
+            const markers = Array.isArray(context.markers) ? context.markers : [];
+            if (markers.length === 0) {
+              return { actions: [], dispose: () => {} };
+            }
+            const owners = markers.map((marker) => readMarkerOwner(marker));
+            if (owners.some((owner) => owner !== undefined)) {
+              if (!owners.some((owner) => isAtelierLspMarkerOwner(owner))) {
+                return { actions: [], dispose: () => {} };
+              }
+            } else if (typeof monaco.editor.getModelMarkers === 'function') {
+              const lspMarkers = monaco.editor
+                .getModelMarkers({ resource: model.uri })
+                .filter(
+                  (marker) =>
+                    isAtelierLspMarkerOwner(marker.owner) &&
+                    isRangeOverlappingMarker(range, marker),
+                );
+              if (lspMarkers.length === 0) {
+                return { actions: [], dispose: () => {} };
+              }
+            }
+          }
           const ac = new AbortController();
           const cancelSub = token.onCancellationRequested(() => ac.abort());
           try {
@@ -824,7 +874,8 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
             if (token.isCancellationRequested || model.isDisposed()) {
               return { actions: [], dispose: () => {} };
             }
-            const rawActions = await getLspCodeActions(
+            const fetchCodeActions = ctx.getCodeActions ?? getLspCodeActions;
+            const rawActions = await fetchCodeActions(
               ctx.projectId,
               {
                 path: ctx.filePath,
@@ -1259,6 +1310,7 @@ export interface AttachModelLspDeps {
   readonly getDiagnostics?: typeof getLspDiagnostics;
   readonly subscribeDiagnostics?: typeof subscribeLspDiagnostics;
   readonly getStatus?: typeof getLspStatus;
+  readonly getCodeActions?: typeof getLspCodeActions;
 }
 
 export function attachModelToBackendLsp(
@@ -1347,7 +1399,11 @@ export function attachModelToBackendLsp(
     }, 250);
   };
 
-  modelContexts.set(model, { ...ctx, flushSyncNow });
+  modelContexts.set(model, {
+    ...ctx,
+    flushSyncNow,
+    ...(deps.getCodeActions ? { getCodeActions: deps.getCodeActions } : {}),
+  });
   let hostBinding: HostEditorLspBinding | null = null;
   if (ctx.onOpenLocation) {
     hostBinding = {
