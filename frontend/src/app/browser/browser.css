@@ -350,14 +350,22 @@
   border-block-end: 1px solid var(--ui-border-subtle);
   background: color-mix(in srgb, var(--ui-background) 85%, var(--ui-card));
 }
-.desktop-browser-live-cell-title {
+.desktop-browser .desktop-browser-live-cell-title {
+  display: flex;
   flex: 1;
-  min-width: 0;
+  align-items: center;
   justify-content: flex-start;
-  gap: 4px;
+  min-width: 0;
+  gap: 5px;
   height: 22px;
   padding: 0 4px;
   font-size: var(--text-xs);
+  text-align: left;
+}
+.desktop-browser .desktop-browser-live-cell-title svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
 }
 .desktop-browser-live-cell-control {
   flex: none;
