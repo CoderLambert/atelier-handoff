@@ -1,7 +1,7 @@
 /**
- * @file 挂载 Monaco 运行时 Peek 卡片布局增强与跨文件 ITextModelService 单例委托。
- * @implementation 绕过 StandaloneServices.initialize 一次性覆盖限制，直接包装活动 ITextModelService.createModelReference 以支持任意未打开 atelier:// 文件的跨文件 Peek 预览与引用代码行渲染；同时为 ReferenceWidget 注入留白尺寸与 54/46 默认分栏比例。
- * @updated 2026-12-23T08:58:00-08:00
+ * @file 挂载 Monaco 运行时 Peek 卡片布局增强、预览编辑器降噪配置与跨文件 ITextModelService 单例委托。
+ * @implementation 包装活动 ITextModelService.createModelReference 支持任意未打开 atelier:// 文件的跨文件 Peek；定制 ReferenceWidget 留白尺寸与 62/38 分栏，并关闭内嵌预览区的 stickyScroll 与缩进参考线以消除视觉遮挡。
+ * @updated 2026-12-23T09:04:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { ITextModelService } from 'monaco-editor/editor/common/services/resolverService';
@@ -43,8 +43,9 @@ function toGeometryInput(info: PeekLayoutInfoLike) {
 }
 
 /**
- * Installs inset card geometry on ReferenceWidget and seeds a balanced default split ratio
- * (54% preview / 46% reference tree, 14 lines tall) in Monaco's in-memory storage service.
+ * Installs inset card geometry on ReferenceWidget, declutters the embedded preview editor
+ * (disabling sticky scroll, indent guides, folding, and oversized scrollbars), and seeds a
+ * balanced default split ratio (62% preview / 38% reference tree, 18 lines tall).
  */
 export function installAtelierPeekEnhancements(): void {
   if (peekEnhancementsInstalled) return;
@@ -56,6 +57,31 @@ export function installAtelierPeekEnhancements(): void {
   ReferenceWidget.prototype._getLeft = function (info: PeekLayoutInfoLike): number {
     return computePeekWidgetGeometry(toGeometryInput(info)).left;
   };
+
+  const originalFillBody = ReferenceWidget.prototype._fillBody;
+  if (typeof originalFillBody === 'function') {
+    ReferenceWidget.prototype._fillBody = function (containerElement: HTMLElement): void {
+      originalFillBody.call(this, containerElement);
+      this._preview?.updateOptions({
+        stickyScroll: { enabled: false },
+        guides: { indentation: false, bracketPairs: false, highlightActiveIndentation: false },
+        folding: false,
+        glyphMargin: false,
+        lineDecorationsWidth: 10,
+        lineNumbersMinChars: 4,
+        padding: { top: 8, bottom: 8 },
+        overviewRulerLanes: 1,
+        scrollbar: {
+          verticalScrollbarSize: 8,
+          horizontalScrollbarSize: 8,
+          useShadows: false,
+        },
+      });
+      this._tree?.updateOptions?.({
+        enableStickyScroll: false,
+      });
+    };
+  }
 
   try {
     const storage = StandaloneServices.get<LiveStorageServiceLike>(IStorageService);

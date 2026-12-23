@@ -1,51 +1,53 @@
 /**
- * @file Monaco 内联 Peek 卡片几何尺寸与留白计算单测。
- * @implementation 覆盖宽屏最大宽度封顶、中等视口左右留白及窄视口防溢出退化边界。
- * @updated 2026-12-23T08:59:00-08:00
+ * @file Monaco 内联 Peek 卡片几何尺寸与对称留白计算单测。
+ * @implementation 覆盖超宽屏 1160px 封顶居中、常规视口 24px 对称留白及窄视口防溢出退化边界。
+ * @updated 2026-12-23T09:04:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computePeekWidgetGeometry, DEFAULT_PEEK_VIEW_LAYOUT } from './monaco-peek-geometry';
 
-test('computePeekWidgetGeometry caps card width and leaves comfortable breathing room on wide editors', () => {
+test('computePeekWidgetGeometry caps card width at 1160px and centers symmetrically on ultrawide editors', () => {
   const geom = computePeekWidgetGeometry({
-    width: 1440,
+    width: 1600,
     contentLeft: 62,
     minimapWidth: 0,
     minimapLeft: 0,
     verticalScrollbarWidth: 14,
   });
 
-  assert.equal(geom.width, 860);
-  assert.ok(geom.left >= 28 && geom.left <= 48, `expected left in [28, 48], got ${geom.left}`);
-  assert.ok(geom.left + geom.width <= 1440 - 14 - 28);
+  // availWidth = 1586, cardWidth = 1160 -> centeredLeft = (1586 - 1160) / 2 = 213
+  assert.equal(geom.width, 1160);
+  assert.equal(geom.left, 213);
+  assert.equal(geom.left + geom.width + 213, 1586);
 });
 
-test('computePeekWidgetGeometry keeps inset margins on medium editors without overflowing', () => {
+test('computePeekWidgetGeometry leaves symmetric 24px margins on standard desktop editors', () => {
   const geom = computePeekWidgetGeometry({
-    width: 800,
+    width: 1120,
     contentLeft: 56,
     minimapWidth: 0,
     minimapLeft: 0,
     verticalScrollbarWidth: 14,
   });
 
-  // availWidth = 786, margin = 28 -> usable = 730 (< 860)
-  assert.equal(geom.width, 730);
-  assert.equal(geom.left, 28);
-  assert.equal(geom.left + geom.width + 28, 786);
+  // availWidth = 1106, margin = 24 -> cardWidth = 1058, left = 24
+  assert.equal(geom.width, 1058);
+  assert.equal(geom.left, 24);
+  assert.equal(geom.left + geom.width + 24, 1106);
 });
 
 test('computePeekWidgetGeometry gracefully degrades on very narrow viewports', () => {
   const geom = computePeekWidgetGeometry({
-    width: 320,
+    width: 380,
     contentLeft: 40,
     minimapWidth: 0,
     minimapLeft: 0,
     verticalScrollbarWidth: 10,
   });
 
-  assert.equal(geom.width, 310);
+  assert.equal(geom.width, 370);
   assert.equal(geom.left, 0);
-  assert.ok(DEFAULT_PEEK_VIEW_LAYOUT.ratio < 0.6);
+  assert.equal(DEFAULT_PEEK_VIEW_LAYOUT.ratio, 0.62);
+  assert.equal(DEFAULT_PEEK_VIEW_LAYOUT.heightInLines, 18);
 });

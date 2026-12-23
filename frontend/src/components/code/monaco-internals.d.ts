@@ -1,7 +1,7 @@
 /**
  * @file 为 Monaco 内部 ESM 子路径（StandaloneServices / ITextModelService / ReferenceWidget / IStorageService）提供最小类型声明。
- * @implementation 仅暴露宿主注册按需跨文件模型解析与定制 Peek 卡片尺寸所需的最小符号，避免破坏严格类型检查。
- * @updated 2026-12-23T08:57:00-08:00
+ * @implementation 仅暴露宿主注册按需跨文件模型解析与定制 Peek 卡片尺寸、预览区选项所需的最小符号，避免破坏严格类型检查。
+ * @updated 2026-12-23T09:04:00-08:00
  */
 
 declare module 'monaco-editor/editor/standalone/browser/standaloneServices' {
@@ -30,7 +30,14 @@ declare module 'monaco-editor/editor/contrib/gotoSymbol/browser/peek/referencesW
   }
 
   export class ReferenceWidget {
+    _preview?: {
+      updateOptions(options: Record<string, unknown>): void;
+    };
+    _tree?: {
+      updateOptions?(options: Record<string, unknown>): void;
+    };
     _getWidth(info: PeekLayoutInfoLike): number;
     _getLeft(info: PeekLayoutInfoLike): number;
+    _fillBody(containerElement: HTMLElement): void;
   }
 }
