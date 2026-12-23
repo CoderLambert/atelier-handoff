@@ -322,9 +322,15 @@ export async function mergeWaveToParent(
     } catch (error) {
       await git.run(['merge', '--abort']).catch(() => undefined);
       if (mergeCommits.length > 0) {
-        await git
-          .run(['reset', '--hard', '--end-of-options', checkpointCommit])
-          .catch(() => undefined);
+        try {
+          await git.run(['reset', '--hard', '--end-of-options', checkpointCommit]);
+        } catch (resetError) {
+          throw new AppError(
+            'GIT_PARTIAL_MERGE_RECOVERY_FAILED',
+            `部分合并失败且自动回退至 Checkpoint ${checkpointCommit.slice(0, 8)} 失败：${resetError instanceof Error ? resetError.message : String(resetError)}`,
+            500,
+          );
+        }
       }
       throw error;
     }

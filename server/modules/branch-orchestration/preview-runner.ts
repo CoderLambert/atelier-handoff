@@ -7,10 +7,11 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import type { VerificationCommandResult } from '#shared/branch-orchestration/index.js';
+import { gitNullDevice } from '#server/infra/platform/path.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
 import { directoriesOverlap } from '#server/modules/git/worktree/lease-manager.js';
 import { detectOutOfScopeFiles } from './conflict-radar.js';
@@ -67,10 +68,23 @@ export function buildIsolatedCommandEnv(dataDir?: string): NodeJS.ProcessEnv {
 }
 
 function canonicalizePath(targetPath: string): string {
-  try {
-    return realpathSync(targetPath);
-  } catch {
-    return resolve(targetPath);
+  const resolved = resolve(targetPath);
+  const missingSegments: string[] = [];
+  let cursor = resolved;
+  while (true) {
+    try {
+      const realAncestor = realpathSync(cursor);
+      return missingSegments.length > 0
+        ? join(realAncestor, ...missingSegments.reverse())
+        : realAncestor;
+    } catch {
+      const parent = dirname(cursor);
+      if (parent === cursor) {
+        return resolved;
+      }
+      missingSegments.push(basename(cursor));
+      cursor = parent;
+    }
   }
 }
 
@@ -108,9 +122,11 @@ export async function fetchRemoteBranch(options: {
     'git',
     [
       '-c',
-      'core.hooksPath=/dev/null',
+      `core.hooksPath=${gitNullDevice}`,
       '-c',
       'core.fsmonitor=false',
+      '-c',
+      'submodule.recurse=false',
       '-c',
       'credential.helper=',
       'fetch',

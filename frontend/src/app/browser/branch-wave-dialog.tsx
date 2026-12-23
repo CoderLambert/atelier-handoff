@@ -243,7 +243,7 @@ export function BranchWaveDialog({
       onStatusChange?.(summary || null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setLocalError(message);
+      setLocalError(message, activeWaveId);
       setOpen(true);
       onStatusChange?.(t('cloudSessions.launchFailed', { message }));
     }
@@ -547,7 +547,10 @@ export function BranchWaveDialog({
                       const targetWaveId = detail.wave.id;
                       setPreflightWaveId(targetWaveId);
                       void preflight.mutateAsync(targetWaveId).catch((err) => {
-                        setLocalError(err instanceof Error ? err.message : String(err));
+                        setLocalError(
+                          err instanceof Error ? err.message : String(err),
+                          targetWaveId,
+                        );
                       });
                     }}
                   >
@@ -606,7 +609,7 @@ export function BranchWaveDialog({
                     size="xs"
                     variant="ghost"
                     aria-label={t('branchWaves.deleteWave')}
-                    disabled={deleteWave.isPending}
+                    disabled={deleteWave.isPending || isGitActionPending}
                     onClick={() => {
                       setLocalError(null);
                       preflight.reset();
@@ -994,7 +997,7 @@ export function BranchWaveDialog({
                           type="button"
                           size="xs"
                           variant="ghost"
-                          disabled={updateTaskStatus.isPending}
+                          disabled={updateTaskStatus.isPending || isGitActionPending}
                           onClick={() => {
                             setLocalError(null);
                             void updateTaskStatus
@@ -1055,6 +1058,7 @@ export function BranchWaveDialog({
                     size="sm"
                     disabled={
                       launchCloud.isPending ||
+                      isGitActionPending ||
                       conflicts.length > 0 ||
                       eligibleCloudTasks.length === 0
                     }

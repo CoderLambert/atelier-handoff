@@ -605,6 +605,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       );
     }
 
+    const previousCheckpoint = wave.checkpointCommit ?? null;
     deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now());
 
     try {
@@ -645,7 +646,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         detail: buildWaveDetail(requireWave(projectId, wave.id)),
       };
     } catch (error) {
-      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now(), null);
+      const recoveryFailed =
+        error instanceof AppError && error.code === 'GIT_PARTIAL_MERGE_RECOVERY_FAILED';
+      deps.repo.updateWaveStatus(
+        projectId,
+        wave.id,
+        'active',
+        now(),
+        recoveryFailed ? undefined : previousCheckpoint,
+      );
       throw error;
     }
   }

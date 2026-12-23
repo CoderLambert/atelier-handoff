@@ -5,7 +5,15 @@
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -23,7 +31,10 @@ import {
   mergeWaveToParent,
   rollbackWaveMerge,
 } from '#server/modules/branch-orchestration/merge-coordinator.js';
-import { runBranchPreviewVerification } from '#server/modules/branch-orchestration/preview-runner.js';
+import {
+  assertIsolatedWorktreeRoot,
+  runBranchPreviewVerification,
+} from '#server/modules/branch-orchestration/preview-runner.js';
 import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
 
 const execFileAsync = promisify(execFile);
@@ -535,6 +546,78 @@ describe('M3 review remediation failure paths', () => {
           }),
         (err: unknown) => err instanceof AppError && err.code === 'GIT_RESET_CONFIRM_REQUIRED',
       );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('rejects non-existent worktreeRoot under a symlinked repo ancestor and preserves prior checkpointCommit on failed follow-up merge', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      const linkPath = join(fixture.root, 'repo-symlink');
+      symlinkSync(fixture.repoDir, linkPath);
+      assert.throws(
+        () => assertIsolatedWorktreeRoot(fixture.repoDir, join(linkPath, 'nonexistent-wt')),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_DIRECTORY_OVERLAP',
+      );
+
+      // Merge Task A cleanly (records checkpointCommit = fixture.baseCommit),
+      // then verify Task C (conflicting with Task A) and attempt follow-up merge -> must preserve checkpointCommit.
+      const repo = createMemoryRepo();
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-cp',
+        title: 'Checkpoint Preservation Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Task A',
+            branchName: 'feat/a',
+            executor: 'local-worktree',
+            exclusivePaths: ['src/a/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'a',
+            dependsOnTaskIds: [],
+          },
+          {
+            title: 'Task Conflict',
+            branchName: 'feat/conflict',
+            executor: 'local-worktree',
+            exclusivePaths: ['src/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'conflict',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const taskA = created.tasks.find((t) => t.branchName === 'feat/a')!;
+      const taskConflict = created.tasks.find((t) => t.branchName === 'feat/conflict')!;
+
+      await service.verifyTask('proj-cp', created.wave.id, taskA.id, { fetchRemote: false });
+      const firstMerge = await service.mergeWave('proj-cp', created.wave.id, {
+        taskIds: [taskA.id],
+      });
+      assert.equal(firstMerge.detail.wave.checkpointCommit, fixture.baseCommit);
+
+      await service.verifyTask('proj-cp', created.wave.id, taskConflict.id, { fetchRemote: false });
+      await assert.rejects(
+        () =>
+          service.mergeWave('proj-cp', created.wave.id, {
+            taskIds: [taskConflict.id],
+            allowNonVerified: true,
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'BRANCH_MERGE_CONFLICT',
+      );
+
+      const afterFailedSecondMerge = service.getWaveDetail('proj-cp', created.wave.id);
+      assert.equal(afterFailedSecondMerge.wave.checkpointCommit, fixture.baseCommit);
     } finally {
       fixture.cleanup();
     }
