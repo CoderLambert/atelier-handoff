@@ -790,3 +790,166 @@ test('i18n covers Tab overflow Reopen/Save All and Word Wrap shortcut keys in zh
   assert.match(formatPluginMessage('zh', 'editor.wrapShortcut', { shortcut: '⌥Z' }), /⌥Z/);
   assert.match(formatPluginMessage('en', 'editor.wrapShortcut', { shortcut: 'Alt+Z' }), /Alt\+Z/);
 });
+
+test('runSaveAllDirtyTabs aborts mid-loop on project switch without saving subsequent project tabs', async () => {
+  const mod = (await import('./editor-tabs-store')) as Record<string, unknown>;
+  assert.equal(typeof mod.runSaveAllDirtyTabs, 'function');
+  const runSaveAllDirtyTabs = mod.runSaveAllDirtyTabs as (opts: {
+    dirtyPaths: readonly string[];
+    startProjectId: string;
+    getCurrentProjectId: () => string;
+    getLatestTab: (path: string) => { path: string; isDirty: boolean; draftContent: string } | undefined;
+    isReadOnlyPath: (path: string) => boolean;
+    saveTab: (path: string, draftContent: string) => Promise<boolean>;
+  }) => Promise<{
+    abortedByProjectSwitch: boolean;
+    savedCount: number;
+    failedCount: number;
+    firstFailedPath: string | null;
+  }>;
+
+  let currentProject = 'proj-A';
+  const savedCalls: Array<{ project: string; path: string; content: string }> = [];
+  const tabsByProject: Record<string, Record<string, { path: string; isDirty: boolean; draftContent: string }>> = {
+    'proj-A': {
+      'src/a.ts': { path: 'src/a.ts', isDirty: true, draftContent: 'A-1' },
+      'src/shared.ts': { path: 'src/shared.ts', isDirty: true, draftContent: 'A-shared' },
+    },
+    'proj-B': {
+      'src/shared.ts': { path: 'src/shared.ts', isDirty: true, draftContent: 'B-SECRET-CONTENT' },
+    },
+  };
+
+  const res = await runSaveAllDirtyTabs({
+    dirtyPaths: ['src/a.ts', 'src/shared.ts'],
+    startProjectId: 'proj-A',
+    getCurrentProjectId: () => currentProject,
+    getLatestTab: (path) => tabsByProject[currentProject]?.[path],
+    isReadOnlyPath: () => false,
+    saveTab: async (path, draftContent) => {
+      savedCalls.push({ project: 'proj-A', path, content: draftContent });
+      // Simulate user switching to proj-B while first save is in flight
+      currentProject = 'proj-B';
+      return true;
+    },
+  });
+
+  assert.equal(res.abortedByProjectSwitch, true);
+  assert.equal(res.savedCount, 1);
+  assert.equal(res.failedCount, 0);
+  // Critical: must NOT save src/shared.ts from proj-B into proj-A
+  assert.deepEqual(savedCalls, [{ project: 'proj-A', path: 'src/a.ts', content: 'A-1' }]);
+});
+
+test('copyPathWithToast only triggers onCopied when clipboard copy succeeds', async () => {
+  const mod = (await import('./keyboard-navigation')) as Record<string, unknown>;
+  assert.equal(typeof mod.copyPathWithToast, 'function');
+  const copyPathWithToast = mod.copyPathWithToast as (
+    copyFn: () => Promise<boolean>,
+    onCopied: () => void,
+  ) => Promise<boolean>;
+
+  let toastCount = 0;
+  const ok1 = await copyPathWithToast(async () => true, () => {
+    toastCount += 1;
+  });
+  assert.equal(ok1, true);
+  assert.equal(toastCount, 1);
+
+  const ok2 = await copyPathWithToast(async () => false, () => {
+    toastCount += 1;
+  });
+  assert.equal(ok2, false);
+  assert.equal(toastCount, 1);
+
+  const ok3 = await copyPathWithToast(
+    async () => {
+      throw new Error('clipboard denied');
+    },
+    () => {
+      toastCount += 1;
+    },
+  );
+  assert.equal(ok3, false);
+  assert.equal(toastCount, 1);
+});
+
+test('isModalDialogOpenInDom ignores hidden or closed dialogs and detects visible open dialogs', async () => {
+  const { isModalDialogOpenInDom } = await import('./keyboard-navigation');
+  const makeDialog = (opts: {
+    hidden?: boolean;
+    ariaHidden?: string | null;
+    dataState?: string | null;
+    rects?: number;
+  }) => ({
+    hidden: Boolean(opts.hidden),
+    getAttribute: (name: string) => {
+      if (name === 'aria-hidden') return opts.ariaHidden ?? null;
+      if (name === 'data-state') return opts.dataState ?? null;
+      return null;
+    },
+    getClientRects: () => ({ length: opts.rects ?? 1 }),
+  });
+
+  // Closed Radix dialog or hidden dialog must NOT block shortcuts
+  assert.equal(
+    isModalDialogOpenInDom({
+      querySelectorAll: () => [
+        makeDialog({ dataState: 'closed', rects: 1 }),
+        makeDialog({ hidden: true, rects: 1 }),
+        makeDialog({ ariaHidden: 'true', rects: 1 }),
+        makeDialog({ rects: 0 }),
+      ],
+    } as never),
+    false,
+  );
+
+  // Visible open dialog MUST block shortcuts
+  assert.equal(
+    isModalDialogOpenInDom({
+      querySelectorAll: () => [
+        makeDialog({ dataState: 'closed', rects: 0 }),
+        makeDialog({ dataState: 'open', rects: 1 }),
+      ],
+    } as never),
+    true,
+  );
+});
+
+test('shouldRenderTabBar and shouldShowTabBarOverflow keep overflow menu reachable for reopen/save-all', async () => {
+  const mod = (await import('./keyboard-navigation')) as Record<string, unknown>;
+  assert.equal(typeof mod.shouldRenderTabBar, 'function');
+  assert.equal(typeof mod.shouldShowTabBarOverflow, 'function');
+  const shouldRenderTabBar = mod.shouldRenderTabBar as (p: {
+    tabCount: number;
+    hasBack: boolean;
+    hasForward: boolean;
+    recentlyClosedCount: number;
+  }) => boolean;
+  const shouldShowTabBarOverflow = mod.shouldShowTabBarOverflow as (p: {
+    tabCount: number;
+    recentlyClosedCount: number;
+    dirtyCount: number;
+  }) => boolean;
+
+  assert.equal(
+    shouldRenderTabBar({ tabCount: 0, hasBack: false, hasForward: false, recentlyClosedCount: 0 }),
+    false,
+  );
+  assert.equal(
+    shouldRenderTabBar({ tabCount: 0, hasBack: false, hasForward: false, recentlyClosedCount: 1 }),
+    true,
+  );
+  assert.equal(
+    shouldShowTabBarOverflow({ tabCount: 1, recentlyClosedCount: 0, dirtyCount: 0 }),
+    false,
+  );
+  assert.equal(
+    shouldShowTabBarOverflow({ tabCount: 1, recentlyClosedCount: 0, dirtyCount: 1 }),
+    true,
+  );
+  assert.equal(
+    shouldShowTabBarOverflow({ tabCount: 0, recentlyClosedCount: 1, dirtyCount: 0 }),
+    true,
+  );
+});

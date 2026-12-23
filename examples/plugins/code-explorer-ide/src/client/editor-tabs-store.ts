@@ -711,3 +711,56 @@ export function hydrateEditorTabs(
 
   return withRecentlyClosed(capped, activePath, nextRecentlyClosed);
 }
+
+export interface SaveAllDirtyTabsOptions {
+  readonly dirtyPaths: readonly string[];
+  readonly startProjectId: string | null;
+  readonly getCurrentProjectId: () => string | null;
+  readonly getLatestTab: (
+    path: string,
+  ) => Pick<EditorTabEntry, 'path' | 'isDirty' | 'draftContent'> | undefined;
+  readonly isReadOnlyPath: (path: string) => boolean;
+  readonly saveTab: (path: string, draftContent: string) => Promise<boolean>;
+}
+
+export interface SaveAllDirtyTabsResult {
+  readonly abortedByProjectSwitch: boolean;
+  readonly savedCount: number;
+  readonly failedCount: number;
+  readonly firstFailedPath: string | null;
+}
+
+export async function runSaveAllDirtyTabs(
+  options: SaveAllDirtyTabsOptions,
+): Promise<SaveAllDirtyTabsResult> {
+  let savedCount = 0;
+  let failedCount = 0;
+  let firstFailedPath: string | null = null;
+
+  for (const targetPath of options.dirtyPaths) {
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+    const latestTab = options.getLatestTab(targetPath);
+    if (!latestTab || !latestTab.isDirty || options.isReadOnlyPath(latestTab.path)) {
+      continue;
+    }
+    const ok = await options.saveTab(latestTab.path, latestTab.draftContent);
+    if (ok) {
+      savedCount += 1;
+    } else {
+      failedCount += 1;
+      if (!firstFailedPath) firstFailedPath = latestTab.path;
+    }
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+  }
+
+  return {
+    abortedByProjectSwitch: options.getCurrentProjectId() !== options.startProjectId,
+    savedCount,
+    failedCount,
+    firstFailedPath,
+  };
+}

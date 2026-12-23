@@ -43,8 +43,9 @@ import {
 import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
-import { getEditorTab } from './editor-tabs-store';
+import { getEditorTab, runSaveAllDirtyTabs } from './editor-tabs-store';
 import {
+  copyPathWithToast,
   detectMacPlatform,
   isModalDialogOpenInDom,
   isNonEditorEditableTarget,
@@ -925,47 +926,36 @@ export function CodeViewerSurface({
     }
     const startProjectId = projectId;
     savingAllRef.current = true;
-    let savedCount = 0;
-    let failedCount = 0;
-    let firstFailedPath: string | null = null;
+    let result: Awaited<ReturnType<typeof runSaveAllDirtyTabs>>;
     try {
-      for (const targetPath of dirtyPaths) {
-        const latestTab = getEditorTab(editorTabsRef.current.state, targetPath);
-        if (
-          !latestTab ||
-          !latestTab.isDirty ||
-          isDependencyReadOnlyPath(latestTab.path) ||
-          readOnlyPaths.has(latestTab.path)
-        ) {
-          continue;
-        }
-        const ok = await saveTabContent(latestTab.path, latestTab.draftContent, false, true);
-        if (ok) {
-          savedCount += 1;
-        } else {
-          failedCount += 1;
-          if (!firstFailedPath) firstFailedPath = latestTab.path;
-        }
-      }
+      result = await runSaveAllDirtyTabs({
+        dirtyPaths,
+        startProjectId,
+        getCurrentProjectId: () => prevProjectIdRef.current,
+        getLatestTab: (targetPath) => getEditorTab(editorTabsRef.current.state, targetPath),
+        isReadOnlyPath: (targetPath) =>
+          isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath),
+        saveTab: (targetPath, draftContent) => saveTabContent(targetPath, draftContent, false, true),
+      });
     } finally {
       savingAllRef.current = false;
     }
-    if (failedCount === 0 && savedCount > 0) {
+    if (result.abortedByProjectSwitch) return;
+    if (result.failedCount === 0 && result.savedCount > 0) {
       sdk.ui.toast({
-        message: t('editor.savedAllCount', { count: savedCount }),
+        message: t('editor.savedAllCount', { count: result.savedCount }),
         tone: 'info',
         durationMs: 2000,
       });
-    } else if (failedCount > 0) {
-      if (
-        firstFailedPath &&
-        firstFailedPath !== activeFilePathRef.current &&
-        prevProjectIdRef.current === startProjectId
-      ) {
-        editorTabsRef.current.setActiveTab(firstFailedPath);
+    } else if (result.failedCount > 0) {
+      if (result.firstFailedPath && result.firstFailedPath !== activeFilePathRef.current) {
+        editorTabsRef.current.setActiveTab(result.firstFailedPath);
       }
       sdk.ui.toast({
-        message: t('editor.savedAllPartial', { saved: savedCount, failed: failedCount }),
+        message: t('editor.savedAllPartial', {
+          saved: result.savedCount,
+          failed: result.failedCount,
+        }),
         tone: 'warning',
         durationMs: 3200,
       });
@@ -1014,15 +1004,17 @@ export function CodeViewerSurface({
     setPendingClosePath(null);
   }, [editorTabs, filePath, pendingClosePath]);
 
-  const handleCopyPath = () => {
-    if (!filePath) return;
-    void copyText(filePath)
-      .then(() => {
-        setCopiedPath(true);
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopiedPath(false), 1600);
-      })
-      .catch(() => undefined);
+  const handleCopyPath = async (): Promise<boolean> => {
+    if (!filePath) return false;
+    try {
+      await copyText(filePath);
+      setCopiedPath(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedPath(false), 1600);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const handleOpenLocation = useCallback(
@@ -1164,6 +1156,12 @@ export function CodeViewerSurface({
   editorTabsRef.current = editorTabs;
   const handleCopyPathRef = useRef(handleCopyPath);
   handleCopyPathRef.current = handleCopyPath;
+  const revealPathInExplorerRef = useRef(actions.revealPathInExplorer);
+  revealPathInExplorerRef.current = actions.revealPathInExplorer;
+  const sdkRef = useRef(sdk);
+  sdkRef.current = sdk;
+  const tRef = useRef(t);
+  tRef.current = t;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1240,7 +1238,7 @@ export function CodeViewerSurface({
         if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        actions.revealPathInExplorer(activeFilePathRef.current);
+        revealPathInExplorerRef.current(activeFilePathRef.current);
         return;
       }
 
@@ -1248,12 +1246,16 @@ export function CodeViewerSurface({
         if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        handleCopyPathRef.current();
-        sdk.ui.toast({
-          message: t('explorer.menuCopiedRelativePath'),
-          tone: 'info',
-          durationMs: 1600,
-        });
+        void copyPathWithToast(
+          () => handleCopyPathRef.current(),
+          () => {
+            sdkRef.current.ui.toast({
+              message: tRef.current('explorer.menuCopiedRelativePath'),
+              tone: 'info',
+              durationMs: 1600,
+            });
+          },
+        );
       }
     };
     const onMouseDown = (event: MouseEvent) => {

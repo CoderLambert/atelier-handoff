@@ -8622,6 +8622,36 @@ function hydrateEditorTabs(current, persisted) {
   const nextRecentlyClosed = current.recentlyClosed?.filter((item) => !openSet.has(item.path));
   return withRecentlyClosed(capped, activePath, nextRecentlyClosed);
 }
+async function runSaveAllDirtyTabs(options) {
+  let savedCount = 0;
+  let failedCount = 0;
+  let firstFailedPath = null;
+  for (const targetPath of options.dirtyPaths) {
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+    const latestTab = options.getLatestTab(targetPath);
+    if (!latestTab || !latestTab.isDirty || options.isReadOnlyPath(latestTab.path)) {
+      continue;
+    }
+    const ok = await options.saveTab(latestTab.path, latestTab.draftContent);
+    if (ok) {
+      savedCount += 1;
+    } else {
+      failedCount += 1;
+      if (!firstFailedPath) firstFailedPath = latestTab.path;
+    }
+    if (options.getCurrentProjectId() !== options.startProjectId) {
+      return { abortedByProjectSwitch: true, savedCount, failedCount, firstFailedPath };
+    }
+  }
+  return {
+    abortedByProjectSwitch: options.getCurrentProjectId() !== options.startProjectId,
+    savedCount,
+    failedCount,
+    firstFailedPath
+  };
+}
 
 // examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts
 function matchIdeShortcut(event) {
@@ -8699,9 +8729,35 @@ function isNonEditorEditableTarget(targetOrEvent) {
   }
   return Boolean(el.isContentEditable);
 }
-function isModalDialogOpenInDom() {
-  if (typeof document === "undefined") return false;
-  return Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+function isModalDialogOpenInDom(root) {
+  const queryRoot = root ?? (typeof document !== "undefined" ? document : null);
+  if (!queryRoot) return false;
+  const dialogs = Array.from(queryRoot.querySelectorAll('[role="dialog"], [role="alertdialog"]'));
+  return dialogs.some((el) => {
+    if (el.hidden) return false;
+    if (el.getAttribute?.("aria-hidden") === "true") return false;
+    if (el.getAttribute?.("data-state") === "closed") return false;
+    if (typeof el.getClientRects === "function" && el.getClientRects().length === 0) return false;
+    return true;
+  });
+}
+async function copyPathWithToast(copyFn, onCopied) {
+  try {
+    const copied = await copyFn();
+    if (copied) {
+      onCopied();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+function shouldRenderTabBar(params) {
+  return params.tabCount > 0 || params.hasBack || params.hasForward || params.recentlyClosedCount > 0;
+}
+function shouldShowTabBarOverflow(params) {
+  return params.tabCount > 1 || params.recentlyClosedCount > 0 || params.dirtyCount > 0;
 }
 function focusMonacoEditorInput() {
   if (typeof document === "undefined") return false;
@@ -8915,7 +8971,14 @@ function EditorTabBar({
     const top = Math.max(pad, Math.min(contextMenu.y, window.innerHeight - height - pad));
     setMenuPos({ left, top });
   }, [contextMenu]);
-  if (tabs.length === 0 && !backTarget && !forwardTarget && recentlyClosedCount === 0) return null;
+  if (!shouldRenderTabBar({
+    tabCount: tabs.length,
+    hasBack: Boolean(backTarget),
+    hasForward: Boolean(forwardTarget),
+    recentlyClosedCount
+  })) {
+    return null;
+  }
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty)
   );
@@ -9063,7 +9126,11 @@ function EditorTabBar({
         })
       }
     ),
-    (tabs.length > 1 || recentlyClosedCount > 0 || dirtyCount > 0) && (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && /* @__PURE__ */ jsxs2("div", { ref: menuWrapRef, className: "ce-tabs-overflow", children: [
+    shouldShowTabBarOverflow({
+      tabCount: tabs.length,
+      recentlyClosedCount,
+      dirtyCount
+    }) && (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && /* @__PURE__ */ jsxs2("div", { ref: menuWrapRef, className: "ce-tabs-overflow", children: [
       /* @__PURE__ */ jsx2(
         "button",
         {
@@ -10601,38 +10668,35 @@ function CodeViewerSurface({
     }
     const startProjectId = projectId;
     savingAllRef.current = true;
-    let savedCount = 0;
-    let failedCount = 0;
-    let firstFailedPath = null;
+    let result;
     try {
-      for (const targetPath of dirtyPaths) {
-        const latestTab = getEditorTab(editorTabsRef.current.state, targetPath);
-        if (!latestTab || !latestTab.isDirty || isDependencyReadOnlyPath(latestTab.path) || readOnlyPaths.has(latestTab.path)) {
-          continue;
-        }
-        const ok = await saveTabContent(latestTab.path, latestTab.draftContent, false, true);
-        if (ok) {
-          savedCount += 1;
-        } else {
-          failedCount += 1;
-          if (!firstFailedPath) firstFailedPath = latestTab.path;
-        }
-      }
+      result = await runSaveAllDirtyTabs({
+        dirtyPaths,
+        startProjectId,
+        getCurrentProjectId: () => prevProjectIdRef.current,
+        getLatestTab: (targetPath) => getEditorTab(editorTabsRef.current.state, targetPath),
+        isReadOnlyPath: (targetPath) => isDependencyReadOnlyPath(targetPath) || readOnlyPaths.has(targetPath),
+        saveTab: (targetPath, draftContent) => saveTabContent(targetPath, draftContent, false, true)
+      });
     } finally {
       savingAllRef.current = false;
     }
-    if (failedCount === 0 && savedCount > 0) {
+    if (result.abortedByProjectSwitch) return;
+    if (result.failedCount === 0 && result.savedCount > 0) {
       sdk.ui.toast({
-        message: t("editor.savedAllCount", { count: savedCount }),
+        message: t("editor.savedAllCount", { count: result.savedCount }),
         tone: "info",
         durationMs: 2e3
       });
-    } else if (failedCount > 0) {
-      if (firstFailedPath && firstFailedPath !== activeFilePathRef.current && prevProjectIdRef.current === startProjectId) {
-        editorTabsRef.current.setActiveTab(firstFailedPath);
+    } else if (result.failedCount > 0) {
+      if (result.firstFailedPath && result.firstFailedPath !== activeFilePathRef.current) {
+        editorTabsRef.current.setActiveTab(result.firstFailedPath);
       }
       sdk.ui.toast({
-        message: t("editor.savedAllPartial", { saved: savedCount, failed: failedCount }),
+        message: t("editor.savedAllPartial", {
+          saved: result.savedCount,
+          failed: result.failedCount
+        }),
         tone: "warning",
         durationMs: 3200
       });
@@ -10677,13 +10741,17 @@ function CodeViewerSurface({
     );
     setPendingClosePath(null);
   }, [editorTabs, filePath, pendingClosePath]);
-  const handleCopyPath = () => {
-    if (!filePath) return;
-    void copyText(filePath).then(() => {
+  const handleCopyPath = async () => {
+    if (!filePath) return false;
+    try {
+      await copyText(filePath);
       setCopiedPath(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedPath(false), 1600);
-    }).catch(() => void 0);
+      return true;
+    } catch {
+      return false;
+    }
   };
   const handleOpenLocation = useCallback2(
     (location, meta) => {
@@ -10791,6 +10859,12 @@ function CodeViewerSurface({
   editorTabsRef.current = editorTabs;
   const handleCopyPathRef = useRef3(handleCopyPath);
   handleCopyPathRef.current = handleCopyPath;
+  const revealPathInExplorerRef = useRef3(actions.revealPathInExplorer);
+  revealPathInExplorerRef.current = actions.revealPathInExplorer;
+  const sdkRef = useRef3(sdk);
+  sdkRef.current = sdk;
+  const tRef = useRef3(t);
+  tRef.current = t;
   useEffect4(() => {
     const onKeyDown = (event) => {
       if (!isWorkbenchVisibleInDom()) return;
@@ -10858,19 +10932,23 @@ function CodeViewerSurface({
         if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        actions.revealPathInExplorer(activeFilePathRef.current);
+        revealPathInExplorerRef.current(activeFilePathRef.current);
         return;
       }
       if (tabAction.type === "copy-relative-path") {
         if (!activeFilePathRef.current || isNonEditorEditableTarget(event)) return;
         event.preventDefault();
         event.stopPropagation();
-        handleCopyPathRef.current();
-        sdk.ui.toast({
-          message: t("explorer.menuCopiedRelativePath"),
-          tone: "info",
-          durationMs: 1600
-        });
+        void copyPathWithToast(
+          () => handleCopyPathRef.current(),
+          () => {
+            sdkRef.current.ui.toast({
+              message: tRef.current("explorer.menuCopiedRelativePath"),
+              tone: "info",
+              durationMs: 1600
+            });
+          }
+        );
       }
     };
     const onMouseDown = (event) => {

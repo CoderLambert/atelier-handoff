@@ -23,6 +23,7 @@ import type { DiagnosticCount } from './diagnostics-tree-counts';
 import type { EditorNavigationEntry } from '@atelier/plugin-sdk';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
 import { usePluginI18n } from './i18n';
+import { shouldRenderTabBar, shouldShowTabBarOverflow } from './keyboard-navigation';
 import { basename, fileAccentClass, PLUGIN_ID } from './types';
 
 export interface EditorTabBarProps {
@@ -197,7 +198,16 @@ export function EditorTabBar({
     setMenuPos({ left, top });
   }, [contextMenu]);
 
-  if (tabs.length === 0 && !backTarget && !forwardTarget && recentlyClosedCount === 0) return null;
+  if (
+    !shouldRenderTabBar({
+      tabCount: tabs.length,
+      hasBack: Boolean(backTarget),
+      hasForward: Boolean(forwardTarget),
+      recentlyClosedCount,
+    })
+  ) {
+    return null;
+  }
 
   const hasOtherCleanTabs = Boolean(
     activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty),
@@ -351,7 +361,11 @@ export function EditorTabBar({
         })}
       </div>
 
-      {(tabs.length > 1 || recentlyClosedCount > 0 || dirtyCount > 0) &&
+      {shouldShowTabBarOverflow({
+        tabCount: tabs.length,
+        recentlyClosedCount,
+        dirtyCount,
+      }) &&
         (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && (
         <div ref={menuWrapRef} className="ce-tabs-overflow">
           <button

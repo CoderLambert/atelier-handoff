@@ -141,9 +141,65 @@ export function isNonEditorEditableTarget(targetOrEvent: Event | EventTarget | n
   return Boolean(el.isContentEditable);
 }
 
-export function isModalDialogOpenInDom(): boolean {
-  if (typeof document === 'undefined') return false;
-  return Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
+export interface ModalDialogElementLike {
+  readonly hidden?: boolean;
+  getAttribute?(name: string): string | null;
+  getClientRects?(): { readonly length: number };
+}
+
+export interface DialogQueryRootLike {
+  querySelectorAll(selector: string): Iterable<ModalDialogElementLike> | ArrayLike<ModalDialogElementLike>;
+}
+
+export function isModalDialogOpenInDom(root?: DialogQueryRootLike): boolean {
+  const queryRoot = root ?? (typeof document !== 'undefined' ? document : null);
+  if (!queryRoot) return false;
+  const dialogs = Array.from(queryRoot.querySelectorAll('[role="dialog"], [role="alertdialog"]'));
+  return dialogs.some((el) => {
+    if (el.hidden) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.getAttribute?.('data-state') === 'closed') return false;
+    if (typeof el.getClientRects === 'function' && el.getClientRects().length === 0) return false;
+    return true;
+  });
+}
+
+export async function copyPathWithToast(
+  copyFn: () => Promise<boolean>,
+  onCopied: () => void,
+): Promise<boolean> {
+  try {
+    const copied = await copyFn();
+    if (copied) {
+      onCopied();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function shouldRenderTabBar(params: {
+  readonly tabCount: number;
+  readonly hasBack: boolean;
+  readonly hasForward: boolean;
+  readonly recentlyClosedCount: number;
+}): boolean {
+  return (
+    params.tabCount > 0 ||
+    params.hasBack ||
+    params.hasForward ||
+    params.recentlyClosedCount > 0
+  );
+}
+
+export function shouldShowTabBarOverflow(params: {
+  readonly tabCount: number;
+  readonly recentlyClosedCount: number;
+  readonly dirtyCount: number;
+}): boolean {
+  return params.tabCount > 1 || params.recentlyClosedCount > 0 || params.dirtyCount > 0;
 }
 
 export function focusMonacoEditorInput(): boolean {
