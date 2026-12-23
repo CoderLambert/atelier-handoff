@@ -153,22 +153,6 @@ export function CodeViewerSurface({
   }, [sdk]);
   const [vimCheatsheetOpen, setVimCheatsheetOpen] = useState(false);
   const [editorExtSnapshot, setEditorExtSnapshot] = useState<EditorExtensionsSnapshot | null>(null);
-  useEffect(() => {
-    const extApi = sdk.workbench?.editorExtensions;
-    if (!extApi) return;
-    let cancelled = false;
-    const refresh = () => {
-      void extApi.list({ projectId }).then((res) => {
-        if (!cancelled && res.ok) setEditorExtSnapshot(res.data);
-      });
-    };
-    refresh();
-    const unsub = extApi.onDidChange?.(() => refresh(), { projectId });
-    return () => {
-      cancelled = true;
-      unsub?.();
-    };
-  }, [sdk, projectId]);
   const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
   const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
   const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
@@ -176,6 +160,7 @@ export function CodeViewerSurface({
   useEffect(() => {
     const extApi = sdk.workbench?.editorExtensions;
     if (!extApi) {
+      setEditorExtSnapshot(null);
       setDynamicRules([]);
       return;
     }
@@ -185,6 +170,7 @@ export function CodeViewerSurface({
         .list({ projectId: projectId ?? null })
         .then((res) => {
           if (!active || !res.ok) return;
+          setEditorExtSnapshot(res.data);
           const nextRules: DynamicLspLanguageRule[] = [];
           for (const item of res.data.items) {
             if (!item.manifest.custom || !item.effectiveEnabled) continue;
@@ -206,10 +192,10 @@ export function CodeViewerSurface({
         });
     };
     refresh();
-    const unsub = extApi.onDidChange(() => refresh(), { projectId: projectId ?? null });
+    const unsub = extApi.onDidChange?.(() => refresh(), { projectId: projectId ?? null });
     return () => {
       active = false;
-      unsub();
+      unsub?.();
     };
   }, [projectId, sdk]);
   const [selection, setSelection] = useState<{
@@ -835,10 +821,14 @@ export function CodeViewerSurface({
     [actions, filePath, projectId],
   );
 
-  const lineCount = useMemo(
-    () => (content ? content.replace(/\r\n/gu, '\n').split('\n').length : 0),
-    [content],
-  );
+  const lineCount = useMemo(() => {
+    if (!content) return 0;
+    let count = 1;
+    for (let i = 0; i < content.length; i += 1) {
+      if (content.charCodeAt(i) === 10) count += 1;
+    }
+    return count;
+  }, [content]);
 
   const saveTabContent = useCallback(
     async (

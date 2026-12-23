@@ -43,7 +43,6 @@ import {
   getLspSignatureHelp,
   getLspStatus,
   prepareLspRename,
-  readProjectFileContent,
   renameLspSymbol,
   resolveLspCompletionItem,
   syncLspDocument,
@@ -570,45 +569,6 @@ export function ensureMonacoFormattingProviderForLanguage(
   });
 }
 
-const MAX_PEEK_PRELOAD_MODELS = 12;
-
-async function ensurePreviewModelsForLocations(
-  monaco: typeof Monaco,
-  projectId: string,
-  locations: readonly LspLocation[],
-  signal: AbortSignal,
-): Promise<void> {
-  if (
-    typeof monaco.editor.getModel !== 'function' ||
-    typeof monaco.editor.createModel !== 'function'
-  ) {
-    return;
-  }
-  const seen = new Set<string>();
-  const targets: Array<{ readonly relPath: string; readonly uri: Monaco.Uri }> = [];
-  for (const loc of locations) {
-    if (!loc.path || seen.has(loc.path) || isExternalVirtualPath(loc.path)) continue;
-    seen.add(loc.path);
-    const uri = buildAtelierModelUri(monaco, projectId, loc.path);
-    if (monaco.editor.getModel(uri)) continue;
-    targets.push({ relPath: loc.path, uri });
-    if (targets.length >= MAX_PEEK_PRELOAD_MODELS) break;
-  }
-  if (targets.length === 0) return;
-  await Promise.all(
-    targets.map(async ({ relPath, uri }) => {
-      if (signal.aborted || monaco.editor.getModel(uri)) return;
-      try {
-        const file = await readProjectFileContent(projectId, { path: relPath }, signal);
-        if (signal.aborted || monaco.editor.getModel(uri)) return;
-        monaco.editor.createModel(file.text, resolveMonacoLanguageId(relPath), uri);
-      } catch {
-        // Ignore individual preview preload failures so Peek still returns available locations.
-      }
-    }),
-  );
-}
-
 export function mapLspDocumentHighlightsToMonaco(
   monaco: Pick<typeof Monaco, 'languages'>,
   highlights: readonly LspDocumentHighlight[],
@@ -670,14 +630,7 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
         if (token.isCancellationRequested) return null;
         const locations = await fetcher(ctx, ac.signal);
         if (token.isCancellationRequested || locations.length === 0) return null;
-        const shouldPreload =
-          preloadPeekModels ||
-          locations.length > 1 ||
-          locations.some((loc) => loc.path && loc.path !== ctx.filePath);
-        if (shouldPreload) {
-          await ensurePreviewModelsForLocations(monaco, ctx.projectId, locations, ac.signal);
-          if (token.isCancellationRequested) return null;
-        }
+        void preloadPeekModels;
         return toMonacoLocations(monaco, ctx.projectId, locations);
       } catch {
         return null;
@@ -1343,27 +1296,35 @@ export function attachModelToBackendLsp(
   const subDiagnostics = deps.subscribeDiagnostics ?? subscribeLspDiagnostics;
   const fetchStatus = deps.getStatus ?? getLspStatus;
 
+  const readAltVersionId = (): number | null =>
+    typeof model.getAlternativeVersionId === 'function' ? model.getAlternativeVersionId() : null;
+
   let disposed = false;
   let dirtySynced = false;
   let version = 1;
+  let lastSyncedAltVersionId = readAltVersionId();
   let lastSyncedContent = model.getValue();
   let syncTimer: ReturnType<typeof setTimeout> | null = null;
   let inflightSync: Promise<void> | null = null;
   const ac = new AbortController();
 
-  const performSync = (content: string): Promise<void> => {
+  const performSync = (content: string, altVersionId = readAltVersionId()): Promise<void> => {
     if (disposed) return Promise.resolve();
     if (content === lastSyncedContent) {
+      if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
       return inflightSync ?? Promise.resolve();
     }
     const previousSyncedContent = lastSyncedContent;
+    const previousAltVersionId = lastSyncedAltVersionId;
     version += 1;
     lastSyncedContent = content;
+    if (altVersionId !== null) lastSyncedAltVersionId = altVersionId;
     dirtySynced = true;
     const task = syncDoc(ctx.projectId, { path: ctx.filePath, content, version }, ac.signal)
       .catch(() => {
         if (inflightSync === task && lastSyncedContent === content) {
           lastSyncedContent = previousSyncedContent;
+          lastSyncedAltVersionId = previousAltVersionId;
         }
       })
       .finally(() => {
@@ -1385,8 +1346,12 @@ export function attachModelToBackendLsp(
   const flushSyncNow = (): Promise<void> => {
     if (disposed || model.isDisposed()) return Promise.resolve();
     cancelSync();
+    const currentAltVersionId = readAltVersionId();
+    if (currentAltVersionId !== null && currentAltVersionId === lastSyncedAltVersionId) {
+      return inflightSync ?? Promise.resolve();
+    }
     const currentContent = model.getValue();
-    return performSync(currentContent);
+    return performSync(currentContent, currentAltVersionId);
   };
 
   const scheduleSync = (content: string) => {

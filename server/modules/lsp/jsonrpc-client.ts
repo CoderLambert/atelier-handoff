@@ -487,6 +487,8 @@ export async function createStdioLspClient(options: {
   let supportsDocumentSymbols = false;
   let supportsDocumentColor = false;
   let supportsHover = false;
+  let supportsDefinition = false;
+  let supportsReferences = false;
   let supportsTypeDefinition = false;
   let supportsImplementation = false;
   let supportsDocumentHighlight = false;
@@ -623,6 +625,10 @@ export async function createStdioLspClient(options: {
         supportsDocumentSymbols = true;
       } else if (method === 'textDocument/hover') {
         supportsHover = true;
+      } else if (method === 'textDocument/definition') {
+        supportsDefinition = true;
+      } else if (method === 'textDocument/references') {
+        supportsReferences = true;
       } else if (method === 'textDocument/typeDefinition') {
         supportsTypeDefinition = true;
       } else if (method === 'textDocument/implementation') {
@@ -658,6 +664,10 @@ export async function createStdioLspClient(options: {
         supportsCompletionResolve = false;
       } else if (method === 'textDocument/hover') {
         supportsHover = false;
+      } else if (method === 'textDocument/definition') {
+        supportsDefinition = false;
+      } else if (method === 'textDocument/references') {
+        supportsReferences = false;
       } else if (method === 'textDocument/typeDefinition') {
         supportsTypeDefinition = false;
       } else if (method === 'textDocument/implementation') {
@@ -887,6 +897,8 @@ export async function createStdioLspClient(options: {
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
     supportsDocumentColor = Boolean(initResult.capabilities?.colorProvider);
     supportsHover = Boolean(initResult.capabilities?.hoverProvider);
+    supportsDefinition = Boolean(initResult.capabilities?.definitionProvider);
+    supportsReferences = Boolean(initResult.capabilities?.referencesProvider);
     supportsTypeDefinition = Boolean(initResult.capabilities?.typeDefinitionProvider);
     supportsImplementation = Boolean(initResult.capabilities?.implementationProvider);
     supportsDocumentHighlight = Boolean(initResult.capabilities?.documentHighlightProvider);
@@ -1219,6 +1231,18 @@ export async function createStdioLspClient(options: {
     },
 
     async getDefinition(relativePath, line, column, signal) {
+      if (disposed) return [];
+      if (!supportsDefinition && !serverHasStaticNavCapabilities) {
+        await waitForDynamicCapability(
+          () => supportsDefinition,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        );
+        if (signal?.aborted) {
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
+        }
+      }
+      if (disposed || !supportsDefinition) return [];
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
         (token) =>
@@ -1340,6 +1364,18 @@ export async function createStdioLspClient(options: {
     },
 
     async getReferences(relativePath, line, column, includeDeclaration = true, signal) {
+      if (disposed) return [];
+      if (!supportsReferences && !serverHasStaticNavCapabilities) {
+        await waitForDynamicCapability(
+          () => supportsReferences,
+          DYNAMIC_CAPABILITY_WAIT_MS,
+          signal,
+        );
+        if (signal?.aborted) {
+          throw signal.reason ?? new AppError('LSP_ABORTED', '请求已取消。', 499);
+        }
+      }
+      if (disposed || !supportsReferences) return [];
       await ensureFileOpened(relativePath);
       const raw = await sendCancellableRequest(
         (token) =>

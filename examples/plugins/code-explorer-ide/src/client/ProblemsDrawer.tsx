@@ -38,6 +38,8 @@ function splitDirAndName(filePath: string): { readonly dir: string; readonly nam
   return { dir: normalized.slice(0, slashIdx + 1), name: normalized.slice(slashIdx + 1) };
 }
 
+const splitLinesCache = new WeakMap<ReadonlyMap<string, string>, Map<string, readonly string[]>>();
+
 function extractLineSnippet(
   tabContentByPath: ReadonlyMap<string, string> | undefined,
   filePath: string,
@@ -46,7 +48,16 @@ function extractLineSnippet(
   if (!tabContentByPath || lineNumber < 1) return null;
   const content = tabContentByPath.get(filePath);
   if (!content) return null;
-  const lines = content.split(/\r?\n/);
+  let perMap = splitLinesCache.get(tabContentByPath);
+  if (!perMap) {
+    perMap = new Map();
+    splitLinesCache.set(tabContentByPath, perMap);
+  }
+  let lines = perMap.get(filePath);
+  if (!lines) {
+    lines = content.split(/\r?\n/);
+    perMap.set(filePath, lines);
+  }
   const raw = lines[lineNumber - 1];
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();

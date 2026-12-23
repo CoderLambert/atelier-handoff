@@ -167,7 +167,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   ): Promise<readonly LspLocation[]> => {
     const projectRoot = requireProjectRoot(projectId);
     const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-    const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+    const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
     const tasks: Array<Promise<readonly LspLocation[]>> = [];
     for (const client of activeClients) {
       const task = query(client, normalizedRelative);
@@ -442,6 +442,40 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     return active;
   };
 
+  const getClientsForNavigation = async (
+    projectId: string,
+    projectRoot: string,
+    absoluteFilePath: string,
+  ): Promise<LspBackendClient[]> => {
+    const matched = findAdaptersForPath(absoluteFilePath, projectId);
+    if (matched.length === 0) return [];
+    const ready: LspBackendClient[] = [];
+    const pending: LspServerAdapter[] = [];
+    for (const adapter of matched) {
+      if (!isServerEnabled(projectId, adapter.id)) continue;
+      const nearestRoot = await adapter.resolveRoot(absoluteFilePath, projectRoot);
+      if (!nearestRoot) continue;
+      const key = `${projectId}:${adapter.id}:${nearestRoot}`;
+      const existing = clients.get(key);
+      if (existing && existing.client.state === 'ready') {
+        existing.lastActivityAt = Date.now();
+        ready.push(existing.client);
+      } else {
+        pending.push(adapter);
+      }
+    }
+    if (ready.length > 0) {
+      // Warm auxiliary/unstarted adapters in the background without blocking ready navigation servers.
+      for (const adapter of pending) {
+        void getOrSpawnClientForAdapter(projectId, projectRoot, absoluteFilePath, adapter).catch(
+          () => undefined,
+        );
+      }
+      return ready;
+    }
+    return getOrSpawnClientsForPath(projectId, projectRoot, absoluteFilePath);
+  };
+
   const disposeMatchingClients = async (
     projectId: string | null,
     serverId: string,
@@ -593,7 +627,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
       if (activeClients.length === 0) return [];
       if (activeClients.length === 1) {
         const single = activeClients[0];
@@ -679,7 +713,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
       if (activeClients.length === 0) return [];
       if (activeClients.length === 1) {
         const single = activeClients[0];

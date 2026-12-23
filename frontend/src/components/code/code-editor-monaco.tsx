@@ -25,7 +25,8 @@ import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
-import { formatLspDocument } from '@/api/lsp';
+import { formatLspDocument, readProjectFileContent } from '@/api/lsp';
+import { createAtelierTextModelService, parseAtelierModelUri } from './monaco-text-model-service';
 import { hostToastStore } from '@components/ui/toast-store';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
@@ -244,6 +245,7 @@ export default function CodeEditorMonaco({
 
     if (
       !editor ||
+      !contentReady ||
       !projectId ||
       !filePath ||
       isExternalVirtualPath(filePath) ||
@@ -271,6 +273,7 @@ export default function CodeEditorMonaco({
       }
     };
   }, [
+    contentReady,
     dynamicLspRules,
     filePath,
     hasControlledDiagnostics,
@@ -313,6 +316,18 @@ export default function CodeEditorMonaco({
     const expectedUri = modelUri.toString();
     if (model.uri.toString() !== expectedUri) return;
     if (!contentReady && value.length === 0) return;
+    if (model.getValueLength() === 0 && value.length > 0) {
+      suppressExternalSyncRef.current = true;
+      try {
+        model.setValue(value);
+      } finally {
+        suppressExternalSyncRef.current = false;
+      }
+      if (!readOnlyRef.current) {
+        lspHandleRef.current?.scheduleSync(value);
+      }
+      return;
+    }
     const currentText = model.getValue();
     if (currentText === value) return;
 
@@ -632,17 +647,11 @@ export default function CodeEditorMonaco({
   }, [editorMounted, shortcutPrefs]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
-  const [vimOptions, setVimOptions] = useState<ResolvedVimExtensionOptions>(() => {
-    const cached = getCachedEditorExtensionsSnapshot(projectId);
-    return cached
-      ? resolveVimExtensionOptionsFromSnapshot(cached)
+  const vimOptions = useMemo<ResolvedVimExtensionOptions>(() => {
+    return extensionsSnapshot
+      ? resolveVimExtensionOptionsFromSnapshot(extensionsSnapshot)
       : defaultResolvedVimExtensionOptions;
-  });
-  useEffect(() => {
-    return subscribeEditorExtensionsSnapshot(projectId, (snapshot) => {
-      setVimOptions(resolveVimExtensionOptionsFromSnapshot(snapshot));
-    });
-  }, [projectId]);
+  }, [extensionsSnapshot]);
   const vimOptionsRef = useRef(vimOptions);
   vimOptionsRef.current = vimOptions;
 
@@ -866,6 +875,19 @@ export default function CodeEditorMonaco({
     [minimap, readOnly, wrapLines],
   );
 
+  const editorOverrideServices = useMemo(() => {
+    const monaco = monacoRef.current ?? monacoInstance;
+    return {
+      textModelService: createAtelierTextModelService<Monaco.Uri, Monaco.editor.ITextModel>({
+        getModel: (uri) => monaco.editor.getModel(uri) ?? null,
+        createModel: (text, lang, uri) => monaco.editor.createModel(text, lang, uri),
+        readProjectFile: (projId, relPath) => readProjectFileContent(projId, { path: relPath }),
+        resolveLanguageId: (relPath) => mapFilePathToMonacoLanguage(relPath),
+        parseAtelierUri: parseAtelierModelUri,
+      }),
+    };
+  }, [monacoInstance]);
+
   return (
     <div
       className={className ? `flex flex-col ${className}` : 'flex flex-col'}
@@ -878,11 +900,12 @@ export default function CodeEditorMonaco({
     >
       <div className="min-h-0 flex-1">
         <Editor
-          value={editorValue}
+          defaultValue={editorValue}
           path={modelPath}
           language={resolvedLanguage}
           theme={ATELIER_MONACO_THEME_NAME}
           height="100%"
+          overrideServices={editorOverrideServices}
           options={editorOptions}
           onMount={handleMount}
           onChange={(next) => {

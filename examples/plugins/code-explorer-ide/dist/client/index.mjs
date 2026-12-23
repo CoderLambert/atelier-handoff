@@ -11092,28 +11092,13 @@ function CodeViewerSurface({
   }, [sdk]);
   const [vimCheatsheetOpen, setVimCheatsheetOpen] = useState5(false);
   const [editorExtSnapshot, setEditorExtSnapshot] = useState5(null);
-  useEffect5(() => {
-    const extApi = sdk.workbench?.editorExtensions;
-    if (!extApi) return;
-    let cancelled = false;
-    const refresh = () => {
-      void extApi.list({ projectId }).then((res) => {
-        if (!cancelled && res.ok) setEditorExtSnapshot(res.data);
-      });
-    };
-    refresh();
-    const unsub = extApi.onDidChange?.(() => refresh(), { projectId });
-    return () => {
-      cancelled = true;
-      unsub?.();
-    };
-  }, [sdk, projectId]);
   const [languageOverrides, setLanguageOverrides] = useState5({});
   const [dynamicRules, setDynamicRules] = useState5([]);
   const [fileAssociations, setFileAssociations] = useState5({});
   useEffect5(() => {
     const extApi = sdk.workbench?.editorExtensions;
     if (!extApi) {
+      setEditorExtSnapshot(null);
       setDynamicRules([]);
       return;
     }
@@ -11121,6 +11106,7 @@ function CodeViewerSurface({
     const refresh = () => {
       void extApi.list({ projectId: projectId ?? null }).then((res) => {
         if (!active || !res.ok) return;
+        setEditorExtSnapshot(res.data);
         const nextRules = [];
         for (const item of res.data.items) {
           if (!item.manifest.custom || !item.effectiveEnabled) continue;
@@ -11140,10 +11126,10 @@ function CodeViewerSurface({
       });
     };
     refresh();
-    const unsub = extApi.onDidChange(() => refresh(), { projectId: projectId ?? null });
+    const unsub = extApi.onDidChange?.(() => refresh(), { projectId: projectId ?? null });
     return () => {
       active = false;
-      unsub();
+      unsub?.();
     };
   }, [projectId, sdk]);
   const [selection, setSelection] = useState5(null);
@@ -11680,10 +11666,14 @@ function CodeViewerSurface({
     },
     [actions, filePath, projectId]
   );
-  const lineCount = useMemo6(
-    () => content ? content.replace(/\r\n/gu, "\n").split("\n").length : 0,
-    [content]
-  );
+  const lineCount = useMemo6(() => {
+    if (!content) return 0;
+    let count = 1;
+    for (let i = 0; i < content.length; i += 1) {
+      if (content.charCodeAt(i) === 10) count += 1;
+    }
+    return count;
+  }, [content]);
   const saveTabContent = useCallback2(
     async (targetPath, textToSave, forceOverwrite = false, silent = false) => {
       const saveFn = sdk.workbench?.files?.saveContent;
@@ -19311,11 +19301,21 @@ function splitDirAndName(filePath) {
   if (slashIdx < 0) return { dir: "", name: normalized };
   return { dir: normalized.slice(0, slashIdx + 1), name: normalized.slice(slashIdx + 1) };
 }
+var splitLinesCache = /* @__PURE__ */ new WeakMap();
 function extractLineSnippet(tabContentByPath, filePath, lineNumber) {
   if (!tabContentByPath || lineNumber < 1) return null;
   const content = tabContentByPath.get(filePath);
   if (!content) return null;
-  const lines = content.split(/\r?\n/);
+  let perMap = splitLinesCache.get(tabContentByPath);
+  if (!perMap) {
+    perMap = /* @__PURE__ */ new Map();
+    splitLinesCache.set(tabContentByPath, perMap);
+  }
+  let lines = perMap.get(filePath);
+  if (!lines) {
+    lines = content.split(/\r?\n/);
+    perMap.set(filePath, lines);
+  }
   const raw = lines[lineNumber - 1];
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
