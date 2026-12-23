@@ -108,7 +108,7 @@ export function resolveRawMediaMimeType(filePath: string): string {
   return SAFE_MEDIA_MIME_BY_EXT[ext] ?? 'application/octet-stream';
 }
 
-function buildInlineContentDisposition(filePath: string): string {
+export function buildInlineContentDisposition(filePath: string): string {
   const name = basename(filePath) || 'file';
   const asciiFallback = name.replace(/[^a-zA-Z0-9._-]/gu, '_') || 'file';
   return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;

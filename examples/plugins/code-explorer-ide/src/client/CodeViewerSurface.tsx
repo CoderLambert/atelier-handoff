@@ -1439,7 +1439,7 @@ export function CodeViewerSurface({
                   <h3 className="ce-media-state-title">{basename(filePath)}</h3>
                   <p className="ce-media-state-desc">
                     {t('editor.mediaOversized', {
-                      size: formatBytes(fileSize),
+                      size: fileSize === 0 && mediaLoading ? '—' : formatBytes(fileSize),
                       limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES),
                     })}
                   </p>

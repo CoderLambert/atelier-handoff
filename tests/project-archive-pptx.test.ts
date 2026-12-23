@@ -18,11 +18,17 @@ import {
   normalizeSafeArchiveEntryPath,
   streamProjectArchiveEntry,
 } from '#server/http/projects/archive-preview.js';
+import { parsePaxRecords } from '#server/http/projects/archive-tar.js';
+import { buildArchiveTree } from '../frontend/src/components/preview/pro-archive-utils.js';
 import {
   DEFAULT_MAX_RAW_FILE_BYTES,
   resolveArchiveEntryMimeType,
   resolveRawMediaMimeType,
 } from '#server/http/projects/raw-file.js';
+
+function makeTempDir(): string {
+  return mkdtempSync(join(tmpdir(), 'atelier-archive-test-'));
+}
 
 function createTarBuffer(entries: Array<{ name: string; content: Buffer }>): Buffer {
   const blocks: Buffer[] = [];
@@ -76,10 +82,17 @@ async function runArchiveStreamRequest(
   directory: string,
   relativePath: string,
   entryPath: string,
+  maxEntryBytes?: number,
 ): Promise<{ status: number; headers: Record<string, string>; body: Buffer }> {
   const server = createServer(async (_req: IncomingMessage, res: ServerResponse) => {
     try {
-      await streamProjectArchiveEntry({ res, directory, relativePath, entryPath });
+      await streamProjectArchiveEntry({
+        res,
+        directory,
+        relativePath,
+        entryPath,
+        ...(maxEntryBytes !== undefined ? { maxEntryBytes } : {}),
+      });
     } catch (err) {
       const status =
         typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number'
@@ -101,6 +114,7 @@ async function runArchiveStreamRequest(
     });
     return { status: response.status, headers, body };
   } finally {
+    server.closeAllConnections?.();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
@@ -266,6 +280,162 @@ describe('project archive & PPTX inspection', () => {
       assert.equal(imgResp.status, 200);
       assert.equal(imgResp.headers['content-type'], 'image/png');
       assert.equal(imgResp.body.length, png1x1.length);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('archive & pptx security boundaries and contract tests', () => {
+  it('matches frontend buildArchiveTree contract directly with server listProjectArchiveEntries output', async () => {
+    const dir = makeTempDir();
+    try {
+      const zipPath = join(dir, 'contract.zip');
+      createZipViaPython(zipPath, {
+        'docs/intro.md': '# Contract',
+        'README.md': 'Root readme',
+      });
+      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'contract.zip' });
+      assert.equal(listing.entryCount, 2);
+      const tree = buildArchiveTree(listing.entries);
+      assert.equal(tree.length, 2);
+      assert.equal(tree[0]?.kind, 'dir');
+      assert.equal(tree[0]?.name, 'docs');
+      assert.equal(tree[0]?.children[0]?.kind, 'file');
+      assert.equal(tree[0]?.children[0]?.size, Buffer.byteLength('# Contract'));
+      assert.equal(tree[1]?.kind, 'file');
+      assert.equal(tree[1]?.name, 'README.md');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects zip/tar entry exceeding decompression cap with 413 FILE_TOO_LARGE', async () => {
+    const dir = makeTempDir();
+    try {
+      const zipPath = join(dir, 'bomb.zip');
+      createZipViaPython(zipPath, {
+        'big.txt': 'A'.repeat(4096),
+      });
+      const resp = await runArchiveStreamRequest(dir, 'bomb.zip', 'big.txt', 1024);
+      assert.equal(resp.status, 413);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips symlink entries inside .zip and .tar archives', async () => {
+    const dir = makeTempDir();
+    try {
+      const zipPath = join(dir, 'symlinks.zip');
+      const tarPath = join(dir, 'symlinks.tar.gz');
+      execFileSync('python3', [
+        '-c',
+        `
+import io, sys, tarfile, zipfile
+zp, tp = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(zp, 'w') as zf:
+    zf.writestr('safe.txt', 'ok')
+    info = zipfile.ZipInfo('link.txt')
+    info.create_system = 3
+    info.external_attr = (0o120777 << 16)
+    zf.writestr(info, '/etc/passwd')
+with tarfile.open(tp, 'w:gz') as tf:
+    data = b'ok'
+    ti = tarfile.TarInfo('safe.txt')
+    ti.size = len(data)
+    tf.addfile(ti, io.BytesIO(data))
+    si = tarfile.TarInfo('link.txt')
+    si.type = tarfile.SYMTYPE
+    si.linkname = '/etc/passwd'
+    tf.addfile(si)
+`,
+        zipPath,
+        tarPath,
+      ]);
+
+      const zipListing = await listProjectArchiveEntries({ directory: dir, relativePath: 'symlinks.zip' });
+      assert.deepEqual(zipListing.entries.map((e) => e.path), ['safe.txt']);
+      const zipLinkResp = await runArchiveStreamRequest(dir, 'symlinks.zip', 'link.txt');
+      assert.equal(zipLinkResp.status, 404);
+
+      const tarListing = await listProjectArchiveEntries({ directory: dir, relativePath: 'symlinks.tar.gz' });
+      assert.deepEqual(tarListing.entries.map((e) => e.path), ['safe.txt']);
+      const tarLinkResp = await runArchiveStreamRequest(dir, 'symlinks.tar.gz', 'link.txt');
+      assert.equal(tarLinkResp.status, 404);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('decodes multi-byte UTF-8 PAX CJK filenames and GNU LongLink paths accurately', async () => {
+    const paxLine = 'path=文档/平台产品介绍.md\n';
+    const byteLen = Buffer.byteLength(paxLine, 'utf8') + String(Buffer.byteLength(paxLine, 'utf8') + 3).length + 1;
+    const paxBuf = Buffer.from(`${byteLen} ${paxLine}`, 'utf8');
+    const parsed = parsePaxRecords(paxBuf);
+    assert.equal(parsed.path, '文档/平台产品介绍.md');
+
+    const dir = makeTempDir();
+    try {
+      const tarGzPath = join(dir, 'unicode-pax.tar.gz');
+      const longPath = `${'nested-directory-segment/'.repeat(5)}中文报告.md`;
+      execFileSync('python3', [
+        '-c',
+        `
+import io, sys, tarfile
+tp, lp = sys.argv[1], sys.argv[2]
+with tarfile.open(tp, 'w:gz', format=tarfile.PAX_FORMAT) as tf:
+    for name, content in [('文档/平台产品介绍.md', '# 中文 PAX'), (lp, 'long path ok')]:
+        data = content.encode('utf-8')
+        ti = tarfile.TarInfo(name)
+        ti.size = len(data)
+        tf.addfile(ti, io.BytesIO(data))
+`,
+        tarGzPath,
+        longPath,
+      ]);
+
+      const listing = await listProjectArchiveEntries({ directory: dir, relativePath: 'unicode-pax.tar.gz' });
+      const paths = listing.entries.map((e) => e.path);
+      assert.ok(paths.includes('文档/平台产品介绍.md'));
+      assert.ok(paths.includes(longPath));
+
+      const resp = await runArchiveStreamRequest(dir, 'unicode-pax.tar.gz', '文档/平台产品介绍.md');
+      assert.equal(resp.status, 200);
+      assert.equal(resp.body.toString('utf8'), '# 中文 PAX');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves OOXML package-relative /ppt/media paths and single-quoted non-self-closing Relationship tags', async () => {
+    const dir = makeTempDir();
+    try {
+      const pptxPath = join(dir, 'alt-rels.pptx');
+      const png1x1 = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      );
+      createZipViaPython(pptxPath, {
+        'ppt/slides/slide1.xml': `<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Alt Rels</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+        'ppt/slides/_rels/slide1.xml.rels': `<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/image' Target='/ppt/media/banner.png'></Relationship></Relationships>`,
+        'ppt/media/banner.png': png1x1,
+      });
+      const deck = await inspectProjectPptxDeck({ directory: dir, relativePath: 'alt-rels.pptx' });
+      assert.equal(deck.slides[0]?.title, 'Alt Rels');
+      assert.deepEqual(deck.slides[0]?.images, [{ entryPath: 'ppt/media/banner.png', name: 'banner.png' }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects corrupt zip and tar.gz archives cleanly', async () => {
+    const dir = makeTempDir();
+    try {
+      writeFileSync(join(dir, 'bad.zip'), 'not a real zip file');
+      writeFileSync(join(dir, 'bad.tar.gz'), 'not a real gzip file');
+      await assert.rejects(() => listProjectArchiveEntries({ directory: dir, relativePath: 'bad.zip' }));
+      await assert.rejects(() => listProjectArchiveEntries({ directory: dir, relativePath: 'bad.tar.gz' }));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

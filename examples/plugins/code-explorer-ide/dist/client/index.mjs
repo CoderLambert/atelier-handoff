@@ -10425,7 +10425,7 @@ function CodeViewerSurface({
         /* @__PURE__ */ jsx4(TriangleExclamationPoint, { size: 22, className: "ce-media-state-icon", "aria-hidden": "true" }),
         /* @__PURE__ */ jsx4("h3", { className: "ce-media-state-title", children: basename(filePath) }),
         /* @__PURE__ */ jsx4("p", { className: "ce-media-state-desc", children: t("editor.mediaOversized", {
-          size: formatBytes(fileSize),
+          size: fileSize === 0 && mediaLoading ? "\u2014" : formatBytes(fileSize),
           limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES)
         }) }),
         /* @__PURE__ */ jsxs4("div", { className: "ce-media-state-actions", children: [

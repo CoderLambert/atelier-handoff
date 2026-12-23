@@ -7,15 +7,16 @@
 export interface ArchiveEntryItem {
   readonly path: string;
   readonly name: string;
-  readonly kind: 'file' | 'dir';
+  readonly isDirectory: boolean;
   readonly size: number;
-  readonly compressedSize: number;
+  readonly compressedSize?: number;
+  readonly mtimeMs?: number;
 }
 
 export interface ArchiveListingResponse {
   readonly format: 'zip' | 'tar.gz' | 'tar';
   readonly totalSize: number;
-  readonly totalEntries: number;
+  readonly entryCount: number;
   readonly truncated: boolean;
   readonly entries: readonly ArchiveEntryItem[];
 }
@@ -142,7 +143,7 @@ export function buildArchiveTree(entries: readonly ArchiveEntryItem[]): readonly
       if (!segment) continue;
       currentPath = currentPath ? `${currentPath}/${segment}` : segment;
       const isLast = i === segments.length - 1;
-      const kind: 'dir' | 'file' = isLast ? entry.kind : 'dir';
+      const kind: 'dir' | 'file' = isLast ? (entry.isDirectory ? 'dir' : 'file') : 'dir';
 
       let existing = currentMap.get(segment);
       if (!existing) {
@@ -154,7 +155,7 @@ export function buildArchiveTree(entries: readonly ArchiveEntryItem[]): readonly
           childrenMap: new Map(),
         };
         currentMap.set(segment, existing);
-      } else if (isLast && entry.kind === 'file') {
+      } else if (isLast && !entry.isDirectory) {
         existing.kind = 'file';
         existing.size = entry.size;
       }
@@ -295,4 +296,21 @@ export function formatArchiveSize(bytes: number): string {
 export function clampPptxZoom(value: number): number {
   if (!Number.isFinite(value)) return 1;
   return Math.min(PPTX_MAX_ZOOM, Math.max(PPTX_MIN_ZOOM, Math.round(value * 100) / 100));
+}
+
+export async function extractHttpErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as {
+      readonly error?: { readonly message?: string } | string;
+      readonly message?: string;
+    };
+    if (typeof body.error === 'string' && body.error.trim()) return body.error.trim();
+    if (body.error && typeof body.error === 'object' && typeof body.error.message === 'string' && body.error.message.trim()) {
+      return body.error.message.trim();
+    }
+    if (typeof body.message === 'string' && body.message.trim()) return body.message.trim();
+  } catch {
+    // Non-JSON error body; fall back to HTTP status.
+  }
+  return `HTTP ${response.status}`;
 }

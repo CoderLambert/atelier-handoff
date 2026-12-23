@@ -4,7 +4,7 @@
  * @updated 2026-12-22T23:46:00-08:00
  */
 import type { Readable } from 'node:stream';
-import { basename, posix } from 'node:path';
+import { posix } from 'node:path';
 import yauzl, { type Entry as ZipEntry, type ZipFile } from 'yauzl';
 import { AppError } from '#shared/errors.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
@@ -82,12 +82,6 @@ export function normalizeSafeArchiveEntryPath(rawPath: string): string | null {
     return null;
   }
   return normalized;
-}
-
-export function buildEntryDisposition(entryPath: string): string {
-  const name = basename(entryPath) || 'entry';
-  const asciiFallback = name.replace(/[^a-zA-Z0-9._-]/gu, '_') || 'entry';
-  return `inline; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 export async function openVerifiedArchiveFile(directory: string, relativePath: string) {

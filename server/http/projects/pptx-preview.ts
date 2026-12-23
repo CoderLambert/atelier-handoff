@@ -1,7 +1,7 @@
 /**
  * @file 服务端只读 PPTX 演示文稿结构解析器。
- * @implementation 基于 yauzl.fromFd 仅按需读取轻量级幻灯片/备注/关系 XML（上限 2 MiB/条目、200 页），避免大体积 PPTX 导致浏览器或服务端 OOM。
- * @updated 2026-12-22T23:46:00-08:00
+ * @implementation 基于 yauzl.fromFd 按需读取轻量级幻灯片/备注/关系 XML（单条目上限 2 MiB、累计上限 24 MiB、最多 200 页），避免大体积 PPTX 导致 OOM。
+ * @updated 2026-12-22T23:55:00-08:00
  */
 import { posix } from 'node:path';
 import type { Entry as ZipEntry } from 'yauzl';
@@ -19,6 +19,8 @@ import {
   type PptxSlideImage,
   type PptxSlideItem,
 } from './archive-common.js';
+
+export const MAX_PPTX_TOTAL_XML_BYTES = 24 * 1024 * 1024;
 
 function decodeXmlEntities(input: string): string {
   return input
@@ -41,6 +43,46 @@ function decodeXmlEntities(input: string): string {
     });
 }
 
+/**
+ * Balanced top-level XML element extractor so nested `<a:tbl>` blocks never mis-parse
+ * or truncate outer tables.
+ */
+function extractTopLevelElements(
+  xml: string,
+  tagName: string,
+): { readonly blocks: string[]; readonly stripped: string } {
+  const blocks: string[] = [];
+  const strippedParts: string[] = [];
+  const tokenRe = new RegExp(`<(\\/?)${tagName}\\b[^>]*?(/?)>`, 'gu');
+  let depth = 0;
+  let blockStart = -1;
+  let lastStrippedPos = 0;
+
+  for (const match of xml.matchAll(tokenRe)) {
+    const idx = match.index ?? 0;
+    const isClosing = match[1] === '/';
+    const isSelfClosing = match[2] === '/';
+    const tokenEnd = idx + match[0].length;
+
+    if (!isClosing && !isSelfClosing) {
+      if (depth === 0) {
+        strippedParts.push(xml.slice(lastStrippedPos, idx));
+        blockStart = idx;
+      }
+      depth += 1;
+    } else if (isClosing && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && blockStart !== -1) {
+        blocks.push(xml.slice(blockStart, tokenEnd));
+        lastStrippedPos = tokenEnd;
+        blockStart = -1;
+      }
+    }
+  }
+  strippedParts.push(xml.slice(lastStrippedPos));
+  return { blocks, stripped: strippedParts.join('') };
+}
+
 function extractParagraphsFromXmlFragment(xml: string): string[] {
   const paragraphs: string[] = [];
   const pRegex = /<a:p\b[^>]*>([\s\S]*?)<\/a:p>/gu;
@@ -56,10 +98,9 @@ function extractParagraphsFromXmlFragment(xml: string): string[] {
   return paragraphs;
 }
 
-function extractTablesFromSlideXml(xml: string): string[][][] {
+function extractTablesFromBlocks(tableBlocks: readonly string[]): string[][][] {
   const tables: string[][][] = [];
-  for (const tblMatch of xml.matchAll(/<a:tbl\b[^>]*>([\s\S]*?)<\/a:tbl>/gu)) {
-    const tblXml = tblMatch[1] ?? '';
+  for (const tblXml of tableBlocks) {
     const rows: string[][] = [];
     for (const trMatch of tblXml.matchAll(/<a:tr\b[^>]*>([\s\S]*?)<\/a:tr>/gu)) {
       const trXml = trMatch[1] ?? '';
@@ -76,31 +117,43 @@ function extractTablesFromSlideXml(xml: string): string[][][] {
   return tables;
 }
 
+function resolveOoxmlSlideTarget(rawTarget: string): string | null {
+  if (/^[a-zA-Z]+:/u.test(rawTarget)) return null;
+  const resolved = rawTarget.startsWith('/')
+    ? posix.normalize(rawTarget.slice(1))
+    : posix.normalize(posix.join('ppt/slides', rawTarget));
+  return normalizeSafeArchiveEntryPath(resolved);
+}
+
+function parseRelationshipAttrs(relsXml: string): Array<{ type: string; target: string }> {
+  const results: Array<{ type: string; target: string }> = [];
+  // Matches both `<Relationship .../>` and `<Relationship ...></Relationship>` with single or double quotes.
+  const relRegex = /<Relationship\b([^>]*?)\/?>/gu;
+  for (const match of relRegex.exec ? relsXml.matchAll(relRegex) : []) {
+    const attrs = match[1] ?? '';
+    const typeMatch = /\bType=(?:"([^"]+)"|'([^']+)')/u.exec(attrs);
+    const targetMatch = /\bTarget=(?:"([^"]+)"|'([^']+)')/u.exec(attrs);
+    const type = typeMatch?.[1] ?? typeMatch?.[2] ?? '';
+    const target = targetMatch?.[1] ?? targetMatch?.[2] ?? '';
+    if (type && target) results.push({ type, target });
+  }
+  return results;
+}
+
 function extractRelsImageTargets(relsXml: string): string[] {
   const targets: string[] = [];
-  const relRegex = /<Relationship\b([^>]*?)\/>/gu;
-  for (const match of relsXml.matchAll(relRegex)) {
-    const attrs = match[1] ?? '';
-    const typeMatch = /\bType="([^"]+)"/u.exec(attrs);
-    const targetMatch = /\bTarget="([^"]+)"/u.exec(attrs);
-    if (!typeMatch?.[1]?.includes('/image') || !targetMatch?.[1]) continue;
-    const rawTarget = targetMatch[1];
-    if (/^[a-zA-Z]+:/u.test(rawTarget)) continue;
-    const resolved = posix.normalize(posix.join('ppt/slides', rawTarget));
-    const safe = normalizeSafeArchiveEntryPath(resolved);
+  for (const rel of parseRelationshipAttrs(relsXml)) {
+    if (!rel.type.includes('/image')) continue;
+    const safe = resolveOoxmlSlideTarget(rel.target);
     if (safe) targets.push(safe);
   }
   return targets;
 }
 
 function extractNotesRelTarget(relsXml: string): string | null {
-  for (const match of relsXml.matchAll(/<Relationship\b([^>]*?)\/>/gu)) {
-    const attrs = match[1] ?? '';
-    const typeMatch = /\bType="([^"]+)"/u.exec(attrs);
-    const targetMatch = /\bTarget="([^"]+)"/u.exec(attrs);
-    if (!typeMatch?.[1]?.includes('/notesSlide') || !targetMatch?.[1]) continue;
-    const resolved = posix.normalize(posix.join('ppt/slides', targetMatch[1]));
-    return normalizeSafeArchiveEntryPath(resolved);
+  for (const rel of parseRelationshipAttrs(relsXml)) {
+    if (!rel.type.includes('/notesSlide')) continue;
+    return resolveOoxmlSlideTarget(rel.target);
   }
   return null;
 }
@@ -126,6 +179,7 @@ export async function inspectProjectPptxDeck({
     const xmlTexts = new Map<string, string>();
     const existingEntries = new Set<string>();
     const slidePaths: Array<{ num: number; path: string }> = [];
+    let totalXmlBytes = 0;
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -150,21 +204,30 @@ export async function inspectProjectPptxDeck({
           existingEntries.add(normalized);
 
           const slideMatch = /^ppt\/slides\/slide(\d+)\.xml$/u.exec(normalized);
-          const isSlideRels = /^ppt\/slides\/_rels\/slide\d+\.xml\.rels$/u.test(normalized);
-          const isNotesXml = /^ppt\/notesSlides\/notesSlide\d+\.xml$/u.test(normalized);
+          const relsMatch = /^ppt\/slides\/_rels\/slide(\d+)\.xml\.rels$/u.exec(normalized);
+          const notesMatch = /^ppt\/notesSlides\/notesSlide(\d+)\.xml$/u.exec(normalized);
 
+          const entryNum = Number.parseInt(
+            slideMatch?.[1] ?? relsMatch?.[1] ?? notesMatch?.[1] ?? '0',
+            10,
+          );
           if (slideMatch) {
-            slidePaths.push({ num: Number.parseInt(slideMatch[1] ?? '0', 10), path: normalized });
+            slidePaths.push({ num: entryNum, path: normalized });
           }
 
-          if (
-            (slideMatch || isSlideRels || isNotesXml) &&
-            entry.uncompressedSize <= MAX_PPTX_XML_ENTRY_BYTES
-          ) {
+          const withinSlideBudget = entryNum > 0 && entryNum <= MAX_PPTX_SLIDES;
+          const withinByteBudget =
+            entry.uncompressedSize <= MAX_PPTX_XML_ENTRY_BYTES &&
+            totalXmlBytes + entry.uncompressedSize <= MAX_PPTX_TOTAL_XML_BYTES;
+
+          if ((slideMatch || relsMatch || notesMatch) && withinSlideBudget && withinByteBudget) {
             void openZipEntryReadStream(zipFile, entry)
               .then((stream) => readStreamLimited(stream, MAX_PPTX_XML_ENTRY_BYTES))
               .then((buf) => {
-                xmlTexts.set(normalized, buf.toString('utf8'));
+                if (totalXmlBytes + buf.byteLength <= MAX_PPTX_TOTAL_XML_BYTES) {
+                  totalXmlBytes += buf.byteLength;
+                  xmlTexts.set(normalized, buf.toString('utf8'));
+                }
                 zipFile.readEntry();
               })
               .catch((err) => done(err instanceof Error ? err : new Error(String(err))));
@@ -190,9 +253,11 @@ export async function inspectProjectPptxDeck({
       const relsPath = `ppt/slides/_rels/slide${slideMeta.num}.xml.rels`;
       const relsXml = xmlTexts.get(relsPath) ?? '';
 
-      // Remove tables before extracting body paragraphs so table cells aren't duplicated as loose paragraphs.
-      const tables = extractTablesFromSlideXml(slideXml);
-      const xmlWithoutTables = slideXml.replace(/<a:tbl\b[^>]*>[\s\S]*?<\/a:tbl>/gu, '');
+      const { blocks: tableBlocks, stripped: xmlWithoutTables } = extractTopLevelElements(
+        slideXml,
+        'a:tbl',
+      );
+      const tables = extractTablesFromBlocks(tableBlocks);
       const allParagraphs = extractParagraphsFromXmlFragment(xmlWithoutTables);
 
       const title = allParagraphs[0] ?? '';

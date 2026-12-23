@@ -5,12 +5,10 @@
  */
 import type { ServerResponse } from 'node:http';
 import { posix } from 'node:path';
-import { createGunzip } from 'node:zlib';
 import type { Entry as ZipEntry } from 'yauzl';
 import { AppError } from '#shared/errors.js';
-import { resolveArchiveEntryMimeType } from './raw-file.js';
+import { buildInlineContentDisposition, resolveArchiveEntryMimeType } from './raw-file.js';
 import {
-  buildEntryDisposition,
   detectArchiveFormat,
   isZipSymlink,
   MAX_ARCHIVE_ENTRIES,
@@ -24,7 +22,7 @@ import {
   type ArchiveEntryItem,
   type ArchiveListingResult,
 } from './archive-common.js';
-import { listTarEntries, scanTarStream } from './archive-tar.js';
+import { createBoundedTarInput, listTarEntries, scanTarStream } from './archive-tar.js';
 
 export {
   detectArchiveFormat,
@@ -131,11 +129,13 @@ export async function streamProjectArchiveEntry({
   directory,
   relativePath,
   entryPath,
+  maxEntryBytes = MAX_ARCHIVE_ENTRY_BYTES,
 }: {
   readonly res: ServerResponse;
   readonly directory: string;
   readonly relativePath: string;
   readonly entryPath: string;
+  readonly maxEntryBytes?: number;
 }): Promise<true> {
   const safeEntry = normalizeSafeArchiveEntryPath(entryPath);
   if (!safeEntry) {
@@ -172,18 +172,18 @@ export async function streamProjectArchiveEntry({
               zipFile.readEntry();
               return;
             }
-            if (entry.uncompressedSize > MAX_ARCHIVE_ENTRY_BYTES) {
+            if (entry.uncompressedSize > maxEntryBytes) {
               done(
                 new AppError(
                   'FILE_TOO_LARGE',
-                  `压缩包条目解压体积超过 ${Math.round(MAX_ARCHIVE_ENTRY_BYTES / (1024 * 1024))} MiB 限制。`,
+                  `压缩包条目解压体积超过 ${Math.max(1, Math.round(maxEntryBytes / (1024 * 1024)))} MiB 限制。`,
                   413,
                 ),
               );
               return;
             }
             void openZipEntryReadStream(zipFile, entry)
-              .then((stream) => readStreamLimited(stream, MAX_ARCHIVE_ENTRY_BYTES))
+              .then((stream) => readStreamLimited(stream, maxEntryBytes))
               .then((buf) => done(undefined, buf))
               .catch((err) => done(err instanceof Error ? err : new Error(String(err))));
           });
@@ -196,18 +196,23 @@ export async function streamProjectArchiveEntry({
       }
     } else {
       const stream = handle.createReadStream({ start: 0, autoClose: false });
-      const tarInput = format === 'tar.gz' ? stream.pipe(createGunzip()) : stream;
-      await scanTarStream(
-        tarInput,
-        (meta) => {
-          if (meta.path === safeEntry && meta.body !== undefined) {
-            content = meta.body;
-            return 'stop';
-          }
-          return 'continue';
-        },
-        safeEntry,
-      );
+      const bounded = createBoundedTarInput(stream, format);
+      try {
+        await scanTarStream(
+          bounded.input,
+          (meta) => {
+            if (meta.path === safeEntry && meta.body !== undefined) {
+              content = meta.body;
+              return 'stop';
+            }
+            return 'continue';
+          },
+          safeEntry,
+          maxEntryBytes,
+        );
+      } finally {
+        bounded.cleanup();
+      }
     }
 
     if (content === null) {
@@ -217,7 +222,7 @@ export async function streamProjectArchiveEntry({
     res.writeHead(200, {
       'Content-Type': resolveArchiveEntryMimeType(safeEntry),
       'Content-Length': content.byteLength,
-      'Content-Disposition': buildEntryDisposition(safeEntry),
+      'Content-Disposition': buildInlineContentDisposition(safeEntry),
       'Content-Security-Policy': "sandbox; default-src 'none'",
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',

@@ -1,9 +1,9 @@
 /**
  * @file 只读 TAR / TAR.GZ 流式扫描与单条目提取实现。
- * @implementation 支持 USTAR、GNU LongLink 与 PAX 扩展路径，跳过符号链接与非普通文件并强制条目数与解压体积上限。
- * @updated 2026-12-22T23:46:00-08:00
+ * @implementation 支持 USTAR、GNU base-256、GNU LongLink 与字节精确 UTF-8 PAX 扩展路径，跳过符号链接并强制元数据、累计解压与单条目体积上限。
+ * @updated 2026-12-22T23:55:00-08:00
  */
-import type { Readable } from 'node:stream';
+import { Transform, type Readable } from 'node:stream';
 import { posix } from 'node:path';
 import { createGunzip } from 'node:zlib';
 import { AppError } from '#shared/errors.js';
@@ -14,10 +14,11 @@ import {
   sortArchiveEntries,
   type ArchiveEntryItem,
   type ArchiveListingResult,
-  type SupportedArchiveFormat,
 } from './archive-common.js';
 
 const TAR_BLOCK_SIZE = 512;
+export const MAX_TAR_SPECIAL_HEADER_BYTES = 64 * 1024;
+export const MAX_TAR_DECOMPRESSED_BYTES = 512 * 1024 * 1024;
 
 function readTarString(buf: Buffer, offset: number, length: number): string {
   const slice = buf.subarray(offset, offset + length);
@@ -25,32 +26,88 @@ function readTarString(buf: Buffer, offset: number, length: number): string {
   return slice.subarray(0, zero === -1 ? slice.length : zero).toString('utf8');
 }
 
-function readTarOctal(buf: Buffer, offset: number, length: number): number {
+function readTarNumber(buf: Buffer, offset: number, length: number): number {
+  const first = buf[offset] ?? 0;
+  // GNU base-256 positive integer encoding (high bit 0x80 set, sign bit 0x40 clear).
+  if ((first & 0x80) !== 0) {
+    if ((first & 0x40) !== 0) return 0;
+    let value = first & 0x3f;
+    for (let i = 1; i < length; i += 1) {
+      value = value * 256 + (buf[offset + i] ?? 0);
+      if (!Number.isSafeInteger(value)) return 0;
+    }
+    return value;
+  }
   const raw = readTarString(buf, offset, length).trim();
   if (!raw) return 0;
   const parsed = Number.parseInt(raw, 8);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-function parsePaxRecords(data: Buffer): Record<string, string> {
+// POSIX.1-2001 PAX records count UTF-8 bytes; slice strictly by Buffer byte offsets.
+export function parsePaxRecords(data: Buffer): Record<string, string> {
   const out: Record<string, string> = {};
-  const text = data.toString('utf8');
   let cursor = 0;
-  while (cursor < text.length) {
-    const space = text.indexOf(' ', cursor);
+  while (cursor < data.length) {
+    const space = data.indexOf(0x20, cursor);
     if (space === -1) break;
-    const length = Number.parseInt(text.slice(cursor, space), 10);
-    if (!Number.isFinite(length) || length <= 0) break;
-    const record = text.slice(space + 1, cursor + length);
-    const eq = record.indexOf('=');
+    const lenStr = data.subarray(cursor, space).toString('ascii');
+    const length = Number.parseInt(lenStr, 10);
+    if (!Number.isFinite(length) || length <= space - cursor + 1) break;
+    const recordEnd = Math.min(cursor + length, data.length);
+    const payloadEnd =
+      recordEnd > space + 1 && data[recordEnd - 1] === 0x0a ? recordEnd - 1 : recordEnd;
+    const recordBuf = data.subarray(space + 1, payloadEnd);
+    const eq = recordBuf.indexOf(0x3d);
     if (eq !== -1) {
-      const key = record.slice(0, eq);
-      const value = record.slice(eq + 1).replace(/\n$/u, '');
+      const key = recordBuf.subarray(0, eq).toString('utf8');
+      const value = recordBuf.subarray(eq + 1).toString('utf8');
       out[key] = value;
     }
     cursor += length;
   }
   return out;
+}
+
+export function createBoundedTarInput(
+  source: Readable,
+  format: 'tar.gz' | 'tar',
+  maxDecompressedBytes = MAX_TAR_DECOMPRESSED_BYTES,
+): { readonly input: Readable; readonly cleanup: () => void } {
+  if (format === 'tar') {
+    return { input: source, cleanup: () => { if (!source.destroyed) source.destroy(); } };
+  }
+
+  const gunzip = createGunzip();
+  let totalBytes = 0;
+  const limiter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxDecompressedBytes) {
+        callback(new AppError('FILE_TOO_LARGE', `压缩包累计解压体积超过 ${Math.round(maxDecompressedBytes / (1024 * 1024))} MiB 限制。`, 413));
+        return;
+      }
+      callback(null, chunk);
+    },
+  });
+
+  const forwardError = (err: Error) => {
+    if (!limiter.destroyed) limiter.destroy(err);
+  };
+  source.once('error', forwardError);
+  gunzip.once('error', forwardError);
+  source.pipe(gunzip).pipe(limiter);
+
+  return {
+    input: limiter,
+    cleanup: () => {
+      source.unpipe(gunzip);
+      gunzip.unpipe(limiter);
+      if (!limiter.destroyed) limiter.destroy();
+      if (!gunzip.destroyed) gunzip.destroy();
+      if (!source.destroyed) source.destroy();
+    },
+  };
 }
 
 export async function scanTarStream(
@@ -63,6 +120,7 @@ export async function scanTarStream(
     body?: Buffer;
   }) => 'continue' | 'stop',
   collectTargetPath?: string,
+  maxEntryBytes = MAX_ARCHIVE_ENTRY_BYTES,
 ): Promise<void> {
   let pending = Buffer.alloc(0);
   let state: 'header' | 'body' | 'skip' = 'header';
@@ -86,7 +144,6 @@ export async function scanTarStream(
         const header = pending.subarray(0, TAR_BLOCK_SIZE);
         pending = pending.subarray(TAR_BLOCK_SIZE);
 
-        // Two consecutive zero blocks mark end-of-archive.
         if (header.every((byte) => byte === 0)) {
           stopped = true;
           return;
@@ -96,13 +153,16 @@ export async function scanTarStream(
         const nameField = readTarString(header, 0, 100);
         const prefixField = readTarString(header, 345, 155);
         const rawName = prefixField ? `${prefixField}/${nameField}` : nameField;
-        const headerSize = readTarOctal(header, 124, 12);
+        const headerSize = readTarNumber(header, 124, 12);
         const paxSizeRaw = pendingPax.size ? Number.parseInt(pendingPax.size, 10) : Number.NaN;
         const size = Number.isSafeInteger(paxSizeRaw) && paxSizeRaw >= 0 ? paxSizeRaw : headerSize;
-        const mtimeSec = readTarOctal(header, 136, 12);
+        const mtimeSec = readTarNumber(header, 136, 12);
         const pad = (TAR_BLOCK_SIZE - (size % TAR_BLOCK_SIZE)) % TAR_BLOCK_SIZE;
 
         if (typeFlag === 'L' || typeFlag === 'x') {
+          if (size > MAX_TAR_SPECIAL_HEADER_BYTES) {
+            throw new AppError('FILE_TOO_LARGE', 'TAR 扩展元数据体积超出安全限制。', 413);
+          }
           specialKind = typeFlag === 'L' ? 'longlink' : 'pax';
           bodyChunks = [];
           remainingBody = size;
@@ -134,10 +194,10 @@ export async function scanTarStream(
 
         const shouldCollect =
           !isDirectory && collectTargetPath !== undefined && normalized === collectTargetPath;
-        if (shouldCollect && size > MAX_ARCHIVE_ENTRY_BYTES) {
+        if (shouldCollect && size > maxEntryBytes) {
           throw new AppError(
             'FILE_TOO_LARGE',
-            `压缩包条目解压体积超过 ${Math.round(MAX_ARCHIVE_ENTRY_BYTES / (1024 * 1024))} MiB 限制。`,
+            `压缩包条目解压体积超过 ${Math.max(1, Math.round(maxEntryBytes / (1024 * 1024)))} MiB 限制。`,
             413,
           );
         }
@@ -156,8 +216,7 @@ export async function scanTarStream(
           remainingBody = size;
           remainingPad = pad;
           if (size === 0) {
-            const decision = onEntry({ ...meta, body: Buffer.alloc(0) });
-            if (decision === 'stop') {
+            if (onEntry({ ...meta, body: Buffer.alloc(0) }) === 'stop') {
               stopped = true;
               return;
             }
@@ -166,8 +225,7 @@ export async function scanTarStream(
             state = 'body';
           }
         } else {
-          const decision = onEntry(meta);
-          if (decision === 'stop') {
+          if (onEntry(meta) === 'stop') {
             stopped = true;
             return;
           }
@@ -180,9 +238,7 @@ export async function scanTarStream(
         const toDrop = Math.min(pending.length, remainingBody);
         pending = pending.subarray(toDrop);
         remainingBody -= toDrop;
-        if (remainingBody === 0) {
-          state = 'header';
-        }
+        if (remainingBody === 0) state = 'header';
       } else {
         if (pending.length === 0) return;
         const toTake = Math.min(pending.length, remainingBody);
@@ -239,7 +295,6 @@ export async function scanTarStream(
       }
     });
     input.once('end', () => done());
-    input.once('close', () => done());
     input.once('error', (err) => done(err instanceof Error ? err : new Error(String(err))));
   });
 }
@@ -248,25 +303,30 @@ export async function listTarEntries(
   stream: Readable,
   format: 'tar.gz' | 'tar',
   totalSize: number,
+  maxDecompressedBytes = MAX_TAR_DECOMPRESSED_BYTES,
 ): Promise<ArchiveListingResult> {
   const entries: ArchiveEntryItem[] = [];
   let truncated = false;
-  const tarInput = format === 'tar.gz' ? stream.pipe(createGunzip()) : stream;
+  const bounded = createBoundedTarInput(stream, format, maxDecompressedBytes);
 
-  await scanTarStream(tarInput, (meta) => {
-    if (entries.length >= MAX_ARCHIVE_ENTRIES) {
-      truncated = true;
-      return 'stop';
-    }
-    entries.push({
-      path: meta.path,
-      name: posix.basename(meta.path),
-      isDirectory: meta.isDirectory,
-      size: meta.size,
-      mtimeMs: meta.mtimeMs,
+  try {
+    await scanTarStream(bounded.input, (meta) => {
+      if (entries.length >= MAX_ARCHIVE_ENTRIES) {
+        truncated = true;
+        return 'stop';
+      }
+      entries.push({
+        path: meta.path,
+        name: posix.basename(meta.path),
+        isDirectory: meta.isDirectory,
+        size: meta.size,
+        mtimeMs: meta.mtimeMs,
+      });
+      return 'continue';
     });
-    return 'continue';
-  });
+  } finally {
+    bounded.cleanup();
+  }
 
   return {
     format,
@@ -276,4 +336,3 @@ export async function listTarEntries(
     entries: sortArchiveEntries(entries),
   };
 }
-

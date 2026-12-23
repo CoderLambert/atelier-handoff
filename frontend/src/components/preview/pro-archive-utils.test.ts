@@ -37,9 +37,9 @@ describe('pro-archive-utils', () => {
 
   it('builds a sorted archive tree synthesizing parent folders', () => {
     const tree = buildArchiveTree([
-      { path: 'README.md', name: 'README.md', kind: 'file', size: 120, compressedSize: 80 },
-      { path: 'src/b.ts', name: 'b.ts', kind: 'file', size: 200, compressedSize: 100 },
-      { path: 'src/a.ts', name: 'a.ts', kind: 'file', size: 100, compressedSize: 50 },
+      { path: 'README.md', name: 'README.md', isDirectory: false, size: 120, compressedSize: 80 },
+      { path: 'src/b.ts', name: 'b.ts', isDirectory: false, size: 200, compressedSize: 100 },
+      { path: 'src/a.ts', name: 'a.ts', isDirectory: false, size: 100, compressedSize: 50 },
     ]);
     assert.equal(tree.length, 2);
     assert.equal(tree[0]?.kind, 'dir');
@@ -54,8 +54,8 @@ describe('pro-archive-utils', () => {
 
   it('filters entries, classifies preview kinds, formats sizes, and clamps zoom', () => {
     const entries = [
-      { path: 'docs/guide.md', name: 'guide.md', kind: 'file' as const, size: 10, compressedSize: 5 },
-      { path: 'assets/logo.png', name: 'logo.png', kind: 'file' as const, size: 20, compressedSize: 15 },
+      { path: 'docs/guide.md', name: 'guide.md', isDirectory: false as const, size: 10, compressedSize: 5 },
+      { path: 'assets/logo.png', name: 'logo.png', isDirectory: false as const, size: 20, compressedSize: 15 },
     ];
     assert.equal(filterArchiveEntries(entries, 'GUIDE').length, 1);
     assert.equal(filterArchiveEntries(entries, '   ').length, 2);

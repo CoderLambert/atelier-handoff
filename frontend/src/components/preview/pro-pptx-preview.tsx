@@ -24,6 +24,7 @@ import {
   clampPptxZoom,
   deriveProjectArchiveEntryUrl,
   deriveProjectPptxUrl,
+  extractHttpErrorMessage,
   formatArchiveSize,
   PPTX_MAX_ZOOM,
   PPTX_MIN_ZOOM,
@@ -74,7 +75,7 @@ export default function ProPptxPreview({
       try {
         const response = await fetch(pptxUrl, { signal: controller.signal });
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          throw new Error(await extractHttpErrorMessage(response));
         }
         const deck = (await response.json()) as PptxDeckResponse;
         if (canceled || controller.signal.aborted) return;

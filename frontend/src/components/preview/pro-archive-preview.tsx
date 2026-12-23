@@ -30,6 +30,7 @@ import {
   classifyArchiveEntryPreviewKind,
   deriveProjectArchiveEntryUrl,
   deriveProjectArchiveListUrl,
+  extractHttpErrorMessage,
   filterArchiveEntries,
   formatArchiveSize,
   type ArchiveEntryItem,
@@ -62,7 +63,7 @@ type EntryTextState =
   | { readonly status: 'ready'; readonly content: string };
 
 function pickInitialEntry(entries: readonly ArchiveEntryItem[]): ArchiveEntryItem | null {
-  const files = entries.filter((entry) => entry.kind === 'file');
+  const files = entries.filter((entry) => !entry.isDirectory);
   if (files.length === 0) return null;
   const readme = files.find((entry) => /(^|\/)readme(\.[a-z0-9]+)?$/iu.test(entry.path));
   if (readme) return readme;
@@ -167,7 +168,7 @@ export default function ProArchivePreview({
       try {
         const response = await fetch(listUrl, { signal: controller.signal });
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          throw new Error(await extractHttpErrorMessage(response));
         }
         const listing = (await response.json()) as ArchiveListingResponse;
         if (canceled || controller.signal.aborted) return;
@@ -370,7 +371,7 @@ export default function ProArchivePreview({
         <div className="atelier-pro-archive__meta">
           <FileArchive className="size-4 shrink-0" />
           <span className="atelier-pro-archive__badge">{listing.format.toUpperCase()}</span>
-          <span>{t('preview.archiveEntriesCount', { count: listing.totalEntries })}</span>
+          <span>{t('preview.archiveEntriesCount', { count: listing.entryCount })}</span>
           <span className="opacity-70">{formatArchiveSize(listing.totalSize)}</span>
           {listing.truncated ? (
             <span className="atelier-pro-archive__badge">{t('preview.archiveTruncated')}</span>
