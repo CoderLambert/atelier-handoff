@@ -53,6 +53,11 @@ const MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   ods: 'application/vnd.oasis.opendocument.spreadsheet',
   csv: 'text/csv',
   tsv: 'text/tab-separated-values',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  zip: 'application/zip',
+  tar: 'application/x-tar',
+  tgz: 'application/gzip',
+  gz: 'application/gzip',
 });
 
 function getLowerExtension(name: string): string {
@@ -82,6 +87,21 @@ function inferUrlMediaMeta(
   }
   if (ext === 'tsv') {
     return { mimeType: mimeType || 'text/tab-separated-values', fileType: 'xlsx' };
+  }
+  const lowerName = (name.split(/[?#]/u)[0] ?? name).toLowerCase();
+  if (lowerName.endsWith('.tar.gz') || ext === 'tgz' || ext === 'tar' || ext === 'zip') {
+    return {
+      mimeType: mimeType || MEDIA_MIME_BY_EXT[ext] || 'application/zip',
+      fileType: 'zip',
+    };
+  }
+  if (ext === 'pptx') {
+    return {
+      mimeType:
+        mimeType ||
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      fileType: 'pptx',
+    };
   }
   const detected = detectFileType(name, mimeType);
   if (detected !== 'unknown') {
@@ -134,6 +154,20 @@ export function previewRegistry() {
       priority: 120,
       match: (file) => file.fileType === 'docx',
       load: () => import('./pro-docx-preview'),
+    },
+    {
+      id: 'atelier.pro-pptx',
+      name: 'Pro PPTX Preview',
+      priority: 120,
+      match: (file) => file.fileType === 'pptx',
+      load: () => import('./pro-pptx-preview'),
+    },
+    {
+      id: 'atelier.pro-archive',
+      name: 'Pro Archive Preview',
+      priority: 120,
+      match: (file) => file.fileType === 'zip',
+      load: () => import('./pro-archive-preview'),
     },
     {
       id: 'atelier.spreadsheet',

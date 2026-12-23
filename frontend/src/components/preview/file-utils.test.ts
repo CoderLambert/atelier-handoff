@@ -140,3 +140,25 @@ test('toFileInfo and previewRegistry route docx, xlsx, xls, xlsm, ods, csv, and 
   assert.equal(dirtyTsv.fileType, 'xlsx');
   assert.equal(registry.resolve(dirtyTsv)?.id, 'atelier.spreadsheet');
 });
+
+test('toFileInfo and previewRegistry route zip, tar.gz, tgz, tar, and pptx to pro adapters', () => {
+  const registry = previewRegistry();
+
+  for (const name of ['docs.md.zip', 'gitlabRepo.tar.gz', 'backup.tgz', 'release.tar']) {
+    const info = toFileInfo({
+      name,
+      size: 4096,
+      url: `/api/projects/p1/files/raw?path=${encodeURIComponent(name)}`,
+    });
+    assert.equal(info.fileType, 'zip', `expected zip fileType for ${name}`);
+    assert.equal(registry.resolve(info)?.id, 'atelier.pro-archive', `expected pro-archive for ${name}`);
+  }
+
+  const pptx = toFileInfo({
+    name: '平台产品介绍.pptx',
+    size: 106_141_950,
+    url: '/api/projects/p1/files/raw?path=%E5%B9%B3%E5%8F%B0%E4%BA%A7%E5%93%81%E4%BB%8B%E7%BB%8D.pptx',
+  });
+  assert.equal(pptx.fileType, 'pptx');
+  assert.equal(registry.resolve(pptx)?.id, 'atelier.pro-pptx');
+});

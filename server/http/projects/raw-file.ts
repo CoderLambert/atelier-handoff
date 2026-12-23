@@ -9,7 +9,7 @@ import { AppError } from '#shared/errors.js';
 import { resolveProjectReadTarget } from '#server/infra/attachments/files.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
 
-export const DEFAULT_MAX_RAW_FILE_BYTES = 100 * 1024 * 1024;
+export const DEFAULT_MAX_RAW_FILE_BYTES = 500 * 1024 * 1024;
 
 const SAFE_MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   '.png': 'image/png',
@@ -37,7 +37,71 @@ const SAFE_MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
   '.csv': 'text/csv; charset=utf-8',
   '.tsv': 'text/tab-separated-values; charset=utf-8',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.zip': 'application/zip',
+  '.tar': 'application/x-tar',
+  '.gz': 'application/gzip',
+  '.tgz': 'application/gzip',
 });
+
+const SAFE_ARCHIVE_TEXT_EXTS = new Set([
+  '.txt',
+  '.md',
+  '.markdown',
+  '.json',
+  '.jsonl',
+  '.yml',
+  '.yaml',
+  '.toml',
+  '.ini',
+  '.cfg',
+  '.conf',
+  '.env',
+  '.xml',
+  '.html',
+  '.htm',
+  '.css',
+  '.scss',
+  '.less',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.mts',
+  '.cts',
+  '.jsx',
+  '.tsx',
+  '.vue',
+  '.svelte',
+  '.py',
+  '.rb',
+  '.go',
+  '.rs',
+  '.java',
+  '.kt',
+  '.c',
+  '.cpp',
+  '.h',
+  '.hpp',
+  '.cs',
+  '.php',
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.sql',
+  '.graphql',
+  '.log',
+]);
+
+export function resolveArchiveEntryMimeType(entryPath: string): string {
+  const ext = extname(entryPath).toLowerCase();
+  const mediaMime = SAFE_MEDIA_MIME_BY_EXT[ext];
+  if (mediaMime) return mediaMime;
+  if (ext === '.json') return 'application/json; charset=utf-8';
+  if (ext === '.md' || ext === '.markdown') return 'text/markdown; charset=utf-8';
+  if (SAFE_ARCHIVE_TEXT_EXTS.has(ext)) return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
+}
 
 export function resolveRawMediaMimeType(filePath: string): string {
   const ext = extname(filePath).toLowerCase();

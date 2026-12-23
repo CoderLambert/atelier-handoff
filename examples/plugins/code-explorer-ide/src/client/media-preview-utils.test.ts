@@ -194,3 +194,30 @@ test('classifyEditorFile and resolveAvailableViewers support docx, excel spreads
     [BUILTIN_VIEWER_MEDIA, BUILTIN_VIEWER_CODE],
   );
 });
+
+test('classifyEditorFile supports 500 MiB cap, pptx, zip/tar.gz/tgz/tar archives, and binary fallback', () => {
+  assert.equal(MAX_INLINE_MEDIA_PREVIEW_BYTES, 500 * 1024 * 1024);
+
+  const pptx = classifyEditorFile('平台产品介绍.pptx');
+  assert.equal(pptx.kind, 'pptx');
+  assert.equal(pptx.isMedia, true);
+  assert.equal(pptx.exemptFromSizeLimit, true);
+  assert.equal(pptx.previewFileType, 'pptx');
+
+  for (const name of ['docs.md.zip', 'gitlabRepo.tar.gz', 'backup.tgz', 'release.tar']) {
+    const info = classifyEditorFile(name);
+    assert.equal(info.kind, 'archive', `expected archive for ${name}`);
+    assert.equal(info.isMedia, true);
+    assert.equal(info.exemptFromSizeLimit, true);
+    assert.equal(info.previewFileType, 'zip');
+  }
+  assert.equal(extractFileExtension('gitlabRepo.tar.gz'), 'tar.gz');
+
+  for (const name of ['legacy.ppt', 'installer.dmg', 'font.woff2', 'module.wasm', 'bundle.7z']) {
+    const info = classifyEditorFile(name);
+    assert.equal(info.kind, 'binary', `expected binary for ${name}`);
+    assert.equal(info.isMedia, true);
+    assert.equal(info.exemptFromSizeLimit, true);
+    assert.equal(info.previewFileType, undefined);
+  }
+});

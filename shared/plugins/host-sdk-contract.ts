@@ -329,6 +329,8 @@ export interface AtelierHostFilePreviewProps {
     | 'audio'
     | 'pdf'
     | 'docx'
+    | 'pptx'
+    | 'zip'
     | 'xlsx'
     | 'xls'
     | 'markdown'
