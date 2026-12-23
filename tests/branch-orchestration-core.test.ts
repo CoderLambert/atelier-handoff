@@ -390,4 +390,63 @@ describe('runCloudGitPreflight', () => {
     assert.equal(result.ok, false);
     assert.equal(result.issues[0]?.code, 'GIT_COMMAND_FAILED');
   });
+
+  test('shell-quotes parentBranch and remoteName in suggestedCommand when metacharacters appear', async () => {
+    const result = await runCloudGitPreflight({
+      repoPath: '/repo',
+      parentBranch: 'feat/$(id)',
+      remoteName: "origin's",
+      runGit: async (args) => {
+        if (args[0] === 'rev-parse' && args.at(-1) === 'refs/heads/feat/$(id)') {
+          return { exitCode: 0, stdout: 'cccccccccccccccccccccccccccccccccccccccc\n', stderr: '' };
+        }
+        if (args[0] === 'rev-parse' && args.at(-1) === "refs/remotes/origin's/feat/$(id)") {
+          return { exitCode: 128, stdout: '', stderr: 'fatal: Needed a single revision' };
+        }
+        throw new Error(`unexpected git args: ${args.join(' ')}`);
+      },
+    });
+
+    assert.equal(result.ok, false);
+    assert.equal(result.issues[0]?.code, 'REMOTE_BRANCH_MISSING');
+    assert.equal(result.issues[0]?.suggestedCommand, "git push -u 'origin'\\''s' 'feat/$(id)'");
+  });
+
+  test('rejects invalid git ref formats such as .., @{, HEAD, and .lock', async () => {
+    for (const invalid of [
+      'HEAD',
+      'feat..bar',
+      'feat/@{1}',
+      'feat/a:b',
+      'feat/a.lock',
+      'feat//bar',
+    ]) {
+      const result = await runCloudGitPreflight({
+        repoPath: '/repo',
+        parentBranch: invalid,
+        runGit: async () => {
+          throw new Error('should not invoke git for invalid ref');
+        },
+      });
+      assert.equal(result.ok, false, `expected ${invalid} to fail`);
+      assert.equal(
+        result.issues[0]?.code,
+        'GIT_COMMAND_FAILED',
+        `expected GIT_COMMAND_FAILED for ${invalid}`,
+      );
+    }
+  });
+});
+
+describe('conflict-radar ReDoS resistance', () => {
+  test('handles pathological wildcard segments in linear time without backtracking hang', () => {
+    const start = Date.now();
+    const result = patternsOverlap(`a${'*a'.repeat(25)}`, `${'a'.repeat(30)}b`);
+    const elapsedMs = Date.now() - start;
+    assert.equal(result, false);
+    assert.ok(elapsedMs < 100, `expected <100ms, took ${elapsedMs}ms`);
+    assert.equal(patternsOverlap('a*b*c', 'axxxbyyyc'), true);
+    assert.equal(patternsOverlap('file?.ts', 'file?.ts'), true);
+    assert.equal(patternsOverlap('file?.ts', 'fileA.ts'), false);
+  });
 });

@@ -373,6 +373,33 @@ export const browser = {
   'branchWaves.status.verified': ['已验收', 'Verified'],
   'branchWaves.status.needs_human_review': ['待人工复核', 'Needs review'],
   'branchWaves.status.merged': ['已合并', 'Merged'],
+  'branchWaves.verifyTask': ['单分支验收', 'Verify branch'],
+  'branchWaves.verifyingTask': ['验收中…', 'Verifying…'],
+  'branchWaves.outOfScopeBadge': ['越界 {{count}} 处', '{{count}} out-of-scope'],
+  'branchWaves.lockfileChanged': ['依赖锁文件已变更', 'Lockfile changed'],
+  'branchWaves.dryRunMerge': ['预合并检测', 'Dry-run merge'],
+  'branchWaves.dryRunningMerge': ['预合并检测中…', 'Running dry-run…'],
+  'branchWaves.dryRunOk': [
+    'Dry-Run 预合并通过（{{count}} 条分支零冲突，未改动 {{branch}}）',
+    'Dry-run merge passed ({{count}} branches clean; {{branch}} untouched)',
+  ],
+  'branchWaves.dryRunConflict': [
+    'Dry-Run 预合并检测到冲突，未改动 {{branch}}',
+    'Dry-run merge detected conflicts; {{branch}} untouched',
+  ],
+  'branchWaves.mergeToParent': ['合并到父分支', 'Merge to parent'],
+  'branchWaves.mergingToParent': ['正在合并…', 'Merging…'],
+  'branchWaves.rollbackMerge': ['Revert 回滚', 'Rollback (revert)'],
+  'branchWaves.rollingBackMerge': ['正在回滚…', 'Rolling back…'],
+  'branchWaves.checkpointCommit': ['检查点 {{sha}}', 'Checkpoint {{sha}}'],
+  'branchWaves.mergeSuccess': [
+    '已合并 {{count}} 条分支到 {{branch}}（Checkpoint: {{sha}}）',
+    'Merged {{count}} branches into {{branch}} (Checkpoint: {{sha}})',
+  ],
+  'branchWaves.rollbackSuccess': [
+    '已通过 git revert -m 1 安全回滚 {{count}} 个合并提交',
+    'Safely reverted {{count}} merge commits via git revert -m 1',
+  ],
   'branchWaves.status.closed': ['已关闭', 'Closed'],
   'branchWaves.status.failed': ['失败', 'Failed'],
 } as const;

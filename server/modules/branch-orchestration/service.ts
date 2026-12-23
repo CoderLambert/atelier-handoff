@@ -11,11 +11,19 @@ import type {
   BranchWaveDetail,
   CreateBranchTaskInput,
   CreateWaveRequest,
+  DryRunMergeWaveRequest,
+  DryRunMergeWaveResponse,
   GitPreflightResult,
   LaunchWaveCloudTasksRequest,
   LaunchWaveCloudTasksResponse,
+  MergeWaveRequest,
+  MergeWaveResponse,
   OrchestrationWave,
   OrchestrationWaveStatus,
+  RollbackWaveMergeRequest,
+  RollbackWaveMergeResponse,
+  VerifyBranchTaskRequest,
+  VerifyBranchTaskResponse,
 } from '#shared/branch-orchestration/index.js';
 import type { CloudSessionLaunchResultItem } from '#shared/desktop/cloud-sessions.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
@@ -29,12 +37,21 @@ import {
 } from '#server/modules/cloud-sessions/index.js';
 import { detectWaveConflicts } from './conflict-radar.js';
 import { runCloudGitPreflight } from './git-preflight.js';
+import { isValidGitRefName } from './git-ref.js';
+import {
+  dryRunMergeWave as runDryRunMergeWave,
+  mergeWaveToParent,
+  rollbackWaveMerge as runRollbackWaveMerge,
+} from './merge-coordinator.js';
+import { runBranchPreviewVerification } from './preview-runner.js';
 
-const safeGitRefToken = /^[^\s\0]+$/;
-
-function isValidRefToken(value: string): boolean {
-  return value.length > 0 && !value.startsWith('-') && safeGitRefToken.test(value);
-}
+const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
+  'draft',
+  'conflict_blocked',
+  'failed',
+  'fallback_clipboard',
+  'needs_human_auth',
+]);
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -58,6 +75,7 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 export interface BranchOrchestrationServiceDeps {
   readonly repo: BranchOrchestrationRepository;
   readonly resolveProjectRoot: (projectId: string) => string | null;
+  readonly resolveWorktreeRoot?: () => string;
   readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
   readonly runPreflight?: (options: {
     repoPath: string;
@@ -178,8 +196,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   }
 
   async function createWave(input: CreateWaveRequest): Promise<BranchWaveDetail> {
-    if (!isValidRefToken(input.parentBranch)) {
+    if (!isValidGitRefName(input.parentBranch)) {
       throw new AppError('GIT_INVALID_BRANCH', `无效的父分支名称：${input.parentBranch}`, 400);
+    }
+    for (const task of input.tasks) {
+      if (!isValidGitRefName(task.branchName)) {
+        throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${task.branchName}`, 400);
+      }
     }
     const repoPath = requireProjectRoot(input.projectId);
     const baseCommit = await resolveBaseCommit(repoPath, input.parentBranch);
@@ -228,17 +251,10 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       conflictedIds.add(conflict.taskBId);
     }
 
-    deps.repo.createWave(wave);
-    try {
-      for (const task of initialTasks) {
-        deps.repo.upsertTask(
-          conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' } : task,
-        );
-      }
-    } catch (error) {
-      deps.repo.deleteWave(input.projectId, waveId);
-      throw error;
-    }
+    const preparedTasks = initialTasks.map((task) =>
+      conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' as const } : task,
+    );
+    deps.repo.createWaveWithTasks(wave, preparedTasks);
 
     return buildWaveDetail(wave);
   }
@@ -274,6 +290,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     waveId: string,
     input: CreateBranchTaskInput,
   ): BranchWaveDetail {
+    if (!isValidGitRefName(input.branchName)) {
+      throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${input.branchName}`, 400);
+    }
     const wave = requireWave(projectId, waveId);
     const timestamp = now();
     const existing = input.id ? deps.repo.getTask(wave.id, input.id) : undefined;
@@ -346,13 +365,12 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
 
     const allTasks = deps.repo.listTasksByWave(wave.id);
     const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
-    const targets = allTasks.filter(
-      (task) =>
-        task.executor === 'cloud-web' &&
-        task.status !== 'closed' &&
-        task.status !== 'merged' &&
-        (requestedIds === null || requestedIds.has(task.id)),
-    );
+    const targets = allTasks.filter((task) => {
+      if (task.executor !== 'cloud-web') return false;
+      if (task.status === 'closed' || task.status === 'merged') return false;
+      if (requestedIds !== null) return requestedIds.has(task.id);
+      return LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status);
+    });
 
     if (targets.length === 0) {
       throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);
@@ -436,6 +454,229 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     };
   }
 
+  function requireWorktreeRoot(): string {
+    const root = deps.resolveWorktreeRoot?.();
+    if (!root) {
+      throw new AppError(
+        'WORKTREE_ROOT_UNAVAILABLE',
+        '当前未配置托管 worktree 根目录，无法执行隔离验证或预合并。',
+        500,
+      );
+    }
+    return root;
+  }
+
+  async function verifyTask(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: VerifyBranchTaskRequest = {},
+    signal?: AbortSignal,
+  ): Promise<VerifyBranchTaskResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `未找到分支任务：${taskId}`, 404);
+    }
+
+    deps.repo.updateTaskStatus(wave.id, task.id, 'verifying', now());
+
+    try {
+      const result = await runBranchPreviewVerification({
+        repoPath,
+        worktreeRoot,
+        baseCommit: task.baseCommit,
+        branchName: task.branchName,
+        remoteBranchName: task.cloudBinding?.remoteBranchName,
+        remoteName: input.remoteName,
+        fetchRemote: input.fetchRemote,
+        exclusivePaths: task.exclusivePaths,
+        sharedAppendPaths: task.sharedAppendPaths,
+        verificationCommands: task.verificationCommands,
+        commandTimeoutMs: input.commandTimeoutMs,
+        signal,
+      });
+
+      const finishedAt = now();
+      const nextStatus: BranchTaskStatus = result.ok
+        ? 'verified'
+        : result.outOfScopeFiles.length > 0
+          ? 'needs_human_review'
+          : 'failed';
+      const updatedTask: BranchTaskCard = {
+        ...task,
+        status: nextStatus,
+        gitState: {
+          latestCommit: result.headCommit,
+          aheadOfParent: task.gitState?.aheadOfParent ?? 0,
+          behindParent: task.gitState?.behindParent ?? 0,
+          outOfScopeFiles: result.outOfScopeFiles,
+          lastFetchedAt: finishedAt,
+        },
+        updatedAt: finishedAt,
+      };
+      deps.repo.upsertTask(updatedTask);
+
+      return {
+        ok: result.ok,
+        task: updatedTask,
+        detail: buildWaveDetail(requireWave(projectId, wave.id)),
+        headCommit: result.headCommit,
+        changedFiles: result.changedFiles,
+        outOfScopeFiles: result.outOfScopeFiles,
+        lockfileChanged: result.lockfileChanged,
+        commandResults: result.commandResults,
+      };
+    } catch (error) {
+      deps.repo.updateTaskStatus(wave.id, task.id, 'failed', now());
+      throw error;
+    }
+  }
+
+  async function dryRunMergeWave(
+    projectId: string,
+    waveId: string,
+    input: DryRunMergeWaveRequest = {},
+    signal?: AbortSignal,
+  ): Promise<DryRunMergeWaveResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks
+      .filter((task) => {
+        if (task.status === 'closed' || task.status === 'merged') return false;
+        if (requestedIds !== null) return requestedIds.has(task.id);
+        return task.status === 'verified';
+      })
+      .map((task) => ({
+        taskId: task.id,
+        branchName: task.branchName,
+        remoteBranchName: task.cloudBinding?.remoteBranchName,
+      }));
+
+    if (targets.length === 0) {
+      throw new AppError(
+        'BRANCH_NO_VERIFIED_TASKS',
+        '当前波次没有已通过单分支验证的可预合并任务。',
+        409,
+      );
+    }
+
+    return runDryRunMergeWave({
+      repoPath,
+      worktreeRoot,
+      parentBranch: wave.parentBranch,
+      remoteName: input.remoteName,
+      targets,
+      runIntegrationCommands: input.runIntegrationCommands,
+      commandTimeoutMs: input.commandTimeoutMs,
+      signal,
+    });
+  }
+
+  async function mergeWave(
+    projectId: string,
+    waveId: string,
+    input: MergeWaveRequest = {},
+    signal?: AbortSignal,
+  ): Promise<MergeWaveResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const worktreeRoot = requireWorktreeRoot();
+    const wave = requireWave(projectId, waveId);
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks.filter((task) => {
+      if (task.status === 'closed' || task.status === 'merged') return false;
+      if (requestedIds !== null) {
+        return requestedIds.has(task.id) && (input.allowNonVerified || task.status === 'verified');
+      }
+      return task.status === 'verified';
+    });
+
+    if (targets.length === 0) {
+      throw new AppError(
+        'BRANCH_NO_VERIFIED_TASKS',
+        '没有已通过单分支验证的可合并任务；请先完成单分支验收。',
+        409,
+      );
+    }
+
+    deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now());
+
+    try {
+      const merged = await mergeWaveToParent({
+        repoPath,
+        worktreeRoot,
+        parentBranch: wave.parentBranch,
+        remoteName: input.remoteName,
+        targets: targets.map((task) => ({
+          taskId: task.id,
+          branchName: task.branchName,
+          remoteBranchName: task.cloudBinding?.remoteBranchName,
+        })),
+        onCheckpointRecorded: (checkpointCommit) => {
+          deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now(), checkpointCommit);
+        },
+        signal,
+      });
+
+      const timestamp = now();
+      for (const taskId of merged.mergedTaskIds) {
+        deps.repo.updateTaskStatus(wave.id, taskId, 'merged', timestamp);
+      }
+
+      const remainingActive = deps.repo
+        .listTasksByWave(wave.id)
+        .filter((t) => t.status !== 'closed' && t.status !== 'merged');
+      deps.repo.updateWaveStatus(
+        projectId,
+        wave.id,
+        remainingActive.length === 0 ? 'merged' : 'active',
+        timestamp,
+        merged.checkpointCommit,
+      );
+
+      return {
+        ...merged,
+        detail: buildWaveDetail(requireWave(projectId, wave.id)),
+      };
+    } catch (error) {
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+      throw error;
+    }
+  }
+
+  async function rollbackWaveMerge(
+    projectId: string,
+    waveId: string,
+    input: RollbackWaveMergeRequest = {},
+  ): Promise<RollbackWaveMergeResponse> {
+    const repoPath = requireProjectRoot(projectId);
+    const wave = requireWave(projectId, waveId);
+    if (!wave.checkpointCommit) {
+      throw new AppError('BRANCH_NO_CHECKPOINT', '当前波次尚未记录合并前 Checkpoint 提交。', 409);
+    }
+
+    const result = await runRollbackWaveMerge({
+      repoPath,
+      parentBranch: wave.parentBranch,
+      remoteName: input.remoteName,
+      checkpointCommit: wave.checkpointCommit,
+      strategy: input.strategy,
+      confirmReset: input.confirmReset,
+    });
+
+    deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+    return {
+      ...result,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
   return {
     createWave,
     listWaves,
@@ -446,6 +687,10 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     updateTaskStatus,
     preflightWave,
     launchCloudTasks,
+    verifyTask,
+    dryRunMergeWave,
+    mergeWave,
+    rollbackWaveMerge,
   };
 }
 

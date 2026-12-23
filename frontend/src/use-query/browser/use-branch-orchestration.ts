@@ -9,13 +9,25 @@ import {
   branchWaveDetailSchema,
   branchWaveListResponseSchema,
   createWaveRequestSchema,
+  dryRunMergeWaveRequestSchema,
+  dryRunMergeWaveResponseSchema,
   gitPreflightResultSchema,
   launchWaveCloudTasksRequestSchema,
   launchWaveCloudTasksResponseSchema,
+  mergeWaveRequestSchema,
+  mergeWaveResponseSchema,
+  rollbackWaveMergeRequestSchema,
+  rollbackWaveMergeResponseSchema,
   updateTaskStatusRequestSchema,
+  verifyBranchTaskRequestSchema,
+  verifyBranchTaskResponseSchema,
   type BranchTaskStatus,
   type CreateWaveRequest,
+  type DryRunMergeWaveRequest,
   type LaunchWaveCloudTasksRequest,
+  type MergeWaveRequest,
+  type RollbackWaveMergeRequest,
+  type VerifyBranchTaskRequest,
 } from '@shared/branch-orchestration';
 import { api } from '@/api/client';
 
@@ -134,6 +146,99 @@ export function useLaunchWaveCloudTasks(projectId: string) {
           method: 'POST',
           body: launchWaveCloudTasksRequestSchema.parse(payload),
           schema: launchWaveCloudTasksResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      void queryClient.invalidateQueries({ queryKey: branchWaveKeys.list(projectId) });
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useVerifyBranchTask(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      taskId,
+      payload = {},
+    }: {
+      waveId: string;
+      taskId: string;
+      payload?: VerifyBranchTaskRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/verify?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: verifyBranchTaskRequestSchema.parse(payload),
+          schema: verifyBranchTaskResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useDryRunMergeWave(projectId: string) {
+  return useMutation({
+    mutationFn: ({ waveId, payload = {} }: { waveId: string; payload?: DryRunMergeWaveRequest }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/dry-run-merge?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: dryRunMergeWaveRequestSchema.parse(payload),
+          schema: dryRunMergeWaveResponseSchema,
+        },
+      ),
+  });
+}
+
+export function useMergeWave(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ waveId, payload = {} }: { waveId: string; payload?: MergeWaveRequest }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/merge?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: mergeWaveRequestSchema.parse(payload),
+          schema: mergeWaveResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      void queryClient.invalidateQueries({ queryKey: branchWaveKeys.list(projectId) });
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useRollbackWaveMerge(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      payload = { strategy: 'revert' },
+    }: {
+      waveId: string;
+      payload?: RollbackWaveMergeRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/rollback?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: rollbackWaveMergeRequestSchema.parse(payload),
+          schema: rollbackWaveMergeResponseSchema,
         },
       ),
     onSuccess: (response) => {

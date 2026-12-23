@@ -182,6 +182,26 @@ describe('branchOrchestrationRepository (SQLite v32)', () => {
       );
       assert.equal(store.repos.branchOrchestration.getTask(wave1.id, 'task-1')?.status, 'closed');
 
+      // Atomic createWaveWithTasks rolls back wave if duplicate branch task fails inside transaction.
+      const atomicWave = {
+        ...wave1,
+        id: 'wave-atomic-rollback',
+        title: 'Atomic Rollback Wave',
+      };
+      assert.throws(
+        () =>
+          store.repos.branchOrchestration.createWaveWithTasks(atomicWave, [
+            { ...task1, id: 'atomic-t1', waveId: atomicWave.id, branchName: 'feat/dup' },
+            { ...task1, id: 'atomic-t2', waveId: atomicWave.id, branchName: 'feat/dup' },
+          ]),
+        (error: unknown) =>
+          error instanceof AppError &&
+          error.code === 'BRANCH_TASK_DUPLICATE_BRANCH' &&
+          error.status === 409,
+      );
+      assert.equal(store.repos.branchOrchestration.getWave(projectId, atomicWave.id), undefined);
+      assert.deepEqual(store.repos.branchOrchestration.listTasksByWave(atomicWave.id), []);
+
       assert.equal(store.repos.branchOrchestration.deleteWave(projectId, wave1.id), true);
       assert.deepEqual(store.repos.branchOrchestration.listTasksByWave(wave1.id), []);
     });

@@ -5,6 +5,7 @@
  */
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
+import { isValidGitRefName, quoteShellArg } from './git-ref.js';
 
 export interface GitCommandOutput {
   exitCode: number;
@@ -14,7 +15,6 @@ export interface GitCommandOutput {
 
 export type GitCommandRunner = (args: string[], cwd: string) => Promise<GitCommandOutput>;
 
-const safeGitRefToken = /^[^\s\0]+$/;
 const revListCountPattern = /^\s*(\d+)\s+(\d+)\s*$/;
 
 function createLocalGitRunner(git: LocalGit): GitCommandRunner {
@@ -29,10 +29,6 @@ function createLocalGitRunner(git: LocalGit): GitCommandRunner {
   };
 }
 
-function isValidRefToken(value: string): boolean {
-  return value.length > 0 && !value.startsWith('-') && safeGitRefToken.test(value);
-}
-
 export async function runCloudGitPreflight(options: {
   repoPath: string;
   parentBranch: string;
@@ -44,7 +40,7 @@ export async function runCloudGitPreflight(options: {
   const remoteRef = `${remoteName || 'origin'}/${parentBranch || '(empty)'}`;
   const issues: GitPreflightIssue[] = [];
 
-  if (!isValidRefToken(parentBranch) || !isValidRefToken(remoteName)) {
+  if (!isValidGitRefName(parentBranch) || !isValidGitRefName(remoteName)) {
     issues.push({
       code: 'GIT_COMMAND_FAILED',
       message: '父分支或远端名称无效，无法执行 Git Preflight 校验。',
@@ -107,7 +103,7 @@ export async function runCloudGitPreflight(options: {
     issues.push({
       code: 'REMOTE_BRANCH_MISSING',
       message: `远端尚未存在 ${remoteRef}，云端会话无法拉取基线代码。`,
-      suggestedCommand: `git push -u ${remoteName} ${parentBranch}`,
+      suggestedCommand: `git push -u ${quoteShellArg(remoteName)} ${quoteShellArg(parentBranch)}`,
     });
     return {
       ok: false,
@@ -173,14 +169,14 @@ export async function runCloudGitPreflight(options: {
     issues.push({
       code: 'LOCAL_AHEAD_OF_REMOTE',
       message: `本地 ${parentBranch} 领先 ${remoteRef} ${aheadCount} 个未推送提交，云端将看不到这些改动。`,
-      suggestedCommand: `git push ${remoteName} ${parentBranch}`,
+      suggestedCommand: `git push ${quoteShellArg(remoteName)} ${quoteShellArg(parentBranch)}`,
     });
   }
   if (behindCount > 0) {
     issues.push({
       code: 'LOCAL_BEHIND_REMOTE',
       message: `本地 ${parentBranch} 落后 ${remoteRef} ${behindCount} 个提交，建议先同步后再建波次。`,
-      suggestedCommand: `git pull --ff-only ${remoteName} ${parentBranch}`,
+      suggestedCommand: `git pull --ff-only ${quoteShellArg(remoteName)} ${quoteShellArg(parentBranch)}`,
     });
   }
 
