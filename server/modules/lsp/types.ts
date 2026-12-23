@@ -35,6 +35,9 @@ export interface LspLogEntry {
   readonly message: string;
 }
 
+export type LspNavigationCapability =
+  'definition' | 'references' | 'typeDefinition' | 'implementation';
+
 export interface LspBackendClient {
   readonly serverId: string;
   readonly backend: 'stdio' | 'ts-native';
@@ -153,6 +156,7 @@ export interface LspBackendClient {
     signal?: AbortSignal,
   ): Promise<readonly LspTextEdit[] | null>;
   getLogs?(): readonly LspLogEntry[];
+  supportsCapability?(capability: LspNavigationCapability): boolean;
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }

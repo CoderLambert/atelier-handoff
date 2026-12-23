@@ -159,6 +159,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   const queryMergedLocations = async (
     projectId: string,
     relativePath: string,
+    capability: LspNavigationCapability,
     signal: AbortSignal | undefined,
     query: (
       client: LspBackendClient,
@@ -167,7 +168,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   ): Promise<readonly LspLocation[]> => {
     const projectRoot = requireProjectRoot(projectId);
     const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-    const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
+    const activeClients = await getClientsForNavigation(
+      projectId,
+      projectRoot,
+      absolutePath,
+      capability,
+    );
     const tasks: Array<Promise<readonly LspLocation[]>> = [];
     for (const client of activeClients) {
       const task = query(client, normalizedRelative);
@@ -442,18 +448,31 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     return active;
   };
 
+  const clientSupportsNavCapability = (
+    client: LspBackendClient,
+    capability: LspNavigationCapability,
+  ): boolean =>
+    typeof client.supportsCapability === 'function' ? client.supportsCapability(capability) : true;
+
   const getClientsForNavigation = async (
     projectId: string,
     projectRoot: string,
     absoluteFilePath: string,
+    capability: LspNavigationCapability,
   ): Promise<LspBackendClient[]> => {
     const matched = findAdaptersForPath(absoluteFilePath, projectId);
     if (matched.length === 0) return [];
+    const enabled = matched.filter((adapter) => isServerEnabled(projectId, adapter.id));
+    if (enabled.length === 0) return [];
+    const resolvedRoots = await Promise.all(
+      enabled.map(async (adapter) => ({
+        adapter,
+        nearestRoot: await adapter.resolveRoot(absoluteFilePath, projectRoot),
+      })),
+    );
     const ready: LspBackendClient[] = [];
     const pending: LspServerAdapter[] = [];
-    for (const adapter of matched) {
-      if (!isServerEnabled(projectId, adapter.id)) continue;
-      const nearestRoot = await adapter.resolveRoot(absoluteFilePath, projectRoot);
+    for (const { adapter, nearestRoot } of resolvedRoots) {
       if (!nearestRoot) continue;
       const key = `${projectId}:${adapter.id}:${nearestRoot}`;
       const existing = clients.get(key);
@@ -464,14 +483,15 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         pending.push(adapter);
       }
     }
-    if (ready.length > 0) {
-      // Warm auxiliary/unstarted adapters in the background without blocking ready navigation servers.
+    const readyCapable = ready.filter((client) => clientSupportsNavCapability(client, capability));
+    if (readyCapable.length > 0) {
+      // Only short-circuit when at least one ready client actually supports this navigation capability.
       for (const adapter of pending) {
         void getOrSpawnClientForAdapter(projectId, projectRoot, absoluteFilePath, adapter).catch(
           () => undefined,
         );
       }
-      return ready;
+      return readyCapable;
     }
     return getOrSpawnClientsForPath(projectId, projectRoot, absoluteFilePath);
   };
@@ -627,7 +647,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
+      const activeClients = await getClientsForNavigation(
+        projectId,
+        projectRoot,
+        absolutePath,
+        'definition',
+      );
       if (activeClients.length === 0) return [];
       if (activeClients.length === 1) {
         const single = activeClients[0];
@@ -657,8 +682,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       column,
       signal,
     ): Promise<readonly LspLocation[]> {
-      return queryMergedLocations(projectId, relativePath, signal, (client, rel) =>
-        client.getTypeDefinition ? client.getTypeDefinition(rel, line, column, signal) : null,
+      return queryMergedLocations(
+        projectId,
+        relativePath,
+        'typeDefinition',
+        signal,
+        (client, rel) =>
+          client.getTypeDefinition ? client.getTypeDefinition(rel, line, column, signal) : null,
       );
     },
 
@@ -669,8 +699,13 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       column,
       signal,
     ): Promise<readonly LspLocation[]> {
-      return queryMergedLocations(projectId, relativePath, signal, (client, rel) =>
-        client.getImplementation ? client.getImplementation(rel, line, column, signal) : null,
+      return queryMergedLocations(
+        projectId,
+        relativePath,
+        'implementation',
+        signal,
+        (client, rel) =>
+          client.getImplementation ? client.getImplementation(rel, line, column, signal) : null,
       );
     },
 
@@ -713,7 +748,12 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     ): Promise<readonly LspLocation[]> {
       const projectRoot = requireProjectRoot(projectId);
       const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
-      const activeClients = await getClientsForNavigation(projectId, projectRoot, absolutePath);
+      const activeClients = await getClientsForNavigation(
+        projectId,
+        projectRoot,
+        absolutePath,
+        'references',
+      );
       if (activeClients.length === 0) return [];
       if (activeClients.length === 1) {
         const single = activeClients[0];

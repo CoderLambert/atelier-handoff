@@ -1,11 +1,15 @@
 /**
  * @file 提供引用计数的 Monaco ITextModelService 覆盖实现，支持跨文件 Peek 懒加载与临时模型自动回收。
- * @implementation 宿主已打开的标签模型返回非拥有引用（dispose 不销毁宿主模型）；缺失 URI 按需拉取并在引用归零后 dispose。
- * @updated 2026-12-23T07:36:00-08:00
+ * @implementation 宿主已打开标签返回非拥有引用；缺失 URI 按需拉取，引用归零时若模型已被宿主复用则移交所有权而不误 dispose。
+ * @updated 2026-12-23T07:55:00-08:00
  */
+import { parseAtelierModelUri } from './monaco-uri';
+
+export { parseAtelierModelUri };
 
 export interface MinimalUriLike {
   readonly scheme: string;
+  readonly authority?: string;
   readonly path: string;
   toString(): string;
 }
@@ -30,6 +34,7 @@ export interface AtelierTextModelServiceOptions<
   readProjectFile(projectId: string, relPath: string): Promise<{ readonly text: string }>;
   resolveLanguageId(relPath: string): string;
   parseAtelierUri(uri: TUri): { readonly projectId: string; readonly relPath: string } | null;
+  isModelInUse?(model: TModel): boolean;
 }
 
 export interface AtelierTextModelService<
@@ -46,29 +51,10 @@ interface TempModelEntry<TModel extends MinimalTextModelLike> {
   refs: number;
 }
 
-export function parseAtelierModelUri(
-  uri: MinimalUriLike,
-): { readonly projectId: string; readonly relPath: string } | null {
-  if (!uri || uri.scheme !== 'atelier') return null;
-  const raw = uri.toString();
-  const match = raw.match(/^atelier:\/\/([^/]+)\/(.+)$/u);
-  if (!match) return null;
-  try {
-    const projectId = decodeURIComponent(match[1] ?? '');
-    const relPath = decodeURIComponent(match[2] ?? '');
-    if (!projectId || !relPath) return null;
-    return { projectId, relPath };
-  } catch {
-    return null;
-  }
-}
-
 export function createAtelierTextModelService<
   TUri extends MinimalUriLike = MinimalUriLike,
   TModel extends MinimalTextModelLike = MinimalTextModelLike,
->(
-  options: AtelierTextModelServiceOptions<TUri, TModel>,
-): AtelierTextModelService<TUri, TModel> {
+>(options: AtelierTextModelServiceOptions<TUri, TModel>): AtelierTextModelService<TUri, TModel> {
   const tempEntries = new Map<string, TempModelEntry<TModel>>();
   const inflight = new Map<string, Promise<TModel>>();
 
@@ -77,7 +63,10 @@ export function createAtelierTextModelService<
     dispose: () => undefined,
   });
 
-  const makeOwnedRef = (key: string, entry: TempModelEntry<TModel>): MinimalModelReference<TModel> => {
+  const makeOwnedRef = (
+    key: string,
+    entry: TempModelEntry<TModel>,
+  ): MinimalModelReference<TModel> => {
     entry.refs += 1;
     let released = false;
     return {
@@ -88,7 +77,7 @@ export function createAtelierTextModelService<
         entry.refs -= 1;
         if (entry.refs <= 0) {
           tempEntries.delete(key);
-          if (!entry.model.isDisposed()) {
+          if (!entry.model.isDisposed() && !options.isModelInUse?.(entry.model)) {
             entry.model.dispose();
           }
         }

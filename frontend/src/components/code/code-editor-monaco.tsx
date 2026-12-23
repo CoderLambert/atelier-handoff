@@ -55,6 +55,7 @@ import {
   ATELIER_LSP_MARKER_OWNER,
   attachModelToBackendLsp,
   ensureMonacoLspProviders,
+  getModelLspContext,
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
@@ -157,6 +158,11 @@ export default function CodeEditorMonaco({
     () => extractDynamicLspRulesFromSnapshot(extensionsSnapshot),
     [extensionsSnapshot],
   );
+  const dynamicLspRulesRef = useRef(dynamicLspRules);
+  dynamicLspRulesRef.current = dynamicLspRules;
+  const fileAssociationsRef = useRef(extensionsSnapshot?.fileAssociations);
+  fileAssociationsRef.current = extensionsSnapshot?.fileAssociations;
+  const hydratedModelsRef = useRef(new WeakSet<Monaco.editor.ITextModel>());
 
   useEffect(() => {
     ensureDynamicMonacoLanguagesRegistered(monacoRef.current ?? monacoInstance, dynamicLspRules);
@@ -236,7 +242,71 @@ export default function CodeEditorMonaco({
     void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, model);
   }, [modelUri, monacoInstance, resolvedLanguage]);
 
-  // Attach / re-attach backend LSP bridge whenever projectId, filePath, language, or diagnostics ownership changes.
+  // Hydrate initial model content BEFORE attaching LSP so lastSyncedContent & altVersionId match the real file.
+  // Subsequent external value updates apply minimal line-level edits so cursor, scroll, and undo history stay intact.
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current ?? monacoInstance;
+    if (!editor || !modelUri) return;
+    const model = editor.getModel();
+    if (!model || model.isDisposed()) return;
+    const expectedUri = modelUri.toString();
+    if (model.uri.toString() !== expectedUri) return;
+    if (!contentReady && value.length === 0) return;
+
+    if (contentReady && !hydratedModelsRef.current.has(model)) {
+      hydratedModelsRef.current.add(model);
+      if (model.getValue() !== value) {
+        suppressExternalSyncRef.current = true;
+        try {
+          model.setValue(value);
+        } finally {
+          suppressExternalSyncRef.current = false;
+        }
+      }
+      return;
+    }
+
+    const currentText = model.getValue();
+    if (currentText === value) return;
+
+    const edits = computeMinimalLineEdits(currentText, value);
+    if (edits.length === 0) return;
+
+    const scrollTop = editor.getScrollTop();
+    const scrollLeft = editor.getScrollLeft();
+    const selections = editor.getSelections() ?? [];
+
+    suppressExternalSyncRef.current = true;
+    try {
+      model.pushStackElement();
+      model.pushEditOperations(
+        selections,
+        edits.map((edit) => ({
+          range: new monaco.Range(
+            edit.startLineNumber,
+            edit.startColumn,
+            edit.endLineNumber,
+            edit.endColumn,
+          ),
+          text: edit.text,
+          forceMoveMarkers: true,
+        })),
+        () => selections,
+      );
+      model.pushStackElement();
+      editor.setScrollTop(scrollTop);
+      editor.setScrollLeft(scrollLeft);
+    } finally {
+      suppressExternalSyncRef.current = false;
+    }
+
+    if (!readOnlyRef.current) {
+      lspHandleRef.current?.scheduleSync(value);
+    }
+  }, [contentReady, modelPath, monacoInstance, value]);
+
+  // Attach / re-attach backend LSP bridge AFTER content hydration whenever projectId, filePath, language, or diagnostics ownership changes.
   useEffect(() => {
     const editor = editorRef.current;
     const monaco = monacoRef.current ?? monacoInstance;
@@ -305,67 +375,6 @@ export default function CodeEditorMonaco({
       sub.dispose();
     };
   }, [filePath, modelUri, monacoInstance]);
-
-  // Apply external value updates via minimal line-level edits so cursor, scroll, and undo history stay intact.
-  useEffect(() => {
-    const editor = editorRef.current;
-    const monaco = monacoRef.current ?? monacoInstance;
-    if (!editor || !modelUri) return;
-    const model = editor.getModel();
-    if (!model || model.isDisposed()) return;
-    const expectedUri = modelUri.toString();
-    if (model.uri.toString() !== expectedUri) return;
-    if (!contentReady && value.length === 0) return;
-    if (model.getValueLength() === 0 && value.length > 0) {
-      suppressExternalSyncRef.current = true;
-      try {
-        model.setValue(value);
-      } finally {
-        suppressExternalSyncRef.current = false;
-      }
-      if (!readOnlyRef.current) {
-        lspHandleRef.current?.scheduleSync(value);
-      }
-      return;
-    }
-    const currentText = model.getValue();
-    if (currentText === value) return;
-
-    const edits = computeMinimalLineEdits(currentText, value);
-    if (edits.length === 0) return;
-
-    const scrollTop = editor.getScrollTop();
-    const scrollLeft = editor.getScrollLeft();
-    const selections = editor.getSelections() ?? [];
-
-    suppressExternalSyncRef.current = true;
-    try {
-      model.pushStackElement();
-      model.pushEditOperations(
-        selections,
-        edits.map((edit) => ({
-          range: new monaco.Range(
-            edit.startLineNumber,
-            edit.startColumn,
-            edit.endLineNumber,
-            edit.endColumn,
-          ),
-          text: edit.text,
-          forceMoveMarkers: true,
-        })),
-        () => selections,
-      );
-      model.pushStackElement();
-      editor.setScrollTop(scrollTop);
-      editor.setScrollLeft(scrollLeft);
-    } finally {
-      suppressExternalSyncRef.current = false;
-    }
-
-    if (!readOnlyRef.current) {
-      lspHandleRef.current?.scheduleSync(value);
-    }
-  }, [contentReady, modelPath, monacoInstance, value]);
 
   const hadControlledDiagnosticsRef = useRef(false);
 
@@ -780,8 +789,13 @@ export default function CodeEditorMonaco({
       void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, mountedModel);
     }
 
+    if (mountedModel && !mountedModel.isDisposed() && contentReady) {
+      hydratedModelsRef.current.add(mountedModel);
+    }
+
     ensureDynamicMonacoLanguagesRegistered(monaco, dynamicLspRules);
     if (
+      contentReady &&
       projectId &&
       filePath &&
       !isExternalVirtualPath(filePath) &&
@@ -882,8 +896,14 @@ export default function CodeEditorMonaco({
         getModel: (uri) => monaco.editor.getModel(uri) ?? null,
         createModel: (text, lang, uri) => monaco.editor.createModel(text, lang, uri),
         readProjectFile: (projId, relPath) => readProjectFileContent(projId, { path: relPath }),
-        resolveLanguageId: (relPath) => mapFilePathToMonacoLanguage(relPath),
+        resolveLanguageId: (relPath) =>
+          mapFilePathToMonacoLanguage(relPath, {
+            dynamicRules: dynamicLspRulesRef.current,
+            fileAssociations: fileAssociationsRef.current,
+          }),
         parseAtelierUri: parseAtelierModelUri,
+        isModelInUse: (model) =>
+          editorRef.current?.getModel() === model || Boolean(getModelLspContext(model)),
       }),
     };
   }, [monacoInstance]);

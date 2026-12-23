@@ -1867,6 +1867,14 @@ export async function createStdioLspClient(options: {
       return logBuffer.getEntries();
     },
 
+    supportsCapability(capability) {
+      if (capability === 'definition') return supportsDefinition;
+      if (capability === 'references') return supportsReferences;
+      if (capability === 'typeDefinition') return supportsTypeDefinition;
+      if (capability === 'implementation') return supportsImplementation;
+      return false;
+    },
+
     getStatus() {
       const { errorCount, warningCount } = countTotals();
       return {

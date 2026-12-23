@@ -1,5 +1,6 @@
 /**
  * @file 验证 LSP 性能优化关键回归不变量：dynamicLspRules 引用稳定性与 O(1) getAlternativeVersionId 脏检查。
+ * @implementation 覆盖空/同签名快照引用复用以及 altVersion 未变化时跳过 model.getValue() 全文序列化。
  * @updated 2026-12-23T07:35:00-08:00
  */
 import assert from 'node:assert/strict';
@@ -38,7 +39,10 @@ function createCustomSnapshot(extensions: string[]): EditorExtensionsSnapshot {
 
 test('extractDynamicLspRulesFromSnapshot keeps referential identity when empty or unchanged', () => {
   const emptyA = extractDynamicLspRulesFromSnapshot(null);
-  const emptyB = extractDynamicLspRulesFromSnapshot({ projectId: null, items: [] } as unknown as EditorExtensionsSnapshot);
+  const emptyB = extractDynamicLspRulesFromSnapshot({
+    projectId: null,
+    items: [],
+  } as unknown as EditorExtensionsSnapshot);
   assert.equal(emptyA, emptyB, 'empty rule arrays must reuse the same frozen reference');
 
   const snap1 = createCustomSnapshot(['.foo']);
@@ -58,7 +62,9 @@ test('attachModelToBackendLsp skips model.getValue() on unchanged getAlternative
   let altVersion = 1;
   let text = 'const x = 1;';
   let syncCalls = 0;
-  const captured: { fn: ((model: unknown, pos: unknown, token: unknown) => Promise<unknown>) | null } = { fn: null };
+  const captured: {
+    fn: ((model: unknown, pos: unknown, token: unknown) => Promise<unknown>) | null;
+  } = { fn: null };
 
   const fakeModel = {
     uri: { toString: () => 'atelier://proj-1/src/index.ts' },
@@ -79,7 +85,12 @@ test('attachModelToBackendLsp skips model.getValue() on unchanged getAlternative
     languages: {
       DocumentHighlightKind: { Text: 0, Read: 1, Write: 2 },
       getLanguages: () => [{ id: 'typescript' }],
-      registerDefinitionProvider: (_lang: string, provider: { provideDefinition: (model: unknown, pos: unknown, token: unknown) => Promise<unknown> }) => {
+      registerDefinitionProvider: (
+        _lang: string,
+        provider: {
+          provideDefinition: (model: unknown, pos: unknown, token: unknown) => Promise<unknown>;
+        },
+      ) => {
         captured.fn = provider.provideDefinition;
         return { dispose: () => undefined };
       },
@@ -115,9 +126,19 @@ test('attachModelToBackendLsp skips model.getValue() on unchanged getAlternative
         syncCalls += 1;
       },
       closeDocument: async () => undefined,
-      getDiagnostics: async () => ({ diagnostics: [], total: 0, truncated: false, projectId: 'proj-1' }),
+      getDiagnostics: async () => ({
+        diagnostics: [],
+        total: 0,
+        truncated: false,
+        projectId: 'proj-1',
+      }),
       subscribeDiagnostics: () => () => undefined,
-      getStatus: async () => ({ projectId: 'proj-1', servers: [], totalErrors: 0, totalWarnings: 0 }),
+      getStatus: async () => ({
+        projectId: 'proj-1',
+        servers: [],
+        totalErrors: 0,
+        totalWarnings: 0,
+      }),
     },
   );
 
@@ -131,7 +152,11 @@ test('attachModelToBackendLsp skips model.getValue() on unchanged getAlternative
   };
   await captured.fn(fakeModel, { lineNumber: 1, column: 7 }, fakeToken);
 
-  assert.equal(getValueCalls, baselineGetValueCalls, 'flushSyncNow must not call model.getValue() when altVersion is unchanged');
+  assert.equal(
+    getValueCalls,
+    baselineGetValueCalls,
+    'flushSyncNow must not call model.getValue() when altVersion is unchanged',
+  );
   assert.equal(syncCalls, 0, 'clean file must not emit syncDocument');
 
   // After a real edit advances altVersion, getValue() is allowed.

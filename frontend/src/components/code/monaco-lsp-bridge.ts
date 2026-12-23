@@ -5,7 +5,7 @@
  */
 import type * as Monaco from 'monaco-editor';
 import { hostToastStore } from '@components/ui/toast-store';
-import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
+import { buildAtelierModelUri, isExternalVirtualPath, parseAtelierModelUri } from './monaco-uri';
 import {
   getLanguageTriggerCharacters,
   isBackendLspSupported,
@@ -457,12 +457,9 @@ function resolveModelProjectAndPath(model: Monaco.editor.ITextModel): {
     if (isExternalVirtualPath(ctx.filePath)) return null;
     return { projectId: ctx.projectId, filePath: ctx.filePath, flushSyncNow: ctx.flushSyncNow };
   }
-  const uri = model.uri;
-  if (!uri || uri.scheme !== 'atelier' || !uri.authority || uri.authority === 'local') return null;
-  const projectId = decodeURIComponent(uri.authority);
-  const filePath = uri.path.replace(/^\/+/u, '');
-  if (!projectId || !filePath || isExternalVirtualPath(filePath)) return null;
-  return { projectId, filePath };
+  const parsed = parseAtelierModelUri(model.uri);
+  if (!parsed) return null;
+  return { projectId: parsed.projectId, filePath: parsed.relPath };
 }
 
 export function partitionWorkspaceEditByOpenModels(
@@ -619,7 +616,6 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
         ctx: InternalModelLspContext,
         signal: AbortSignal,
       ) => Promise<readonly LspLocation[]>,
-      preloadPeekModels = false,
     ): Promise<Monaco.languages.Location[] | null> => {
       const ctx = modelContexts.get(model);
       if (!ctx) return null;
@@ -630,7 +626,6 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
         if (token.isCancellationRequested) return null;
         const locations = await fetcher(ctx, ac.signal);
         if (token.isCancellationRequested || locations.length === 0) return null;
-        void preloadPeekModels;
         return toMonacoLocations(monaco, ctx.projectId, locations);
       } catch {
         return null;
@@ -654,21 +649,17 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
     if (typeof monaco.languages.registerReferenceProvider === 'function') {
       monaco.languages.registerReferenceProvider(lang, {
         provideReferences(model, position, context, token) {
-          return provideLocations(
-            model,
-            token,
-            (ctx, signal) =>
-              getLspReferences(
-                ctx.projectId,
-                {
-                  path: ctx.filePath,
-                  line: position.lineNumber,
-                  column: position.column,
-                  includeDeclaration: context.includeDeclaration,
-                },
-                signal,
-              ),
-            true,
+          return provideLocations(model, token, (ctx, signal) =>
+            getLspReferences(
+              ctx.projectId,
+              {
+                path: ctx.filePath,
+                line: position.lineNumber,
+                column: position.column,
+                includeDeclaration: context.includeDeclaration,
+              },
+              signal,
+            ),
           );
         },
       });
@@ -677,16 +668,12 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
     if (typeof monaco.languages.registerTypeDefinitionProvider === 'function') {
       monaco.languages.registerTypeDefinitionProvider(lang, {
         provideTypeDefinition(model, position, token) {
-          return provideLocations(
-            model,
-            token,
-            (ctx, signal) =>
-              getLspTypeDefinition(
-                ctx.projectId,
-                { path: ctx.filePath, line: position.lineNumber, column: position.column },
-                signal,
-              ),
-            true,
+          return provideLocations(model, token, (ctx, signal) =>
+            getLspTypeDefinition(
+              ctx.projectId,
+              { path: ctx.filePath, line: position.lineNumber, column: position.column },
+              signal,
+            ),
           );
         },
       });
@@ -695,16 +682,12 @@ export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLa
     if (typeof monaco.languages.registerImplementationProvider === 'function') {
       monaco.languages.registerImplementationProvider(lang, {
         provideImplementation(model, position, token) {
-          return provideLocations(
-            model,
-            token,
-            (ctx, signal) =>
-              getLspImplementation(
-                ctx.projectId,
-                { path: ctx.filePath, line: position.lineNumber, column: position.column },
-                signal,
-              ),
-            true,
+          return provideLocations(model, token, (ctx, signal) =>
+            getLspImplementation(
+              ctx.projectId,
+              { path: ctx.filePath, line: position.lineNumber, column: position.column },
+              signal,
+            ),
           );
         },
       });
