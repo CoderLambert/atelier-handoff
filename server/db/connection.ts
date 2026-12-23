@@ -59,13 +59,15 @@ import { applyGitWorktreeDirectoryName } from './migrations/apply-git-worktree-d
 import { applyProjectTickets } from './migrations/apply-project-tickets.js';
 import { applyWorkbenchPlugins } from './migrations/apply-workbench-plugins.js';
 import { applyTrustedHostPlugins } from './migrations/apply-trusted-host-plugins.js';
+import { applyBranchOrchestration } from './migrations/apply-branch-orchestration.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
+import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 31;
+export const LATEST_SCHEMA_VERSION = 32;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -175,6 +177,12 @@ export function openWorkbenchDatabase(path: string) {
         applyTrustedHostPlugins(execute);
       },
     },
+    {
+      version: 32,
+      apply: () => {
+        applyBranchOrchestration(native.exec.bind(native));
+      },
+    },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -203,6 +211,7 @@ export function openWorkbenchDatabase(path: string) {
     sessionDeletion: sessionDeletionRepository(orm),
     tickets: ticketsRepository(orm),
     plugins: pluginsRepository(orm),
+    branchOrchestration: branchOrchestrationRepository(orm),
   };
   return {
     db,

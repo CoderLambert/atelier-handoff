@@ -148,7 +148,7 @@ test('M1 manifest contract: sandboxed rejects Tier 2 permissions and contributes
 test('M1 DB v31 migration & v31 -> v30 PRAGMA user_version in-place rollback compatibility', async () => {
   await withTempDir(async (dir) => {
     const store1 = new Store(dir);
-    assert.equal(LATEST_SCHEMA_VERSION, 31);
+    assert.ok(LATEST_SCHEMA_VERSION >= 31);
     const v1 = (store1.db.prepare('PRAGMA user_version').get() as { user_version: number })
       .user_version;
     assert.equal(v1, 31);

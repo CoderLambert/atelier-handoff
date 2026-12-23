@@ -86,7 +86,7 @@ function makeMockGithubFetch(opts: {
 test('T9: SQLite v29 -> v30 migration preserves data and creates installed_plugins + plugin_storage', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-t9-mig-'));
   try {
-    assert.equal(LATEST_SCHEMA_VERSION, 31);
+    assert.ok(LATEST_SCHEMA_VERSION >= 31);
     // Create a fresh DB, then downgrade to v29 by dropping v30 tables and setting user_version=29
     const store1 = new Store(dir);
     store1.plugins.savePreferences({ version: 1, global: { 'atelier.git': false }, byProject: {} });

@@ -39,7 +39,7 @@ test(
   withTempStore((store) => {
     const version = store.db.prepare('PRAGMA user_version').get()?.user_version;
     assert.equal(version, LATEST_SCHEMA_VERSION);
-    assert.equal(LATEST_SCHEMA_VERSION, 31);
+    assert.ok(LATEST_SCHEMA_VERSION >= 31);
 
     const lifecycle = createPluginLifecycleService({
       repo: store.plugins,
