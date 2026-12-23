@@ -90,8 +90,17 @@ async function setupTempGitFixture() {
   await git(repoDir, ['commit', '-m', 'feat(conflict): conflicting edit']);
   await git(repoDir, ['push', '-u', 'origin', 'feat/conflict']);
 
-  // Return main repo to main branch
+  // Create remote-only branch `feat/remote-only` (deleted from local refs/heads after push)
+  await git(repoDir, ['checkout', '-b', 'feat/remote-only', 'main']);
+  writeFileSync(join(repoDir, 'src/a/remote.txt'), 'remote-only-change\n', 'utf-8');
+  writeFileSync(join(repoDir, 'package-lock.json'), '{"lockfileVersion":3,"v":2}\n', 'utf-8');
+  await git(repoDir, ['add', '.']);
+  await git(repoDir, ['commit', '-m', 'feat(remote): remote-only branch with lockfile drift']);
+  await git(repoDir, ['push', '-u', 'origin', 'feat/remote-only']);
+
+  // Return main repo to main branch and delete local feat/remote-only so only origin has it
   await git(repoDir, ['checkout', 'main']);
+  await git(repoDir, ['branch', '-D', 'feat/remote-only']);
 
   return {
     root,
@@ -440,6 +449,92 @@ describe('BranchOrchestrationService M3 lifecycle integration', () => {
       });
       assert.equal(rolledBack.strategy, 'revert');
       assert.equal(rolledBack.detail.wave.status, 'active');
+      assert.equal(rolledBack.detail.wave.checkpointCommit, null);
+      assert.equal(
+        rolledBack.detail.tasks.every((task) => task.status === 'verified'),
+        true,
+      );
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe('M3 review remediation failure paths', () => {
+  test('fetches remote-only branch (not present in local refs/heads), detects lockfileChanged, isolates env, and cleans up on failing command', async () => {
+    const fixture = await setupTempGitFixture();
+    process.env.ATELIER_TEST_SECRET_TOKEN = 'super-secret-value';
+    try {
+      const okRes = await runBranchPreviewVerification({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        baseCommit: fixture.baseCommit,
+        branchName: 'feat/remote-only',
+        exclusivePaths: ['src/a/**', 'package-lock.json'],
+        sharedAppendPaths: [],
+        verificationCommands: [
+          `node -e "if (process.env.ATELIER_TEST_SECRET_TOKEN) process.exit(9); console.log('env-clean');"`,
+        ],
+      });
+      assert.equal(okRes.ok, true);
+      assert.equal(okRes.lockfileChanged, true);
+      assert.deepEqual(okRes.outOfScopeFiles, []);
+
+      const failRes = await runBranchPreviewVerification({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        baseCommit: fixture.baseCommit,
+        branchName: 'feat/remote-only',
+        exclusivePaths: ['src/a/**', 'package-lock.json'],
+        sharedAppendPaths: [],
+        verificationCommands: [`node -e "console.error('boom-failure'); process.exit(2);"`],
+      });
+      assert.equal(failRes.ok, false);
+      assert.equal(failRes.commandResults[0]?.exitCode, 2);
+      assert.match(failRes.commandResults[0]?.output ?? '', /boom-failure/);
+
+      const dir = join(fixture.worktreeRoot, 'branch-orchestration');
+      const remaining = existsSync(dir) ? readdirSync(dir) : [];
+      assert.deepEqual(remaining, []);
+    } finally {
+      delete process.env.ATELIER_TEST_SECRET_TOKEN;
+      fixture.cleanup();
+    }
+  });
+
+  test('rejects wrong checked-out branch on merge and requires confirmReset=true for reset rollback', async () => {
+    const fixture = await setupTempGitFixture();
+    try {
+      await git(fixture.repoDir, ['checkout', 'feat/a']);
+      await assert.rejects(
+        () =>
+          mergeWaveToParent({
+            repoPath: fixture.repoDir,
+            worktreeRoot: fixture.worktreeRoot,
+            parentBranch: 'main',
+            targets: [{ taskId: 't-b', branchName: 'feat/b' }],
+          }),
+        (err: unknown) =>
+          err instanceof AppError && err.code === 'GIT_PARENT_BRANCH_NOT_CHECKED_OUT',
+      );
+      await git(fixture.repoDir, ['checkout', 'main']);
+
+      const merged = await mergeWaveToParent({
+        repoPath: fixture.repoDir,
+        worktreeRoot: fixture.worktreeRoot,
+        parentBranch: 'main',
+        targets: [{ taskId: 't-a', branchName: 'feat/a' }],
+      });
+      await assert.rejects(
+        () =>
+          rollbackWaveMerge({
+            repoPath: fixture.repoDir,
+            parentBranch: 'main',
+            checkpointCommit: merged.checkpointCommit,
+            strategy: 'reset',
+          }),
+        (err: unknown) => err instanceof AppError && err.code === 'GIT_RESET_CONFIRM_REQUIRED',
+      );
     } finally {
       fixture.cleanup();
     }

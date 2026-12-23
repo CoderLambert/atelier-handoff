@@ -645,7 +645,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
         detail: buildWaveDetail(requireWave(projectId, wave.id)),
       };
     } catch (error) {
-      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+      deps.repo.updateWaveStatus(projectId, wave.id, 'active', now(), null);
       throw error;
     }
   }
@@ -670,7 +670,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       confirmReset: input.confirmReset,
     });
 
-    deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
+    const timestamp = now();
+    for (const task of deps.repo.listTasksByWave(wave.id)) {
+      if (task.status === 'merged') {
+        deps.repo.updateTaskStatus(wave.id, task.id, 'verified', timestamp);
+      }
+    }
+    deps.repo.updateWaveStatus(projectId, wave.id, 'active', timestamp, null);
     return {
       ...result,
       detail: buildWaveDetail(requireWave(projectId, wave.id)),

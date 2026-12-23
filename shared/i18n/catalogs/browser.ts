@@ -400,6 +400,21 @@ export const browser = {
     '已通过 git revert -m 1 安全回滚 {{count}} 个合并提交',
     'Safely reverted {{count}} merge commits via git revert -m 1',
   ],
+  'branchWaves.confirmMergePrompt': [
+    '确认将 {{count}} 条已验收分支合并到 {{branch}}？合并前将自动记录 Checkpoint 提交。',
+    'Merge {{count}} verified branch(es) into {{branch}}? A checkpoint commit will be recorded first.',
+  ],
+  'branchWaves.confirmMergeAction': ['确认合并', 'Confirm merge'],
+  'branchWaves.confirmRollbackPrompt': [
+    '确认通过 git revert -m 1 回滚到检查点 {{sha}}？原提交历史将被安全保留。',
+    'Revert merged commits back to checkpoint {{sha}} via git revert -m 1? History stays intact.',
+  ],
+  'branchWaves.confirmRollbackAction': ['确认回滚', 'Confirm revert'],
+  'branchWaves.cancelAction': ['取消', 'Cancel'],
+  'branchWaves.verifyCommandFailed': [
+    '验收命令失败（退出码 {{code}}）：{{command}}',
+    'Verification command failed (exit {{code}}): {{command}}',
+  ],
   'branchWaves.status.closed': ['已关闭', 'Closed'],
   'branchWaves.status.failed': ['失败', 'Failed'],
 } as const;

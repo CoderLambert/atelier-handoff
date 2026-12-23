@@ -95,9 +95,38 @@ export function BranchWaveDialog({
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [preflightWaveId, setPreflightWaveId] = useState<string | null>(null);
   const [dryRunWaveId, setDryRunWaveId] = useState<string | null>(null);
-  const [verifyingTaskId, setVerifyingTaskId] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [verifyingTask, setVerifyingTask] = useState<{ waveId: string; taskId: string } | null>(
+    null,
+  );
+  const [verifyResultsByTask, setVerifyResultsByTask] = useState<
+    Record<
+      string,
+      {
+        waveId: string;
+        lockfileChanged: boolean;
+        failedCommand?: { command: string; exitCode: number; output: string };
+      }
+    >
+  >({});
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    waveId: string;
+    kind: 'merge' | 'rollback';
+  } | null>(null);
+  const [actionNoticeState, setActionNoticeState] = useState<{
+    waveId: string;
+    text: string;
+  } | null>(null);
+  const [localErrorState, setLocalErrorState] = useState<{
+    waveId: string | null;
+    text: string;
+  } | null>(null);
+
+  const setLocalError = (text: string | null, waveId: string | null = null) => {
+    setLocalErrorState(text ? { waveId, text } : null);
+  };
+  const setActionNotice = (text: string | null, waveId?: string) => {
+    setActionNoticeState(text && waveId ? { waveId, text } : null);
+  };
 
   const wavesQuery = useBranchWaves(projectId, open);
   const waves = wavesQuery.data?.waves ?? [];
@@ -243,6 +272,19 @@ export function BranchWaveDialog({
   const conflicts = detail?.conflicts ?? [];
   const preflightResult = preflightWaveId === detail?.wave.id ? preflight.data : undefined;
   const dryRunResult = dryRunWaveId === detail?.wave.id ? dryRunMerge.data : undefined;
+  const actionNotice =
+    actionNoticeState && actionNoticeState.waveId === detail?.wave.id
+      ? actionNoticeState.text
+      : null;
+  const localError =
+    localErrorState &&
+    (localErrorState.waveId === null || localErrorState.waveId === detail?.wave.id)
+      ? localErrorState.text
+      : null;
+  const activeConfirm =
+    pendingConfirm && pendingConfirm.waveId === detail?.wave.id ? pendingConfirm.kind : null;
+  const isGitActionPending =
+    verifyTask.isPending || dryRunMerge.isPending || mergeWave.isPending || rollbackMerge.isPending;
   const verifiedTasks = (detail?.tasks ?? []).filter((task) => task.status === 'verified');
   const eligibleCloudTasks = (detail?.tasks ?? []).filter(
     (task) =>
@@ -293,6 +335,7 @@ export function BranchWaveDialog({
                       dryRunMerge.reset();
                       setPreflightWaveId(null);
                       setDryRunWaveId(null);
+                      setPendingConfirm(null);
                       setActionNotice(null);
                       setCopiedCmd(false);
                     }}
@@ -517,14 +560,18 @@ export function BranchWaveDialog({
                     type="button"
                     size="xs"
                     variant="outline"
-                    disabled={dryRunMerge.isPending || verifiedTasks.length === 0}
+                    disabled={isGitActionPending || verifiedTasks.length === 0}
                     onClick={() => {
                       setLocalError(null);
                       setActionNotice(null);
+                      setPendingConfirm(null);
                       const targetWaveId = detail.wave.id;
                       setDryRunWaveId(targetWaveId);
                       void dryRunMerge.mutateAsync({ waveId: targetWaveId }).catch((err) => {
-                        setLocalError(err instanceof Error ? err.message : String(err));
+                        setLocalError(
+                          err instanceof Error ? err.message : String(err),
+                          targetWaveId,
+                        );
                       });
                     }}
                   >
@@ -537,23 +584,15 @@ export function BranchWaveDialog({
                     <Button
                       type="button"
                       size="xs"
-                      variant="outline"
-                      disabled={rollbackMerge.isPending}
+                      variant={activeConfirm === 'rollback' ? 'secondary' : 'outline'}
+                      disabled={isGitActionPending}
                       onClick={() => {
                         setLocalError(null);
-                        setActionNotice(null);
-                        void rollbackMerge
-                          .mutateAsync({ waveId: detail.wave.id, payload: { strategy: 'revert' } })
-                          .then((res) => {
-                            setActionNotice(
-                              t('branchWaves.rollbackSuccess', {
-                                count: res.revertedCommits.length,
-                              }),
-                            );
-                          })
-                          .catch((err) => {
-                            setLocalError(err instanceof Error ? err.message : String(err));
-                          });
+                        setPendingConfirm((cur) =>
+                          cur?.waveId === detail.wave.id && cur.kind === 'rollback'
+                            ? null
+                            : { waveId: detail.wave.id, kind: 'rollback' },
+                        );
                       }}
                     >
                       <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -574,6 +613,7 @@ export function BranchWaveDialog({
                       dryRunMerge.reset();
                       setPreflightWaveId(null);
                       setDryRunWaveId(null);
+                      setPendingConfirm(null);
                       setActionNotice(null);
                       setCopiedCmd(false);
                       void deleteWave.mutateAsync(detail.wave.id).catch((err) => {
@@ -585,6 +625,101 @@ export function BranchWaveDialog({
                   </Button>
                 </div>
               </div>
+
+              {activeConfirm ? (
+                <div
+                  className="rounded-md border border-border bg-muted/25 p-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
+                  role="region"
+                  aria-live="polite"
+                >
+                  <span className="text-foreground">
+                    {activeConfirm === 'merge'
+                      ? t('branchWaves.confirmMergePrompt', {
+                          count: verifiedTasks.length,
+                          branch: detail.wave.parentBranch,
+                        })
+                      : t('branchWaves.confirmRollbackPrompt', {
+                          sha: (detail.wave.checkpointCommit ?? '').slice(0, 8),
+                        })}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={isGitActionPending}
+                      onClick={() => setPendingConfirm(null)}
+                    >
+                      {t('branchWaves.cancelAction')}
+                    </Button>
+                    {activeConfirm === 'merge' ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="default"
+                        disabled={isGitActionPending}
+                        onClick={() => {
+                          const targetWaveId = detail.wave.id;
+                          setPendingConfirm(null);
+                          setLocalError(null);
+                          setActionNotice(null);
+                          void mergeWave
+                            .mutateAsync({ waveId: targetWaveId })
+                            .then((res) => {
+                              setActionNotice(
+                                t('branchWaves.mergeSuccess', {
+                                  count: res.mergedTaskIds.length,
+                                  branch: res.parentBranch,
+                                  sha: res.checkpointCommit.slice(0, 8),
+                                }),
+                                targetWaveId,
+                              );
+                            })
+                            .catch((err) => {
+                              setLocalError(
+                                err instanceof Error ? err.message : String(err),
+                                targetWaveId,
+                              );
+                            });
+                        }}
+                      >
+                        {t('branchWaves.confirmMergeAction')}
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="destructive"
+                        disabled={isGitActionPending}
+                        onClick={() => {
+                          const targetWaveId = detail.wave.id;
+                          setPendingConfirm(null);
+                          setLocalError(null);
+                          setActionNotice(null);
+                          void rollbackMerge
+                            .mutateAsync({ waveId: targetWaveId, payload: { strategy: 'revert' } })
+                            .then((res) => {
+                              setActionNotice(
+                                t('branchWaves.rollbackSuccess', {
+                                  count: res.revertedCommits.length,
+                                }),
+                                targetWaveId,
+                              );
+                            })
+                            .catch((err) => {
+                              setLocalError(
+                                err instanceof Error ? err.message : String(err),
+                                targetWaveId,
+                              );
+                            });
+                        }}
+                      >
+                        {t('branchWaves.confirmRollbackAction')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ) : null}
 
               {preflightResult ? (
                 <div className="rounded-md border border-border p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 bg-muted/15">
@@ -753,6 +888,38 @@ export function BranchWaveDialog({
                         </div>
                       ) : null}
 
+                      {(() => {
+                        const verifyRes = verifyResultsByTask[task.id];
+                        if (!verifyRes || verifyRes.waveId !== detail.wave.id) return null;
+                        const failed = verifyRes.failedCommand;
+                        return (
+                          <>
+                            {verifyRes.lockfileChanged ? (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <Badge variant="outline" className="whitespace-nowrap shrink-0">
+                                  {t('branchWaves.lockfileChanged')}
+                                </Badge>
+                              </div>
+                            ) : null}
+                            {failed ? (
+                              <div className="rounded border border-destructive/40 bg-destructive/5 p-2 text-xs space-y-1">
+                                <div className="font-medium text-destructive">
+                                  {t('branchWaves.verifyCommandFailed', {
+                                    code: failed.exitCode,
+                                    command: failed.command,
+                                  })}
+                                </div>
+                                {failed.output ? (
+                                  <pre className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[11px] text-muted-foreground">
+                                    {failed.output.slice(-600)}
+                                  </pre>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </>
+                        );
+                      })()}
+
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {!isClosed && task.status !== 'merged' ? (
@@ -760,23 +927,50 @@ export function BranchWaveDialog({
                               type="button"
                               size="xs"
                               variant="outline"
-                              disabled={verifyTask.isPending}
+                              disabled={isGitActionPending}
                               onClick={() => {
+                                const targetWaveId = detail.wave.id;
                                 setLocalError(null);
                                 setActionNotice(null);
-                                setVerifyingTaskId(task.id);
+                                setPendingConfirm(null);
+                                setVerifyingTask({ waveId: targetWaveId, taskId: task.id });
                                 void verifyTask
-                                  .mutateAsync({ waveId: detail.wave.id, taskId: task.id })
+                                  .mutateAsync({ waveId: targetWaveId, taskId: task.id })
+                                  .then((res) => {
+                                    const failed = res.commandResults.find((c) => c.exitCode !== 0);
+                                    setVerifyResultsByTask((prev) => ({
+                                      ...prev,
+                                      [task.id]: {
+                                        waveId: targetWaveId,
+                                        lockfileChanged: res.lockfileChanged,
+                                        failedCommand: failed
+                                          ? {
+                                              command: failed.command,
+                                              exitCode: failed.exitCode,
+                                              output: failed.output,
+                                            }
+                                          : undefined,
+                                      },
+                                    }));
+                                  })
                                   .catch((err) => {
-                                    setLocalError(err instanceof Error ? err.message : String(err));
+                                    setLocalError(
+                                      err instanceof Error ? err.message : String(err),
+                                      targetWaveId,
+                                    );
                                   })
                                   .finally(() => {
-                                    setVerifyingTaskId((cur) => (cur === task.id ? null : cur));
+                                    setVerifyingTask((cur) =>
+                                      cur?.taskId === task.id && cur.waveId === targetWaveId
+                                        ? null
+                                        : cur,
+                                    );
                                   });
                               }}
                             >
                               <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-                              {verifyingTaskId === task.id
+                              {verifyingTask?.waveId === detail.wave.id &&
+                              verifyingTask.taskId === task.id
                                 ? t('branchWaves.verifyingTask')
                                 : t('branchWaves.verifyTask')}
                             </Button>
@@ -838,27 +1032,17 @@ export function BranchWaveDialog({
                   <Button
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant={activeConfirm === 'merge' ? 'secondary' : 'outline'}
                     disabled={
-                      mergeWave.isPending || conflicts.length > 0 || verifiedTasks.length === 0
+                      isGitActionPending || conflicts.length > 0 || verifiedTasks.length === 0
                     }
                     onClick={() => {
                       setLocalError(null);
-                      setActionNotice(null);
-                      void mergeWave
-                        .mutateAsync({ waveId: detail.wave.id })
-                        .then((res) => {
-                          setActionNotice(
-                            t('branchWaves.mergeSuccess', {
-                              count: res.mergedTaskIds.length,
-                              branch: res.parentBranch,
-                              sha: res.checkpointCommit.slice(0, 8),
-                            }),
-                          );
-                        })
-                        .catch((err) => {
-                          setLocalError(err instanceof Error ? err.message : String(err));
-                        });
+                      setPendingConfirm((cur) =>
+                        cur?.waveId === detail.wave.id && cur.kind === 'merge'
+                          ? null
+                          : { waveId: detail.wave.id, kind: 'merge' },
+                      );
                     }}
                   >
                     <GitMerge className="h-3.5 w-3.5 mr-1" aria-hidden="true" />

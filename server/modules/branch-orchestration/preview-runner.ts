@@ -1,12 +1,14 @@
 /**
  * @file 实现 M3 单分支隔离验收引擎（PreviewRunner）。
- * @implementation 复用 hardened LocalGit 与托管 worktree 根目录防重叠校验，在项目外的独立临时 worktree 中检出目标分支，计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移，并在隔离的 ATELIER_DATA_DIR 环境中运行 verificationCommands，结束时强制清理临时工作树与数据目录。
- * @updated 2026-12-23T02:05:00+08:00
+ * @implementation 复用 hardened LocalGit 与托管 worktree 根目录 realpath 防重叠校验，通过受控 git fetch 拉取远端分支（不泄露凭据提示），在项目外的独立临时 worktree 中检出目标分支，计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移，并在最小白名单环境变量与独立进程组隔离的 ATELIER_DATA_DIR 中运行 verificationCommands，结束时强制清理临时工作树与数据目录。
+ * @updated 2026-12-23T02:15:00+08:00
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import type { VerificationCommandResult } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
@@ -14,12 +16,67 @@ import { directoriesOverlap } from '#server/modules/git/worktree/lease-manager.j
 import { detectOutOfScopeFiles } from './conflict-radar.js';
 import { isValidGitRefName } from './git-ref.js';
 
+const execFileAsync = promisify(execFile);
+
 const MAX_COMMAND_OUTPUT_CHARS = 16_384;
 const DEFAULT_COMMAND_TIMEOUT_MS = 120_000;
+const DEFAULT_FETCH_TIMEOUT_MS = 60_000;
+
+const ALLOWED_COMMAND_ENV_KEYS = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'TERM',
+  'COLORTERM',
+  'NODE_ENV',
+  'FORCE_COLOR',
+  'NO_COLOR',
+  'NVM_DIR',
+  'VOLTA_HOME',
+  'PNPM_HOME',
+  'CARGO_HOME',
+  'GOPATH',
+  'SSH_AUTH_SOCK',
+  'SystemRoot',
+  'ComSpec',
+  'PATHEXT',
+] as const;
+
+export function buildIsolatedCommandEnv(dataDir?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    CI: '1',
+  };
+  for (const key of ALLOWED_COMMAND_ENV_KEYS) {
+    const value = process.env[key];
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  if (dataDir) {
+    env.ATELIER_DATA_DIR = dataDir;
+  }
+  return env;
+}
+
+function canonicalizePath(targetPath: string): string {
+  try {
+    return realpathSync(targetPath);
+  } catch {
+    return resolve(targetPath);
+  }
+}
 
 export function assertIsolatedWorktreeRoot(repoPath: string, worktreeRoot: string): string {
-  const resolvedRepo = resolve(repoPath);
-  const resolvedRoot = resolve(worktreeRoot);
+  const resolvedRepo = canonicalizePath(repoPath);
+  const resolvedRoot = canonicalizePath(worktreeRoot);
   if (directoriesOverlap(resolvedRepo, resolvedRoot)) {
     throw new AppError(
       'GIT_DIRECTORY_OVERLAP',
@@ -28,6 +85,67 @@ export function assertIsolatedWorktreeRoot(repoPath: string, worktreeRoot: strin
     );
   }
   return resolvedRoot;
+}
+
+/**
+ * 以受控方式执行单分支 git fetch，绕过 LocalGit 仅用于离线操作的 protocol.allow=never，
+ * 同时保留 core.hooksPath=/dev/null、core.fsmonitor=false 与禁止交互式凭据提示的加固约束。
+ */
+export async function fetchRemoteBranch(options: {
+  repoPath: string;
+  remoteName: string;
+  branchName: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const remoteName = options.remoteName.trim();
+  const branchName = options.branchName.trim();
+  if (!isValidGitRefName(remoteName) || !isValidGitRefName(branchName)) {
+    throw new AppError('GIT_INVALID_BRANCH', `无效的分支或远端名称：${branchName}`, 400);
+  }
+  const refspec = `+refs/heads/${branchName}:refs/remotes/${remoteName}/${branchName}`;
+  await execFileAsync(
+    'git',
+    [
+      '-c',
+      'core.hooksPath=/dev/null',
+      '-c',
+      'core.fsmonitor=false',
+      '-c',
+      'credential.helper=',
+      'fetch',
+      '--no-tags',
+      '--end-of-options',
+      remoteName,
+      refspec,
+    ],
+    {
+      cwd: options.repoPath,
+      timeout: options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+      signal: options.signal,
+      env: {
+        ...buildIsolatedCommandEnv(),
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_ASKPASS: '',
+      },
+    },
+  );
+}
+
+function terminateChildProcessTree(child: ChildProcess, signal: NodeJS.Signals): void {
+  if (child.pid && process.platform !== 'win32') {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fallback to direct child signal if process group already exited.
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // Ignore if already exited.
+  }
 }
 
 export async function runIsolatedShellCommands(options: {
@@ -39,6 +157,7 @@ export async function runIsolatedShellCommands(options: {
 }): Promise<VerificationCommandResult[]> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMMAND_TIMEOUT_MS;
   const results: VerificationCommandResult[] = [];
+  const isolatedEnv = buildIsolatedCommandEnv(options.dataDir);
 
   for (const command of options.commands) {
     options.signal?.throwIfAborted();
@@ -47,6 +166,7 @@ export async function runIsolatedShellCommands(options: {
       let output = '';
       let timedOut = false;
       let settled = false;
+      let forceKillTimer: ReturnType<typeof setTimeout> | null = null;
 
       const append = (chunk: Buffer | string) => {
         output += chunk.toString();
@@ -58,18 +178,16 @@ export async function runIsolatedShellCommands(options: {
       const child = spawn(command, {
         cwd: options.cwd,
         shell: true,
+        detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
-          ...process.env,
-          ATELIER_DATA_DIR: options.dataDir,
-          CI: '1',
-        },
+        env: isolatedEnv,
       });
 
       const finish = (exitCode: number) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (forceKillTimer) clearTimeout(forceKillTimer);
         options.signal?.removeEventListener('abort', onAbort);
         resolveResult({
           command,
@@ -80,15 +198,20 @@ export async function runIsolatedShellCommands(options: {
         });
       };
 
+      const killTreeWithEscalation = () => {
+        terminateChildProcessTree(child, 'SIGTERM');
+        forceKillTimer = setTimeout(() => terminateChildProcessTree(child, 'SIGKILL'), 2_000);
+        forceKillTimer.unref();
+      };
+
       const onAbort = () => {
-        child.kill('SIGTERM');
+        killTreeWithEscalation();
         finish(130);
       };
 
       const timer = setTimeout(() => {
         timedOut = true;
-        child.kill('SIGTERM');
-        setTimeout(() => child.kill('SIGKILL'), 2_000).unref();
+        killTreeWithEscalation();
       }, timeoutMs);
 
       options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -161,22 +284,34 @@ export async function runBranchPreviewVerification(
   const git = await LocalGit.open(input.repoPath);
 
   let headCommit: string | undefined;
+  let fetchErrorMessage: string | null = null;
   if (input.fetchRemote !== false) {
     try {
-      await git.run(['fetch', '--end-of-options', remoteName, `refs/heads/${targetBranch}`]);
-      headCommit = await git.oid('FETCH_HEAD');
-    } catch {
-      // Fallback to local branch if remote fetch is unavailable (e.g. local-worktree task).
-      headCommit = await git.oid(`refs/heads/${targetBranch}`);
+      await fetchRemoteBranch({
+        repoPath: input.repoPath,
+        remoteName,
+        branchName: targetBranch,
+        signal: input.signal,
+      });
+      headCommit =
+        (await git.oid(`refs/remotes/${remoteName}/${targetBranch}`)) ??
+        (await git.oid('FETCH_HEAD'));
+    } catch (error) {
+      fetchErrorMessage = error instanceof Error ? error.message : String(error);
+      // Only fall back to local refs/heads when caller did not explicitly target a remoteBranchName.
+      if (!input.remoteBranchName) {
+        headCommit = await git.oid(`refs/heads/${targetBranch}`);
+      }
     }
   } else {
     headCommit = await git.oid(`refs/heads/${targetBranch}`);
   }
 
   if (!headCommit) {
+    const detail = fetchErrorMessage ? `（fetch 失败：${fetchErrorMessage}）` : '';
     throw new AppError(
       'GIT_BRANCH_NOT_FOUND',
-      `无法解析分支 ${targetBranch} 的提交（本地与远端 ${remoteName} 均未找到）。`,
+      `无法解析分支 ${targetBranch} 的提交（本地与远端 ${remoteName} 均未找到）${detail}。`,
       404,
     );
   }

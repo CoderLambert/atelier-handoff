@@ -139,6 +139,7 @@ export function buildRuntimeRoutes(deps: {
       createBranchOrchestrationService({
         repo: store.repos.branchOrchestration,
         resolveProjectRoot,
+        resolveWorktreeRoot: () => readWorktreeRootSettings(store).effectiveRoot,
       }),
     ),
     createTextEnhancementRoutes(deps.gateway),

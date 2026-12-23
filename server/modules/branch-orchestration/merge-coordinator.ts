@@ -13,7 +13,11 @@ import type {
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/git-cli.js';
 import { isValidGitRefName } from './git-ref.js';
-import { assertIsolatedWorktreeRoot, runIsolatedShellCommands } from './preview-runner.js';
+import {
+  assertIsolatedWorktreeRoot,
+  fetchRemoteBranch,
+  runIsolatedShellCommands,
+} from './preview-runner.js';
 
 export interface MergeTargetBranch {
   readonly taskId: string;
@@ -81,16 +85,28 @@ export interface RollbackWaveMergeResult {
 
 async function resolveBranchCommit(
   git: LocalGit,
+  repoPath: string,
   branchName: string,
   remoteName: string,
+  preferRemote: boolean,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (!isValidGitRefName(branchName)) {
     throw new AppError('GIT_INVALID_BRANCH', `无效的分支名称：${branchName}`, 400);
   }
-  const localOid = await git.oid(`refs/heads/${branchName}`);
-  if (localOid) return localOid;
+  if (!preferRemote) {
+    const localOid = await git.oid(`refs/heads/${branchName}`);
+    if (localOid) return localOid;
+  }
   const remoteOid = await git.oid(`refs/remotes/${remoteName}/${branchName}`);
   if (remoteOid) return remoteOid;
+  await fetchRemoteBranch({ repoPath, remoteName, branchName, signal }).catch(() => undefined);
+  const fetchedRemoteOid = await git.oid(`refs/remotes/${remoteName}/${branchName}`);
+  if (fetchedRemoteOid) return fetchedRemoteOid;
+  if (preferRemote) {
+    const fallbackLocalOid = await git.oid(`refs/heads/${branchName}`);
+    if (fallbackLocalOid) return fallbackLocalOid;
+  }
   throw new AppError(
     'GIT_BRANCH_NOT_FOUND',
     `找不到待合并分支 ${branchName}（本地与 ${remoteName}/${branchName} 均不存在）。`,
@@ -142,7 +158,14 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
   const resolvedTargets: Array<{ taskId: string; branchName: string; headCommit: string }> = [];
   for (const target of input.targets) {
     const refBranch = (target.remoteBranchName ?? target.branchName).trim();
-    const headCommit = await resolveBranchCommit(git, refBranch, remoteName);
+    const headCommit = await resolveBranchCommit(
+      git,
+      input.repoPath,
+      refBranch,
+      remoteName,
+      Boolean(target.remoteBranchName),
+      input.signal,
+    );
     resolvedTargets.push({ taskId: target.taskId, branchName: target.branchName, headCommit });
   }
 
@@ -298,6 +321,11 @@ export async function mergeWaveToParent(
       });
     } catch (error) {
       await git.run(['merge', '--abort']).catch(() => undefined);
+      if (mergeCommits.length > 0) {
+        await git
+          .run(['reset', '--hard', '--end-of-options', checkpointCommit])
+          .catch(() => undefined);
+      }
       throw error;
     }
   }
