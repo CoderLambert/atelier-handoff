@@ -9,6 +9,7 @@ export interface CloudSessionProvider {
   readonly id: string;
   readonly displayName: string;
   readonly entryUrl: string;
+  readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
   readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly submitViaEnterFallback: boolean;
@@ -31,6 +32,14 @@ export const geminiWebProvider: CloudSessionProvider = {
   id: 'gemini-web',
   displayName: 'Gemini Web',
   entryUrl: 'https://gemini.google.com/app',
+  taskModeFindQueries: [
+    { role: 'tab', name: '任务' },
+    { role: 'button', name: '任务' },
+    { role: 'radio', name: '任务' },
+    { name: '任务' },
+    { role: 'tab', name: 'Task' },
+    { role: 'button', name: 'Task' },
+  ],
   inputFindQueries: [
     { role: 'textbox', editable: true },
     { editable: true },

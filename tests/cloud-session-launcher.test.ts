@@ -343,6 +343,9 @@ describe('POST /api/cloud-sessions/launch route', () => {
               text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
             };
           }
+          if (call.name === 'browser_click') {
+            return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          }
           if (call.name === 'browser_type') {
             return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
           }
@@ -419,5 +422,67 @@ describe('send button matching & disabled-button filtering', () => {
     assert.ok(
       geminiWebProvider.sendButtonFindQueries.some((q) => q.role === 'button' && q.name === '提交'),
     );
+  });
+});
+
+
+describe('task mode switching (对话 / 任务)', () => {
+  test('clicks 任务 mode toggle before injecting prompt when sessionKind is task', async () => {
+    const tabId = randomUUID();
+    const callOrder: string[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_open_tab') {
+          callOrder.push('open_tab');
+          return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as { name?: string; editable?: boolean } | undefined;
+          if (find?.name === '任务') {
+            callOrder.push('find_task_mode');
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- button "任务" [ref=r1-1]',
+            };
+          }
+          if (find?.editable) {
+            callOrder.push('find_textbox');
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "需要我为你做些什么？" [ref=r2-1] [editable]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app\ntitle: Gemini\n(no matching elements)' };
+        }
+        if (call.name === 'browser_click') {
+          callOrder.push(`click:${String(call.args.target)}`);
+          return { text: '已点击目标元素。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        if (call.name === 'browser_type') {
+          callOrder.push(`type:${String(call.args.target)}`);
+          return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+        }
+        throw new Error(`Unexpected call: ${call.name}`);
+      },
+    };
+
+    const result = await launchCloudSession(
+      {
+        branchName: 'feat/task-mode-test',
+        promptText: 'Run in task mode',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        pollIntervalMs: 1,
+      },
+      driver,
+    );
+
+    assert.equal(result.status, 'prefilled');
+    assert.deepEqual(callOrder, [
+      'open_tab',
+      'find_task_mode',
+      'click:r1-1',
+      'find_textbox',
+      'type:r2-1',
+    ]);
   });
 });

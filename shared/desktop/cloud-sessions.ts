@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { desktopBrowserProjectIdSchema, desktopBrowserUrlSchema } from './browser.js';
 
 export const cloudSessionLaunchModeSchema = z.enum(['prefill', 'auto-send']);
+export const cloudSessionKindSchema = z.enum(['task', 'chat']);
 
 export const cloudSessionLaunchStatusSchema = z.enum([
   'prefilled',
@@ -25,6 +26,7 @@ export const cloudSessionLaunchTaskSchema = z.strictObject({
 export const cloudSessionLaunchRequestSchema = z.strictObject({
   projectId: desktopBrowserProjectIdSchema,
   providerId: z.string().trim().min(1).max(64).optional(),
+  sessionKind: cloudSessionKindSchema.optional(),
   mode: cloudSessionLaunchModeSchema.optional(),
   staggerMs: z.int().min(0).max(15_000).optional(),
   tasks: z.array(cloudSessionLaunchTaskSchema).min(1).max(6),

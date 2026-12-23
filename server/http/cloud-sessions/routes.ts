@@ -53,6 +53,7 @@ export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): Rout
           promptText: task.promptText,
           entryUrl: task.entryUrl,
           provider,
+          sessionKind: parsed.sessionKind ?? 'task',
           mode: parsed.mode ?? 'prefill',
           activate: true,
           signal,

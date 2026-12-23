@@ -20,6 +20,7 @@ export {
   parseSnapshotUrl,
   type CloudSessionBrowserDriver,
   type CloudSessionDriverCall,
+  type CloudSessionKind,
   type CloudSessionLaunchMode,
   type CloudSessionLaunchStatus,
   type LaunchCloudSessionBatchOptions,

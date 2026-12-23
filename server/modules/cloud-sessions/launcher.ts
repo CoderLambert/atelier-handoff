@@ -7,6 +7,7 @@ import type { DesktopBrowserToolName } from '#shared/desktop/browser.js';
 import type { CloudSessionProvider } from './providers.js';
 
 export type CloudSessionLaunchMode = 'prefill' | 'auto-send';
+export type CloudSessionKind = 'task' | 'chat';
 
 export type CloudSessionLaunchStatus =
   | 'prefilled'
@@ -30,6 +31,7 @@ export interface LaunchCloudSessionRequest {
   readonly promptText: string;
   readonly provider: CloudSessionProvider;
   readonly entryUrl?: string;
+  readonly sessionKind?: CloudSessionKind;
   readonly mode?: CloudSessionLaunchMode;
   readonly activate?: boolean;
   readonly maxInputAttempts?: number;
@@ -149,6 +151,7 @@ export async function launchCloudSession(
     branchName,
     promptText,
     provider,
+    sessionKind = 'chat',
     mode = 'prefill',
     activate = true,
     maxInputAttempts = DEFAULT_MAX_INPUT_ATTEMPTS,
@@ -194,6 +197,30 @@ export async function launchCloudSession(
       promptText,
       message: `检测到 ${provider.displayName} 登录或验证页，请先在内置浏览器中完成人工接管。`,
     };
+  }
+
+  let taskModeSwitched = false;
+  if (sessionKind === 'task' && provider.taskModeFindQueries?.length) {
+    const taskToggle = await findFirstRefWithRetries(
+      driver,
+      tabId,
+      provider.taskModeFindQueries,
+      3,
+      pollIntervalMs,
+      signal,
+    );
+    if (taskToggle.ref) {
+      await driver.invoke(
+        {
+          name: 'browser_click',
+          tabId,
+          args: { target: taskToggle.ref },
+        },
+        signal,
+      );
+      taskModeSwitched = true;
+      await defaultSleep(Math.min(pollIntervalMs, 300), signal);
+    }
   }
 
   const located = await findFirstRefWithRetries(
@@ -254,7 +281,7 @@ export async function launchCloudSession(
       currentUrl: urlAfterType,
       sessionUrl: provider.extractSessionUrl(urlAfterType),
       promptText,
-      message: `已在 ${provider.displayName} 新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
+      message: `已在 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}新标签预填任务 Prompt，确认模型与上下文后即可发送。`,
     };
   }
 
@@ -358,8 +385,8 @@ export async function launchCloudSession(
     sessionUrl,
     promptText,
     message: sessionUrl
-      ? `已通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送并回绑会话地址：${sessionUrl}`
-      : `已尝试通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送到 ${provider.displayName}，会话地址尚未变更（可切换标签确认）。`,
+      ? `已通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送${taskModeSwitched ? '（任务模式）' : ''}并回绑会话地址：${sessionUrl}`
+      : `已尝试通过${submitMethod === 'button' ? '点击发送按钮' : '回车键'}发送到 ${provider.displayName}${taskModeSwitched ? '（已切至任务模式）' : ''}，会话地址尚未变更（可切换标签确认）。`,
   };
 }
 

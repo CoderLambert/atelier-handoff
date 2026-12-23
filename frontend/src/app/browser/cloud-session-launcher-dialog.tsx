@@ -59,6 +59,7 @@ export function CloudSessionLauncherDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [entryUrl, setEntryUrl] = useState(DEFAULT_ENTRY_URL);
+  const [sessionKind, setSessionKind] = useState<'task' | 'chat'>('task');
   const [mode, setMode] = useState<'prefill' | 'auto-send'>('prefill');
   const [tasks, setTasks] = useState<DraftTask[]>(DEFAULT_TASKS);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -109,6 +110,7 @@ export function CloudSessionLauncherDialog({
       await launch.mutateAsync({
         projectId,
         providerId: 'gemini-web',
+        sessionKind,
         mode,
         staggerMs: 2_000,
         tasks: validTasks,
@@ -173,6 +175,32 @@ export function CloudSessionLauncherDialog({
               placeholder={DEFAULT_ENTRY_URL}
               disabled={launch.isPending}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">会话类型</span>
+            <div className="flex gap-2" role="group" aria-label="会话类型">
+              <Button
+                type="button"
+                size="sm"
+                variant={sessionKind === 'task' ? 'secondary' : 'outline'}
+                aria-pressed={sessionKind === 'task'}
+                disabled={launch.isPending}
+                onClick={() => setSessionKind('task')}
+              >
+                任务会话（任务）
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={sessionKind === 'chat' ? 'secondary' : 'outline'}
+                aria-pressed={sessionKind === 'chat'}
+                disabled={launch.isPending}
+                onClick={() => setSessionKind('chat')}
+              >
+                普通对话（对话）
+              </Button>
+            </div>
           </div>
 
           <div className="space-y-1.5">
