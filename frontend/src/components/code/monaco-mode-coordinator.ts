@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
  * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T17:20:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -10,7 +10,7 @@ import type { LspFormatResponse } from '@shared/lsp';
 import { formatLspDocument } from '@/api/lsp';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 
-export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 2_500;
+export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 4_000;
 
 interface FormattingModeConfigLike {
   readonly documentFormattingEdits?: boolean;

@@ -1,7 +1,7 @@
 /**
  * @file 验证受控代码格式化执行器（Prettier / Biome 路由、超时保护、停用拦截与路径穿越护栏）。
  * @implementation 使用临时项目目录与受控 mock JS 格式化脚本验证 workspace node_modules 安全解析、biome.json 优先级与失败降级。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T17:20:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -575,6 +575,43 @@ test('formatProjectDocument retries shfmt without -filename on unknown flag / in
     assert.equal(invocations.length, 2);
     assert.ok(invocations[0]?.includes('-filename'));
     assert.deepEqual(invocations[1], ['-i', '2', '-']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('formatProjectDocument surfaces sanitized first-line stderr error when formatter fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-err-'));
+  const dataDir = await mkdtemp(join(tmpdir(), 'atelier-fmt-shfmt-err-data-'));
+  try {
+    const input = 'if [ 1 -eq 1 ]; then\n';
+    await writeFile(join(root, 'broken.sh'), input, 'utf8');
+
+    const res = await formatProjectDocument({
+      projectId: 'p1',
+      projectRoot: root,
+      dataDir,
+      relativePath: 'broken.sh',
+      content: input,
+      isExtensionEnabled: () => true,
+      resolveExecutable: async () => ({
+        source: 'system-path',
+        command: '/usr/bin/shfmt',
+        args: [],
+        entryPath: '/usr/bin/shfmt',
+      }),
+      runProcess: async () => ({
+        ok: false,
+        stdout: '',
+        stderr: 'broken.sh:1:1: reached EOF without matching "if" with "fi"\nextra detail\n',
+      }),
+    });
+
+    assert.equal(res.formatted, false);
+    assert.equal(res.formatterId, 'formatter.shfmt');
+    assert.equal(res.edits.length, 0);
+    assert.equal(res.error, 'broken.sh:1:1: reached EOF without matching "if" with "fi"');
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(dataDir, { recursive: true, force: true });

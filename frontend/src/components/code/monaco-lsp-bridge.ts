@@ -1,9 +1,10 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-22T06:28:00-08:00
+ * @updated 2026-12-22T17:20:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import { hostToastStore } from '@components/ui/toast-store';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import {
   getLanguageTriggerCharacters,
@@ -790,7 +791,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
           const versionBefore = model.getVersionId();
           const ac = new AbortController();
           const cancelSub = token.onCancellationRequested(() => ac.abort());
-          const timeoutId = setTimeout(() => ac.abort(), 2500);
+          const timeoutId = setTimeout(() => ac.abort(), 6500);
           try {
             if (target.flushSyncNow) {
               void Promise.resolve(target.flushSyncNow()).catch(() => undefined);
@@ -806,6 +807,13 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
               },
               ac.signal,
             );
+            if (result.error) {
+              console.warn('[atelier-format]', result.formatterId ?? 'formatter', result.error);
+              hostToastStore.show({
+                message: `${result.formatterId ?? 'Formatter'}: ${result.error}`,
+                tone: 'warning',
+              });
+            }
             if (
               token.isCancellationRequested ||
               model.isDisposed() ||
@@ -815,7 +823,8 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
               return [];
             }
             return mapLspTextEditsToMonaco(result.edits);
-          } catch {
+          } catch (error) {
+            console.warn('[atelier-format] request failed', error);
             return [];
           } finally {
             clearTimeout(timeoutId);

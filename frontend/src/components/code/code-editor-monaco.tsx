@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T17:20:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -17,6 +17,9 @@ import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
+import { formatLspDocument } from '@/api/lsp';
+import { hostToastStore } from '@components/ui/toast-store';
+import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import {
@@ -297,6 +300,82 @@ export default function CodeEditorMonaco({
     })();
   }, []);
 
+  const triggerManualFormat = useCallback((editor: Parameters<OnMount>[0]) => {
+    if (readOnlyRef.current) return;
+    const activeProjectId = projectIdRef.current;
+    const activeFilePath = filePathRef.current;
+    const model = editor.getModel();
+    if (!model || model.isDisposed()) return;
+    if (!activeProjectId || !activeFilePath || isExternalVirtualPath(activeFilePath)) {
+      editor.focus();
+      const action = editor.getAction('editor.action.formatDocument');
+      if (action) {
+        void action.run();
+      } else {
+        editor.trigger('atelier', 'editor.action.formatDocument', null);
+      }
+      return;
+    }
+
+    const versionBefore = model.getVersionId();
+    const opts = model.getOptions();
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 6500);
+    editor.focus();
+    void (async () => {
+      try {
+        void Promise.resolve(lspHandleRef.current?.flushSyncNow()).catch(() => undefined);
+        const result = await formatLspDocument(
+          activeProjectId,
+          {
+            path: activeFilePath,
+            content: model.getValue(),
+            tabSize: opts.tabSize,
+            insertSpaces: opts.insertSpaces,
+          },
+          ac.signal,
+        );
+        if (result.error) {
+          console.warn('[atelier-format]', result.formatterId ?? 'formatter', result.error);
+          hostToastStore.show({
+            message: `${result.formatterId ?? 'Formatter'}: ${result.error}`,
+            tone: 'warning',
+          });
+          return;
+        }
+        if (
+          model.isDisposed() ||
+          editor.getModel() !== model ||
+          model.getVersionId() !== versionBefore ||
+          !result.edits.length
+        ) {
+          return;
+        }
+        const monacoEdits = mapLspTextEditsToMonaco(result.edits);
+        if (!monacoEdits || monacoEdits.length === 0) return;
+        editor.pushUndoStop();
+        editor.executeEdits(
+          'atelier.format',
+          monacoEdits.map((edit) => ({
+            range: edit.range,
+            text: edit.text,
+            forceMoveMarkers: true,
+          })),
+        );
+        editor.pushUndoStop();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn('[atelier-format] manual format failed', error);
+        hostToastStore.show({
+          message: `Format failed: ${message}`,
+          tone: 'warning',
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    })();
+  }, []);
+
   const runEditorActionIfPending = useCallback(
     (editor: Parameters<OnMount>[0], req: AtelierHostCodeEditorProps['editorActionRequest']) => {
       if (!req || req.seq <= 0) return;
@@ -306,13 +385,13 @@ export default function CodeEditorMonaco({
         triggerSaveWithFormat(editor);
         return;
       }
-      if ((req.action === 'replace' || req.action === 'format') && readOnlyRef.current) return;
+      if (req.action === 'format') {
+        triggerManualFormat(editor);
+        return;
+      }
+      if (req.action === 'replace' && readOnlyRef.current) return;
       const actionId =
-        req.action === 'replace'
-          ? 'editor.action.startFindReplaceAction'
-          : req.action === 'format'
-            ? 'editor.action.formatDocument'
-            : 'actions.find';
+        req.action === 'replace' ? 'editor.action.startFindReplaceAction' : 'actions.find';
       editor.focus();
       const action = editor.getAction(actionId);
       if (action) {
@@ -321,7 +400,7 @@ export default function CodeEditorMonaco({
         editor.trigger('atelier', actionId, null);
       }
     },
-    [triggerSaveWithFormat],
+    [triggerManualFormat, triggerSaveWithFormat],
   );
 
   // Trigger built-in Monaco find / replace widget on demand from toolbar controls.

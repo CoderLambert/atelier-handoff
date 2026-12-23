@@ -1,7 +1,7 @@
 /**
  * @file 宿主受控多语言代码格式化执行器（Prettier / Biome / Ruff / gofmt / rustfmt / Taplo / shfmt），输出标准化最小 LspTextEdit。
  * @implementation 复用成熟官方格式化引擎与 jsdiff 最小行级编辑：托管 Prettier（managed）通过受控 realpath 校验的 ESM Node API 进程内热执行，工作区与其余语言均在独立子进程中受硬超时与 SIGKILL 隔离执行（自动遵循 .prettierrc 与 .editorconfig），其余语言按 workspace → managed → system PATH 安全解析官方 CLI 并经 stdin/stdout 管道与硬超时/AbortSignal 保护执行。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T17:20:00-08:00
  */
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -22,7 +22,7 @@ import {
   type ResolvedExtensionExecutable,
 } from '#server/modules/editor-extensions/index.js';
 
-const DEFAULT_FORMAT_TIMEOUT_MS = 4_000;
+const DEFAULT_FORMAT_TIMEOUT_MS = 6_000;
 const MAX_STDOUT_BYTES = 4 * 1024 * 1024;
 const MAX_MINIMAL_DIFF_CHARS = 400_000;
 
@@ -409,21 +409,34 @@ export async function runFormatterSubprocess(params: {
     let totalStderrBytes = 0;
     const MAX_STDERR_BYTES = 4_096;
 
-    const child = spawn(params.command, [...params.args], {
-      cwd: params.cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    const useWindowsBatchShell =
+      process.platform === 'win32' && /\.(?:cmd|bat)$/iu.test(params.command);
+    let spawnErrorMessage: string | undefined;
 
-    const finish = (ok: boolean, stdout: string) => {
+    const finish = (ok: boolean, stdout: string, fallbackError?: string) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       params.signal?.removeEventListener('abort', onAbort);
-      const stderr =
+      const capturedStderr =
         stderrChunks.length > 0 ? Buffer.concat(stderrChunks).toString('utf8') : undefined;
+      const stderr = capturedStderr || spawnErrorMessage || fallbackError;
       resolvePromise(stderr ? { ok, stdout, stderr } : { ok, stdout });
     };
+
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(params.command, [...params.args], {
+        cwd: params.cwd,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true,
+        ...(useWindowsBatchShell ? { shell: true } : {}),
+      });
+    } catch (error) {
+      spawnErrorMessage = error instanceof Error ? error.message : String(error);
+      resolvePromise({ ok: false, stdout: '', stderr: spawnErrorMessage });
+      return;
+    }
 
     const killChild = () => {
       try {
@@ -440,7 +453,7 @@ export async function runFormatterSubprocess(params: {
 
     const timer = setTimeout(() => {
       killChild();
-      finish(false, '');
+      finish(false, '', `formatter timed out after ${params.timeoutMs}ms`);
     }, params.timeoutMs);
 
     params.signal?.addEventListener('abort', onAbort, { once: true });
@@ -464,8 +477,9 @@ export async function runFormatterSubprocess(params: {
       }
     });
 
-    child.on('error', () => {
-      finish(false, '');
+    child.on('error', (error: Error) => {
+      spawnErrorMessage = error.message || String(error);
+      finish(false, '', spawnErrorMessage);
     });
 
     child.on('close', (code) => {
@@ -584,6 +598,7 @@ export async function formatProjectDocument(
   const timeoutMs = options.timeoutMs ?? DEFAULT_FORMAT_TIMEOUT_MS;
 
   let lastFailedFormatterId: string | undefined;
+  let lastFailedError: string | undefined;
 
   for (const formatterId of orderedCandidates) {
     const manifest = getBuiltinEditorExtensionManifest(formatterId);
@@ -665,6 +680,19 @@ export async function formatProjectDocument(
 
     if (!result.ok) {
       lastFailedFormatterId = formatterId;
+      const firstLine = result.stderr
+        ?.split(/\r?\n/u)
+        .map((line) => line.trim())
+        .find((line) => line.length > 0);
+      lastFailedError = firstLine
+        ? firstLine.slice(0, 240)
+        : 'formatter exited with non-zero status';
+      console.warn('[lsp-format] formatter failed', {
+        formatterId,
+        path: options.relativePath,
+        command: resolved.command,
+        error: lastFailedError,
+      });
       continue;
     }
 
@@ -677,6 +705,11 @@ export async function formatProjectDocument(
   }
 
   return lastFailedFormatterId
-    ? { formatted: false, formatterId: lastFailedFormatterId, edits: [] }
+    ? {
+        formatted: false,
+        formatterId: lastFailedFormatterId,
+        edits: [],
+        ...(lastFailedError ? { error: lastFailedError } : {}),
+      }
     : { formatted: false, edits: [] };
 }
