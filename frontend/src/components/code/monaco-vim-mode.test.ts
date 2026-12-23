@@ -20,6 +20,10 @@ import {
   defaultResolvedVimExtensionOptions,
   resolveVimExtensionOptionsFromSnapshot,
 } from './monaco-vim-extensions';
+import {
+  buildActiveVimCheatsheet,
+  filterVimCheatsheetEntries,
+} from '../../../../shared/editor-extensions/vim-cheatsheet';
 
 interface RecordedMapping {
   readonly keys: string;
@@ -564,4 +568,67 @@ test('resolveVimExtensionOptionsFromSnapshot maps extension items and settings c
   assert.equal(opts.insertEscapeSequence, 'jj');
   assert.equal(opts.centerOnSearch, true);
   assert.equal(opts.relativeLineNumbers, true);
+});
+
+test('g? and <Space>? trigger open-vim-cheatsheet only when cheatsheet option is enabled', async () => {
+  const harness = createFakeVimHarness();
+  const { editor } = createFakeEditor();
+  const cmds: string[] = [];
+  let liveOptions = { ...defaultResolvedVimExtensionOptions, cheatsheet: true };
+
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({ onVimCommand: (cmd) => cmds.push(cmd) }),
+    getVimOptions: () => liveOptions,
+    loadModule: async () => harness.vimModule,
+  });
+  await handle.ready;
+
+  harness.triggerKey('g?', editor, 'normal');
+  harness.triggerKey('<Space>?', editor, 'normal');
+  assert.deepEqual(cmds, ['open-vim-cheatsheet', 'open-vim-cheatsheet']);
+
+  liveOptions = { ...liveOptions, cheatsheet: false };
+  harness.triggerKey('g?', editor, 'normal');
+  harness.triggerKey('<Space>?', editor, 'normal');
+  assert.equal(cmds.length, 2);
+
+  handle.dispose();
+});
+
+test('buildActiveVimCheatsheet dynamically reflects active Vim extensions, settings, and search filtering', () => {
+  const snapshot = {
+    projectId: null,
+    items: [
+      { manifest: { id: 'builtin.vim-folding', kind: 'vim-extension' }, effectiveEnabled: false, effectiveSettings: {} },
+      { manifest: { id: 'builtin.vim-insert-escape', kind: 'vim-extension' }, effectiveEnabled: true, effectiveSettings: { sequence: 'jj' } },
+      { manifest: { id: 'builtin.vim-clipboard', kind: 'vim-extension' }, effectiveEnabled: true, effectiveSettings: { unnamedplus: true } },
+    ],
+  } as Parameters<typeof buildActiveVimCheatsheet>[0];
+
+  const activeOnly = buildActiveVimCheatsheet(snapshot);
+  assert.equal(activeOnly.categories.length, 4);
+  assert.equal(activeOnly.entries.some((e) => e.extensionId === 'builtin.vim-folding'), false);
+
+  const escEntry = activeOnly.entries.find((e) => e.extensionId === 'builtin.vim-insert-escape');
+  assert.deepEqual(escEntry?.keys, ['jj']);
+
+  const clipEntry = activeOnly.entries.find((e) => e.extensionId === 'builtin.vim-clipboard');
+  assert.ok(clipEntry?.keys.includes('y / p'));
+
+  const withDisabled = buildActiveVimCheatsheet(snapshot, { includeDisabled: true });
+  const foldingEntry = withDisabled.entries.find((e) => e.id === 'ext.folding.toggle');
+  assert.equal(foldingEntry?.enabled, false);
+
+  const byKey = filterVimCheatsheetEntries(withDisabled.entries, { query: 'za' });
+  assert.equal(byKey.length, 1);
+  assert.equal(byKey[0]?.id, 'ext.folding.toggle');
+
+  const byCategoryAndZh = filterVimCheatsheetEntries(activeOnly.entries, {
+    category: 'navigation',
+    query: '诊断',
+  });
+  assert.equal(byCategoryAndZh.length, 1);
+  assert.equal(byCategoryAndZh[0]?.id, 'ext.diagnosticNav');
 });

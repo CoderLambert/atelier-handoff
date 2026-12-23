@@ -251,7 +251,8 @@ export type AtelierEditorVimCommand =
   | 'workspace-search'
   | 'focus-explorer'
   | 'next-tab'
-  | 'prev-tab';
+  | 'prev-tab'
+  | 'open-vim-cheatsheet';
 
 export interface AtelierHostCodeEditorProps {
   readonly value: string;

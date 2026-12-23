@@ -115,4 +115,13 @@ export const BUILTIN_VIM_EXTENSIONS: readonly EditorExtensionManifest[] = [
     defaultEnabled: true,
     installable: false,
   },
+  {
+    id: 'builtin.vim-cheatsheet',
+    kind: 'vim-extension',
+    nameKey: 'editorExtensions.items.vimCheatsheet.name',
+    descriptionKey: 'editorExtensions.items.vimCheatsheet.description',
+    languages: ['*'],
+    defaultEnabled: true,
+    installable: false,
+  },
 ];

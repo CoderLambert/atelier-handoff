@@ -12,6 +12,7 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
   AtelierHostSDK,
+  EditorExtensionsSnapshot,
   AtelierHostWorkerStreamSubscription,
   DynamicLspLanguageRule,
   LspDiagnostic,
@@ -58,6 +59,7 @@ import {
 } from './keyboard-navigation';
 import { EditorTabBar } from './EditorTabBar';
 import { LanguagePickerPopover } from './LanguagePickerPopover';
+import { VimCheatsheetModal } from './VimCheatsheetModal';
 import {
   buildRawProjectFileUrl,
   BUILTIN_VIEWER_CODE,
@@ -149,6 +151,24 @@ export function CodeViewerSurface({
       setShortcutPrefs(next);
     });
   }, [sdk]);
+  const [vimCheatsheetOpen, setVimCheatsheetOpen] = useState(false);
+  const [editorExtSnapshot, setEditorExtSnapshot] = useState<EditorExtensionsSnapshot | null>(null);
+  useEffect(() => {
+    const extApi = sdk.workbench?.editorExtensions;
+    if (!extApi) return;
+    let cancelled = false;
+    const refresh = () => {
+      void extApi.list({ projectId }).then((res) => {
+        if (!cancelled && res.ok) setEditorExtSnapshot(res.data);
+      });
+    };
+    refresh();
+    const unsub = extApi.onDidChange?.(() => refresh(), { projectId });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [sdk, projectId]);
   const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
   const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
   const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
@@ -2139,6 +2159,8 @@ export function CodeViewerSurface({
                       editorTabsRef.current.cycleTab('next');
                     } else if (command === 'prev-tab') {
                       editorTabsRef.current.cycleTab('prev');
+                    } else if (command === 'open-vim-cheatsheet') {
+                      setVimCheatsheetOpen(true);
                     }
                   }}
                 />
@@ -2230,6 +2252,19 @@ export function CodeViewerSurface({
                     : 'editor.vimModeOff',
                 )}
               </button>
+              {(shortcutPrefs?.editorKeymapMode ?? 'default') === 'vim' &&
+                (editorExtSnapshot?.items.find((it) => it.manifest.id === 'builtin.vim-cheatsheet')
+                  ?.effectiveEnabled ?? true) && (
+                  <button
+                    type="button"
+                    className="ce-meta-trigger ce-vim-help-btn"
+                    title={t('editor.vimCheatsheetTriggerTitle')}
+                    aria-label={t('editor.vimCheatsheetTriggerTitle')}
+                    onClick={() => setVimCheatsheetOpen(true)}
+                  >
+                    ?
+                  </button>
+                )}
               {filePath && (
                 <LanguagePickerPopover
                   currentLanguage={language}
@@ -2285,6 +2320,15 @@ export function CodeViewerSurface({
             </div>
           </div>
         </>
+      )}
+      {vimCheatsheetOpen && (
+        <VimCheatsheetModal
+          snapshot={editorExtSnapshot}
+          onClose={() => setVimCheatsheetOpen(false)}
+          onOpenVimExtensions={() => {
+            sdkRef.current.ui.focusSlot?.('ide-sidebar', 'extensions');
+          }}
+        />
       )}
     </div>
   );

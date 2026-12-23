@@ -4161,3 +4161,231 @@
   font-size: 11px;
   padding: 2px 8px;
 }
+
+.ce-vim-help-btn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.3));
+  font-size: 11px;
+  font-weight: 700;
+  justify-content: center;
+  opacity: 0.8;
+}
+
+.ce-vim-help-btn:hover {
+  opacity: 1;
+  color: var(--ce-accent, var(--primary, #2e6b3f));
+  border-color: var(--ce-accent, var(--primary, #2e6b3f));
+}
+
+.ce-vim-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(2px);
+  padding: 20px;
+}
+
+.ce-vim-sheet-modal {
+  width: min(720px, 94vw);
+  max-height: min(78vh, 680px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.28));
+  background: var(--ce-surface, var(--background, #ffffff));
+  color: var(--ce-text, var(--foreground, #111827));
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.ce-vim-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ce-border, rgba(128, 128, 128, 0.2));
+}
+
+.ce-vim-sheet-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ce-vim-sheet-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ce-vim-sheet-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ce-accent, var(--primary, #2e6b3f)) 12%, transparent);
+  color: var(--ce-accent, var(--primary, #2e6b3f));
+  font-weight: 500;
+}
+
+.ce-vim-sheet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ce-vim-sheet-manage-btn {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.ce-vim-sheet-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 6px;
+}
+
+.ce-vim-sheet-search-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.ce-vim-sheet-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.ce-vim-sheet-search {
+  width: 100%;
+  padding-left: 30px !important;
+  font-size: 12px;
+}
+
+.ce-vim-sheet-toggle-disabled {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.85;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ce-vim-sheet-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid var(--ce-border, rgba(128, 128, 128, 0.16));
+}
+
+.ce-vim-sheet-body {
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ce-vim-sheet-section-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.ce-vim-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ce-vim-sheet-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.16));
+  background: var(--ce-surface-muted, rgba(128, 128, 128, 0.04));
+}
+
+.ce-vim-sheet-row[data-disabled='true'] {
+  opacity: 0.52;
+}
+
+.ce-vim-sheet-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ce-vim-kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.35));
+  background: var(--ce-surface, var(--background, #ffffff));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ce-vim-sheet-info {
+  min-width: 0;
+}
+
+.ce-vim-sheet-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.ce-vim-sheet-row-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ce-vim-sheet-mode {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.ce-vim-sheet-ext-tag {
+  font-size: 10.5px;
+  opacity: 0.65;
+}
+
+.ce-vim-sheet-row-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0.78;
+}
+
+.ce-vim-sheet-empty {
+  text-align: center;
+  padding: 32px 16px;
+  font-size: 12.5px;
+  opacity: 0.65;
+}

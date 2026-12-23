@@ -23,6 +23,7 @@ export interface ResolvedVimExtensionOptions {
   readonly centerOnSearch: boolean;
   readonly moveAndIndent: boolean;
   readonly diagnosticNav: boolean;
+  readonly cheatsheet: boolean;
 }
 
 export const defaultResolvedVimExtensionOptions: ResolvedVimExtensionOptions = {
@@ -37,6 +38,7 @@ export const defaultResolvedVimExtensionOptions: ResolvedVimExtensionOptions = {
   centerOnSearch: false,
   moveAndIndent: true,
   diagnosticNav: true,
+  cheatsheet: true,
 };
 
 export function resolveVimExtensionOptionsFromSnapshot(
@@ -75,6 +77,7 @@ export function resolveVimExtensionOptionsFromSnapshot(
     centerOnSearch: isEnabled('builtin.vim-center-on-search', false),
     moveAndIndent: isEnabled('builtin.vim-move-and-indent', true),
     diagnosticNav: isEnabled('builtin.vim-diagnostic-nav', true),
+    cheatsheet: isEnabled('builtin.vim-cheatsheet', true),
   };
 }
 
@@ -252,6 +255,17 @@ export const VIM_EXTENSION_REGISTRY: readonly VimExtensionDefinition[] = [
       vimApi.mapCommand('K', 'action', 'atelierVimMoveLineUp', {}, VISUAL_CONTEXT);
       vimApi.mapCommand('>', 'action', 'atelierVimIndentVisual', {}, VISUAL_CONTEXT);
       vimApi.mapCommand('<', 'action', 'atelierVimOutdentVisual', {}, VISUAL_CONTEXT);
+    },
+  },
+  {
+    id: 'cheatsheet',
+    register({ vimApi, getCallbacks, getOptions }) {
+      vimApi.defineAction('atelierVimOpenCheatsheet', (cm) => {
+        if (!getOptions(cm).cheatsheet) return;
+        getCallbacks(cm)?.onVimCommand?.('open-vim-cheatsheet');
+      });
+      vimApi.mapCommand('g?', 'action', 'atelierVimOpenCheatsheet', {}, NORMAL_CONTEXT);
+      vimApi.mapCommand('<Space>?', 'action', 'atelierVimOpenCheatsheet', {}, NORMAL_CONTEXT);
     },
   },
   {
