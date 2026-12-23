@@ -1400,6 +1400,13 @@ export function attachModelToBackendLsp(
         applyDiagnostics(event.diagnostics);
       }
     }, ctx.projectId);
+  } else {
+    // Even when host controls diagnostic markers, still warm up matching backend LSPs & didOpen on file open.
+    void fetchDiagnostics(ctx.projectId, { path: ctx.filePath, limit: 1, waitMs: 3_000 }, ac.signal)
+      .then(() => {
+        refreshTriggerCharacters();
+      })
+      .catch(() => undefined);
   }
 
   const dispose = () => {

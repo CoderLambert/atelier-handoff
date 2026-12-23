@@ -377,6 +377,10 @@ export default function CodeEditorMonaco({
   }, [filePath, modelUri, monacoInstance]);
 
   const hadControlledDiagnosticsRef = useRef(false);
+  const lastAppliedDiagnosticsRef = useRef<{
+    readonly modelKey: string;
+    readonly items: NonNullable<typeof diagnostics>;
+  } | null>(null);
 
   // Apply explicit diagnostics prop if caller passes diagnostics directly.
   useEffect(() => {
@@ -384,15 +388,40 @@ export default function CodeEditorMonaco({
     const monaco = monacoRef.current ?? monacoInstance;
     const model = editor?.getModel();
     if (!model || model.isDisposed()) return;
-    if (modelPath && model.uri.toString() !== modelPath) return;
+    const currentModelKey = model.uri.toString();
+    if (modelPath && currentModelKey !== modelPath) return;
     if (!diagnostics) {
+      lastAppliedDiagnosticsRef.current = null;
       if (hadControlledDiagnosticsRef.current) {
         hadControlledDiagnosticsRef.current = false;
         monaco.editor.setModelMarkers(model, ATELIER_LSP_MARKER_OWNER, []);
       }
       return;
     }
+    const prev = lastAppliedDiagnosticsRef.current;
+    if (
+      prev &&
+      prev.modelKey === currentModelKey &&
+      prev.items.length === diagnostics.length &&
+      prev.items.every((item, idx) => {
+        const next = diagnostics[idx];
+        return (
+          next !== undefined &&
+          item.line === next.line &&
+          item.column === next.column &&
+          item.endLine === next.endLine &&
+          item.endColumn === next.endColumn &&
+          item.severity === next.severity &&
+          item.message === next.message &&
+          item.code === next.code &&
+          item.source === next.source
+        );
+      })
+    ) {
+      return;
+    }
     hadControlledDiagnosticsRef.current = true;
+    lastAppliedDiagnosticsRef.current = { modelKey: currentModelKey, items: diagnostics };
     monaco.editor.setModelMarkers(
       model,
       ATELIER_LSP_MARKER_OWNER,
@@ -685,8 +714,13 @@ export default function CodeEditorMonaco({
               const cb = onFindReferencesRef.current;
               const activePath = filePathRef.current;
               const pos = editor.getPosition();
-              if (cb && activePath && pos) {
-                cb({ path: activePath, line: pos.lineNumber, column: pos.column });
+              if (!cb || !activePath || !pos) return;
+              const target = { path: activePath, line: pos.lineNumber, column: pos.column };
+              const flush = lspHandleRef.current?.flushSyncNow();
+              if (flush) {
+                void flush.catch(() => undefined).finally(() => cb(target));
+              } else {
+                cb(target);
               }
             }
           : undefined,
@@ -721,8 +755,13 @@ export default function CodeEditorMonaco({
           const cb = onFindReferencesRef.current;
           const activePath = filePathRef.current;
           const pos = ed.getPosition();
-          if (cb && activePath && pos) {
-            cb({ path: activePath, line: pos.lineNumber, column: pos.column });
+          if (!cb || !activePath || !pos) return;
+          const target = { path: activePath, line: pos.lineNumber, column: pos.column };
+          const flush = lspHandleRef.current?.flushSyncNow();
+          if (flush) {
+            void flush.catch(() => undefined).finally(() => cb(target));
+          } else {
+            cb(target);
           }
         },
       });
@@ -897,7 +936,7 @@ export default function CodeEditorMonaco({
         createModel: (text, lang, uri) => monaco.editor.createModel(text, lang, uri),
         readProjectFile: (projId, relPath) => readProjectFileContent(projId, { path: relPath }),
         resolveLanguageId: (relPath) =>
-          mapFilePathToMonacoLanguage(relPath, {
+          mapFilePathToMonacoLanguage(relPath, undefined, {
             dynamicRules: dynamicLspRulesRef.current,
             fileAssociations: fileAssociationsRef.current,
           }),

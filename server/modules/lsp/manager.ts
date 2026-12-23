@@ -37,7 +37,13 @@ import {
 } from './external-locations.js';
 import { createStdioLspClient } from './jsonrpc-client.js';
 import { createDefaultLspAdapters } from './registry.js';
-import type { LspBackendClient, LspManager, LspManagerOptions, LspServerAdapter } from './types.js';
+import type {
+  LspBackendClient,
+  LspManager,
+  LspManagerOptions,
+  LspNavigationCapability,
+  LspServerAdapter,
+} from './types.js';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_BROKEN_COOLDOWN_MS = 60 * 1000;

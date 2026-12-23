@@ -168,3 +168,76 @@ test('attachModelToBackendLsp skips model.getValue() on unchanged getAlternative
 
   handle.dispose();
 });
+
+test('attachModelToBackendLsp triggers lightweight background warmup even when manageDiagnostics is false', async () => {
+  const diagCalls: Array<{ path?: string; limit?: number }> = [];
+  let markerCalls = 0;
+
+  const fakeModel = {
+    uri: { toString: () => 'atelier://proj-1/src/warmup.ts' },
+    isDisposed: () => false,
+    getLanguageId: () => 'typescript',
+    getAlternativeVersionId: () => 1,
+    getVersionId: () => 1,
+    getValue: () => 'export const a = 1;',
+    onDidChangeContent: () => ({ dispose: () => undefined }),
+  };
+
+  const fakeMonaco = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+    Uri: { parse: (str: string) => ({ toString: () => str }) },
+    languages: {
+      DocumentHighlightKind: { Text: 0, Read: 1, Write: 2 },
+      getLanguages: () => [{ id: 'typescript' }],
+      registerDefinitionProvider: () => ({ dispose: () => undefined }),
+      registerReferenceProvider: () => ({ dispose: () => undefined }),
+      registerTypeDefinitionProvider: () => ({ dispose: () => undefined }),
+      registerImplementationProvider: () => ({ dispose: () => undefined }),
+      registerDocumentHighlightProvider: () => ({ dispose: () => undefined }),
+      registerDocumentSymbolProvider: () => ({ dispose: () => undefined }),
+      registerHoverProvider: () => ({ dispose: () => undefined }),
+      registerCompletionItemProvider: () => ({ dispose: () => undefined }),
+      registerSignatureHelpProvider: () => ({ dispose: () => undefined }),
+      registerCodeActionProvider: () => ({ dispose: () => undefined }),
+      registerRenameProvider: () => ({ dispose: () => undefined }),
+      registerDocumentFormattingEditProvider: () => ({ dispose: () => undefined }),
+    },
+    editor: {
+      registerEditorOpener: () => ({ dispose: () => undefined }),
+      setModelMarkers: () => {
+        markerCalls += 1;
+      },
+      getModel: () => null,
+    },
+  } as unknown as typeof Monaco;
+
+  const handle = attachModelToBackendLsp(
+    fakeMonaco,
+    fakeModel as unknown as Monaco.editor.ITextModel,
+    {
+      projectId: 'proj-1',
+      filePath: 'src/warmup.ts',
+      manageDiagnostics: false,
+    },
+    {
+      syncDocument: async () => undefined,
+      closeDocument: async () => undefined,
+      getDiagnostics: async (_pid, opts) => {
+        diagCalls.push({ path: opts?.path, limit: opts?.limit });
+        return { diagnostics: [], total: 0, truncated: false, projectId: 'proj-1' };
+      },
+      subscribeDiagnostics: () => () => undefined,
+      getStatus: async () => ({
+        projectId: 'proj-1',
+        servers: [],
+        totalErrors: 0,
+        totalWarnings: 0,
+      }),
+    },
+  );
+
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(diagCalls, [{ path: 'src/warmup.ts', limit: 1 }]);
+  assert.equal(markerCalls, 0, 'controlled diagnostics mode must not write markers during warmup');
+  handle.dispose();
+});

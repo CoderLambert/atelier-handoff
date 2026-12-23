@@ -21,15 +21,20 @@ function makeClient(
     serverId,
     backend: 'stdio',
     root,
+    projectRoot: root,
     languageIds: ['typescript'],
     state: 'ready',
     supportsCapability: (cap) => cap === 'definition' && supportsDef,
     syncDocument: async () => undefined,
+    notifySaved: async () => undefined,
+    ensureFileOpened: async () => undefined,
     closeDocument: async () => undefined,
     getDiagnostics: () => [],
     waitForDiagnostics: async () => [],
     getDefinition: async () =>
-      supportsDef && defPath ? [{ path: defPath, line: 1, column: 1 }] : [],
+      supportsDef && defPath
+        ? [{ path: defPath, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+        : [],
     getReferences: async () => [],
     getHover: async () => null,
     getStatus: () => ({
@@ -57,7 +62,6 @@ test('getDefinition waits for capable LSP when only an auxiliary non-definition 
     let primarySpawns = 0;
     const auxAdapter: LspServerAdapter = {
       id: 'aux-tailwind',
-      backend: 'stdio',
       languageIds: ['css', 'typescriptreact'],
       extensions: ['.css', '.tsx'],
       resolveRoot: async () => dir,
@@ -72,7 +76,6 @@ test('getDefinition waits for capable LSP when only an auxiliary non-definition 
     };
     const primaryAdapter: LspServerAdapter = {
       id: 'primary-ts',
-      backend: 'stdio',
       languageIds: ['typescriptreact'],
       extensions: ['.tsx'],
       resolveRoot: async () => dir,
