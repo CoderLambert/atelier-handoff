@@ -9,3 +9,4 @@ export * from './service.js';
 export * from './git-ref.js';
 export * from './preview-runner.js';
 export * from './merge-coordinator.js';
+export * from './cloud-watcher.js';

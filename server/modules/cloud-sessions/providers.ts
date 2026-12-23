@@ -12,6 +12,7 @@ export interface CloudSessionProvider {
   readonly taskModeFindQueries?: readonly DesktopBrowserSnapshotFind[];
   readonly inputFindQueries: readonly DesktopBrowserSnapshotFind[];
   readonly sendButtonFindQueries: readonly DesktopBrowserSnapshotFind[];
+  readonly stopButtonFindQueries?: readonly DesktopBrowserSnapshotFind[];
   readonly submitViaEnterFallback: boolean;
   isAuthWallUrl(url: string): boolean;
   extractSessionUrl(url: string): string | undefined;
@@ -47,6 +48,12 @@ export const geminiWebProvider: CloudSessionProvider = {
     { role: 'button', name: 'Send' },
     { role: 'button', name: 'Submit' },
     { role: 'button', name: '提问' },
+  ],
+  stopButtonFindQueries: [
+    { role: 'button', name: '停止生成' },
+    { role: 'button', name: '停止' },
+    { role: 'button', name: 'Stop' },
+    { role: 'button', name: 'Stop generating' },
   ],
   submitViaEnterFallback: true,
   isAuthWallUrl(rawUrl: string): boolean {

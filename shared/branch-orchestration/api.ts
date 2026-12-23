@@ -7,6 +7,7 @@ import { z } from 'zod';
 import {
   branchTaskCardSchema,
   branchTaskStatusSchema,
+  cloudApprovalRequestSchema,
   cloudBindingSchema,
   executorKindSchema,
   gitPreflightResultSchema,
@@ -175,3 +176,52 @@ export const rollbackWaveMergeResponseSchema = z.strictObject({
   detail: branchWaveDetailSchema,
 });
 export type RollbackWaveMergeResponse = z.infer<typeof rollbackWaveMergeResponseSchema>;
+
+export const pollWaveCloudSessionsRequestSchema = z.strictObject({
+  taskIds: z.array(z.string().trim().min(1)).max(24).optional(),
+  captureThumbnails: z.boolean().optional(),
+  settleMs: z.int().min(1_000).max(120_000).optional(),
+  remoteName: z.string().trim().min(1).max(128).optional(),
+});
+export type PollWaveCloudSessionsRequest = z.infer<typeof pollWaveCloudSessionsRequestSchema>;
+
+export const cloudTaskPollResultSchema = z.strictObject({
+  taskId: z.string(),
+  branchName: z.string(),
+  previousStatus: branchTaskStatusSchema,
+  status: branchTaskStatusSchema,
+  settled: z.boolean(),
+  settledDurationMs: z.int().nonnegative(),
+  newCommit: z.string().optional(),
+  pendingApproval: cloudApprovalRequestSchema.nullable(),
+  thumbnailDataUrl: z.string().optional(),
+  message: z.string(),
+});
+export type CloudTaskPollResult = z.infer<typeof cloudTaskPollResultSchema>;
+
+export const pollWaveCloudSessionsResponseSchema = z.strictObject({
+  waveId: z.string(),
+  polledAt: z.string(),
+  results: z.array(cloudTaskPollResultSchema),
+  detail: branchWaveDetailSchema,
+});
+export type PollWaveCloudSessionsResponse = z.infer<typeof pollWaveCloudSessionsResponseSchema>;
+
+export const sendCloudTaskFollowUpRequestSchema = z.strictObject({
+  promptText: z.string().trim().min(1).max(32_000),
+});
+export type SendCloudTaskFollowUpRequest = z.infer<typeof sendCloudTaskFollowUpRequestSchema>;
+
+export const sendCloudTaskFollowUpResponseSchema = z.strictObject({
+  taskId: z.string(),
+  status: branchTaskStatusSchema,
+  turnCount: z.int().nonnegative(),
+  maxTurns: z.int().min(1).max(20),
+  detail: branchWaveDetailSchema,
+});
+export type SendCloudTaskFollowUpResponse = z.infer<typeof sendCloudTaskFollowUpResponseSchema>;
+
+export const resolveCloudTaskApprovalRequestSchema = z.strictObject({
+  action: z.enum(['resume', 'mark_needs_review']),
+});
+export type ResolveCloudTaskApprovalRequest = z.infer<typeof resolveCloudTaskApprovalRequestSchema>;

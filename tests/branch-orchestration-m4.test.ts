@@ -1,0 +1,536 @@
+/**
+ * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
+ * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖 ≥10s 三信号静默判停、登录墙拦截、高/低风险审批提取、远端新 commit 触发 ready_for_verify、maxTurns 熔断与服务层闭环。
+ * @updated 2026-12-23T02:28:00+08:00
+ */
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { AppError } from '#shared/errors.js';
+import type { BranchTaskCard, OrchestrationWave } from '#shared/branch-orchestration/index.js';
+import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import {
+  createCloudSessionWatcher,
+  extractApprovalRequestFromSnapshot,
+  normalizeSnapshotForDigest,
+  sendCloudFollowUpPrompt,
+} from '#server/modules/branch-orchestration/cloud-watcher.js';
+import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/service.js';
+import { geminiWebProvider } from '#server/modules/cloud-sessions/providers.js';
+import type {
+  CloudSessionBrowserDriver,
+  CloudSessionDriverCall,
+} from '#server/modules/cloud-sessions/launcher.js';
+
+const execFileAsync = promisify(execFile);
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd });
+  return stdout.trim();
+}
+
+async function setupRemoteGitFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-m4-'));
+  const bareDir = join(root, 'origin.git');
+  const repoDir = join(root, 'repo');
+  const worktreeRoot = join(root, 'managed-worktrees');
+  mkdirSync(bareDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  mkdirSync(worktreeRoot, { recursive: true });
+
+  await git(bareDir, ['init', '--bare', '--initial-branch=main']);
+  await git(repoDir, ['init', '--initial-branch=main']);
+  await git(repoDir, ['config', 'user.name', 'Atelier Test']);
+  await git(repoDir, ['config', 'user.email', 'test@atelier.local']);
+  await git(repoDir, ['remote', 'add', 'origin', bareDir]);
+
+  writeFileSync(join(repoDir, 'README.md'), '# M4 Repo\n');
+  await git(repoDir, ['add', '.']);
+  await git(repoDir, ['commit', '-m', 'chore: initial']);
+  await git(repoDir, ['push', '-u', 'origin', 'main']);
+  const baseCommit = await git(repoDir, ['rev-parse', 'HEAD']);
+
+  return {
+    root,
+    repoDir,
+    worktreeRoot,
+    baseCommit,
+    async pushRemoteBranchCommit(branchName: string, filePath: string, content: string) {
+      const workDir = join(
+        root,
+        `remote-pusher-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      );
+      await git(root, ['clone', bareDir, workDir]);
+      await git(workDir, ['config', 'user.name', 'Cloud Agent']);
+      await git(workDir, ['config', 'user.email', 'cloud@atelier.local']);
+      await git(workDir, ['checkout', '-B', branchName, 'origin/main']);
+      const fullPath = join(workDir, filePath);
+      mkdirSync(join(fullPath, '..'), { recursive: true });
+      writeFileSync(fullPath, content);
+      await git(workDir, ['add', '.']);
+      await git(workDir, ['commit', '-m', `feat: ${branchName}`]);
+      await git(workDir, ['push', '-u', 'origin', branchName]);
+      const sha = await git(workDir, ['rev-parse', 'HEAD']);
+      rmSync(workDir, { recursive: true, force: true });
+      return sha;
+    },
+    cleanup() {
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+function createMemoryRepo(): BranchOrchestrationRepository {
+  const waves = new Map<string, OrchestrationWave>();
+  const tasks = new Map<string, BranchTaskCard>();
+  return {
+    createWave(wave) {
+      waves.set(wave.id, { ...wave });
+      return { ...wave };
+    },
+    createWaveWithTasks(wave, initialTasks) {
+      waves.set(wave.id, { ...wave });
+      const created: BranchTaskCard[] = [];
+      for (const task of initialTasks) {
+        tasks.set(task.id, { ...task });
+        created.push({ ...task });
+      }
+      return { wave: { ...wave }, tasks: created };
+    },
+    getWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      return w && w.projectId === projectId ? { ...w } : undefined;
+    },
+    listWavesByProject(projectId) {
+      return [...waves.values()].filter((w) => w.projectId === projectId);
+    },
+    updateWaveStatus(projectId, waveId, status, updatedAt, checkpointCommit) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.set(waveId, {
+        ...w,
+        status,
+        updatedAt,
+        checkpointCommit: checkpointCommit !== undefined ? checkpointCommit : w.checkpointCommit,
+      });
+      return true;
+    },
+    deleteWave(projectId, waveId) {
+      const w = waves.get(waveId);
+      if (!w || w.projectId !== projectId) return false;
+      waves.delete(waveId);
+      for (const [id, t] of tasks.entries()) {
+        if (t.waveId === waveId) tasks.delete(id);
+      }
+      return true;
+    },
+    upsertTask(task) {
+      tasks.set(task.id, { ...task });
+      return { ...task };
+    },
+    getTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      return t && t.waveId === waveId ? { ...t } : undefined;
+    },
+    listTasksByWave(waveId) {
+      return [...tasks.values()].filter((t) => t.waveId === waveId);
+    },
+    updateTaskStatus(waveId, taskId, status, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, status, updatedAt });
+      return true;
+    },
+    bindTaskTicket(waveId, taskId, ticketId, updatedAt) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.set(taskId, { ...t, ticketId, updatedAt });
+      return true;
+    },
+    deleteTask(waveId, taskId) {
+      const t = tasks.get(taskId);
+      if (!t || t.waveId !== waveId) return false;
+      tasks.delete(taskId);
+      return true;
+    },
+  };
+}
+
+describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, follow-up)', () => {
+  test('normalizeSnapshotForDigest strips transient refs while keeping content stable', () => {
+    const a = 'url: https://gemini.google.com/app/abc1\n- paragraph [ref=r1-2] "Done implementing"';
+    const b =
+      'url: https://gemini.google.com/app/abc1\n- paragraph [ref=r9-42] "Done implementing"';
+    assert.equal(normalizeSnapshotForDigest(a), normalizeSnapshotForDigest(b));
+  });
+
+  test('extractApprovalRequestFromSnapshot builds semantic fingerprint without transient refs and classifies risk', () => {
+    const highRiskSnap = [
+      'url: https://gemini.google.com/app/abc1',
+      '- heading "Confirm git push --force to origin"',
+      '- button "Approve" [ref=r3-12]',
+      '- button "Reject" [ref=r3-13]',
+    ].join('\n');
+
+    const req = extractApprovalRequestFromSnapshot(highRiskSnap, '2026-12-23T02:30:00.000Z');
+    assert.ok(req);
+    assert.equal(req.riskLevel, 'high');
+    assert.equal(req.actions.length, 2);
+    assert.equal(req.actions[0]?.kind, 'approve');
+    assert.equal(req.actions[1]?.kind, 'reject');
+    assert.equal('ref' in (req.actions[0] as Record<string, unknown>), false);
+
+    const lowRiskSnap = [
+      'url: https://gemini.google.com/app/abc1',
+      '- text "Run unit tests in sandbox?"',
+      '- button "允许" [ref=r4-1]',
+      '- button "取消" [ref=r4-2]',
+    ].join('\n');
+    const lowReq = extractApprovalRequestFromSnapshot(lowRiskSnap, '2026-12-23T02:30:00.000Z');
+    assert.ok(lowReq);
+    assert.equal(lowReq.riskLevel, 'low');
+    assert.equal(lowReq.actions[0]?.kind, 'approve');
+  });
+
+  test('enforces conservative 3-signal >=10s settle window and transitions to ready_for_verify on new remote commit', async () => {
+    const fixture = await setupRemoteGitFixture();
+    let currentTime = 1_000_000;
+    let isGenerating = true;
+    const samplePngBase64 = Buffer.from('fake-png-bytes').toString('base64');
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call: CloudSessionDriverCall) {
+        if (call.name === 'browser_take_screenshot') {
+          return { png: samplePngBase64 };
+        }
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as Record<string, unknown> | undefined;
+          if (find?.editable) {
+            return {
+              text: isGenerating
+                ? 'url: https://gemini.google.com/app/s1234\n(no matching elements)'
+                : 'url: https://gemini.google.com/app/s1234\n- textbox "Ask Gemini" [editable] [ref=r2-1]',
+            };
+          }
+          if (find?.name === '停止生成' || find?.name === 'Stop') {
+            return {
+              text: isGenerating
+                ? 'url: https://gemini.google.com/app/s1234\n- button "Stop" [ref=r1-9]'
+                : 'url: https://gemini.google.com/app/s1234\n(no matching elements)',
+            };
+          }
+          if (find) {
+            return { text: 'url: https://gemini.google.com/app/s1234\n(no matching elements)' };
+          }
+          return {
+            text: isGenerating
+              ? 'url: https://gemini.google.com/app/s1234\n- paragraph [ref=r1-1] "Working..."'
+              : 'url: https://gemini.google.com/app/s1234\n- paragraph [ref=r2-5] "All changes pushed to feat/m4-a"',
+          };
+        }
+        return { text: '' };
+      },
+    };
+
+    try {
+      const watcher = createCloudSessionWatcher({ nowMs: () => currentTime });
+      const baseTask: BranchTaskCard = {
+        id: 'task-1',
+        waveId: 'wave-1',
+        title: 'Cloud Task A',
+        branchName: 'feat/m4-a',
+        baseCommit: fixture.baseCommit,
+        executor: 'cloud-web',
+        status: 'running',
+        exclusivePaths: ['src/a/**'],
+        sharedAppendPaths: [],
+        verificationCommands: [],
+        promptText: 'implement feature a',
+        dependsOnTaskIds: [],
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'task',
+          launchMode: 'auto-send',
+          repoConnected: true,
+          remoteBranchName: 'feat/m4-a',
+          tabId: '11111111-1111-4111-8111-111111111111',
+          sessionUrl: 'https://gemini.google.com/app/s1234',
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        createdAt: '2026-12-23T02:00:00.000Z',
+        updatedAt: '2026-12-23T02:00:00.000Z',
+      };
+
+      // Poll 1: still generating (Stop button present) -> stays running
+      const poll1 = await watcher.pollTask({
+        task: baseTask,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+        captureThumbnail: true,
+      });
+      assert.equal(poll1.status, 'running');
+      assert.equal(poll1.settled, false);
+      assert.equal(poll1.thumbnailDataUrl, `data:image/png;base64,${samplePngBase64}`);
+
+      // Cloud finishes generating and pushes a commit to origin/feat/m4-a
+      isGenerating = false;
+      const newSha = await fixture.pushRemoteBranchCommit(
+        'feat/m4-a',
+        'src/a/done.ts',
+        'export const ok = true;\n',
+      );
+
+      // Poll 2 (t = +3s): first quiet sample -> settledDurationMs = 0 (< 10s), stays running
+      currentTime += 3_000;
+      const poll2 = await watcher.pollTask({
+        task: baseTask,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+      });
+      assert.equal(poll2.status, 'running');
+      assert.equal(poll2.settled, false);
+      assert.equal(poll2.settledDurationMs, 0);
+
+      // Poll 3 (t = +11s after poll2): >= 10s quiet -> settled + fetches remote commit -> ready_for_verify
+      currentTime += 11_000;
+      const poll3 = await watcher.pollTask({
+        task: baseTask,
+        provider: geminiWebProvider,
+        driver,
+        repoPath: fixture.repoDir,
+      });
+      assert.equal(poll3.settled, true);
+      assert.equal(poll3.status, 'ready_for_verify');
+      assert.equal(poll3.newCommit, newSha);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  test('detects auth wall and approval controls before settling', async () => {
+    const watcher = createCloudSessionWatcher({ nowMs: () => 50_000 });
+    const tabId = '22222222-2222-4222-8222-222222222222';
+    const task: BranchTaskCard = {
+      id: 'task-auth',
+      waveId: 'wave-1',
+      title: 'Auth & Approval Task',
+      branchName: 'feat/m4-b',
+      baseCommit: '1234567',
+      executor: 'cloud-web',
+      status: 'running',
+      exclusivePaths: ['src/b/**'],
+      sharedAppendPaths: [],
+      verificationCommands: [],
+      promptText: 'implement b',
+      dependsOnTaskIds: [],
+      cloudBinding: {
+        providerId: 'gemini-web',
+        entryUrl: geminiWebProvider.entryUrl,
+        sessionKind: 'task',
+        launchMode: 'auto-send',
+        repoConnected: true,
+        tabId,
+        turnCount: 1,
+        maxTurns: 3,
+      },
+      createdAt: '2026-12-23T02:00:00.000Z',
+      updatedAt: '2026-12-23T02:00:00.000Z',
+    };
+
+    const authDriver: CloudSessionBrowserDriver = {
+      async invoke() {
+        return { text: 'url: https://accounts.google.com/v3/signin\n- heading "Sign in"' };
+      },
+    };
+    const authRes = await watcher.pollTask({
+      task,
+      provider: geminiWebProvider,
+      driver: authDriver,
+    });
+    assert.equal(authRes.status, 'needs_human_auth');
+
+    const approvalDriver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.args.find) {
+          return { text: 'url: https://gemini.google.com/app/s999\n(no matching elements)' };
+        }
+        return {
+          text: [
+            'url: https://gemini.google.com/app/s999',
+            '- text "Allow running npm test?"',
+            '- button "Approve" [ref=r7-1]',
+            '- button "Deny" [ref=r7-2]',
+          ].join('\n'),
+        };
+      },
+    };
+    const approvalRes = await watcher.pollTask({
+      task,
+      provider: geminiWebProvider,
+      driver: approvalDriver,
+    });
+    assert.equal(approvalRes.status, 'needs_approval');
+    assert.ok(approvalRes.pendingApproval);
+    assert.equal(approvalRes.pendingApproval.actions[0]?.kind, 'approve');
+  });
+
+  test('sendCloudFollowUpPrompt injects with clear:true, increments turnCount, and enforces maxTurns', async () => {
+    const calls: CloudSessionDriverCall[] = [];
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        calls.push(call);
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as Record<string, unknown> | undefined;
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app/s1234\n- textbox "Ask" [editable] [ref=r5-1]',
+            };
+          }
+          if (find?.name === '提交' || find?.name === 'Send') {
+            return {
+              text: 'url: https://gemini.google.com/app/s1234\n- button "Send" [ref=r5-2]',
+            };
+          }
+        }
+        return { text: 'ok' };
+      },
+    };
+
+    const res = await sendCloudFollowUpPrompt({
+      tabId: '33333333-3333-4333-8333-333333333333',
+      promptText: 'Fix failing test in src/a.test.ts',
+      provider: geminiWebProvider,
+      driver,
+      turnCount: 1,
+      maxTurns: 3,
+    });
+    assert.equal(res.turnCount, 2);
+    const typeCall = calls.find((c) => c.name === 'browser_type');
+    assert.ok(typeCall);
+    assert.equal(typeCall.args.clear, true);
+    assert.equal(typeCall.args.text, 'Fix failing test in src/a.test.ts');
+
+    await assert.rejects(
+      () =>
+        sendCloudFollowUpPrompt({
+          tabId: '33333333-3333-4333-8333-333333333333',
+          promptText: 'Another turn',
+          provider: geminiWebProvider,
+          driver,
+          turnCount: 3,
+          maxTurns: 3,
+        }),
+      (err: unknown) => err instanceof AppError && err.code === 'BRANCH_MAX_TURNS_REACHED',
+    );
+  });
+
+  test('BranchOrchestrationService wires pollCloudTasks, sendTaskFollowUp, and resolveTaskApproval', async () => {
+    const fixture = await setupRemoteGitFixture();
+    const repo = createMemoryRepo();
+    let mode: 'approval' | 'settled' = 'approval';
+    let clock = 5_000_000;
+
+    const driver: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        if (call.name === 'browser_snapshot') {
+          const find = call.args.find as Record<string, unknown> | undefined;
+          if (find?.editable) {
+            return {
+              text: 'url: https://gemini.google.com/app/s555\n- textbox [editable] [ref=r1-1]',
+            };
+          }
+          if (find?.name === '提交' || find?.name === 'Send') {
+            return {
+              text: 'url: https://gemini.google.com/app/s555\n- button "Send" [ref=r1-2]',
+            };
+          }
+          if (find)
+            return { text: 'url: https://gemini.google.com/app/s555\n(no matching elements)' };
+          if (mode === 'approval') {
+            return {
+              text: 'url: https://gemini.google.com/app/s555\n- button "Approve" [ref=r2-1]\n- button "Reject" [ref=r2-2]',
+            };
+          }
+          return { text: 'url: https://gemini.google.com/app/s555\n- paragraph "All done"' };
+        }
+        return { text: 'ok' };
+      },
+    };
+
+    try {
+      const service = createBranchOrchestrationService({
+        repo,
+        resolveProjectRoot: () => fixture.repoDir,
+        resolveWorktreeRoot: () => fixture.worktreeRoot,
+        createDriver: () => driver,
+        nowMs: () => clock,
+      });
+
+      const created = await service.createWave({
+        projectId: 'proj-m4',
+        title: 'M4 Watcher Wave',
+        parentBranch: 'main',
+        tasks: [
+          {
+            title: 'Cloud Feature',
+            branchName: 'feat/m4-svc',
+            executor: 'cloud-web',
+            exclusivePaths: ['src/m4/**'],
+            sharedAppendPaths: [],
+            verificationCommands: [],
+            promptText: 'build m4',
+            dependsOnTaskIds: [],
+          },
+        ],
+      });
+      const task = created.tasks[0]!;
+      // Simulate launched running task
+      repo.upsertTask({
+        ...task,
+        status: 'running',
+        cloudBinding: {
+          providerId: 'gemini-web',
+          entryUrl: geminiWebProvider.entryUrl,
+          sessionKind: 'task',
+          launchMode: 'auto-send',
+          repoConnected: true,
+          tabId: '44444444-4444-4444-8444-444444444444',
+          sessionUrl: 'https://gemini.google.com/app/s555',
+          turnCount: 1,
+          maxTurns: 3,
+        },
+        updatedAt: new Date().toISOString(),
+      });
+
+      // Poll detects approval bubble
+      const polled = await service.pollCloudTasks('proj-m4', created.wave.id, {});
+      assert.equal(polled.results[0]?.status, 'needs_approval');
+      assert.ok(polled.detail.tasks[0]?.pendingApproval);
+
+      // User completes manual takeover & clicks resume -> clears pendingApproval and restores running
+      const resumed = service.resolveTaskApproval('proj-m4', created.wave.id, task.id, {
+        action: 'resume',
+      });
+      assert.equal(resumed.tasks[0]?.status, 'running');
+      assert.equal(resumed.tasks[0]?.pendingApproval, null);
+
+      // Send follow-up prompt -> increments turnCount to 2
+      mode = 'settled';
+      const followUp = await service.sendTaskFollowUp('proj-m4', created.wave.id, task.id, {
+        promptText: 'Also add unit tests',
+      });
+      assert.equal(followUp.turnCount, 2);
+      assert.equal(followUp.status, 'running');
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});

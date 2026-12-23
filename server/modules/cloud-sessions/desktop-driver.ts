@@ -28,7 +28,7 @@ export function createDesktopBrowserSessionDriver(
         allowedOrigins,
         call.tabId,
       );
-      return { text: result.text };
+      return { text: result.text, png: result.png };
     },
   };
 }

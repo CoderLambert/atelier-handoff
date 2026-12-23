@@ -1,0 +1,505 @@
+/**
+ * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）、语义审批指纹提取与多轮追问回灌。
+ * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
+ * @updated 2026-12-23T02:30:00+08:00
+ */
+import { createHash } from 'node:crypto';
+import { AppError } from '#shared/errors.js';
+import type {
+  BranchTaskCard,
+  BranchTaskStatus,
+  CloudApprovalAction,
+  CloudApprovalRequest,
+} from '#shared/branch-orchestration/index.js';
+import { LocalGit } from '#server/modules/git/git-cli.js';
+import type {
+  CloudSessionBrowserDriver,
+  CloudSessionProvider,
+} from '#server/modules/cloud-sessions/index.js';
+import {
+  parseSnapshotFirstRef,
+  parseSnapshotUrl,
+} from '#server/modules/cloud-sessions/launcher.js';
+import { fetchRemoteBranch } from './preview-runner.js';
+
+export const DEFAULT_SETTLE_MS = 10_000;
+
+const APPROVAL_LINE_PATTERN = /^\s*-\s*(button|menuitem|link)\s+"([^"]+)"(?:\s+\[[^\]]+\])*/i;
+
+const APPROVE_LABEL_PATTERNS = [
+  /^approve$/i,
+  /^allow(?:\s+once|\s+always)?$/i,
+  /^confirm$/i,
+  /^accept$/i,
+  /^continue$/i,
+  /^run(?:\s+command|\s+now)?$/i,
+  /^(?:批准|允许|确认|同意|继续执行|执行)$/,
+];
+
+const REJECT_LABEL_PATTERNS = [
+  /^reject$/i,
+  /^deny$/i,
+  /^decline$/i,
+  /^cancel$/i,
+  /^(?:拒绝|取消|驳回|不允许)$/,
+];
+
+const HIGH_RISK_CONTEXT_PATTERN =
+  /\b(push\s+--force|force\s+push|rm\s+-rf|delete|drop\s+table|reset\s+--hard|deploy|production|publish|sudo|npm\s+install|git\s+push)\b|强制推送|删除|生产环境|清空/i;
+
+const LOW_RISK_CONTEXT_PATTERN =
+  /\b(test|lint|read|inspect|view|search|diff|status|plan|sandbox)\b|单测|测试|读取|查看|检查/i;
+
+export function normalizeSnapshotForDigest(snapshotText: string): string {
+  return snapshotText
+    .replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\r\n/g, '\n')
+    .trim();
+}
+
+export function hashSnapshotDigest(normalizedText: string): string {
+  return createHash('sha256').update(normalizedText).digest('hex').slice(0, 24);
+}
+
+function classifyApprovalActionKind(name: string): CloudApprovalAction['kind'] | null {
+  const trimmed = name.trim();
+  if (APPROVE_LABEL_PATTERNS.some((p) => p.test(trimmed))) return 'approve';
+  if (REJECT_LABEL_PATTERNS.some((p) => p.test(trimmed))) return 'reject';
+  return null;
+}
+
+function classifyApprovalRisk(context: string): CloudApprovalRequest['riskLevel'] {
+  if (HIGH_RISK_CONTEXT_PATTERN.test(context)) return 'high';
+  if (LOW_RISK_CONTEXT_PATTERN.test(context)) return 'low';
+  return 'unknown';
+}
+
+export function extractApprovalRequestFromSnapshot(
+  snapshotText: string,
+  detectedAt: string,
+): CloudApprovalRequest | null {
+  const lines = snapshotText.split('\n');
+  const actions: CloudApprovalAction[] = [];
+  const contextLines: string[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || /^url:/i.test(trimmed) || /^title:/i.test(trimmed)) continue;
+    if (trimmed.includes('[disabled]')) continue;
+
+    const match = APPROVAL_LINE_PATTERN.exec(rawLine);
+    if (match) {
+      const role = (match[1] ?? 'button').toLowerCase();
+      const name = (match[2] ?? '').trim();
+      const kind = classifyApprovalActionKind(name);
+      if (kind) {
+        actions.push({ role, name, kind });
+        continue;
+      }
+    }
+    contextLines.push(trimmed.replace(/\[ref=r[1-9]\d*-[1-9]\d*\]/g, '').trim());
+  }
+
+  // Require at least one explicit approve-class control to avoid false positives on generic Cancel buttons.
+  const hasApprove = actions.some((a) => a.kind === 'approve');
+  if (!hasApprove) return null;
+
+  const summarySource =
+    contextLines.slice(-6).join(' | ').slice(0, 500) || actions.map((a) => a.name).join(' / ');
+  const fingerprint = createHash('sha256')
+    .update(
+      JSON.stringify({
+        actions: actions.map((a) => ({ role: a.role, name: a.name, kind: a.kind })),
+        summarySource,
+      }),
+    )
+    .digest('hex')
+    .slice(0, 16);
+
+  return {
+    id: `apr-${fingerprint}`,
+    detectedAt,
+    summary: summarySource.slice(0, 2_000),
+    riskLevel: classifyApprovalRisk(`${summarySource} ${actions.map((a) => a.name).join(' ')}`),
+    actions: actions.slice(0, 12),
+  };
+}
+
+export interface PollCloudTaskInput {
+  readonly task: BranchTaskCard;
+  readonly provider: CloudSessionProvider;
+  readonly driver: CloudSessionBrowserDriver;
+  readonly repoPath?: string;
+  readonly remoteName?: string;
+  readonly settleMs?: number;
+  readonly captureThumbnail?: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export interface PollCloudTaskOutcome {
+  readonly taskId: string;
+  readonly branchName: string;
+  readonly previousStatus: BranchTaskStatus;
+  readonly status: BranchTaskStatus;
+  readonly settled: boolean;
+  readonly settledDurationMs: number;
+  readonly digest?: string;
+  readonly sessionUrl?: string;
+  readonly newCommit?: string;
+  readonly pendingApproval: CloudApprovalRequest | null;
+  readonly thumbnailDataUrl?: string;
+  readonly message: string;
+}
+
+interface SettleTrackerEntry {
+  digest: string;
+  stableSinceMs: number;
+}
+
+export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
+  const nowMs = options?.nowMs ?? (() => Date.now());
+  const trackers = new Map<string, SettleTrackerEntry>();
+
+  function clearTask(taskId: string): void {
+    trackers.delete(taskId);
+  }
+
+  async function pollTask(input: PollCloudTaskInput): Promise<PollCloudTaskOutcome> {
+    const { task, provider, driver } = input;
+    const tabId = task.cloudBinding?.tabId;
+    if (!tabId) {
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: task.status,
+        settled: false,
+        settledDurationMs: 0,
+        pendingApproval: task.pendingApproval ?? null,
+        message: '任务尚未绑定浏览器标签页，跳过采样。',
+      };
+    }
+
+    const settleMs = input.settleMs ?? DEFAULT_SETTLE_MS;
+    const currentMs = nowMs();
+    const detectedAt = new Date(currentMs).toISOString();
+
+    // 1. Full accessibility snapshot (bounded to 250 nodes) for URL, auth wall, approval, and text digest
+    const fullSnap = await driver.invoke(
+      {
+        name: 'browser_snapshot',
+        tabId,
+        args: { maxNodes: 250 },
+      },
+      input.signal,
+    );
+    const snapText = fullSnap.text ?? '';
+    const currentUrl = parseSnapshotUrl(snapText);
+    const sessionUrl = currentUrl ? provider.extractSessionUrl(currentUrl) : undefined;
+
+    // Optional low-frequency thumbnail capture (non-blocking if screenshot fails)
+    let thumbnailDataUrl: string | undefined;
+    if (input.captureThumbnail) {
+      try {
+        const shot = await driver.invoke(
+          {
+            name: 'browser_take_screenshot',
+            tabId,
+            args: { type: 'png' },
+          },
+          input.signal,
+        );
+        if (shot.png) {
+          thumbnailDataUrl = `data:image/png;base64,${shot.png}`;
+        }
+      } catch {
+        // Non-fatal: human-controlled or occluded tab still returns status poll cleanly.
+      }
+    }
+
+    // 2. Auth wall check
+    if (currentUrl && provider.isAuthWallUrl(currentUrl)) {
+      trackers.delete(task.id);
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'needs_human_auth',
+        settled: false,
+        settledDurationMs: 0,
+        sessionUrl,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: '检测到登录/验证跳转，等待人工完成登录。',
+      };
+    }
+
+    // 3. Semantic-fingerprint approval bubbling check
+    const approval = extractApprovalRequestFromSnapshot(snapText, detectedAt);
+    if (approval) {
+      trackers.delete(task.id);
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'needs_approval',
+        settled: false,
+        settledDurationMs: 0,
+        sessionUrl,
+        pendingApproval: approval,
+        thumbnailDataUrl,
+        message: `检测到待审批动作（风险：${approval.riskLevel}），请单标签接管确认。`,
+      };
+    }
+
+    // 4. Conservative 3-signal settling check:
+    //    (a) Stop button absent
+    const stopQueries = provider.stopButtonFindQueries ?? [
+      { role: 'button', name: '停止生成' },
+      { role: 'button', name: 'Stop' },
+    ];
+    let stopButtonPresent = false;
+    for (const find of stopQueries) {
+      const res = await driver.invoke(
+        { name: 'browser_snapshot', tabId, args: { find } },
+        input.signal,
+      );
+      if (parseSnapshotFirstRef(res.text ?? '')) {
+        stopButtonPresent = true;
+        break;
+      }
+    }
+
+    //    (b) Editable input box present
+    let inputEditable = false;
+    if (!stopButtonPresent) {
+      for (const find of provider.inputFindQueries) {
+        const res = await driver.invoke(
+          { name: 'browser_snapshot', tabId, args: { find } },
+          input.signal,
+        );
+        if (parseSnapshotFirstRef(res.text ?? '')) {
+          inputEditable = true;
+          break;
+        }
+      }
+    }
+
+    const normalized = normalizeSnapshotForDigest(snapText);
+    const digest = hashSnapshotDigest(normalized);
+
+    if (stopButtonPresent || !inputEditable) {
+      trackers.delete(task.id);
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'running',
+        settled: false,
+        settledDurationMs: 0,
+        digest,
+        sessionUrl,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: stopButtonPresent ? '云端会话正在生成中。' : '输入框暂不可编辑，继续等待。',
+      };
+    }
+
+    //    (c) Text digest unchanged for >= settleMs (default 10s)
+    const prev = trackers.get(task.id);
+    if (!prev || prev.digest !== digest) {
+      trackers.set(task.id, { digest, stableSinceMs: currentMs });
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'running',
+        settled: false,
+        settledDurationMs: 0,
+        digest,
+        sessionUrl,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: '页面初步静默，等待 ≥10s 稳态确认。',
+      };
+    }
+
+    const settledDurationMs = Math.max(0, currentMs - prev.stableSinceMs);
+    if (settledDurationMs < settleMs) {
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'running',
+        settled: false,
+        settledDurationMs,
+        digest,
+        sessionUrl,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: `页面已静默 ${Math.round(settledDurationMs / 1000)}s，等待达到 ${Math.round(settleMs / 1000)}s 稳态阈值。`,
+      };
+    }
+
+    // Settled! Check remote branch for new commits if repoPath is available
+    let newCommit: string | undefined;
+    if (input.repoPath) {
+      const remoteName = (input.remoteName ?? 'origin').trim();
+      const targetBranch = (task.cloudBinding?.remoteBranchName ?? task.branchName).trim();
+      try {
+        await fetchRemoteBranch({
+          repoPath: input.repoPath,
+          remoteName,
+          branchName: targetBranch,
+          signal: input.signal,
+        });
+        const git = await LocalGit.open(input.repoPath);
+        const remoteHead = await git.oid(`refs/remotes/${remoteName}/${targetBranch}`);
+        const knownCommit = task.gitState?.latestCommit ?? task.baseCommit;
+        if (remoteHead && remoteHead !== knownCommit) {
+          newCommit = remoteHead;
+        }
+      } catch {
+        // Remote branch may not be pushed yet; handle below.
+      }
+    }
+
+    if (newCommit) {
+      trackers.delete(task.id);
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'ready_for_verify',
+        settled: true,
+        settledDurationMs,
+        digest,
+        sessionUrl,
+        newCommit,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: `检测到远端新提交 ${newCommit.slice(0, 8)}，已就绪待单分支验收。`,
+      };
+    }
+
+    const turnCount = task.cloudBinding?.turnCount ?? 0;
+    const maxTurns = task.cloudBinding?.maxTurns ?? 3;
+    const nextStatus: BranchTaskStatus =
+      turnCount >= maxTurns ? 'needs_human_review' : 'ready_for_verify';
+    trackers.delete(task.id);
+    return {
+      taskId: task.id,
+      branchName: task.branchName,
+      previousStatus: task.status,
+      status: nextStatus,
+      settled: true,
+      settledDurationMs,
+      digest,
+      sessionUrl,
+      pendingApproval: null,
+      thumbnailDataUrl,
+      message:
+        nextStatus === 'needs_human_review'
+          ? `会话已静默且达到最大轮次（${turnCount}/${maxTurns}），请人工复核。`
+          : '会话已静默稳态（未检测到远端新提交），可追问或人工验收。',
+    };
+  }
+
+  return {
+    pollTask,
+    clearTask,
+  };
+}
+
+export async function sendCloudFollowUpPrompt(options: {
+  tabId: string;
+  promptText: string;
+  provider: CloudSessionProvider;
+  driver: CloudSessionBrowserDriver;
+  turnCount: number;
+  maxTurns: number;
+  signal?: AbortSignal;
+}): Promise<{ turnCount: number }> {
+  if (options.turnCount >= options.maxTurns) {
+    throw new AppError(
+      'BRANCH_MAX_TURNS_REACHED',
+      `已达到该分支任务的最大自动交互轮次上限（${options.turnCount}/${options.maxTurns}），请人工接管或调整上限。`,
+      409,
+    );
+  }
+
+  const trimmedPrompt = options.promptText.trim();
+  if (!trimmedPrompt) {
+    throw new AppError('BRANCH_EMPTY_PROMPT', '追问指令不能为空。', 400);
+  }
+
+  let inputRef: string | undefined;
+  for (const find of options.provider.inputFindQueries) {
+    const snap = await options.driver.invoke(
+      { name: 'browser_snapshot', tabId: options.tabId, args: { find } },
+      options.signal,
+    );
+    const ref = parseSnapshotFirstRef(snap.text ?? '');
+    if (ref) {
+      inputRef = ref;
+      break;
+    }
+  }
+  if (!inputRef) {
+    throw new AppError(
+      'CLOUD_INPUT_NOT_FOUND',
+      '未能定位云端会话输入框，请切到单标签人工接管发送。',
+      409,
+    );
+  }
+
+  await options.driver.invoke(
+    {
+      name: 'browser_type',
+      tabId: options.tabId,
+      args: {
+        ref: inputRef,
+        text: trimmedPrompt,
+        clear: true,
+        submit: false,
+      },
+    },
+    options.signal,
+  );
+
+  let sendRef: string | undefined;
+  for (const find of options.provider.sendButtonFindQueries) {
+    const snap = await options.driver.invoke(
+      { name: 'browser_snapshot', tabId: options.tabId, args: { find } },
+      options.signal,
+    );
+    const ref = parseSnapshotFirstRef(snap.text ?? '');
+    if (ref) {
+      sendRef = ref;
+      break;
+    }
+  }
+
+  if (sendRef) {
+    await options.driver.invoke(
+      {
+        name: 'browser_click',
+        tabId: options.tabId,
+        args: { ref: sendRef },
+      },
+      options.signal,
+    );
+  } else if (options.provider.submitViaEnterFallback) {
+    await options.driver.invoke(
+      {
+        name: 'browser_press_key',
+        tabId: options.tabId,
+        args: { key: 'Enter' },
+      },
+      options.signal,
+    );
+  }
+
+  return { turnCount: options.turnCount + 1 };
+}

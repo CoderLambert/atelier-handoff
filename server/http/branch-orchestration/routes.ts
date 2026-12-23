@@ -10,7 +10,10 @@ import {
   dryRunMergeWaveRequestSchema,
   launchWaveCloudTasksRequestSchema,
   mergeWaveRequestSchema,
+  pollWaveCloudSessionsRequestSchema,
+  resolveCloudTaskApprovalRequestSchema,
   rollbackWaveMergeRequestSchema,
+  sendCloudTaskFollowUpRequestSchema,
   updateTaskStatusRequestSchema,
   updateWaveStatusRequestSchema,
   verifyBranchTaskRequestSchema,
@@ -152,6 +155,47 @@ export function createBranchOrchestrationRoutes(service: BranchOrchestrationServ
         const projectId = requireProjectId(url);
         const input = rollbackWaveMergeRequestSchema.parse(await body(req, 64 * 1024));
         return json(res, await service.rollbackWaveMerge(projectId, waveId, input));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/poll-cloud?projectId=...
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'poll-cloud') {
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = pollWaveCloudSessionsRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, await service.pollCloudTasks(projectId, waveId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/follow-up?projectId=...
+    if (
+      method === 'POST' &&
+      parts.length === 7 &&
+      parts[4] === 'tasks' &&
+      parts[6] === 'follow-up'
+    ) {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async (signal) => {
+        const projectId = requireProjectId(url);
+        const input = sendCloudTaskFollowUpRequestSchema.parse(await body(req, 128 * 1024));
+        return json(res, await service.sendTaskFollowUp(projectId, waveId, taskId, input, signal));
+      });
+    }
+
+    // POST /api/branch-orchestration/waves/:waveId/tasks/:taskId/approval?projectId=...
+    if (
+      method === 'POST' &&
+      parts.length === 7 &&
+      parts[4] === 'tasks' &&
+      parts[6] === 'approval'
+    ) {
+      const taskId = parts[5];
+      if (!taskId) return false;
+      return withClientDisconnect(res, async () => {
+        const projectId = requireProjectId(url);
+        const input = resolveCloudTaskApprovalRequestSchema.parse(await body(req, 64 * 1024));
+        return json(res, service.resolveTaskApproval(projectId, waveId, taskId, input));
       });
     }
 

@@ -16,8 +16,13 @@ import {
   launchWaveCloudTasksResponseSchema,
   mergeWaveRequestSchema,
   mergeWaveResponseSchema,
+  pollWaveCloudSessionsRequestSchema,
+  pollWaveCloudSessionsResponseSchema,
+  resolveCloudTaskApprovalRequestSchema,
   rollbackWaveMergeRequestSchema,
   rollbackWaveMergeResponseSchema,
+  sendCloudTaskFollowUpRequestSchema,
+  sendCloudTaskFollowUpResponseSchema,
   updateTaskStatusRequestSchema,
   verifyBranchTaskRequestSchema,
   verifyBranchTaskResponseSchema,
@@ -26,7 +31,10 @@ import {
   type DryRunMergeWaveRequest,
   type LaunchWaveCloudTasksRequest,
   type MergeWaveRequest,
+  type PollWaveCloudSessionsRequest,
+  type ResolveCloudTaskApprovalRequest,
   type RollbackWaveMergeRequest,
+  type SendCloudTaskFollowUpRequest,
   type VerifyBranchTaskRequest,
 } from '@shared/branch-orchestration';
 import { api } from '@/api/client';
@@ -247,6 +255,88 @@ export function useRollbackWaveMerge(projectId: string) {
         branchWaveKeys.detail(projectId, response.detail.wave.id),
         response.detail,
       );
+    },
+  });
+}
+
+export function usePollWaveCloudTasks(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      payload = {},
+    }: {
+      waveId: string;
+      payload?: PollWaveCloudSessionsRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/poll-cloud?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: pollWaveCloudSessionsRequestSchema.parse(payload),
+          schema: pollWaveCloudSessionsResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useSendCloudTaskFollowUp(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      taskId,
+      payload,
+    }: {
+      waveId: string;
+      taskId: string;
+      payload: SendCloudTaskFollowUpRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/follow-up?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: sendCloudTaskFollowUpRequestSchema.parse(payload),
+          schema: sendCloudTaskFollowUpResponseSchema,
+        },
+      ),
+    onSuccess: (response) => {
+      queryClient.setQueryData(
+        branchWaveKeys.detail(projectId, response.detail.wave.id),
+        response.detail,
+      );
+    },
+  });
+}
+
+export function useResolveCloudTaskApproval(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      waveId,
+      taskId,
+      payload,
+    }: {
+      waveId: string;
+      taskId: string;
+      payload: ResolveCloudTaskApprovalRequest;
+    }) =>
+      api(
+        `/api/branch-orchestration/waves/${encodeURIComponent(waveId)}/tasks/${encodeURIComponent(taskId)}/approval?projectId=${encodeURIComponent(projectId)}`,
+        {
+          method: 'POST',
+          body: resolveCloudTaskApprovalRequestSchema.parse(payload),
+          schema: branchWaveDetailSchema,
+        },
+      ),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(branchWaveKeys.detail(projectId, detail.wave.id), detail);
     },
   });
 }

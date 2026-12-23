@@ -19,7 +19,10 @@ export interface CloudSessionDriverCall {
 }
 
 export interface CloudSessionBrowserDriver {
-  invoke(call: CloudSessionDriverCall, signal?: AbortSignal): Promise<{ text?: string }>;
+  invoke(
+    call: CloudSessionDriverCall,
+    signal?: AbortSignal,
+  ): Promise<{ text?: string; png?: string }>;
 }
 
 export interface LaunchCloudSessionRequest {

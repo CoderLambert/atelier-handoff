@@ -20,8 +20,13 @@ import type {
   MergeWaveResponse,
   OrchestrationWave,
   OrchestrationWaveStatus,
+  PollWaveCloudSessionsRequest,
+  PollWaveCloudSessionsResponse,
+  ResolveCloudTaskApprovalRequest,
   RollbackWaveMergeRequest,
   RollbackWaveMergeResponse,
+  SendCloudTaskFollowUpRequest,
+  SendCloudTaskFollowUpResponse,
   VerifyBranchTaskRequest,
   VerifyBranchTaskResponse,
 } from '#shared/branch-orchestration/index.js';
@@ -32,6 +37,7 @@ import {
   cloudSessionProviders,
   createDesktopBrowserSessionDriver,
   launchCloudSession,
+  type CloudSessionBrowserDriver,
   type CloudSessionProvider,
   type LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
@@ -43,6 +49,7 @@ import {
   mergeWaveToParent,
   rollbackWaveMerge as runRollbackWaveMerge,
 } from './merge-coordinator.js';
+import { createCloudSessionWatcher, sendCloudFollowUpPrompt } from './cloud-watcher.js';
 import { runBranchPreviewVerification } from './preview-runner.js';
 
 const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
@@ -86,6 +93,12 @@ export interface BranchOrchestrationServiceDeps {
     projectId: string,
     options: { staggerMs: number; signal?: AbortSignal },
   ) => Promise<CloudSessionLaunchResultItem[]>;
+  readonly createDriver?: (options: {
+    projectId: string;
+    runId: string;
+    allowedOrigins?: string[];
+  }) => CloudSessionBrowserDriver;
+  readonly nowMs?: () => number;
   readonly now?: () => string;
 }
 
@@ -124,7 +137,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   const runPreflight =
     deps.runPreflight ??
     ((options: { repoPath: string; parentBranch: string }) => runCloudGitPreflight(options));
-  const now = deps.now ?? (() => new Date().toISOString());
+  const nowMs = deps.nowMs ?? (() => Date.now());
+  const now = deps.now ?? (() => new Date(nowMs()).toISOString());
+  const watcher = createCloudSessionWatcher({ nowMs });
+  const createDriver =
+    deps.createDriver ??
+    ((opts: { projectId: string; runId: string; allowedOrigins?: string[] }) =>
+      createDesktopBrowserSessionDriver(opts));
 
   function requireProjectRoot(projectId: string): string {
     const root = deps.resolveProjectRoot(projectId);
@@ -692,6 +711,183 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     };
   }
 
+  async function pollCloudTasks(
+    projectId: string,
+    waveId: string,
+    input: PollWaveCloudSessionsRequest = {},
+    signal?: AbortSignal,
+  ): Promise<PollWaveCloudSessionsResponse> {
+    const wave = requireWave(projectId, waveId);
+    const repoPath = deps.resolveProjectRoot(projectId) ?? undefined;
+    const allTasks = deps.repo.listTasksByWave(wave.id);
+    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+    const targets = allTasks.filter((task) => {
+      if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) return false;
+      if (requestedIds !== null) return requestedIds.has(task.id);
+      return (
+        task.status === 'running' ||
+        task.status === 'needs_approval' ||
+        task.status === 'needs_human_auth'
+      );
+    });
+
+    const results: PollWaveCloudSessionsResponse['results'] = [];
+    for (const task of targets) {
+      signal?.throwIfAborted();
+      const binding = task.cloudBinding;
+      if (!binding?.tabId) continue;
+      const provider = cloudSessionProviders.get(binding.providerId);
+      if (!provider) continue;
+      const allowedOrigins = [new URL(binding.entryUrl).origin];
+      const driver = createDriver({
+        projectId,
+        runId: randomUUID(),
+        allowedOrigins,
+      });
+
+      const outcome = await watcher.pollTask({
+        task,
+        provider,
+        driver,
+        repoPath,
+        remoteName: input.remoteName,
+        settleMs: input.settleMs,
+        captureThumbnail: input.captureThumbnails,
+        signal,
+      });
+
+      const timestamp = now();
+      const nextCloudBinding = {
+        ...binding,
+        ...(outcome.sessionUrl ? { sessionUrl: outcome.sessionUrl } : {}),
+        ...(outcome.digest ? { lastAssistantDigest: outcome.digest } : {}),
+      };
+      const nextGitState = outcome.newCommit
+        ? {
+            latestCommit: outcome.newCommit,
+            aheadOfParent: task.gitState?.aheadOfParent ?? 1,
+            behindParent: task.gitState?.behindParent ?? 0,
+            outOfScopeFiles: task.gitState?.outOfScopeFiles,
+            lastFetchedAt: timestamp,
+          }
+        : task.gitState;
+
+      deps.repo.upsertTask({
+        ...task,
+        status: outcome.status,
+        cloudBinding: nextCloudBinding,
+        pendingApproval: outcome.pendingApproval,
+        ...(nextGitState !== undefined ? { gitState: nextGitState } : {}),
+        updatedAt: timestamp,
+      });
+
+      results.push({
+        taskId: outcome.taskId,
+        branchName: outcome.branchName,
+        previousStatus: outcome.previousStatus,
+        status: outcome.status,
+        settled: outcome.settled,
+        settledDurationMs: outcome.settledDurationMs,
+        ...(outcome.newCommit ? { newCommit: outcome.newCommit } : {}),
+        pendingApproval: outcome.pendingApproval,
+        ...(outcome.thumbnailDataUrl ? { thumbnailDataUrl: outcome.thumbnailDataUrl } : {}),
+        message: outcome.message,
+      });
+    }
+
+    return {
+      waveId: wave.id,
+      polledAt: now(),
+      results,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
+  async function sendTaskFollowUp(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: SendCloudTaskFollowUpRequest,
+    signal?: AbortSignal,
+  ): Promise<SendCloudTaskFollowUpResponse> {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+    if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) {
+      throw new AppError('BRANCH_TASK_NOT_CLOUD', '该任务尚未绑定云端浏览器标签页。', 409);
+    }
+    const provider = cloudSessionProviders.get(task.cloudBinding.providerId);
+    if (!provider) {
+      throw new AppError(
+        'CLOUD_PROVIDER_NOT_FOUND',
+        `不支持的云端会话提供方：${task.cloudBinding.providerId}`,
+        400,
+      );
+    }
+
+    const driver = createDriver({
+      projectId,
+      runId: randomUUID(),
+      allowedOrigins: [new URL(task.cloudBinding.entryUrl).origin],
+    });
+
+    const sent = await sendCloudFollowUpPrompt({
+      tabId: task.cloudBinding.tabId,
+      promptText: input.promptText,
+      provider,
+      driver,
+      turnCount: task.cloudBinding.turnCount,
+      maxTurns: task.cloudBinding.maxTurns,
+      signal,
+    });
+
+    watcher.clearTask(task.id);
+    const timestamp = now();
+    deps.repo.upsertTask({
+      ...task,
+      status: 'running',
+      cloudBinding: {
+        ...task.cloudBinding,
+        turnCount: sent.turnCount,
+      },
+      pendingApproval: null,
+      updatedAt: timestamp,
+    });
+
+    return {
+      taskId: task.id,
+      status: 'running',
+      turnCount: sent.turnCount,
+      maxTurns: task.cloudBinding.maxTurns,
+      detail: buildWaveDetail(requireWave(projectId, wave.id)),
+    };
+  }
+
+  function resolveTaskApproval(
+    projectId: string,
+    waveId: string,
+    taskId: string,
+    input: ResolveCloudTaskApprovalRequest,
+  ): BranchWaveDetail {
+    const wave = requireWave(projectId, waveId);
+    const task = deps.repo.getTask(wave.id, taskId);
+    if (!task) {
+      throw new AppError('BRANCH_TASK_NOT_FOUND', `找不到分支任务：${taskId}`, 404);
+    }
+    watcher.clearTask(task.id);
+    const nextStatus: BranchTaskStatus =
+      input.action === 'resume' ? 'running' : 'needs_human_review';
+    deps.repo.upsertTask({
+      ...task,
+      status: nextStatus,
+      pendingApproval: null,
+      updatedAt: now(),
+    });
+    return buildWaveDetail(requireWave(projectId, wave.id));
+  }
+
   return {
     createWave,
     listWaves,
@@ -706,6 +902,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     dryRunMergeWave,
     mergeWave,
     rollbackWaveMerge,
+    pollCloudTasks,
+    sendTaskFollowUp,
+    resolveTaskApproval,
   };
 }
 
