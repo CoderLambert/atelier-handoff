@@ -619,6 +619,63 @@ async function handleRpc(method, params) {
       return { fromPath, toPath, unchanged: false };
     }
 
+    case 'fs.copy': {
+      const fromPath = normalizeRelativePath(input.fromPath, 'fromPath');
+      const toPath = normalizeRelativePath(input.toPath, 'toPath');
+      if (fromPath === toPath) {
+        throw new Error(`Destination already exists: ${toPath}`);
+      }
+      if (toPath.startsWith(`${fromPath}/`)) {
+        throw new Error('Cannot copy a folder into itself.');
+      }
+      const sourceInfo = await hostCall('fs', 'stat', { path: fromPath });
+      if (!sourceInfo) {
+        throw new Error(`Source not found: ${fromPath}`);
+      }
+      const existing = await statIfExists(toPath);
+      if (existing) {
+        throw new Error(`Destination already exists: ${toPath}`);
+      }
+      if (!sourceInfo.isDirectory) {
+        const content = await hostCall('fs', 'readFile', { path: fromPath });
+        await hostCall('fs', 'writeFile', {
+          path: toPath,
+          content: typeof content === 'string' ? content : String(content ?? ''),
+        });
+        return { fromPath, toPath, kind: 'file', copiedCount: 1 };
+      }
+      const MAX_COPY_ENTRIES = 500;
+      let copiedCount = 0;
+      const copyDirRecursive = async (srcDir, dstDir) => {
+        await hostCall('fs', 'mkdir', { path: dstDir });
+        copiedCount += 1;
+        if (copiedCount > MAX_COPY_ENTRIES) {
+          throw new Error(`Copy limit exceeded (${MAX_COPY_ENTRIES} entries max).`);
+        }
+        const entries = await hostCall('fs', 'readdir', { path: srcDir });
+        for (const entry of Array.isArray(entries) ? entries : []) {
+          if (!entry?.name || entry.name === '.git') continue;
+          const srcChild = `${srcDir}/${entry.name}`;
+          const dstChild = `${dstDir}/${entry.name}`;
+          if (entry.isDirectory) {
+            await copyDirRecursive(srcChild, dstChild);
+          } else {
+            copiedCount += 1;
+            if (copiedCount > MAX_COPY_ENTRIES) {
+              throw new Error(`Copy limit exceeded (${MAX_COPY_ENTRIES} entries max).`);
+            }
+            const content = await hostCall('fs', 'readFile', { path: srcChild });
+            await hostCall('fs', 'writeFile', {
+              path: dstChild,
+              content: typeof content === 'string' ? content : String(content ?? ''),
+            });
+          }
+        }
+      };
+      await copyDirRecursive(fromPath, toPath);
+      return { fromPath, toPath, kind: 'directory', copiedCount };
+    }
+
     case 'fs.delete': {
       const targetPath = normalizeRelativePath(input.path, 'path');
       const info = await hostCall('fs', 'stat', { path: targetPath });
