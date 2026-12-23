@@ -104,19 +104,23 @@ function FilePreviewContent(file: PreviewFile) {
   const mimeType = 'mimeType' in file ? file.mimeType : undefined;
   const fileType = 'fileType' in file ? file.fileType : undefined;
   const { id, name, onError } = file;
+  const decodeAsText =
+    bytes !== undefined &&
+    fileType !== 'xlsx' &&
+    fileType !== 'xls' &&
+    fileType !== 'docx' &&
+    mimeType !== 'text/tab-separated-values' &&
+    (mimeType?.startsWith('text/') || mimeType === 'application/json');
   const content = useMemo(
-    () =>
-      bytes && (mimeType?.startsWith('text/') || mimeType === 'application/json')
-        ? new TextDecoder().decode(bytes)
-        : text,
-    [bytes, mimeType, text],
+    () => (decodeAsText ? new TextDecoder().decode(bytes) : text),
+    [bytes, decodeAsText, text],
   );
   const info = useMemo(() => {
     if (url !== undefined)
       return toFileInfo({ id, name, url, size: size ?? 0, mimeType, fileType });
     if (bytes && mimeType && content === undefined)
       return toFileInfo({ id, name, bytes, mimeType, fileType });
-    return toFileInfo({ id, name, text: content ?? '' });
+    return toFileInfo({ id, name, text: content ?? '', fileType });
   }, [id, name, url, size, bytes, mimeType, fileType, content]);
   const frontmatter = useMemo(
     () =>

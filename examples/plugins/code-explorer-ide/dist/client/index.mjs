@@ -3036,6 +3036,55 @@ var MEDIA_EXTENSION_MAP = Object.freeze({
     label: "PDF",
     previewFileType: "pdf",
     supportsSourceToggle: false
+  },
+  docx: {
+    kind: "docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    label: "DOCX",
+    previewFileType: "docx",
+    supportsSourceToggle: false
+  },
+  xlsx: {
+    kind: "spreadsheet",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    label: "XLSX",
+    previewFileType: "xlsx",
+    supportsSourceToggle: false
+  },
+  xls: {
+    kind: "spreadsheet",
+    mimeType: "application/vnd.ms-excel",
+    label: "XLS",
+    previewFileType: "xls",
+    supportsSourceToggle: false
+  },
+  xlsm: {
+    kind: "spreadsheet",
+    mimeType: "application/vnd.ms-excel.sheet.macroEnabled.12",
+    label: "XLSM",
+    previewFileType: "xlsx",
+    supportsSourceToggle: false
+  },
+  ods: {
+    kind: "spreadsheet",
+    mimeType: "application/vnd.oasis.opendocument.spreadsheet",
+    label: "ODS",
+    previewFileType: "xlsx",
+    supportsSourceToggle: false
+  },
+  csv: {
+    kind: "csv",
+    mimeType: "text/csv",
+    label: "CSV",
+    previewFileType: "csv",
+    supportsSourceToggle: true
+  },
+  tsv: {
+    kind: "csv",
+    mimeType: "text/tab-separated-values",
+    label: "TSV",
+    previewFileType: "xlsx",
+    supportsSourceToggle: true
   }
 });
 function extractFileExtension(filePath) {
@@ -3077,7 +3126,7 @@ function resolveAvailableViewers(filePath, customViewers) {
     customLabel: viewer.label,
     customViewer: viewer
   }));
-  if (info.kind === "svg") {
+  if (info.supportsSourceToggle) {
     return [
       { id: BUILTIN_VIEWER_MEDIA, kind: "media" },
       ...customOptions,
@@ -3430,7 +3479,7 @@ function CodeViewerSurface({
       setError("");
       setMediaError("");
       setMediaOversized(false);
-      if (fileMeta.kind === "svg" && isDirty) {
+      if (fileMeta.supportsSourceToggle && isDirty) {
         setMediaLoading(false);
         return;
       }
@@ -3815,11 +3864,11 @@ function CodeViewerSurface({
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith("@external/"));
   const language = inferLanguage(filePath);
-  const dirtySvgBytes = useMemo4(() => {
-    if (!isMediaPreviewActive || fileMeta.kind !== "svg" || !isDirty) return void 0;
+  const dirtyInlineBytes = useMemo4(() => {
+    if (!isMediaPreviewActive || !fileMeta.supportsSourceToggle || !isDirty) return void 0;
     const encoded = new TextEncoder().encode(content);
     return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
-  }, [content, fileMeta.kind, isDirty, isMediaPreviewActive]);
+  }, [content, fileMeta.supportsSourceToggle, isDirty, isMediaPreviewActive]);
   const pendingCloseTab = pendingClosePath ? getEditorTab(editorTabs.state, pendingClosePath) : void 0;
   const pathSegments = useMemo4(() => {
     if (filePath.startsWith("@external/")) {
@@ -4364,7 +4413,7 @@ function CodeViewerSurface({
         {
           id: `${projectId ?? "none"}:${filePath}:${reloadNonce}`,
           name: basename(filePath),
-          ...dirtySvgBytes ? { bytes: dirtySvgBytes } : { url: rawMediaUrl ?? void 0 },
+          ...dirtyInlineBytes ? { bytes: dirtyInlineBytes } : { url: rawMediaUrl ?? void 0 },
           size: fileSize,
           mimeType: fileMeta.mimeType,
           fileType: fileMeta.previewFileType,

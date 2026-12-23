@@ -8,7 +8,7 @@ import type {
   AtelierRegisteredFileViewer,
 } from '@atelier/plugin-sdk';
 
-export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf';
+export type EditorFileKind = 'code' | 'image' | 'svg' | 'video' | 'audio' | 'pdf' | 'docx' | 'spreadsheet' | 'csv';
 export type SvgViewMode = 'preview' | 'source';
 
 export const BUILTIN_VIEWER_MEDIA = 'builtin.media-preview';
@@ -152,6 +152,55 @@ const MEDIA_EXTENSION_MAP: Readonly<Record<string, MediaDescriptor>> = Object.fr
     previewFileType: 'pdf',
     supportsSourceToggle: false,
   },
+  docx: {
+    kind: 'docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    label: 'DOCX',
+    previewFileType: 'docx',
+    supportsSourceToggle: false,
+  },
+  xlsx: {
+    kind: 'spreadsheet',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    label: 'XLSX',
+    previewFileType: 'xlsx',
+    supportsSourceToggle: false,
+  },
+  xls: {
+    kind: 'spreadsheet',
+    mimeType: 'application/vnd.ms-excel',
+    label: 'XLS',
+    previewFileType: 'xls',
+    supportsSourceToggle: false,
+  },
+  xlsm: {
+    kind: 'spreadsheet',
+    mimeType: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+    label: 'XLSM',
+    previewFileType: 'xlsx',
+    supportsSourceToggle: false,
+  },
+  ods: {
+    kind: 'spreadsheet',
+    mimeType: 'application/vnd.oasis.opendocument.spreadsheet',
+    label: 'ODS',
+    previewFileType: 'xlsx',
+    supportsSourceToggle: false,
+  },
+  csv: {
+    kind: 'csv',
+    mimeType: 'text/csv',
+    label: 'CSV',
+    previewFileType: 'csv',
+    supportsSourceToggle: true,
+  },
+  tsv: {
+    kind: 'csv',
+    mimeType: 'text/tab-separated-values',
+    label: 'TSV',
+    previewFileType: 'xlsx',
+    supportsSourceToggle: true,
+  },
 });
 
 export interface ClassifiedEditorFile {
@@ -216,7 +265,7 @@ export function resolveAvailableViewers(
     customViewer: viewer,
   }));
 
-  if (info.kind === 'svg') {
+  if (info.supportsSourceToggle) {
     return [
       { id: BUILTIN_VIEWER_MEDIA, kind: 'media' },
       ...customOptions,

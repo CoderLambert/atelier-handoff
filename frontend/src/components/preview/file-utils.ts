@@ -22,7 +22,7 @@ import {
 import { pdfPlugin } from '@lamberl-lee/file-preview/plugins/pdf';
 
 export type PreviewFile = (
-  | { name: string; text: string }
+  | { name: string; text: string; fileType?: FileType }
   | { name: string; size: number; url: string; mimeType?: string; fileType?: FileType }
   | { name: string; bytes: ArrayBuffer; mimeType: string; fileType?: FileType }
 ) & { id?: string; className?: string; onError?: (error: PreviewError) => void };
@@ -46,6 +46,13 @@ const MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   m4a: 'audio/mp4',
   flac: 'audio/flac',
   pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  xlsm: 'application/vnd.ms-excel.sheet.macroEnabled.12',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  csv: 'text/csv',
+  tsv: 'text/tab-separated-values',
 });
 
 function getLowerExtension(name: string): string {
@@ -66,6 +73,15 @@ function inferUrlMediaMeta(
   }
   if (ext === 'ogg' || mimeType.startsWith('audio/')) {
     return { mimeType: mimeType || 'audio/ogg', fileType: 'audio' };
+  }
+  if (ext === 'xlsm' || ext === 'ods') {
+    return {
+      mimeType: mimeType || MEDIA_MIME_BY_EXT[ext] || 'application/octet-stream',
+      fileType: 'xlsx',
+    };
+  }
+  if (ext === 'tsv') {
+    return { mimeType: mimeType || 'text/tab-separated-values', fileType: 'xlsx' };
   }
   const detected = detectFileType(name, mimeType);
   if (detected !== 'unknown') {
@@ -113,8 +129,16 @@ export function previewRegistry() {
     videoPlugin,
     audioPlugin,
     {
+      id: 'atelier.pro-docx',
+      name: 'Pro DOCX Preview',
+      priority: 120,
+      match: (file) => file.fileType === 'docx',
+      load: () => import('./pro-docx-preview'),
+    },
+    {
       id: 'atelier.spreadsheet',
       name: t('preview.spreadsheetPlugin'),
+      priority: 120,
       match: (file) => file.fileType === 'xlsx' || file.fileType === 'xls',
       load: () => import('./spreadsheet'),
     },
@@ -151,9 +175,16 @@ export function toFileInfo(file: PreviewFile): FileInfo {
               ? 'video'
               : mimeType.startsWith('audio/')
                 ? 'audio'
-                : mimeType === 'application/vnd.ms-excel'
-                  ? 'xls'
-                  : 'xlsx');
+                : mimeType ===
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                  ? 'docx'
+                  : mimeType === 'text/csv'
+                    ? 'csv'
+                    : mimeType === 'text/tab-separated-values'
+                      ? 'xlsx'
+                      : mimeType === 'application/vnd.ms-excel'
+                        ? 'xls'
+                        : 'xlsx');
     return {
       id: file.id ?? name,
       name,
@@ -171,7 +202,9 @@ export function toFileInfo(file: PreviewFile): FileInfo {
     name,
     size: blob.size,
     type: blob.type,
-    fileType: markdown ? 'markdown' : simpleCsv ? 'csv' : sourceFile.test(name) ? 'code' : 'text',
+    fileType:
+      file.fileType ??
+      (markdown ? 'markdown' : simpleCsv ? 'csv' : sourceFile.test(name) ? 'code' : 'text'),
     source: { kind: 'blob', blob, name },
   };
 }
