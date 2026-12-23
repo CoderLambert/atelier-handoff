@@ -481,3 +481,37 @@ test('registerGoToTypeDefinitionAction and registerDiagnosticNavigationActions b
     { source: 'atelier.lsp', handlerId: 'editor.action.marker.prev' },
   ]);
 });
+
+test('shortcutBindingToMonacoKeybinding converts custom ShortcutBinding to Monaco keybinding mask', async () => {
+  const mod = (await import('./monaco-reveal')) as Record<string, unknown>;
+  assert.equal(typeof mod.shortcutBindingToMonacoKeybinding, 'function');
+  const convert = mod.shortcutBindingToMonacoKeybinding as (
+    binding: { code: string; modifiers: readonly string[] } | null,
+    keyMod: { CtrlCmd: number; Shift: number; Alt: number; WinCtrl: number },
+    keyCode: Record<string, number>,
+    platform: 'mac' | 'other',
+  ) => number | null;
+
+  const keyMod = { CtrlCmd: 2048, Shift: 1024, Alt: 512, WinCtrl: 256 };
+  const keyCode = { F12: 70, F8: 66, KeyG: 37, Minus: 83 };
+
+  assert.equal(convert(null, keyMod, keyCode, 'mac'), null);
+  assert.equal(convert({ code: 'F8', modifiers: [] }, keyMod, keyCode, 'mac'), 66);
+  assert.equal(
+    convert({ code: 'F8', modifiers: ['Shift'] }, keyMod, keyCode, 'other'),
+    1024 | 66,
+  );
+  assert.equal(
+    convert({ code: 'F12', modifiers: ['Mod'] }, keyMod, keyCode, 'mac'),
+    2048 | 70,
+  );
+  assert.equal(
+    convert({ code: 'KeyG', modifiers: ['Mod', 'Shift'] }, keyMod, keyCode, 'other'),
+    2048 | 1024 | 37,
+  );
+  // Control on mac maps to WinCtrl in Monaco
+  assert.equal(
+    convert({ code: 'Minus', modifiers: ['Control'] }, keyMod, keyCode, 'mac'),
+    256 | 83,
+  );
+});

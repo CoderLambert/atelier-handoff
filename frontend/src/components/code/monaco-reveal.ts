@@ -4,6 +4,7 @@
  * @updated 2026-12-23T02:38:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
+import type { ShortcutBinding, ShortcutPlatform } from '@shared/shortcuts';
 import type { AtelierEditorRevealTarget } from '@shared/plugins';
 
 export interface ResolveRevealTargetInput {
@@ -144,15 +145,96 @@ export function resolvePreloadedModelValue(
   return existing.getValue();
 }
 
+const DOM_CODE_TO_MONACO_KEY: Readonly<Record<string, string>> = {
+  Backquote: 'Backquote',
+  Backslash: 'Backslash',
+  BracketLeft: 'BracketLeft',
+  BracketRight: 'BracketRight',
+  Comma: 'Comma',
+  Equal: 'Equal',
+  Minus: 'Minus',
+  Period: 'Period',
+  Quote: 'Quote',
+  Semicolon: 'Semicolon',
+  Slash: 'Slash',
+  ArrowLeft: 'LeftArrow',
+  ArrowRight: 'RightArrow',
+  ArrowUp: 'UpArrow',
+  ArrowDown: 'DownArrow',
+  Backspace: 'Backspace',
+  Delete: 'Delete',
+  End: 'End',
+  Enter: 'Enter',
+  Escape: 'Escape',
+  Home: 'Home',
+  Insert: 'Insert',
+  PageDown: 'PageDown',
+  PageUp: 'PageUp',
+  Space: 'Space',
+  Tab: 'Tab',
+};
+
+export function shortcutBindingToMonacoKeybinding(
+  binding: ShortcutBinding | null | undefined,
+  keyMod: Pick<typeof Monaco.KeyMod, 'CtrlCmd' | 'Shift' | 'Alt' | 'WinCtrl'>,
+  keyCode: Readonly<Record<string, number | string>>,
+  platform: ShortcutPlatform,
+): number | null {
+  if (!binding) return null;
+  const monacoKeyName = DOM_CODE_TO_MONACO_KEY[binding.code] ?? binding.code;
+  const resolvedCode = keyCode[monacoKeyName];
+  if (typeof resolvedCode !== 'number') return null;
+
+  let mask = 0;
+  for (const mod of binding.modifiers) {
+    if (mod === 'Mod') {
+      mask |= keyMod.CtrlCmd;
+    } else if (mod === 'Shift') {
+      mask |= keyMod.Shift;
+    } else if (mod === 'Alt') {
+      mask |= keyMod.Alt;
+    } else if (mod === 'Control') {
+      mask |= platform === 'mac' ? keyMod.WinCtrl : keyMod.CtrlCmd;
+    } else if (mod === 'Meta') {
+      mask |= platform === 'mac' ? keyMod.CtrlCmd : keyMod.WinCtrl;
+    }
+  }
+  return mask | resolvedCode;
+}
+
+function resolveActionKeybindings(
+  customBinding: ShortcutBinding | null | undefined,
+  defaultKeybinding: number,
+  monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
+  platform: ShortcutPlatform,
+): number[] {
+  if (customBinding === null) return [];
+  if (customBinding === undefined) return [defaultKeybinding];
+  const converted = shortcutBindingToMonacoKeybinding(
+    customBinding,
+    monaco.KeyMod,
+    monaco.KeyCode,
+    platform,
+  );
+  return converted !== null ? [converted] : [];
+}
+
 export function registerGoToImplementationAction(
   editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
   monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
   label: string,
+  customBinding?: ShortcutBinding | null,
+  platform: ShortcutPlatform = 'other',
 ): Monaco.IDisposable {
   return editor.addAction({
     id: 'atelier.goToImplementation',
     label,
-    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F12],
+    keybindings: resolveActionKeybindings(
+      customBinding,
+      monaco.KeyMod.CtrlCmd | monaco.KeyCode.F12,
+      monaco,
+      platform,
+    ),
     precondition: 'editorHasImplementationProvider',
     contextMenuGroupId: 'navigation',
     contextMenuOrder: 1.4,
@@ -166,11 +248,18 @@ export function registerGoToTypeDefinitionAction(
   editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
   monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
   label: string,
+  customBinding?: ShortcutBinding | null,
+  platform: ShortcutPlatform = 'other',
 ): Monaco.IDisposable {
   return editor.addAction({
     id: 'atelier.goToTypeDefinition',
     label,
-    keybindings: [monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.F12],
+    keybindings: resolveActionKeybindings(
+      customBinding,
+      monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.F12,
+      monaco,
+      platform,
+    ),
     precondition: 'editorHasTypeDefinitionProvider',
     contextMenuGroupId: 'navigation',
     contextMenuOrder: 1.45,
@@ -184,12 +273,22 @@ export function registerDiagnosticNavigationActions(
   editor: Pick<Monaco.editor.IStandaloneCodeEditor, 'addAction' | 'trigger'>,
   monaco: Pick<typeof Monaco, 'KeyMod' | 'KeyCode'>,
   labels: { readonly nextLabel: string; readonly prevLabel: string },
+  customBindings?: {
+    readonly next?: ShortcutBinding | null;
+    readonly prev?: ShortcutBinding | null;
+  },
+  platform: ShortcutPlatform = 'other',
 ): readonly Monaco.IDisposable[] {
   return [
     editor.addAction({
       id: 'atelier.nextDiagnostic',
       label: labels.nextLabel,
-      keybindings: [monaco.KeyCode.F8],
+      keybindings: resolveActionKeybindings(
+        customBindings?.next,
+        monaco.KeyCode.F8,
+        monaco,
+        platform,
+      ),
       run(ed) {
         ed.trigger('atelier.lsp', 'editor.action.marker.next', null);
       },
@@ -197,7 +296,12 @@ export function registerDiagnosticNavigationActions(
     editor.addAction({
       id: 'atelier.prevDiagnostic',
       label: labels.prevLabel,
-      keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F8],
+      keybindings: resolveActionKeybindings(
+        customBindings?.prev,
+        monaco.KeyMod.Shift | monaco.KeyCode.F8,
+        monaco,
+        platform,
+      ),
       run(ed) {
         ed.trigger('atelier.lsp', 'editor.action.marker.prev', null);
       },

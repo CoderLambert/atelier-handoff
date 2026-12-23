@@ -694,6 +694,17 @@ export interface AtelierHostWorkbenchEditorExtensionsApi {
   ): () => void;
 }
 
+export interface AtelierHostShortcutBinding {
+  readonly code: string;
+  readonly modifiers: readonly ('Mod' | 'Control' | 'Meta' | 'Alt' | 'Shift')[];
+}
+
+export interface AtelierHostShortcutPreferencesSnapshot {
+  readonly enabled: boolean;
+  readonly editorKeymapMode: 'default' | 'vim';
+  readonly editorBindings: Readonly<Record<string, AtelierHostShortcutBinding | null>>;
+}
+
 export interface AtelierHostWorkbenchApi {
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
@@ -704,6 +715,10 @@ export interface AtelierHostWorkbenchApi {
   readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
   readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
   readonly editorExtensions?: Readonly<AtelierHostWorkbenchEditorExtensionsApi>;
+  getShortcutPreferences?(): AtelierHostShortcutPreferencesSnapshot;
+  onDidChangeShortcutPreferences?(
+    listener: (snapshot: AtelierHostShortcutPreferencesSnapshot) => void,
+  ): () => void;
 }
 
 export interface AtelierHostSDK {

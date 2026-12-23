@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台快捷导航、会话切换与配置的双语文案。
  * @implementation 覆盖按键提示、统一快捷入口、录制、冲突、保存反馈及键盘可访问名称。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-23T03:46:00-08:00
  */
 export const shortcuts = {
   settingsTitle: ['快捷操作', 'Shortcuts'],
@@ -107,4 +107,36 @@ export const shortcuts = {
     '已避开常见保留键；系统和浏览器扩展的自定义按键请按实际环境调整。',
     'Common reserved keys are excluded. Adjust for shortcuts customized by your system or browser extensions.',
   ],
+  editorSectionTitle: ['编辑器与 IDE 快捷键', 'Editor & IDE shortcuts'],
+  editorSectionDescription: [
+    '仅在代码编辑器与 IDE 工作台内生效；可自由改键、停用或恢复默认。',
+    'Active inside the code editor and IDE workbench. Rebind, disable, or reset individual commands.',
+  ],
+  editorKeymapModeLabel: ['编辑器键位模式', 'Editor keymap mode'],
+  editorKeymapModeDescription: [
+    '切换标准（VS Code）或 Vim（Nvim 风格）模态编辑模式，保存后立即生效。',
+    'Switch between Standard (VS Code) and Vim (Nvim-style) modal editing. Takes effect after saving.',
+  ],
+  editorKeymapDefault: ['标准 (VS Code)', 'Standard (VS Code)'],
+  editorKeymapVim: ['Vim (Nvim 风格)', 'Vim (Nvim-style)'],
+  'editor.navigateBack': ['导航后退', 'Navigate back'],
+  'editor.navigateForward': ['导航前进', 'Navigate forward'],
+  'editor.quickOpen': ['快速打开文件 / 符号', 'Quick open file / symbol'],
+  'editor.goToLine': ['跳转到指定行', 'Go to line'],
+  'editor.goToImplementation': ['跳转到实现', 'Go to implementation'],
+  'editor.goToTypeDefinition': ['跳转到类型定义', 'Go to type definition'],
+  'editor.nextDiagnostic': ['下一个问题诊断', 'Next problem / diagnostic'],
+  'editor.prevDiagnostic': ['上一个问题诊断', 'Previous problem / diagnostic'],
+  'editor.closeTab': ['关闭当前标签', 'Close active tab'],
+  'editor.reopenClosedTab': ['重新打开已关闭标签', 'Reopen last closed tab'],
+  'editor.saveAll': ['全部保存', 'Save all dirty tabs'],
+  'editor.focusExplorer': ['聚焦文件树', 'Focus Explorer'],
+  'editor.focusSearch': ['全局搜索', 'Focus Workspace Search'],
+  'editor.focusReplace': ['全局替换', 'Focus Workspace Replace'],
+  'editor.focusProblems': ['聚焦问题面板', 'Focus Problems'],
+  'editor.focusExtensions': ['聚焦扩展面板', 'Focus Extensions'],
+  'editor.addToChat': ['添加到 AI 对话', 'Add selection / file to AI Chat'],
+  'editor.toggleWordWrap': ['切换自动换行', 'Toggle word wrap'],
+  'editor.revealInExplorer': ['在文件树中定位当前文件', 'Reveal active file in Explorer'],
+  'editor.copyRelativePath': ['复制相对路径', 'Copy relative path'],
 } as const;

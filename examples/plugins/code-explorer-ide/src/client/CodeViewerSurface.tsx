@@ -47,6 +47,7 @@ import { getEditorTab, runSaveAllDirtyTabs } from './editor-tabs-store';
 import {
   copyPathWithToast,
   detectMacPlatform,
+  formatEditorShortcutHint,
   isModalDialogOpenInDom,
   isNonEditorEditableTarget,
   isWorkbenchVisibleInDom,
@@ -139,6 +140,15 @@ export function CodeViewerSurface({
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
+  const [shortcutPrefs, setShortcutPrefs] = useState(() =>
+    sdk.workbench.getShortcutPreferences?.(),
+  );
+  useEffect(() => {
+    setShortcutPrefs(sdk.workbench.getShortcutPreferences?.());
+    return sdk.workbench.onDidChangeShortcutPreferences?.((next) => {
+      setShortcutPrefs(next);
+    });
+  }, [sdk]);
   const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
   const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
   const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
@@ -1166,14 +1176,15 @@ export function CodeViewerSurface({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isWorkbenchVisibleInDom()) return;
-      const dir = matchHistoryNavigationShortcut(event);
+      const currentShortcutPrefs = sdkRef.current.workbench.getShortcutPreferences?.();
+      const dir = matchHistoryNavigationShortcut(event, undefined, currentShortcutPrefs);
       if (dir) {
         event.preventDefault();
         event.stopPropagation();
         executeHistoryNavigation(dir);
         return;
       }
-      const tabAction = matchEditorTabShortcut(event);
+      const tabAction = matchEditorTabShortcut(event, undefined, currentShortcutPrefs);
       if (!tabAction) return;
       if (pendingClosePathRef.current || isModalDialogOpenInDom()) return;
 
@@ -1643,7 +1654,16 @@ export function CodeViewerSurface({
                     className="ce-btn"
                     data-active={wrapLines}
                     onClick={() => setWrapLines((v) => !v)}
-                    title={t('editor.wrapShortcut', { shortcut: detectMacPlatform() ? '⌥Z' : 'Alt+Z' })}
+                    title={(() => {
+                      const isMac = detectMacPlatform();
+                      const hint = formatEditorShortcutHint(
+                        'editor.toggleWordWrap',
+                        isMac,
+                        isMac ? '⌥Z' : 'Alt+Z',
+                        shortcutPrefs,
+                      );
+                      return hint ? t('editor.wrapShortcut', { shortcut: hint }) : t('editor.wrapTitle');
+                    })()}
                     aria-pressed={wrapLines}
                   >
                     <WrapText size={12} aria-hidden="true" />

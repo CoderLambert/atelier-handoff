@@ -6,6 +6,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { shortcutPreferencesSchema, type ShortcutPreferences } from '@shared/shortcuts';
 import { api } from '@/api/client';
+import { setRuntimeShortcutPreferences } from '@features/shortcuts/shortcut-preferences-runtime';
 import { settingsKeys } from './keys';
 
 export function useUpdateShortcutPreferences() {
@@ -20,6 +21,7 @@ export function useUpdateShortcutPreferences() {
     onSuccess: async (preferences) => {
       await client.cancelQueries({ queryKey: settingsKeys.shortcuts, exact: true });
       client.setQueryData(settingsKeys.shortcuts, preferences);
+      setRuntimeShortcutPreferences(preferences);
     },
   });
 }

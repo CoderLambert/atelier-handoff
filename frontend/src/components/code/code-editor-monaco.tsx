@@ -7,6 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
+import { getEditorShortcutBinding, type ShortcutPreferences } from '@shared/shortcuts';
+import {
+  getRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from '@features/shortcuts/shortcut-preferences-runtime';
+import { shortcutPlatform } from '@features/shortcuts/shortcut-host';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -78,6 +84,11 @@ export default function CodeEditorMonaco({
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const lspHandleRef = useRef<AttachedModelLspHandle | null>(null);
   const extEditorHandleRef = useRef<Monaco.IDisposable | null>(null);
+  const navActionDisposablesRef = useRef<Monaco.IDisposable[]>([]);
+  const [shortcutPrefs, setShortcutPrefs] = useState<ShortcutPreferences>(() =>
+    getRuntimeShortcutPreferences(),
+  );
+  useEffect(() => subscribeRuntimeShortcutPreferences(setShortcutPrefs), []);
   const onSaveRef = useRef(onSave);
   const onOpenLocationRef = useRef(onOpenLocation);
   const onNavigationJumpRef = useRef(onNavigationJump);
@@ -566,6 +577,46 @@ export default function CodeEditorMonaco({
     flushPendingReveal();
   }, [contentReady, effectiveRevealTarget, filePath, flushPendingReveal, modelPath, value]);
 
+  useEffect(() => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+    for (const disposable of navActionDisposablesRef.current) {
+      disposable.dispose();
+    }
+    const platform = shortcutPlatform();
+    const tPlugins = getTranslator('plugins');
+    navActionDisposablesRef.current = [
+      registerGoToImplementationAction(
+        editor,
+        monaco,
+        tPlugins('code.goToImplementation'),
+        getEditorShortcutBinding(shortcutPrefs, 'editor.goToImplementation', platform),
+        platform,
+      ),
+      registerGoToTypeDefinitionAction(
+        editor,
+        monaco,
+        tPlugins('code.goToTypeDefinition'),
+        getEditorShortcutBinding(shortcutPrefs, 'editor.goToTypeDefinition', platform),
+        platform,
+      ),
+      ...registerDiagnosticNavigationActions(
+        editor,
+        monaco,
+        {
+          nextLabel: tPlugins('code.nextProblem'),
+          prevLabel: tPlugins('code.prevProblem'),
+        },
+        {
+          next: getEditorShortcutBinding(shortcutPrefs, 'editor.nextDiagnostic', platform),
+          prev: getEditorShortcutBinding(shortcutPrefs, 'editor.prevDiagnostic', platform),
+        },
+        platform,
+      ),
+    ];
+  }, [shortcutPrefs]);
+
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
@@ -578,13 +629,43 @@ export default function CodeEditorMonaco({
       triggerSaveWithFormat(editor);
     });
 
-    const tPlugins = getTranslator('plugins');
-    registerGoToImplementationAction(editor, monaco, tPlugins('code.goToImplementation'));
-    registerGoToTypeDefinitionAction(editor, monaco, tPlugins('code.goToTypeDefinition'));
-    registerDiagnosticNavigationActions(editor, monaco, {
-      nextLabel: tPlugins('code.nextProblem'),
-      prevLabel: tPlugins('code.prevProblem'),
-    });
+    const applyNavActions = (prefs: ShortcutPreferences) => {
+      for (const disposable of navActionDisposablesRef.current) {
+        disposable.dispose();
+      }
+      const platform = shortcutPlatform();
+      const tPlugins = getTranslator('plugins');
+      navActionDisposablesRef.current = [
+        registerGoToImplementationAction(
+          editor,
+          monaco,
+          tPlugins('code.goToImplementation'),
+          getEditorShortcutBinding(prefs, 'editor.goToImplementation', platform),
+          platform,
+        ),
+        registerGoToTypeDefinitionAction(
+          editor,
+          monaco,
+          tPlugins('code.goToTypeDefinition'),
+          getEditorShortcutBinding(prefs, 'editor.goToTypeDefinition', platform),
+          platform,
+        ),
+        ...registerDiagnosticNavigationActions(
+          editor,
+          monaco,
+          {
+            nextLabel: tPlugins('code.nextProblem'),
+            prevLabel: tPlugins('code.prevProblem'),
+          },
+          {
+            next: getEditorShortcutBinding(prefs, 'editor.nextDiagnostic', platform),
+            prev: getEditorShortcutBinding(prefs, 'editor.prevDiagnostic', platform),
+          },
+          platform,
+        ),
+      ];
+    };
+    applyNavActions(getRuntimeShortcutPreferences());
 
     if (onFindReferencesRef.current) {
       editor.addAction({
@@ -723,6 +804,10 @@ export default function CodeEditorMonaco({
     return () => {
       modelChangeSubRef.current?.dispose();
       modelChangeSubRef.current = null;
+      for (const disposable of navActionDisposablesRef.current) {
+        disposable.dispose();
+      }
+      navActionDisposablesRef.current = [];
       extEditorHandleRef.current?.dispose();
       extEditorHandleRef.current = null;
       lspHandleRef.current?.dispose();

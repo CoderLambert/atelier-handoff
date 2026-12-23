@@ -8654,21 +8654,98 @@ async function runSaveAllDirtyTabs(options) {
 }
 
 // examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts
-function matchIdeShortcut(event) {
+function matchesCustomBinding(event, binding, isMac) {
+  const codeMatches = event.code ? event.code === binding.code : binding.code.startsWith("Key") ? event.key.toLowerCase() === binding.code.slice(3).toLowerCase() : event.key === binding.code;
+  if (!codeMatches) return false;
+  let expectCtrl = false;
+  let expectMeta = false;
+  let expectAlt = false;
+  let expectShift = false;
+  for (const mod of binding.modifiers) {
+    if (mod === "Mod") {
+      if (isMac) expectMeta = true;
+      else expectCtrl = true;
+    } else if (mod === "Control") {
+      expectCtrl = true;
+    } else if (mod === "Meta") {
+      expectMeta = true;
+    } else if (mod === "Alt") {
+      expectAlt = true;
+    } else if (mod === "Shift") {
+      expectShift = true;
+    }
+  }
+  return event.ctrlKey === expectCtrl && event.metaKey === expectMeta && event.altKey === expectAlt && event.shiftKey === expectShift;
+}
+function matchCommandWithPrefs(event, isMac, commandId, prefs, defaultMatcher) {
+  if (prefs && !prefs.enabled) return false;
+  const overrides = prefs?.editorBindings;
+  if (overrides && Object.hasOwn(overrides, commandId)) {
+    const custom = overrides[commandId];
+    if (!custom) return false;
+    return matchesCustomBinding(event, custom, isMac);
+  }
+  return defaultMatcher();
+}
+function formatEditorShortcutHint(commandId, isMac, defaultHint, prefs) {
+  if (prefs && !prefs.enabled) return "";
+  const overrides = prefs?.editorBindings;
+  if (!overrides || !Object.hasOwn(overrides, commandId)) return defaultHint;
+  const custom = overrides[commandId];
+  if (!custom) return "";
+  const parts = [];
+  const hasCtrl = custom.modifiers.includes("Control") || !isMac && custom.modifiers.includes("Mod");
+  const hasAlt = custom.modifiers.includes("Alt");
+  const hasShift = custom.modifiers.includes("Shift");
+  const hasMeta = custom.modifiers.includes("Meta") || isMac && custom.modifiers.includes("Mod");
+  if (isMac) {
+    if (hasCtrl) parts.push("\u2303");
+    if (hasAlt) parts.push("\u2325");
+    if (hasShift) parts.push("\u21E7");
+    if (hasMeta) parts.push("\u2318");
+    parts.push(custom.code.replace(/^(?:Key|Digit)/u, ""));
+    return parts.join("");
+  }
+  if (hasCtrl) parts.push("Ctrl");
+  if (hasMeta) parts.push("Meta");
+  if (hasAlt) parts.push("Alt");
+  if (hasShift) parts.push("Shift");
+  parts.push(custom.code.replace(/^(?:Key|Digit)/u, ""));
+  return parts.join("+");
+}
+function matchIdeShortcut(event, isMac = detectMacPlatform(), prefs) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
-  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return null;
   const key = event.key.toLowerCase();
-  if (key === "f") return "focus-search";
-  if (key === "h") return "focus-replace";
-  if (key === "o") return "focus-outline";
-  if (key === "e") return "focus-explorer";
-  if (key === "m") return "focus-problems";
-  if (key === "x") return "focus-extensions";
+  const isDefaultModShift = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
+  if (matchCommandWithPrefs(event, isMac, "editor.focusSearch", prefs, () => isDefaultModShift && key === "f")) {
+    return "focus-search";
+  }
+  if (matchCommandWithPrefs(event, isMac, "editor.focusReplace", prefs, () => isDefaultModShift && key === "h")) {
+    return "focus-replace";
+  }
+  if (matchCommandWithPrefs(event, isMac, "editor.quickOpen", prefs, () => isDefaultModShift && key === "o")) {
+    return "focus-outline";
+  }
+  if (matchCommandWithPrefs(event, isMac, "editor.focusExplorer", prefs, () => isDefaultModShift && key === "e")) {
+    return "focus-explorer";
+  }
+  if (matchCommandWithPrefs(event, isMac, "editor.focusProblems", prefs, () => isDefaultModShift && key === "m")) {
+    return "focus-problems";
+  }
+  if (matchCommandWithPrefs(event, isMac, "editor.focusExtensions", prefs, () => isDefaultModShift && key === "x")) {
+    return "focus-extensions";
+  }
   return null;
 }
-function isGoToLineShortcut(event) {
+function isGoToLineShortcut(event, isMac = detectMacPlatform(), prefs) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return false;
-  return event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g";
+  return matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.goToLine",
+    prefs,
+    () => event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g"
+  );
 }
 function resolveListNavigationKey(key, currentIndex, itemCount) {
   if (key === "Escape") {
@@ -8772,17 +8849,24 @@ function detectMacPlatform() {
   const platform = uaPlatform || navigator.platform || navigator.userAgent || "";
   return /mac|iphone|ipad|ipod/iu.test(platform);
 }
-function matchHistoryNavigationShortcut(event, isMac = detectMacPlatform()) {
+function matchHistoryNavigationShortcut(event, isMac = detectMacPlatform(), prefs) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
-  if (isMac) {
-    if (!event.ctrlKey || event.metaKey || event.altKey) return null;
-    const isMinusKey = event.code === "Minus" || event.key === "-" || event.key === "_";
-    if (!isMinusKey) return null;
-    return event.shiftKey ? "forward" : "back";
-  }
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  if (event.key === "ArrowLeft") return "back";
-  if (event.key === "ArrowRight") return "forward";
+  const defaultBack = () => {
+    if (isMac) {
+      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+      return event.code === "Minus" || event.key === "-" || event.key === "_";
+    }
+    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "ArrowLeft";
+  };
+  const defaultForward = () => {
+    if (isMac) {
+      if (!event.ctrlKey || event.metaKey || event.altKey || !event.shiftKey) return false;
+      return event.code === "Minus" || event.key === "-" || event.key === "_";
+    }
+    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === "ArrowRight";
+  };
+  if (matchCommandWithPrefs(event, isMac, "editor.navigateBack", prefs, defaultBack)) return "back";
+  if (matchCommandWithPrefs(event, isMac, "editor.navigateForward", prefs, defaultForward)) return "forward";
   return null;
 }
 function matchHistoryNavigationMouseButton(button) {
@@ -8803,31 +8887,74 @@ function resolveDigit1To9(event) {
   }
   return null;
 }
-function matchEditorTabShortcut(event, isMac = detectMacPlatform()) {
+function matchEditorTabShortcut(event, isMac = detectMacPlatform(), prefs) {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  if (prefs && !prefs.enabled) return null;
   const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (event.ctrlKey && !event.metaKey && !event.altKey && (event.code === "Tab" || event.key === "Tab")) {
     return { type: "cycle-tab", direction: event.shiftKey ? "prev" : "next" };
   }
-  if (primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyS", "s")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.saveAll",
+    prefs,
+    () => primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyS", "s")
+  )) {
     return { type: "save-all-tabs" };
   }
-  if (primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyL", "l")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.addToChat",
+    prefs,
+    () => primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, "KeyL", "l")
+  )) {
     return { type: "quote-to-chat" };
   }
-  if ((primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && !event.shiftKey && matchesKeyOrCode(event, "KeyW", "w")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.closeTab",
+    prefs,
+    () => (primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && !event.shiftKey && matchesKeyOrCode(event, "KeyW", "w")
+  )) {
     return { type: "close-active-tab" };
   }
-  if ((primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && event.shiftKey && matchesKeyOrCode(event, "KeyT", "t")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.reopenClosedTab",
+    prefs,
+    () => (primaryMod && !event.altKey || event.altKey && !event.ctrlKey && !event.metaKey) && event.shiftKey && matchesKeyOrCode(event, "KeyT", "t")
+  )) {
     return { type: "reopen-closed-tab" };
   }
-  if (primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, "KeyC", "c")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.copyRelativePath",
+    prefs,
+    () => primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, "KeyC", "c")
+  )) {
     return { type: "copy-relative-path" };
   }
-  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && matchesKeyOrCode(event, "KeyZ", "z")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.toggleWordWrap",
+    prefs,
+    () => event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && matchesKeyOrCode(event, "KeyZ", "z")
+  )) {
     return { type: "toggle-word-wrap" };
   }
-  if (event.altKey && !event.ctrlKey && !event.metaKey && event.shiftKey && matchesKeyOrCode(event, "KeyR", "r")) {
+  if (matchCommandWithPrefs(
+    event,
+    isMac,
+    "editor.revealInExplorer",
+    prefs,
+    () => event.altKey && !event.ctrlKey && !event.metaKey && event.shiftKey && matchesKeyOrCode(event, "KeyR", "r")
+  )) {
     return { type: "reveal-in-explorer" };
   }
   if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -9999,6 +10126,15 @@ function CodeViewerSurface({
   const [pendingClosePath, setPendingClosePath] = useState4(null);
   const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState4(false);
+  const [shortcutPrefs, setShortcutPrefs] = useState4(
+    () => sdk.workbench.getShortcutPreferences?.()
+  );
+  useEffect4(() => {
+    setShortcutPrefs(sdk.workbench.getShortcutPreferences?.());
+    return sdk.workbench.onDidChangeShortcutPreferences?.((next) => {
+      setShortcutPrefs(next);
+    });
+  }, [sdk]);
   const [languageOverrides, setLanguageOverrides] = useState4({});
   const [dynamicRules, setDynamicRules] = useState4([]);
   const [fileAssociations, setFileAssociations] = useState4({});
@@ -10868,14 +11004,15 @@ function CodeViewerSurface({
   useEffect4(() => {
     const onKeyDown = (event) => {
       if (!isWorkbenchVisibleInDom()) return;
-      const dir = matchHistoryNavigationShortcut(event);
+      const currentShortcutPrefs = sdkRef.current.workbench.getShortcutPreferences?.();
+      const dir = matchHistoryNavigationShortcut(event, void 0, currentShortcutPrefs);
       if (dir) {
         event.preventDefault();
         event.stopPropagation();
         executeHistoryNavigation(dir);
         return;
       }
-      const tabAction = matchEditorTabShortcut(event);
+      const tabAction = matchEditorTabShortcut(event, void 0, currentShortcutPrefs);
       if (!tabAction) return;
       if (pendingClosePathRef.current || isModalDialogOpenInDom()) return;
       if (tabAction.type === "save-all-tabs") {
@@ -11305,7 +11442,16 @@ function CodeViewerSurface({
                 className: "ce-btn",
                 "data-active": wrapLines,
                 onClick: () => setWrapLines((v) => !v),
-                title: t("editor.wrapShortcut", { shortcut: detectMacPlatform() ? "\u2325Z" : "Alt+Z" }),
+                title: (() => {
+                  const isMac = detectMacPlatform();
+                  const hint = formatEditorShortcutHint(
+                    "editor.toggleWordWrap",
+                    isMac,
+                    isMac ? "\u2325Z" : "Alt+Z",
+                    shortcutPrefs
+                  );
+                  return hint ? t("editor.wrapShortcut", { shortcut: hint }) : t("editor.wrapTitle");
+                })(),
                 "aria-pressed": wrapLines,
                 children: [
                   /* @__PURE__ */ jsx4(TextWrap, { size: 12, "aria-hidden": "true" }),

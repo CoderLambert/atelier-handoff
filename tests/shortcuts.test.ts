@@ -27,7 +27,7 @@ import {
   type ShortcutPreferences,
 } from '../shared/shortcuts.js';
 
-const defaults = { version: 1, enabled: true, bindings: {}, navigation: {} } as const;
+const defaults = { version: 1, enabled: true, bindings: {}, navigation: {}, editorBindings: {}, editorKeymapMode: 'default' } as const;
 const root = fileURLToPath(new URL('../', import.meta.url));
 const endpoint = '/api/settings/shortcuts';
 
@@ -324,4 +324,98 @@ test('saves shortcuts independently across runtime restarts and recovers corrupt
     await app.close();
     await rm(data, { recursive: true, force: true });
   }
+});
+
+test('validates editorBindings and editorKeymapMode with backward compatibility and conflict checks', async () => {
+  const mod = (await import('../shared/shortcuts.js')) as Record<string, unknown>;
+  assert.ok(mod.editorShortcutBindingSchema, 'editorShortcutBindingSchema must be exported');
+  assert.equal(typeof mod.getEditorShortcutBinding, 'function');
+  assert.equal(typeof mod.matchEditorShortcutBinding, 'function');
+  assert.ok(Array.isArray(mod.EDITOR_SHORTCUT_COMMAND_IDS));
+
+  const editorSchema = mod.editorShortcutBindingSchema as {
+    safeParse: (v: unknown) => { success: boolean };
+  };
+  // Editor-valid bindings including bare F8, Shift+F8, Alt+Z, Mod+L, Ctrl+-
+  assert.equal(editorSchema.safeParse({ code: 'F8', modifiers: [] }).success, true);
+  assert.equal(editorSchema.safeParse({ code: 'F8', modifiers: ['Shift'] }).success, true);
+  assert.equal(editorSchema.safeParse({ code: 'KeyZ', modifiers: ['Alt'] }).success, true);
+  assert.equal(editorSchema.safeParse({ code: 'KeyL', modifiers: ['Mod'] }).success, true);
+  assert.equal(editorSchema.safeParse({ code: 'Minus', modifiers: ['Control'] }).success, true);
+
+  // Unsafe core editing keys must be rejected
+  assert.equal(editorSchema.safeParse({ code: 'KeyC', modifiers: ['Mod'] }).success, false);
+  assert.equal(editorSchema.safeParse({ code: 'KeyV', modifiers: ['Mod'] }).success, false);
+  assert.equal(editorSchema.safeParse({ code: 'KeyZ', modifiers: ['Mod'] }).success, false);
+  assert.equal(editorSchema.safeParse({ code: 'KeyA', modifiers: [] }).success, false);
+  assert.equal(editorSchema.safeParse({ code: 'Escape', modifiers: [] }).success, false);
+
+  // Legacy v1 payload without editorBindings / editorKeymapMode still parses cleanly
+  const legacyParsed = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+  }) as Record<string, unknown>;
+  assert.deepEqual(legacyParsed.editorBindings, {});
+  assert.equal(legacyParsed.editorKeymapMode, 'default');
+
+  // Duplicate editor bindings must fail validation
+  const dupEditor = shortcutPreferencesSchema.safeParse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+    editorKeymapMode: 'vim',
+    editorBindings: {
+      'editor.toggleWordWrap': { code: 'KeyY', modifiers: ['Alt'] },
+      'editor.revealInExplorer': { code: 'KeyY', modifiers: ['Alt'] },
+    },
+  });
+  assert.equal(dupEditor.success, false);
+
+  // Conflict with active global binding (Mod+Shift+K is quickActions.open) must fail
+  const globalConflict = shortcutPreferencesSchema.safeParse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+    editorKeymapMode: 'default',
+    editorBindings: {
+      'editor.toggleWordWrap': { code: 'KeyK', modifiers: ['Mod', 'Shift'] },
+    },
+  });
+  assert.equal(globalConflict.success, false);
+
+  // Valid custom editor binding & null disable
+  const validCustom = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+    editorKeymapMode: 'vim',
+    editorBindings: {
+      'editor.toggleWordWrap': { code: 'KeyW', modifiers: ['Alt', 'Shift'] },
+      'editor.copyRelativePath': null,
+    },
+  });
+  const getEditorShortcutBinding = mod.getEditorShortcutBinding as (
+    prefs: ShortcutPreferences,
+    id: string,
+    platform: 'mac' | 'other',
+  ) => { code: string; modifiers: string[] } | null;
+  assert.deepEqual(getEditorShortcutBinding(validCustom, 'editor.toggleWordWrap', 'mac'), {
+    code: 'KeyW',
+    modifiers: ['Alt', 'Shift'],
+  });
+  assert.equal(getEditorShortcutBinding(validCustom, 'editor.copyRelativePath', 'mac'), null);
+  // Platform-specific default for navigateBack
+  assert.deepEqual(getEditorShortcutBinding(validCustom, 'editor.navigateBack', 'mac'), {
+    code: 'Minus',
+    modifiers: ['Control'],
+  });
+  assert.deepEqual(getEditorShortcutBinding(validCustom, 'editor.navigateBack', 'other'), {
+    code: 'ArrowLeft',
+    modifiers: ['Alt'],
+  });
 });

@@ -30,6 +30,7 @@ import {
   navigationCommand,
   nextAvailableCommand,
 } from './shortcut-interaction';
+import { setRuntimeShortcutPreferences } from './shortcut-preferences-runtime';
 import './shortcuts.css';
 
 export function shortcutPlatform(): ShortcutPlatform {
@@ -65,6 +66,11 @@ export function ShortcutHost({
   const { t } = useUiTranslation('shortcuts');
   const labels = useShortcutCommandLabels();
   const preferences = useShortcutPreferences();
+  useEffect(() => {
+    if (preferences.data) {
+      setRuntimeShortcutPreferences(preferences.data);
+    }
+  }, [preferences.data]);
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string>();
   const [nativeFailed, setNativeFailed] = useState(false);

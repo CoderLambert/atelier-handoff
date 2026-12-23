@@ -29,6 +29,10 @@ import {
   type CrossPluginBus,
 } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
+import {
+  getRuntimeShortcutPreferences,
+  subscribeRuntimeShortcutPreferences,
+} from '@features/shortcuts/shortcut-preferences-runtime';
 import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
 import {
   removePluginContributedExtensions,
@@ -941,6 +945,27 @@ export class TrustedHostPluginLoader {
       }),
       diagnostics: diagnosticsBridge.diagnostics,
       editorExtensions: editorExtensionsBridge,
+      getShortcutPreferences: () => {
+        const prefs = getRuntimeShortcutPreferences();
+        return {
+          enabled: prefs.enabled,
+          editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+          editorBindings: prefs.editorBindings ?? {},
+        };
+      },
+      onDidChangeShortcutPreferences: (listener) => {
+        if (disposables.isDisposed) return () => undefined;
+        const unsubscribe = subscribeRuntimeShortcutPreferences((prefs) => {
+          if (disposables.isDisposed) return;
+          listener({
+            enabled: prefs.enabled,
+            editorKeymapMode: prefs.editorKeymapMode ?? 'default',
+            editorBindings: prefs.editorBindings ?? {},
+          });
+        });
+        disposables.add(unsubscribe);
+        return unsubscribe;
+      },
     });
 
     const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({

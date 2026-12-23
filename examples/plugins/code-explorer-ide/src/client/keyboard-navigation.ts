@@ -37,27 +37,150 @@ export interface IdeShortcutEventLike {
   readonly repeat?: boolean;
 }
 
-export function matchIdeShortcut(event: IdeShortcutEventLike): IdeShortcutAction | null {
+export interface EditorShortcutBindingLike {
+  readonly code: string;
+  readonly modifiers: readonly ('Mod' | 'Control' | 'Meta' | 'Alt' | 'Shift')[];
+}
+
+export interface EditorShortcutPreferencesLike {
+  readonly enabled: boolean;
+  readonly editorBindings?: Readonly<Record<string, EditorShortcutBindingLike | null>>;
+}
+
+function matchesCustomBinding(
+  event: IdeShortcutEventLike,
+  binding: EditorShortcutBindingLike,
+  isMac: boolean,
+): boolean {
+  const codeMatches = event.code
+    ? event.code === binding.code
+    : binding.code.startsWith('Key')
+      ? event.key.toLowerCase() === binding.code.slice(3).toLowerCase()
+      : event.key === binding.code;
+  if (!codeMatches) return false;
+
+  let expectCtrl = false;
+  let expectMeta = false;
+  let expectAlt = false;
+  let expectShift = false;
+  for (const mod of binding.modifiers) {
+    if (mod === 'Mod') {
+      if (isMac) expectMeta = true;
+      else expectCtrl = true;
+    } else if (mod === 'Control') {
+      expectCtrl = true;
+    } else if (mod === 'Meta') {
+      expectMeta = true;
+    } else if (mod === 'Alt') {
+      expectAlt = true;
+    } else if (mod === 'Shift') {
+      expectShift = true;
+    }
+  }
+  return (
+    event.ctrlKey === expectCtrl &&
+    event.metaKey === expectMeta &&
+    event.altKey === expectAlt &&
+    event.shiftKey === expectShift
+  );
+}
+
+function matchCommandWithPrefs(
+  event: IdeShortcutEventLike,
+  isMac: boolean,
+  commandId: string,
+  prefs: EditorShortcutPreferencesLike | undefined,
+  defaultMatcher: () => boolean,
+): boolean {
+  if (prefs && !prefs.enabled) return false;
+  const overrides = prefs?.editorBindings;
+  if (overrides && Object.hasOwn(overrides, commandId)) {
+    const custom = overrides[commandId];
+    if (!custom) return false;
+    return matchesCustomBinding(event, custom, isMac);
+  }
+  return defaultMatcher();
+}
+
+export function formatEditorShortcutHint(
+  commandId: string,
+  isMac: boolean,
+  defaultHint: string,
+  prefs?: EditorShortcutPreferencesLike,
+): string {
+  if (prefs && !prefs.enabled) return '';
+  const overrides = prefs?.editorBindings;
+  if (!overrides || !Object.hasOwn(overrides, commandId)) return defaultHint;
+  const custom = overrides[commandId];
+  if (!custom) return '';
+  const parts: string[] = [];
+  const hasCtrl = custom.modifiers.includes('Control') || (!isMac && custom.modifiers.includes('Mod'));
+  const hasAlt = custom.modifiers.includes('Alt');
+  const hasShift = custom.modifiers.includes('Shift');
+  const hasMeta = custom.modifiers.includes('Meta') || (isMac && custom.modifiers.includes('Mod'));
+  if (isMac) {
+    if (hasCtrl) parts.push('⌃');
+    if (hasAlt) parts.push('⌥');
+    if (hasShift) parts.push('⇧');
+    if (hasMeta) parts.push('⌘');
+    parts.push(custom.code.replace(/^(?:Key|Digit)/u, ''));
+    return parts.join('');
+  }
+  if (hasCtrl) parts.push('Ctrl');
+  if (hasMeta) parts.push('Meta');
+  if (hasAlt) parts.push('Alt');
+  if (hasShift) parts.push('Shift');
+  parts.push(custom.code.replace(/^(?:Key|Digit)/u, ''));
+  return parts.join('+');
+}
+
+export function matchIdeShortcut(
+  event: IdeShortcutEventLike,
+  isMac = detectMacPlatform(),
+  prefs?: EditorShortcutPreferencesLike,
+): IdeShortcutAction | null {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
-  if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey) return null;
   const key = event.key.toLowerCase();
-  if (key === 'f') return 'focus-search';
-  if (key === 'h') return 'focus-replace';
-  if (key === 'o') return 'focus-outline';
-  if (key === 'e') return 'focus-explorer';
-  if (key === 'm') return 'focus-problems';
-  if (key === 'x') return 'focus-extensions';
+  const isDefaultModShift = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey;
+
+  if (matchCommandWithPrefs(event, isMac, 'editor.focusSearch', prefs, () => isDefaultModShift && key === 'f')) {
+    return 'focus-search';
+  }
+  if (matchCommandWithPrefs(event, isMac, 'editor.focusReplace', prefs, () => isDefaultModShift && key === 'h')) {
+    return 'focus-replace';
+  }
+  if (matchCommandWithPrefs(event, isMac, 'editor.quickOpen', prefs, () => isDefaultModShift && key === 'o')) {
+    return 'focus-outline';
+  }
+  if (matchCommandWithPrefs(event, isMac, 'editor.focusExplorer', prefs, () => isDefaultModShift && key === 'e')) {
+    return 'focus-explorer';
+  }
+  if (matchCommandWithPrefs(event, isMac, 'editor.focusProblems', prefs, () => isDefaultModShift && key === 'm')) {
+    return 'focus-problems';
+  }
+  if (matchCommandWithPrefs(event, isMac, 'editor.focusExtensions', prefs, () => isDefaultModShift && key === 'x')) {
+    return 'focus-extensions';
+  }
   return null;
 }
 
-export function isGoToLineShortcut(event: IdeShortcutEventLike): boolean {
+export function isGoToLineShortcut(
+  event: IdeShortcutEventLike,
+  isMac = detectMacPlatform(),
+  prefs?: EditorShortcutPreferencesLike,
+): boolean {
   if (event.defaultPrevented || event.isComposing || event.repeat) return false;
-  return (
-    event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key.toLowerCase() === 'g'
+  return matchCommandWithPrefs(
+    event,
+    isMac,
+    'editor.goToLine',
+    prefs,
+    () =>
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 'g',
   );
 }
 
@@ -221,17 +344,25 @@ export function detectMacPlatform(): boolean {
 export function matchHistoryNavigationShortcut(
   event: IdeShortcutEventLike,
   isMac = detectMacPlatform(),
+  prefs?: EditorShortcutPreferencesLike,
 ): HistoryNavigationDirection | null {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
-  if (isMac) {
-    if (!event.ctrlKey || event.metaKey || event.altKey) return null;
-    const isMinusKey = event.code === 'Minus' || event.key === '-' || event.key === '_';
-    if (!isMinusKey) return null;
-    return event.shiftKey ? 'forward' : 'back';
-  }
-  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
-  if (event.key === 'ArrowLeft') return 'back';
-  if (event.key === 'ArrowRight') return 'forward';
+  const defaultBack = () => {
+    if (isMac) {
+      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+      return event.code === 'Minus' || event.key === '-' || event.key === '_';
+    }
+    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'ArrowLeft';
+  };
+  const defaultForward = () => {
+    if (isMac) {
+      if (!event.ctrlKey || event.metaKey || event.altKey || !event.shiftKey) return false;
+      return event.code === 'Minus' || event.key === '-' || event.key === '_';
+    }
+    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'ArrowRight';
+  };
+  if (matchCommandWithPrefs(event, isMac, 'editor.navigateBack', prefs, defaultBack)) return 'back';
+  if (matchCommandWithPrefs(event, isMac, 'editor.navigateForward', prefs, defaultForward)) return 'forward';
   return null;
 }
 
@@ -259,8 +390,10 @@ function resolveDigit1To9(event: IdeShortcutEventLike): number | null {
 export function matchEditorTabShortcut(
   event: IdeShortcutEventLike,
   isMac = detectMacPlatform(),
+  prefs?: EditorShortcutPreferencesLike,
 ): EditorTabShortcutAction | null {
   if (event.defaultPrevented || event.isComposing || event.repeat) return null;
+  if (prefs && !prefs.enabled) return null;
 
   const primaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 
@@ -274,57 +407,109 @@ export function matchEditorTabShortcut(
     return { type: 'cycle-tab', direction: event.shiftKey ? 'prev' : 'next' };
   }
 
-  // Save All dirty tabs: Cmd+Alt+S (mac) / Ctrl+Alt+S (Linux/Windows)
-  if (primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyS', 's')) {
+  // Save All dirty tabs
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.saveAll',
+      prefs,
+      () => primaryMod && event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyS', 's'),
+    )
+  ) {
     return { type: 'save-all-tabs' };
   }
 
-  // Add selection/line to AI Chat: Cmd+L (mac) / Ctrl+L (Linux/Windows)
-  if (primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyL', 'l')) {
+  // Add selection/line to AI Chat
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.addToChat',
+      prefs,
+      () => primaryMod && !event.altKey && !event.shiftKey && matchesKeyOrCode(event, 'KeyL', 'l'),
+    )
+  ) {
     return { type: 'quote-to-chat' };
   }
 
   // Close active tab: Cmd/Ctrl+W (desktop) or Alt+W (Web fallback)
   if (
-    ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
-    !event.shiftKey &&
-    matchesKeyOrCode(event, 'KeyW', 'w')
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.closeTab',
+      prefs,
+      () =>
+        ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
+        !event.shiftKey &&
+        matchesKeyOrCode(event, 'KeyW', 'w'),
+    )
   ) {
     return { type: 'close-active-tab' };
   }
 
   // Reopen last closed tab: Cmd/Ctrl+Shift+T (desktop) or Alt+Shift+T (Web fallback)
   if (
-    ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
-    event.shiftKey &&
-    matchesKeyOrCode(event, 'KeyT', 't')
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.reopenClosedTab',
+      prefs,
+      () =>
+        ((primaryMod && !event.altKey) || (event.altKey && !event.ctrlKey && !event.metaKey)) &&
+        event.shiftKey &&
+        matchesKeyOrCode(event, 'KeyT', 't'),
+    )
   ) {
     return { type: 'reopen-closed-tab' };
   }
 
-  // Copy relative path: Cmd/Ctrl+Shift+Alt+C
-  if (primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, 'KeyC', 'c')) {
+  // Copy relative path
+  if (
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.copyRelativePath',
+      prefs,
+      () => primaryMod && event.altKey && event.shiftKey && matchesKeyOrCode(event, 'KeyC', 'c'),
+    )
+  ) {
     return { type: 'copy-relative-path' };
   }
 
-  // Toggle Word Wrap: Alt+Z
+  // Toggle Word Wrap
   if (
-    event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    matchesKeyOrCode(event, 'KeyZ', 'z')
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.toggleWordWrap',
+      prefs,
+      () =>
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        matchesKeyOrCode(event, 'KeyZ', 'z'),
+    )
   ) {
     return { type: 'toggle-word-wrap' };
   }
 
-  // Reveal active file in Explorer: Alt+Shift+R
+  // Reveal active file in Explorer
   if (
-    event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    event.shiftKey &&
-    matchesKeyOrCode(event, 'KeyR', 'r')
+    matchCommandWithPrefs(
+      event,
+      isMac,
+      'editor.revealInExplorer',
+      prefs,
+      () =>
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        event.shiftKey &&
+        matchesKeyOrCode(event, 'KeyR', 'r'),
+    )
   ) {
     return { type: 'reveal-in-explorer' };
   }

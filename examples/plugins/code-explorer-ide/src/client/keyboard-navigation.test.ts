@@ -953,3 +953,79 @@ test('shouldRenderTabBar and shouldShowTabBarOverflow keep overflow menu reachab
     true,
   );
 });
+
+test('keyboard-navigation matchers honor custom editorBindings overrides and null disables', async () => {
+  const { matchEditorTabShortcut, matchHistoryNavigationShortcut, matchIdeShortcut } = await import(
+    './keyboard-navigation'
+  );
+  const customPrefs = {
+    enabled: true,
+    editorBindings: {
+      'editor.focusExplorer': { code: 'KeyE', modifiers: ['Alt', 'Shift'] },
+      'editor.focusProblems': null,
+      'editor.toggleWordWrap': { code: 'KeyW', modifiers: ['Alt', 'Shift'] },
+      'editor.navigateBack': { code: 'BracketLeft', modifiers: ['Alt'] },
+    },
+  } as const;
+
+  // Rebound focusExplorer works on new key and ignores old default Cmd+Shift+E
+  assert.equal(
+    matchIdeShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: true, altKey: true, key: 'E', code: 'KeyE' },
+      true,
+      customPrefs,
+    ),
+    'focus-explorer',
+  );
+  assert.equal(
+    matchIdeShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'E', code: 'KeyE' },
+      true,
+      customPrefs,
+    ),
+    null,
+  );
+  // Explicitly disabled focusProblems returns null even on default Cmd+Shift+M
+  assert.equal(
+    matchIdeShortcut(
+      { metaKey: true, ctrlKey: false, shiftKey: true, altKey: false, key: 'M', code: 'KeyM' },
+      true,
+      customPrefs,
+    ),
+    null,
+  );
+  // Rebound toggleWordWrap works on Alt+Shift+W and ignores Alt+Z
+  assert.deepEqual(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: true, altKey: true, key: 'W', code: 'KeyW' },
+      true,
+      customPrefs,
+    ),
+    { type: 'toggle-word-wrap' },
+  );
+  assert.equal(
+    matchEditorTabShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: 'z', code: 'KeyZ' },
+      true,
+      customPrefs,
+    ),
+    null,
+  );
+  // Rebound navigateBack works on Alt+[ and ignores Ctrl+-
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: false, shiftKey: false, altKey: true, key: '[', code: 'BracketLeft' },
+      true,
+      customPrefs,
+    ),
+    'back',
+  );
+  assert.equal(
+    matchHistoryNavigationShortcut(
+      { metaKey: false, ctrlKey: true, shiftKey: false, altKey: false, key: '-', code: 'Minus' },
+      true,
+      customPrefs,
+    ),
+    null,
+  );
+});
