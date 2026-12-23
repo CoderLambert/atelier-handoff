@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 侧边栏文件树与置顶列表，支持文件/目录 CRUD、右键菜单、键盘导航与实时诊断/Git 状态角标。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tree/tablist 规范，通过受控行内编辑与 Portal 弹层实现零原生弹窗 CRUD，并同步多标签与置顶状态。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-22T20:50:00-08:00
  */
 import type {
   ComponentType,
@@ -954,8 +954,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
     [projectId, sdk],
   );
 
+  const isCompareModalOpen = Boolean(compareModal);
   useEffect(() => {
-    if (!compareModal) return;
+    if (!isCompareModalOpen) return;
     const rafId = window.requestAnimationFrame(() => {
       compareCloseBtnRef.current?.focus();
     });
@@ -971,7 +972,7 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
       window.cancelAnimationFrame(rafId);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [compareModal, focusTreeRow]);
+  }, [isCompareModalOpen, focusTreeRow]);
 
   const requestBatchDelete = useCallback(
     (rawPaths: readonly string[]) => {

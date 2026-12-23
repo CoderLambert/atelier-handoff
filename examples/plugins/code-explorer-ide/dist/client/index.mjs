@@ -7545,8 +7545,9 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
     },
     [projectId, sdk]
   );
+  const isCompareModalOpen = Boolean(compareModal);
   useEffect6(() => {
-    if (!compareModal) return;
+    if (!isCompareModalOpen) return;
     const rafId = window.requestAnimationFrame(() => {
       compareCloseBtnRef.current?.focus();
     });
@@ -7562,7 +7563,7 @@ function FileTreeSidebar({ projectId, sdk, actions }) {
       window.cancelAnimationFrame(rafId);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [compareModal, focusTreeRow]);
+  }, [isCompareModalOpen, focusTreeRow]);
   const requestBatchDelete = useCallback5(
     (rawPaths) => {
       setContextMenu(null);

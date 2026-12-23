@@ -1,7 +1,7 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-22T20:50:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -651,6 +651,7 @@ export function createPluginHostFsAdapter(options: {
     ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }> {
       const MAX_COPY_ENTRIES = 500;
       const MAX_COPY_DEPTH = 32;
+      const MAX_COPY_BYTES = 100 * 1024 * 1024;
       const { root } = await resolveProjectRoot(projects, projectId);
       const source = await resolveProjectPath(root, fromPath, { anyType: true });
       const target = await resolveProjectPath(root, toPath, { anyType: true, create: true });
@@ -684,6 +685,13 @@ export function createPluginHostFsAdapter(options: {
       }
 
       if (sourceInfo.isFile()) {
+        if (sourceInfo.size > MAX_COPY_BYTES) {
+          throw new AppError(
+            'FILE_TOO_LARGE',
+            `待复制文件大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+            413,
+          );
+        }
         await copyFile(source, target, constants.COPYFILE_EXCL);
         onAudit?.({
           pluginId,
@@ -707,6 +715,7 @@ export function createPluginHostFsAdapter(options: {
         readonly depth: number;
       }> = [{ srcDir: source, dstDir: target, depth: 0 }];
       let scannedEntries = 0;
+      let scannedBytes = 0;
 
       while (stack.length > 0) {
         const current = stack.pop();
@@ -739,6 +748,15 @@ export function createPluginHostFsAdapter(options: {
             dirsToCreate.push(dstChild);
             stack.push({ srcDir: srcChild, dstDir: dstChild, depth: current.depth + 1 });
           } else if (entry.isFile()) {
+            const fileInfo = await lstat(srcChild);
+            scannedBytes += fileInfo.size;
+            if (scannedBytes > MAX_COPY_BYTES) {
+              throw new AppError(
+                'FILE_TOO_LARGE',
+                `目录内文件总大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+                413,
+              );
+            }
             filesToCopy.push({ src: srcChild, dst: dstChild });
           }
         }
