@@ -265,7 +265,6 @@ function reserved(code: string, mask: number, platform: ShortcutPlatform): boole
   const shift = Boolean(mask & modifierMask.Shift);
   if (!control && !meta && !alt) return true;
   if (control && alt) return true;
-  if (control && alt && !shift && !meta) return true;
   if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape') return true;
   if (mask === modifierMask.Control && terminalControlCode.test(code)) return true;
   if (mask === modifierMask.Alt && characterCode.test(code)) return true;
@@ -334,6 +333,7 @@ function isEditorReservedBinding(
     if (functionKeyCode.test(code)) return false;
     return true;
   }
+  if (control && alt && !shift && !meta) return true;
   if (code === 'Enter' || code === 'NumpadEnter' || code === 'Escape') return true;
   // Never override core clipboard / select-all / undo shortcuts (Mod+A/C/V/X/Z)
   if (hasPrimary && !alt && !shift && !(platform === 'mac' ? control : meta)) {
