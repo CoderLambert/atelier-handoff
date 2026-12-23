@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-22T20:52:00-08:00
+ * @updated 2026-12-23T01:22:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -33,10 +33,12 @@ import {
   DocumentFormattingRequest,
   DocumentDiagnosticReportKind,
   DocumentDiagnosticRequest,
+  DocumentHighlightRequest,
   DocumentSymbolRequest,
   ExecuteCommandRequest,
   ExitNotification,
   HoverRequest,
+  ImplementationRequest,
   LogMessageNotification,
   InitializeRequest,
   InitializedNotification,
@@ -50,9 +52,11 @@ import {
   ShutdownRequest,
   SignatureHelpRequest,
   SignatureHelpTriggerKind,
+  TypeDefinitionRequest,
   UnregistrationRequest,
   WorkDoneProgressCreateRequest,
   type Diagnostic as ProtocolDiagnostic,
+  type DocumentHighlight as ProtocolDocumentHighlight,
   type Hover as ProtocolHover,
   type Location as ProtocolLocation,
   type LocationLink as ProtocolLocationLink,
@@ -63,6 +67,8 @@ import { AppError } from '#shared/errors.js';
 import type {
   LspColorInformation,
   LspDiagnostic,
+  LspDocumentHighlight,
+  LspDocumentHighlightKind,
   LspDiagnosticsEvent,
   LspHoverResult,
   LspLocation,
@@ -481,6 +487,9 @@ export async function createStdioLspClient(options: {
   let supportsDocumentSymbols = false;
   let supportsDocumentColor = false;
   let supportsHover = false;
+  let supportsTypeDefinition = false;
+  let supportsImplementation = false;
+  let supportsDocumentHighlight = false;
   let supportsCompletion = false;
   let supportsCompletionResolve = false;
   const completionTriggerChars = new Set<string>();
@@ -782,7 +791,14 @@ export async function createStdioLspClient(options: {
                 definition: {
                   linkSupport: true,
                 },
+                typeDefinition: {
+                  linkSupport: true,
+                },
+                implementation: {
+                  linkSupport: true,
+                },
                 references: {},
+                documentHighlight: {},
                 hover: {
                   dynamicRegistration: true,
                   contentFormat: ['markdown', 'plaintext'],
@@ -854,6 +870,9 @@ export async function createStdioLspClient(options: {
     supportsDocumentSymbols = Boolean(initResult.capabilities?.documentSymbolProvider);
     supportsDocumentColor = Boolean(initResult.capabilities?.colorProvider);
     supportsHover = Boolean(initResult.capabilities?.hoverProvider);
+    supportsTypeDefinition = Boolean(initResult.capabilities?.typeDefinitionProvider);
+    supportsImplementation = Boolean(initResult.capabilities?.implementationProvider);
+    supportsDocumentHighlight = Boolean(initResult.capabilities?.documentHighlightProvider);
     const completionCap = initResult.capabilities?.completionProvider;
     supportsCompletion = Boolean(completionCap);
     supportsCompletionResolve = Boolean(
@@ -1193,6 +1212,76 @@ export async function createStdioLspClient(options: {
         signal,
       );
       return normalizeLocations(raw, projectRoot, 32, resolveExternalLocation);
+    },
+
+    async getTypeDefinition(relativePath, line, column, signal) {
+      if (disposed || !supportsTypeDefinition) return [];
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            TypeDefinitionRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+      );
+      return normalizeLocations(raw, projectRoot, 32, resolveExternalLocation);
+    },
+
+    async getImplementation(relativePath, line, column, signal) {
+      if (disposed || !supportsImplementation) return [];
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            ImplementationRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+      );
+      return normalizeLocations(raw, projectRoot, 32, resolveExternalLocation);
+    },
+
+    async getDocumentHighlights(relativePath, line, column, signal) {
+      if (disposed || !supportsDocumentHighlight) return [];
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            DocumentHighlightRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              position: { line: Math.max(0, line - 1), character: Math.max(0, column - 1) },
+            },
+            token,
+          ),
+        signal,
+      );
+      if (!Array.isArray(raw)) return [];
+      const results: LspDocumentHighlight[] = [];
+      for (const entry of raw as readonly ProtocolDocumentHighlight[]) {
+        if (!entry || typeof entry !== 'object' || !entry.range) continue;
+        const startLine = Math.max(1, (entry.range.start?.line ?? 0) + 1);
+        const startCol = Math.max(1, (entry.range.start?.character ?? 0) + 1);
+        const endLine = Math.max(startLine, (entry.range.end?.line ?? 0) + 1);
+        const endCol = Math.max(1, (entry.range.end?.character ?? 0) + 1);
+        const kind: LspDocumentHighlightKind | undefined =
+          entry.kind === 1 || entry.kind === 2 || entry.kind === 3 ? entry.kind : undefined;
+        results.push({
+          range: { line: startLine, column: startCol, endLine, endColumn: endCol },
+          ...(kind !== undefined ? { kind } : {}),
+        });
+        if (results.length >= 200) break;
+      }
+      return results;
     },
 
     async getReferences(relativePath, line, column, includeDeclaration = true, signal) {

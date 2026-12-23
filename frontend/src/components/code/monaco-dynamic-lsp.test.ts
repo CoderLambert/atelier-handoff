@@ -1,7 +1,7 @@
 /**
  * @file 验证前端 Monaco 按语言增量 Provider 注册、动态自定义 LSP 快照提取与未知语言注册。
  * @implementation 覆盖 ensureMonacoLspProvidersForLanguage 幂等注册（含 Hover/Completion/Definition/Formatting）、syncLspCompletionTriggerCharacters 动态语言兼容与禁用后清理。
- * @updated 2026-12-22T20:56:00-08:00
+ * @updated 2026-12-23T01:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -15,12 +15,17 @@ import {
   attachModelToBackendLsp,
   ensureMonacoLspProvidersForLanguage,
   isBackendLspFile,
+  mapLspDocumentHighlightsToMonaco,
   syncLspCompletionTriggerCharacters,
 } from './monaco-lsp-bridge';
 
 function createMockMonaco() {
   const registeredLanguages: Array<{ id: string }> = [];
   const definitions = new Map<string, number>();
+  const references = new Map<string, number>();
+  const typeDefinitions = new Map<string, number>();
+  const implementations = new Map<string, number>();
+  const documentHighlights = new Map<string, number>();
   const hovers = new Map<string, number>();
   const completions = new Map<string, string[]>();
   const formatters = new Map<string, number>();
@@ -35,11 +40,16 @@ function createMockMonaco() {
     MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
     Uri: { parse: (s: string) => ({ toString: () => s }) },
     languages: {
+      DocumentHighlightKind: { Text: 0, Read: 1, Write: 2 },
       getLanguages: () => registeredLanguages,
       register: (info: { id: string }) => {
         registeredLanguages.push(info);
       },
       registerDefinitionProvider: (lang: string) => inc(definitions, lang),
+      registerReferenceProvider: (lang: string) => inc(references, lang),
+      registerTypeDefinitionProvider: (lang: string) => inc(typeDefinitions, lang),
+      registerImplementationProvider: (lang: string) => inc(implementations, lang),
+      registerDocumentHighlightProvider: (lang: string) => inc(documentHighlights, lang),
       registerDocumentSymbolProvider: () => ({ dispose: () => undefined }),
       registerHoverProvider: (lang: string) => inc(hovers, lang),
       registerCompletionItemProvider: (
@@ -63,7 +73,19 @@ function createMockMonaco() {
     },
   } as unknown as typeof Monaco;
 
-  return { monaco, registeredLanguages, definitions, hovers, completions, formatters, markers };
+  return {
+    monaco,
+    registeredLanguages,
+    definitions,
+    references,
+    typeDefinitions,
+    implementations,
+    documentHighlights,
+    hovers,
+    completions,
+    formatters,
+    markers,
+  };
 }
 
 test('extractDynamicLspRulesFromSnapshot extracts only enabled custom LSPs and registers unknown languages once', () => {
@@ -174,6 +196,10 @@ test('ensureMonacoLspProvidersForLanguage and attachModelToBackendLsp register c
 
   // Providers registered for dynamic 'gleam' language
   assert.equal(mock.definitions.get('gleam'), 1);
+  assert.equal(mock.references.get('gleam'), 1);
+  assert.equal(mock.typeDefinitions.get('gleam'), 1);
+  assert.equal(mock.implementations.get('gleam'), 1);
+  assert.equal(mock.documentHighlights.get('gleam'), 1);
   assert.equal(mock.hovers.get('gleam'), 1);
   assert.equal(mock.formatters.get('gleam'), 1);
   assert.ok(mock.completions.has('gleam'));
@@ -203,6 +229,25 @@ test('ensureMonacoLspProvidersForLanguage and attachModelToBackendLsp register c
   });
   assert.ok(mock.completions.get('gleam')?.includes(':'));
 
+  assert.equal(mock.references.get('gleam'), 1);
+  assert.equal(mock.typeDefinitions.get('gleam'), 1);
+  assert.equal(mock.implementations.get('gleam'), 1);
+  assert.equal(mock.documentHighlights.get('gleam'), 1);
+
   handle.dispose();
   assert.equal(mock.markers.length, 0);
+});
+
+test('mapLspDocumentHighlightsToMonaco converts 1-based LSP ranges and Text/Read/Write kinds', () => {
+  const mock = createMockMonaco();
+  const mapped = mapLspDocumentHighlightsToMonaco(mock.monaco, [
+    { range: { line: 1, column: 2, endLine: 1, endColumn: 8 }, kind: 1 },
+    { range: { line: 3, column: 5, endLine: 3, endColumn: 11 }, kind: 2 },
+    { range: { line: 4, column: 1, endLine: 4, endColumn: 7 }, kind: 3 },
+  ]);
+  assert.deepEqual(mapped, [
+    { range: { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 8 }, kind: 0 },
+    { range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 11 }, kind: 1 },
+    { range: { startLineNumber: 4, startColumn: 1, endLineNumber: 4, endColumn: 7 }, kind: 2 },
+  ]);
 });
