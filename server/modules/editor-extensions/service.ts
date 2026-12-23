@@ -1,7 +1,7 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐、悬空软链健康自检、L1/L2 直装与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-22T06:08:00-08:00
+ * @updated 2026-12-22T17:43:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -22,6 +22,7 @@ import {
   type UpdateEditorExtensionSettingsRequest,
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
+import { probeSystemCliHealth } from './cli-probe.js';
 import { detectRecommendedExtensions } from './recommender.js';
 import { getCuratedToolLockEntry, resolveCuratedReleaseArtifact } from './curated-tools-lock.js';
 import { installNativeReleaseArtifact, type ReleaseArtifactSpec } from './release-installer.js';
@@ -58,6 +59,7 @@ export interface EditorExtensionServiceOptions {
   readonly fetchImpl?: typeof fetch;
   readonly resolveReleaseArtifact?: (extensionId: string) => ReleaseArtifactSpec | null;
   readonly toolchainExecImpl?: ToolchainExecFn;
+  readonly probeSystemCli?: typeof probeSystemCliHealth;
 }
 
 export interface EditorExtensionService {
@@ -108,6 +110,7 @@ export function createEditorExtensionService(
   const resolveReleaseArtifact =
     options.resolveReleaseArtifact ??
     ((extensionId: string) => resolveCuratedReleaseArtifact(extensionId));
+  const probeSystemCli = options.probeSystemCli ?? probeSystemCliHealth;
 
   const requireManifest = (extensionId: string): EditorExtensionManifest => {
     const manifest = getBuiltinEditorExtensionManifest(extensionId);
@@ -156,7 +159,20 @@ export function createEditorExtensionService(
         if (exe) {
           resolvedSource = exe.source;
           resolvedVersion = exe.version;
-          installState = exe.source === 'workspace' ? 'workspace-local' : 'installed';
+          if (exe.source === 'system-path') {
+            const probe = await probeSystemCli(exe.command, manifest.packageSpec.binName);
+            if (probe.ok) {
+              installState = 'installed';
+              if (!resolvedVersion && probe.version) {
+                resolvedVersion = probe.version;
+              }
+            } else {
+              installState = 'failed';
+              lastError = probe.error ?? 'System executable failed health check.';
+            }
+          } else {
+            installState = exe.source === 'workspace' ? 'workspace-local' : 'installed';
+          }
         } else {
           resolvedSource = undefined;
           const health = await checkManagedPackageHealth(options.dataDir, manifest.id);
@@ -188,7 +204,19 @@ export function createEditorExtensionService(
           lastError = lastInstallErrors.get(manifest.id) ?? health.detail;
         } else if (systemExe) {
           resolvedSource = 'system-path';
-          installState = 'installed';
+          const probe = await probeSystemCli(
+            systemExe.command,
+            manifest.launchSpec?.binary ?? manifest.id,
+          );
+          if (probe.ok) {
+            installState = 'installed';
+            if (probe.version) {
+              resolvedVersion = probe.version;
+            }
+          } else {
+            installState = 'failed';
+            lastError = probe.error ?? 'System executable failed health check.';
+          }
         } else if (
           resolveReleaseArtifact(manifest.id) ||
           lockEntry?.toolchain ||
