@@ -1,18 +1,25 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-22T17:34:00-08:00
+ * @updated 2026-12-22T21:10:00-08:00
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierHostCodeEditorProps } from '@shared/plugins';
 import { getTranslator } from '@/i18n';
 import { getSharedMonacoExtensionHost } from '@/app/editor-extensions/monaco-extension-host';
+import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
+import { resolveShebangLanguageId } from '@shared/lsp';
 import {
   getCachedEditorExtensionsSnapshot,
   refreshEditorExtensionsSnapshot,
+  subscribeEditorExtensionsSnapshot,
 } from '@/app/editor-extensions/store';
+import {
+  ensureDynamicMonacoLanguagesRegistered,
+  extractDynamicLspRulesFromSnapshot,
+} from './monaco-dynamic-languages';
 import { ensureMonacoConfigured } from './monaco-setup';
 import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-theme-sync';
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
@@ -86,10 +93,46 @@ export default function CodeEditorMonaco({
 
   const hasControlledDiagnostics = diagnostics !== undefined;
   const monacoInstance = useMemo(() => ensureMonacoConfigured(), []);
-  const resolvedLanguage = useMemo(
-    () => mapFilePathToMonacoLanguage(filePath, language),
-    [filePath, language],
+  const [extensionsSnapshot, setExtensionsSnapshot] = useState<EditorExtensionsSnapshot | null>(
+    () => getCachedEditorExtensionsSnapshot(projectId) ?? null,
   );
+
+  useEffect(() => {
+    setExtensionsSnapshot(getCachedEditorExtensionsSnapshot(projectId) ?? null);
+    return subscribeEditorExtensionsSnapshot(projectId, (snap) => {
+      setExtensionsSnapshot(snap);
+    });
+  }, [projectId]);
+
+  const dynamicLspRules = useMemo(
+    () => extractDynamicLspRulesFromSnapshot(extensionsSnapshot),
+    [extensionsSnapshot],
+  );
+
+  useEffect(() => {
+    ensureDynamicMonacoLanguagesRegistered(monacoRef.current ?? monacoInstance, dynamicLspRules);
+  }, [dynamicLspRules, monacoInstance]);
+
+  const firstLineForShebang = useMemo(() => {
+    if (!value || !value.startsWith('#!')) return '';
+    const nl = value.indexOf('\n');
+    return nl >= 0 ? value.slice(0, Math.min(nl, 128)) : value.slice(0, 128);
+  }, [value]);
+
+  const fileAssociations = extensionsSnapshot?.fileAssociations;
+
+  const resolvedLanguage = useMemo(() => {
+    const mapped = mapFilePathToMonacoLanguage(filePath, language, {
+      dynamicRules: dynamicLspRules,
+      fileAssociations,
+    });
+    if (mapped !== 'plaintext') return mapped;
+    const explicitLower = (language ?? '').trim().toLowerCase();
+    if (explicitLower === 'plaintext' || explicitLower === 'text') return 'plaintext';
+    return firstLineForShebang
+      ? (resolveShebangLanguageId(firstLineForShebang) ?? 'plaintext')
+      : 'plaintext';
+  }, [dynamicLspRules, fileAssociations, filePath, firstLineForShebang, language]);
   resolvedLanguageRef.current = resolvedLanguage;
   const modelUri = useMemo(
     () =>
@@ -132,13 +175,14 @@ export default function CodeEditorMonaco({
       !projectId ||
       !filePath ||
       isExternalVirtualPath(filePath) ||
-      !isBackendLspFile(filePath, resolvedLanguage)
+      !isBackendLspFile(filePath, resolvedLanguage, dynamicLspRules)
     ) {
       return;
     }
     const model = editor.getModel();
     if (!model || model.isDisposed()) return;
 
+    ensureDynamicMonacoLanguagesRegistered(monaco, dynamicLspRules);
     const handle = attachModelToBackendLsp(monaco, model, {
       projectId,
       filePath,
@@ -153,7 +197,14 @@ export default function CodeEditorMonaco({
         lspHandleRef.current = null;
       }
     };
-  }, [filePath, hasControlledDiagnostics, monacoInstance, projectId, resolvedLanguage]);
+  }, [
+    dynamicLspRules,
+    filePath,
+    hasControlledDiagnostics,
+    monacoInstance,
+    projectId,
+    resolvedLanguage,
+  ]);
 
   // Bridge client-side Monaco markers (JSON/CSS/HTML workers) up to host Problems/status bar.
   useEffect(() => {
@@ -488,11 +539,12 @@ export default function CodeEditorMonaco({
       void ensureShikiLanguageHighlighter(monaco, resolvedLanguage, mountedModel);
     }
 
+    ensureDynamicMonacoLanguagesRegistered(monaco, dynamicLspRules);
     if (
       projectId &&
       filePath &&
       !isExternalVirtualPath(filePath) &&
-      isBackendLspFile(filePath, resolvedLanguage)
+      isBackendLspFile(filePath, resolvedLanguage, dynamicLspRules)
     ) {
       const model = editor.getModel();
       if (model && !model.isDisposed()) {

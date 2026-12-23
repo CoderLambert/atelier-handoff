@@ -1,7 +1,7 @@
 /**
  * @file 定义服务端 LSP 引擎内部适配器、单实例客户端与管理器接口。
  * @implementation 抽象 stdio JSON-RPC 客户端与多适配器聚合路由，统一生命周期、文档同步、分桶诊断缓存、补全/签名提示与重启/启停联动接口。
- * @updated 2026-12-22T03:46:00-08:00
+ * @updated 2026-12-22T20:42:00-08:00
  */
 import type { MessageConnection } from 'vscode-jsonrpc/node';
 import type {
@@ -23,8 +23,16 @@ import type {
   LspSeverity,
   LspSignatureHelp,
   LspStatusSummary,
+  LspTextEdit,
   LspWorkspaceEdit,
 } from '#shared/lsp/index.js';
+
+export interface LspLogEntry {
+  readonly timestamp: string;
+  readonly source: 'stderr' | 'logMessage' | 'showMessage';
+  readonly level?: 'error' | 'warning' | 'info' | 'log';
+  readonly message: string;
+}
 
 export interface LspBackendClient {
   readonly serverId: string;
@@ -120,6 +128,12 @@ export interface LspBackendClient {
   updateConfiguration?(
     settings: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
   ): Promise<void>;
+  formatDocument?(
+    relativePath: string,
+    options?: { readonly tabSize?: number; readonly insertSpaces?: boolean },
+    signal?: AbortSignal,
+  ): Promise<readonly LspTextEdit[] | null>;
+  getLogs?(): readonly LspLogEntry[];
   getStatus(): LspServerStatus;
   dispose(): Promise<void>;
 }
@@ -139,6 +153,9 @@ export interface LspServerSpawnSpec {
   readonly root: string;
   readonly command?: string;
   readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly resolveLanguageId?: (relativePath: string) => string | null;
+  readonly allowExternalLocations?: boolean;
   readonly initializeTimeoutMs?: number;
   readonly initializationOptions?: Readonly<Record<string, unknown>>;
   readonly defaultSettings?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -317,6 +334,17 @@ export interface LspManager {
   closeDocument(projectId: string, relativePath: string): Promise<void>;
   restartServer(projectId: string, serverId: string): Promise<void>;
   disposeServer?(projectId: string | null, serverId: string): Promise<void>;
+  setCustomAdapters?(
+    adapters: readonly LspServerAdapter[],
+    changedOrRemovedIds?: readonly string[],
+  ): Promise<void>;
+  formatDocument?(
+    projectId: string,
+    relativePath: string,
+    options?: { readonly tabSize?: number; readonly insertSpaces?: boolean },
+    signal?: AbortSignal,
+  ): Promise<readonly LspTextEdit[] | null>;
+  getLogs?(projectId: string, serverId?: string): readonly LspLogEntry[];
   syncServerEnabled(projectId: string | null, serverId: string, enabled: boolean): Promise<void>;
   syncServerSettings?(projectId: string | null, serverId: string): Promise<void>;
   registerExternalReadRoots(projectId: string, roots: readonly string[]): void;

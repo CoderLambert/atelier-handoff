@@ -5,6 +5,7 @@
  */
 export * from './file-save.js';
 export * from './formatter.js';
+export * from './generic-adapter.js';
 export * from './jsonrpc-client.js';
 export * from './manager.js';
 export * from './registry.js';

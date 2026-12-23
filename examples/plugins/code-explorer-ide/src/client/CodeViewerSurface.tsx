@@ -1,17 +1,18 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-22T12:41:00-08:00
+ * @updated 2026-12-22T21:25:00-08:00
  */
 import type { ComponentType, ReactNode } from 'react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { resolveExtensionLanguageId } from '@atelier/plugin-sdk';
+import { resolveExtensionLanguageId, resolveMonacoLanguageId } from '@atelier/plugin-sdk';
 import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
   AtelierHostSDK,
   AtelierHostWorkerStreamSubscription,
+  DynamicLspLanguageRule,
   LspDiagnostic,
   LspLocation,
   PluginSurfaceRenderProps,
@@ -43,6 +44,7 @@ import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
+import { LanguagePickerPopover } from './LanguagePickerPopover';
 import {
   buildRawProjectFileUrl,
   BUILTIN_VIEWER_CODE,
@@ -119,6 +121,49 @@ export function CodeViewerSurface({
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
   const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
+  const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
+  const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
+  const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
+
+  useEffect(() => {
+    const extApi = sdk.workbench?.editorExtensions;
+    if (!extApi) {
+      setDynamicRules([]);
+      return;
+    }
+    let active = true;
+    const refresh = () => {
+      void extApi
+        .list({ projectId: projectId ?? null })
+        .then((res) => {
+          if (!active || !res.ok) return;
+          const nextRules: DynamicLspLanguageRule[] = [];
+          for (const item of res.data.items) {
+            if (!item.manifest.custom || !item.effectiveEnabled) continue;
+            const spec = item.manifest.launchSpec;
+            const langId = item.manifest.languages[0];
+            if (!langId || !spec) continue;
+            nextRules.push({
+              languageId: langId,
+              languageIdByExtension: spec.languageIdByExtension,
+              extensions: spec.extensions ?? [],
+              filenames: spec.filenames ?? [],
+            });
+          }
+          setDynamicRules(nextRules);
+          setFileAssociations(res.data.fileAssociations ?? {});
+        })
+        .catch(() => {
+          /* ignore transient extension snapshot errors */
+        });
+    };
+    refresh();
+    const unsub = extApi.onDidChange(() => refresh(), { projectId: projectId ?? null });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [projectId, sdk]);
   const [selection, setSelection] = useState<{
     readonly startLine: number;
     readonly endLine: number;
@@ -885,7 +930,10 @@ export function CodeViewerSurface({
     filePath,
   );
   const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
-  const language = inferLanguage(filePath);
+  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, undefined, { dynamicRules, fileAssociations }) : inferLanguage(filePath);
+  const langOverrideKey = filePath ? `${projectId ?? ''}:${filePath}` : '';
+  const explicitLanguageOverride = langOverrideKey ? languageOverrides[langOverrideKey] : undefined;
+  const language = explicitLanguageOverride ?? inferredLanguage;
   const dirtyInlineBytes = useMemo(() => {
     if (!isMediaPreviewActive || !fileMeta.supportsSourceToggle || !isDirty) return undefined;
     const encoded = new TextEncoder().encode(content);
@@ -1530,7 +1578,7 @@ export function CodeViewerSurface({
                 <CodeEditor
                   value={content}
                   filePath={filePath}
-                  language={language}
+                  language={explicitLanguageOverride}
                   projectId={projectId}
                   readOnly={streaming || statPending || isReadOnlyFile}
                   wrapLines={wrapLines}
@@ -1622,6 +1670,54 @@ export function CodeViewerSurface({
               )}
             </div>
             <div className="ce-meta-group">
+              {filePath && (
+                <LanguagePickerPopover
+                  currentLanguage={language}
+                  isOverridden={Boolean(explicitLanguageOverride)}
+                  filePath={filePath}
+                  fileAssociations={fileAssociations}
+                  dynamicRules={dynamicRules}
+                  onSelect={(nextLang) => {
+                    if (!langOverrideKey) return;
+                    setLanguageOverrides((prev) => {
+                      const next = { ...prev };
+                      if (nextLang) {
+                        next[langOverrideKey] = nextLang;
+                      } else {
+                        delete next[langOverrideKey];
+                      }
+                      return next;
+                    });
+                  }}
+                  onSetFileAssociation={async (pattern, nextLang) => {
+                    const extApi = sdk.workbench?.editorExtensions;
+                    if (!extApi?.setFileAssociation) return;
+                    const res = await extApi.setFileAssociation({
+                      pattern,
+                      languageId: nextLang,
+                      scope: 'global',
+                      projectId: projectId ?? null,
+                    });
+                    if (res.ok) {
+                      setFileAssociations(res.data);
+                      if (langOverrideKey) {
+                        setLanguageOverrides((prev) => {
+                          const next = { ...prev };
+                          delete next[langOverrideKey];
+                          return next;
+                        });
+                      }
+                      sdk.ui.toast({
+                        message: nextLang
+                          ? t('editor.languageAssociationSaved', { pattern, lang: nextLang })
+                          : t('editor.languageAssociationCleared', { pattern }),
+                        tone: 'success',
+                        durationMs: 2600,
+                      });
+                    }
+                  }}
+                />
+              )}
               {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}
               <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
                 {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}

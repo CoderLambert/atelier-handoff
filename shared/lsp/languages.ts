@@ -1,9 +1,26 @@
 /**
- * @file 基于 shared/lsp/language-descriptors.ts 单源派生 LSP 语言标识、Monaco 语言映射、Shiki 语法映射、触发字符与文件后缀/无后缀/复合后缀文件名匹配逻辑。
- * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco/Shiki 桥接与插件共同消费，彻底消除多处硬编码语言表。
- * @updated 2026-12-22T18:04:00-08:00
+ * @file 基于 shared/lsp/language-descriptors.ts 与 monaco-builtin-languages.ts 单源派生四级词法识别、动态 LSP 规则匹配与语法触发字符。
+ * @implementation 零 Node/React 依赖纯逻辑模块，供服务端 LSP 适配器注册表、前端 Monaco/Shiki 桥接与插件共同消费。
+ * @updated 2026-12-22T20:30:00-08:00
  */
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from './language-descriptors.js';
+import {
+  MONACO_BUILTIN_LANGUAGE_IDS,
+  resolveMonacoBuiltinAlias,
+  resolveMonacoBuiltinLanguageId,
+} from './monaco-builtin-languages.js';
+
+export interface DynamicLspLanguageRule {
+  readonly languageId: string;
+  readonly languageIdByExtension?: Readonly<Record<string, string>>;
+  readonly extensions: readonly string[];
+  readonly filenames?: readonly string[];
+}
+
+export interface ResolveMonacoLanguageOptions {
+  readonly dynamicRules?: readonly DynamicLspLanguageRule[];
+  readonly fileAssociations?: Readonly<Record<string, string>>;
+}
 
 function collectExtensions(languageIds: readonly string[]): readonly string[] {
   const idSet = new Set(languageIds);
@@ -122,6 +139,67 @@ function extractLowerExtensionFromBasename(base: string): string {
   return base.slice(dotIdx).toLowerCase();
 }
 
+function normalizeLanguageAlias(language: string): string {
+  const lower = language.trim().toLowerCase();
+  return ALIAS_TO_MONACO.get(lower) ?? resolveMonacoBuiltinAlias(lower) ?? lower;
+}
+
+function resolveFileAssociation(
+  basename: string,
+  fileAssociations?: Readonly<Record<string, string>>,
+): string | null {
+  if (!fileAssociations) return null;
+  const lowerBase = basename.toLowerCase();
+  const ext = extractLowerExtensionFromBasename(basename);
+  let suffixMatch: { len: number; lang: string } | null = null;
+
+  for (const [pattern, target] of Object.entries(fileAssociations)) {
+    const pat = pattern.trim().toLowerCase();
+    const lang = target.trim();
+    if (!pat || !lang) continue;
+    if (pat === lowerBase) {
+      return normalizeLanguageAlias(lang);
+    }
+    if (pat.startsWith('*.')) {
+      const suffix = pat.slice(1);
+      if (lowerBase.length > suffix.length && lowerBase.endsWith(suffix)) {
+        if (!suffixMatch || suffix.length > suffixMatch.len) {
+          suffixMatch = { len: suffix.length, lang };
+        }
+      }
+    } else if (pat.startsWith('.') && ext === pat) {
+      if (!suffixMatch || pat.length > suffixMatch.len) {
+        suffixMatch = { len: pat.length, lang };
+      }
+    }
+  }
+  return suffixMatch ? normalizeLanguageAlias(suffixMatch.lang) : null;
+}
+
+export function resolveDynamicRuleLanguageId(
+  filePath: string,
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): string | null {
+  if (!dynamicRules || dynamicRules.length === 0) return null;
+  const base = extractFileBasename(filePath);
+  if (!base) return null;
+  const lowerBase = base.toLowerCase();
+  const ext = extractLowerExtensionFromBasename(base);
+
+  for (const rule of dynamicRules) {
+    if (rule.filenames?.some((fn) => fn.toLowerCase() === lowerBase)) {
+      return (ext && rule.languageIdByExtension?.[ext]) || rule.languageId;
+    }
+    if (ext && rule.extensions.some((item) => item.toLowerCase() === ext)) {
+      const override = rule.languageIdByExtension
+        ? Object.entries(rule.languageIdByExtension).find(([k]) => k.toLowerCase() === ext)?.[1]
+        : undefined;
+      return override ?? rule.languageId;
+    }
+  }
+  return null;
+}
+
 export function resolveLanguageDescriptor(filePath: string): LanguageDescriptor | null {
   const base = extractFileBasename(filePath);
   if (!base) return null;
@@ -161,29 +239,60 @@ export function resolveShikiGrammarId(monacoLanguageId: string): string | null {
   return MONACO_TO_SHIKI_GRAMMAR.get(key) ?? null;
 }
 
-export function resolveLspLanguageId(filePath: string): string | null {
+export function resolveLspLanguageId(
+  filePath: string,
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): string | null {
   const descriptor = resolveLanguageDescriptor(filePath);
-  if (!descriptor?.backendLsp) return null;
-  return descriptor.lspLanguageId;
+  if (descriptor?.backendLsp) return descriptor.lspLanguageId;
+  return resolveDynamicRuleLanguageId(filePath, dynamicRules);
 }
 
-export function resolveExtensionLanguageId(filePath?: string, fallback?: string): string | null {
+export function resolveExtensionLanguageId(
+  filePath?: string,
+  fallback?: string,
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): string | null {
   if (filePath) {
     const descriptor = resolveLanguageDescriptor(filePath);
     if (descriptor) return descriptor.lspLanguageId;
+    const dynamic = resolveDynamicRuleLanguageId(filePath, dynamicRules);
+    if (dynamic) return dynamic;
+    const builtin = resolveMonacoBuiltinLanguageId(extractFileBasename(filePath));
+    if (builtin) return builtin;
   }
   const normalizedFallback = (fallback ?? '').trim().toLowerCase();
   return normalizedFallback || null;
 }
 
-export function resolveMonacoLanguageId(filePath?: string, explicitLanguage?: string): string {
+export function resolveMonacoLanguageId(
+  filePath?: string,
+  explicitLanguage?: string,
+  options?: ResolveMonacoLanguageOptions,
+): string {
   const lowerExplicit = (explicitLanguage ?? '').trim().toLowerCase();
   if (lowerExplicit && lowerExplicit !== 'text' && lowerExplicit !== 'plaintext') {
-    return ALIAS_TO_MONACO.get(lowerExplicit) ?? lowerExplicit;
+    return normalizeLanguageAlias(lowerExplicit);
   }
   if (filePath) {
-    const descriptor = resolveLanguageDescriptor(filePath);
-    if (descriptor) return descriptor.monacoLanguageId;
+    const base = extractFileBasename(filePath);
+    if (base) {
+      // Level 0: user file association override
+      const associated = resolveFileAssociation(base, options?.fileAssociations);
+      if (associated) return associated;
+
+      // Level 1 & 3: static LANGUAGE_DESCRIPTORS (built-in LSP + curated Shiki)
+      const descriptor = resolveLanguageDescriptor(filePath);
+      if (descriptor) return descriptor.monacoLanguageId;
+
+      // Level 2: Monaco 0.58 built-in Monarch languages
+      const builtin = resolveMonacoBuiltinLanguageId(base);
+      if (builtin) return builtin;
+
+      // Fallback to dynamic custom LSP rule languageId only for unknown extensions
+      const dynamic = resolveDynamicRuleLanguageId(filePath, options?.dynamicRules);
+      if (dynamic) return normalizeLanguageAlias(dynamic);
+    }
   }
   return 'plaintext';
 }
@@ -192,12 +301,28 @@ export function getLanguageTriggerCharacters(monacoLanguageId: string): readonly
   return MONACO_TO_TRIGGERS.get(monacoLanguageId.trim().toLowerCase()) ?? ['.'];
 }
 
-export function isBackendLspSupported(filePath?: string, monacoLanguage?: string): boolean {
+export function isBackendLspSupported(
+  filePath?: string,
+  monacoLanguage?: string,
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): boolean {
   if (monacoLanguage && MONACO_BACKEND_LSP_LANGUAGE_SET.has(monacoLanguage.trim().toLowerCase())) {
     return true;
   }
-  if (filePath && resolveLspLanguageId(filePath) !== null) {
+  if (filePath && resolveLspLanguageId(filePath, dynamicRules) !== null) {
     return true;
   }
   return false;
+}
+
+export function listAvailableLanguageIds(
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): readonly string[] {
+  const ids = new Set<string>(['plaintext']);
+  for (const d of LANGUAGE_DESCRIPTORS) ids.add(d.monacoLanguageId);
+  for (const id of MONACO_BUILTIN_LANGUAGE_IDS) ids.add(id);
+  for (const r of dynamicRules ?? []) {
+    if (r.languageId.trim()) ids.add(r.languageId.trim().toLowerCase());
+  }
+  return Array.from(ids).sort();
 }

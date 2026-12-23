@@ -1,13 +1,25 @@
 /**
  * @file 通用声明式 Stdio LSP 适配器工厂与安全深度配置合并工具。
  * @implementation 基于 EditorExtensionManifest.launchSpec 统一封装 NearestRoot、L3 workspace -> L1 managed -> system toolchain PATH 探测链、defaultSettings 与 effectiveSettings 深度合并及 4 个正交 Hook 委托。
- * @updated 2026-12-22T04:00:00-08:00
+ * @updated 2026-12-22T20:42:00-08:00
  */
-import type { EditorExtensionManifest, LspLaunchSpec } from '#shared/editor-extensions/index.js';
+import { homedir } from 'node:os';
+import { extname, isAbsolute, join } from 'node:path';
+import {
+  FORBIDDEN_CUSTOM_LSP_ENV_KEYS,
+  validateCustomLspCommand,
+  type EditorExtensionManifest,
+  type LspLaunchSpec,
+} from '#shared/editor-extensions/index.js';
 import { LANGUAGE_DESCRIPTORS, type LanguageDescriptor } from '#shared/lsp/index.js';
 import { resolveManagedPackage, resolveWorkspaceNodePackage } from '../editor-extensions/index.js';
 import { getLspAdapterHook } from './hooks/index.js';
-import { findExecutableInDirs, findNearestRoot, type LspProbeEnv } from './probe-helpers.js';
+import {
+  executableExists,
+  findExecutableInDirs,
+  findNearestRoot,
+  type LspProbeEnv,
+} from './probe-helpers.js';
 import { resolveToolchainProbeDirs } from './toolchain-paths.js';
 import type { LspServerAdapter, LspServerSpawnSpec } from './types.js';
 
@@ -69,7 +81,11 @@ const DESCRIPTORS_BY_ID: ReadonlyMap<string, LanguageDescriptor> = (() => {
   return map;
 })();
 
-function deriveLanguageMetadata(languages: readonly string[]): {
+function deriveLanguageMetadata(
+  languages: readonly string[],
+  explicitExtensions?: readonly string[],
+  explicitFilenames?: readonly string[],
+): {
   readonly languageIds: readonly string[];
   readonly extensions: readonly string[];
   readonly filenames: readonly string[];
@@ -101,6 +117,20 @@ function deriveLanguageMetadata(languages: readonly string[]): {
       }
     }
   }
+  for (const ext of explicitExtensions ?? []) {
+    const normalized = ext.trim().toLowerCase();
+    if (normalized && !seenExt.has(normalized)) {
+      seenExt.add(normalized);
+      extensions.push(normalized);
+    }
+  }
+  for (const name of explicitFilenames ?? []) {
+    const trimmed = name.trim();
+    if (trimmed && !seenFiles.has(trimmed)) {
+      seenFiles.add(trimmed);
+      filenames.push(trimmed);
+    }
+  }
   return { languageIds, extensions, filenames };
 }
 
@@ -125,6 +155,20 @@ async function resolveDefaultSpawnCandidate(params: {
 } | null> {
   const { manifest, launchSpec, root, projectRoot, context } = params;
   const platform = context?.probe?.platform ?? process.platform;
+  const rawBinary = launchSpec.binary.trim();
+  if (validateCustomLspCommand(rawBinary) !== null) {
+    return null;
+  }
+  const expandedBinary =
+    rawBinary.startsWith('~/') || rawBinary.startsWith('~\\')
+      ? join(context?.probe?.homeDir ?? homedir(), rawBinary.slice(2))
+      : rawBinary;
+  if (isAbsolute(expandedBinary) || /^[A-Za-z]:[\\/]/u.test(expandedBinary)) {
+    if (await executableExists(expandedBinary, platform)) {
+      return { command: expandedBinary, args: [...launchSpec.args], applyDefaultSettings: true };
+    }
+    return null;
+  }
   const strategy = launchSpec.probeStrategy ?? 'system';
   const probeDirs = resolveToolchainProbeDirs({
     strategy,
@@ -219,7 +263,30 @@ export function createGenericLspAdapter(
   }
   const serverId = manifest.lspServerId ?? manifest.id;
   const hook = getLspAdapterHook(launchSpec.hookId);
-  const { languageIds, extensions, filenames } = deriveLanguageMetadata(manifest.languages);
+  const { languageIds, extensions, filenames } = deriveLanguageMetadata(
+    manifest.languages,
+    launchSpec.extensions,
+    launchSpec.filenames,
+  );
+  const isCustom = Boolean(manifest.custom || manifest.id.startsWith('custom.'));
+  const sanitizedEnv: Record<string, string> | undefined = (() => {
+    if (!launchSpec.env) return undefined;
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(launchSpec.env)) {
+      if (FORBIDDEN_CUSTOM_LSP_ENV_KEYS.has(k.trim().toUpperCase())) continue;
+      clean[k] = v;
+    }
+    return Object.keys(clean).length > 0 ? clean : undefined;
+  })();
+  const resolveLanguageId = (relativePath: string): string | null => {
+    if (launchSpec.languageIdByExtension) {
+      const ext = extname(relativePath).toLowerCase();
+      for (const [k, v] of Object.entries(launchSpec.languageIdByExtension)) {
+        if (k.toLowerCase() === ext) return v;
+      }
+    }
+    return isCustom ? (languageIds[0] ?? null) : null;
+  };
 
   const applyDefaultSettingsByScope = new Map<string, boolean>();
   const scopeKey = (root: string, projectId?: string) => `${projectId ?? ''}::${root}`;
@@ -241,6 +308,7 @@ export function createGenericLspAdapter(
     languageIds,
     extensions,
     ...(filenames.length > 0 ? { filenames } : {}),
+    ...(isCustom ? { priority: 150 } : {}),
     resolveRoot(absoluteFilePath, projectRoot) {
       if (hook?.resolveRootOverride) {
         return hook.resolveRootOverride({ absoluteFilePath, projectRoot, launchSpec });
@@ -250,6 +318,7 @@ export function createGenericLspAdapter(
         projectRoot,
         includeMarkers: launchSpec.rootMarkers,
         ...(launchSpec.excludeMarkers ? { excludeMarkers: launchSpec.excludeMarkers } : {}),
+        ...(launchSpec.requireRootMarker ? { fallbackToProjectRoot: false } : {}),
       });
     },
 
@@ -291,6 +360,9 @@ export function createGenericLspAdapter(
             root,
             command: probed.command,
             args: probed.args,
+            ...(sanitizedEnv ? { env: sanitizedEnv } : {}),
+            ...(isCustom || launchSpec.languageIdByExtension ? { resolveLanguageId } : {}),
+            ...(isCustom ? { allowExternalLocations: false } : {}),
             ...(launchSpec.initializationOptions
               ? { initializationOptions: launchSpec.initializationOptions }
               : {}),

@@ -1,16 +1,19 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
  * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，提供搜索、分类/推荐筛选、全局与项目级覆盖三态开关、托管安装/卸载、动态设置表单（settingsSchema）与 LSP 运行状态/重启操作，全量遵循 --ce-* / --ui-* 语义令牌与中英双语 i18n。
- * @updated 2026-12-22T06:08:00-08:00
+ * @updated 2026-12-22T21:25:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   AtelierHostSDK,
+  CustomLspServerConfig,
   EditorExtensionRuntimeItem,
   EditorExtensionScope,
   EditorExtensionsSnapshot,
   PluginSlotRenderProps,
 } from '@atelier/plugin-sdk';
+import { CustomLspModal } from './CustomLspModal';
+import { LspLogsModal } from './LspLogsModal';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { copyText, PLUGIN_ID, resolvePlatformInstallHint } from './types';
 
@@ -155,6 +158,10 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const [scope, setScope] = useState<EditorExtensionScope>('global');
   const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null);
+  const [confirmDeleteCustomId, setConfirmDeleteCustomId] = useState<string | null>(null);
+  const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [editingCustomServer, setEditingCustomServer] = useState<CustomLspServerConfig | null>(null);
+  const [logsTarget, setLogsTarget] = useState<{ readonly id: string; readonly name: string } | null>(null);
   const [expandedSettingsId, setExpandedSettingsId] = useState<string | null>(null);
   const [draftInputs, setDraftInputs] = useState<Readonly<Record<string, string>>>({});
   const [copiedHintId, setCopiedHintId] = useState<string | null>(null);
@@ -506,15 +513,30 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
             {t('extensions.enabledCount', { enabled: enabledCount, total: items.length })}
           </span>
         </div>
-        <button
-          type="button"
-          className="ce-icon-btn"
-          title={t('extensions.refresh')}
-          aria-label={t('extensions.refresh')}
-          onClick={() => void loadSnapshot()}
-        >
-          ↻
-        </button>
+        <div className="ce-ext-header-actions">
+          {extApi.upsertCustomLsp && (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-add-btn"
+              title={t('extensions.addCustomLsp')}
+              onClick={() => {
+                setEditingCustomServer(null);
+                setCustomModalOpen(true);
+              }}
+            >
+              + LSP
+            </button>
+          )}
+          <button
+            type="button"
+            className="ce-icon-btn"
+            title={t('extensions.refresh')}
+            aria-label={t('extensions.refresh')}
+            onClick={() => void loadSnapshot()}
+          >
+            ↻
+          </button>
+        </div>
       </div>
 
       <div className="ce-ext-controls">
@@ -647,6 +669,11 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                     </span>
                     <div className="ce-ext-badges">
                       <span className="ce-ext-badge">{t(getKindBadgeKey(item.manifest.kind))}</span>
+                      {item.manifest.custom && (
+                        <span className="ce-ext-badge ce-ext-badge--custom">
+                          {t('extensions.customBadge')}
+                        </span>
+                      )}
                       {item.recommended && (
                         <span className="ce-ext-badge ce-ext-badge--rec">
                           {t('extensions.recommendedBadge')}
@@ -756,6 +783,94 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
                         onClick={() => setExpandedSettingsId(settingsExpanded ? null : id)}
                       >
                         {t('extensions.settings')}
+                      </button>
+                    )}
+                    {item.manifest.custom && extApi.upsertCustomLsp && (
+                      <button
+                        type="button"
+                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                        disabled={busy}
+                        onClick={() => {
+                          const spec = item.manifest.launchSpec;
+                          setEditingCustomServer({
+                            id: item.manifest.id,
+                            name: item.manifest.nameKey,
+                            description: item.manifest.descriptionKey,
+                            enabled: item.globalEnabled,
+                            languageId: item.manifest.languages[0] ?? 'plaintext',
+                            extensions: [...(spec?.extensions ?? [])],
+                            filenames: [...(spec?.filenames ?? [])],
+                            command: spec?.binary ?? '',
+                            args: [...(spec?.args ?? [])],
+                            rootMarkers: [...(spec?.rootMarkers ?? ['.git'])],
+                            requireRootMarker: spec?.requireRootMarker ?? false,
+                            ...(spec?.languageIdByExtension
+                              ? { languageIdByExtension: { ...spec.languageIdByExtension } }
+                              : {}),
+                            ...(spec?.env ? { env: { ...spec.env } } : {}),
+                            ...(spec?.initializeTimeoutMs
+                              ? { initializeTimeoutMs: spec.initializeTimeoutMs }
+                              : {}),
+                            ...(spec?.initializationOptions
+                              ? { initializationOptions: { ...spec.initializationOptions } }
+                              : {}),
+                            ...(spec?.defaultSettings
+                              ? { settings: { ...spec.defaultSettings } }
+                              : {}),
+                          });
+                          setCustomModalOpen(true);
+                        }}
+                      >
+                        {t('extensions.edit')}
+                      </button>
+                    )}
+                    {item.manifest.custom &&
+                      extApi.deleteCustomLsp &&
+                      (confirmDeleteCustomId === id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="ce-btn ce-btn-danger ce-ext-restart-btn"
+                            disabled={busy}
+                            onClick={() => {
+                              setConfirmDeleteCustomId(null);
+                              void extApi.deleteCustomLsp?.({ id }).then(() => void loadSnapshot());
+                            }}
+                          >
+                            {t('extensions.confirmDelete')}
+                          </button>
+                          <button
+                            type="button"
+                            className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                            disabled={busy}
+                            onClick={() => setConfirmDeleteCustomId(null)}
+                          >
+                            {t('extensions.cancel')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                          disabled={busy}
+                          onClick={() => setConfirmDeleteCustomId(id)}
+                        >
+                          {t('extensions.delete')}
+                        </button>
+                      ))}
+                    {isLsp && projectId && item.effectiveEnabled && extApi.getLspLogs && (
+                      <button
+                        type="button"
+                        className="ce-btn ce-btn-outline ce-ext-restart-btn"
+                        disabled={busy || isInstalling}
+                        onClick={() =>
+                          setLogsTarget({
+                            id: item.manifest.lspServerId ?? id,
+                            name,
+                          })
+                        }
+                      >
+                        {t('extensions.logs')}
                       </button>
                     )}
                     {isLsp && projectId && item.effectiveEnabled && (
@@ -984,6 +1099,50 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
           })
         )}
       </div>
+      {customModalOpen && extApi.upsertCustomLsp && (
+        <CustomLspModal
+          initialServer={editingCustomServer}
+          existingBuiltinLanguages={
+            new Set(
+              items
+                .filter((it) => it.manifest.kind === 'lsp-server' && !it.manifest.custom)
+                .flatMap((it) => it.manifest.languages.map((l) => l.toLowerCase())),
+            )
+          }
+          projectId={projectId}
+          onSave={async (server) => {
+            const res = await extApi.upsertCustomLsp?.(server);
+            if (!res || !res.ok) {
+              return res?.message ?? t('extensions.actionFailed');
+            }
+            await loadSnapshot();
+            return null;
+          }}
+          onTest={
+            extApi.testCustomLsp
+              ? async (server) => {
+                  const res = await extApi.testCustomLsp?.({ server, projectId });
+                  return res && res.ok ? res.data : null;
+                }
+              : undefined
+          }
+          onClose={() => {
+            setCustomModalOpen(false);
+            setEditingCustomServer(null);
+          }}
+        />
+      )}
+      {logsTarget && extApi.getLspLogs && (
+        <LspLogsModal
+          serverId={logsTarget.id}
+          serverName={logsTarget.name}
+          fetchLogs={async () => {
+            const res = await extApi.getLspLogs?.({ serverId: logsTarget.id, projectId });
+            return res && res.ok ? res.data : [];
+          }}
+          onClose={() => setLogsTarget(null)}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * @file 桥接 Monaco 编辑器模型与 Atelier 后端统一 LSP 服务。
  * @implementation 转换诊断与大纲结构，注册 Definition/Hover/DocumentSymbol/Completion/SignatureHelp Provider，支持 flushSyncNow 单调版本冲刷消除 250ms 防抖滞后并兼容多 serverId 诊断 owner 过滤。
- * @updated 2026-12-22T17:20:00-08:00
+ * @updated 2026-12-22T21:10:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { hostToastStore } from '@components/ui/toast-store';
@@ -19,8 +19,10 @@ import {
   type LspDocumentSymbol,
   type LspLocation,
   type LspStatusSummary,
+  type DynamicLspLanguageRule,
   type LspWorkspaceEdit,
   type LspWorkspaceFileEdit,
+  type ResolveMonacoLanguageOptions,
 } from '@shared/lsp';
 import {
   applyLspWorkspaceEdit,
@@ -197,7 +199,7 @@ export function syncLspCompletionTriggerCharacters(
     const serverTriggers = server.completionTriggerCharacters;
     if (!serverTriggers || serverTriggers.length === 0) continue;
     for (const lspLang of server.languageIds) {
-      const monacoLang = LSP_LANGUAGE_TO_MONACO[lspLang];
+      const monacoLang = LSP_LANGUAGE_TO_MONACO[lspLang] ?? lspLang;
       if (!monacoLang) continue;
       const merged =
         byLang.get(monacoLang) ?? new Set(getDefaultCompletionTriggerCharacters(monacoLang));
@@ -238,7 +240,9 @@ const completionRawItems = new WeakMap<
   { readonly projectId: string; readonly filePath: string; readonly raw: LspCompletionItem }
 >();
 const openLocationHandlers = new Map<string, Set<(location: LspLocation) => void>>();
-let providersRegistered = false;
+const baseServicesRegistered = new WeakSet<typeof Monaco>();
+const registeredLspProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
+const registeredFormattingProviderLanguages = new WeakMap<typeof Monaco, Set<string>>();
 
 export function getModelLspContext(
   model: Monaco.editor.ITextModel,
@@ -249,12 +253,20 @@ export function getModelLspContext(
   return parsed ? { projectId: parsed.projectId, filePath: parsed.filePath } : undefined;
 }
 
-export function isBackendLspFile(filePath?: string, language?: string): boolean {
-  return isBackendLspSupported(filePath, language);
+export function isBackendLspFile(
+  filePath?: string,
+  language?: string,
+  dynamicRules?: readonly DynamicLspLanguageRule[],
+): boolean {
+  return isBackendLspSupported(filePath, language, dynamicRules);
 }
 
-export function mapFilePathToMonacoLanguage(filePath?: string, explicitLanguage?: string): string {
-  return resolveMonacoLanguageId(filePath, explicitLanguage);
+export function mapFilePathToMonacoLanguage(
+  filePath?: string,
+  explicitLanguage?: string,
+  options?: ResolveMonacoLanguageOptions,
+): string {
+  return resolveMonacoLanguageId(filePath, explicitLanguage, options);
 }
 
 export function mapLspDiagnosticsToMarkers(
@@ -469,11 +481,83 @@ export function partitionWorkspaceEditByOpenModels(
   return { openEdits, closedChanges };
 }
 
-export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
-  if (providersRegistered) return;
-  providersRegistered = true;
+export function ensureMonacoFormattingProviderForLanguage(
+  monaco: typeof Monaco,
+  lang: string,
+): void {
+  const normalized = lang.trim().toLowerCase();
+  if (!normalized) return;
+  if (typeof monaco.languages.registerDocumentFormattingEditProvider !== 'function') return;
+  let langSet = registeredFormattingProviderLanguages.get(monaco);
+  if (!langSet) {
+    langSet = new Set();
+    registeredFormattingProviderLanguages.set(monaco, langSet);
+  }
+  if (langSet.has(normalized)) return;
+  langSet.add(normalized);
 
-  for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+  monaco.languages.registerDocumentFormattingEditProvider(normalized, {
+    async provideDocumentFormattingEdits(model, options, token) {
+      const target = resolveModelProjectAndPath(model);
+      if (!target) return [];
+      const versionBefore = model.getVersionId();
+      const ac = new AbortController();
+      const cancelSub = token.onCancellationRequested(() => ac.abort());
+      const timeoutId = setTimeout(() => ac.abort(), 6500);
+      try {
+        if (target.flushSyncNow) {
+          void Promise.resolve(target.flushSyncNow()).catch(() => undefined);
+        }
+        if (token.isCancellationRequested || model.isDisposed()) return [];
+        const result = await formatLspDocument(
+          target.projectId,
+          {
+            path: target.filePath,
+            content: model.getValue(),
+            tabSize: options.tabSize,
+            insertSpaces: options.insertSpaces,
+          },
+          ac.signal,
+        );
+        if (result.error) {
+          console.warn('[atelier-format]', result.formatterId ?? 'formatter', result.error);
+          hostToastStore.show({
+            message: `${result.formatterId ?? 'Formatter'}: ${result.error}`,
+            tone: 'warning',
+          });
+        }
+        if (
+          token.isCancellationRequested ||
+          model.isDisposed() ||
+          model.getVersionId() !== versionBefore ||
+          !result.edits.length
+        ) {
+          return [];
+        }
+        return mapLspTextEditsToMonaco(result.edits);
+      } catch (error) {
+        console.warn('[atelier-format] request failed', error);
+        return [];
+      } finally {
+        clearTimeout(timeoutId);
+        cancelSub.dispose();
+      }
+    },
+  });
+}
+
+export function ensureMonacoLspProvidersForLanguage(monaco: typeof Monaco, rawLang: string): void {
+  const lang = rawLang.trim().toLowerCase();
+  if (!lang || lang === 'plaintext') return;
+  let langSet = registeredLspProviderLanguages.get(monaco);
+  if (!langSet) {
+    langSet = new Set();
+    registeredLspProviderLanguages.set(monaco, langSet);
+  }
+  if (langSet.has(lang)) return;
+  langSet.add(lang);
+
+  {
     monaco.languages.registerDefinitionProvider(lang, {
       async provideDefinition(model, position, token) {
         const ctx = modelContexts.get(model);
@@ -591,7 +675,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
   }
 
   if (typeof monaco.languages.registerCodeActionProvider === 'function') {
-    for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+    {
       monaco.languages.registerCodeActionProvider(lang, {
         async provideCodeActions(model, range, context, token) {
           const ctx = modelContexts.get(model);
@@ -703,7 +787,7 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
   }
 
   if (typeof monaco.languages.registerRenameProvider === 'function') {
-    for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+    {
       monaco.languages.registerRenameProvider(lang, {
         async resolveRenameLocation(model, position, token) {
           const ctx = modelContexts.get(model);
@@ -782,57 +866,18 @@ export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
     }
   }
 
-  if (typeof monaco.languages.registerDocumentFormattingEditProvider === 'function') {
-    for (const lang of MONACO_FORMATTABLE_LANGUAGES) {
-      monaco.languages.registerDocumentFormattingEditProvider(lang, {
-        async provideDocumentFormattingEdits(model, options, token) {
-          const target = resolveModelProjectAndPath(model);
-          if (!target) return [];
-          const versionBefore = model.getVersionId();
-          const ac = new AbortController();
-          const cancelSub = token.onCancellationRequested(() => ac.abort());
-          const timeoutId = setTimeout(() => ac.abort(), 6500);
-          try {
-            if (target.flushSyncNow) {
-              void Promise.resolve(target.flushSyncNow()).catch(() => undefined);
-            }
-            if (token.isCancellationRequested || model.isDisposed()) return [];
-            const result = await formatLspDocument(
-              target.projectId,
-              {
-                path: target.filePath,
-                content: model.getValue(),
-                tabSize: options.tabSize,
-                insertSpaces: options.insertSpaces,
-              },
-              ac.signal,
-            );
-            if (result.error) {
-              console.warn('[atelier-format]', result.formatterId ?? 'formatter', result.error);
-              hostToastStore.show({
-                message: `${result.formatterId ?? 'Formatter'}: ${result.error}`,
-                tone: 'warning',
-              });
-            }
-            if (
-              token.isCancellationRequested ||
-              model.isDisposed() ||
-              model.getVersionId() !== versionBefore ||
-              !result.edits.length
-            ) {
-              return [];
-            }
-            return mapLspTextEditsToMonaco(result.edits);
-          } catch (error) {
-            console.warn('[atelier-format] request failed', error);
-            return [];
-          } finally {
-            clearTimeout(timeoutId);
-            cancelSub.dispose();
-          }
-        },
-      });
-    }
+  ensureMonacoFormattingProviderForLanguage(monaco, lang);
+}
+
+export function ensureMonacoLspProviders(monaco: typeof Monaco): void {
+  if (baseServicesRegistered.has(monaco)) return;
+  baseServicesRegistered.add(monaco);
+
+  for (const lang of MONACO_BACKEND_LSP_LANGUAGES) {
+    ensureMonacoLspProvidersForLanguage(monaco, lang);
+  }
+  for (const lang of MONACO_FORMATTABLE_LANGUAGES) {
+    ensureMonacoFormattingProviderForLanguage(monaco, lang);
   }
 
   const runCodeActionCommandPayload = async (payload: unknown): Promise<void> => {
@@ -983,6 +1028,10 @@ export function attachModelToBackendLsp(
   deps: AttachModelLspDeps = {},
 ): AttachedModelLspHandle {
   ensureMonacoLspProviders(monaco);
+  const modelLang = typeof model.getLanguageId === 'function' ? model.getLanguageId() : '';
+  if (modelLang && modelLang !== 'plaintext') {
+    ensureMonacoLspProvidersForLanguage(monaco, modelLang);
+  }
 
   const syncDoc = deps.syncDocument ?? syncLspDocument;
   const closeDoc = deps.closeDocument ?? closeLspDocument;

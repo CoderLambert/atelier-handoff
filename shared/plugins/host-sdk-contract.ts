@@ -1,10 +1,13 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-22T03:46:00-08:00
+ * @updated 2026-12-22T21:15:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
+  CustomLspPreset,
+  CustomLspServerConfig,
+  CustomLspTestResult,
   EditorExtensionInstallState,
   EditorExtensionKind,
   EditorExtensionManifest,
@@ -16,6 +19,9 @@ import type {
 } from '../editor-extensions/index.js';
 
 export type {
+  CustomLspPreset,
+  CustomLspServerConfig,
+  CustomLspTestResult,
   EditorExtensionInstallState,
   EditorExtensionKind,
   EditorExtensionManifest,
@@ -25,13 +31,17 @@ export type {
   EditorExtensionsSnapshot,
   EditorExtensionsUpdatedEvent,
 };
+export { CUSTOM_LSP_PRESETS } from '../editor-extensions/custom-lsp-presets.js';
 import type {
+  DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspLogEntry,
+  LspLogsResponse,
   LspSeverity,
   LspStatusSummary,
   ReadProjectFileResponse,
@@ -39,17 +49,24 @@ import type {
 } from '../lsp/index.js';
 
 export type {
+  DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
   LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspLogEntry,
+  LspLogsResponse,
   LspSeverity,
   LspStatusSummary,
   SaveProjectFileResponse,
 };
-export { resolveExtensionLanguageId, resolveMonacoLanguageId } from '../lsp/languages.js';
+export {
+  listAvailableLanguageIds,
+  resolveExtensionLanguageId,
+  resolveMonacoLanguageId,
+} from '../lsp/languages.js';
 import type { PluginStorageItem } from './external-manifest.js';
 import type {
   BuiltinPluginId,
@@ -617,6 +634,32 @@ export interface AtelierHostWorkbenchEditorExtensionsApi {
     readonly extensionId: string;
     readonly projectId?: string | null;
   }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  listCustomLsps?(): Promise<
+    WorkbenchActionResult<{
+      readonly servers: readonly CustomLspServerConfig[];
+      readonly presets: readonly CustomLspPreset[];
+    }>
+  >;
+  upsertCustomLsp?(
+    server: CustomLspServerConfig,
+  ): Promise<WorkbenchActionResult<CustomLspServerConfig>>;
+  deleteCustomLsp?(request: {
+    readonly id: string;
+  }): Promise<WorkbenchActionResult<{ readonly id: string; readonly removed: boolean }>>;
+  testCustomLsp?(request: {
+    readonly server: CustomLspServerConfig;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<CustomLspTestResult>>;
+  getLspLogs?(request: {
+    readonly serverId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<readonly LspLogEntry[]>>;
+  setFileAssociation?(request: {
+    readonly pattern: string;
+    readonly languageId: string | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<Readonly<Record<string, string>>>>;
   onDidChange(
     listener: (event: EditorExtensionsUpdatedEvent) => void,
     options?: { readonly projectId?: string | null },

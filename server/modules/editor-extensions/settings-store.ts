@@ -21,11 +21,11 @@ import { normalizePluginDataProjectSegment } from '../plugins/index.js';
 const ROOT_SEGMENT = 'editor-extensions';
 
 function emptyGlobalSettings(): EditorExtensionGlobalSettingsFile {
-  return { version: 1, extensions: {}, defaultFormatters: {} };
+  return { version: 1, extensions: {}, defaultFormatters: {}, fileAssociations: {} };
 }
 
 function emptyProjectOverrides(projectId: string): EditorExtensionProjectOverridesFile {
-  return { version: 1, projectId, extensions: {}, defaultFormatters: {} };
+  return { version: 1, projectId, extensions: {}, defaultFormatters: {}, fileAssociations: {} };
 }
 
 function readJsonFileSync(filePath: string): unknown {
@@ -90,6 +90,13 @@ export interface EditorExtensionSettingsStore {
     readonly scope: EditorExtensionScope;
     readonly projectId: string | null;
   }): Promise<void>;
+  getEffectiveFileAssociations(projectId: string | null): Readonly<Record<string, string>>;
+  setFileAssociation(input: {
+    readonly pattern: string;
+    readonly languageId: string | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId: string | null;
+  }): Promise<Readonly<Record<string, string>>>;
 }
 
 export function createEditorExtensionSettingsStore(dataDir: string): EditorExtensionSettingsStore {
@@ -178,6 +185,64 @@ export function createEditorExtensionSettingsStore(dataDir: string): EditorExten
       const manifest = getBuiltinEditorExtensionManifest(extensionId);
       if (!manifest) return true;
       return resolveExtensionState(manifest, projectId).effectiveEnabled;
+    },
+
+    getEffectiveFileAssociations(projectId) {
+      const globalAssoc = getGlobalSettings().fileAssociations;
+      const projectAssoc = projectId ? getProjectOverrides(projectId).fileAssociations : {};
+      return { ...globalAssoc, ...projectAssoc };
+    },
+
+    async setFileAssociation({ pattern, languageId, scope, projectId }) {
+      const normalizedPattern = pattern.trim().toLowerCase();
+      const normalizedLang = languageId ? languageId.trim().toLowerCase() : null;
+      if (scope === 'global') {
+        await enqueueWrite(globalPath, async () => {
+          const current = getGlobalSettings();
+          const nextAssoc = { ...current.fileAssociations };
+          if (!normalizedLang) {
+            delete nextAssoc[normalizedPattern];
+          } else {
+            nextAssoc[normalizedPattern] = normalizedLang;
+          }
+          const nextFile: EditorExtensionGlobalSettingsFile = {
+            ...current,
+            version: 1,
+            fileAssociations: nextAssoc,
+          };
+          await writeJsonAtomically(globalPath, nextFile);
+          globalCache = nextFile;
+        });
+        return {
+          ...getGlobalSettings().fileAssociations,
+          ...(projectId ? getProjectOverrides(projectId).fileAssociations : {}),
+        };
+      }
+      if (!projectId) {
+        return { ...getGlobalSettings().fileAssociations };
+      }
+      const targetPath = projectFilePath(projectId);
+      await enqueueWrite(targetPath, async () => {
+        const current = getProjectOverrides(projectId);
+        const nextAssoc = { ...current.fileAssociations };
+        if (!normalizedLang) {
+          delete nextAssoc[normalizedPattern];
+        } else {
+          nextAssoc[normalizedPattern] = normalizedLang;
+        }
+        const nextFile: EditorExtensionProjectOverridesFile = {
+          ...current,
+          version: 1,
+          projectId,
+          fileAssociations: nextAssoc,
+        };
+        await writeJsonAtomically(targetPath, nextFile);
+        projectCaches.set(projectId, nextFile);
+      });
+      return {
+        ...getGlobalSettings().fileAssociations,
+        ...getProjectOverrides(projectId).fileAssociations,
+      };
     },
 
     async setEnabled({ extensionId, enabled, scope, projectId }) {

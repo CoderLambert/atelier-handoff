@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 轻量中英文双语词典与宿主语言同步 Hook。
  * @implementation 零外部依赖，通过 MutationObserver + useSyncExternalStore 监听 document.documentElement.lang，自动在 zh 与 en 之间切换全插件文案。
- * @updated 2026-12-22T20:10:00-08:00
+ * @updated 2026-12-22T21:25:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
@@ -533,6 +533,51 @@ const EN_MESSAGES = {
   'editorExtensions.items.inlineGitBlame.name': 'Inline Git Blame',
   'editorExtensions.items.inlineGitBlame.description':
     'Subtle end-of-line author, relative time, and commit summary for the active cursor line.',
+
+  // Language Picker & Custom Local Stdio LSP
+  'editor.languageModeTitle': 'Select Language Mode',
+  'editor.languageSearchPlaceholder': 'Search language mode...',
+  'editor.languageAutoDetect': 'Auto Detect (Reset)',
+  'editor.languageAssociatePattern': 'Always open {pattern} as {lang}',
+  'editor.languageClearAssociation': 'Clear default association for {pattern} ({lang})',
+  'editor.languageAssociationSaved': 'Associated {pattern} with {lang}',
+  'editor.languageAssociationCleared': 'Cleared association for {pattern}',
+  'extensions.addCustomLsp': 'Add Custom LSP',
+  'extensions.customBadge': 'Custom',
+  'extensions.edit': 'Edit',
+  'extensions.delete': 'Delete',
+  'extensions.confirmDelete': 'Confirm Delete',
+  'extensions.logs': 'Logs',
+  'customLsp.addTitle': 'Add Custom Local Stdio LSP',
+  'customLsp.editTitle': 'Edit Custom Local Stdio LSP',
+  'customLsp.modeLabel': 'Configuration mode',
+  'customLsp.modeForm': 'Form',
+  'customLsp.modeJson': 'JSON',
+  'customLsp.presetPlaceholder': 'Quick-fill from 17 presets (Terraform, Zig, Ruby, Gleam...)',
+  'customLsp.presetNoMatch': 'No matching presets or languages.',
+  'customLsp.fieldId': 'Server ID (custom.*)',
+  'customLsp.fieldName': 'Display Name',
+  'customLsp.fieldCommand': 'Command (PATH or absolute path)',
+  'customLsp.fieldArgs': 'Arguments (space separated)',
+  'customLsp.fieldLanguageId': 'LSP Language ID',
+  'customLsp.fieldExtensions': 'Extensions (e.g. .tf, .tfvars)',
+  'customLsp.fieldFilenames': 'Exact Filenames (optional)',
+  'customLsp.fieldRootMarkers': 'Root Markers (e.g. .git, Cargo.toml)',
+  'customLsp.fieldRequireRootMarker': 'Require root marker before starting',
+  'customLsp.builtinCoexistHint':
+    'A built-in LSP already covers this language. Custom LSP runs at higher priority (150) alongside it; you can disable the built-in one if you prefer exclusive results.',
+  'customLsp.testBtn': 'Test Connection',
+  'customLsp.testing': 'Testing...',
+  'customLsp.saving': 'Saving...',
+  'customLsp.testSuccess': 'Handshake succeeded',
+  'customLsp.testFailed': 'Handshake failed',
+  'customLsp.errInvalidId': 'ID must start with "custom." followed by lowercase letters, numbers, dots, underscores, or hyphens.',
+  'customLsp.errRequiredFields': 'Display Name, Language ID, and Command are required.',
+  'customLsp.errExtensionsRequired': 'Provide at least one file extension or exact filename.',
+  'customLsp.errInvalidJson': 'Invalid JSON configuration.',
+  'customLsp.logsTitle': 'LSP Logs — {name}',
+  'customLsp.logsLoading': 'Loading logs...',
+  'customLsp.logsEmpty': 'No stderr or protocol log messages captured yet.',
 } as const;
 
 export type PluginMessageKey = keyof typeof EN_MESSAGES;
@@ -1038,6 +1083,51 @@ const ZH_MESSAGES: Record<PluginMessageKey, string> = {
   'editorExtensions.items.inlineGitBlame.name': '行尾 Git Blame 弱提示',
   'editorExtensions.items.inlineGitBlame.description':
     '在当前光标行尾以克制弱色调展示最近提交者、相对时间与提交摘要。',
+
+  // 语言模式切换与自定义本地 stdio LSP
+  'editor.languageModeTitle': '切换当前文件语言模式',
+  'editor.languageSearchPlaceholder': '搜索语言模式...',
+  'editor.languageAutoDetect': '自动识别（重置）',
+  'editor.languageAssociatePattern': '将 {pattern} 默认关联为 {lang}',
+  'editor.languageClearAssociation': '清除 {pattern} 的默认关联（{lang}）',
+  'editor.languageAssociationSaved': '已将 {pattern} 默认关联为 {lang}',
+  'editor.languageAssociationCleared': '已清除 {pattern} 的默认关联',
+  'extensions.addCustomLsp': '添加自定义 LSP',
+  'extensions.customBadge': '自定义',
+  'extensions.edit': '编辑',
+  'extensions.delete': '删除',
+  'extensions.confirmDelete': '确认删除',
+  'extensions.logs': '日志',
+  'customLsp.addTitle': '添加自定义本地 stdio LSP',
+  'customLsp.editTitle': '编辑自定义本地 stdio LSP',
+  'customLsp.modeLabel': '配置模式',
+  'customLsp.modeForm': '表单',
+  'customLsp.modeJson': 'JSON',
+  'customLsp.presetPlaceholder': '从 17 个预设快速填充（Terraform、Zig、Ruby、Gleam...）',
+  'customLsp.presetNoMatch': '未找到匹配的预设或语言。',
+  'customLsp.fieldId': '服务 ID（需以 custom. 开头）',
+  'customLsp.fieldName': '显示名称',
+  'customLsp.fieldCommand': '可执行命令（PATH 命令名或绝对路径）',
+  'customLsp.fieldArgs': '启动参数（空格分隔）',
+  'customLsp.fieldLanguageId': 'LSP 语言标识（languageId）',
+  'customLsp.fieldExtensions': '文件后缀（如 .tf, .tfvars）',
+  'customLsp.fieldFilenames': '精确文件名（可选，如 Justfile）',
+  'customLsp.fieldRootMarkers': '项目根标记（如 .git, Cargo.toml）',
+  'customLsp.fieldRequireRootMarker': '仅在命中根标记目录时启动',
+  'customLsp.builtinCoexistHint':
+    '当前语言已有内置 LSP，自定义 LSP 将以更高优先级（150）共存运行；如需独占结果可关闭内置项。',
+  'customLsp.testBtn': '测试连接',
+  'customLsp.testing': '测试中...',
+  'customLsp.saving': '保存中...',
+  'customLsp.testSuccess': 'LSP 握手成功',
+  'customLsp.testFailed': 'LSP 握手失败',
+  'customLsp.errInvalidId': 'ID 必须以 custom. 开头，后接小写字母、数字、点、下划线或连字符。',
+  'customLsp.errRequiredFields': '显示名称、语言标识与可执行命令为必填项。',
+  'customLsp.errExtensionsRequired': '请至少填写一个文件后缀或精确文件名。',
+  'customLsp.errInvalidJson': 'JSON 配置格式无效。',
+  'customLsp.logsTitle': 'LSP 日志 — {name}',
+  'customLsp.logsLoading': '正在加载日志...',
+  'customLsp.logsEmpty': '暂未捕获到 stderr 或协议日志。',
 };
 
 export const PLUGIN_I18N_DICTIONARIES: Readonly<
