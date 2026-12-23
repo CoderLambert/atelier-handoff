@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
  * @implementation 装配运行时用例及存储，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-21T03:24:00-08:00
+ * @updated 2026-12-23T05:31:00-08:00
  */
 import { randomBytes } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
@@ -42,6 +42,7 @@ import { createRuntimeGateway } from './runtime/gateway-runtime.js';
 import { createLspRuntime } from './runtime/lsp-runtime.js';
 import { createSessionDeletionRuntime } from './runtime/session-deletion-runtime.js';
 import { createAppLifecycle } from './runtime/app-shutdown.js';
+import { createBranchOrchestrationRuntime } from './runtime/branch-orchestration-runtime.js';
 import { createTicketRuntime } from './runtime/ticket-runtime.js';
 import { createMessageRuntime } from './runtime/message-runtime.js';
 import { createTelegramRuntime } from './runtime/telegram-runtime.js';
@@ -231,6 +232,7 @@ export async function createApp(options: CreateAppOptions) {
     scheduleAlerts: schedulesRuntime.telegramAlerts,
   });
   const ticketsRuntime = createTicketRuntime({ store, worktrees, createRun, runControls, runner });
+  const branchOrchestrationRuntime = createBranchOrchestrationRuntime({ store });
   const deletion = createSessionDeletionRuntime({
     store,
     operations,
@@ -264,6 +266,7 @@ export async function createApp(options: CreateAppOptions) {
         desktopPaired,
         channelRoute: channels?.route,
         ticketRoute: ticketsRuntime.route,
+        branchOrchestrationRoute: branchOrchestrationRuntime.route,
         wakeQueue,
         isShuttingDown,
         agents,
@@ -326,6 +329,7 @@ export async function createApp(options: CreateAppOptions) {
       gateway.dispose(),
       queueScheduler.waitForDrain(),
       scheduleScheduler.stop(),
+      branchOrchestrationRuntime.close(),
       shutdownTerminal(terminals),
       pluginHostServices?.terminal.closeAll(),
       lsp.disposeAll(),

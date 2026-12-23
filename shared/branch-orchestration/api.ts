@@ -1,11 +1,12 @@
 /**
  * @file 定义并行分支编排服务与 HTTP 接口的请求与响应 Zod 契约。
  * @implementation 供服务端 HTTP 路由、服务层与前端 typed API client 共用，保证波次创建、任务编辑、Preflight 校验与云端批量发射的类型一致。
- * @updated 2026-12-23T01:35:00+08:00
+ * @updated 2026-12-23T05:28:00-08:00
  */
 import { z } from 'zod';
 import {
   branchTaskCardSchema,
+  actionableEventSchema,
   branchTaskStatusSchema,
   cloudApprovalRequestSchema,
   cloudBindingSchema,
@@ -188,7 +189,14 @@ export const pollWaveCloudSessionsRequestSchema = z.strictObject({
 });
 export type PollWaveCloudSessionsRequest = z.infer<typeof pollWaveCloudSessionsRequestSchema>;
 
-export const cloudTaskPollResultSchema = z.strictObject({
+export const cloudTaskPollErrorKindSchema = z.enum([
+  'human_controlled',
+  'tab_detached',
+  'transient',
+]);
+export type CloudTaskPollErrorKind = z.infer<typeof cloudTaskPollErrorKindSchema>;
+
+export const cloudTaskPollResultSchema = z.looseObject({
   taskId: z.string(),
   branchName: z.string(),
   previousStatus: branchTaskStatusSchema,
@@ -203,6 +211,11 @@ export const cloudTaskPollResultSchema = z.strictObject({
     .refine((v) => v.startsWith('data:image/png;base64,'), 'Invalid PNG data URL')
     .optional(),
   message: z.string(),
+  digest: z.string().optional(),
+  stopButtonPresent: z.boolean().optional(),
+  inputEditable: z.boolean().optional(),
+  authHost: z.string().optional(),
+  pollErrorKind: cloudTaskPollErrorKindSchema.optional(),
 });
 export type CloudTaskPollResult = z.infer<typeof cloudTaskPollResultSchema>;
 
@@ -312,3 +325,54 @@ export const cleanupMergedTasksResponseSchema = z.strictObject({
   detail: branchWaveDetailSchema,
 });
 export type CleanupMergedTasksResponse = z.infer<typeof cleanupMergedTasksResponseSchema>;
+
+export const activeWaveTaskSummarySchema = z.looseObject({
+  taskId: z.string(),
+  waveId: z.string(),
+  title: z.string(),
+  branchName: z.string(),
+  executor: executorKindSchema,
+  status: branchTaskStatusSchema,
+  tabId: z.string().optional(),
+  sessionUrl: z.string().optional(),
+  commitSha: z.string().optional(),
+  turnCount: z.int().nonnegative(),
+  maxTurns: z.int().min(1),
+  pendingApproval: cloudApprovalRequestSchema.nullable(),
+  stalled: z.boolean(),
+  stalledSince: z.string().nullable().optional(),
+  pausedByHuman: z.boolean(),
+  tabDetached: z.boolean(),
+  lastError: z.string().nullable().optional(),
+  needsAttention: z.boolean(),
+});
+export type ActiveWaveTaskSummary = z.infer<typeof activeWaveTaskSummarySchema>;
+
+export const activeWaveSummarySchema = z.looseObject({
+  waveId: z.string(),
+  projectId: z.string(),
+  title: z.string(),
+  parentBranch: z.string(),
+  status: orchestrationWaveStatusSchema,
+  autoScheduled: z.boolean(),
+  nextPollInSec: z.int().nonnegative().nullable(),
+  unacknowledgedEventCount: z.int().nonnegative(),
+  tasks: z.array(activeWaveTaskSummarySchema),
+});
+export type ActiveWaveSummary = z.infer<typeof activeWaveSummarySchema>;
+
+export const activeBranchWaveSummaryResponseSchema = z.looseObject({
+  projectId: z.string(),
+  autoScheduled: z.boolean(),
+  nextPollInSec: z.int().nonnegative().nullable(),
+  unacknowledgedEventCount: z.int().nonnegative(),
+  waves: z.array(activeWaveSummarySchema),
+  tasksByTabId: z.record(z.string(), activeWaveTaskSummarySchema),
+});
+export type ActiveBranchWaveSummaryResponse = z.infer<typeof activeBranchWaveSummaryResponseSchema>;
+
+export const actionableEventsResponseSchema = z.looseObject({
+  projectId: z.string(),
+  events: z.array(actionableEventSchema),
+});
+export type ActionableEventsResponse = z.infer<typeof actionableEventsResponseSchema>;

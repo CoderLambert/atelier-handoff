@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-21T06:11:00-08:00
+ * @updated 2026-12-23T05:31:00-08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type { SessionDeletion } from '#server/modules/sessions/index.js';
@@ -70,8 +70,6 @@ import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
 import { createCloudSessionRoutes } from './cloud-sessions/routes.js';
-import { createBranchOrchestrationRoutes } from './branch-orchestration/routes.js';
-import { createBranchOrchestrationService } from '#server/modules/branch-orchestration/index.js';
 import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
 import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
@@ -93,6 +91,7 @@ export function buildRuntimeRoutes(deps: {
   desktopPaired: boolean;
   channelRoute?: RouteHandler;
   ticketRoute?: RouteHandler;
+  branchOrchestrationRoute: RouteHandler;
   wakeQueue(): void;
   isShuttingDown(): boolean;
   agents: AgentProfiles;
@@ -135,13 +134,7 @@ export function buildRuntimeRoutes(deps: {
       sessionProjectId: (sessionId) => store.get('sessions', sessionId)?.projectId,
     }),
     createCloudSessionRoutes(),
-    createBranchOrchestrationRoutes(
-      createBranchOrchestrationService({
-        repo: store.repos.branchOrchestration,
-        resolveProjectRoot,
-        resolveWorktreeRoot: () => readWorktreeRootSettings(store).effectiveRoot,
-      }),
-    ),
+    deps.branchOrchestrationRoute,
     createTextEnhancementRoutes(deps.gateway),
     createVoiceRoutes(store),
     createBootstrapRoutes({

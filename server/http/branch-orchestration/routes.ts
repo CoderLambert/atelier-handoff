@@ -1,7 +1,7 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
  * @implementation 提供波次 CRUD、Git Preflight 校验、任务卡编辑/状态流转、云端批量发射，以及 M3 单分支隔离验证、Dry-Run 预合并、Checkpoint 安全合并与回滚接口，全部经共享 Zod schema 严格校验。
- * @updated 2026-12-23T02:08:00+08:00
+ * @updated 2026-12-23T05:31:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -21,7 +21,10 @@ import {
   updateWaveStatusRequestSchema,
   verifyBranchTaskRequestSchema,
 } from '#shared/branch-orchestration/index.js';
-import type { BranchOrchestrationService } from '#server/modules/branch-orchestration/index.js';
+import type {
+  BranchOrchestrationService,
+  BranchWaveScheduler,
+} from '#server/modules/branch-orchestration/index.js';
 import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
@@ -35,9 +38,43 @@ function requireProjectId(url: URL): string {
   return projectId;
 }
 
-export function createBranchOrchestrationRoutes(service: BranchOrchestrationService): RouteHandler {
+export function createBranchOrchestrationRoutes(
+  service: BranchOrchestrationService,
+  options?: {
+    scheduler?: Pick<BranchWaveScheduler, 'getActiveSummary' | 'getActionableEvents'>;
+  },
+): RouteHandler {
   return ({ req, res, method, parts, url }) => {
-    if (parts[0] !== 'api' || parts[1] !== 'branch-orchestration' || parts[2] !== 'waves') {
+    if (parts[0] !== 'api' || parts[1] !== 'branch-orchestration') {
+      return false;
+    }
+
+    // GET /api/branch-orchestration/active-summary?projectId=...
+    if (method === 'GET' && parts.length === 3 && parts[2] === 'active-summary') {
+      const projectId = requireProjectId(url);
+      if (options?.scheduler) {
+        return json(res, options.scheduler.getActiveSummary(projectId));
+      }
+      return json(res, {
+        projectId,
+        autoScheduled: false,
+        nextPollInSec: null,
+        unacknowledgedEventCount: 0,
+        waves: [],
+        tasksByTabId: {},
+      });
+    }
+
+    // GET /api/branch-orchestration/actionable-events?projectId=...
+    if (method === 'GET' && parts.length === 3 && parts[2] === 'actionable-events') {
+      const projectId = requireProjectId(url);
+      return json(res, {
+        projectId,
+        events: options?.scheduler ? options.scheduler.getActionableEvents(projectId) : [],
+      });
+    }
+
+    if (parts[2] !== 'waves') {
       return false;
     }
 

@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
  * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，并复用桌面浏览器 HTTP(S) URL 安全校验。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2026-12-23T05:28:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -158,3 +158,36 @@ export const gitPreflightResultSchema = z.strictObject({
   issues: z.array(gitPreflightIssueSchema),
 });
 export type GitPreflightResult = z.infer<typeof gitPreflightResultSchema>;
+
+export const branchTaskRuntimeMetaSchema = z.looseObject({
+  stalled: z.boolean(),
+  stalledSince: z.string().nullable().optional(),
+  pausedByHuman: z.boolean(),
+  tabDetached: z.boolean(),
+  lastError: z.string().nullable().optional(),
+});
+export type BranchTaskRuntimeMeta = z.infer<typeof branchTaskRuntimeMetaSchema>;
+
+export const actionableEventKindSchema = z.enum([
+  'needs_approval',
+  'needs_human_auth',
+  'ready_for_verify',
+  'failed',
+  'needs_human_review',
+  'stalled',
+]);
+export type ActionableEventKind = z.infer<typeof actionableEventKindSchema>;
+
+export const actionableEventSchema = z.looseObject({
+  id: z.string(),
+  fingerprint: z.string(),
+  kind: actionableEventKindSchema,
+  projectId: z.string(),
+  waveId: z.string(),
+  taskId: z.string(),
+  branchName: z.string(),
+  title: z.string(),
+  message: z.string(),
+  createdAt: z.string(),
+});
+export type ActionableEvent = z.infer<typeof actionableEventSchema>;

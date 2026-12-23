@@ -1,9 +1,9 @@
 /**
  * @file 实现并行分支编排波次与任务卡的类型化 Drizzle SQLite 仓储。
  * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原、跨波次 ID 冲突防护与分支名唯一性错误映射，零手工 SQL。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2026-12-23T05:28:00-08:00
  */
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -140,6 +140,16 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
       .select()
       .from(branchOrchestrationWaves)
       .where(eq(branchOrchestrationWaves.projectId, projectId))
+      .orderBy(desc(branchOrchestrationWaves.updatedAt), asc(branchOrchestrationWaves.id))
+      .all()
+      .map(mapWave);
+  }
+
+  function listActiveWaves(): OrchestrationWave[] {
+    return db
+      .select()
+      .from(branchOrchestrationWaves)
+      .where(ne(branchOrchestrationWaves.status, 'archived'))
       .orderBy(desc(branchOrchestrationWaves.updatedAt), asc(branchOrchestrationWaves.id))
       .all()
       .map(mapWave);
@@ -337,6 +347,7 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     createWaveWithTasks,
     getWave,
     listWavesByProject,
+    listActiveWaves,
     updateWaveStatus,
     deleteWave,
     upsertTask,

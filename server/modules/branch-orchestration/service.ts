@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排工作台的核心业务服务。
  * @implementation 协调波次原子创建、LocalGit 基线 SHA 解析与分支名校验、exclusivePaths 冲突状态自动同步、云端 Git Preflight 门禁以及逐项持久化的云端批量发射。
- * @updated 2026-12-23T01:45:00+08:00
+ * @updated 2026-12-23T05:30:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -58,6 +58,7 @@ import {
 } from './merge-coordinator.js';
 import {
   buildVerificationFailureFeedbackPrompt,
+  classifyBrowserPollError,
   createCloudSessionWatcher,
   remoteApproveLowRiskCloudAction,
   sendCloudFollowUpPrompt,
@@ -93,7 +94,7 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 export interface BranchOrchestrationServiceDeps {
-  readonly repo: BranchOrchestrationRepository;
+  readonly repo: Omit<BranchOrchestrationRepository, 'listActiveWaves'>;
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly resolveWorktreeRoot?: () => string;
   readonly resolveBaseCommit?: (repoPath: string, parentBranch: string) => Promise<string>;
@@ -109,10 +110,24 @@ export interface BranchOrchestrationServiceDeps {
   readonly createDriver?: (options: {
     projectId: string;
     runId: string;
-    allowedOrigins?: string[];
+    allowedOrigins?: readonly string[];
+    writeOrigins?: readonly string[];
+    navigationOrigins?: readonly string[];
   }) => CloudSessionBrowserDriver;
+  readonly hooks?: {
+    readonly onHeavyOpStart?: (projectId: string) => void;
+    readonly onHeavyOpEnd?: (projectId: string) => void;
+    readonly onMutation?: (projectId: string, waveId: string, reason: string) => void;
+  };
   readonly nowMs?: () => number;
   readonly now?: () => string;
+}
+
+export interface PollCloudTasksInternalOptions {
+  readonly includePrefilled?: boolean;
+  readonly skipGitFetch?: boolean;
+  readonly taskStaggerMs?: number;
+  readonly taskTimeoutMs?: number;
 }
 
 async function defaultResolveBaseCommit(repoPath: string, parentBranch: string): Promise<string> {
@@ -152,6 +167,15 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     ((options: { repoPath: string; parentBranch: string }) => runCloudGitPreflight(options));
   const nowMs = deps.nowMs ?? (() => Date.now());
   const now = deps.now ?? (() => new Date(nowMs()).toISOString());
+  const inFlightLaunch = new Set<string>();
+  const hooks = deps.hooks;
+
+  function withHeavyOp<T>(projectId: string, fn: () => Promise<T>): Promise<T> {
+    hooks?.onHeavyOpStart?.(projectId);
+    return fn().finally(() => {
+      hooks?.onHeavyOpEnd?.(projectId);
+    });
+  }
   const watcher = createCloudSessionWatcher({ nowMs });
   const createDriver =
     deps.createDriver ??
@@ -450,32 +474,57 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const taskByBranch = new Map(targets.map((task) => [task.branchName, task]));
     let results: CloudSessionLaunchResultItem[];
 
-    if (deps.launchCloudBatch) {
-      results = await deps.launchCloudBatch(launchTasks, projectId, {
-        staggerMs: input.staggerMs,
-        signal,
-      });
-      const timestamp = now();
-      for (const item of results) {
-        const task = taskByBranch.get(item.branchName);
-        if (task) persistLaunchedItem(task, item, provider, input, timestamp);
+    const lockedTaskIds: string[] = [];
+    for (const task of targets) {
+      if (inFlightLaunch.has(task.id)) {
+        for (const id of lockedTaskIds) inFlightLaunch.delete(id);
+        throw new AppError(
+          'BRANCH_LAUNCH_IN_FLIGHT',
+          `分支任务 ${task.branchName} 正在启动中，请勿重复并发派发。`,
+          409,
+        );
       }
-    } else {
-      const driver = createDesktopBrowserSessionDriver({ projectId, runId: randomUUID() });
-      results = [];
-      for (let i = 0; i < launchTasks.length; i += 1) {
-        signal?.throwIfAborted();
-        if (i > 0 && input.staggerMs > 0) {
-          await sleepWithAbort(input.staggerMs, signal);
-        }
-        const reqTask = launchTasks[i];
-        if (!reqTask) continue;
-        const item = await launchCloudSession(reqTask, driver);
-        results.push(item);
-        const task = taskByBranch.get(item.branchName);
-        if (task) persistLaunchedItem(task, item, provider, input, now());
-      }
+      inFlightLaunch.add(task.id);
+      lockedTaskIds.push(task.id);
     }
+
+    try {
+      if (deps.launchCloudBatch) {
+        results = await deps.launchCloudBatch(launchTasks, projectId, {
+          staggerMs: input.staggerMs,
+          signal,
+        });
+        const timestamp = now();
+        for (const item of results) {
+          const task = taskByBranch.get(item.branchName);
+          if (task) persistLaunchedItem(task, item, provider, input, timestamp);
+        }
+      } else {
+        const driver = createDesktopBrowserSessionDriver({
+          projectId,
+          runId: randomUUID(),
+          writeOrigins: provider.writeOrigins,
+          navigationOrigins: provider.navigationOrigins,
+        });
+        results = [];
+        for (let i = 0; i < launchTasks.length; i += 1) {
+          signal?.throwIfAborted();
+          if (i > 0 && input.staggerMs > 0) {
+            await sleepWithAbort(input.staggerMs, signal);
+          }
+          const reqTask = launchTasks[i];
+          if (!reqTask) continue;
+          const launched = await launchCloudSession(reqTask, driver);
+          const item: CloudSessionLaunchResultItem = { ...launched };
+          results.push(item);
+          const task = taskByBranch.get(item.branchName);
+          if (task) persistLaunchedItem(task, item, provider, input, now());
+        }
+      }
+    } finally {
+      for (const id of lockedTaskIds) inFlightLaunch.delete(id);
+    }
+    hooks?.onMutation?.(projectId, wave.id, 'launch_cloud');
 
     if (wave.status === 'planning' && results.length > 0) {
       deps.repo.updateWaveStatus(projectId, wave.id, 'active', now());
@@ -517,96 +566,101 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     }
 
     deps.repo.updateTaskStatus(wave.id, task.id, 'verifying', now());
+    hooks?.onMutation?.(projectId, wave.id, 'verify_started');
 
-    try {
-      const result = await runBranchPreviewVerification({
-        repoPath,
-        worktreeRoot,
-        baseCommit: task.baseCommit,
-        branchName: task.branchName,
-        remoteBranchName: task.cloudBinding?.remoteBranchName,
-        remoteName: input.remoteName,
-        fetchRemote: input.fetchRemote,
-        exclusivePaths: task.exclusivePaths,
-        sharedAppendPaths: task.sharedAppendPaths,
-        verificationCommands: task.verificationCommands,
-        commandTimeoutMs: input.commandTimeoutMs,
-        signal,
-      });
+    return withHeavyOp(projectId, async () => {
+      try {
+        const result = await runBranchPreviewVerification({
+          repoPath,
+          worktreeRoot,
+          baseCommit: task.baseCommit,
+          branchName: task.branchName,
+          remoteBranchName: task.cloudBinding?.remoteBranchName,
+          remoteName: input.remoteName,
+          fetchRemote: input.fetchRemote,
+          exclusivePaths: task.exclusivePaths,
+          sharedAppendPaths: task.sharedAppendPaths,
+          verificationCommands: task.verificationCommands,
+          commandTimeoutMs: input.commandTimeoutMs,
+          signal,
+        });
 
-      const finishedAt = now();
-      const nextStatus: BranchTaskStatus = result.ok
-        ? 'verified'
-        : result.outOfScopeFiles.length > 0
-          ? 'needs_human_review'
-          : 'failed';
-      const updatedTask: BranchTaskCard = {
-        ...task,
-        status: nextStatus,
-        gitState: {
-          latestCommit: result.headCommit,
-          aheadOfParent: task.gitState?.aheadOfParent ?? 0,
-          behindParent: task.gitState?.behindParent ?? 0,
-          outOfScopeFiles: result.outOfScopeFiles,
-          lastFetchedAt: finishedAt,
-        },
-        updatedAt: finishedAt,
-      };
-      deps.repo.upsertTask(updatedTask);
+        const finishedAt = now();
+        const nextStatus: BranchTaskStatus = result.ok
+          ? 'verified'
+          : result.outOfScopeFiles.length > 0
+            ? 'needs_human_review'
+            : 'failed';
+        const updatedTask: BranchTaskCard = {
+          ...task,
+          status: nextStatus,
+          gitState: {
+            latestCommit: result.headCommit,
+            aheadOfParent: task.gitState?.aheadOfParent ?? 0,
+            behindParent: task.gitState?.behindParent ?? 0,
+            outOfScopeFiles: result.outOfScopeFiles,
+            lastFetchedAt: finishedAt,
+          },
+          updatedAt: finishedAt,
+        };
+        deps.repo.upsertTask(updatedTask);
 
-      let finalTask = updatedTask;
-      let feedbackSent: boolean | undefined;
-      let feedbackError: string | undefined;
+        let finalTask = updatedTask;
+        let feedbackSent: boolean | undefined;
+        let feedbackError: string | undefined;
 
-      if (
-        !result.ok &&
-        input.autoFeedbackOnFailure &&
-        updatedTask.executor === 'cloud-web' &&
-        updatedTask.cloudBinding?.tabId
-      ) {
-        if (updatedTask.cloudBinding.turnCount >= updatedTask.cloudBinding.maxTurns) {
-          finalTask = {
-            ...updatedTask,
-            status: 'needs_human_review',
-            updatedAt: now(),
-          };
-          deps.repo.upsertTask(finalTask);
-          feedbackSent = false;
-        } else {
-          try {
-            const promptText = buildVerificationFailureFeedbackPrompt({
-              branchName: updatedTask.branchName,
-              exclusivePaths: updatedTask.exclusivePaths,
-              commandResults: result.commandResults,
-              outOfScopeFiles: result.outOfScopeFiles,
-            });
-            await sendTaskFollowUp(projectId, wave.id, updatedTask.id, { promptText }, signal);
-            finalTask = deps.repo.getTask(wave.id, updatedTask.id) ?? updatedTask;
-            feedbackSent = true;
-          } catch (fbError) {
-            if (signal?.aborted) throw fbError;
+        if (
+          !result.ok &&
+          input.autoFeedbackOnFailure &&
+          updatedTask.executor === 'cloud-web' &&
+          updatedTask.cloudBinding?.tabId
+        ) {
+          if (updatedTask.cloudBinding.turnCount >= updatedTask.cloudBinding.maxTurns) {
+            finalTask = {
+              ...updatedTask,
+              status: 'needs_human_review',
+              updatedAt: now(),
+            };
+            deps.repo.upsertTask(finalTask);
             feedbackSent = false;
-            feedbackError = fbError instanceof Error ? fbError.message : String(fbError);
+          } else {
+            try {
+              const promptText = buildVerificationFailureFeedbackPrompt({
+                branchName: updatedTask.branchName,
+                exclusivePaths: updatedTask.exclusivePaths,
+                commandResults: result.commandResults,
+                outOfScopeFiles: result.outOfScopeFiles,
+              });
+              await sendTaskFollowUp(projectId, wave.id, updatedTask.id, { promptText }, signal);
+              finalTask = deps.repo.getTask(wave.id, updatedTask.id) ?? updatedTask;
+              feedbackSent = true;
+            } catch (fbError) {
+              if (signal?.aborted) throw fbError;
+              feedbackSent = false;
+              feedbackError = fbError instanceof Error ? fbError.message : String(fbError);
+            }
           }
         }
-      }
 
-      return {
-        ok: result.ok,
-        task: finalTask,
-        detail: buildWaveDetail(requireWave(projectId, wave.id)),
-        headCommit: result.headCommit,
-        changedFiles: result.changedFiles,
-        outOfScopeFiles: result.outOfScopeFiles,
-        lockfileChanged: result.lockfileChanged,
-        commandResults: result.commandResults,
-        ...(feedbackSent !== undefined ? { feedbackSent } : {}),
-        ...(feedbackError !== undefined ? { feedbackError } : {}),
-      };
-    } catch (error) {
-      deps.repo.updateTaskStatus(wave.id, task.id, 'failed', now());
-      throw error;
-    }
+        return {
+          ok: result.ok,
+          task: finalTask,
+          detail: buildWaveDetail(requireWave(projectId, wave.id)),
+          headCommit: result.headCommit,
+          changedFiles: result.changedFiles,
+          outOfScopeFiles: result.outOfScopeFiles,
+          lockfileChanged: result.lockfileChanged,
+          commandResults: result.commandResults,
+          ...(feedbackSent !== undefined ? { feedbackSent } : {}),
+          ...(feedbackError !== undefined ? { feedbackError } : {}),
+        };
+      } catch (error) {
+        deps.repo.updateTaskStatus(wave.id, task.id, 'failed', now());
+        throw error;
+      } finally {
+        hooks?.onMutation?.(projectId, wave.id, 'verify_finished');
+      }
+    });
   }
 
   async function dryRunMergeWave(
@@ -618,37 +672,39 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const repoPath = requireProjectRoot(projectId);
     const worktreeRoot = requireWorktreeRoot();
     const wave = requireWave(projectId, waveId);
-    const allTasks = deps.repo.listTasksByWave(wave.id);
-    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
-    const targets = allTasks
-      .filter((task) => {
-        if (task.status === 'closed' || task.status === 'merged') return false;
-        if (requestedIds !== null) return requestedIds.has(task.id);
-        return task.status === 'verified';
-      })
-      .map((task) => ({
-        taskId: task.id,
-        branchName: task.branchName,
-        remoteBranchName: task.cloudBinding?.remoteBranchName,
-      }));
+    return withHeavyOp(projectId, async () => {
+      const allTasks = deps.repo.listTasksByWave(wave.id);
+      const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+      const targets = allTasks
+        .filter((task) => {
+          if (task.status === 'closed' || task.status === 'merged') return false;
+          if (requestedIds !== null) return requestedIds.has(task.id);
+          return task.status === 'verified';
+        })
+        .map((task) => ({
+          taskId: task.id,
+          branchName: task.branchName,
+          remoteBranchName: task.cloudBinding?.remoteBranchName,
+        }));
 
-    if (targets.length === 0) {
-      throw new AppError(
-        'BRANCH_NO_VERIFIED_TASKS',
-        '当前波次没有已通过单分支验证的可预合并任务。',
-        409,
-      );
-    }
+      if (targets.length === 0) {
+        throw new AppError(
+          'BRANCH_NO_VERIFIED_TASKS',
+          '当前波次没有已通过单分支验证的可预合并任务。',
+          409,
+        );
+      }
 
-    return runDryRunMergeWave({
-      repoPath,
-      worktreeRoot,
-      parentBranch: wave.parentBranch,
-      remoteName: input.remoteName,
-      targets,
-      runIntegrationCommands: input.runIntegrationCommands,
-      commandTimeoutMs: input.commandTimeoutMs,
-      signal,
+      return runDryRunMergeWave({
+        repoPath,
+        worktreeRoot,
+        parentBranch: wave.parentBranch,
+        remoteName: input.remoteName,
+        targets,
+        runIntegrationCommands: input.runIntegrationCommands,
+        commandTimeoutMs: input.commandTimeoutMs,
+        signal,
+      });
     });
   }
 
@@ -661,76 +717,80 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const repoPath = requireProjectRoot(projectId);
     const worktreeRoot = requireWorktreeRoot();
     const wave = requireWave(projectId, waveId);
-    const allTasks = deps.repo.listTasksByWave(wave.id);
-    const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
-    const targets = allTasks.filter((task) => {
-      if (task.status === 'closed' || task.status === 'merged') return false;
-      if (requestedIds !== null) {
-        return requestedIds.has(task.id) && (input.allowNonVerified || task.status === 'verified');
-      }
-      return task.status === 'verified';
-    });
-
-    if (targets.length === 0) {
-      throw new AppError(
-        'BRANCH_NO_VERIFIED_TASKS',
-        '没有已通过单分支验证的可合并任务；请先完成单分支验收。',
-        409,
-      );
-    }
-
-    const previousCheckpoint = wave.checkpointCommit ?? null;
-    deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now());
-
-    try {
-      const merged = await mergeWaveToParent({
-        repoPath,
-        worktreeRoot,
-        parentBranch: wave.parentBranch,
-        remoteName: input.remoteName,
-        targets: targets.map((task) => ({
-          taskId: task.id,
-          branchName: task.branchName,
-          remoteBranchName: task.cloudBinding?.remoteBranchName,
-        })),
-        onCheckpointRecorded: (checkpointCommit) => {
-          deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now(), checkpointCommit);
-        },
-        signal,
+    return withHeavyOp(projectId, async () => {
+      const allTasks = deps.repo.listTasksByWave(wave.id);
+      const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
+      const targets = allTasks.filter((task) => {
+        if (task.status === 'closed' || task.status === 'merged') return false;
+        if (requestedIds !== null) {
+          return (
+            requestedIds.has(task.id) && (input.allowNonVerified || task.status === 'verified')
+          );
+        }
+        return task.status === 'verified';
       });
 
-      const timestamp = now();
-      for (const taskId of merged.mergedTaskIds) {
-        deps.repo.updateTaskStatus(wave.id, taskId, 'merged', timestamp);
+      if (targets.length === 0) {
+        throw new AppError(
+          'BRANCH_NO_VERIFIED_TASKS',
+          '没有已通过单分支验证的可合并任务；请先完成单分支验收。',
+          409,
+        );
       }
 
-      const remainingActive = deps.repo
-        .listTasksByWave(wave.id)
-        .filter((t) => t.status !== 'closed' && t.status !== 'merged');
-      deps.repo.updateWaveStatus(
-        projectId,
-        wave.id,
-        remainingActive.length === 0 ? 'merged' : 'active',
-        timestamp,
-        merged.checkpointCommit,
-      );
+      const previousCheckpoint = wave.checkpointCommit ?? null;
+      deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now());
 
-      return {
-        ...merged,
-        detail: buildWaveDetail(requireWave(projectId, wave.id)),
-      };
-    } catch (error) {
-      const recoveryFailed =
-        error instanceof AppError && error.code === 'GIT_PARTIAL_MERGE_RECOVERY_FAILED';
-      deps.repo.updateWaveStatus(
-        projectId,
-        wave.id,
-        'active',
-        now(),
-        recoveryFailed ? undefined : previousCheckpoint,
-      );
-      throw error;
-    }
+      try {
+        const merged = await mergeWaveToParent({
+          repoPath,
+          worktreeRoot,
+          parentBranch: wave.parentBranch,
+          remoteName: input.remoteName,
+          targets: targets.map((task) => ({
+            taskId: task.id,
+            branchName: task.branchName,
+            remoteBranchName: task.cloudBinding?.remoteBranchName,
+          })),
+          onCheckpointRecorded: (checkpointCommit) => {
+            deps.repo.updateWaveStatus(projectId, wave.id, 'verifying', now(), checkpointCommit);
+          },
+          signal,
+        });
+
+        const timestamp = now();
+        for (const taskId of merged.mergedTaskIds) {
+          deps.repo.updateTaskStatus(wave.id, taskId, 'merged', timestamp);
+        }
+
+        const remainingActive = deps.repo
+          .listTasksByWave(wave.id)
+          .filter((t) => t.status !== 'closed' && t.status !== 'merged');
+        deps.repo.updateWaveStatus(
+          projectId,
+          wave.id,
+          remainingActive.length === 0 ? 'merged' : 'active',
+          timestamp,
+          merged.checkpointCommit,
+        );
+
+        return {
+          ...merged,
+          detail: buildWaveDetail(requireWave(projectId, wave.id)),
+        };
+      } catch (error) {
+        const recoveryFailed =
+          error instanceof AppError && error.code === 'GIT_PARTIAL_MERGE_RECOVERY_FAILED';
+        deps.repo.updateWaveStatus(
+          projectId,
+          wave.id,
+          'active',
+          now(),
+          recoveryFailed ? undefined : previousCheckpoint,
+        );
+        throw error;
+      }
+    });
   }
 
   async function rollbackWaveMerge(
@@ -771,6 +831,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     waveId: string,
     input: PollWaveCloudSessionsRequest = {},
     signal?: AbortSignal,
+    internal?: PollCloudTasksInternalOptions,
   ): Promise<PollWaveCloudSessionsResponse> {
     const wave = requireWave(projectId, waveId);
     const repoPath = deps.resolveProjectRoot(projectId) ?? undefined;
@@ -782,23 +843,43 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       return (
         task.status === 'running' ||
         task.status === 'needs_approval' ||
-        task.status === 'needs_human_auth'
+        task.status === 'needs_human_auth' ||
+        (Boolean(internal?.includePrefilled) && task.status === 'prefilled')
       );
     });
 
     const results: PollWaveCloudSessionsResponse['results'] = [];
-    for (const task of targets) {
+    for (let idx = 0; idx < targets.length; idx += 1) {
+      const task = targets[idx];
+      if (!task) continue;
       signal?.throwIfAborted();
+      if (idx > 0 && internal?.taskStaggerMs && internal.taskStaggerMs > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, internal.taskStaggerMs));
+        signal?.throwIfAborted();
+      }
       const binding = task.cloudBinding;
       if (!binding?.tabId) continue;
       const provider = cloudSessionProviders.get(binding.providerId);
       if (!provider) continue;
+      let taskAbort: AbortController | null = null;
+      let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
       try {
-        const allowedOrigins = [new URL(binding.entryUrl).origin];
+        let pollSignal = signal;
+        if (internal?.taskTimeoutMs && internal.taskTimeoutMs > 0) {
+          taskAbort = new AbortController();
+          const onOuterAbort = () => taskAbort?.abort(signal?.reason);
+          signal?.addEventListener('abort', onOuterAbort, { once: true });
+          timeoutHandle = setTimeout(() => {
+            taskAbort?.abort(new Error('单任务巡检超时'));
+          }, internal.taskTimeoutMs);
+          pollSignal = taskAbort.signal;
+        }
         const driver = createDriver({
           projectId,
           runId: randomUUID(),
-          allowedOrigins,
+          allowedOrigins: [...provider.navigationOrigins],
+          writeOrigins: [...provider.writeOrigins],
+          navigationOrigins: [...provider.navigationOrigins],
         });
 
         const outcome = await watcher.pollTask({
@@ -809,7 +890,8 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           remoteName: input.remoteName,
           settleMs: input.settleMs,
           captureThumbnail: input.captureThumbnails,
-          signal,
+          skipGitFetch: internal?.skipGitFetch,
+          signal: pollSignal,
         });
 
         const timestamp = now();
@@ -848,9 +930,16 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           pendingApproval: outcome.pendingApproval,
           ...(outcome.thumbnailDataUrl ? { thumbnailDataUrl: outcome.thumbnailDataUrl } : {}),
           message: outcome.message,
+          ...(outcome.digest ? { digest: outcome.digest } : {}),
+          ...(outcome.stopButtonPresent !== undefined
+            ? { stopButtonPresent: outcome.stopButtonPresent }
+            : {}),
+          ...(outcome.inputEditable !== undefined ? { inputEditable: outcome.inputEditable } : {}),
+          ...(outcome.authHost ? { authHost: outcome.authHost } : {}),
         });
       } catch (error) {
         if (signal?.aborted) throw error;
+        const pollErrorKind = classifyBrowserPollError(error);
         results.push({
           taskId: task.id,
           branchName: task.branchName,
@@ -859,8 +948,14 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
           settled: false,
           settledDurationMs: 0,
           pendingApproval: task.pendingApproval ?? null,
-          message: `采样失败（已隔离，不影响同波次其他标签）：${error instanceof Error ? error.message : String(error)}`,
+          message:
+            pollErrorKind === 'human_controlled'
+              ? '浏览器由用户控制，后台采样已暂停。'
+              : `采样失败（已隔离，不影响同波次其他标签）：${error instanceof Error ? error.message : String(error)}`,
+          pollErrorKind,
         });
+      } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
       }
     }
 
@@ -902,7 +997,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     const driver = createDriver({
       projectId,
       runId: randomUUID(),
-      allowedOrigins: [new URL(task.cloudBinding.entryUrl).origin],
+      allowedOrigins: [...provider.writeOrigins],
+      writeOrigins: [...provider.writeOrigins],
+      navigationOrigins: [...provider.navigationOrigins],
     });
 
     const sent = await sendCloudFollowUpPrompt({
@@ -928,6 +1025,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       updatedAt: timestamp,
     });
 
+    hooks?.onMutation?.(projectId, wave.id, 'follow_up');
     return {
       taskId: task.id,
       status: 'running',

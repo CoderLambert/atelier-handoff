@@ -77,6 +77,9 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       const w = waves.get(waveId);
       return w && w.projectId === projectId ? structuredClone(w) : undefined;
     },
+    listActiveWaves() {
+      return [...waves.values()].filter((w) => w.status !== 'archived');
+    },
     listWavesByProject(projectId) {
       return [...waves.values()]
         .filter((w) => w.projectId === projectId)

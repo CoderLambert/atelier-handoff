@@ -1,12 +1,13 @@
 /**
  * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）、语义审批指纹提取与多轮追问回灌。
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），零持久化瞬态 AXTree ref；检测登录墙与审批控件冒泡，稳态后通过受控 fetchRemoteBranch 检查远端新 commit 并推进到 ready_for_verify，同时支持低频 CDP 缩略图采样与受 maxTurns 保护的追问回灌。
- * @updated 2026-12-23T02:30:00+08:00
+ * @updated 2026-12-23T05:30:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import type {
   BranchTaskCard,
+  CloudTaskPollErrorKind,
   BranchTaskStatus,
   CloudApprovalAction,
   CloudApprovalRequest,
@@ -18,9 +19,10 @@ import type {
   CloudSessionProvider,
 } from '#server/modules/cloud-sessions/index.js';
 import {
+  inspectEditablePromptState,
   parseSnapshotFirstRef,
   parseSnapshotUrl,
-} from '#server/modules/cloud-sessions/launcher.js';
+} from '#server/modules/cloud-sessions/index.js';
 import { fetchRemoteBranch } from './preview-runner.js';
 
 export const DEFAULT_SETTLE_MS = 10_000;
@@ -139,6 +141,61 @@ export function extractApprovalRequestFromSnapshot(
   };
 }
 
+export function classifyBrowserPollError(error: unknown): CloudTaskPollErrorKind {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  if (msg.includes('浏览器由用户控制') || /controlled by (?:the )?user/i.test(msg)) {
+    return 'human_controlled';
+  }
+  if (
+    msg.includes('该标签不属于当前项目') ||
+    msg.includes('tab does not belong') ||
+    msg.includes('标签页已关闭')
+  ) {
+    return 'tab_detached';
+  }
+  return 'transient';
+}
+
+function extractHost(rawUrl: string | undefined): string | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    return new URL(rawUrl).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+function detectStopButtonInFullSnap(snapText: string, provider: CloudSessionProvider): boolean {
+  const queries = provider.stopButtonFindQueries ?? [
+    { role: 'button', name: '停止' },
+    { role: 'button', name: 'Stop' },
+  ];
+  const lines = snapText.split('\n');
+  for (const line of lines) {
+    if (line.includes('[disabled]')) continue;
+    const m = /^\s*-\s*button\s+"([^"]+)"/i.exec(line);
+    if (!m?.[1]) continue;
+    const label = m[1].toLowerCase();
+    for (const q of queries) {
+      if (q.name && label.includes(q.name.toLowerCase())) return true;
+    }
+  }
+  return false;
+}
+
+function detectEditableInputInFullSnap(snapText: string): boolean {
+  for (const line of snapText.split('\n')) {
+    if (line.includes('[disabled]') || line.includes('[readonly]')) continue;
+    if (
+      line.includes('[editable]') &&
+      /-\s*(?:textbox|searchbox|combobox|paragraph|generic)/i.test(line)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export interface PollCloudTaskInput {
   readonly task: BranchTaskCard;
   readonly provider: CloudSessionProvider;
@@ -147,6 +204,7 @@ export interface PollCloudTaskInput {
   readonly remoteName?: string;
   readonly settleMs?: number;
   readonly captureThumbnail?: boolean;
+  readonly skipGitFetch?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -163,6 +221,9 @@ export interface PollCloudTaskOutcome {
   readonly pendingApproval: CloudApprovalRequest | null;
   readonly thumbnailDataUrl?: string;
   readonly message: string;
+  readonly stopButtonPresent?: boolean;
+  readonly inputEditable?: boolean;
+  readonly authHost?: string;
 }
 
 interface SettleTrackerEntry {
@@ -247,6 +308,7 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
         settled: false,
         settledDurationMs: 0,
         sessionUrl,
+        authHost: extractHost(currentUrl),
         pendingApproval: null,
         thumbnailDataUrl,
         message: '检测到登录/验证跳转，等待人工完成登录。',
@@ -271,34 +333,21 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
       };
     }
 
-    // 4. Conservative 3-signal settling check:
-    //    (a) Stop button absent
-    const stopQueries = provider.stopButtonFindQueries ?? [
-      { role: 'button', name: '停止生成' },
-      { role: 'button', name: 'Stop' },
-    ];
-    let stopButtonPresent = false;
-    for (const find of stopQueries) {
-      const res = await driver.invoke(
-        { name: 'browser_snapshot', tabId, args: { find } },
-        input.signal,
-      );
-      if (parseSnapshotFirstRef(res.text ?? '')) {
-        stopButtonPresent = true;
-        break;
-      }
-    }
-
-    //    (b) Editable input box present
-    let inputEditable = false;
+    // 4. Conservative 3-signal settling check (fullSnap-first to keep AXTree calls to 1-3):
+    //    (a) Stop button presence
+    let stopButtonPresent = detectStopButtonInFullSnap(snapText, provider);
     if (!stopButtonPresent) {
-      for (const find of provider.inputFindQueries) {
+      const stopQueries = provider.stopButtonFindQueries ?? [
+        { role: 'button', name: '停止' },
+        { role: 'button', name: 'Stop' },
+      ];
+      for (const find of stopQueries) {
         const res = await driver.invoke(
           { name: 'browser_snapshot', tabId, args: { find } },
           input.signal,
         );
         if (parseSnapshotFirstRef(res.text ?? '')) {
-          inputEditable = true;
+          stopButtonPresent = true;
           break;
         }
       }
@@ -306,6 +355,62 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
 
     const normalized = normalizeSnapshotForDigest(snapText);
     const digest = hashSnapshotDigest(normalized);
+
+    // Safe prefilled probe: NEVER enter 3-signal 10s settling; only promote to running when stop button or concrete sessionUrl appears
+    if (task.status === 'prefilled') {
+      const hasNewSessionUrl = Boolean(sessionUrl && sessionUrl !== task.cloudBinding?.sessionUrl);
+      if (stopButtonPresent || hasNewSessionUrl) {
+        trackers.delete(task.id);
+        return {
+          taskId: task.id,
+          branchName: task.branchName,
+          previousStatus: task.status,
+          status: 'running',
+          settled: false,
+          settledDurationMs: 0,
+          digest,
+          sessionUrl,
+          stopButtonPresent,
+          inputEditable: !stopButtonPresent,
+          pendingApproval: null,
+          thumbnailDataUrl,
+          message: '检测到用户已发送预填 Prompt，自动转为运行跟踪中。',
+        };
+      }
+      return {
+        taskId: task.id,
+        branchName: task.branchName,
+        previousStatus: task.status,
+        status: 'prefilled',
+        settled: false,
+        settledDurationMs: 0,
+        digest,
+        sessionUrl,
+        stopButtonPresent: false,
+        inputEditable: true,
+        pendingApproval: null,
+        thumbnailDataUrl,
+        message: '任务仍处于预填草稿状态，等待发送。',
+      };
+    }
+
+    //    (b) Editable input box present (check fullSnap first, fallback to single find query)
+    let inputEditable = false;
+    if (!stopButtonPresent) {
+      inputEditable = detectEditableInputInFullSnap(snapText);
+      if (!inputEditable) {
+        for (const find of provider.inputFindQueries) {
+          const res = await driver.invoke(
+            { name: 'browser_snapshot', tabId, args: { find } },
+            input.signal,
+          );
+          if (parseSnapshotFirstRef(res.text ?? '')) {
+            inputEditable = true;
+            break;
+          }
+        }
+      }
+    }
 
     if (stopButtonPresent || !inputEditable) {
       trackers.delete(task.id);
@@ -318,6 +423,8 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
         settledDurationMs: 0,
         digest,
         sessionUrl,
+        stopButtonPresent,
+        inputEditable,
         pendingApproval: null,
         thumbnailDataUrl,
         message: stopButtonPresent ? '云端会话正在生成中。' : '输入框暂不可编辑，继续等待。',
@@ -362,7 +469,7 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
 
     // Settled! Check remote branch for new commits if repoPath is available
     let newCommit: string | undefined;
-    if (input.repoPath) {
+    if (input.repoPath && !input.skipGitFetch) {
       const remoteName = (input.remoteName ?? 'origin').trim();
       const targetBranch = (task.cloudBinding?.remoteBranchName ?? task.branchName).trim();
       try {
@@ -504,19 +611,28 @@ export async function sendCloudFollowUpPrompt(options: {
     );
   }
 
-  await options.driver.invoke(
-    {
-      name: 'browser_type',
-      tabId: options.tabId,
-      args: {
-        ref: inputRef,
-        text: trimmedPrompt,
-        clear: true,
-        submit: false,
-      },
-    },
+  const promptState = await inspectEditablePromptState(
+    options.driver,
+    options.tabId,
+    inputRef,
+    trimmedPrompt,
     options.signal,
   );
+  if (promptState !== 'already_present') {
+    await options.driver.invoke(
+      {
+        name: 'browser_type',
+        tabId: options.tabId,
+        args: {
+          ref: inputRef,
+          text: trimmedPrompt,
+          clear: true,
+          submit: false,
+        },
+      },
+      options.signal,
+    );
+  }
 
   // Give SPA frameworks a short tick to enable the Send button after Input.insertText.
   await delayWithAbort(options.postTypeDelayMs ?? 250, options.signal);
