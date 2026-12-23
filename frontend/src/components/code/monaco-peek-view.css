@@ -1,73 +1,131 @@
 /**
- * @file 统一美化 Monaco 内联 Peek 视图（引用 / 定义 / 实现 / 类型定义）的视觉层次与主题质感。
- * @implementation 覆盖标题栏间距、计数徽章圆角、预览与结果树分割线及轻阴影，适配全部 6 套明暗宿主主题。
- * @updated 2026-12-23T08:28:00-08:00
+ * @file 统一美化 Monaco 内联 Peek 视图（引用 / 定义 / 实现 / 类型定义）的浮层卡片质感与阅读比例。
+ * @implementation 配合 monaco-peek-layout.ts 的留白宽度与 54/46 分栏，将 Peek 视图重塑为柔和圆角浮层卡片，优化标题栏、代码预览与引用列表行的留白与层次，适配全部 6 套明暗宿主主题。
+ * @updated 2026-12-23T08:59:00-08:00
  */
 
-.monaco-editor .zone-widget .peekview-widget {
-  border-radius: 6px;
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget {
+  border: 1px solid var(--ui-border, rgba(148, 163, 184, 0.32)) !important;
+  border-radius: 10px;
   overflow: hidden;
   box-shadow:
-    0 10px 26px -10px color-mix(in srgb, var(--ui-foreground, #111827) 18%, transparent),
-    0 2px 6px -2px color-mix(in srgb, var(--ui-foreground, #111827) 8%, transparent);
+    0 16px 36px -14px color-mix(in srgb, var(--ui-foreground, #0f172a) 20%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--ui-foreground, #0f172a) 10%, transparent);
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head {
-  height: 30px !important;
-  line-height: 30px !important;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--ui-border, rgba(148, 163, 184, 0.25));
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .head {
+  height: 34px !important;
+  line-height: 34px !important;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--ui-border, rgba(148, 163, 184, 0.24));
   font-family: var(--font-sans, inherit);
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head .peekview-title {
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .head .peekview-title {
+  margin-left: 0 !important;
   gap: 6px;
+  align-items: center;
   font-size: 12px;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .filename {
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .head
+  .peekview-title
+  .filename {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .dirname {
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .head
+  .peekview-title
+  .dirname {
+  margin-left: 2px;
+  opacity: 0.65;
+  font-size: 11.5px;
+}
+
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .head .peekview-title .meta {
   opacity: 0.72;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .meta {
-  opacity: 0.78;
-  font-size: 11.5px;
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .head
+  .peekview-title
+  .meta:not(:empty)::before {
+  content: '·';
+  padding: 0 5px;
+  opacity: 0.6;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .head .peekview-actions .action-label {
-  border-radius: 4px;
-  width: 22px;
-  height: 22px;
-  line-height: 22px;
-  transition: background-color 120ms ease;
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .head
+  .peekview-actions
+  .action-label {
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .body .tree {
-  border-left: 1px solid var(--ui-border, rgba(148, 163, 184, 0.25));
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body {
+  border-top: none !important;
+}
+
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body .preview.inline {
+  padding-top: 2px;
+}
+
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body .tree {
+  border-left: 1px solid var(--ui-border, rgba(148, 163, 184, 0.24));
   font-family: var(--font-sans, inherit);
 }
 
-.monaco-editor .zone-widget .peekview-widget > .body .tree .monaco-list-row {
-  border-radius: 4px;
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body .tree .monaco-list-row {
+  border-radius: 6px;
+  padding-right: 6px;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .body .tree .reference-file {
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body .tree .reference-file {
   font-weight: 600;
   font-size: 12px;
+  letter-spacing: -0.005em;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .body .tree .reference {
+.monaco-editor .zone-widget.reference-zone-widget .peekview-widget > .body .tree .reference {
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 11.5px;
 }
 
-.monaco-editor .zone-widget .peekview-widget > .body .tree .monaco-count-badge {
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .body
+  .tree
+  .reference
+  .highlight {
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.monaco-editor
+  .zone-widget.reference-zone-widget
+  .peekview-widget
+  > .body
+  .tree
+  .monaco-count-badge {
   border-radius: 9999px;
   font-size: 10.5px;
   font-weight: 600;

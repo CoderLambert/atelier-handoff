@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 与 @monaco-editor/react 的懒加载可编辑代码编辑器实现。
  * @implementation 离线加载本地 Monaco，同步宿主 6 套主题，接入后端多 LSP 诊断/定义/引用/Hover/补全桥接、MonacoExtensionHost 前端扩展热插拔以及 Cmd/Ctrl+S 只读保护保存。
- * @updated 2026-12-23T04:05:00-08:00
+ * @updated 2026-12-23T08:59:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
@@ -26,6 +26,7 @@ import { ATELIER_MONACO_THEME_NAME, observeAtelierMonacoTheme } from './monaco-t
 import { buildAtelierModelUri, isExternalVirtualPath } from './monaco-uri';
 import { ensureShikiLanguageHighlighter, isShikiFallbackLanguage } from './shiki-monaco';
 import { formatLspDocument, readProjectFileContent } from '@/api/lsp';
+import { registerAtelierTextModelServiceDelegate } from './monaco-peek-layout';
 import { createAtelierTextModelService, parseAtelierModelUri } from './monaco-text-model-service';
 import { hostToastStore } from '@components/ui/toast-store';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
@@ -909,6 +910,11 @@ export default function CodeEditorMonaco({
       }),
     };
   }, [monacoInstance]);
+
+  useEffect(
+    () => registerAtelierTextModelServiceDelegate(editorOverrideServices.textModelService),
+    [editorOverrideServices],
+  );
 
   return (
     <div

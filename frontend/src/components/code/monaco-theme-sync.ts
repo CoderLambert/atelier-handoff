@@ -1,7 +1,7 @@
 /**
  * @file 将 Atelier 宿主 6 套内置明暗主题的语义 CSS 变量实时同步为 Monaco 编辑器主题。
  * @implementation 读取 documentElement 计算后的 --ui-* 令牌并安全规范化为 Monaco 要求的 #RRGGBB[AA] 十六进制色值，监听 class / data-theme / style 变更自动刷新，并将右键菜单所需的 --vscode-* 自定义属性同步到 :root 以穿透 Shadow DOM。
- * @updated 2026-12-21T01:48:00-08:00
+ * @updated 2026-12-23T08:59:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -238,7 +238,7 @@ export function buildMonacoThemeData(
       'editorError.foreground': palette.destructive,
       'editorWarning.foreground': palette.warning,
       'editorBracketMatch.border': hexWithAlpha(palette.primary, 0.65),
-      'peekView.border': hexWithAlpha(palette.primary, palette.isDark ? 0.52 : 0.38),
+      'peekView.border': palette.border,
       'peekViewTitle.background': palette.muted,
       'peekViewTitleLabel.foreground': palette.foreground,
       'peekViewTitleDescription.foreground': palette.mutedForeground,
