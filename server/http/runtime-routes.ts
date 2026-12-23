@@ -69,6 +69,7 @@ import { readWorktreeRootSettings, updateWorktreeRootSettings } from '#server/mo
 import { createSettingsRoutes } from './settings/routes.js';
 import { createSkillRoutes } from './skills/routes.js';
 import { createTerminalRoutes } from './terminal/routes.js';
+import { createCloudSessionRoutes } from './cloud-sessions/routes.js';
 import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
 import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
@@ -131,6 +132,7 @@ export function buildRuntimeRoutes(deps: {
       isPluginEnabled: (pluginId, projectId) => deps.pluginLifecycle.isEnabled(pluginId, projectId),
       sessionProjectId: (sessionId) => store.get('sessions', sessionId)?.projectId,
     }),
+    createCloudSessionRoutes(),
     createTextEnhancementRoutes(deps.gateway),
     createVoiceRoutes(store),
     createBootstrapRoutes({

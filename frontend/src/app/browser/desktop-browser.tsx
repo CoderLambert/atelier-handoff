@@ -19,6 +19,7 @@ import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, Settings, X } from 'lucide-react';
 import { BrowserDownloads } from './downloads';
+import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BrowserVimiumSettings } from './vimium-settings';
 import { deriveDesktopBrowserStatus } from './desktop-browser-status';
 import { useDesktopBrowser, useDesktopBrowserPanelActions } from './use-desktop-browser';
@@ -196,7 +197,15 @@ export function DesktopBrowser({
           <Plus data-icon="inline-start" aria-hidden="true" />
         </Button>
         {bridge ? (
-          <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />
+          <>
+            <CloudSessionLauncherDialog
+              key={`cloud-${projectId}`}
+              projectId={projectId}
+              state={state}
+              bridge={bridge}
+            />
+            <BrowserDownloads key={projectId} projectId={projectId} state={state} bridge={bridge} />
+          </>
         ) : null}
         <Dialog>
           <DialogTrigger asChild>

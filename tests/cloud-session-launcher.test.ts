@@ -5,7 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { describe, test } from 'node:test';
+import { createCloudSessionRoutes } from '../server/http/cloud-sessions/routes.js';
 import {
   desktopBrowserCallSchema,
   desktopBrowserProtocolVersion,
@@ -321,5 +324,80 @@ describe('launchCloudSessionBatch', () => {
     assert.equal(results[2]?.status, 'prefilled');
     assert.equal(new Set(results.map((r) => r.tabId)).size, 3);
     assert.deepEqual(sleepCalls, [1500, 1500]);
+  });
+});
+
+
+describe('POST /api/cloud-sessions/launch route', () => {
+  test('validates payload and dispatches batch launch via injected driver', async () => {
+    const tabId = randomUUID();
+    const projectId = randomUUID();
+    const handler = createCloudSessionRoutes({
+      createDriver: () => ({
+        async invoke(call) {
+          if (call.name === 'browser_open_tab') {
+            return { text: `tabId: ${tabId}\n已打开 https://gemini.google.com/app\n页面标题：Gemini` };
+          }
+          if (call.name === 'browser_snapshot') {
+            return {
+              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- textbox "Ask Gemini" [ref=r1-1] [editable]',
+            };
+          }
+          if (call.name === 'browser_type') {
+            return { text: '已输入文本。\n当前地址：https://gemini.google.com/app\n页面标题：Gemini' };
+          }
+          throw new Error(`Unexpected call: ${call.name}`);
+        },
+      }),
+    });
+
+    const payload = JSON.stringify({
+      projectId,
+      providerId: 'gemini-web',
+      mode: 'prefill',
+      staggerMs: 0,
+      tasks: [{ branchName: 'feat/route-smoke', promptText: 'Hello Gemini Web' }],
+    });
+    const req = Object.assign(Readable.from([Buffer.from(payload)]), { headers: { 'content-type': 'application/json' } }) as unknown as IncomingMessage;
+    let statusCode = 0;
+    let bodyText = '';
+    const res = {
+      writableEnded: false,
+      on() {
+        return this;
+      },
+      once() {
+        return this;
+      },
+      off() {
+        return this;
+      },
+      removeListener() {
+        return this;
+      },
+      writeHead(code: number) {
+        statusCode = code;
+        return this;
+      },
+      end(chunk?: string | Buffer) {
+        if (chunk) bodyText += chunk.toString();
+        this.writableEnded = true;
+      },
+    } as unknown as ServerResponse;
+
+    const handled = await handler({
+      req,
+      res,
+      method: 'POST',
+      parts: ['api', 'cloud-sessions', 'launch'],
+      url: new URL('http://localhost/api/cloud-sessions/launch'),
+    });
+
+    assert.equal(handled, true);
+    assert.equal(statusCode, 200);
+    const parsed = JSON.parse(bodyText) as { results: Array<{ status: string; tabId?: string }> };
+    assert.equal(parsed.results.length, 1);
+    assert.equal(parsed.results[0]?.status, 'prefilled');
+    assert.equal(parsed.results[0]?.tabId, tabId);
   });
 });
