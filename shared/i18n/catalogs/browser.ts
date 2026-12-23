@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图和下载记录的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-13T23:31:00-08:00
+ * @updated 2026-12-23T06:00:00-08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -502,5 +502,23 @@ export const browser = {
   'branchWaves.docDeltaPromptLabel': [
     '{{branch}} 的增量派发指令',
     'Incremental delta prompt for {{branch}}',
+  ],
+  'branchWaves.triggerAttention': [
+    '并行分支编排工作台（{{count}} 项待处理）',
+    'Parallel branch workbench ({{count}} item(s) need attention)',
+  ],
+  'branchWaves.backgroundAutoScheduled': ['后台自动跟踪中', 'Background auto-tracking'],
+  'branchWaves.slot.pausedByHuman': ['人工接管', 'Manual'],
+  'branchWaves.slot.stalled': ['疑似停滞', 'Stalled'],
+  'branchWaves.slot.tabDetached': ['标签已分离', 'Detached'],
+  'branchWaves.slot.refresh': ['刷新分支进度：{{branch}}', 'Refresh branch progress: {{branch}}'],
+  'branchWaves.slot.openCard': [
+    '打开任务卡与干预：{{branch}}',
+    'Open task card & intervene: {{branch}}',
+  ],
+  'branchWaves.slot.closeTab': ['关闭该格标签页：{{title}}', 'Close slot tab: {{title}}'],
+  'branchWaves.slot.closeTabHint': [
+    '仅关闭该浏览器标签页，不关闭分支任务卡',
+    'Closes this browser tab only without closing the branch task card',
   ],
 } as const;

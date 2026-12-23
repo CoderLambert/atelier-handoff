@@ -1,11 +1,12 @@
 /**
  * @file 提供并行分支编排工作台的 React Query 数据查询与变更 Hook。
  * @implementation 复用统一 api() 客户端与共享 Zod schema，支持波次列表、波次详情、创建/删除、Git Preflight 校验、任务状态切换与云端批量发射。
- * @updated 2026-12-23T01:40:00+08:00
+ * @updated 2026-12-23T06:00:00-08:00
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
+  activeBranchWaveSummaryResponseSchema,
   branchWaveDetailSchema,
   branchWaveListResponseSchema,
   cleanupMergedTasksResponseSchema,
@@ -52,6 +53,8 @@ import { api } from '@/api/client';
 export const branchWaveKeys = {
   all: ['branch-orchestration'] as const,
   list: (projectId: string) => ['branch-orchestration', 'waves', projectId] as const,
+  activeSummary: (projectId: string) =>
+    ['branch-orchestration', 'active-summary', projectId] as const,
   detail: (projectId: string, waveId: string) =>
     ['branch-orchestration', 'wave', projectId, waveId] as const,
 };
@@ -65,6 +68,17 @@ export function useBranchWaves(projectId: string, enabled: boolean) {
     queryFn: () =>
       api(`/api/branch-orchestration/waves?projectId=${encodeURIComponent(projectId)}`, {
         schema: branchWaveListResponseSchema,
+      }),
+  });
+}
+
+export function useActiveBranchWaveSummary(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: branchWaveKeys.activeSummary(projectId),
+    enabled: Boolean(projectId) && enabled,
+    queryFn: () =>
+      api(`/api/branch-orchestration/active-summary?projectId=${encodeURIComponent(projectId)}`, {
+        schema: activeBranchWaveSummaryResponseSchema,
       }),
   });
 }

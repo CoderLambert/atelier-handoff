@@ -1,7 +1,7 @@
 /**
  * @file 定义网页面板、工具栏和下载界面。
  * @implementation 按工作区主题组织浏览器控件，保持槽位几何和弹窗内部滚动。
- * @updated 2026-11-23T04:49:37+08:00
+ * @updated 2026-12-23T06:02:00-08:00
  */
 .workspace-browser-panel {
   display: flex;
@@ -378,4 +378,101 @@
   min-width: 0;
   min-height: 0;
   background: var(--ui-muted);
+}
+
+.desktop-browser-branch-trigger {
+  position: relative;
+}
+.desktop-browser-branch-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: var(--radius-pill);
+  background: var(--ui-destructive);
+  color: var(--ui-destructive-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--ui-card);
+}
+.desktop-browser-live-cell[data-attention='true'] {
+  border-color: color-mix(in srgb, var(--ui-warning) 65%, var(--ui-border));
+}
+.desktop-browser-live-cell-branch {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.desktop-browser-live-cell-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ui-border-subtle);
+  background: var(--ui-muted);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.desktop-browser-live-cell-badge[data-tone='running'] {
+  border-color: color-mix(in srgb, var(--ui-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-card));
+  color: var(--ui-primary);
+}
+.desktop-browser-live-cell-badge[data-tone='attention'] {
+  border-color: color-mix(in srgb, var(--ui-warning) 45%, transparent);
+  background: var(--ui-warning-soft);
+  color: var(--ui-warning);
+}
+.desktop-browser-live-cell-badge[data-tone='ready'] {
+  border-color: color-mix(in srgb, var(--ui-success) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-success) 14%, var(--ui-card));
+  color: var(--ui-success);
+}
+.desktop-browser-live-cell-badge[data-tone='paused'] {
+  border-color: var(--ui-border);
+  background: var(--ui-secondary);
+  color: var(--ui-secondary-foreground);
+}
+.desktop-browser-live-cell-badge[data-tone='detached'] {
+  border-color: color-mix(in srgb, var(--ui-destructive) 40%, transparent);
+  background: var(--ui-destructive-soft);
+  color: var(--ui-destructive);
+}
+.desktop-browser-live-cell-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.desktop-browser .desktop-browser-live-cell-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+.desktop-browser .desktop-browser-live-cell-icon svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+.desktop-browser .desktop-browser-live-cell-icon[data-attention='true'] {
+  color: var(--ui-warning);
+}
+@media (prefers-reduced-motion: reduce) {
+  .desktop-browser-live-cell-icon svg {
+    animation: none;
+  }
 }

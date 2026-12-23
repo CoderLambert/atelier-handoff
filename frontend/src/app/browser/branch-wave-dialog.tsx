@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器工作区中的并行分支编排波次看板对话框。
  * @implementation 采用 Operate 紧凑界面模式与 @components/ui 共享原语，提供波次创建、exclusivePaths 冲突横幅、Git Preflight 校验与修复命令复制、分支任务卡状态管理及云端批量发射。
- * @updated 2026-12-23T01:40:00+08:00
+ * @updated 2026-12-23T06:01:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -64,6 +64,7 @@ import {
   useSendCloudTaskFollowUp,
   useVerifyBranchTask,
 } from '@/use-query/browser/use-branch-orchestration';
+import { formatAttentionBadge } from './multi-slot-control-bar';
 import { SegmentedRadioGroup } from './segmented-radio-group';
 
 interface DraftWaveTask {
@@ -82,19 +83,45 @@ function splitPaths(raw: string): string[] {
     .filter(Boolean);
 }
 
+export interface BranchWaveFocusTarget {
+  readonly waveId: string;
+  readonly taskId: string;
+}
+
 export function BranchWaveDialog({
   projectId,
   state: _state,
   bridge,
   onStatusChange,
+  open: controlledOpen,
+  onOpenChange: onControlledOpenChange,
+  focusTarget,
+  onFocusTargetHandled,
+  attentionCount = 0,
 }: {
   projectId: string;
   state?: DesktopBrowserState;
   bridge: DesktopBrowserBridge;
   onStatusChange?: (message: string | null) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  focusTarget?: BranchWaveFocusTarget | null;
+  onFocusTargetHandled?: () => void;
+  attentionCount?: number;
 }) {
   const { t } = useUiTranslation('browser');
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (controlledOpen === undefined) {
+        setUncontrolledOpen(next);
+      }
+      onControlledOpenChange?.(next);
+    },
+    [controlledOpen, onControlledOpenChange],
+  );
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
   const [selectedWaveId, setSelectedWaveId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [waveTitle, setWaveTitle] = useState('');
@@ -144,7 +171,6 @@ export function BranchWaveDialog({
   } | null>(null);
   const cleanupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [viewMode, setViewMode] = useState<'board' | 'monitor'>('board');
-  const [autoWatch, setAutoWatch] = useState(false);
   const [thumbnailsByTask, setThumbnailsByTask] = useState<
     Record<string, { waveId: string; dataUrl: string; polledAt: string }>
   >({});
@@ -656,20 +682,33 @@ export function BranchWaveDialog({
   const boundCloudTasks = (detail?.tasks ?? []).filter(
     (task) => task.executor === 'cloud-web' && Boolean(task.cloudBinding?.tabId),
   );
-  const hasWatchableCloudTasks = boundCloudTasks.some(
-    (task) =>
-      task.status === 'running' ||
-      task.status === 'needs_approval' ||
-      task.status === 'needs_human_auth',
-  );
+  useEffect(() => {
+    if (!open || !focusTarget) return;
+    setCreating(false);
+    setViewMode('board');
+    setSelectedWaveId(focusTarget.waveId);
+    setHighlightedTaskId(focusTarget.taskId);
+  }, [open, focusTarget]);
 
   useEffect(() => {
-    if (!open || creating || !autoWatch || !activeWaveId || !hasWatchableCloudTasks) return;
-    const timer = setInterval(() => {
-      void handlePollCloud(activeWaveId, viewMode === 'monitor', true);
-    }, 8_000);
-    return () => clearInterval(timer);
-  }, [open, creating, autoWatch, activeWaveId, hasWatchableCloudTasks, viewMode, handlePollCloud]);
+    if (!open || !focusTarget || !detail) return;
+    if (detail.wave.id !== focusTarget.waveId) return;
+    if (!detail.tasks.some((task) => task.id === focusTarget.taskId)) return;
+    const raf = requestAnimationFrame(() => {
+      const card = document.querySelector<HTMLElement>(
+        `[data-branch-wave-task-id="${CSS.escape(focusTarget.taskId)}"]`,
+      );
+      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onFocusTargetHandled?.();
+    });
+    const clearHighlight = setTimeout(() => {
+      setHighlightedTaskId((current) => (current === focusTarget.taskId ? null : current));
+    }, 2_600);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(clearHighlight);
+    };
+  }, [open, focusTarget, detail, onFocusTargetHandled]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -678,11 +717,24 @@ export function BranchWaveDialog({
           type="button"
           size="icon-xs"
           variant="ghost"
-          className="desktop-browser-icon"
-          aria-label={t('branchWaves.trigger')}
-          title={t('branchWaves.trigger')}
+          className="desktop-browser-icon desktop-browser-branch-trigger"
+          aria-label={
+            attentionCount > 0
+              ? t('branchWaves.triggerAttention', { count: attentionCount })
+              : t('branchWaves.trigger')
+          }
+          title={
+            attentionCount > 0
+              ? t('branchWaves.triggerAttention', { count: attentionCount })
+              : t('branchWaves.trigger')
+          }
         >
           <GitBranch data-icon="inline-start" aria-hidden="true" />
+          {formatAttentionBadge(attentionCount) ? (
+            <span className="desktop-browser-branch-badge" aria-hidden="true">
+              {formatAttentionBadge(attentionCount)}
+            </span>
+          ) : null}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-3xl max-h-[86vh] overflow-y-auto">
@@ -955,15 +1007,10 @@ export function BranchWaveDialog({
                           ? t('branchWaves.pollingCloud')
                           : t('branchWaves.pollCloudNow')}
                       </Button>
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant={autoWatch ? 'secondary' : 'outline'}
-                        onClick={() => setAutoWatch((prev) => !prev)}
-                      >
-                        <Radio className="h-3 w-3 mr-1" aria-hidden="true" />
-                        {autoWatch ? t('branchWaves.autoWatchOn') : t('branchWaves.autoWatchOff')}
-                      </Button>
+                      <Badge variant="outline" className="gap-1 whitespace-nowrap shrink-0">
+                        <Radio className="h-3 w-3" aria-hidden="true" />
+                        {t('branchWaves.backgroundAutoScheduled')}
+                      </Badge>
                     </>
                   ) : null}
                   {detail.wave.designDocPath ? (
@@ -1567,7 +1614,12 @@ export function BranchWaveDialog({
                       return (
                         <div
                           key={task.id}
-                          className="rounded-md border border-border p-3 space-y-2 bg-background"
+                          data-branch-wave-task-id={task.id}
+                          className={`rounded-md border p-3 space-y-2 bg-background transition-shadow ${
+                            highlightedTaskId === task.id
+                              ? 'border-primary ring-2 ring-primary/30'
+                              : 'border-border'
+                          }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-2 min-w-0">

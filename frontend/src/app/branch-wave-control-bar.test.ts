@@ -1,0 +1,153 @@
+/**
+ * @file 验证多宫格分支任务控制栏、按项目隔离布局、瞬态 SSE 联动与样式/无障碍静态契约（T3）。
+ * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定与语义徽章优先级、未处理计数点格式化，以及 events.ts / branch-wave-dialog.tsx / desktop-browser.tsx / browser.css 的静态护栏。
+ * @updated 2026-12-23T05:58:00-08:00
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
+import {
+  formatAttentionBadge,
+  readProjectGridLayout,
+  resolveSlotControlBarModel,
+  writeProjectGridLayout,
+  type GridLayoutMode,
+} from './browser/multi-slot-control-bar';
+
+function makeTask(overrides: Partial<ActiveWaveTaskSummary> = {}): ActiveWaveTaskSummary {
+  return {
+    taskId: 'task-1',
+    waveId: 'wave-1',
+    title: 'Implement OAuth flow',
+    branchName: 'feat/oauth-login-very-long-branch-name-for-truncation',
+    executor: 'cloud-web',
+    status: 'running',
+    tabId: 'tab-1',
+    sessionUrl: 'https://gemini.google.com/app/abc',
+    turnCount: 1,
+    maxTurns: 3,
+    pendingApproval: null,
+    stalled: false,
+    stalledSince: null,
+    pausedByHuman: false,
+    tabDetached: false,
+    lastError: null,
+    needsAttention: false,
+    ...overrides,
+  };
+}
+
+test('T3: gridLayout is isolated per projectId and defaults to 1x1', () => {
+  let map: Record<string, GridLayoutMode> = {};
+  assert.equal(readProjectGridLayout(map, 'proj-a'), '1x1');
+  map = writeProjectGridLayout(map, 'proj-a', '2x2');
+  assert.equal(readProjectGridLayout(map, 'proj-a'), '2x2');
+  assert.equal(readProjectGridLayout(map, 'proj-b'), '1x1');
+  map = writeProjectGridLayout(map, 'proj-b', '2x1');
+  assert.equal(readProjectGridLayout(map, 'proj-a'), '2x2');
+  assert.equal(readProjectGridLayout(map, 'proj-b'), '2x1');
+});
+
+test('T3: resolveSlotControlBarModel binds by tabId and prioritizes runtime metadata tones', () => {
+  const unbound = resolveSlotControlBarModel(
+    { id: 'tab-plain', title: 'MDN Docs', url: 'https://developer.mozilla.org' },
+    undefined,
+  );
+  assert.equal(unbound.kind, 'browser');
+  assert.equal(unbound.primaryLabel, 'MDN Docs');
+
+  const running = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'running' }),
+  );
+  assert.equal(running.kind, 'branch-task');
+  assert.equal(running.badgeTone, 'running');
+  assert.equal(running.badgeKey, 'branchWaves.status.running');
+
+  const paused = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'running', pausedByHuman: true, stalled: true }),
+  );
+  assert.equal(paused.kind, 'branch-task');
+  assert.equal(paused.badgeTone, 'paused');
+  assert.equal(paused.badgeKey, 'branchWaves.slot.pausedByHuman');
+
+  const detached = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'running', tabDetached: true, pausedByHuman: true }),
+  );
+  assert.equal(detached.kind, 'branch-task');
+  assert.equal(detached.badgeTone, 'detached');
+  assert.equal(detached.badgeKey, 'branchWaves.slot.tabDetached');
+
+  const stalled = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'running', stalled: true, needsAttention: true }),
+  );
+  assert.equal(stalled.kind, 'branch-task');
+  assert.equal(stalled.badgeTone, 'attention');
+  assert.equal(stalled.badgeKey, 'branchWaves.slot.stalled');
+
+  const approval = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'needs_approval', needsAttention: true }),
+  );
+  assert.equal(approval.kind, 'branch-task');
+  assert.equal(approval.badgeTone, 'attention');
+  assert.equal(approval.badgeKey, 'branchWaves.status.needs_approval');
+
+  const ready = resolveSlotControlBarModel(
+    { id: 'tab-1', title: 'Gemini', url: 'https://gemini.google.com/app/1' },
+    makeTask({ status: 'ready_for_verify', needsAttention: true }),
+  );
+  assert.equal(ready.kind, 'branch-task');
+  assert.equal(ready.badgeTone, 'ready');
+  assert.equal(ready.badgeKey, 'branchWaves.status.ready_for_verify');
+});
+
+test('T3: formatAttentionBadge hides zero and caps counts at 9+', () => {
+  assert.equal(formatAttentionBadge(0), null);
+  assert.equal(formatAttentionBadge(-1), null);
+  assert.equal(formatAttentionBadge(1), '1');
+  assert.equal(formatAttentionBadge(9), '9');
+  assert.equal(formatAttentionBadge(10), '9+');
+  assert.equal(formatAttentionBadge(42), '9+');
+});
+
+test('T3: static contracts for ephemeral SSE, zero autoWatch interval, and CSS coverage', () => {
+  const root = process.cwd();
+  const eventsSrc = readFileSync(resolve(root, 'frontend/src/app/events.ts'), 'utf8');
+  assert.match(eventsSrc, /addEventListener\('branch_orchestration\.updated'/);
+  assert.match(eventsSrc, /branchWaveKeys\.all/);
+
+  const dialogSrc = readFileSync(
+    resolve(root, 'frontend/src/app/browser/branch-wave-dialog.tsx'),
+    'utf8',
+  );
+  assert.doesNotMatch(dialogSrc, /setInterval\s*\(/, 'BranchWaveDialog must remove 8s autoWatch');
+  assert.doesNotMatch(dialogSrc, /\bautoWatch\b/, 'BranchWaveDialog must remove autoWatch state');
+  assert.match(dialogSrc, /focusTarget\?:/);
+
+  const browserSrc = readFileSync(
+    resolve(root, 'frontend/src/app/browser/desktop-browser.tsx'),
+    'utf8',
+  );
+  assert.match(browserSrc, /useActiveBranchWaveSummary/);
+  assert.match(browserSrc, /command\('close-tab',\s*tab\.id\)/);
+  assert.doesNotMatch(browserSrc, /<select\b/);
+  assert.doesNotMatch(browserSrc, /type=["']radio["']/);
+
+  const cssSrc = readFileSync(resolve(root, 'frontend/src/app/browser/browser.css'), 'utf8');
+  for (const cls of [
+    '.desktop-browser-live-cell-actions',
+    '.desktop-browser-live-cell-badge',
+    '.desktop-browser-live-cell-branch',
+    '.desktop-browser-live-cell-icon',
+    '.desktop-browser-branch-trigger',
+    '.desktop-browser-branch-badge',
+  ]) {
+    assert.ok(cssSrc.includes(cls), `browser.css must define ${cls}`);
+  }
+});
