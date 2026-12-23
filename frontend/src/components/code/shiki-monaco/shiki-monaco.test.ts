@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 T5.5 小众语言同步注册、受控 shiki/core 纯 JS 引擎按需分词、跨行 StateStack 与双层大文件熔断。
  * @implementation 通过真实 shiki/core + shiki/engine/javascript 验证零 WASM 高亮、Token 归一化、异步就绪重染色与不降级 plaintext 红线。
- * @updated 2026-12-22T18:05:00-08:00
+ * @updated 2026-12-22T18:31:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -280,6 +280,8 @@ test('config languages: registerNicheMonacoLanguages registers nginx/dotenv/igno
     'properties',
     'ssh-config',
     'caddyfile',
+    'apache',
+    'systemd',
   ]) {
     assert.ok(ids.includes(expected), `expected ${expected} to be registered`);
     assert.equal(
@@ -331,6 +333,8 @@ test('config languages: ensureShikiLanguageHighlighter lazily loads dotenv/nginx
     { lang: 'properties', lines: ['# spring config'], expectedScope: 'comment' },
     { lang: 'ssh-config', lines: ['  Port 2222'], expectedScope: 'number' },
     { lang: 'caddyfile', lines: ['# Caddy reverse proxy'], expectedScope: 'comment' },
+    { lang: 'apache', lines: ['  RewriteEngine On'], expectedScope: 'keyword' },
+    { lang: 'systemd', lines: ['ExecStart=/usr/bin/node server.js'], expectedScope: 'tag' },
   ];
 
   for (const item of cases) {

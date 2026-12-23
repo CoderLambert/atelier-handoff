@@ -1,7 +1,7 @@
 /**
  * @file 按需懒加载 shiki/core 纯 JS 正则引擎与单语言 TextMate 语法并挂载至 Monaco。
  * @implementation 纯 JS 正则引擎零 WASM 隔离实现；依据 shared/lsp 单源语言描述符的 shikiGrammar 按需动态 import 对应内置 TextMate 语法包，就绪后自动触发已打开同语言模型重染色。
- * @updated 2026-12-22T18:04:00-08:00
+ * @updated 2026-12-22T18:31:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { HighlighterCore, LanguageInput } from 'shiki/core';
@@ -32,6 +32,8 @@ const SHIKI_GRAMMAR_LOADERS: Readonly<Record<string, LanguageInput>> = {
   shellscript: () => import('shiki/langs/shellscript.mjs'),
   properties: () => import('shiki/langs/properties.mjs'),
   'ssh-config': () => import('shiki/langs/ssh-config.mjs'),
+  apache: () => import('shiki/langs/apache.mjs'),
+  systemd: () => import('shiki/langs/systemd.mjs'),
 };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;

@@ -1,7 +1,7 @@
 /**
  * @file 维护跨前后端与插件的单源语言描述符表（LSP / Monaco / Shiki 语法 / 无后缀与复合后缀文件名 / 触发字符 / 格式化与词法元数据）。
  * @implementation 处于 shared/lsp 最底层（零 Node/React 依赖、零反向导入 shared/editor-extensions），作为 shared/lsp/languages.ts、前端 Monaco/Shiki 桥接与插件语言推断的唯一事实来源。
- * @updated 2026-12-22T18:04:00-08:00
+ * @updated 2026-12-22T18:31:00-08:00
  */
 
 export interface LanguageCommentConfig {
@@ -235,6 +235,38 @@ export const LANGUAGE_DESCRIPTORS: readonly LanguageDescriptor[] = [
     aliases: ['cfg', 'conf', 'editorconfig'],
     shikiGrammar: 'ini',
     comments: { lineComment: ';' },
+    brackets: [['[', ']']],
+  },
+  {
+    lspLanguageId: 'apache',
+    monacoLanguageId: 'apache',
+    extensions: ['.htaccess', '.apacheconf'],
+    filenames: ['httpd.conf', 'apache2.conf', '.htaccess'],
+    filenameSuffixes: ['.apache.conf', '.httpd.conf'],
+    aliases: ['apacheconf', 'htaccess'],
+    shikiFallback: true,
+    shikiGrammar: 'apache',
+    comments: { lineComment: '#' },
+    brackets: [['<', '>']],
+  },
+  {
+    lspLanguageId: 'systemd',
+    monacoLanguageId: 'systemd',
+    extensions: [
+      '.service',
+      '.timer',
+      '.socket',
+      '.mount',
+      '.automount',
+      '.target',
+      '.path',
+      '.slice',
+      '.scope',
+    ],
+    aliases: ['systemd-unit'],
+    shikiFallback: true,
+    shikiGrammar: 'systemd',
+    comments: { lineComment: '#' },
     brackets: [['[', ']']],
   },
   {
