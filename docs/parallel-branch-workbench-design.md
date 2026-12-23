@@ -1,6 +1,6 @@
 # Atelier 并行分支编排工作台（Parallel Branch Orchestration Workbench）设计文档
 
-> **状态**：已评审修订（结合独立架构审核与代码级边界确认，已补齐 ADR [`docs/decisions/2026-12-23-parallel-branch-workbench.md`](./decisions/2026-12-23-parallel-branch-workbench.md)，进入 M2 开发）
+> **状态**：M1–M4、Post-MVP 远程低风险审批/文档增量派发及 `1×1` / `2×1` / `2×2` 多槽位实景视图已在 `feat/parallel-cloud-session-launcher` 落地；当前进入 **M5（v2.1 独立后台调度、有效事件门控、主会话轻量工具与多宫格任务控制栏）**，详见 ADR [`docs/decisions/2026-12-23-parallel-branch-workbench.md`](./decisions/2026-12-23-parallel-branch-workbench.md) 与 [`docs/decisions/2026-12-23-branch-wave-scheduler-and-control-bar.md`](./decisions/2026-12-23-branch-wave-scheduler-and-control-bar.md)
 > **最后更新**：2026-12-23
 > **适用范围**：Atelier Desktop（Electron）+ Runtime Server + 宿主工作台 UI
 
@@ -23,7 +23,8 @@
 - 不替代 GitHub / GitLab 的团队 PR Review 流程（本工作台聚焦单人/小团队本地高并发开发编排与预验收）。
 - 不做跨仓库分布式事务合并（单次波次绑定单一 Git 仓库与单一父分支）。
 - 不做针对特定网站混淆 DOM class 的硬编码爬虫；云端交互统一基于无障碍语义快照（Accessibility Tree）+ CDP，并内置剪贴板降级兜底。
-- MVP 阶段不做同屏挂载多个原生 `WebContentsView` 或弹出独立 Electron 窗口（受 `ownsTab` 单窗口归属与内存开销约束，采用渐进式单活聚焦格 + 低频快照监控墙）。
+- 不弹出独立 Electron 多窗口（受 `ownsTab` 单窗口归属约束；同窗口内已支持 `1×1` / `2×1` / `2×2` 多槽位 `WebContentsView` 并行实景挂载与父容器裁剪）。
+- 不将云端网页的高频过程态轮询推送进主对话 LLM 上下文，也不向主会话自动化工具暴露 `approve_low_risk`、`merge`、`rollback` 等高风险人工确认动作。
 
 ---
 
@@ -35,24 +36,27 @@
 flowchart TB
   subgraph UI["Frontend Workbench (Operate Mode)"]
     WaveBoard["Parallel Branch Wave Board\n(复用 atelier.tickets / 冲突雷达 / 审批冒泡 / 预合并面板)"]
-    BrowserPanel["Desktop Browser & Progressive Monitor Wall\n(1 活跃聚焦 WebContentsView + 其余低频截图格 / 矩形相交防误卸载)"]
+    BrowserPanel["Desktop Browser & 1x1/2x1/2x2 Multi-Slot Live Grid\n(多宫格分支任务顶栏 / 未处理事件计数点 / 弹层遮挡自动隐藏)"]
     PreviewDrawer["Preview & Diff Drawer\n(单分支隔离验收 / 合并冲突矩阵)"]
   end
 
   subgraph Server["Runtime Server"]
-    Orchestrator["BranchOrchestrationService\n(Wave / Ticket 关联 / exclusivePaths 冲突检测 / Drizzle 仓储)"]
+    Orchestrator["BranchOrchestrationService & McpTools\n(Wave 编排 / active-summary / branch_wave_status & act)"]
+    Scheduler["BranchWaveScheduler (M5 Control Plane)\n(15s->30s 分层退避 / 有效事件指纹门控 / 瞬态 SSE 刷新)"]
     LocalExec["Local Worktree Executor\n(<ATELIER_DATA_DIR>/worktrees/ + 本地 Agent Session)"]
-    CloudLauncher["CloudSessionLauncher & Providers\n(server/modules/cloud-sessions/ + Git Preflight)"]
-    CloudWatcher["CloudSessionWatcher (M4)\n(低频 >=10s 静默判停 / 审批冒泡 / Git Fetch 终态检测)"]
+    CloudLauncher["CloudSessionLauncher & Providers\n(读写源分级白名单 + rootRef 前缀指纹防重注入)"]
+    CloudWatcher["CloudSessionWatcher (M4/M5)\n(CDP 减负 >=10s 静默判停 / 分场景 stalled / Git Fetch)"]
     MergeCoord["MergeCoordinator & PreviewRunner (M3)\n(托管临时 Worktree Dry-Run 预合并 / Checkpoint & Revert 回滚)"]
   end
 
   subgraph Desktop["Electron Desktop Host"]
-    BrowserCtrl["desktop/browser/controller.mts\n(tabId 级控制锁 / 初始 1280x800 离屏视口 / setBackgroundThrottling(false))"]
-    CdpDriver["cdp-driver.mts & cdp-snapshot.mts\n(AXTree 语义查询 / Input.insertText / Click)"]
+    BrowserCtrl["desktop/browser/controller-core.mts\n(tabId 级控制锁 / release 防劫持 / 多槽位裁剪挂载 / 1280x800 离屏视口)"]
+    CdpDriver["cdp-driver.mts & cdp-snapshot.mts\n(AXTree 语义与选中态查询 / Input.insertText / Click)"]
   end
 
   WaveBoard --> Orchestrator
+  Orchestrator --> Scheduler
+  Scheduler --> CloudWatcher
   Orchestrator --> LocalExec
   Orchestrator --> CloudLauncher
   CloudLauncher --> CloudWatcher
@@ -61,6 +65,7 @@ flowchart TB
   CloudWatcher --> BrowserCtrl
   BrowserCtrl --> CdpDriver
   BrowserPanel --> BrowserCtrl
+  Scheduler -. "ephemeral SSE (0 LLM Token)" .-> BrowserPanel
 ```
 
 ### 2.2 已在 `feat/parallel-cloud-session-launcher` 实测验证的底层基线
@@ -72,8 +77,8 @@ flowchart TB
 3. **自动切换「任务」模式**：在注入前通过无障碍树自动匹配并点击 `对话 | 任务` 中的 `任务` 控件，避免默认落在普通对话模式。
 4. **自动发送与会话 URL 回绑**：补齐中文 `提交`/`发送`/`提问` 匹配、跳过 `[disabled]` 按钮、注入后 250ms 稳定等待及 Enter 重聚焦兜底，发送后自动捕获 `/app/<chat_id>` 并回绑到分支卡片。
 5. **桌面端硬约束与 M2 协议边界**：
-   - **区分首轮与追问清框**：新建空白标签首轮注入保持 `clear: false`（与 `server/modules/cloud-sessions/launcher.ts` 已实测实现一致；`cdp-driver.mts` 的 `clear: true` 会派发原生 `Ctrl/Cmd+A` 并等待 `before-input-event` 钩子，在非聚焦/后台标签上易阻塞超时），仅在同一标签多轮追问或报错回灌前显式传入 `clear: true`。
-   - **控制锁粒度下沉到 `tabId`（向后兼容）**：`desktop/browser/controller.mts` 的 `human` / `transferring` 从 `Set<projectId>` 改造为 `Set<tabId>`。命令协议 `take` / `release` 增加可选 `tabId?: z.uuid()`（缺省作用于当前 `activeTabId`）；状态协议 `tabs[]` 增加每标签 `control: boolean`，顶层 `control` / `transferring` 派生为 `activeTabId` 的状态；`browser_open_tab` 在 `activate: false` 时不抢走用户当前查看的 `selected` 标签；下载链接标题采集同步按 `tab.id` 判定。
+   - **基于 `rootRef` 前缀指纹的防重注入与按需清框**：通过 `browser_snapshot({ rootRef })` 检查输入框子树现存文本——若已命中目标 Prompt 前 160 字符指纹则直接跳过 `browser_type`（杜绝重试重复拼接）；若为空框则保持 `clear: false` 直走 `Input.insertText`（规避 `cdp-driver.mts` 中 `clear: true` 派发 `Ctrl/Cmd+A` 等待 `before-input-event` 在非聚焦离屏标签上的阻塞风险）；仅在存在非匹配旧草稿或多轮追问时传 `clear: true`。
+   - **控制锁粒度下沉到 `tabId` 且 `release` 防劫持**：`desktop/browser/controller-core.mts` 的 `human` / `transferring` 为 `Set<tabId>`；单槽位 `release` 归还控制权时仅释放 `human` 锁，不劫持其他槽位正在使用的 `agentTarget`；`provider` 严格分离 `navigationOrigins`（允许登录重定向识别 `needs_human_auth`）与 `writeOrigins`（限制写工具仅作用于 `https://gemini.google.com`）。
    - **弹层矩形相交防误卸载（防全屏遮罩穿透）**：`useNativeBrowserSlot` 从全局 `[role="dialog"]` 一刀切卸载改为 `rectsIntersect(slotRect, overlayRect)` 相交检测，并覆盖全屏模态遮罩 `[data-slot="dialog-overlay"]`、`[role="alertdialog"]` 与浮层 `[data-radix-popper-content-wrapper]`——与浏览器槽位相交时仍须 `publish(null)` 隐藏原生视图（防止 Electron 原生图层 Z-order 穿透盖住遮罩/菜单），而左侧不带全屏遮罩的行内确认（Inline Confirm）或局部 Popover 与槽位不相交时实现 100% 零卸载、零闪烁。
    - **后台标签初始非零视口**：`createTab` 时为尚未挂载的后台 `WebContentsView` 预设初始离屏尺寸（`{ x: 0, y: 0, width: 1280, height: 800 }`）并关闭后台节流（`setBackgroundThrottling(false)`），挂载到真实槽位时由 `show()` 覆盖为实际 `bounds`，避免未挂载标签截出空白或 `DOM.getContentQuads` 返回零面积坐标。
 
@@ -310,13 +315,14 @@ stateDiagram-v2
 
 ## 8. 分阶段 MVP 实施路线图
 
-| 阶段                                       | 目标与核心交付                                                                                                                                                                                                                                                                    | 验收标准                                                                                                                        |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **M1（已完成）**                           | 桌面浏览器多标签协议（`browser_open_tab` / `tabId` / 32K Prompt）、默认主页设置、`geminiWebProvider`、任务模式自动切换、自动发送与会话 URL 回绑                                                                                                                                   | 已在 `feat/parallel-cloud-session-launcher` 通过 13 项单测与真实 Gemini Web 端到端实测                                          |
-| **M2（底座解耦 + 编排核心）**              | 1) `tabId` 级控制锁 + 后台初始 `1280×800` 离屏视口 + 弹层矩形相交防误卸载；2) `shared/branch-orchestration/` + Drizzle SQLite 仓储（关联 `atelier.tickets`）；3) `BranchOrchestrationService`、`exclusivePaths` 冲突雷达、Git Preflight 与本地/云端统一派发；4) i18n 与无障碍修正 | 单标签接管不阻塞同项目后台标签采样；左侧无遮罩行内确认零卸载右侧浏览器；支持从设计文档拆出 3 条分支并一键派发，重启后绑定不丢失 |
-| **M3（单分支验收 + 安全合并）**            | 1) `PreviewRunner`（`<ATELIER_DATA_DIR>/worktrees/` 隔离检出 + 独立 `ATELIER_DATA_DIR` + lockfile 护栏 + 日志流）；2) `MergeCoordinator`（Dry-Run 预合并矩阵 + 集成测试 + Checkpoint / `git revert -m 1` 回滚）                                                                   | 3 条并发分支完成单分支隔离验证与 Dry-Run 冲突矩阵后一键合并回父分支，支持安全回滚                                               |
-| **M4（低频 Watcher + 审批冒泡 + 监控墙）** | `CloudSessionWatcher`（$\ge 10\text{s}$ 静默判停 + 远端 commit 检测 + 报错回灌）；审批语义指纹冒泡与单标签接管；渐进式监控墙（1 聚焦实景格 + 其余低频截图格）                                                                                                                     | 云端审批秒级冒泡并可一键单标签接管；单测失败自动回灌修复并在绿灯或达到 `maxTurns` 后停机                                        |
-| **Post-MVP**                               | 低风险审批实时二次核验远程批准；设计文档 Diff 自动增量派发；多槽位并行实景视图（按需评估）                                                                                                                                                                                        | 按 M4 实际日用反馈按需演进                                                                                                      |
+| 阶段                            | 目标与核心交付                                                                                                                                                                                                                                                                                                                                      | 验收标准                                                                                                                               |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **M1（已完成）**                | 桌面浏览器多标签协议（`browser_open_tab` / `tabId` / 32K Prompt）、默认主页设置、`geminiWebProvider`、任务模式自动切换、自动发送与会话 URL 回绑                                                                                                                                                                                                     | 已在 `feat/parallel-cloud-session-launcher` 通过 13 项单测与真实 Gemini Web 端到端实测                                                 |
+| **M2（底座解耦 + 编排核心）**   | 1) `tabId` 级控制锁 + 后台初始 `1280×800` 离屏视口 + 弹层矩形相交防误卸载；2) `shared/branch-orchestration/` + Drizzle SQLite 仓储（关联 `atelier.tickets`）；3) `BranchOrchestrationService`、`exclusivePaths` 冲突雷达、Git Preflight 与本地/云端统一派发；4) i18n 与无障碍修正                                                                   | 单标签接管不阻塞同项目后台标签采样；左侧无遮罩行内确认零卸载右侧浏览器；支持从设计文档拆出 3 条分支并一键派发，重启后绑定不丢失        |
+| **M3（单分支验收 + 安全合并）** | 1) `PreviewRunner`（`<ATELIER_DATA_DIR>/worktrees/` 隔离检出 + 独立 `ATELIER_DATA_DIR` + lockfile 护栏 + 日志流）；2) `MergeCoordinator`（Dry-Run 预合并矩阵 + 集成测试 + Checkpoint / `git revert -m 1` 回滚）                                                                                                                                     | 3 条并发分支完成单分支隔离验证与 Dry-Run 冲突矩阵后一键合并回父分支，支持安全回滚                                                      |
+| **M4（已完成）**                | `CloudSessionWatcher`（$\ge 10\text{s}$ 静默判停 + 远端 commit 检测 + 报错回灌）；审批语义指纹冒泡与单标签接管；渐进式监控墙                                                                                                                                                                                                                        | 云端审批冒泡并可一键单标签接管；单测失败自动回灌修复并在绿灯或达到 `maxTurns` 后停机                                                   |
+| **Post-MVP 首批（已完成）**     | 低风险审批实时二次核验远程放行；设计文档 Git Diff 增量派发；任务关闭/恢复与 5s 撤销清理；`1×1` / `2×1` / `2×2` 多槽位并行实景 `WebContentsView` 网格                                                                                                                                                                                                | 已在 `feat/parallel-cloud-session-launcher`（`19ad3c96`）通过单测与桌面实测                                                            |
+| **M5（v2.1 · 当前实施）**       | 1) Batch 0：`release` 防劫持、读写源白名单、`rootRef` 防重注入与任务模式防反选；2) Batch 1：常驻 `BranchWaveScheduler`（`15s→30s` 退避、分场景 `stalled`、4 类指纹去重 `ActionableEvent`、瞬态 SSE）；3) Batch 1.5：按需挂载 `branch_wave_status` / 受限 `branch_wave_act`；4) Batch 2：多宫格 `28px` 分支任务控制顶栏、单格 `×` 关闭与未处理计数点 | 过程态 **0 LLM Token**；主会话查进度毫秒级返回；`2×2` 每格直显分支名/状态并支持一键刷新、定位干预与单格关闭（详见 v2.1 ADR 第 4–5 节） |
 
 ---
 
