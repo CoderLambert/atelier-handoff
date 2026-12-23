@@ -139,4 +139,40 @@ export const shortcuts = {
   'editor.toggleWordWrap': ['切换自动换行', 'Toggle word wrap'],
   'editor.revealInExplorer': ['在文件树中定位当前文件', 'Reveal active file in Explorer'],
   'editor.copyRelativePath': ['复制相对路径', 'Copy relative path'],
+  vimExtensionsTitle: ['Vim 扩展功能', 'Vim extensions'],
+  vimExtensionsDescription: [
+    '按需开关社区常用 Neovim 增强能力，切换并保存后立即生效。',
+    'Toggle built-in Neovim-style enhancements. Changes apply immediately after saving.',
+  ],
+  vimExtRelativeLineNumbers: ['混合相对行号', 'Relative line numbers'],
+  vimExtRelativeLineNumbersDesc: [
+    'Vim 模式下自动切换相对行号，方便 5j / 12k / d4j 计数跳转。',
+    'Show relative line numbers in Vim mode for faster counted motions (e.g. 5j, 12k).',
+  ],
+  vimExtCommentOperator: ['代码注释操作符（gcc / gc）', 'Comment toggle (gcc / gc)'],
+  vimExtCommentOperatorDesc: [
+    'Normal 模式按 gcc 注释当前行，Visual 模式按 gc 切换选中块注释。',
+    'Press gcc in Normal mode or gc in Visual mode to toggle native language comments.',
+  ],
+  vimExtSystemClipboard: ['系统剪贴板寄存器（"+ / "*）', 'System clipboard registers ("+ / "*)'],
+  vimExtSystemClipboardDesc: [
+    '将 + 和 * 寄存器同步到浏览器系统剪贴板。',
+    'Bridge the + and * Vim registers to the system clipboard.',
+  ],
+  vimExtTabNavigation: ['标签页切换（gt / gT）', 'Tab navigation (gt / gT)'],
+  vimExtTabNavigationDesc: [
+    'Normal 模式按 gt / gT 快速切换左右打开的文件标签页。',
+    'Switch to the next or previous open editor tab with gt / gT in Normal mode.',
+  ],
+  vimExtEscapeClearsSearch: ['Esc 清除搜索高亮', 'Esc clears search highlight'],
+  vimExtEscapeClearsSearchDesc: [
+    'Normal 模式下按 Esc 自动清除 / 搜索残留高亮（等价于 :noh）。',
+    'Clear lingering search highlights in Normal mode with Escape (like :noh).',
+  ],
+  vimExtInsertEscape: ['插入模式双键退出', 'Insert-mode escape mapping'],
+  vimExtInsertEscapeDesc: [
+    '在 Insert 模式下连续快速输入指定双键即可退出到 Normal 模式。',
+    'Quickly press a two-key sequence in Insert mode to exit to Normal mode.',
+  ],
+  vimExtInsertEscapeOff: ['关闭', 'Off'],
 } as const;

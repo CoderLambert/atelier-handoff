@@ -443,3 +443,77 @@ test('rejects rebinding a global shortcut onto an unoverridden default editor sh
     );
   }
 });
+
+test('validates editorVimOptions with backward-compatible defaults and partial overrides', async () => {
+  const mod = (await import('../shared/shortcuts.js')) as Record<string, unknown>;
+  assert.equal(typeof mod.resolveEditorVimOptions, 'function');
+  const resolveEditorVimOptions = mod.resolveEditorVimOptions as (
+    options?: Record<string, unknown>,
+  ) => {
+    relativeLineNumbers: boolean;
+    commentOperator: boolean;
+    systemClipboard: boolean;
+    tabNavigation: boolean;
+    escapeClearsSearch: boolean;
+    insertEscapeSequence: 'off' | 'jk' | 'jj';
+  };
+
+  // Backward compatibility: omitting editorVimOptions succeeds and resolves all defaults
+  const legacy = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+  });
+  assert.deepEqual(resolveEditorVimOptions(legacy.editorVimOptions), {
+    relativeLineNumbers: true,
+    commentOperator: true,
+    systemClipboard: true,
+    tabNavigation: true,
+    escapeClearsSearch: true,
+    insertEscapeSequence: 'off',
+  });
+
+  // Partial override merges cleanly with defaults
+  const partial = shortcutPreferencesSchema.parse({
+    version: 1,
+    enabled: true,
+    bindings: {},
+    navigation: {},
+    editorKeymapMode: 'vim',
+    editorVimOptions: {
+      relativeLineNumbers: false,
+      insertEscapeSequence: 'jk',
+    },
+  });
+  assert.deepEqual(resolveEditorVimOptions(partial.editorVimOptions), {
+    relativeLineNumbers: false,
+    commentOperator: true,
+    systemClipboard: true,
+    tabNavigation: true,
+    escapeClearsSearch: true,
+    insertEscapeSequence: 'jk',
+  });
+
+  // Rejects unknown option keys and invalid escape sequence values
+  assert.equal(
+    shortcutPreferencesSchema.safeParse({
+      version: 1,
+      enabled: true,
+      bindings: {},
+      navigation: {},
+      editorVimOptions: { insertEscapeSequence: 'xx' },
+    }).success,
+    false,
+  );
+  assert.equal(
+    shortcutPreferencesSchema.safeParse({
+      version: 1,
+      enabled: true,
+      bindings: {},
+      navigation: {},
+      editorVimOptions: { unknownFlag: true },
+    }).success,
+    false,
+  );
+});

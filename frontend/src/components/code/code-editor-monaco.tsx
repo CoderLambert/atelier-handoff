@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor, { type OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import type { AtelierEditorRevealTarget, AtelierHostCodeEditorProps } from '@shared/plugins';
-import { getEditorShortcutBinding, type ShortcutPreferences } from '@shared/shortcuts';
+import { getEditorShortcutBinding, type ShortcutPreferences , resolveEditorVimOptions } from '@shared/shortcuts';
 import {
   getRuntimeShortcutPreferences,
   subscribeRuntimeShortcutPreferences,
@@ -627,6 +627,17 @@ export default function CodeEditorMonaco({
   }, [editorMounted, shortcutPrefs]);
 
   const isVimMode = shortcutPrefs.editorKeymapMode === 'vim';
+  const vimOptions = resolveEditorVimOptions(shortcutPrefs.editorVimOptions);
+  const vimOptionsRef = useRef(vimOptions);
+  vimOptionsRef.current = vimOptions;
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editorMounted || !editor) return;
+    editor.updateOptions({
+      lineNumbers: isVimMode && vimOptions.relativeLineNumbers ? 'relative' : 'on',
+    });
+  }, [editorMounted, isVimMode, vimOptions.relativeLineNumbers]);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -648,11 +659,12 @@ export default function CodeEditorMonaco({
           : undefined,
         onVimCommand: (cmd) => onVimCommandRef.current?.(cmd),
       }),
+      getVimOptions: () => vimOptionsRef.current,
     });
     return () => {
       handle.dispose();
     };
-  }, [editorMounted, isVimMode, triggerSaveWithFormat]);
+  }, [editorMounted, isVimMode, vimOptions.insertEscapeSequence, triggerSaveWithFormat]);
 
   const handleMount: OnMount = (editor, monaco) => {
     setEditorMounted(true);

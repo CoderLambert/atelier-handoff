@@ -4,6 +4,8 @@
  * @updated 2026-12-23T04:05:00-08:00
  */
 import type { AtelierEditorVimCommand } from '@shared/plugins';
+import { defaultEditorVimOptions, type EditorVimOptions } from '../../../../shared/shortcuts';
+import { registerAtelierVimExtensions, type VimRegisterLike } from './monaco-vim-extensions';
 
 export interface MonacoVimActionLike {
   run(): Promise<void> | void;
@@ -22,8 +24,11 @@ export interface MonacoVimAdapterLike {
 
 export interface MonacoVimApiLike {
   unmap(lhs: string, ctx?: string): unknown;
+  map?(lhs: string, rhs: string, ctx?: string): unknown;
   defineEx(name: string, prefix: string, fn: (cm: MonacoVimAdapterLike) => void): void;
   defineAction(name: string, fn: (cm: MonacoVimAdapterLike) => void): void;
+  defineRegister?(name: string, register: VimRegisterLike): void;
+  handleEx?(cm: MonacoVimAdapterLike, input: string): void;
   mapCommand(
     keys: string,
     type: 'action',
@@ -53,6 +58,7 @@ export interface MountMonacoVimModeOptions {
   readonly editor: MonacoVimEditorLike;
   readonly statusBarNode: HTMLElement | null;
   readonly getCallbacks: () => AtelierVimCallbacks;
+  readonly getVimOptions?: () => EditorVimOptions;
   readonly loadModule?: () => Promise<MonacoVimModuleLike | null>;
 }
 
@@ -63,6 +69,7 @@ export interface AtelierVimModeHandle {
 
 const registeredVimApis = new WeakSet<object>();
 const callbacksByEditor = new WeakMap<MonacoVimEditorLike, () => AtelierVimCallbacks>();
+const optionsByEditor = new WeakMap<MonacoVimEditorLike, () => EditorVimOptions>();
 
 function isObjectOrFunction(value: unknown): value is Record<string, unknown> {
   return (typeof value === 'object' || typeof value === 'function') && value !== null;
@@ -111,6 +118,24 @@ function getEditorCallbacks(cm: MonacoVimAdapterLike): AtelierVimCallbacks | nul
   if (!editor) return null;
   const getter = callbacksByEditor.get(editor);
   return getter ? getter() : null;
+}
+
+function getEditorVimOptions(cm: MonacoVimAdapterLike): EditorVimOptions {
+  const editor = cm.editor;
+  if (!editor) return defaultEditorVimOptions;
+  const getter = optionsByEditor.get(editor);
+  return getter ? getter() : defaultEditorVimOptions;
+}
+
+export function applyInsertEscapeSequence(
+  vimApi: MonacoVimApiLike,
+  sequence: EditorVimOptions['insertEscapeSequence'],
+): void {
+  vimApi.unmap('jk', 'insert');
+  vimApi.unmap('jj', 'insert');
+  if (sequence === 'jk' || sequence === 'jj') {
+    vimApi.map?.(sequence, '<Esc>', 'insert');
+  }
 }
 
 const NORMAL_CONTEXT = { context: 'normal' } as const;
@@ -223,20 +248,40 @@ export function registerAtelierNvimBindings(vimApi: MonacoVimApiLike): void {
     getEditorCallbacks(cm)?.onVimCommand?.('focus-explorer');
   });
   vimApi.mapCommand('<Space>e', 'action', 'atelierLeaderFocusExplorer', {}, NORMAL_CONTEXT);
+
+  registerAtelierVimExtensions({
+    vimApi,
+    getCallbacks: getEditorCallbacks,
+    getOptions: getEditorVimOptions,
+    runAction: runMonacoAction,
+  });
 }
 
 export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierVimModeHandle {
-  const { editor, statusBarNode, getCallbacks, loadModule = defaultLoadMonacoVim } = options;
+  const {
+    editor,
+    statusBarNode,
+    getCallbacks,
+    getVimOptions,
+    loadModule = defaultLoadMonacoVim,
+  } = options;
   let disposed = false;
   let adapter: MonacoVimAdapterLike | null = null;
 
   callbacksByEditor.set(editor, getCallbacks);
+  if (getVimOptions) {
+    optionsByEditor.set(editor, getVimOptions);
+  }
 
   const ready = loadModule()
     .then((mod) => {
       if (disposed || !mod) return false;
       if (mod.VimMode?.Vim) {
         registerAtelierNvimBindings(mod.VimMode.Vim);
+        applyInsertEscapeSequence(
+          mod.VimMode.Vim,
+          (getVimOptions ? getVimOptions() : defaultEditorVimOptions).insertEscapeSequence,
+        );
       }
       adapter = mod.initVimMode(editor, statusBarNode);
       return true;
@@ -253,6 +298,9 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
       disposed = true;
       if (callbacksByEditor.get(editor) === getCallbacks) {
         callbacksByEditor.delete(editor);
+      }
+      if (getVimOptions && optionsByEditor.get(editor) === getVimOptions) {
+        optionsByEditor.delete(editor);
       }
       adapter?.dispose();
       adapter = null;

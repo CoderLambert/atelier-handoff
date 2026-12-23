@@ -249,7 +249,9 @@ export type AtelierEditorVimCommand =
   | 'nav-forward'
   | 'quick-open'
   | 'workspace-search'
-  | 'focus-explorer';
+  | 'focus-explorer'
+  | 'next-tab'
+  | 'prev-tab';
 
 export interface AtelierHostCodeEditorProps {
   readonly value: string;

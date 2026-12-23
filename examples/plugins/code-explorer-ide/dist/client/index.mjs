@@ -11902,6 +11902,10 @@ function CodeViewerSurface({
               void sdkRef.current.commands.execute(`${PLUGIN_ID}:open-search`);
             } else if (command === "focus-explorer") {
               sdkRef.current.ui.focusSlot?.("ide-sidebar", "file-tree");
+            } else if (command === "next-tab") {
+              editorTabsRef.current.cycleTab(1);
+            } else if (command === "prev-tab") {
+              editorTabsRef.current.cycleTab(-1);
             }
           }
         }

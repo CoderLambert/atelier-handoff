@@ -340,3 +340,70 @@ test('extractMonacoVimModule preserves VimMode.Vim when VimMode is a class const
     'Expected static Vim API on VimMode constructor function to be extracted',
   );
 });
+
+test('Vim extensions respect live per-editor toggle options for gcc, gt/gT, Esc :noh, and clipboard registers', async () => {
+  const registeredRegisters = new Map<string, { setText(text: string): void; toString(): string }>();
+  const exExecuted: string[] = [];
+  const harness = createFakeVimHarness();
+  harness.vimApi.defineRegister = (name, reg) => {
+    registeredRegisters.set(name, reg);
+  };
+  harness.vimApi.handleEx = (_cm, input) => {
+    exExecuted.push(input);
+  };
+  const { editor, executed, availableActions } = createFakeEditor();
+  availableActions.add('editor.action.commentLine');
+
+  let liveOptions = {
+    relativeLineNumbers: true,
+    commentOperator: true,
+    systemClipboard: true,
+    tabNavigation: true,
+    escapeClearsSearch: true,
+    insertEscapeSequence: 'off' as const,
+  };
+  const vimCommands: string[] = [];
+
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({
+      onVimCommand: (cmd) => vimCommands.push(cmd),
+    }),
+    getVimOptions: () => liveOptions,
+    loadModule: async () => harness.vimModule,
+  });
+  await handle.ready;
+
+  // Enabled state: gcc comments, gt/gT switch tabs, Esc clears search highlight
+  harness.triggerKey('gcc', editor);
+  assert.deepEqual(executed, ['editor.action.commentLine']);
+
+  harness.triggerKey('gt', editor);
+  harness.triggerKey('gT', editor);
+  assert.deepEqual(vimCommands, ['next-tab', 'prev-tab']);
+
+  harness.triggerKey('<Esc>', editor);
+  assert.deepEqual(exExecuted, ['nohlsearch']);
+
+  assert.ok(registeredRegisters.has('+'));
+  assert.ok(registeredRegisters.has('*'));
+
+  // Toggle options off dynamically without remounting -> handlers become no-ops
+  liveOptions = {
+    relativeLineNumbers: false,
+    commentOperator: false,
+    systemClipboard: false,
+    tabNavigation: false,
+    escapeClearsSearch: false,
+    insertEscapeSequence: 'off',
+  };
+  harness.triggerKey('gcc', editor);
+  harness.triggerKey('gt', editor);
+  harness.triggerKey('<Esc>', editor);
+  assert.equal(executed.length, 1);
+  assert.equal(vimCommands.length, 2);
+  assert.equal(exExecuted.length, 1);
+
+  handle.dispose();
+});

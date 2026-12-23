@@ -49,6 +49,43 @@ const defaultNavigation: Record<string, string> = {
 export type EditorKeymapMode = 'default' | 'vim';
 export const editorKeymapModeSchema = z.enum(['default', 'vim']);
 
+export const editorVimInsertEscapeSchema = z.enum(['off', 'jk', 'jj']);
+export type EditorVimInsertEscapeSequence = z.infer<typeof editorVimInsertEscapeSchema>;
+
+export const editorVimOptionsSchema = z.strictObject({
+  relativeLineNumbers: z.boolean().optional().default(true),
+  commentOperator: z.boolean().optional().default(true),
+  systemClipboard: z.boolean().optional().default(true),
+  tabNavigation: z.boolean().optional().default(true),
+  escapeClearsSearch: z.boolean().optional().default(true),
+  insertEscapeSequence: editorVimInsertEscapeSchema.optional().default('off'),
+});
+export type EditorVimOptions = z.infer<typeof editorVimOptionsSchema>;
+
+export const defaultEditorVimOptions: Readonly<EditorVimOptions> = Object.freeze({
+  relativeLineNumbers: true,
+  commentOperator: true,
+  systemClipboard: true,
+  tabNavigation: true,
+  escapeClearsSearch: true,
+  insertEscapeSequence: 'off',
+});
+
+export function resolveEditorVimOptions(
+  options?: Partial<EditorVimOptions> | null,
+): EditorVimOptions {
+  return {
+    relativeLineNumbers:
+      options?.relativeLineNumbers ?? defaultEditorVimOptions.relativeLineNumbers,
+    commentOperator: options?.commentOperator ?? defaultEditorVimOptions.commentOperator,
+    systemClipboard: options?.systemClipboard ?? defaultEditorVimOptions.systemClipboard,
+    tabNavigation: options?.tabNavigation ?? defaultEditorVimOptions.tabNavigation,
+    escapeClearsSearch: options?.escapeClearsSearch ?? defaultEditorVimOptions.escapeClearsSearch,
+    insertEscapeSequence:
+      options?.insertEscapeSequence ?? defaultEditorVimOptions.insertEscapeSequence,
+  };
+}
+
 export const EDITOR_SHORTCUT_COMMAND_IDS = [
   'editor.navigateBack',
   'editor.navigateForward',
@@ -415,6 +452,7 @@ export const shortcutPreferencesSchema = z
       .optional()
       .default({}),
     editorKeymapMode: editorKeymapModeSchema.optional().default('default'),
+    editorVimOptions: editorVimOptionsSchema.optional(),
   })
   .superRefine(({ bindings, navigation, editorBindings }, context) => {
     for (const [field, overrides] of [
