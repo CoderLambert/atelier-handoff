@@ -21,11 +21,11 @@ import { normalizePluginDataProjectSegment } from '../plugins/index.js';
 const ROOT_SEGMENT = 'editor-extensions';
 
 function emptyGlobalSettings(): EditorExtensionGlobalSettingsFile {
-  return { version: 1, extensions: {}, defaultFormatters: {} };
+  return { version: 1, extensions: {}, defaultFormatters: {}, fileAssociations: {} };
 }
 
 function emptyProjectOverrides(projectId: string): EditorExtensionProjectOverridesFile {
-  return { version: 1, projectId, extensions: {}, defaultFormatters: {} };
+  return { version: 1, projectId, extensions: {}, defaultFormatters: {}, fileAssociations: {} };
 }
 
 function readJsonFileSync(filePath: string): unknown {

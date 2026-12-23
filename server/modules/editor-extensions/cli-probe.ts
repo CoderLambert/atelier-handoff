@@ -1,7 +1,7 @@
 /**
  * @file 系统 PATH 外部 CLI 可执行文件真探活与版本探测（识别未设版本的 mise/asdf/pyenv shim）。
  * @implementation 通过受硬超时与输出上限保护的子进程轻量探测（--version / gopls version / gofmt 空 stdin），区分真正可运行的二进制与失效 shim，并按成功 30s / 失败 5s 的短 TTL 缓存探活结果以支持用户修复后快速自愈。
- * @updated 2026-12-22T17:43:00-08:00
+ * @updated 2026-12-22T20:42:00-08:00
  */
 import { spawn } from 'node:child_process';
 
@@ -11,7 +11,21 @@ export interface CliProbeResult {
   readonly error?: string;
 }
 
+const EMPTY_SHIM_PATTERNS: readonly RegExp[] = [
+  /no version is set/iu,
+  /not installed/iu,
+  /command not found/iu,
+  /mise:.*not found/iu,
+  /asdf:.*not found/iu,
+  /pyenv:.*not found/iu,
+];
+
+export function isKnownEmptyShimError(output: string): boolean {
+  return EMPTY_SHIM_PATTERNS.some((pattern) => pattern.test(output));
+}
+
 export interface ProbeSystemCliOptions {
+  readonly allowNonZeroIfNotShim?: boolean;
   readonly timeoutMs?: number;
   readonly bypassCache?: boolean;
   readonly platform?: NodeJS.Platform;
@@ -67,6 +81,7 @@ function runCliProbeProcess(
   args: readonly string[],
   timeoutMs: number,
   platform: NodeJS.Platform,
+  allowNonZeroIfNotShim = false,
 ): Promise<CliProbeResult> {
   return new Promise((resolvePromise) => {
     let settled = false;
@@ -85,6 +100,12 @@ function runCliProbeProcess(
       const stdout = stdoutChunks.length > 0 ? Buffer.concat(stdoutChunks).toString('utf8') : '';
       const stderr = stderrChunks.length > 0 ? Buffer.concat(stderrChunks).toString('utf8') : '';
       if (ok) {
+        const version = extractCliVersion(stdout) ?? extractCliVersion(stderr);
+        resolvePromise(version ? { ok: true, version } : { ok: true });
+        return;
+      }
+      const combined = `${stderr}\n${stdout}`;
+      if (allowNonZeroIfNotShim && !spawnErrorMessage && !isKnownEmptyShimError(combined)) {
         const version = extractCliVersion(stdout) ?? extractCliVersion(stderr);
         resolvePromise(version ? { ok: true, version } : { ok: true });
         return;
@@ -172,7 +193,13 @@ export async function probeSystemCliHealth(
   const platform = options?.platform ?? process.platform;
   const args = getCliProbeArgs(binName);
 
-  const pending = runCliProbeProcess(command, args, timeoutMs, platform)
+  const pending = runCliProbeProcess(
+    command,
+    args,
+    timeoutMs,
+    platform,
+    options?.allowNonZeroIfNotShim === true,
+  )
     .then((result) => {
       const ttl = result.ok ? OK_CACHE_TTL_MS : FAIL_CACHE_TTL_MS;
       probeCache.set(key, { result, expiresAt: nowFn() + ttl });

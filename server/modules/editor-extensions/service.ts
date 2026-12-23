@@ -1,11 +1,13 @@
 /**
  * @file 宿主编辑器扩展生命周期协调服务（EditorExtensionService）。
  * @implementation 聚合 Built-in Catalog、双层原子配置、项目特征推荐、悬空软链健康自检、L1/L2 直装与 LspManager 运行态，在启停/配置/重启变更时联动 LSP 进程并广播 editor-extensions.updated 瞬态 SSE。
- * @updated 2026-12-22T17:43:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
   BUILTIN_EDITOR_EXTENSIONS,
+  customLspToManifest,
+  type CustomLspServerConfig,
   findBuiltinEditorExtensionByLspServerId,
   getBuiltinEditorExtensionManifest,
   editorExtensionRegistryModeSchema,
@@ -23,6 +25,7 @@ import {
 } from '#shared/editor-extensions/index.js';
 import type { LspServerStatus, LspStatusSummary } from '#shared/lsp/index.js';
 import { probeSystemCliHealth } from './cli-probe.js';
+import { createCustomLspStore } from './custom-lsp-store.js';
 import { detectRecommendedExtensions } from './recommender.js';
 import { getCuratedToolLockEntry, resolveCuratedReleaseArtifact } from './curated-tools-lock.js';
 import { installNativeReleaseArtifact, type ReleaseArtifactSpec } from './release-installer.js';
@@ -60,6 +63,10 @@ export interface EditorExtensionServiceOptions {
   readonly resolveReleaseArtifact?: (extensionId: string) => ReleaseArtifactSpec | null;
   readonly toolchainExecImpl?: ToolchainExecFn;
   readonly probeSystemCli?: typeof probeSystemCliHealth;
+  readonly onCustomLspChanged?: (
+    servers: readonly CustomLspServerConfig[],
+    changedIds: readonly string[],
+  ) => Promise<void>;
 }
 
 export interface EditorExtensionService {
@@ -75,6 +82,9 @@ export interface EditorExtensionService {
     projectId: string | null,
     extensionId: string,
   ): Readonly<Record<string, unknown>>;
+  listCustomLspServers(): readonly CustomLspServerConfig[];
+  upsertCustomLspServer(server: CustomLspServerConfig): Promise<CustomLspServerConfig>;
+  removeCustomLspServer(id: string): Promise<boolean>;
   readonly dataDir: string;
 }
 
@@ -106,14 +116,22 @@ export function createEditorExtensionService(
   options: EditorExtensionServiceOptions,
 ): EditorExtensionService {
   const store = createEditorExtensionSettingsStore(options.dataDir);
+  const customLspStore = createCustomLspStore(options.dataDir);
   const emitUpdated = options.emitUpdated ?? (() => undefined);
   const resolveReleaseArtifact =
     options.resolveReleaseArtifact ??
     ((extensionId: string) => resolveCuratedReleaseArtifact(extensionId));
   const probeSystemCli = options.probeSystemCli ?? probeSystemCliHealth;
 
+  const findManifest = (extensionId: string): EditorExtensionManifest | null => {
+    const builtin = getBuiltinEditorExtensionManifest(extensionId);
+    if (builtin) return builtin;
+    const custom = customLspStore.get(extensionId);
+    return custom ? customLspToManifest(custom) : null;
+  };
+
   const requireManifest = (extensionId: string): EditorExtensionManifest => {
-    const manifest = getBuiltinEditorExtensionManifest(extensionId);
+    const manifest = findManifest(extensionId);
     if (!manifest) {
       throw new AppError('NOT_FOUND', `编辑器扩展「${extensionId}」不存在。`, 404);
     }
@@ -207,6 +225,7 @@ export function createEditorExtensionService(
           const probe = await probeSystemCli(
             systemExe.command,
             manifest.launchSpec?.binary ?? manifest.id,
+            manifest.custom ? { allowNonZeroIfNotShim: true } : undefined,
           );
           if (probe.ok) {
             installState = 'installed';
@@ -272,8 +291,12 @@ export function createEditorExtensionService(
         getRecommendedForProject(normalizedProjectId),
         Promise.resolve(getLspServersForProject(normalizedProjectId)),
       ]);
+      const allManifests: readonly EditorExtensionManifest[] = [
+        ...BUILTIN_EDITOR_EXTENSIONS,
+        ...customLspStore.list().map(customLspToManifest),
+      ];
       const items = await Promise.all(
-        BUILTIN_EDITOR_EXTENSIONS.map((manifest) =>
+        allManifests.map((manifest) =>
           buildRuntimeItem(manifest, normalizedProjectId, recommendedIds, lspServers),
         ),
       );
@@ -570,15 +593,45 @@ export function createEditorExtensionService(
     },
 
     isLspServerEnabled(projectId, serverId) {
-      const manifest = findBuiltinEditorExtensionByLspServerId(serverId);
+      const manifest = findBuiltinEditorExtensionByLspServerId(serverId) ?? findManifest(serverId);
       if (!manifest) return true;
-      return store.isExtensionEnabledSync(manifest.id, projectId);
+      return store.resolveExtensionState(manifest, projectId).effectiveEnabled;
     },
 
     getEffectiveSettings(projectId, extensionId) {
-      const manifest = getBuiltinEditorExtensionManifest(extensionId);
+      const manifest = findManifest(extensionId);
       if (!manifest) return {};
       return store.resolveExtensionState(manifest, projectId).effectiveSettings;
+    },
+
+    listCustomLspServers() {
+      return customLspStore.list();
+    },
+
+    async upsertCustomLspServer(server) {
+      const { server: saved, changedIds } = await customLspStore.upsert(server);
+      await options.onCustomLspChanged?.(customLspStore.list(), changedIds);
+      emitUpdated({
+        projectId: null,
+        extensionId: saved.id,
+        reason: 'custom-lsp',
+        updatedAt: new Date().toISOString(),
+      });
+      return saved;
+    },
+
+    async removeCustomLspServer(id) {
+      const { removed, changedIds } = await customLspStore.remove(id);
+      if (removed) {
+        await options.onCustomLspChanged?.(customLspStore.list(), changedIds);
+        emitUpdated({
+          projectId: null,
+          extensionId: id,
+          reason: 'custom-lsp',
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return removed;
     },
 
     isExtensionEnabled(projectId, extensionId) {

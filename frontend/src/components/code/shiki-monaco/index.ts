@@ -1,7 +1,7 @@
 /**
  * @file 按需懒加载 shiki/core 纯 JS 正则引擎与单语言 TextMate 语法并挂载至 Monaco。
  * @implementation 纯 JS 正则引擎零 WASM 隔离实现；依据 shared/lsp 单源语言描述符的 shikiGrammar 按需动态 import 对应内置 TextMate 语法包，就绪后自动触发已打开同语言模型重染色。
- * @updated 2026-12-22T18:31:00-08:00
+ * @updated 2026-12-22T20:30:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { HighlighterCore, LanguageInput } from 'shiki/core';
@@ -34,6 +34,34 @@ const SHIKI_GRAMMAR_LOADERS: Readonly<Record<string, LanguageInput>> = {
   'ssh-config': () => import('shiki/langs/ssh-config.mjs'),
   apache: () => import('shiki/langs/apache.mjs'),
   systemd: () => import('shiki/langs/systemd.mjs'),
+  gleam: () => import('shiki/langs/gleam.mjs'),
+  ocaml: () => import('shiki/langs/ocaml.mjs'),
+  haskell: () => import('shiki/langs/haskell.mjs'),
+  erlang: () => import('shiki/langs/erlang.mjs'),
+  nim: () => import('shiki/langs/nim.mjs'),
+  crystal: () => import('shiki/langs/crystal.mjs'),
+  odin: () => import('shiki/langs/odin.mjs'),
+  d: () => import('shiki/langs/d.mjs'),
+  move: () => import('shiki/langs/move.mjs'),
+  cairo: () => import('shiki/langs/cairo.mjs'),
+  glsl: () => import('shiki/langs/glsl.mjs'),
+  hlsl: () => import('shiki/langs/hlsl.mjs'),
+  cmake: () => import('shiki/langs/cmake.mjs'),
+  just: () => import('shiki/langs/just.mjs'),
+  cue: () => import('shiki/langs/cue.mjs'),
+  jsonnet: () => import('shiki/langs/jsonnet.mjs'),
+  kdl: () => import('shiki/langs/kdl.mjs'),
+  python: () => import('shiki/langs/python.mjs'),
+  groovy: () => import('shiki/langs/groovy.mjs'),
+  fish: () => import('shiki/langs/fish.mjs'),
+  nushell: () => import('shiki/langs/nushell.mjs'),
+  typst: () => import('shiki/langs/typst.mjs'),
+  latex: () => import('shiki/langs/latex.mjs'),
+  bibtex: () => import('shiki/langs/bibtex.mjs'),
+  diff: () => import('shiki/langs/diff.mjs'),
+  csv: () => import('shiki/langs/csv.mjs'),
+  http: () => import('shiki/langs/http.mjs'),
+  mermaid: () => import('shiki/langs/mermaid.mjs'),
 };
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;

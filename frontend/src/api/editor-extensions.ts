@@ -1,11 +1,16 @@
 /**
  * @file 提供前端宿主编辑器扩展管理的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 EditorExtensionsClientStore 与 sdk.workbench.editorExtensions 桥接复用。
- * @updated 2026-12-22T12:02:00-08:00
+ * @updated 2026-12-22T21:15:00-08:00
  */
 import {
+  customLspServerSchema,
+  customLspTestResultSchema,
   editorExtensionRuntimeItemSchema,
   editorExtensionsSnapshotSchema,
+  type CustomLspPreset,
+  type CustomLspServerConfig,
+  type CustomLspTestResult,
   type EditorExtensionActionRequest,
   type EditorExtensionRuntimeItem,
   type EditorExtensionsSnapshot,
@@ -124,4 +129,68 @@ export async function getGitLineBlame(
 ): Promise<GitLineBlame | null> {
   const res = await getGitLineBlameResponse(projectId, path, line, signal);
   return res.blame;
+}
+
+const customLspListResponseSchema = z.object({
+  servers: z.array(customLspServerSchema),
+  presets: z.array(z.unknown()),
+});
+
+const customLspUpsertResponseSchema = z.object({
+  server: customLspServerSchema,
+});
+
+const customLspDeleteResponseSchema = z.object({
+  removed: z.boolean(),
+  id: z.string(),
+});
+
+export async function listCustomLspServers(signal?: AbortSignal): Promise<{
+  readonly servers: readonly CustomLspServerConfig[];
+  readonly presets: readonly CustomLspPreset[];
+}> {
+  const res = await api('/api/editor-extensions/custom-lsp', {
+    signal,
+    schema: customLspListResponseSchema,
+  });
+  return {
+    servers: res.servers,
+    presets: res.presets as readonly CustomLspPreset[],
+  };
+}
+
+export async function upsertCustomLspServer(
+  server: CustomLspServerConfig,
+  signal?: AbortSignal,
+): Promise<CustomLspServerConfig> {
+  const res = await api('/api/editor-extensions/custom-lsp', {
+    method: 'POST',
+    body: server,
+    signal,
+    schema: customLspUpsertResponseSchema,
+  });
+  return res.server;
+}
+
+export function deleteCustomLspServer(
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ readonly removed: boolean; readonly id: string }> {
+  return api(`/api/editor-extensions/custom-lsp/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    signal,
+    schema: customLspDeleteResponseSchema,
+  });
+}
+
+export function testCustomLspServer(
+  request: { readonly server: CustomLspServerConfig; readonly projectId?: string | null },
+  signal?: AbortSignal,
+): Promise<CustomLspTestResult> {
+  return api('/api/editor-extensions/custom-lsp/test', {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: customLspTestResultSchema,
+  });
 }

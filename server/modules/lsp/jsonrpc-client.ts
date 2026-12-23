@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端。
  * @implementation 负责子进程拉起、initialize/initialized 握手、文档版本同步、publishDiagnostics 150ms 防抖缓存（200/文件、2000/实例）、definition/references/hover 查询、AbortSignal 取消与 2s 优雅停机兜底。
- * @updated 2026-12-21T10:15:00-08:00
+ * @updated 2026-12-22T20:52:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -30,12 +30,14 @@ import {
   DidOpenTextDocumentNotification,
   DidSaveTextDocumentNotification,
   DocumentColorRequest,
+  DocumentFormattingRequest,
   DocumentDiagnosticReportKind,
   DocumentDiagnosticRequest,
   DocumentSymbolRequest,
   ExecuteCommandRequest,
   ExitNotification,
   HoverRequest,
+  LogMessageNotification,
   InitializeRequest,
   InitializedNotification,
   PrepareRenameRequest,
@@ -43,6 +45,7 @@ import {
   ReferencesRequest,
   RegistrationRequest,
   RenameRequest,
+  ShowMessageNotification,
   ShowMessageRequest,
   ShutdownRequest,
   SignatureHelpRequest,
@@ -76,6 +79,8 @@ import {
 } from './completion.js';
 import { normalizeDocumentSymbols } from './document-symbols.js';
 import { createLspFileWatcherBridge } from './file-watcher.js';
+import { buildSafeSpawnCommand } from '#server/infra/platform/toolchain-paths.js';
+import { createLspLogBuffer } from './log-buffer.js';
 import { buildSupplementalTsQuickFixes, hasUnusedImportDiagnostic } from './ts-quickfixes.js';
 import {
   normalizeProtocolCodeActions,
@@ -312,10 +317,14 @@ export async function createStdioLspClient(options: {
     throw new AppError('LSP_UNAVAILABLE', `LSP 适配器「${spec.serverId}」缺少启动命令。`, 503);
   }
 
-  const proc = spawn(spec.command, [...(spec.args ?? [])], {
+  const spawnEnv: NodeJS.ProcessEnv = spec.env ? { ...process.env, ...spec.env } : process.env;
+  const spawnSpec = buildSafeSpawnCommand(spec.command, spec.args ?? []);
+  const proc = spawn(spawnSpec.command, [...spawnSpec.args], {
     cwd: spec.root,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: process.env,
+    env: spawnEnv,
+    shell: false,
+    ...(spawnSpec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     windowsHide: true,
   });
 
@@ -328,9 +337,12 @@ export async function createStdioLspClient(options: {
   let lastError: string | undefined;
   let disposed = false;
   let stderrTail = '';
+  const logBuffer = createLspLogBuffer();
 
   proc.stderr?.on('data', (chunk: Buffer) => {
-    stderrTail = (stderrTail + chunk.toString('utf8')).slice(-1024);
+    const text = chunk.toString('utf8');
+    stderrTail = (stderrTail + text).slice(-1024);
+    logBuffer.pushChunk('stderr', text);
   });
 
   const connection: MessageConnection = createMessageConnection(
@@ -482,6 +494,7 @@ export async function createStdioLspClient(options: {
   };
   let supportsSignatureHelp = false;
   let supportsCodeAction = false;
+  let supportsDocumentFormatting = false;
   let supportsCodeActionResolve = false;
   let supportsExecuteCommand = false;
   let activeCommandEditCollector: {
@@ -635,6 +648,30 @@ export async function createStdioLspClient(options: {
     }
   });
   connection.onRequest(WorkDoneProgressCreateRequest.type, () => undefined);
+  const mapMessageType = (type?: number): 'error' | 'warning' | 'info' | 'log' => {
+    if (type === 1) return 'error';
+    if (type === 2) return 'warning';
+    if (type === 3) return 'info';
+    return 'log';
+  };
+  connection.onNotification(LogMessageNotification.type, (params) => {
+    if (params?.message) {
+      logBuffer.push({
+        source: 'logMessage',
+        level: mapMessageType(params.type),
+        message: params.message,
+      });
+    }
+  });
+  connection.onNotification(ShowMessageNotification.type, (params) => {
+    if (params?.message) {
+      logBuffer.push({
+        source: 'showMessage',
+        level: mapMessageType(params.type),
+        message: params.message,
+      });
+    }
+  });
   connection.onRequest(ShowMessageRequest.type, () => null);
   connection.onRequest(ApplyWorkspaceEditRequest.type, (params) => {
     if (!activeCommandEditCollector || !params?.edit) {
@@ -801,6 +838,7 @@ export async function createStdioLspClient(options: {
                     properties: ['edit'],
                   },
                 },
+                formatting: {},
                 rename: {
                   prepareSupport: true,
                 },
@@ -827,6 +865,7 @@ export async function createStdioLspClient(options: {
     supportsSignatureHelp = Boolean(initResult.capabilities?.signatureHelpProvider);
     const codeActionCap = initResult.capabilities?.codeActionProvider;
     supportsCodeAction = Boolean(codeActionCap);
+    supportsDocumentFormatting = Boolean(initResult.capabilities?.documentFormattingProvider);
     supportsCodeActionResolve = Boolean(
       typeof codeActionCap === 'object' && codeActionCap !== null && codeActionCap.resolveProvider,
     );
@@ -925,7 +964,11 @@ export async function createStdioLspClient(options: {
         await connection.sendNotification(DidOpenTextDocumentNotification.type, {
           textDocument: {
             uri: uriForRelative(relativePath),
-            languageId: languageIdForPath(relativePath) ?? spec.languageIds[0] ?? 'plaintext',
+            languageId:
+              spec.resolveLanguageId?.(relativePath) ??
+              languageIdForPath(relativePath) ??
+              spec.languageIds[0] ??
+              'plaintext',
             version: 1,
             text,
           },
@@ -974,7 +1017,11 @@ export async function createStdioLspClient(options: {
       await connection.sendNotification(DidOpenTextDocumentNotification.type, {
         textDocument: {
           uri,
-          languageId: languageIdForPath(relativePath) ?? spec.languageIds[0] ?? 'plaintext',
+          languageId:
+            spec.resolveLanguageId?.(relativePath) ??
+            languageIdForPath(relativePath) ??
+            spec.languageIds[0] ??
+            'plaintext',
           version: nextVersion,
           text: content,
         },
@@ -1604,6 +1651,40 @@ export async function createStdioLspClient(options: {
       await connection.sendNotification(DidChangeConfigurationNotification.type, {
         settings,
       });
+    },
+
+    async formatDocument(relativePath, options, signal) {
+      if (disposed || !supportsDocumentFormatting) return null;
+      await ensureFileOpened(relativePath);
+      const raw = await sendCancellableRequest(
+        (token) =>
+          connection.sendRequest(
+            DocumentFormattingRequest.type,
+            {
+              textDocument: { uri: uriForRelative(relativePath) },
+              options: {
+                tabSize: options?.tabSize ?? 2,
+                insertSpaces: options?.insertSpaces ?? true,
+              },
+            },
+            token,
+          ),
+        signal,
+      );
+      if (!Array.isArray(raw)) return [];
+      return raw.map((edit) => ({
+        range: {
+          line: edit.range.start.line + 1,
+          column: edit.range.start.character + 1,
+          endLine: edit.range.end.line + 1,
+          endColumn: edit.range.end.character + 1,
+        },
+        newText: edit.newText,
+      }));
+    },
+
+    getLogs() {
+      return logBuffer.getEntries();
     },
 
     getStatus() {

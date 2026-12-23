@@ -1,12 +1,11 @@
 /**
  * @file 提供宿主 LSP 诊断/语义导航/补全/签名提示/相对路径目录列举与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-22T06:05:00-08:00
+ * @updated 2026-12-22T20:52:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
-  lspApplyWorkspaceEditRequestSchema,
   lspCloseDocumentRequestSchema,
   lspCodeActionRequestSchema,
   lspExecuteCommandRequestSchema,
@@ -14,11 +13,9 @@ import {
   lspCompletionResolveRequestSchema,
   lspDocumentColorsRequestSchema,
   lspDocumentSymbolsRequestSchema,
-  lspFormatRequestSchema,
   lspPathEntriesRequestSchema,
   lspPositionRequestSchema,
   lspReferencesRequestSchema,
-  lspRenameRequestSchema,
   lspSeveritySchema,
   lspSignatureHelpRequestSchema,
   lspSyncDocumentRequestSchema,
@@ -26,8 +23,6 @@ import {
 } from '#shared/lsp/index.js';
 import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import {
-  applyWorkspaceEditToDisk,
-  formatProjectDocument,
   MAX_EDITABLE_FILE_BYTES,
   saveProjectFile,
   type LspManager,
@@ -36,6 +31,7 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { handleLspEditRoutes } from './edit-routes.js';
 import { listRelativePathEntries } from './path-entries.js';
 
 const MAX_CONTENT_BODY_BYTES = MAX_EDITABLE_FILE_BYTES + 256 * 1024;
@@ -120,6 +116,13 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
           signal,
         });
         return json(res, result);
+      });
+    }
+
+    if (action === 'logs' && method === 'GET') {
+      requireProjectRoot(projectId);
+      return json(res, {
+        logs: lsp.getLogs?.(projectId, url.searchParams.get('serverId')?.trim() || undefined) ?? [],
       });
     }
 
@@ -263,69 +266,20 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       });
     }
 
-    if (action === 'prepare-rename' && method === 'POST') {
-      const input = lspPositionRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const prepared = await lsp.prepareRename(
-          projectId,
-          input.path,
-          input.line,
-          input.column,
-          signal,
-        );
-        return json(res, { prepared });
-      });
-    }
-
-    if (action === 'rename' && method === 'POST') {
-      const input = lspRenameRequestSchema.parse(await body(req));
-      return withClientDisconnect(res, async (signal) => {
-        const edit = await lsp.renameSymbol(
-          projectId,
-          input.path,
-          input.line,
-          input.column,
-          input.newName,
-          signal,
-        );
-        return json(res, { edit });
-      });
-    }
-
-    if (action === 'apply-workspace-edit' && method === 'POST') {
-      const projectRoot = requireProjectRoot(projectId);
-      const input = lspApplyWorkspaceEditRequestSchema.parse(
-        await body(req, MAX_CONTENT_BODY_BYTES),
-      );
-      const result = await applyWorkspaceEditToDisk({
-        projectRoot,
-        changes: input.changes,
-        excludePaths: input.excludePaths,
-        notifySaved: (relPath, content) => lsp.notifySaved(projectId, relPath, content),
-      });
-      return json(res, result);
-    }
-
-    if (action === 'format' && method === 'POST') {
-      const projectRoot = requireProjectRoot(projectId);
-      if (!editorExtensions) {
-        return json(res, { formatted: false, edits: [] });
-      }
-      const input = lspFormatRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
-      return withClientDisconnect(res, async (signal) => {
-        const result = await formatProjectDocument({
-          projectId,
-          projectRoot,
-          dataDir: editorExtensions.dataDir,
-          relativePath: input.path,
-          ...(input.content !== undefined ? { content: input.content } : {}),
-          ...(input.tabSize !== undefined ? { tabSize: input.tabSize } : {}),
-          ...(input.insertSpaces !== undefined ? { insertSpaces: input.insertSpaces } : {}),
-          isExtensionEnabled: (pid, extId) => editorExtensions.isExtensionEnabled(pid, extId),
-          signal,
-        });
-        return json(res, result);
-      });
+    if (
+      action &&
+      (await handleLspEditRoutes({
+        req,
+        res,
+        action,
+        method,
+        projectId,
+        lsp,
+        editorExtensions,
+        requireProjectRoot,
+      }))
+    ) {
+      return true;
     }
 
     if (action === 'close' && method === 'POST') {

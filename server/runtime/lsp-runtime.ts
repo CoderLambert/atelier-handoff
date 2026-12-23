@@ -1,9 +1,13 @@
 /**
  * @file 装配宿主 LSP 运行时、编辑器扩展协调服务与瞬态 SSE 广播桥接。
  * @implementation 将 Store 项目根目录解析、EditorExtensionService 与 lsp.diagnostics / editor-extensions.updated 瞬态 SSE 广播绑定到 LspManager，保持 server/app.ts 精简零膨胀。
- * @updated 2026-12-21T10:34:00-08:00
+ * @updated 2026-12-22T20:42:00-08:00
  */
-import { findBuiltinEditorExtensionByLspServerId } from '#shared/editor-extensions/index.js';
+import {
+  customLspToManifest,
+  findBuiltinEditorExtensionByLspServerId,
+  type CustomLspServerConfig,
+} from '#shared/editor-extensions/index.js';
 import {
   createEditorExtensionService,
   type EditorExtensionService,
@@ -11,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import {
   createDefaultLspAdapters,
+  createGenericLspAdapter,
   createLspManager,
   createTailwindCssServerAdapter,
   type LspManager,
@@ -40,10 +45,22 @@ export function createLspRuntime(
   let lspManager: LspManager | null = null;
 
   const resolvedDataDir = dataDir ?? store.directory ?? tmpdir();
+  const buildCustomAdapters = (servers: readonly CustomLspServerConfig[]) =>
+    servers.map((server) =>
+      createGenericLspAdapter(customLspToManifest(server), {
+        dataDir: resolvedDataDir,
+        getSettings: (projectId?: string) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, server.id),
+      }),
+    );
   const editorExtensions = createEditorExtensionService({
     dataDir: resolvedDataDir,
     resolveProjectRoot,
     getLspBridge: () => lspManager,
+    onCustomLspChanged: async (servers, changedIds) => {
+      if (!lspManager?.setCustomAdapters) return;
+      await lspManager.setCustomAdapters(buildCustomAdapters(servers), changedIds);
+    },
     emitUpdated: (event) => {
       try {
         store.events.emit('ephemeral', {
@@ -80,8 +97,9 @@ export function createLspRuntime(
           type: 'editor-extensions.updated',
           payload: {
             projectId,
-            ...(manifest ? { extensionId: manifest.id } : {}),
+            extensionId: manifest?.id ?? serverId,
             reason: 'runtime-state',
+            updatedAt: new Date().toISOString(),
           },
         });
       } catch {
@@ -105,6 +123,11 @@ export function createLspRuntime(
       }
     },
   });
+
+  const initialCustom = editorExtensions.listCustomLspServers();
+  if (initialCustom.length > 0 && lspManager.setCustomAdapters) {
+    void lspManager.setCustomAdapters(buildCustomAdapters(initialCustom), []);
+  }
 
   return Object.assign(lspManager, { editorExtensions });
 }

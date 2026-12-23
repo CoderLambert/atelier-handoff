@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主编辑器扩展体系（5 类正交扩展点、双层配置与运行时状态）的跨端纯契约与 Zod Schema。
  * @implementation 零 Node/React 依赖，供服务端 EditorExtensionService、前端 MonacoExtensionHost、sdk.workbench.editorExtensions 桥接与 Code Explorer IDE 插件共享。
- * @updated 2026-12-22T03:45:00-08:00
+ * @updated 2026-12-22T20:36:00-08:00
  */
 import { z } from 'zod';
 
@@ -145,6 +145,11 @@ export const lspLaunchSpecSchema = z.looseObject({
   defaultSettings: z.record(z.string(), z.unknown()).optional(),
   hookId: lspHookIdSchema.optional(),
   hostExtensions: z.record(z.string(), z.array(z.string())).optional(),
+  extensions: z.array(z.string()).optional(),
+  filenames: z.array(z.string()).optional(),
+  requireRootMarker: z.boolean().optional(),
+  languageIdByExtension: z.record(z.string(), z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
 });
 export type LspLaunchSpec = z.infer<typeof lspLaunchSpecSchema>;
 
@@ -158,6 +163,7 @@ export const editorExtensionManifestSchema = z.looseObject({
   installable: z.boolean(),
   lspServerId: z.string().min(1).optional(),
   sourcePluginId: z.string().min(1).optional(),
+  custom: z.boolean().optional(),
   packageSpec: editorExtensionPackageSpecSchema.optional(),
   launchSpec: lspLaunchSpecSchema.optional(),
   recommendWhen: editorExtensionRecommendWhenSchema.optional(),
@@ -191,7 +197,15 @@ export type EditorExtensionsSnapshot = z.infer<typeof editorExtensionsSnapshotSc
 export const editorExtensionsUpdatedEventSchema = z.looseObject({
   projectId: z.string().nullable(),
   extensionId: z.string().optional(),
-  reason: z.enum(['toggle', 'settings', 'install', 'uninstall', 'restart', 'runtime-state']),
+  reason: z.enum([
+    'toggle',
+    'settings',
+    'install',
+    'uninstall',
+    'restart',
+    'runtime-state',
+    'custom-lsp',
+  ]),
   updatedAt: z.string(),
 });
 export type EditorExtensionsUpdatedEvent = z.infer<typeof editorExtensionsUpdatedEventSchema>;
@@ -232,6 +246,7 @@ export const editorExtensionGlobalSettingsFileSchema = z.looseObject({
   version: z.literal(1).default(1),
   extensions: z.record(z.string(), editorExtensionScopeEntrySchema).default({}),
   defaultFormatters: z.record(z.string(), z.string()).default({}),
+  fileAssociations: z.record(z.string(), z.string()).default({}),
 });
 export type EditorExtensionGlobalSettingsFile = z.infer<
   typeof editorExtensionGlobalSettingsFileSchema
@@ -242,6 +257,7 @@ export const editorExtensionProjectOverridesFileSchema = z.looseObject({
   projectId: z.string(),
   extensions: z.record(z.string(), editorExtensionScopeEntrySchema).default({}),
   defaultFormatters: z.record(z.string(), z.string()).default({}),
+  fileAssociations: z.record(z.string(), z.string()).default({}),
 });
 export type EditorExtensionProjectOverridesFile = z.infer<
   typeof editorExtensionProjectOverridesFileSchema
