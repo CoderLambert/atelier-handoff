@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
  * @implementation 当 Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-22T17:20:00-08:00
+ * @updated 2026-12-22T17:34:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { EditorExtensionsSnapshot } from '@shared/editor-extensions';
@@ -167,6 +167,10 @@ export interface RunFormatOnSaveOptions {
     },
     signal?: AbortSignal,
   ) => Promise<LspFormatResponse>;
+  readonly onFormatError?: (info: {
+    readonly formatterId?: string;
+    readonly message: string;
+  }) => void;
 }
 
 /**
@@ -217,7 +221,12 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
       ac.signal,
     );
 
-    if (
+    if (!ac.signal.aborted && response.error) {
+      options.onFormatError?.({
+        ...(response.formatterId ? { formatterId: response.formatterId } : {}),
+        message: response.error,
+      });
+    } else if (
       !ac.signal.aborted &&
       response.edits.length > 0 &&
       !model.isDisposed() &&

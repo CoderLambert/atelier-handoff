@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 补全冲刷桥接（flushSyncNow）、MonacoExtensionHost 热插拔生命周期与 4 项内置前端扩展。
  * @implementation 覆盖 flushSyncNow 取消防抖/单调递增 version/未变更短路、Emmet TSX 展开、JSX 自动闭合标签边界、Path IntelliSense 路径补全与扩展热停用 dispose 清理。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T17:34:00-08:00
  */
 import {
   BUILTIN_OFFLINE_JSON_SCHEMAS,
@@ -3058,4 +3058,66 @@ test('shouldFormatOnSave allows enabled non-installable system formatters like s
     ),
     false,
   );
+});
+
+test('runFormatOnSave reports formatter error via onFormatError without blocking save', async () => {
+  const original = 'MODEL   =   "x"\n';
+  const model = {
+    isDisposed: () => false,
+    getVersionId: () => 1,
+    getValue: () => original,
+    getOptions: () => ({ tabSize: 2, insertSpaces: true }),
+  };
+  let editsApplied = 0;
+  const editor = {
+    getModel: () => model,
+    getValue: () => original,
+    executeEdits: () => {
+      editsApplied += 1;
+      return true;
+    },
+  } as unknown as import('monaco-editor').editor.IStandaloneCodeEditor;
+
+  const shfmtManifest = BUILTIN_EDITOR_EXTENSIONS.find((m) => m.id === 'formatter.shfmt');
+  assert.ok(shfmtManifest);
+  const snapshot: EditorExtensionsSnapshot = {
+    projectId: 'p-mise',
+    updatedAt: '2026-12-22T00:00:00Z',
+    items: [
+      {
+        manifest: shfmtManifest,
+        globalEnabled: true,
+        projectOverride: null,
+        effectiveEnabled: true,
+        recommended: false,
+        installState: 'installed',
+        effectiveSettings: { formatOnSave: true },
+      },
+    ],
+  };
+
+  const reported: Array<{ formatterId?: string; message: string }> = [];
+  const finalValue = await runFormatOnSave({
+    editor,
+    projectId: 'p-mise',
+    filePath: '.agents/skills/agy-review/scripts/agy-review.sh',
+    snapshot,
+    monacoLanguage: 'shell',
+    formatRequest: async () => ({
+      formatted: false,
+      formatterId: 'formatter.shfmt',
+      edits: [],
+      error: 'mise ERROR No version is set for shim: shfmt.',
+    }),
+    onFormatError: (info) => reported.push(info),
+  });
+
+  assert.equal(finalValue, original);
+  assert.equal(editsApplied, 0);
+  assert.deepEqual(reported, [
+    {
+      formatterId: 'formatter.shfmt',
+      message: 'mise ERROR No version is set for shim: shfmt.',
+    },
+  ]);
 });
