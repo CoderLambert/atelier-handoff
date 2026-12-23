@@ -188,7 +188,7 @@ export function observeNativeBrowserSlot(
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['data-live-slot-tab-id'],
+    attributeFilter: ['data-live-slot-tab-id', 'data-grid'],
   });
 
   function onVisibilityChange() {

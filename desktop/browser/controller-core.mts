@@ -319,11 +319,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     downloads.observe(wc.session);
     tab.extensionsReady = host.attachExtensions?.(projectId, wc.session);
     wc.setWindowOpenHandler((details) => {
-      const humanAllowed =
-        visibleTabs.has(tab) &&
-        human.has(tab.id) &&
-        current(projectId) === tab &&
-        !details.features;
+      const humanAllowed = visibleTabs.has(tab) && human.has(tab.id) && !details.features;
       const agentAllowed = !human.has(tab.id) && agentTarget.get(projectId) === tab.id;
       if (
         ownsTab(tab) &&
@@ -359,9 +355,8 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
           tab.expectedKey = undefined;
           return;
         }
-        if (human.has(tab.id) && current(projectId) === tab) {
-          if (visibleTabs.has(tab) && !transferring.has(tab.id) && wc.isFocused())
-            host.onShortcutInput?.(event, input);
+        if (human.has(tab.id) && visibleTabs.has(tab)) {
+          if (!transferring.has(tab.id) && wc.isFocused()) host.onShortcutInput?.(event, input);
           return;
         }
       }
@@ -369,7 +364,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     });
     wc.on('before-mouse-event', (event, input) => {
       if (ownsTab(tab)) {
-        if (human.has(tab.id) && current(projectId) === tab) return;
+        if (human.has(tab.id) && visibleTabs.has(tab)) return;
         if (tab.expectedMouse?.(input)) {
           tab.expectedMouse = undefined;
           return;
@@ -443,13 +438,14 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
   function clipSlotBounds(
     rect: NonNullable<DesktopBrowserLayout['bounds']>,
     zoom: number,
-    width: number,
-    height: number,
+    clip: { x: number; y: number; width: number; height: number },
   ): { x: number; y: number; width: number; height: number } | undefined {
-    const x = Math.max(0, Math.round(rect.x * zoom));
-    const y = Math.max(0, Math.round(rect.y * zoom));
-    const w = Math.min(width, Math.round((rect.x + rect.width) * zoom)) - x;
-    const h = Math.min(height, Math.round((rect.y + rect.height) * zoom)) - y;
+    const x = Math.max(clip.x, Math.round(rect.x * zoom));
+    const y = Math.max(clip.y, Math.round(rect.y * zoom));
+    const right = Math.min(clip.x + clip.width, Math.round((rect.x + rect.width) * zoom));
+    const bottom = Math.min(clip.y + clip.height, Math.round((rect.y + rect.height) * zoom));
+    const w = right - x;
+    const h = bottom - y;
     if (w < 1 || h < 1) return undefined;
     return { x, y, width: w, height: h };
   }
@@ -462,7 +458,7 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       return;
     }
     publishedLayout = bounds
-      ? { projectId, bounds, ...(slots ? { slots } : {}) }
+      ? { projectId, bounds, ...(slots !== undefined ? { slots } : {}) }
       : publishedLayout?.projectId === projectId
         ? undefined
         : publishedLayout;
@@ -474,8 +470,13 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     if (width === undefined || height === undefined) throw new Error('工作台窗口尺寸无效。');
     // Renderer rectangles use CSS pixels. Native views use the host's unzoomed coordinates.
     const zoom = owner.webContents.getZoomFactor();
+    const containerRect = clipSlotBounds(bounds, zoom, { x: 0, y: 0, width, height });
+    if (!containerRect) {
+      hideVisible(projectId);
+      return;
+    }
 
-    if (slots && slots.length > 0) {
+    if (slots !== undefined) {
       const seen = new Set<string>();
       const targets: Array<{
         tab: BrowserTab;
@@ -484,8 +485,8 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       for (const slot of slots) {
         if (seen.has(slot.tabId)) continue;
         const tab = tabs.get(slot.tabId);
-        if (!tab || tab.projectId !== projectId) continue;
-        const clipped = clipSlotBounds(slot.bounds, zoom, width, height);
+        if (!tab || tab.projectId !== projectId || !ownsTab(tab)) continue;
+        const clipped = clipSlotBounds(slot.bounds, zoom, containerRect);
         if (!clipped) continue;
         seen.add(slot.tabId);
         targets.push({ tab, rect: clipped });
@@ -496,12 +497,12 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
       }
       let mountedAny = false;
       for (const { tab, rect } of targets) {
+        if (!ownsTab(tab)) continue;
         if (!visibleTabs.has(tab)) {
           owner.contentView.addChildView(tab.view);
           visibleTabs.add(tab);
           mountedAny = true;
         }
-        tabContents(tab);
         tab.view.setBounds(rect);
       }
       if (mountedAny) state(projectId);
@@ -512,18 +513,13 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     for (const existing of [...visibleTabs]) {
       if (existing !== tab) detachTabView(existing);
     }
-    const clipped = clipSlotBounds(bounds, zoom, width, height);
-    if (!clipped) {
-      detachTabView(tab);
-      return;
-    }
+    tabContents(tab);
     if (!visibleTabs.has(tab)) {
       owner.contentView.addChildView(tab.view);
       visibleTabs.add(tab);
       state(projectId, tab);
     }
-    tabContents(tab);
-    tab.view.setBounds(clipped);
+    tab.view.setBounds(containerRect);
   }
 
   function removeTab(tab: BrowserTab, error?: Error): void {
@@ -719,7 +715,12 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
           human.delete(released.id);
           agentTarget.set(projectId, released.id);
           released.refs.clear();
-          if (visibleTabs.has(released)) hostWindow().webContents.focus();
+          if (
+            visibleTabs.has(released) &&
+            !released.view.webContents.isDestroyed() &&
+            released.view.webContents.isFocused()
+          )
+            hostWindow().webContents.focus();
           state(projectId, released);
           return;
         }

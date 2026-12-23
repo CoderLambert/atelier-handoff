@@ -397,10 +397,19 @@ export function DesktopBrowser({
                   size="xs"
                   variant={tabControlled ? 'default' : 'outline'}
                   className="desktop-browser-live-cell-control"
+                  aria-label={t(
+                    tabControlled ? 'desktop.releaseSlotControl' : 'desktop.takeSlotControl',
+                    { title: tabLabel },
+                  )}
+                  title={t(tabControlled ? 'control.releaseHint' : 'control.takeHint')}
                   disabled={disabled}
                   onClick={() => void command(tabControlled ? 'release' : 'take', tab.id)}
                 >
-                  {tabControlled ? t('control.return') : t('control.take')}
+                  {transferring
+                    ? t('control.transferring')
+                    : tabControlled
+                      ? t('control.return')
+                      : t('control.take')}
                 </Button>
               </div>
               <div className="desktop-browser-live-cell-body" data-live-slot-tab-id={tab.id} />

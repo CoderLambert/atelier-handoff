@@ -130,6 +130,8 @@ export const browser = {
   'desktop.layoutSplit': ['2×1', '2×1'],
   'desktop.layoutQuad': ['2×2', '2×2'],
   'desktop.focusSlot': ['聚焦 {{title}}', 'Focus {{title}}'],
+  'desktop.takeSlotControl': ['接管 {{title}}', 'Take control of {{title}}'],
+  'desktop.releaseSlotControl': ['交还 {{title}}', 'Return control of {{title}}'],
   'errors.operationFailed': ['浏览器操作失败。', 'The browser action failed.'],
   'errors.accessFailed': [
     '无法读取或更新浏览器授权，请重试。',

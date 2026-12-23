@@ -23,12 +23,15 @@ interface FakeViewRecord {
   bounds: Array<{ x: number; y: number; width: number; height: number }>;
   url: string;
   closed: boolean;
+  focused: boolean;
+  emit: (event: string, ...args: unknown[]) => void;
 }
 
 function createHarness(zoomFactor = 1) {
   const states: DesktopBrowserState[] = [];
   const children: unknown[] = [];
   const viewRecords: FakeViewRecord[] = [];
+  let hostFocusCount = 0;
   const ipcHandlers = new Map<string, (event: unknown, value: unknown) => Promise<unknown>>();
   const ipcListeners = new Map<string, (event: unknown, value: unknown) => void>();
 
@@ -49,7 +52,9 @@ function createHarness(zoomFactor = 1) {
     webContents: {
       isDestroyed: () => false,
       getZoomFactor: () => zoomFactor,
-      focus: () => {},
+      focus: () => {
+        hostFocusCount += 1;
+      },
       send: (channel: string, payload: unknown) => {
         if (channel === desktopBrowserChannels.state) {
           states.push(payload as DesktopBrowserState);
@@ -63,14 +68,24 @@ function createHarness(zoomFactor = 1) {
     webContents: Record<string, unknown>;
     constructor() {
       const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
-      const record: FakeViewRecord = { bounds: [], url: 'about:blank', closed: false };
+      const record: FakeViewRecord = {
+        bounds: [],
+        url: 'about:blank',
+        closed: false,
+        focused: false,
+        emit: (event: string, ...args: unknown[]) => {
+          for (const fn of [...(listeners.get(event) ?? [])]) fn(...args);
+        },
+      };
       this.record = record;
       viewRecords.push(record);
       this.webContents = {
         isDestroyed: () => record.closed,
         isCrashed: () => false,
-        isFocused: () => false,
-        focus: () => {},
+        isFocused: () => record.focused,
+        focus: () => {
+          record.focused = true;
+        },
         getURL: () => record.url,
         getTitle: () => record.url,
         getZoomFactor: () => zoomFactor,
@@ -190,6 +205,7 @@ function createHarness(zoomFactor = 1) {
     children,
     states,
     viewRecords,
+    getHostFocusCount: () => hostFocusCount,
     sendLayout(payload: unknown) {
       const fn = ipcListeners.get(desktopBrowserChannels.layout);
       assert.ok(fn, 'layout listener must be registered');
@@ -352,6 +368,134 @@ describe('Multi-slot parallel live WebContentsView layout', () => {
         ],
       });
       assert.equal(h.children.length, 2);
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
+  });
+
+  test('permits input/mouse on a controlled non-active live tab, clips slots to parent bounds, handles empty slots:[], and preserves focus on release', async () => {
+    const h = createHarness(1);
+    try {
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/a',
+      });
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/b',
+      });
+
+      const stateA = [...h.states].reverse().find((s) => s.projectId === projectA);
+      assert.ok(stateA && stateA.tabs.length === 2);
+      const [tabA, tabB] = stateA.tabs;
+      assert.ok(tabA && tabB);
+
+      // Select tabB as active; release tabA first, then take control of tabA (non-active)
+      await h.sendCommand({ projectId: projectA, action: 'select-tab', tabId: tabB.id });
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabA.id });
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabB.id });
+
+      // Mount both tabs; deliberately give tabB bounds that overflow parent bounds
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 100, y: 100, width: 800, height: 400 },
+        slots: [
+          { tabId: tabA.id, bounds: { x: 100, y: 100, width: 400, height: 400 } },
+          { tabId: tabB.id, bounds: { x: 500, y: 50, width: 600, height: 500 } },
+        ],
+      });
+      assert.equal(h.children.length, 2);
+
+      // Child slot B must be clipped strictly inside parent bounds [100..900, 100..500]
+      const viewB = h.children[1] as {
+        getBounds: () => { x: number; y: number; width: number; height: number };
+      };
+      assert.deepEqual(viewB.getBounds(), { x: 500, y: 100, width: 400, height: 400 });
+
+      // Take control of NON-ACTIVE live tabA
+      await h.sendCommand({ projectId: projectA, action: 'take', tabId: tabA.id });
+
+      let keyPrevented = false;
+      h.viewRecords[0]?.emit(
+        'before-input-event',
+        {
+          preventDefault: () => {
+            keyPrevented = true;
+          },
+        },
+        { type: 'keyDown' },
+      );
+      assert.equal(
+        keyPrevented,
+        false,
+        'controlled non-active visible tab must allow keyboard input',
+      );
+
+      let mousePrevented = false;
+      h.viewRecords[0]?.emit(
+        'before-mouse-event',
+        {
+          preventDefault: () => {
+            mousePrevented = true;
+          },
+        },
+        { type: 'mouseDown' },
+      );
+      assert.equal(
+        mousePrevented,
+        false,
+        'controlled non-active visible tab must allow mouse input',
+      );
+
+      // Uncontrolled tabB must still block input
+      let tabBKeyPrevented = false;
+      h.viewRecords[1]?.emit(
+        'before-input-event',
+        {
+          preventDefault: () => {
+            tabBKeyPrevented = true;
+          },
+        },
+        { type: 'keyDown' },
+      );
+      assert.equal(tabBKeyPrevented, true, 'uncontrolled live tab must still block keyboard input');
+
+      // Releasing an unfocused tab must not steal host window focus
+      if (h.viewRecords[0]) h.viewRecords[0].focused = true;
+      if (h.viewRecords[1]) h.viewRecords[1].focused = false;
+      await h.sendCommand({ projectId: projectA, action: 'take', tabId: tabB.id });
+      if (h.viewRecords[1]) h.viewRecords[1].focused = false;
+      const focusBefore = h.getHostFocusCount();
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabB.id });
+      assert.equal(
+        h.getHostFocusCount(),
+        focusBefore,
+        'releasing unfocused live tab must not steal host focus',
+      );
+
+      // Empty slots: [] detaches all mounted views without auto-creating tabs
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 100, y: 100, width: 800, height: 400 },
+        slots: [],
+      });
+      assert.equal(h.children.length, 0);
+
+      // Re-mount and verify disposeByScope detaches all mounted views
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 100, y: 100, width: 800, height: 400 },
+        slots: [
+          { tabId: tabA.id, bounds: { x: 100, y: 100, width: 400, height: 400 } },
+          { tabId: tabB.id, bounds: { x: 500, y: 100, width: 400, height: 400 } },
+        ],
+      });
+      assert.equal(h.children.length, 2);
+      h.controller.disposeByScope({ projectId: projectA });
+      assert.equal(h.children.length, 0);
     } finally {
       h.unbind();
       h.controller.reset();
