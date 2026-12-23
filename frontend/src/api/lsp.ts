@@ -1,21 +1,55 @@
 /**
- * @file 提供前端宿主 LSP 诊断/语义导航与受控文件保存的强类型 HTTP API 客户端。
+ * @file 提供前端宿主 LSP 诊断/语义导航/补全/签名提示/路径列举与受控文件保存的强类型 HTTP API 客户端。
  * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，供 Monaco CodeEditor、sdk.workbench.diagnostics 与工作台插件共享。
- * @updated 2026-12-20T08:38:00-08:00
+ * @updated 2026-12-22T21:15:00-08:00
  */
 import { z } from 'zod';
 import {
+  lspApplyWorkspaceEditResponseSchema,
+  lspCodeActionSchema,
+  lspColorInformationSchema,
+  lspCompletionItemSchema,
+  lspCompletionListSchema,
   lspDiagnosticsListResponseSchema,
+  lspDocumentSymbolSchema,
+  lspExecuteCommandResponseSchema,
+  lspFormatResponseSchema,
   lspHoverResultSchema,
   lspLocationSchema,
+  lspLogsResponseSchema,
+  lspPathEntriesResponseSchema,
+  lspPrepareRenameResponseSchema,
+  lspSignatureHelpSchema,
   lspStatusSummarySchema,
+  lspWorkspaceEditSchema,
+  readProjectFileResponseSchema,
   saveProjectFileResponseSchema,
+  type LspApplyWorkspaceEditRequest,
+  type LspApplyWorkspaceEditResponse,
+  type LspCodeAction,
+  type LspCodeActionRequest,
+  type LspColorInformation,
+  type LspCompletionItem,
+  type LspCompletionList,
+  type LspCompletionTriggerKind,
   type LspDiagnosticsListResponse,
+  type LspDocumentSymbol,
+  type LspExecuteCommandRequest,
+  type LspExecuteCommandResponse,
+  type LspFormatRequest,
+  type LspFormatResponse,
   type LspHoverResult,
   type LspLocation,
+  type LspLogEntry,
+  type LspPathEntry,
+  type LspPrepareRenameResponse,
+  type LspRenameRequest,
   type LspSeverity,
+  type LspSignatureHelp,
   type LspStatusSummary,
+  type LspWorkspaceEdit,
   type SaveProjectFileRequest,
+  type ReadProjectFileResponse,
   type SaveProjectFileResponse,
 } from '@shared/lsp';
 import { api } from './client';
@@ -26,6 +60,34 @@ const lspLocationsResponseSchema = z.looseObject({
 
 const lspHoverResponseSchema = z.looseObject({
   hover: lspHoverResultSchema.nullable(),
+});
+
+const lspDocumentSymbolsResponseSchema = z.looseObject({
+  symbols: z.array(lspDocumentSymbolSchema),
+});
+
+const lspDocumentColorsResponseSchema = z.looseObject({
+  colors: z.array(lspColorInformationSchema),
+});
+
+const lspCompletionResolveResponseSchema = z.looseObject({
+  item: lspCompletionItemSchema,
+});
+
+const lspSignatureHelpResponseSchema = z.looseObject({
+  signatureHelp: lspSignatureHelpSchema.nullable(),
+});
+
+const lspCodeActionsResponseSchema = z.looseObject({
+  actions: z.array(lspCodeActionSchema),
+});
+
+const lspPrepareRenameWrapSchema = z.looseObject({
+  prepared: lspPrepareRenameResponseSchema.nullable(),
+});
+
+const lspRenameWrapSchema = z.looseObject({
+  edit: lspWorkspaceEditSchema.nullable(),
 });
 
 const lspOkResponseSchema = z.looseObject({
@@ -112,6 +174,103 @@ export async function getLspHover(
   return res.hover;
 }
 
+export async function getLspDocumentSymbols(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<readonly LspDocumentSymbol[]> {
+  const res = await api(`${projectLspBase(projectId)}/symbols`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspDocumentSymbolsResponseSchema,
+  });
+  return res.symbols;
+}
+
+export async function getLspDocumentColors(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<readonly LspColorInformation[]> {
+  const res = await api(`${projectLspBase(projectId)}/colors`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspDocumentColorsResponseSchema,
+  });
+  return res.colors;
+}
+
+export function getLspCompletion(
+  projectId: string,
+  request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly triggerKind?: LspCompletionTriggerKind;
+    readonly triggerCharacter?: string;
+    readonly serverId?: string;
+    readonly excludeServerIds?: readonly string[];
+  },
+  signal?: AbortSignal,
+): Promise<LspCompletionList> {
+  return api(`${projectLspBase(projectId)}/completion`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCompletionListSchema,
+  });
+}
+
+export async function resolveLspCompletionItem(
+  projectId: string,
+  request: { readonly path: string; readonly item: LspCompletionItem },
+  signal?: AbortSignal,
+): Promise<LspCompletionItem> {
+  const res = await api(`${projectLspBase(projectId)}/completion-resolve`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCompletionResolveResponseSchema,
+  });
+  return res.item;
+}
+
+export async function getLspSignatureHelp(
+  projectId: string,
+  request: {
+    readonly path: string;
+    readonly line: number;
+    readonly column: number;
+    readonly triggerCharacter?: string;
+    readonly isRetrigger?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<LspSignatureHelp | null> {
+  const res = await api(`${projectLspBase(projectId)}/signature-help`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspSignatureHelpResponseSchema,
+  });
+  return res.signatureHelp;
+}
+
+export async function listLspPathEntries(
+  projectId: string,
+  request: { readonly fromPath: string; readonly dirPrefix: string },
+  signal?: AbortSignal,
+): Promise<readonly LspPathEntry[]> {
+  const res = await api(`${projectLspBase(projectId)}/path-entries`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspPathEntriesResponseSchema,
+  });
+  return res.entries;
+}
+
 export async function syncLspDocument(
   projectId: string,
   request: { readonly path: string; readonly content: string; readonly version?: number },
@@ -122,6 +281,87 @@ export async function syncLspDocument(
     body: request,
     signal,
     schema: lspOkResponseSchema,
+  });
+}
+
+export function executeLspCommand(
+  projectId: string,
+  request: LspExecuteCommandRequest,
+  signal?: AbortSignal,
+): Promise<LspExecuteCommandResponse> {
+  return api(`${projectLspBase(projectId)}/execute-command`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspExecuteCommandResponseSchema,
+  });
+}
+
+export async function getLspCodeActions(
+  projectId: string,
+  request: LspCodeActionRequest,
+  signal?: AbortSignal,
+): Promise<readonly LspCodeAction[]> {
+  const res = await api(`${projectLspBase(projectId)}/code-actions`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspCodeActionsResponseSchema,
+  });
+  return res.actions;
+}
+
+export async function prepareLspRename(
+  projectId: string,
+  request: { readonly path: string; readonly line: number; readonly column: number },
+  signal?: AbortSignal,
+): Promise<LspPrepareRenameResponse | null> {
+  const res = await api(`${projectLspBase(projectId)}/prepare-rename`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspPrepareRenameWrapSchema,
+  });
+  return res.prepared;
+}
+
+export async function renameLspSymbol(
+  projectId: string,
+  request: LspRenameRequest,
+  signal?: AbortSignal,
+): Promise<LspWorkspaceEdit | null> {
+  const res = await api(`${projectLspBase(projectId)}/rename`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspRenameWrapSchema,
+  });
+  return res.edit;
+}
+
+export function applyLspWorkspaceEdit(
+  projectId: string,
+  request: LspApplyWorkspaceEditRequest,
+  signal?: AbortSignal,
+): Promise<LspApplyWorkspaceEditResponse> {
+  return api(`${projectLspBase(projectId)}/apply-workspace-edit`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspApplyWorkspaceEditResponseSchema,
+  });
+}
+
+export function formatLspDocument(
+  projectId: string,
+  request: LspFormatRequest,
+  signal?: AbortSignal,
+): Promise<LspFormatResponse> {
+  return api(`${projectLspBase(projectId)}/format`, {
+    method: 'POST',
+    body: request,
+    signal,
+    schema: lspFormatResponseSchema,
   });
 }
 
@@ -138,6 +378,19 @@ export async function closeLspDocument(
   });
 }
 
+export function readProjectFileContent(
+  projectId: string,
+  request: { readonly path: string },
+  signal?: AbortSignal,
+): Promise<ReadProjectFileResponse> {
+  const qs = new URLSearchParams({ path: request.path });
+  return api(`/api/projects/${encodeURIComponent(projectId)}/file?${qs.toString()}`, {
+    method: 'GET',
+    signal,
+    schema: readProjectFileResponseSchema,
+  });
+}
+
 export function saveProjectFileContent(
   projectId: string,
   request: SaveProjectFileRequest,
@@ -149,4 +402,17 @@ export function saveProjectFileContent(
     signal,
     schema: saveProjectFileResponseSchema,
   });
+}
+
+export async function getLspLogs(
+  projectId: string,
+  serverId?: string,
+  signal?: AbortSignal,
+): Promise<readonly LspLogEntry[]> {
+  const qs = serverId ? `?serverId=${encodeURIComponent(serverId)}` : '';
+  const res = await api(`${projectLspBase(projectId)}/logs${qs}`, {
+    signal,
+    schema: lspLogsResponseSchema,
+  });
+  return res.logs;
 }

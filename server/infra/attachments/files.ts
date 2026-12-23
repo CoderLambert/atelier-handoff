@@ -3,7 +3,7 @@
  * @implementation 限制路径及敏感文件访问，检查文件类型、大小和编码，提供目录浏览、搜索、文本差异与安全写入能力。
  * @updated 2026-12-02T09:18:00-06:00
  */
-import { lstat, realpath, readdir, mkdir, open, unlink } from 'node:fs/promises';
+import { lstat, realpath, readdir, mkdir, open, stat as fsStat, unlink } from 'node:fs/promises';
 import { createTwoFilesPatch } from 'diff';
 import { createHash, randomUUID } from 'node:crypto';
 import { resolve, relative, isAbsolute, sep, dirname, basename, join, extname } from 'node:path';
@@ -30,7 +30,14 @@ export const credentialNames = new Set([
   '.pypirc',
   '.gemini',
 ]);
-export const blockedNames = new Set([...credentialNames, 'node_modules', 'dist', '.cache']);
+export const readOnlyDependencyNames = new Set(['node_modules', 'dist', '.cache']);
+export const blockedNames = new Set([...credentialNames, ...readOnlyDependencyNames]);
+export function isReadOnlyDependencyParts(parts: readonly string[]): boolean {
+  return parts.some((part) => readOnlyDependencyNames.has(part));
+}
+export function isReadOnlyDependencyPath(path: string): boolean {
+  return isReadOnlyDependencyParts(path.split(/[\\/]/u).filter(Boolean));
+}
 export const isSensitiveCredentialName = (part: string) =>
   credentialNames.has(part) ||
   /^\.env(?:\.|$)/i.test(part) ||
@@ -72,7 +79,12 @@ export async function authorizeRoot(input: string): Promise<string> {
 export async function resolveProjectPath(
   root: string,
   input: string,
-  options: { directory?: boolean; create?: boolean; anyType?: boolean } = {},
+  options: {
+    directory?: boolean;
+    create?: boolean;
+    anyType?: boolean;
+    allowReadOnlyDependencies?: boolean;
+  } = {},
 ): Promise<string> {
   if (input.includes('\0') || input.startsWith('~') || input.split(/[\\/]/).includes('..'))
     throw new AppError('PATH_DENIED', '路径包含不允许的跳转。', 403);
@@ -81,14 +93,80 @@ export async function resolveProjectPath(
   if (!inside(root, target) || (!part && !options.directory && !options.anyType))
     throw new AppError('PATH_DENIED', '路径超出授权项目。', 403);
   const parts = part.split(sep).filter(Boolean);
-  if (isSensitiveProjectParts(parts, { directory: options.directory || options.anyType }))
+  const readOnlyDepRequested =
+    Boolean(options.allowReadOnlyDependencies) &&
+    !options.create &&
+    isReadOnlyDependencyParts(parts);
+
+  if (readOnlyDepRequested) {
+    if (parts.some(isSensitiveCredentialName)) {
+      throw new AppError('PATH_DENIED', '凭据或内部数据目录不向读取开放。', 403);
+    }
+  } else if (isSensitiveProjectParts(parts, { directory: options.directory || options.anyType })) {
     throw new AppError('PATH_DENIED', '凭据、内部数据或依赖目录不向 Agent 开放。', 403);
+  }
+
   try {
     if (!pathsEqual(await realpath(root), root) || !(await lstat(root)).isDirectory())
       throw new Error();
   } catch {
     throw new AppError('PROJECT_UNAVAILABLE', '授权项目已移动或不可用。', 409);
   }
+
+  if (readOnlyDepRequested) {
+    const depIndex = parts.findIndex((segment) => readOnlyDependencyNames.has(segment));
+    // Verify prefix segments before the dependency directory still satisfy strict non-symlink checks.
+    let prefix = root;
+    for (let i = 0; i < depIndex; i += 1) {
+      const seg = parts[i];
+      if (!seg) continue;
+      prefix = resolve(prefix, seg);
+      let prefixStat;
+      try {
+        prefixStat = await lstat(prefix);
+      } catch {
+        throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
+      }
+      if (prefixStat.isSymbolicLink() || !prefixStat.isDirectory()) {
+        throw new AppError('PATH_DENIED', '父路径不是有效目录。', 403);
+      }
+    }
+    const depRootLogical = resolve(root, ...parts.slice(0, depIndex + 1));
+    let realDepRoot: string;
+    let realTarget: string;
+    try {
+      [realDepRoot, realTarget] = await Promise.all([realpath(depRootLogical), realpath(target)]);
+    } catch {
+      throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
+    }
+    if (!inside(root, realTarget) && !inside(realDepRoot, realTarget)) {
+      throw new AppError('PATH_DENIED', '依赖符号链接超出允许的依赖目录范围。', 403);
+    }
+    const relToBase = inside(root, realTarget)
+      ? relative(root, realTarget)
+      : relative(realDepRoot, realTarget);
+    const realSegments = relToBase.split(/[\\/]/u).filter(Boolean);
+    if (realSegments.some(isSensitiveCredentialName)) {
+      throw new AppError('PATH_DENIED', '凭据或内部数据目录不向读取开放。', 403);
+    }
+    let targetStat;
+    try {
+      targetStat = await fsStat(realTarget);
+    } catch {
+      throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
+    }
+    if (!targetStat.isFile() && !targetStat.isDirectory()) {
+      throw new AppError('PATH_DENIED', '不支持特殊文件。', 403);
+    }
+    if (
+      !options.anyType &&
+      (options.directory ? !targetStat.isDirectory() : !targetStat.isFile())
+    ) {
+      throw new AppError('INVALID_INPUT', options.directory ? '请选择目录。' : '请选择普通文件。');
+    }
+    return target;
+  }
+
   let current = root;
   for (const [index, segment] of parts.entries()) {
     current = resolve(current, segment);
@@ -200,13 +278,59 @@ export async function validateControlledSearchArgs(
     await resolveProjectPath(root, '', { directory: true });
   }
 }
+export interface ResolvedProjectReadTarget {
+  readonly logicalPath: string;
+  readonly openPath: string;
+  readonly normalizedRelative: string;
+  readonly isReadOnlyDep: boolean;
+}
+
+export async function resolveProjectReadTarget(
+  root: string,
+  input: string,
+  options: { anyType?: boolean; allowReadOnlyDependencies?: boolean } = {},
+): Promise<ResolvedProjectReadTarget> {
+  const logicalPath = await resolveProjectPath(root, input, {
+    anyType: options.anyType,
+    allowReadOnlyDependencies: options.allowReadOnlyDependencies,
+  });
+  const normalizedRelative = relative(root, logicalPath).replace(/\\/gu, '/');
+  const isReadOnlyDep =
+    Boolean(options.allowReadOnlyDependencies) && isReadOnlyDependencyPath(normalizedRelative);
+  if (!isReadOnlyDep) {
+    return { logicalPath, openPath: logicalPath, normalizedRelative, isReadOnlyDep: false };
+  }
+  const openPath = await realpath(logicalPath).catch(() => {
+    throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
+  });
+  const parts = relative(root, logicalPath).split(sep).filter(Boolean);
+  const depIndex = parts.findIndex((segment) => readOnlyDependencyNames.has(segment));
+  const depRootLogical = resolve(root, ...parts.slice(0, depIndex + 1));
+  const realDepRoot = await realpath(depRootLogical).catch(() => {
+    throw new AppError('FILE_UNAVAILABLE', '文件不存在或不可访问。', 404);
+  });
+  if (!inside(root, openPath) && !inside(realDepRoot, openPath)) {
+    throw new AppError('PATH_DENIED', '依赖符号链接超出允许的依赖目录范围。', 403);
+  }
+  const relToBase = inside(root, openPath)
+    ? relative(root, openPath)
+    : relative(realDepRoot, openPath);
+  if (relToBase.split(/[\\/]/u).filter(Boolean).some(isSensitiveCredentialName)) {
+    throw new AppError('PATH_DENIED', '凭据或内部数据目录不向读取开放。', 403);
+  }
+  return { logicalPath, openPath, normalizedRelative, isReadOnlyDep: true };
+}
+
 export async function readProjectText(
   root: string,
   input: string,
   limit = MAX_TEXT,
+  options: { allowReadOnlyDependencies?: boolean } = {},
 ): Promise<string> {
-  const target = await resolveProjectPath(root, input);
-  const handle = await openReadOnly(target, { noFollow: true, nonBlock: false });
+  const { openPath, isReadOnlyDep } = await resolveProjectReadTarget(root, input, {
+    allowReadOnlyDependencies: options.allowReadOnlyDependencies,
+  });
+  const handle = await openReadOnly(openPath, { noFollow: true, nonBlock: false });
   try {
     const stat = await handle.stat();
     if (stat.size > limit)
@@ -215,7 +339,7 @@ export async function readProjectText(
         `文件大小为 ${stat.size} 字节，超过 ${Math.round(limit / 1024)} KiB 文本限制。`,
         413,
       );
-    if (!stat.isFile() || stat.nlink !== 1)
+    if (!stat.isFile() || (!isReadOnlyDep && stat.nlink !== 1))
       throw new AppError('PATH_DENIED', '文件状态已改变。', 409);
     const data = await handle.readFile();
     if (data.length > limit)

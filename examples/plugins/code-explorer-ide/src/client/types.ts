@@ -1,14 +1,15 @@
 /**
  * @file 定义 Code Explorer IDE 插件共享类型、语言推断与辅助函数。
  * @implementation 包含工作区文件/Git/搜索契约、插件动作接口（含共享诊断与多标签 Store 钩子）及多语言后缀映射。
- * @updated 2026-12-20T18:38:00-08:00
+ * @updated 2026-12-22T20:10:00-08:00
  */
-import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
-import type { EditorTabsState } from './editor-tabs-store';
+import { resolveMonacoLanguageId, type LspDiagnostic, type LspLocation } from '@atelier/plugin-sdk';
+import type { EditorTabEntry, EditorTabsState } from './editor-tabs-store';
 
 export const PLUGIN_ID = 'community.code-explorer-ide';
 export const STYLE_ATTR = 'data-atelier-plugin';
 export const PINNED_STORAGE_KEY = 'pinned-files';
+export const OPEN_TABS_STORAGE_KEY = 'open-tabs';
 export const CODE_EDITOR_RESOURCE_KEY = 'code-editor';
 
 export interface DirEntry {
@@ -20,6 +21,23 @@ export interface DirEntry {
 export interface ListDirResponse {
   readonly dir?: string;
   readonly entries?: readonly DirEntry[];
+}
+
+export interface ListAllFilesResponse {
+  readonly files?: readonly string[];
+  readonly truncated?: boolean;
+  readonly totalCount?: number;
+}
+
+export interface AiTouchedFileEntry {
+  readonly path: string;
+  readonly toolName: string;
+  readonly runId: string | null;
+  readonly at: number;
+}
+
+export interface AiTouchedFilesResponse {
+  readonly files?: readonly AiTouchedFileEntry[];
 }
 
 export interface FileStatResponse {
@@ -35,6 +53,36 @@ export interface ReadFileResponse {
   readonly content?: string;
 }
 
+export interface CreateFileResponse {
+  readonly path: string;
+  readonly created: boolean;
+  readonly bytesWritten?: number;
+}
+
+export interface CreateDirResponse {
+  readonly path: string;
+  readonly created: boolean;
+}
+
+export interface RenamePathResponse {
+  readonly fromPath: string;
+  readonly toPath: string;
+  readonly unchanged?: boolean;
+}
+
+export interface CopyPathResponse {
+  readonly fromPath: string;
+  readonly toPath: string;
+  readonly kind: 'file' | 'directory';
+  readonly copiedCount: number;
+}
+
+export interface DeletePathResponse {
+  readonly path: string;
+  readonly deleted: boolean;
+  readonly kind: 'file' | 'directory';
+}
+
 export interface GitStatusFile {
   readonly path: string;
   readonly indexStatus?: string;
@@ -42,6 +90,7 @@ export interface GitStatusFile {
 }
 
 export interface GitStatusResponse {
+  readonly isRepository?: boolean;
   readonly branch?: string;
   readonly files?: readonly GitStatusFile[];
 }
@@ -51,6 +100,8 @@ export interface SearchMatch {
   readonly line: number;
   readonly column: number;
   readonly preview: string;
+  readonly matchText?: string;
+  readonly matchLength?: number;
 }
 
 export interface SearchResult {
@@ -58,6 +109,37 @@ export interface SearchResult {
   readonly matches?: readonly SearchMatch[];
   readonly scannedFiles?: number;
   readonly truncated?: boolean;
+  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+}
+
+export interface ReplacedFileEntry {
+  readonly path: string;
+  readonly replacements: number;
+  readonly content: string;
+  readonly mtimeMs?: number;
+  readonly fileSize?: number;
+}
+
+export interface SkippedFileEntry {
+  readonly path: string;
+  readonly reason: string;
+}
+
+export interface SearchReplaceResult {
+  readonly replacedFiles: readonly ReplacedFileEntry[];
+  readonly totalReplacements: number;
+  readonly skippedFiles: readonly SkippedFileEntry[];
+  readonly truncated?: boolean;
+  readonly truncatedReason?: 'maxFiles' | 'maxMatches' | null;
+}
+
+export interface ExecutedSearchParams {
+  readonly query: string;
+  readonly caseSensitive: boolean;
+  readonly wholeWord: boolean;
+  readonly useRegex: boolean;
+  readonly includePattern: string;
+  readonly excludePattern: string;
 }
 
 export interface WorkerActivityPayload {
@@ -74,6 +156,8 @@ export interface GitBadgeInfo {
 
 export interface ProjectDiagnosticsSnapshot {
   readonly diagnostics: readonly LspDiagnostic[];
+  /** Backend LSP diagnostics only (used when pushing markers into Monaco to avoid duplicating client markers). */
+  readonly lspDiagnostics: readonly LspDiagnostic[];
   readonly truncated: boolean;
 }
 
@@ -81,6 +165,7 @@ export interface EditorTabsActions {
   readonly state: EditorTabsState;
   readonly openTab: (filePath: string, revealLine?: number, revealColumn?: number) => void;
   readonly setActiveTab: (filePath: string) => void;
+  readonly clearExternalChange: (filePath: string) => void;
   readonly markLoaded: (
     filePath: string,
     content: string,
@@ -102,7 +187,11 @@ export interface EditorTabsActions {
   ) => void;
   readonly closeTab: (filePath: string) => void;
   readonly closeOtherTabs: (keepPath: string) => void;
+  readonly closeTabsToRight: (anchorPath: string) => void;
   readonly closeCleanTabs: () => void;
+  readonly renamePath: (fromPath: string, toPath: string) => void;
+  readonly closeByPrefix: (targetPath: string) => void;
+  readonly findDirtyByPrefix: (targetPath: string) => readonly EditorTabEntry[];
 }
 
 export type BottomDrawerTab = 'problems' | 'references';
@@ -125,8 +214,15 @@ export interface ReferencesPanelActions {
 
 export interface WorkspaceSearchState {
   readonly query: string;
+  readonly replaceQuery: string;
   readonly caseSensitive: boolean;
+  readonly wholeWord: boolean;
   readonly useRegex: boolean;
+  readonly includePattern: string;
+  readonly excludePattern: string;
+  readonly showReplace: boolean;
+  readonly showFilters: boolean;
+  readonly executedParams: ExecutedSearchParams | null;
   readonly result: SearchResult | null;
   readonly error: string;
 }
@@ -134,9 +230,18 @@ export interface WorkspaceSearchState {
 export interface WorkspaceSearchActions {
   readonly state: WorkspaceSearchState;
   readonly setQuery: (query: string) => void;
+  readonly setReplaceQuery: (value: string) => void;
   readonly setCaseSensitive: (value: boolean) => void;
+  readonly setWholeWord: (value: boolean) => void;
   readonly setUseRegex: (value: boolean) => void;
-  readonly setResult: (result: SearchResult | null) => void;
+  readonly setIncludePattern: (value: string) => void;
+  readonly setExcludePattern: (value: string) => void;
+  readonly setShowReplace: (value: boolean) => void;
+  readonly setShowFilters: (value: boolean) => void;
+  readonly setResult: (
+    result: SearchResult | null,
+    executedParams?: ExecutedSearchParams | null,
+  ) => void;
   readonly setError: (error: string) => void;
 }
 
@@ -152,43 +257,33 @@ export interface CodeExplorerActions {
   readonly usePinnedFiles: (
     projectId: string | null,
   ) => readonly [readonly string[], (filePath: string) => void];
+  readonly renamePinnedPath: (projectId: string | null, fromPath: string, toPath: string) => void;
+  readonly removePinnedByPrefix: (projectId: string | null, targetPath: string) => void;
   readonly useProjectDiagnostics: (projectId: string | null) => ProjectDiagnosticsSnapshot;
+  readonly reportEditorDiagnostics: (
+    projectId: string | null,
+    filePath: string,
+    diagnostics: readonly LspDiagnostic[],
+  ) => void;
   readonly useEditorTabs: (projectId: string | null) => EditorTabsActions;
   readonly useReferencesPanel: (projectId: string | null) => ReferencesPanelActions;
   readonly useWorkspaceSearch: (projectId: string | null) => WorkspaceSearchActions;
+  readonly subscribeQuickOpen: (listener: () => void) => () => void;
+  readonly subscribeFocusSearch: (
+    listener: (options?: { readonly showReplace?: boolean }) => void,
+  ) => () => void;
+  readonly subscribeFocusOutline: (listener: () => void) => () => void;
+  readonly revealPathInExplorer: (filePath: string) => void;
+  readonly subscribeRevealInExplorer: (listener: (filePath: string) => void) => () => void;
+  readonly useAiTouchedFiles: (projectId: string | null) => readonly AiTouchedFileEntry[];
+  readonly clearAiTouchedFiles: (projectId: string | null) => Promise<void>;
 }
 
-export function scopeKey(projectId: string | null): string {
-  return projectId ? `project:${projectId}` : 'global';
-}
+export { scopeKey } from './project-scoped-store';
 
 export function inferLanguage(filePath: string): string {
-  const lower = String(filePath || '').toLowerCase();
-  if (
-    lower.endsWith('.ts') ||
-    lower.endsWith('.tsx') ||
-    lower.endsWith('.mts') ||
-    lower.endsWith('.cts')
-  )
-    return 'typescript';
-  if (
-    lower.endsWith('.js') ||
-    lower.endsWith('.mjs') ||
-    lower.endsWith('.cjs') ||
-    lower.endsWith('.jsx')
-  ) {
-    return 'javascript';
-  }
-  if (lower.endsWith('.json') || lower.endsWith('.jsonc')) return 'json';
-  if (lower.endsWith('.css') || lower.endsWith('.scss')) return 'css';
-  if (lower.endsWith('.md') || lower.endsWith('.mdx')) return 'markdown';
-  if (lower.endsWith('.py') || lower.endsWith('.pyi')) return 'python';
-  if (lower.endsWith('.rs')) return 'rust';
-  if (lower.endsWith('.go')) return 'go';
-  if (lower.endsWith('.yaml') || lower.endsWith('.yml')) return 'yaml';
-  if (lower.endsWith('.sh') || lower.endsWith('.bash') || lower.endsWith('.zsh')) return 'shell';
-  if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'html';
-  return 'text';
+  const lang = resolveMonacoLanguageId(filePath);
+  return lang === 'plaintext' ? 'text' : lang;
 }
 
 export function fileAccentClass(name: string): string {
@@ -245,4 +340,17 @@ export function copyText(text: string): Promise<void> {
 export function basename(filePath: string): string {
   const idx = filePath.lastIndexOf('/');
   return idx >= 0 ? filePath.slice(idx + 1) : filePath;
+}
+
+export function resolvePlatformInstallHint(hints?: {
+  readonly macos?: string;
+  readonly linux?: string;
+  readonly windows?: string;
+}): string | null {
+  if (!hints) return null;
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '').toLowerCase() : '';
+  if (ua.includes('win')) return hints.windows ?? hints.macos ?? hints.linux ?? null;
+  if (ua.includes('mac')) return hints.macos ?? hints.linux ?? hints.windows ?? null;
+  if (ua.includes('linux')) return hints.linux ?? hints.macos ?? hints.windows ?? null;
+  return hints.macos ?? hints.linux ?? hints.windows ?? null;
 }

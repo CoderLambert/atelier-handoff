@@ -27,7 +27,10 @@ import {
   materializeEndpointForCase,
   upsertEndpointCase,
 } from '../examples/plugins/api-studio/src/shared/cases.js';
-import { inferJsonSchemaFromValue, resolveSchemaRef } from '../examples/plugins/api-studio/src/shared/schema-engine.js';
+import {
+  inferJsonSchemaFromValue,
+  resolveSchemaRef,
+} from '../examples/plugins/api-studio/src/shared/schema-engine.js';
 import { buildSchemaRootDoc } from '../examples/plugins/api-studio/src/shared/data-models.js';
 import { WebSocketServer } from 'ws';
 import {
@@ -127,8 +130,11 @@ import {
   createEmptyEndpoint,
   type ApiEnvironment,
 } from '../examples/plugins/api-studio/src/shared/types.js';
-import { buildHistoryEntry,
-  executeHttpRequest, fetchRemoteSpecSafely } from '../examples/plugins/api-studio/src/worker/http-executor.js';
+import {
+  buildHistoryEntry,
+  executeHttpRequest,
+  fetchRemoteSpecSafely,
+} from '../examples/plugins/api-studio/src/worker/http-executor.js';
 import { syncApifoxProject } from '../examples/plugins/api-studio/src/worker/apifox-sync.js';
 import { createLocalMockServer } from '../examples/plugins/api-studio/src/worker/mock-server.js';
 
@@ -972,7 +978,9 @@ components:
   const withUserToken = {
     ...col,
     endpoints: col.endpoints.map((ep) =>
-      ep.id === patchEp.id ? { ...ep, auth: { type: 'bearer' as const, token: 'my-secret-token' } } : ep,
+      ep.id === patchEp.id
+        ? { ...ep, auth: { type: 'bearer' as const, token: 'my-secret-token' } }
+        : ep,
     ),
   };
   const merged = mergeImportedCollection([withUserToken], col);
@@ -986,10 +994,18 @@ test('DocView and TryItDrawer render OpenAPI docMeta (auth, grouped params, mult
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { pathToFileURL } = await import('node:url');
   const { resolve } = await import('node:path');
-  const docViewUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/DocView.tsx')).href;
-  const drawerUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/TryItDrawer.tsx')).href;
-  const { DocView } = (await import(docViewUrl)) as { DocView: React.ComponentType<Record<string, unknown>> };
-  const { TryItDrawer } = (await import(drawerUrl)) as { TryItDrawer: React.ComponentType<Record<string, unknown>> };
+  const docViewUrl = pathToFileURL(
+    resolve('examples/plugins/api-studio/src/client/components/DocView.tsx'),
+  ).href;
+  const drawerUrl = pathToFileURL(
+    resolve('examples/plugins/api-studio/src/client/components/TryItDrawer.tsx'),
+  ).href;
+  const { DocView } = (await import(docViewUrl)) as {
+    DocView: React.ComponentType<Record<string, unknown>>;
+  };
+  const { TryItDrawer } = (await import(drawerUrl)) as {
+    TryItDrawer: React.ComponentType<Record<string, unknown>>;
+  };
   const { createTranslator } = await import('../examples/plugins/api-studio/src/client/i18n.js');
 
   const col = importOpenApiDocument(
@@ -1033,13 +1049,18 @@ components:
   const ep = col.endpoints[0]!;
   const stubEl = (tag: string) =>
     function Stub(props: Record<string, unknown>) {
-      return React.createElement(tag, { 'data-stub': tag }, String(props.code ?? props.contentType ?? ''));
+      return React.createElement(
+        tag,
+        { 'data-stub': tag },
+        String(props.code ?? props.contentType ?? ''),
+      );
     };
 
   const ui = {
     Button: stubEl('button'),
     Badge: stubEl('span'),
-    Input: (props: Record<string, unknown>) => React.createElement('input', { value: String(props.value ?? ''), readOnly: true }),
+    Input: (props: Record<string, unknown>) =>
+      React.createElement('input', { value: String(props.value ?? ''), readOnly: true }),
     Switch: stubEl('input'),
     CodeViewer: stubEl('pre'),
     SchemaViewer: stubEl('div'),
@@ -1058,7 +1079,10 @@ components:
       durationMs: 42,
       sizeBytes: 128,
       truncated: false,
-      headers: { 'content-type': 'application/json', 'set-cookie': 'sid=abc123; Path=/; HttpOnly; Secure' },
+      headers: {
+        'content-type': 'application/json',
+        'set-cookie': 'sid=abc123; Path=/; HttpOnly; Secure',
+      },
       body: '{"id":"1","title":"Demo"}',
       contentType: 'application/json',
       assertions: [],
@@ -1153,7 +1177,8 @@ components:
   const tagsParam = ep.docMeta?.parameters?.find((p) => p.name === 'tags');
   assert.equal(tagsParam?.type, 'array<string>');
 
-  const ownerProp = (ep.responseSchema?.properties as Record<string, Record<string, unknown>>)?.owner;
+  const ownerProp = (ep.responseSchema?.properties as Record<string, Record<string, unknown>>)
+    ?.owner;
   assert.equal(ownerProp?.$ref, '#/components/schemas/User');
   assert.equal(ownerProp?.description, 'Overridden owner description');
   assert.equal(ownerProp?.nullable, true);
@@ -1222,7 +1247,13 @@ test('Exporters generate redacted Markdown, OpenAPI 3.0 snippet, TypeScript type
   const oasJson = exportEndpointAsOpenApiSnippet(ep);
   const oas = JSON.parse(oasJson) as {
     openapi: string;
-    paths: Record<string, Record<string, { summary: string; parameters?: unknown[]; responses?: Record<string, unknown> }>>;
+    paths: Record<
+      string,
+      Record<
+        string,
+        { summary: string; parameters?: unknown[]; responses?: Record<string, unknown> }
+      >
+    >;
   };
   assert.equal(oas.openapi, '3.0.3');
   const op = oas.paths['/v1/orders/{orgId}']?.post;
@@ -1232,9 +1263,26 @@ test('Exporters generate redacted Markdown, OpenAPI 3.0 snippet, TypeScript type
   assert.ok(op.responses?.['201']);
 
   // TypeScript export generates request & response types and survives circular schemas
-  const circularSchema: Record<string, unknown> = { type: 'object', properties: { id: { type: 'string' } } };
+  const circularSchema: Record<string, unknown> = {
+    type: 'object',
+    properties: { id: { type: 'string' } },
+  };
   (circularSchema.properties as Record<string, unknown>).parent = circularSchema;
-  const epCircular = { ...ep, responseSchema: circularSchema, docMeta: { ...ep.docMeta, responses: [{ statusCode: '200', description: 'OK', contentType: 'application/json', schema: circularSchema }] } };
+  const epCircular = {
+    ...ep,
+    responseSchema: circularSchema,
+    docMeta: {
+      ...ep.docMeta,
+      responses: [
+        {
+          statusCode: '200',
+          description: 'OK',
+          contentType: 'application/json',
+          schema: circularSchema,
+        },
+      ],
+    },
+  };
   const ts = exportEndpointAsTypeScript(epCircular);
   assert.ok(ts.includes('export type CreateOrderRequest'));
   assert.ok(ts.includes('export interface CreateOrderParams'));
@@ -1275,7 +1323,10 @@ test('parseSetCookieHeaders handles multiple cookies with Expires dates and buil
   assert.equal(cookies[1]?.value, 'dark');
   assert.equal(cookies[1]?.path, '/');
 
-  assert.equal(buildResponseDownloadFilename('Get User / Profile', 'application/json; charset=utf-8'), 'get-user-profile.json');
+  assert.equal(
+    buildResponseDownloadFilename('Get User / Profile', 'application/json; charset=utf-8'),
+    'get-user-profile.json',
+  );
   assert.equal(buildResponseDownloadFilename('Feed XML', 'application/xml'), 'feed-xml.xml');
   assert.equal(buildResponseDownloadFilename('Landing Page', 'text/html'), 'landing-page.html');
   assert.equal(buildResponseDownloadFilename('!!!', 'text/plain'), 'response.txt');
@@ -1368,10 +1419,18 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
   const { renderToStaticMarkup } = await import('react-dom/server');
   const { pathToFileURL } = await import('node:url');
   const { resolve } = await import('node:path');
-  const rvUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/ResponseViewer.tsx')).href;
-  const sbUrl = pathToFileURL(resolve('examples/plugins/api-studio/src/client/components/Sidebar.tsx')).href;
-  const { ResponseViewer } = (await import(rvUrl)) as { ResponseViewer: React.ComponentType<Record<string, unknown>> };
-  const { Sidebar } = (await import(sbUrl)) as { Sidebar: React.ComponentType<Record<string, unknown>> };
+  const rvUrl = pathToFileURL(
+    resolve('examples/plugins/api-studio/src/client/components/ResponseViewer.tsx'),
+  ).href;
+  const sbUrl = pathToFileURL(
+    resolve('examples/plugins/api-studio/src/client/components/Sidebar.tsx'),
+  ).href;
+  const { ResponseViewer } = (await import(rvUrl)) as {
+    ResponseViewer: React.ComponentType<Record<string, unknown>>;
+  };
+  const { Sidebar } = (await import(sbUrl)) as {
+    Sidebar: React.ComponentType<Record<string, unknown>>;
+  };
   const { createTranslator } = await import('../examples/plugins/api-studio/src/client/i18n.js');
   const t = createTranslator('zh');
   const stubEl = (tag: string) =>
@@ -1403,7 +1462,10 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
           durationMs: 12,
           sizeBytes: 32,
           truncated: false,
-          headers: { 'content-type': 'application/json', 'set-cookie': 'sid=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT, theme=dark; Path=/' },
+          headers: {
+            'content-type': 'application/json',
+            'set-cookie': 'sid=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT, theme=dark; Path=/',
+          },
           body: '{"ok":true}',
           contentType: 'application/json',
           assertions: [],
@@ -1413,7 +1475,10 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
         },
       },
       actions: {},
-      sdk: { ui: { toast: () => {} }, workbench: { chat: { insertToComposer: async () => ({ ok: true }) } } },
+      sdk: {
+        ui: { toast: () => {} },
+        workbench: { chat: { insertToComposer: async () => ({ ok: true }) } },
+      },
       ui,
       t,
     }),
@@ -1423,7 +1488,14 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
 
   const sbHtml = renderToStaticMarkup(
     React.createElement(Sidebar, {
-      store: { sidebarCollapsed: false, sidebarMode: 'collections', collections: [], history: [], tabs: [], activeTabId: null },
+      store: {
+        sidebarCollapsed: false,
+        sidebarMode: 'collections',
+        collections: [],
+        history: [],
+        tabs: [],
+        activeTabId: null,
+      },
       actions: {},
       ui,
       t,
@@ -1516,7 +1588,11 @@ paths:
     'https://sandbox.payments.example.com/v2/charges/{id}?expand=receipt',
   );
   assert.equal(
-    replaceEndpointServerUrl('{{baseUrl}}/charges/{id}', servers, 'https://sandbox.payments.example.com/v2'),
+    replaceEndpointServerUrl(
+      '{{baseUrl}}/charges/{id}',
+      servers,
+      'https://sandbox.payments.example.com/v2',
+    ),
     'https://sandbox.payments.example.com/v2/charges/{id}',
   );
 
@@ -1618,7 +1694,10 @@ paths:
   assert.ok(docHtml.includes('as-doc-server-select'), 'DocView should render multi-server select');
   assert.ok(docHtml.includes('代码示例'), 'DocView should render Code Samples section');
   assert.ok(docHtml.includes('JavaScript') && docHtml.includes('Python') && docHtml.includes('Go'));
-  assert.ok(docHtml.includes('示例'), 'DocView should offer Schema | Example toggle when schema exists');
+  assert.ok(
+    docHtml.includes('示例'),
+    'DocView should offer Schema | Example toggle when schema exists',
+  );
 
   const tryHtml = renderToStaticMarkup(
     React.createElement(TryItDrawer, {
@@ -1655,15 +1734,15 @@ paths:
     }),
   );
   assert.ok(tryHtml.includes('添加 Cookie'), 'TryItDrawer should render + Cookie editor');
-  assert.ok(tryHtml.includes('Pretty') && tryHtml.includes('Raw'), 'TryItDrawer should render Pretty/Raw toggle');
+  assert.ok(
+    tryHtml.includes('Pretty') && tryHtml.includes('Raw'),
+    'TryItDrawer should render Pretty/Raw toggle',
+  );
 });
 
 test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON body, curl params/apikey, formRows, and relative "/" server', async () => {
-  const {
-    buildEndpointCodeSample,
-    matchEndpointServerUrl,
-    replaceEndpointServerUrl,
-  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+  const { buildEndpointCodeSample, matchEndpointServerUrl, replaceEndpointServerUrl } =
+    await import('../examples/plugins/api-studio/src/shared/exporters.js');
 
   // 1. URL fragment + malformed JSON body + curl params/apikey parity
   const edgeEp = createEmptyEndpoint({
@@ -1679,10 +1758,23 @@ test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON 
     const code = buildEndpointCodeSample(edgeEp, lang);
     assert.equal(code.includes('fragsec-1'), false, `${lang} leaked fragment secret`);
     assert.equal(code.includes('qkey-2'), false, `${lang} leaked query apikey`);
-    assert.equal(code.includes('malformed-body-sec-3'), false, `${lang} leaked malformed JSON secret`);
-    assert.ok(code.includes('?expand=profile&api_key='), `${lang} must append query params before #fragment`);
-    assert.ok(code.includes('#access_token='), `${lang} must preserve redacted #fragment after query params`);
-    assert.ok(code.indexOf('?expand=profile') < code.indexOf('#access_token='), `${lang} query must precede #fragment`);
+    assert.equal(
+      code.includes('malformed-body-sec-3'),
+      false,
+      `${lang} leaked malformed JSON secret`,
+    );
+    assert.ok(
+      code.includes('?expand=profile&api_key='),
+      `${lang} must append query params before #fragment`,
+    );
+    assert.ok(
+      code.includes('#access_token='),
+      `${lang} must preserve redacted #fragment after query params`,
+    );
+    assert.ok(
+      code.indexOf('?expand=profile') < code.indexOf('#access_token='),
+      `${lang} query must precede #fragment`,
+    );
   }
 
   // 2. form-urlencoded formRows across all 4 languages
@@ -1713,11 +1805,19 @@ test('Step 3.5 security & parity edge cases: fragment redaction, malformed JSON 
   ];
   assert.equal(matchEndpointServerUrl('/charges/{id}', relServers), '/');
   assert.equal(
-    replaceEndpointServerUrl('https://api.example.com/v2/charges/{id}?filter=%7B%22a%22%3A1%7D', relServers, '/'),
+    replaceEndpointServerUrl(
+      'https://api.example.com/v2/charges/{id}?filter=%7B%22a%22%3A1%7D',
+      relServers,
+      '/',
+    ),
     '/charges/{id}?filter=%7B%22a%22%3A1%7D',
   );
   assert.equal(
-    replaceEndpointServerUrl('/charges/{id}?filter=%7B%22a%22%3A1%7D', relServers, 'https://api.example.com/v2'),
+    replaceEndpointServerUrl(
+      '/charges/{id}?filter=%7B%22a%22%3A1%7D',
+      relServers,
+      'https://api.example.com/v2',
+    ),
     'https://api.example.com/v2/charges/{id}?filter=%7B%22a%22%3A1%7D',
   );
 
@@ -1881,7 +1981,8 @@ test('fetchRemoteSpecSafely enforces SSRF, DNS rebinding, redirect, size limit, 
       await fetchRemoteSpecSafely({
         url: 'https://alice:super-pass-99@specs.example.com/v1.json?api_key=secret-key-88',
         dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
-        fetchImpl: async () => new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' }),
+        fetchImpl: async () =>
+          new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' }),
       });
     },
     (err: unknown) => {
@@ -1961,8 +2062,14 @@ test('Whole-collection export generates valid OpenAPI 3.0 & Postman v2.1 JSON wi
   for (const secret of leakedSecrets) {
     assert.equal(openApiJson.includes(secret), false, `OpenAPI export leaked secret: ${secret}`);
   }
-  assert.ok(openApiJson.includes('{{apiToken}}'), 'OpenAPI export should preserve {{template}} placeholders');
-  assert.ok(openApiJson.includes(REDACTED_VALUE), 'OpenAPI export should include redaction markers');
+  assert.ok(
+    openApiJson.includes('{{apiToken}}'),
+    'OpenAPI export should preserve {{template}} placeholders',
+  );
+  assert.ok(
+    openApiJson.includes(REDACTED_VALUE),
+    'OpenAPI export should include redaction markers',
+  );
 
   const reimportedOpenApi = autoImportSpec(openApiJson, 'roundtrip.openapi.json');
   assert.equal(reimportedOpenApi.kind, 'openapi');
@@ -1974,9 +2081,18 @@ test('Whole-collection export generates valid OpenAPI 3.0 & Postman v2.1 JSON wi
   for (const secret of leakedSecrets) {
     assert.equal(postmanJson.includes(secret), false, `Postman export leaked secret: ${secret}`);
   }
-  assert.ok(postmanJson.includes('{{myApiKey}}'), 'Postman export should preserve {{template}} auth values');
-  assert.ok(postmanJson.includes('{{apiToken}}'), 'Postman export should preserve {{template}} header values');
-  assert.ok(postmanJson.includes(REDACTED_VALUE), 'Postman export should include redaction markers');
+  assert.ok(
+    postmanJson.includes('{{myApiKey}}'),
+    'Postman export should preserve {{template}} auth values',
+  );
+  assert.ok(
+    postmanJson.includes('{{apiToken}}'),
+    'Postman export should preserve {{template}} header values',
+  );
+  assert.ok(
+    postmanJson.includes(REDACTED_VALUE),
+    'Postman export should include redaction markers',
+  );
 
   const reimportedPostman = autoImportSpec(postmanJson, 'roundtrip.postman.json');
   assert.equal(reimportedPostman.kind, 'postman');
@@ -2125,13 +2241,23 @@ test('Step 5 review edge cases: finalUrl/#fragment redaction, redirect cap, empt
     ['OpenAPI', openApiOut],
     ['Postman', postmanOut],
   ] as const) {
-    assert.equal(out.includes('deep-nested-secret-999'), false, `${label} leaked deep nested secret`);
+    assert.equal(
+      out.includes('deep-nested-secret-999'),
+      false,
+      `${label} leaked deep nested secret`,
+    );
     assert.equal(out.includes('bare-tok-777'), false, `${label} leaked bare Bearer token`);
     assert.equal(out.includes('srv-frag-888'), false, `${label} leaked server #fragment secret`);
     assert.ok(out.includes('{{clientSecret}}'), `${label} must preserve JSON {{template}} secret`);
-    assert.ok(out.includes('{{formSecret}}'), `${label} must preserve formRows {{template}} secret`);
+    assert.ok(
+      out.includes('{{formSecret}}'),
+      `${label} must preserve formRows {{template}} secret`,
+    );
   }
-  assert.ok(postmanOut.includes('raw-payload-hello'), 'Postman export must include body.mode === "raw"');
+  assert.ok(
+    postmanOut.includes('raw-payload-hello'),
+    'Postman export must include body.mode === "raw"',
+  );
 });
 
 test('environment export (.env & Postman JSON) redacts secrets and preserves templates', () => {
@@ -2143,7 +2269,14 @@ test('environment export (.env & Postman JSON) redacts secrets and preserves tem
       { id: 'v1', key: 'baseUrl', value: 'https://api.example.com', secret: false, enabled: true },
       { id: 'v2', key: 'GREETING', value: 'hello world # note', secret: false, enabled: true },
       { id: 'v3', key: 'DISABLED_FLAG', value: 'true', secret: false, enabled: false },
-      { id: 'v4', key: 'VAULT_KEY', value: 'super-secret-vault', secret: true, enabled: true, hasSecret: true },
+      {
+        id: 'v4',
+        key: 'VAULT_KEY',
+        value: 'super-secret-vault',
+        secret: true,
+        enabled: true,
+        hasSecret: true,
+      },
       { id: 'v5', key: 'api_token', value: 'leaked-plaintext-token', secret: false, enabled: true },
       { id: 'v6', key: 'auth_token', value: '{{dynamicToken}}', secret: false, enabled: true },
     ],
@@ -2270,7 +2403,16 @@ test('collection run report export (Markdown & JSON) redacts URLs and error secr
         passed: false,
         assertionsPassed: 0,
         assertionsTotal: 1,
-        failedAssertions: [{ ruleId: 'a1', type: 'status' as const, passed: false, expected: '200', actual: '401', message: 'Expected status 200, got 401' }],
+        failedAssertions: [
+          {
+            ruleId: 'a1',
+            type: 'status' as const,
+            passed: false,
+            expected: '200',
+            actual: '401',
+            message: 'Expected status 200, got 401',
+          },
+        ],
         error: 'Auth failed for Bearer eyJhbGciOiJIUzI1NiJ9.secret.sig',
       },
     ],
@@ -2290,8 +2432,14 @@ test('collection run report export (Markdown & JSON) redacts URLs and error secr
   assert.ok(!jsonStr.includes('tok_456'));
   assert.ok(!jsonStr.includes('user:pass'));
   assert.ok(!jsonStr.includes('eyJhbGciOiJIUzI1NiJ9'));
-  assert.equal(buildRunReportDownloadFilename('Payments API', 'markdown'), 'payments-api-run-report.md');
-  assert.equal(buildRunReportDownloadFilename('Payments API', 'json'), 'payments-api-run-report.json');
+  assert.equal(
+    buildRunReportDownloadFilename('Payments API', 'markdown'),
+    'payments-api-run-report.md',
+  );
+  assert.equal(
+    buildRunReportDownloadFilename('Payments API', 'json'),
+    'payments-api-run-report.json',
+  );
 });
 
 test('Step 6 review edge cases: camelCase env keys, backslash/comment .env round-trip, template preservation, and short Basic scrubbing', () => {
@@ -2405,7 +2553,11 @@ test('computeCollectionMergeDiff & filterIncomingCollectionByKeys compute secret
   assert.equal(initialDiff.added, 2);
   assert.equal(initialDiff.updated, 0);
   assert.equal(initialDiff.unchanged, 0);
-  assert.ok(initialDiff.items.every((it) => !it.url.includes('superpass') && !it.url.includes('sk-secret-v1')));
+  assert.ok(
+    initialDiff.items.every(
+      (it) => !it.url.includes('superpass') && !it.url.includes('sk-secret-v1'),
+    ),
+  );
 
   // Simulate existing collection with a manual endpoint & stored bearer secret
   const existingCol = {
@@ -2450,7 +2602,10 @@ test('computeCollectionMergeDiff & filterIncomingCollectionByKeys compute secret
           requestBody: {
             content: {
               'application/json': {
-                schema: { type: 'object', properties: { amount: { type: 'number' }, currency: { type: 'string' } } },
+                schema: {
+                  type: 'object',
+                  properties: { amount: { type: 'number' }, currency: { type: 'string' } },
+                },
               },
             },
           },
@@ -2498,10 +2653,18 @@ test('computeCollectionMergeDiff & filterIncomingCollectionByKeys compute secret
   assert.equal(merged.updated, 0);
   const mergedCol = merged.collections[0]!;
   // Existing createCharge should keep its original v1 name and auth since it wasn't selected
-  const untouchedCharge = mergedCol.endpoints.find((ep) => ep.source?.operationId === 'createCharge')!;
+  const untouchedCharge = mergedCol.endpoints.find(
+    (ep) => ep.source?.operationId === 'createCharge',
+  )!;
   assert.equal(untouchedCharge.name, 'Create Charge');
-  assert.equal(mergedCol.endpoints.some((ep) => ep.id === 'ep-manual-health'), true);
-  assert.equal(mergedCol.endpoints.some((ep) => ep.source?.operationId === 'createRefund'), true);
+  assert.equal(
+    mergedCol.endpoints.some((ep) => ep.id === 'ep-manual-health'),
+    true,
+  );
+  assert.equal(
+    mergedCol.endpoints.some((ep) => ep.source?.operationId === 'createRefund'),
+    true,
+  );
 });
 
 test('Step 7 review edge cases: template/relative/username-only URL redaction, duplicate keys, nested/cyclic folders, and synced preservation', () => {
@@ -2566,7 +2729,10 @@ test('Step 7 review edge cases: template/relative/username-only URL redaction, d
   const serialized = JSON.stringify(diff);
   assert.ok(!serialized.includes('sk-live-secret-1'), 'template query api_key must be redacted');
   assert.ok(!serialized.includes('tok-frag-9'), 'template fragment access_token must be redacted');
-  assert.ok(!serialized.includes('sk-username-only-secret'), 'username-only userinfo token must be redacted');
+  assert.ok(
+    !serialized.includes('sk-username-only-secret'),
+    'username-only userinfo token must be redacted',
+  );
   assert.ok(serialized.includes('ok=1'), 'non-secret query param should remain visible');
 
   const uniqueKeys = new Set(diff.items.map((it) => it.key));
@@ -2582,7 +2748,11 @@ test('Step 7 review edge cases: template/relative/username-only URL redaction, d
   assert.equal(keptFolderIds.has('f-root'), true, 'ancestor folder must be retained');
   assert.equal(keptFolderIds.has('f-child'), true, 'direct folder must be retained');
   assert.equal(keptFolderIds.has('f-cycle-a'), true, 'cyclic folder A retained');
-  assert.equal(keptFolderIds.has('f-cycle-b'), true, 'cyclic folder B retained without infinite loop');
+  assert.equal(
+    keptFolderIds.has('f-cycle-b'),
+    true,
+    'cyclic folder B retained without infinite loop',
+  );
   assert.equal(keptFolderIds.has('f-unused'), false, 'unused folder must be pruned');
 
   const existingSynced = {
@@ -2680,9 +2850,15 @@ test('GraphQL payload builder, variables validation, redaction, and multi-langua
 
   for (const lang of ['curl', 'javascript', 'python', 'go'] as const) {
     const sample = buildEndpointCodeSample(gqlEp, lang);
-    assert.ok(!sample.includes('super_secret_password'), `${lang} sample leaked GraphQL variable secret`);
+    assert.ok(
+      !sample.includes('super_secret_password'),
+      `${lang} sample leaked GraphQL variable secret`,
+    );
     assert.ok(!sample.includes('bearer_gql_secret_12345'), `${lang} sample leaked bearer token`);
-    assert.ok(sample.includes('application/json'), `${lang} sample should include application/json`);
+    assert.ok(
+      sample.includes('application/json'),
+      `${lang} sample should include application/json`,
+    );
   }
 
   const col = {
@@ -2694,7 +2870,11 @@ test('GraphQL payload builder, variables validation, redaction, and multi-langua
   };
   const postmanJson = exportCollectionAsPostmanJson(col);
   assert.ok(!postmanJson.includes('super_secret_password'));
-  const postman = JSON.parse(postmanJson) as { item: Array<{ request: { body: { mode: string; graphql: { query: string; variables: string } } } }> };
+  const postman = JSON.parse(postmanJson) as {
+    item: Array<{
+      request: { body: { mode: string; graphql: { query: string; variables: string } } };
+    }>;
+  };
   assert.equal(postman.item[0]!.request.body.mode, 'graphql');
   assert.ok(postman.item[0]!.request.body.graphql.variables.includes('***REDACTED***'));
 
@@ -2843,7 +3023,8 @@ test('WebSocket SSRF validation, DNS rebinding block, live echo roundtrip, and s
   const wss = new WebSocketServer({
     host: '127.0.0.1',
     port: 0,
-    handleProtocols: (protocols) => (protocols.has('graphql-transport-ws') ? 'graphql-transport-ws' : false),
+    handleProtocols: (protocols) =>
+      protocols.has('graphql-transport-ws') ? 'graphql-transport-ws' : false,
   });
 
   await new Promise<void>((resolve) => wss.once('listening', resolve));
@@ -2862,9 +3043,7 @@ test('WebSocket SSRF validation, DNS rebinding block, live echo roundtrip, and s
   try {
     const connected = await mgr.connect({
       url: `ws://127.0.0.1:${port}/stream?token={{wsToken}}`,
-      headers: [
-        { id: 'h1', key: 'Authorization', value: 'Bearer {{wsToken}}', enabled: true },
-      ],
+      headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{wsToken}}', enabled: true }],
       protocols: ['graphql-transport-ws'],
       environment: env,
       secrets,
@@ -2931,14 +3110,23 @@ test('Step 8 review regressions: stale WS connect race, raw URL query secret scr
   });
   const md = exportEndpointAsMarkdown(gqlEp, 'en');
   assert.ok(md.includes('GraphQL'), 'Markdown export must include GraphQL body section');
-  assert.ok(!md.includes('shared_secret_val_999'), 'Markdown export must scrub GraphQL variable secret');
+  assert.ok(
+    !md.includes('shared_secret_val_999'),
+    'Markdown export must scrub GraphQL variable secret',
+  );
 
   const aiPrompt = buildEndpointAiPrompt(gqlEp, 'en');
-  assert.ok(!aiPrompt.includes('shared_secret_val_999'), 'AI prompt must scrub GraphQL variable secret');
+  assert.ok(
+    !aiPrompt.includes('shared_secret_val_999'),
+    'AI prompt must scrub GraphQL variable secret',
+  );
 
   const snippet = exportEndpointAsOpenApiSnippet(gqlEp);
   assert.ok(snippet.includes('requestBody'), 'OpenAPI snippet must include GraphQL requestBody');
-  assert.ok(!snippet.includes('shared_secret_val_999'), 'OpenAPI snippet must scrub GraphQL variable secret');
+  assert.ok(
+    !snippet.includes('shared_secret_val_999'),
+    'OpenAPI snippet must scrub GraphQL variable secret',
+  );
 
   // 3. Stale WS connect() interrupted by disconnect() during async DNS lookup must not clobber state
   let resolveDns!: (recs: Array<{ address: string; family: number }>) => void;
@@ -2946,7 +3134,12 @@ test('Step 8 review regressions: stale WS connect race, raw URL query secret scr
     resolveDns = r;
   });
   const mgr = createWsClientManager(() => {});
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
   const connectPromise = mgr.connect({
     url: 'ws://slow-rebind.example.test/ws',
     environment: null,
@@ -2990,7 +3183,6 @@ test('Step 8 review regressions: stale WS connect race, raw URL query secret scr
   }
 });
 
-
 test('SSE incremental parser handles BOM, CRLF chunk boundaries, multiline data, comments, and LLM delta extraction', () => {
   const parser = createSseParser(64);
   const evs1 = parser.feed('\uFEFF: keepalive comment\r');
@@ -3022,16 +3214,19 @@ test('SSE incremental parser handles BOM, CRLF chunk boundaries, multiline data,
     extractLlmStreamDelta('{"choices":[{"delta":{"content":"Hi ","reasoning_content":"think"}}]}'),
     { text: 'Hi ', reasoning: 'think' },
   );
+  assert.deepEqual(extractLlmStreamDelta('{"type":"response.output_text.delta","delta":"world"}'), {
+    text: 'world',
+  });
   assert.deepEqual(
-    extractLlmStreamDelta('{"type":"response.output_text.delta","delta":"world"}'),
-    { text: 'world' },
-  );
-  assert.deepEqual(
-    extractLlmStreamDelta('{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"step1"}}'),
+    extractLlmStreamDelta(
+      '{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"step1"}}',
+    ),
     { reasoning: 'step1' },
   );
   assert.deepEqual(
-    extractLlmStreamDelta('{"type":"content_block_delta","delta":{"type":"text_delta","text":"!"}}'),
+    extractLlmStreamDelta(
+      '{"type":"content_block_delta","delta":{"type":"text_delta","text":"!"}}',
+    ),
     { text: '!' },
   );
   assert.deepEqual(
@@ -3047,7 +3242,12 @@ test('SSE incremental parser handles BOM, CRLF chunk boundaries, multiline data,
 });
 
 test('SSE client manager enforces SSRF/DNS rebinding/redirect blocks, streams live LLM deltas with TTFT, redacts secrets, and guards stale stop race', async () => {
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
 
   // 1. Direct SSRF metadata block
   const mgr = createSseClientManager(() => {});
@@ -3109,7 +3309,9 @@ test('SSE client manager enforces SSRF/DNS rebinding/redirect blocks, streams li
       });
       res.write('data: {"choices":[{"delta":{"reasoning_content":"plan "}}]}\n\n');
       setTimeout(() => {
-        res.write('data: {"choices":[{"delta":{"content":"Hello sse_vault_secret_888 and raw_q_secret_777"}}]}\n\n');
+        res.write(
+          'data: {"choices":[{"delta":{"content":"Hello sse_vault_secret_888 and raw_q_secret_777"}}]}\n\n',
+        );
         res.write('data: [DONE]\n\n');
         res.end();
       }, 20);
@@ -3190,9 +3392,13 @@ test('SSE client manager enforces SSRF/DNS rebinding/redirect blocks, streams li
   }
 });
 
-
 test('Step 9 review regressions: cross-origin redirect strips API key headers, raw Bearer token scrubbing, premature close handling, and pre-truncation sizeBytes', async () => {
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
 
   // 1. Pre-truncation sizeBytes on capped SSE event
   const capParser = createSseParser(10);
@@ -3235,7 +3441,12 @@ test('Step 9 review regressions: cross-origin redirect strips API key headers, r
     const st = await mgr.connect({
       url: `http://127.0.0.1:${oAddr.port}/start`,
       headers: [
-        { id: 'h1', key: 'Authorization', value: 'Bearer standalone_raw_bearer_999', enabled: true },
+        {
+          id: 'h1',
+          key: 'Authorization',
+          value: 'Bearer standalone_raw_bearer_999',
+          enabled: true,
+        },
         { id: 'h2', key: 'X-API-Key', value: 'cross_origin_secret_key_456', enabled: true },
       ],
       auth: { type: 'apikey', key: 'X-Custom-Auth', value: 'custom_auth_val_789', in: 'header' },
@@ -3267,7 +3478,6 @@ test('Step 9 review regressions: cross-origin redirect strips API key headers, r
     await new Promise<void>((r) => targetServer.close(() => r()));
   }
 });
-
 
 test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cyclic operation/variables generation, field snippets & search', () => {
   const sampleIntrospection = {
@@ -3321,7 +3531,11 @@ test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cycli
                 type: {
                   kind: 'LIST',
                   name: null,
-                  ofType: { kind: 'NON_NULL', name: null, ofType: { kind: 'SCALAR', name: 'String' } },
+                  ofType: {
+                    kind: 'NON_NULL',
+                    name: null,
+                    ofType: { kind: 'SCALAR', name: 'String' },
+                  },
                 },
               },
             ],
@@ -3375,9 +3589,7 @@ test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cycli
               },
               {
                 name: 'search',
-                args: [
-                  { name: 'q', type: { kind: 'SCALAR', name: 'String' } },
-                ],
+                args: [{ name: 'q', type: { kind: 'SCALAR', name: 'String' } }],
                 type: {
                   kind: 'LIST',
                   name: null,
@@ -3395,7 +3607,11 @@ test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cycli
                 args: [
                   {
                     name: 'input',
-                    type: { kind: 'NON_NULL', name: null, ofType: { kind: 'INPUT_OBJECT', name: 'CreateUserInput' } },
+                    type: {
+                      kind: 'NON_NULL',
+                      name: null,
+                      ofType: { kind: 'INPUT_OBJECT', name: 'CreateUserInput' },
+                    },
                   },
                 ],
                 type: { kind: 'NON_NULL', name: null, ofType: { kind: 'OBJECT', name: 'User' } },
@@ -3421,7 +3637,10 @@ test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cycli
   assert.equal(schema.queries.length, 2);
   assert.equal(schema.mutations.length, 1);
   // Built-in __Schema must be excluded from user-facing types
-  assert.equal(schema.types.some((t) => t.name === '__Schema'), false);
+  assert.equal(
+    schema.types.some((t) => t.name === '__Schema'),
+    false,
+  );
 
   // Type formatting & unwrapping
   const listType = schema.typeMap.CreateUserInput!.inputFields.find((f) => f.name === 'tags')!.type;
@@ -3469,7 +3688,9 @@ test('GraphQL Schema Explorer: parseGraphqlIntrospection, type formatting, cycli
   // Schema search across operations, types, and fields
   const hits = searchGraphqlSchema(schema, 'role');
   assert.ok(hits.some((h) => h.category === 'type' && h.name === 'Role'));
-  assert.ok(hits.some((h) => h.category === 'field' && h.parentType === 'User' && h.name === 'role'));
+  assert.ok(
+    hits.some((h) => h.category === 'field' && h.parentType === 'User' && h.name === 'role'),
+  );
 
   // Error handling for disabled introspection / GraphQL errors / malformed JSON
   const errRes = parseGraphqlIntrospection({ errors: [{ message: 'Introspection is disabled' }] });
@@ -3579,7 +3800,6 @@ test('GraphQL Schema Explorer: live HTTP introspection round-trip with SSRF guar
   }
 });
 
-
 test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, Unknown wrapper fallback, valid snippet insertion & secret URL redaction', () => {
   // 1. Prototype pollution & Object.prototype collision guard
   const hostileJson = `{
@@ -3643,7 +3863,10 @@ test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, U
   assert.equal(getSchemaType(schema, '__proto__'), undefined);
   assert.equal(getSchemaType(schema, 'constructor'), undefined);
   assert.equal(getSchemaType(schema, 'toString'), undefined);
-  assert.equal(schema.types.some((t) => t.name === '__proto__' || t.name === 'constructor'), false);
+  assert.equal(
+    schema.types.some((t) => t.name === '__proto__' || t.name === 'constructor'),
+    false,
+  );
 
   // 2. Truncated NON_NULL wrapper falls back to Unknown, not String
   const filterType = getSchemaType(schema, 'FilterInput');
@@ -3655,7 +3878,9 @@ test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, U
   // 3. Cyclic INPUT_OBJECT terminates cleanly
   const itemsOp = generateGraphqlOperation(schema, 'query', 'items');
   assert.ok(itemsOp);
-  const parsedVars = JSON.parse(itemsOp.variables) as { filter: { keyword: string; nested: unknown[] } };
+  const parsedVars = JSON.parse(itemsOp.variables) as {
+    filter: { keyword: string; nested: unknown[] };
+  };
   assert.equal(parsedVars.filter.keyword, '');
   assert.ok(Array.isArray(parsedVars.filter.nested));
 
@@ -3666,20 +3891,24 @@ test('Step 10 review regressions: prototype-safe typeMap, cyclic INPUT_OBJECT, U
   assert.ok(emptyInserted.startsWith('mutation Ping($msg: String!) {'));
   assert.ok(emptyInserted.includes('  ping(msg: $msg)'));
 
-  const existingInserted = insertGraphqlFieldSnippet('query Existing {\n  health\n}', 'items(filter: $filter)', 'query');
+  const existingInserted = insertGraphqlFieldSnippet(
+    'query Existing {\n  health\n}',
+    'items(filter: $filter)',
+    'query',
+  );
   assert.equal(existingInserted, 'query Existing {\n  health\n  items(filter: $filter)\n}');
 
   // 5. redactUrl with secretValues scrubs secrets embedded in URL path segments
-  const scrubbedUrl = redactUrl('https://api.example.com/v1/tok-path-secret-999/graphql', ['tok-path-secret-999']);
+  const scrubbedUrl = redactUrl('https://api.example.com/v1/tok-path-secret-999/graphql', [
+    'tok-path-secret-999',
+  ]);
   assert.equal(scrubbedUrl.includes('tok-path-secret-999'), false);
 });
 
-
 test('Step 11 WebSocket heartbeat: ping/pong RTT measurement & payload mode with secret redaction', async () => {
   const { WebSocketServer } = await import('ws');
-  const { createWsClientManager } = await import(
-    '../examples/plugins/api-studio/src/worker/ws-client.js'
-  );
+  const { createWsClientManager } =
+    await import('../examples/plugins/api-studio/src/worker/ws-client.js');
 
   const receivedByServer: string[] = [];
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -3729,7 +3958,11 @@ test('Step 11 WebSocket heartbeat: ping/pong RTT measurement & payload mode with
     client.disconnect();
     const pingsAfterDisconnect = client.getState().pingsSent ?? 0;
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(client.getState().pingsSent ?? 0, pingsAfterDisconnect, 'heartbeat must stop after disconnect');
+    assert.equal(
+      client.getState().pingsSent ?? 0,
+      pingsAfterDisconnect,
+      'heartbeat must stop after disconnect',
+    );
 
     // 2. Payload mode with secret template redaction
     const st2 = await client.connect({
@@ -3747,11 +3980,18 @@ test('Step 11 WebSocket heartbeat: ping/pong RTT measurement & payload mode with
     assert.equal(st2.status, 'connected');
     await new Promise((r) => setTimeout(r, 260));
     const afterPayload = client.getState();
-    assert.ok(receivedByServer.some((m) => m.includes('hb-vault-secret-999')), 'server receives resolved payload');
+    assert.ok(
+      receivedByServer.some((m) => m.includes('hb-vault-secret-999')),
+      'server receives resolved payload',
+    );
     const sentFrames = afterPayload.messages.filter((m) => m.direction === 'sent');
     assert.ok(sentFrames.length >= 1, 'sent heartbeat frame recorded');
     for (const f of sentFrames) {
-      assert.equal(f.payload.includes('hb-vault-secret-999'), false, 'vault secret must be redacted in stored frames');
+      assert.equal(
+        f.payload.includes('hb-vault-secret-999'),
+        false,
+        'vault secret must be redacted in stored frames',
+      );
       assert.ok(f.payload.includes('***REDACTED***'));
     }
     client.disconnect();
@@ -3763,9 +4003,8 @@ test('Step 11 WebSocket heartbeat: ping/pong RTT measurement & payload mode with
 
 test('Step 11 WebSocket auto-reconnect: exponential backoff on server drop, suppressed on manual disconnect & SSRF block', async () => {
   const { WebSocketServer } = await import('ws');
-  const { createWsClientManager } = await import(
-    '../examples/plugins/api-studio/src/worker/ws-client.js'
-  );
+  const { createWsClientManager } =
+    await import('../examples/plugins/api-studio/src/worker/ws-client.js');
 
   let serverConnections = 0;
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -3807,7 +4046,11 @@ test('Step 11 WebSocket auto-reconnect: exponential backoff on server drop, supp
     // Wait for drop + reconnect
     await new Promise((r) => setTimeout(r, 320));
     const reconnectedState = client.getState();
-    assert.equal(serverConnections, 2, 'client should automatically reconnect once after server drop');
+    assert.equal(
+      serverConnections,
+      2,
+      'client should automatically reconnect once after server drop',
+    );
     assert.ok(statuses.includes('reconnecting'), 'should emit reconnecting status');
     assert.equal(reconnectedState.status, 'connected', 'should recover to connected state');
     assert.equal(reconnectedState.reconnectAttempt, 0, 'reconnectAttempt resets to 0 on open');
@@ -3829,7 +4072,11 @@ test('Step 11 WebSocket auto-reconnect: exponential backoff on server drop, supp
     assert.equal(blocked.status, 'error');
     assert.equal(blocked.nextReconnectAt, undefined);
     await new Promise((r) => setTimeout(r, 150));
-    assert.equal(client.getState().status, 'error', 'SSRF-blocked URL must never enter reconnecting');
+    assert.equal(
+      client.getState().status,
+      'error',
+      'SSRF-blocked URL must never enter reconnecting',
+    );
   } finally {
     client.dispose();
     await new Promise<void>((resolve) => wss.close(() => resolve()));
@@ -3874,8 +4121,16 @@ test('Step 11 WebSocket saved session redaction & Markdown/JSON transcript expor
   const sanitized = sanitizeWsSessionForSave(rawSession);
   assert.equal(sanitized.name, 'Realtime Feed');
   assert.equal(sanitized.url.includes('topsecretpw'), false, 'URL password must be redacted');
-  assert.equal(sanitized.url.includes('literal-q-tok'), false, 'sensitive query param must be redacted');
-  assert.equal(sanitized.url.includes('frag-tok'), false, 'sensitive fragment param must be redacted');
+  assert.equal(
+    sanitized.url.includes('literal-q-tok'),
+    false,
+    'sensitive query param must be redacted',
+  );
+  assert.equal(
+    sanitized.url.includes('frag-tok'),
+    false,
+    'sensitive fragment param must be redacted',
+  );
   assert.ok(sanitized.url.includes('room=lobby'), 'non-sensitive query param preserved');
   assert.deepEqual(sanitized.protocols, ['graphql-transport-ws']);
   assert.equal(sanitized.headers[0]?.value, '***REDACTED***', 'literal Authorization redacted');
@@ -3922,33 +4177,43 @@ test('Step 11 WebSocket saved session redaction & Markdown/JSON transcript expor
   assert.ok(md.includes('\\`\\`\\`fence\\`\\`\\`'), 'MD export must escape triple backticks');
 
   const jsonStr = exportWsTranscriptAsJson(wsState, wsState.messages);
-  const parsedJson = JSON.parse(jsonStr) as { frameCount: number; lastRttMs: number; frames: Array<{ payload: string }> };
+  const parsedJson = JSON.parse(jsonStr) as {
+    frameCount: number;
+    lastRttMs: number;
+    frames: Array<{ payload: string }>;
+  };
   assert.equal(parsedJson.frameCount, 2);
   assert.equal(parsedJson.lastRttMs, 12);
   assert.equal(parsedJson.frames[0]?.payload.includes('leak-bearer-777'), false);
 
-  assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'markdown'), 'realtime-example-com-ws-ws-transcript.md');
-  assert.equal(buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'json'), 'realtime-example-com-ws-ws-transcript.json');
+  assert.equal(
+    buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'markdown'),
+    'realtime-example-com-ws-ws-transcript.md',
+  );
+  assert.equal(
+    buildWsTranscriptFilename('wss://realtime.example.com/ws?token=secret', 'json'),
+    'realtime-example-com-ws-ws-transcript.json',
+  );
 });
-
 
 test('Step 11 review regressions: transcript JSON/query redaction, literal heartbeat secret scrubbing, URL-derived payload scrubbing, DNS rebinding on reconnect, exhaustion & dispose cleanup', async () => {
   const { WebSocketServer } = await import('ws');
-  const { createWsClientManager } = await import(
-    '../examples/plugins/api-studio/src/worker/ws-client.js'
-  );
-  const {
-    exportWsTranscriptAsJson,
-    exportWsTranscriptAsMarkdown,
-    sanitizeWsSessionForSave,
-  } = await import('../examples/plugins/api-studio/src/shared/exporters.js');
+  const { createWsClientManager } =
+    await import('../examples/plugins/api-studio/src/worker/ws-client.js');
+  const { exportWsTranscriptAsJson, exportWsTranscriptAsMarkdown, sanitizeWsSessionForSave } =
+    await import('../examples/plugins/api-studio/src/shared/exporters.js');
 
   // 1. Transcript MD & JSON export must redact sensitive JSON keys AND query-style secrets (not just Bearer)
   const leakyWsState = {
     status: 'connected' as const,
     url: 'wss://api.example.com/ws',
     redactedUrl: 'wss://api.example.com/ws',
-    heartbeat: { enabled: true, intervalMs: 15000, mode: 'payload' as const, payload: '{"api_key":"never-export"}' },
+    heartbeat: {
+      enabled: true,
+      intervalMs: 15000,
+      mode: 'payload' as const,
+      payload: '{"api_key":"never-export"}',
+    },
     messages: [
       {
         id: 'm1',
@@ -3973,7 +4238,11 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
     assert.equal(js.includes(leak), false, `JSON transcript leaked ${leak}`);
   }
   const parsedJs = JSON.parse(js) as { heartbeat?: Record<string, unknown> };
-  assert.equal('payload' in (parsedJs.heartbeat ?? {}), false, 'JSON export heartbeat omits payload key');
+  assert.equal(
+    'payload' in (parsedJs.heartbeat ?? {}),
+    false,
+    'JSON export heartbeat omits payload key',
+  );
 
   // 2. sanitizeWsSessionForSave scrubs URL-extracted literal secrets echoed in samplePayload & key=value payloads
   const urlDerived = sanitizeWsSessionForSave({
@@ -3991,8 +4260,16 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
     samplePayload: '{"sid":"url-tok-secret-88","ok":true}',
     updatedAt: '2026-12-19T12:10:00.000Z',
   });
-  assert.equal(urlDerived.samplePayload?.includes('url-tok-secret-88'), false, 'URL literal secret scrubbed from samplePayload');
-  assert.equal(urlDerived.heartbeat?.payload?.includes('kv-hb-secret-77'), false, 'key=value secret scrubbed from heartbeat.payload');
+  assert.equal(
+    urlDerived.samplePayload?.includes('url-tok-secret-88'),
+    false,
+    'URL literal secret scrubbed from samplePayload',
+  );
+  assert.equal(
+    urlDerived.heartbeat?.payload?.includes('kv-hb-secret-77'),
+    false,
+    'key=value secret scrubbed from heartbeat.payload',
+  );
 
   // 3. Worker state.heartbeat.payload & stored sent heartbeat frames scrub literal secrets (not in vault)
   const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -4030,12 +4307,20 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
       blockCloudMetadata: true,
     });
     assert.equal(st.status, 'connected');
-    assert.equal(st.heartbeat?.payload?.includes('literal-hb-leak-44'), false, 'state.heartbeat.payload must scrub literal secrets');
+    assert.equal(
+      st.heartbeat?.payload?.includes('literal-hb-leak-44'),
+      false,
+      'state.heartbeat.payload must scrub literal secrets',
+    );
     await new Promise((r) => setTimeout(r, 220));
     const sentFrames = client.getState().messages.filter((m) => m.direction === 'sent');
     assert.ok(sentFrames.length >= 1);
     for (const f of sentFrames) {
-      assert.equal(f.payload.includes('literal-hb-leak-44'), false, 'stored sent heartbeat frame must scrub literal secrets');
+      assert.equal(
+        f.payload.includes('literal-hb-leak-44'),
+        false,
+        'stored sent heartbeat frame must scrub literal secrets',
+      );
     }
     client.disconnect();
 
@@ -4061,8 +4346,16 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
       assert.equal(s1.status, 'connected');
       await new Promise((r) => setTimeout(r, 260));
       const afterRebind = rebindClient.getState();
-      assert.equal(afterRebind.status, 'error', 'DNS rebinding on reconnect must block and set error');
-      assert.equal(afterRebind.nextReconnectAt, undefined, 'SSRF block on reconnect must stop further retries');
+      assert.equal(
+        afterRebind.status,
+        'error',
+        'DNS rebinding on reconnect must block and set error',
+      );
+      assert.equal(
+        afterRebind.nextReconnectAt,
+        undefined,
+        'SSRF block on reconnect must stop further retries',
+      );
       assert.ok((afterRebind.lastError ?? '').includes('Blocked SSRF'));
     } finally {
       rebindClient.dispose();
@@ -4089,7 +4382,11 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
       secrets,
       blockCloudMetadata: true,
     });
-    assert.equal(firstRes.status, 'reconnecting', 'initial failed connect with auto-reconnect enabled settles as reconnecting');
+    assert.equal(
+      firstRes.status,
+      'reconnecting',
+      'initial failed connect with auto-reconnect enabled settles as reconnecting',
+    );
     assert.equal(firstRes.reconnectAttempt, 1);
     assert.ok(firstRes.nextReconnectAt);
     await new Promise((r) => setTimeout(r, 220));
@@ -4126,21 +4423,33 @@ test('Step 11 review regressions: transcript JSON/query redaction, literal heart
 test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, and executor/cURL support', async () => {
   // 1. Extraction supports {param} and /:param while ignoring {{envVar}}, ports, queries, hashes, and custom method suffixes
   assert.deepEqual(
-    extractPathParamNames('https://api.github.com:443/repos/{owner}/{repo}/issues/:issue_number?filter={ignored}#{hash}'),
+    extractPathParamNames(
+      'https://api.github.com:443/repos/{owner}/{repo}/issues/:issue_number?filter={ignored}#{hash}',
+    ),
     ['owner', 'repo', 'issue_number'],
   );
-  assert.deepEqual(
-    extractPathParamNames('{{baseUrl}}/v1/projects/{projectId}:cancel'),
-    ['projectId'],
-  );
+  assert.deepEqual(extractPathParamNames('{{baseUrl}}/v1/projects/{projectId}:cancel'), [
+    'projectId',
+  ]);
   assert.deepEqual(extractPathParamNames('https://{{host}}/plain/path'), []);
 
   // 2. Sync falls back to docMeta examples when unset, but respects explicit user edits (including clearing to empty)
   const docParams = [
-    { name: 'owner', in: 'path' as const, required: true, type: 'string', example: 'octocat', description: 'Repo owner' },
+    {
+      name: 'owner',
+      in: 'path' as const,
+      required: true,
+      type: 'string',
+      example: 'octocat',
+      description: 'Repo owner',
+    },
     { name: 'repo', in: 'path' as const, required: true, type: 'string', example: 'Hello-World' },
   ];
-  const initialSynced = syncPathParams('https://api.github.com/repos/{owner}/{repo}', undefined, docParams);
+  const initialSynced = syncPathParams(
+    'https://api.github.com/repos/{owner}/{repo}',
+    undefined,
+    docParams,
+  );
   assert.deepEqual(
     initialSynced.map((r) => [r.key, r.value, r.description]),
     [
@@ -4169,7 +4478,10 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
     ],
     (raw) => resolveTemplateString(raw, { variables: { org: 'CoderLambert' } }),
   );
-  assert.equal(substituted, 'https://api.example.com/repos/CoderLambert/a%2Fb%3Fc%23d?tab=readme#top');
+  assert.equal(
+    substituted,
+    'https://api.example.com/repos/CoderLambert/a%2Fb%3Fc%23d?tab=readme#top',
+  );
 
   // 4. OpenAPI import populates pathParams and cURL exporter substitutes them cleanly
   const imported = importOpenApiDocument(
@@ -4182,8 +4494,20 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
           get: {
             summary: 'Get Repo',
             parameters: [
-              { name: 'owner', in: 'path', required: true, schema: { type: 'string' }, example: 'octocat' },
-              { name: 'repo', in: 'path', required: true, schema: { type: 'string' }, example: 'Hello-World' },
+              {
+                name: 'owner',
+                in: 'path',
+                required: true,
+                schema: { type: 'string' },
+                example: 'octocat',
+              },
+              {
+                name: 'repo',
+                in: 'path',
+                required: true,
+                schema: { type: 'string' },
+                example: 'Hello-World',
+              },
             ],
             responses: { '200': { description: 'OK' } },
           },
@@ -4201,7 +4525,10 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
     ],
   );
   const curl = buildEndpointCurl(repoEp);
-  assert.ok(curl.includes('https://api.github.com/repos/octocat/Hello-World'), `Expected substituted path in cURL, got: ${curl}`);
+  assert.ok(
+    curl.includes('https://api.github.com/repos/octocat/Hello-World'),
+    `Expected substituted path in cURL, got: ${curl}`,
+  );
 
   // 5. HTTP executor resolves {{baseUrl}} + {owner}/{repo} + docMeta fallback & redacts sensitive path params
   let capturedUrl = '';
@@ -4239,11 +4566,13 @@ test('Path Params: extract, sync with OpenAPI docMeta, URL-encode substitution, 
     }) as typeof fetch,
   });
 
-  assert.equal(capturedUrl, 'https://api.github.com/repos/octocat/my%20repo/secret/super-secret-path-tok');
+  assert.equal(
+    capturedUrl,
+    'https://api.github.com/repos/octocat/my%20repo/secret/super-secret-path-tok',
+  );
   assert.equal(result.response.ok, true);
   assert.equal(result.historyEntry.url.includes('super-secret-path-tok'), false);
 });
-
 
 test('Sprint 1 (P2-01): executeHttpRequest attaches redacted actualRequest on success and network error', async () => {
   const env = {
@@ -4299,7 +4628,10 @@ test('Sprint 1 (P2-01): executeHttpRequest attaches redacted actualRequest on su
   assert.equal(actual.method, 'POST');
   assert.ok(actual.url.includes('/v1/orgs/acme/orders/ord_42'));
   assert.ok(actual.url.includes('dryRun=true'));
-  assert.ok(!actual.url.includes('sk_live_vault_secret_8899'), 'vault secret must be redacted from actualRequest URL');
+  assert.ok(
+    !actual.url.includes('sk_live_vault_secret_8899'),
+    'vault secret must be redacted from actualRequest URL',
+  );
   assert.equal(actual.headers.Authorization, '***REDACTED***');
   assert.equal(actual.headers.Cookie, '***REDACTED***');
   assert.equal(actual.headers['X-Trace-Id'], 'trace-123');
@@ -4349,7 +4681,12 @@ test('Sprint 1 (P1-05): executeHttpRequest honors validationEnabled toggle and e
       ],
     },
   });
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
 
   // 1. validationEnabled: false bypasses schema validation completely
   const skipped = await executeHttpRequest({
@@ -4397,7 +4734,10 @@ test('Sprint 1 (P1-05): executeHttpRequest honors validationEnabled toggle and e
 
 test('Sprint 1 (P1-02 & P1-03): BaseURL split/merge prevents double-origin paste and syncPathParams preserves OpenAPI type', () => {
   // 1. Template {{baseUrl}} splits cleanly
-  const tplSplit = splitEndpointBaseUrl('{{baseUrl}}/v1/users/{id}?active=1', 'http://127.0.0.1:3000');
+  const tplSplit = splitEndpointBaseUrl(
+    '{{baseUrl}}/v1/users/{id}?active=1',
+    'http://127.0.0.1:3000',
+  );
   assert.deepEqual(tplSplit, {
     basePrefix: '{{baseUrl}}',
     pathPart: '/v1/users/{id}?active=1',
@@ -4434,7 +4774,14 @@ test('Sprint 1 (P1-02 & P1-03): BaseURL split/merge prevents double-origin paste
 
   // 5. syncPathParams carries OpenAPI parameter type into KeyValueRow.type
   const synced = syncPathParams('/pets/{petId}/tags/{tagName}', undefined, [
-    { name: 'petId', in: 'path', required: true, type: 'integer', example: '101', description: 'Pet numeric ID' },
+    {
+      name: 'petId',
+      in: 'path',
+      required: true,
+      type: 'integer',
+      example: '101',
+      description: 'Pet numeric ID',
+    },
     { name: 'tagName', in: 'path', required: true, type: 'string', defaultValue: 'cute' },
   ]);
   assert.equal(synced.length, 2);
@@ -4443,7 +4790,6 @@ test('Sprint 1 (P1-02 & P1-03): BaseURL split/merge prevents double-origin paste
   assert.equal(synced[1]?.type, 'string');
   assert.equal(synced[1]?.value, 'cute');
 });
-
 
 test('Sprint 1 review regressions: actualRequest scrubs literal secrets in JSON, malformed JSON, and headerless KV bodies + fallback schema statusCode', async () => {
   // 1. Valid nested JSON body with literal sensitive keys (not in vault)
@@ -4497,7 +4843,12 @@ test('Sprint 1 review regressions: actualRequest scrubs literal secrets in JSON,
     expectedResponseStatus: '201',
     docMeta: { responses: [] },
   });
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
   const res = await executeHttpRequest({
     endpoint: ep,
     environment: null,
@@ -4563,7 +4914,12 @@ test('Sprint 2 (P2-02): Cookie Jar domain/path/Secure/expiry matching, Set-Cooki
       headers: { 'content-type': 'application/json' },
     });
   };
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
 
   const loginRes = await executeHttpRequest({
     endpoint: createEmptyEndpoint({ name: 'Login', method: 'POST', url: 'https://app.test/login' }),
@@ -4593,7 +4949,10 @@ test('Sprint 2 (P2-02): Cookie Jar domain/path/Secure/expiry matching, Set-Cooki
   assert.doesNotMatch(serializedActual, /super-secret-cookie-999/);
   assert.doesNotMatch(serializedActual, /dark-secret-val/);
   assert.doesNotMatch(profileRes.response.redactedCurl ?? '', /super-secret-cookie-999/);
-  assert.equal(profileRes.response.actualRequest?.cookies.every((c) => c.value === '***REDACTED***'), true);
+  assert.equal(
+    profileRes.response.actualRequest?.cookies.every((c) => c.value === '***REDACTED***'),
+    true,
+  );
 });
 
 test('Sprint 2 (P2-03): Pre-Request pipeline (setVar, wait, runEndpoint) enforces cycle guard & secret scrubbing', async () => {
@@ -4621,7 +4980,14 @@ test('Sprint 2 (P2-03): Pre-Request pipeline (setVar, wait, runEndpoint) enforce
     url: 'https://pre.test/auth/login',
     preProcessors: [{ id: 'nested', enabled: true, type: 'runEndpoint', endpointId: 'ep-main' }],
     extractions: [
-      { id: 'ext-1', enabled: true, source: 'jsonpath', expression: '$.token', targetVar: 'authToken', secret: true },
+      {
+        id: 'ext-1',
+        enabled: true,
+        source: 'jsonpath',
+        expression: '$.token',
+        targetVar: 'authToken',
+        secret: true,
+      },
     ],
   });
 
@@ -4632,8 +4998,22 @@ test('Sprint 2 (P2-03): Pre-Request pipeline (setVar, wait, runEndpoint) enforce
     url: 'https://pre.test/data?trace={{traceId}}',
     auth: { type: 'bearer', token: '{{authToken}}' },
     preProcessors: [
-      { id: 'p1', enabled: true, type: 'setVar', targetVar: 'traceId', value: 'tr-101', secret: false },
-      { id: 'p2', enabled: true, type: 'setVar', targetVar: 'apiKeySecret', value: 'sk-pre-secret-777', secret: true },
+      {
+        id: 'p1',
+        enabled: true,
+        type: 'setVar',
+        targetVar: 'traceId',
+        value: 'tr-101',
+        secret: false,
+      },
+      {
+        id: 'p2',
+        enabled: true,
+        type: 'setVar',
+        targetVar: 'apiKeySecret',
+        value: 'sk-pre-secret-777',
+        secret: true,
+      },
       { id: 'p3', enabled: true, type: 'wait', delayMs: 5 },
       { id: 'p4', enabled: true, type: 'runEndpoint', endpointId: 'ep-login' },
       { id: 'p5', enabled: true, type: 'runEndpoint', endpointId: 'ep-main' },
@@ -4670,7 +5050,11 @@ test('Sprint 2 (P2-03): Pre-Request pipeline (setVar, wait, runEndpoint) enforce
   assert.equal(seenAuth, 'Bearer jwt-live-secret-token-888');
   assert.match(seenUrl, /trace=tr-101/);
   assert.equal(res.response.preProcessorResults?.length, 5);
-  assert.equal(res.response.preProcessorResults?.[4]?.ok, false, 'self-referential runEndpoint must fail');
+  assert.equal(
+    res.response.preProcessorResults?.[4]?.ok,
+    false,
+    'self-referential runEndpoint must fail',
+  );
   const logJson = JSON.stringify(res.response.preProcessorResults);
   assert.doesNotMatch(logJson, /sk-pre-secret-777/);
   assert.doesNotMatch(logJson, /jwt-live-secret-token-888/);
@@ -4693,7 +5077,12 @@ test('Sprint 2 (P2-04 & P2-05): Request settings (followRedirects, encodePath, u
       headers: { 'content-type': 'application/json', 'set-cookie': 'ignored=val; Path=/' },
     });
   };
-  const noopSecrets = { async getEnvSecret() { return null; }, async setEnvSecret() {} };
+  const noopSecrets = {
+    async getEnvSecret() {
+      return null;
+    },
+    async setEnvSecret() {},
+  };
 
   const noRedirRes = await executeHttpRequest({
     endpoint: createEmptyEndpoint({
@@ -4753,9 +5142,7 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
     id: 'env-sec',
     name: 'Prod',
     baseUrl: 'https://sec.test',
-    variables: [
-      { id: 'v1', key: 'apiToken', value: '', enabled: true, secret: true },
-    ],
+    variables: [{ id: 'v1', key: 'apiToken', value: '', enabled: true, secret: true }],
     updatedAt: '2026-12-19T00:00:00.000Z',
   };
   const secretResolver = {
@@ -4778,8 +5165,22 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
       method: 'GET',
       url: 'https://sec.test/check',
       preProcessors: [
-        { id: 's1', enabled: true, type: 'setVar', targetVar: 'copiedVal', value: 'prefix-{{apiToken}}', secret: false },
-        { id: 's2', enabled: true, type: 'setVar', targetVar: 'authToken', value: 'tok-inline-1234', secret: false },
+        {
+          id: 's1',
+          enabled: true,
+          type: 'setVar',
+          targetVar: 'copiedVal',
+          value: 'prefix-{{apiToken}}',
+          secret: false,
+        },
+        {
+          id: 's2',
+          enabled: true,
+          type: 'setVar',
+          targetVar: 'authToken',
+          value: 'tok-inline-1234',
+          secret: false,
+        },
       ],
     }),
     environment: secEnv,
@@ -4789,12 +5190,19 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
       nonSecretWrites.push({ key, value });
     },
   });
-  assert.equal(nonSecretWrites.length, 0, 'secret-derived or sensitive-named setVar must never write to non-secret store');
+  assert.equal(
+    nonSecretWrites.length,
+    0,
+    'secret-derived or sensitive-named setVar must never write to non-secret store',
+  );
   assert.equal(downgradeRes.extractedNonSecrets.length, 0);
   assert.ok(downgradeRes.extractedSecrets.includes('copiedVal'));
   assert.ok(downgradeRes.extractedSecrets.includes('authToken'));
   assert.equal(vaultSecrets.get('env-sec:copiedVal'), 'prefix-sk-super-secret-9999');
-  assert.doesNotMatch(JSON.stringify(downgradeRes.response.preProcessorResults), /sk-super-secret-9999|tok-inline-1234/);
+  assert.doesNotMatch(
+    JSON.stringify(downgradeRes.response.preProcessorResults),
+    /sk-super-secret-9999|tok-inline-1234/,
+  );
 
   // 2. encodePath: false still escapes ?, #, CR/LF, backslash, and .. traversal segments
   const injectedUrl = applyPathParamsToUrl(
@@ -4803,20 +5211,24 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
     (v) => v,
     false,
   );
-  assert.equal(
-    injectedUrl,
-    'https://files.test/v1/etc/passwd%3Fadmin=1%23frag/info',
-  );
+  assert.equal(injectedUrl, 'https://files.test/v1/etc/passwd%3Fadmin=1%23frag/info');
   const parsedInjected = new URL(injectedUrl);
   assert.equal(parsedInjected.search, '', 'encodePath: false must not allow query injection');
   assert.equal(parsedInjected.hash, '', 'encodePath: false must not allow fragment injection');
-  assert.ok(parsedInjected.pathname.startsWith('/v1/'), 'encodePath: false must prevent .. path traversal');
+  assert.ok(
+    parsedInjected.pathname.startsWith('/v1/'),
+    'encodePath: false must prevent .. path traversal',
+  );
 
   // 3. inferJsonSchemaFromValue __proto__ safety
   const protoPayload = JSON.parse('{"__proto__":{"polluted":true},"id":123}');
   const protoSchema = inferJsonSchemaFromValue(protoPayload);
   const protoProps = protoSchema.properties as Record<string, unknown>;
-  assert.equal(Object.getPrototypeOf(protoProps), Object.prototype, 'properties prototype must not be mutated');
+  assert.equal(
+    Object.getPrototypeOf(protoProps),
+    Object.prototype,
+    'properties prototype must not be mutated',
+  );
   assert.equal(Object.prototype.hasOwnProperty.call(protoProps, '__proto__'), true);
   assert.equal((protoProps as Record<string, Record<string, unknown>>).id?.type, 'integer');
 
@@ -4856,7 +5268,12 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
       settings: { followRedirects: true, useCookieJar: true },
     }),
     environment: null,
-    secrets: { async getEnvSecret() { return null; }, async setEnvSecret() {} },
+    secrets: {
+      async getEnvSecret() {
+        return null;
+      },
+      async setEnvSecret() {},
+    },
     cookieJar: [
       {
         id: 'origin-b.test|/|_b',
@@ -4873,13 +5290,22 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
     blockCloudMetadata: false,
     fetchImpl: redirectFetch,
   });
-  const hop2Cookie = seenCookieHeaders.find((x) => x.url === 'https://origin-a.test/hop2')?.cookie ?? '';
+  const hop2Cookie =
+    seenCookieHeaders.find((x) => x.url === 'https://origin-a.test/hop2')?.cookie ?? '';
   assert.ok(hop2Cookie.includes('jar_sid=from_hop1'), 'same-origin hop must include jar cookie');
-  assert.ok(hop2Cookie.includes('manual_ck=man1'), 'same-origin hop must preserve manual Cookie header');
+  assert.ok(
+    hop2Cookie.includes('manual_ck=man1'),
+    'same-origin hop must preserve manual Cookie header',
+  );
   assert.ok(hop2Cookie.includes('ep_ck=ep1'), 'same-origin hop must preserve per-endpoint cookie');
 
-  const finalCookie = seenCookieHeaders.find((x) => x.url === 'https://origin-b.test/final')?.cookie ?? '';
-  assert.equal(finalCookie, 'b_only=bval', 'cross-origin hop must strip origin-a manual/endpoint cookies and send only origin-b jar cookies');
+  const finalCookie =
+    seenCookieHeaders.find((x) => x.url === 'https://origin-b.test/final')?.cookie ?? '';
+  assert.equal(
+    finalCookie,
+    'b_only=bval',
+    'cross-origin hop must strip origin-a manual/endpoint cookies and send only origin-b jar cookies',
+  );
 
   // 5. makeBlockedResult retains preProcessorResults & updatedCookieJar
   const blockedRes = await executeHttpRequest({
@@ -4888,7 +5314,14 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
       method: 'GET',
       url: 'http://169.254.169.254/latest/meta-data/',
       preProcessors: [
-        { id: 'pre1', enabled: true, type: 'setVar', targetVar: 'traceTag', value: 'ok-1', secret: false },
+        {
+          id: 'pre1',
+          enabled: true,
+          type: 'setVar',
+          targetVar: 'traceTag',
+          value: 'ok-1',
+          secret: false,
+        },
       ],
     }),
     environment: secEnv,
@@ -4920,7 +5353,11 @@ test('Sprint 2 Review Hardening: setVar secret downgrade prevention, encodePath 
   }
   const sanitized = sanitizeCookieJarEntries(rawEntries);
   assert.equal(sanitized.length, 500, 'sanitizeCookieJarEntries must enforce 500-entry cap');
-  assert.equal(sanitized.some((c) => c.name === 'expired'), false, 'expired entries must be pruned');
+  assert.equal(
+    sanitized.some((c) => c.name === 'expired'),
+    false,
+    'expired entries must be pruned',
+  );
 });
 
 test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/object/format/ReDoS-safe pattern/additionalProperties/anyOf/oneOf)', async () => {
@@ -4929,13 +5366,30 @@ test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/o
     required: ['email', 'score', 'tags'],
     additionalProperties: false,
     properties: {
-      email: { type: 'string', format: 'email', minLength: 5, maxLength: 50, pattern: '^[a-z0-9._%+-]+@example\\.com$' },
+      email: {
+        type: 'string',
+        format: 'email',
+        minLength: 5,
+        maxLength: 50,
+        pattern: '^[a-z0-9._%+-]+@example\\.com$',
+      },
       id: { type: 'string', format: 'uuid', nullable: true },
       ip: { type: 'string', format: 'ipv4' },
       score: { type: 'number', minimum: 0, maximum: 100, multipleOf: 0.5 },
       age: { type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 150 },
-      tags: { type: 'array', minItems: 1, maxItems: 3, uniqueItems: true, items: { type: 'string' } },
-      status: { oneOf: [{ type: 'string', enum: ['ok'] }, { type: 'integer', minimum: 200 }] },
+      tags: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 3,
+        uniqueItems: true,
+        items: { type: 'string' },
+      },
+      status: {
+        oneOf: [
+          { type: 'string', enum: ['ok'] },
+          { type: 'integer', minimum: 200 },
+        ],
+      },
     },
   };
 
@@ -4968,7 +5422,10 @@ test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/o
   assert.equal(invalidRes.valid, false);
   const kinds = new Set(invalidRes.violations.map((v) => v.kind));
   assert.ok(kinds.has('format-mismatch'), 'must flag invalid ipv4 format');
-  assert.ok(kinds.has('constraint-mismatch'), 'must flag pattern/multipleOf/exclusiveMin/uniqueItems');
+  assert.ok(
+    kinds.has('constraint-mismatch'),
+    'must flag pattern/multipleOf/exclusiveMin/uniqueItems',
+  );
   assert.ok(kinds.has('additional-property'), 'must flag undeclared additional property');
 
   // ReDoS catastrophic pattern safety: must complete rapidly without catastrophic backtracking
@@ -4983,9 +5440,13 @@ test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/o
   assert.ok(Date.now() - redosStart < 200, 'ReDoS pattern must be skipped safely without hanging');
   assert.equal(redosRes.valid, true, 'unsafe nested quantifier pattern is safely skipped');
 
-
   // ReDoS bypass hardening: {m,n} inside quantified groups, nested alternations, named backrefs, and sequential unbounded quantifiers
-  for (const unsafePat of ['^(a{1,})+$', '^(a|(b|aa))+$', '^(?<g>a)\\k<g>$', '^\\w+\\w+\\w+\\w+\\w+!$']) {
+  for (const unsafePat of [
+    '^(a{1,})+$',
+    '^(a|(b|aa))+$',
+    '^(?<g>a)\\k<g>$',
+    '^\\w+\\w+\\w+\\w+\\w+!$',
+  ]) {
     const startMs = Date.now();
     const r = validateResponseAgainstSchema(
       { s: 'a'.repeat(35) + '!' },
@@ -5009,16 +5470,32 @@ test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/o
       },
     },
   };
-  const nullOneOfRes = validateResponseAgainstSchema(null, { $ref: '#/components/schemas/Node' }, cyclicDoc);
+  const nullOneOfRes = validateResponseAgainstSchema(
+    null,
+    { $ref: '#/components/schemas/Node' },
+    cyclicDoc,
+  );
   assert.equal(nullOneOfRes.valid, true, 'nullable: true must pass before oneOf check');
-  const deepCyclic = { child: { child: { child: { child: { child: { child: { child: 'leaf' } } } } } } };
-  const cyclicRes = validateResponseAgainstSchema(deepCyclic, { $ref: '#/components/schemas/Node' }, cyclicDoc);
+  const deepCyclic = {
+    child: { child: { child: { child: { child: { child: { child: 'leaf' } } } } } },
+  };
+  const cyclicRes = validateResponseAgainstSchema(
+    deepCyclic,
+    { $ref: '#/components/schemas/Node' },
+    cyclicDoc,
+  );
   assert.equal(cyclicRes.checked, true, 'cyclic oneOf/$ref must terminate without stack overflow');
 
   // Prototype safety in generateExampleFromSchema & allOf merge
-  const protoSchemaDoc = JSON.parse('{"allOf":[{"type":"object","properties":{"__proto__":{"type":"string"},"ok":{"type":"boolean"}}}]}');
+  const protoSchemaDoc = JSON.parse(
+    '{"allOf":[{"type":"object","properties":{"__proto__":{"type":"string"},"ok":{"type":"boolean"}}}]}',
+  );
   const genEx = generateExampleFromSchema(protoSchemaDoc) as Record<string, unknown>;
-  assert.equal(Object.getPrototypeOf(genEx), Object.prototype, 'generateExampleFromSchema must not mutate prototype');
+  assert.equal(
+    Object.getPrototypeOf(genEx),
+    Object.prototype,
+    'generateExampleFromSchema must not mutate prototype',
+  );
   assert.equal(genEx.ok, true);
 
   // strictAdditionalProperties toggle via executeHttpRequest
@@ -5039,7 +5516,12 @@ test('Sprint 3 (P3-04): Full JSON Schema validation rules (string/number/array/o
       settings: { strictAdditionalProperties: true },
     }),
     environment: null,
-    secrets: { async getEnvSecret() { return null; }, async setEnvSecret() {} },
+    secrets: {
+      async getEnvSecret() {
+        return null;
+      },
+      async setEnvSecret() {},
+    },
     fetchImpl: mockFetch,
   });
   assert.equal(strictRes.response.schemaValidation?.valid, false);
@@ -5087,7 +5569,12 @@ test('Sprint 3 (P3-02): Multi-case CRUD, deep-clone isolation, materialization &
   assert.equal(materialized.expectedResponseStatus, '400');
 
   // Collection runner expansion
-  const plainEp = createEmptyEndpoint({ id: 'ep-health', name: 'Health', method: 'GET', url: 'https://shop.test/health' });
+  const plainEp = createEmptyEndpoint({
+    id: 'ep-health',
+    name: 'Health',
+    method: 'GET',
+    url: 'https://shop.test/health',
+  });
   const targets = expandRunTargetsWithCases([{ ...baseEp, cases }, plainEp], true);
   assert.equal(targets.length, 3, '2 cases + 1 plain endpoint = 3 run targets');
   assert.equal(targets[0]?.caseId, 'case-ok');
@@ -5108,11 +5595,18 @@ test('Hardening Pass: literal body secret redaction in redactedCurl, history, an
     url: 'https://api.example.com/oauth/token',
     body: {
       mode: 'json',
-      content: JSON.stringify({ username: 'alice', password: 'literal-secret-password', api_key: 'sk-live-999' }),
+      content: JSON.stringify({
+        username: 'alice',
+        password: 'literal-secret-password',
+        api_key: 'sk-live-999',
+      }),
     },
   });
   const curl = buildRedactedCurl(ep, ep.url, []);
-  assert.ok(!curl.includes('literal-secret-password'), 'redactedCurl must scrub literal JSON password');
+  assert.ok(
+    !curl.includes('literal-secret-password'),
+    'redactedCurl must scrub literal JSON password',
+  );
   assert.ok(!curl.includes('sk-live-999'), 'redactedCurl must scrub literal JSON api_key');
 
   const hist = buildHistoryEntry(
@@ -5135,8 +5629,14 @@ test('Hardening Pass: literal body secret redaction in redactedCurl, history, an
     },
     [],
   );
-  assert.ok(!hist.requestSnapshot.body.content.includes('literal-secret-password'), 'history snapshot must scrub literal JSON password');
-  assert.ok(!hist.requestSnapshot.body.content.includes('sk-live-999'), 'history snapshot must scrub literal JSON api_key');
+  assert.ok(
+    !hist.requestSnapshot.body.content.includes('literal-secret-password'),
+    'history snapshot must scrub literal JSON password',
+  );
+  assert.ok(
+    !hist.requestSnapshot.body.content.includes('sk-live-999'),
+    'history snapshot must scrub literal JSON api_key',
+  );
 
   const formEp = createEmptyEndpoint({
     id: 'ep-form-redact',
@@ -5154,8 +5654,14 @@ test('Hardening Pass: literal body secret redaction in redactedCurl, history, an
     },
   });
   const formCurl = buildRedactedCurl(formEp, formEp.url, []);
-  assert.ok(!formCurl.includes('cs-top-secret-1234'), 'form-urlencoded curl must redact client_secret');
-  assert.ok(!formCurl.includes('rt-top-secret-5678'), 'form-urlencoded curl must redact refresh_token');
+  assert.ok(
+    !formCurl.includes('cs-top-secret-1234'),
+    'form-urlencoded curl must redact client_secret',
+  );
+  assert.ok(
+    !formCurl.includes('rt-top-secret-5678'),
+    'form-urlencoded curl must redact refresh_token',
+  );
 
   const actualReq = buildRedactedActualRequest({
     method: 'POST',
@@ -5164,8 +5670,14 @@ test('Hardening Pass: literal body secret redaction in redactedCurl, history, an
     body: 'grant_type=client_credentials&client_secret=cs-top-secret-1234&refresh_token=rt-top-secret-5678',
     secretValues: [],
   });
-  assert.ok(!(actualReq.body ?? '').includes('cs-top-secret-1234'), 'actualRequest form body must redact client_secret');
-  assert.ok(!(actualReq.body ?? '').includes('rt-top-secret-5678'), 'actualRequest form body must redact refresh_token');
+  assert.ok(
+    !(actualReq.body ?? '').includes('cs-top-secret-1234'),
+    'actualRequest form body must redact client_secret',
+  );
+  assert.ok(
+    !(actualReq.body ?? '').includes('rt-top-secret-5678'),
+    'actualRequest form body must redact refresh_token',
+  );
 });
 
 test('Hardening Pass: executeHttpRequest fails closed on DNS error and isolates cookies across 2-hop cross-origin redirects', async () => {
@@ -5209,38 +5721,67 @@ test('Hardening Pass: executeHttpRequest fails closed on DNS error and isolates 
     dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
     fetchImpl: async (url, init) => {
       const hdrs = (init?.headers ?? {}) as Record<string, string>;
-      seenRequests.push({ url: String(url), method: String(init?.method ?? 'GET'), headers: { ...hdrs } });
+      seenRequests.push({
+        url: String(url),
+        method: String(init?.method ?? 'GET'),
+        headers: { ...hdrs },
+      });
       if (String(url).includes('origin-a.test/start')) {
-        return new Response(null, { status: 302, headers: { Location: 'https://origin-b.test/step1' } });
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'https://origin-b.test/step1' },
+        });
       }
       if (String(url).includes('origin-b.test/step1')) {
-        return new Response(null, { status: 302, headers: { Location: 'https://origin-b.test/step2' } });
+        return new Response(null, {
+          status: 302,
+          headers: { Location: 'https://origin-b.test/step2' },
+        });
       }
-      return new Response('{"ok":true}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+      return new Response('{"ok":true}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
     },
   });
   assert.equal(redirectRes.response.status, 200);
   assert.equal(seenRequests.length, 3);
   assert.ok((seenRequests[0]?.headers.Cookie ?? '').includes('ep_a=ep-secret-a'));
-  assert.ok(!(seenRequests[1]?.headers.Cookie ?? '').includes('ep_a'), 'hop 1 cross-origin must drop origin-a cookies');
-  assert.ok(!(seenRequests[2]?.headers.Cookie ?? '').includes('ep_a'), 'hop 2 on origin-b must NOT re-attach origin-a cookies');
-  assert.ok(!(seenRequests[2]?.headers.Cookie ?? '').includes('manual_a'), 'hop 2 on origin-b must NOT re-attach origin-a manual Cookie');
+  assert.ok(
+    !(seenRequests[1]?.headers.Cookie ?? '').includes('ep_a'),
+    'hop 1 cross-origin must drop origin-a cookies',
+  );
+  assert.ok(
+    !(seenRequests[2]?.headers.Cookie ?? '').includes('ep_a'),
+    'hop 2 on origin-b must NOT re-attach origin-a cookies',
+  );
+  assert.ok(
+    !(seenRequests[2]?.headers.Cookie ?? '').includes('manual_a'),
+    'hop 2 on origin-b must NOT re-attach origin-a manual Cookie',
+  );
   assert.equal(seenRequests[1]?.method, 'GET', '302 POST->GET downgrade');
-  assert.equal(seenRequests[1]?.headers['Content-Type'], undefined, 'POST->GET downgrade strips Content-Type');
+  assert.equal(
+    seenRequests[1]?.headers['Content-Type'],
+    undefined,
+    'POST->GET downgrade strips Content-Type',
+  );
 });
 
 test('Hardening Pass: Cookie Jar rejects single-label Domain=com and clamps overflowing Max-Age', () => {
   const parsed = parseSetCookiesForUrl(
-    [
-      'bad_tld=1; Domain=com; Path=/',
-      'huge_age=ok; Max-Age=9999999999999999; Path=/',
-    ],
+    ['bad_tld=1; Domain=com; Path=/', 'huge_age=ok; Max-Age=9999999999999999; Path=/'],
     'https://api.example.com/v1/items',
   );
-  assert.equal(parsed.some((p) => p.entry.name === 'bad_tld'), false, 'single-label TLD Domain must be rejected');
+  assert.equal(
+    parsed.some((p) => p.entry.name === 'bad_tld'),
+    false,
+    'single-label TLD Domain must be rejected',
+  );
   const huge = parsed.find((p) => p.entry.name === 'huge_age');
   assert.ok(huge, 'huge Max-Age should be clamped without throwing RangeError');
-  assert.ok(typeof huge.entry.expires === 'string' && !Number.isNaN(Date.parse(huge.entry.expires)));
+  assert.ok(
+    typeof huge.entry.expires === 'string' && !Number.isNaN(Date.parse(huge.entry.expires)),
+  );
 });
 
 test('Hardening Pass: Schema Validator edge cases (additionalProperties without properties, multipleOf, uniqueItems, unbounded {m,}, cyclic oneOf)', () => {
@@ -5249,7 +5790,11 @@ test('Hardening Pass: Schema Validator edge cases (additionalProperties without 
     { extra: 1 },
     { type: 'object', additionalProperties: false },
   );
-  assert.equal(noPropsRes.valid, false, 'additionalProperties:false without properties must reject extra keys');
+  assert.equal(
+    noPropsRes.valid,
+    false,
+    'additionalProperties:false without properties must reject extra keys',
+  );
 
   // multipleOf precision
   assert.equal(
@@ -5265,7 +5810,10 @@ test('Hardening Pass: Schema Validator edge cases (additionalProperties without 
 
   // uniqueItems canonical key order & >100 items
   const reorderedRes = validateResponseAgainstSchema(
-    [{ a: 1, b: 2 }, { b: 2, a: 1 }],
+    [
+      { a: 1, b: 2 },
+      { b: 2, a: 1 },
+    ],
     { type: 'array', uniqueItems: true },
   );
   assert.equal(reorderedRes.valid, false, 'key-reordered equal objects must fail uniqueItems');
@@ -5278,10 +5826,10 @@ test('Hardening Pass: Schema Validator edge cases (additionalProperties without 
   );
 
   // unbounded {m,} ReDoS guard
-  const unboundedBraceRes = validateResponseAgainstSchema(
-    'aaaaaaaaaaaaaaaaaaaaaaaaaaaa!',
-    { type: 'string', pattern: '^\\w{1,}\\w{1,}\\w{1,}\\w{1,}!$' },
-  );
+  const unboundedBraceRes = validateResponseAgainstSchema('aaaaaaaaaaaaaaaaaaaaaaaaaaaa!', {
+    type: 'string',
+    pattern: '^\\w{1,}\\w{1,}\\w{1,}\\w{1,}!$',
+  });
   assert.equal(unboundedBraceRes.valid, true, 'unsafe 4x {1,} pattern should be skipped safely');
 
   // deeply nested cyclic oneOf hitting depth cap must not fail with spurious matchCount > 1
@@ -5304,7 +5852,11 @@ test('Hardening Pass: Schema Validator edge cases (additionalProperties without 
     { $ref: '#/components/schemas/Node' },
     deepDoc,
   );
-  assert.equal(deepRes.valid, true, 'deeply nested cyclic oneOf hitting depth cap must not emit false failure');
+  assert.equal(
+    deepRes.valid,
+    true,
+    'deeply nested cyclic oneOf hitting depth cap must not emit false failure',
+  );
 });
 
 test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoint tab pruning', async () => {
@@ -5333,8 +5885,12 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
       onThemeChange: () => () => undefined,
     },
     storage: {
-      async get(k: string) { return storage.get(k) ?? null; },
-      async put(k: string, v: unknown) { storage.set(k, v); },
+      async get(k: string) {
+        return storage.get(k) ?? null;
+      },
+      async put(k: string, v: unknown) {
+        storage.set(k, v);
+      },
     },
     worker: {
       async call(method: string, params: Record<string, unknown>) {
@@ -5345,14 +5901,21 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
             activeEnvId: null,
             history: [],
             cookies: [],
-            apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+            apifox: {
+              baseUrl: 'https://api.apifox.com',
+              projectId: '',
+              locale: 'zh-CN',
+              hasToken: false,
+            },
             mock: { running: false, port: 0, url: '', routeCount: 0 },
             cliTools: [],
           };
         }
         return { ok: true };
       },
-      async onEvent() { return () => undefined; },
+      async onEvent() {
+        return () => undefined;
+      },
     },
     ui: { toast() {} },
     capabilities: {},
@@ -5365,7 +5928,9 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
 
   await actions.saveActiveAsCase('Happy Path');
   const afterSave = getState();
-  const activeCaseTab = afterSave.tabs.find((t: { tabId: string }) => t.tabId === afterSave.activeTabId);
+  const activeCaseTab = afterSave.tabs.find(
+    (t: { tabId: string }) => t.tabId === afterSave.activeTabId,
+  );
   assert.ok(activeCaseTab?.activeCaseId, 'tab should now point to saved case');
   assert.equal(
     activeCaseTab.tabId,
@@ -5382,7 +5947,10 @@ test('Hardening Pass: client store multi-case tabId invariants and deleteEndpoin
   actions.selectTab(activeCaseTab.tabId);
   actions.exitActiveCase();
   assert.equal(getState().activeTabId, 'tab-ep-store-1');
-  assert.equal(getState().tabs.filter((t: { tabId: string }) => t.tabId === 'tab-ep-store-1').length, 1);
+  assert.equal(
+    getState().tabs.filter((t: { tabId: string }) => t.tabId === 'tab-ep-store-1').length,
+    1,
+  );
 
   // Deleting endpoint prunes open tabs for that endpoint
   await actions.deleteEndpoint('col-1', 'ep-store-1');
@@ -5461,7 +6029,11 @@ test('Guardrail Contract: all JSX .as-* classNames and styles.css var(--*) token
       }
     }
   }
-  assert.deepEqual(missingClasses, [], `Undefined .as-* classes in JSX: ${missingClasses.join(', ')}`);
+  assert.deepEqual(
+    missingClasses,
+    [],
+    `Undefined .as-* classes in JSX: ${missingClasses.join(', ')}`,
+  );
 
   // 2. CSS custom properties (only host --ui-*, --font-*, --radius*, or locally defined)
   const definedVars = new Set<string>();
@@ -5522,8 +6094,12 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
       onThemeChange: () => () => undefined,
     },
     storage: {
-      async get(k: string) { return storage.get(k) ?? null; },
-      async put(k: string, v: unknown) { storage.set(k, v); },
+      async get(k: string) {
+        return storage.get(k) ?? null;
+      },
+      async put(k: string, v: unknown) {
+        storage.set(k, v);
+      },
     },
     worker: {
       async call(method: string, params: Record<string, unknown>) {
@@ -5539,7 +6115,12 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
             activeEnvId: null,
             history: [],
             cookies: [],
-            apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+            apifox: {
+              baseUrl: 'https://api.apifox.com',
+              projectId: '',
+              locale: 'zh-CN',
+              hasToken: false,
+            },
             mock: { running: false, port: 0, url: '', routeCount: 0 },
             cliTools: [],
           };
@@ -5551,7 +6132,9 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
         }
         return { ok: true };
       },
-      async onEvent() { return () => undefined; },
+      async onEvent() {
+        return () => undefined;
+      },
     },
     ui: {
       toast(t: { message: string; tone?: string }) {
@@ -5567,7 +6150,11 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
   const colId = getState().collections[0]!.id;
   actions.openEndpointTab(colId, baseEp);
   await actions.saveActiveEndpoint();
-  assert.equal(savedSecrets.get('ep-guard-1'), 'tok-live-secret-999', 'bearer secret must persist via secrets.setEndpointAuth');
+  assert.equal(
+    savedSecrets.get('ep-guard-1'),
+    'tok-live-secret-999',
+    'bearer secret must persist via secrets.setEndpointAuth',
+  );
 
   // Secret write failure must toast and roll back hasStoredSecret: false in persisted storage
   failNextSecretSave = true;
@@ -5581,9 +6168,15 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
     toasts.some((t) => t.tone === 'error' && t.message.includes('secret save failed')),
     'failed secrets.setEndpointAuth must surface error toast',
   );
-  const storedState = [...storage.values()][0] as { collections: Array<{ endpoints: Array<{ id: string; auth: { hasStoredSecret?: boolean } }> }> };
+  const storedState = [...storage.values()][0] as {
+    collections: Array<{ endpoints: Array<{ id: string; auth: { hasStoredSecret?: boolean } }> }>;
+  };
   const storedEp = storedState.collections[0]?.endpoints.find((e) => e.id === 'ep-guard-1');
-  assert.equal(storedEp?.auth.hasStoredSecret, false, 'failed secret write must not mark hasStoredSecret: true');
+  assert.equal(
+    storedEp?.auth.hasStoredSecret,
+    false,
+    'failed secret write must not mark hasStoredSecret: true',
+  );
 
   // Concurrent sendActiveRequest must NOT clobber collection edits made while http.send is in flight
   const sendPromise = actions.sendActiveRequest();
@@ -5614,8 +6207,21 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
       durationMs: 10,
       sizeBytes: 2,
       ok: true,
-      requestSnapshot: { method: 'POST', url: baseEp.url, headers: [], params: [], body: { mode: 'none', content: '' } },
-      responseSummary: { status: 200, statusText: 'OK', headers: {}, bodyPreview: '{}', assertionsPassed: 0, assertionsTotal: 0 },
+      requestSnapshot: {
+        method: 'POST',
+        url: baseEp.url,
+        headers: [],
+        params: [],
+        body: { mode: 'none', content: '' },
+      },
+      responseSummary: {
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        bodyPreview: '{}',
+        assertionsPassed: 0,
+        assertionsTotal: 0,
+      },
     },
     extractedNonSecrets: [],
     extractedSecrets: [],
@@ -5625,7 +6231,12 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
       activeEnvId: null,
       history: [],
       cookies: [],
-      apifox: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+      apifox: {
+        baseUrl: 'https://api.apifox.com',
+        projectId: '',
+        locale: 'zh-CN',
+        hasToken: false,
+      },
       mock: { running: false, port: 0, url: '', routeCount: 0 },
       cliTools: [],
     },
@@ -5639,16 +6250,12 @@ test('Guardrail Contract: store.ts endpoint auth secrets, case isolation, and co
 });
 
 test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,000+ endpoint stress import', async () => {
-  const {
-    API_HUB_TEMPLATES,
-    findHubTemplateById,
-  } = await import('../examples/plugins/api-studio/src/shared/hub-templates.js');
-  const {
-    createOfficialHubSpecCache,
-    fetchRemoteSpecSafely,
-    MAX_OFFICIAL_HUB_SPEC_BYTES,
-  } = await import('../examples/plugins/api-studio/src/worker/http-executor.js');
-  const { validateRequestUrlSafety } = await import('../examples/plugins/api-studio/src/shared/ssrf.js');
+  const { API_HUB_TEMPLATES, findHubTemplateById } =
+    await import('../examples/plugins/api-studio/src/shared/hub-templates.js');
+  const { createOfficialHubSpecCache, fetchRemoteSpecSafely, MAX_OFFICIAL_HUB_SPEC_BYTES } =
+    await import('../examples/plugins/api-studio/src/worker/http-executor.js');
+  const { validateRequestUrlSafety } =
+    await import('../examples/plugins/api-studio/src/shared/ssrf.js');
   const { autoImportSpec } = await import('../examples/plugins/api-studio/src/shared/importers.js');
 
   // 1. Catalog contract: verified HTTPS officialSpecUrl on core public APIs
@@ -5666,7 +6273,8 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
 
   // 2. fetchRemoteSpecSafely: supports >5 MiB up to 12 MiB when requested, fast-fails >12 MiB Content-Length
   assert.equal(MAX_OFFICIAL_HUB_SPEC_BYTES, 25 * 1024 * 1024);
-  const sixMbPayload = '{"openapi":"3.1.0","info":{"title":"Large"},"paths":{}}' + ' '.repeat(6 * 1024 * 1024);
+  const sixMbPayload =
+    '{"openapi":"3.1.0","info":{"title":"Large"},"paths":{}}' + ' '.repeat(6 * 1024 * 1024);
   const fetched6Mb = await fetchRemoteSpecSafely({
     url: 'https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json',
     maxBytes: MAX_OFFICIAL_HUB_SPEC_BYTES,
@@ -5738,7 +6346,10 @@ test('P4-01: Official Hub templates catalog, 12 MiB cap, cache LRU/TTL, and 1,00
   cache2.set('live-older', { text: '{}', finalUrl: 'https://live', sizeBytes: 2 }, 3_000);
   cache2.set('expired-newer', { text: '{}', finalUrl: 'https://exp', sizeBytes: 2 }, 1_000);
   cache2.set('brand-new', { text: '{}', finalUrl: 'https://new', sizeBytes: 2 }, 6_500);
-  assert.ok(cache2.get('live-older', 6_600), 'Live entry must not be evicted when another entry is already expired');
+  assert.ok(
+    cache2.get('live-older', 6_600),
+    'Live entry must not be evicted when another entry is already expired',
+  );
   assert.equal(cache2.get('expired-newer', 6_600), null, 'Expired entry should be purged on set()');
 
   // Chunked stream without Content-Length exceeding 12 MiB still rejects via readBodyCapped
@@ -5831,7 +6442,11 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   const importedCol = {
     id: 'col-gh',
     name: 'GitHub REST API',
-    source: { kind: 'openapi', origin: 'api-hub-official:github-rest', syncedAt: '2026-12-19T00:00:00.000Z' },
+    source: {
+      kind: 'openapi',
+      origin: 'api-hub-official:github-rest',
+      syncedAt: '2026-12-19T00:00:00.000Z',
+    },
     folders: [{ id: 'fld-repos', name: 'repos', parentId: null }],
     endpoints: [importedEp],
     createdAt: '2026-12-19T00:00:00.000Z',
@@ -5843,7 +6458,13 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   const mockSdk: any = {
     context: { getActiveProjectId: () => 'proj-p4-test' },
     storage: {
-      get: async () => ({ collections: [existingCol], environments: [], activeEnvId: null, history: [], cookies: [] }),
+      get: async () => ({
+        collections: [existingCol],
+        environments: [],
+        activeEnvId: null,
+        history: [],
+        cookies: [],
+      }),
       put: async () => {
         persistedCount += 1;
       },
@@ -5851,7 +6472,15 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
     worker: {
       call: async (method: string, payload: any) => {
         if (method === 'state.sync' || method === 'state.replace' || method === 'state.hydrate') {
-          return { collections: [existingCol], environments: [], activeEnvId: null, history: [], cookies: [], cliTools: [], mockState: { running: false, port: 0, baseUrl: '', routeCount: 0 } };
+          return {
+            collections: [existingCol],
+            environments: [],
+            activeEnvId: null,
+            history: [],
+            cookies: [],
+            cliTools: [],
+            mockState: { running: false, port: 0, baseUrl: '', routeCount: 0 },
+          };
         }
         if (method === 'hub.importOfficialSpec') {
           if (shouldFail) {
@@ -5867,7 +6496,8 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
             updated: 0,
             endpointCount: 1,
             folderCount: 1,
-            finalUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+            finalUrl:
+              'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
             sizeBytes: 1200,
             cached: false,
             snapshot: {
@@ -5907,7 +6537,10 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   assert.equal(persistedCount, persistedBeforeFail + 1);
   assert.equal(store.getState().viewMode, 'doc');
   assert.equal(store.getState().tryItDrawerOpen, true);
-  assert.equal(store.getState().tabs.some((t: { endpoint: { id: string } }) => t.endpoint.id === 'ep-gh-1'), true);
+  assert.equal(
+    store.getState().tabs.some((t: { endpoint: { id: string } }) => t.endpoint.id === 'ep-gh-1'),
+    true,
+  );
 
   // Stale-project guard: if projectId changes while official spec is in flight, snapshot must not overwrite new project
   let resolveSlowFetch: (() => void) | null = null;
@@ -5928,7 +6561,11 @@ test('P4-01: store.ts importHubOfficialSpec success and failure isolation', asyn
   resolveSlowFetch!();
   await slowPromise;
   assert.equal(store.getState().projectId, 'proj-other');
-  assert.equal(persistedCount, persistedBeforeSwitch, 'Stale project response must not persist over new project');
+  assert.equal(
+    persistedCount,
+    persistedBeforeSwitch,
+    'Stale project response must not persist over new project',
+  );
 });
 
 test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse, and virtual window clamping', async () => {
@@ -6027,7 +6664,11 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
     collapsedFolders: {},
     expandedCaseEndpoints: {},
   });
-  assert.equal(colCollapsed.rows.length, 1, 'Collapsed collection should render only its header row');
+  assert.equal(
+    colCollapsed.rows.length,
+    1,
+    'Collapsed collection should render only its header row',
+  );
   assert.equal(colCollapsed.rows[0]?.kind, 'collection');
 
   // 3. Keyword + method + deprecated filtering hides empty folders & empty collections
@@ -6040,11 +6681,19 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
     expandedCaseEndpoints: {},
   });
   assert.equal(filtered.totalMatchedEndpoints, 1);
-  assert.equal(filtered.rows.length, 3, 'Should contain 1 collection + 1 matching folder + 1 matching endpoint');
+  assert.equal(
+    filtered.rows.length,
+    3,
+    'Should contain 1 collection + 1 matching folder + 1 matching endpoint',
+  );
   const matchedFolder = filtered.rows[1];
   assert.equal(matchedFolder?.kind, 'folder');
   if (matchedFolder?.kind === 'folder') {
-    assert.equal(matchedFolder.displayCount, 1, 'Filtered folder displayCount must reflect matched count');
+    assert.equal(
+      matchedFolder.displayCount,
+      1,
+      'Filtered folder displayCount must reflect matched count',
+    );
   }
 
   const noMatch = buildSidebarFlatRows([col], {
@@ -6086,7 +6735,11 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
   assert.equal(parentRow?.depth, 1);
   assert.equal(childRow?.depth, 2);
   if (parentRow?.kind === 'folder') {
-    assert.equal(parentRow.displayCount, 1, 'Parent folder count should aggregate nested child endpoints');
+    assert.equal(
+      parentRow.displayCount,
+      1,
+      'Parent folder count should aggregate nested child endpoints',
+    );
   }
   const nestedParentCollapsed = buildSidebarFlatRows([nestedCol], {
     keyword: '',
@@ -6119,7 +6772,9 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
   });
   assert.equal(exactThresholdWin.virtualized, true);
   assert.equal(exactThresholdWin.startIndex, 0);
-  assert.ok(exactThresholdWin.endIndex > 0 && exactThresholdWin.endIndex <= SIDEBAR_VIRTUALIZE_THRESHOLD);
+  assert.ok(
+    exactThresholdWin.endIndex > 0 && exactThresholdWin.endIndex <= SIDEBAR_VIRTUALIZE_THRESHOLD,
+  );
 
   const midWin = computeVirtualWindow({
     totalCount: full.rows.length,
@@ -6142,15 +6797,25 @@ test('P4-02: sidebar-virtual O(N) 1,200-endpoint flattening, filtering, collapse
 });
 
 test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, omitCollectionHeader, and deleteCollection lifecycle', async () => {
-  const { createOfficialHubSpecCache } = await import('../examples/plugins/api-studio/src/worker/http-executor.js');
-  const { buildSidebarFlatRows } = await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.js');
+  const { createOfficialHubSpecCache } =
+    await import('../examples/plugins/api-studio/src/worker/http-executor.js');
+  const { buildSidebarFlatRows } =
+    await import('../examples/plugins/api-studio/src/shared/sidebar-virtual.js');
   const createApiStudioStore = await loadCreateApiStudioStore();
 
   // 1. Cache byte-budget eviction prevents memory bloat when caching multiple large official specs
-  const byteCache = createOfficialHubSpecCache({ ttlMs: 60_000, maxEntries: 4, maxTotalBytes: 20_000 });
+  const byteCache = createOfficialHubSpecCache({
+    ttlMs: 60_000,
+    maxEntries: 4,
+    maxTotalBytes: 20_000,
+  });
   byteCache.set('spec-a', { text: 'a', finalUrl: 'https://a', sizeBytes: 12_000 }, 1000);
   byteCache.set('spec-b', { text: 'b', finalUrl: 'https://b', sizeBytes: 12_000 }, 1100);
-  assert.equal(byteCache.size(), 1, 'Adding 12KB entry over 20KB byte budget must evict oldest entry');
+  assert.equal(
+    byteCache.size(),
+    1,
+    'Adding 12KB entry over 20KB byte budget must evict oldest entry',
+  );
   assert.equal(byteCache.get('spec-a', 1200), null);
   assert.ok(byteCache.get('spec-b', 1200));
   // Single entry larger than maxTotalBytes is safely skipped without clearing existing live entries
@@ -6179,7 +6844,10 @@ test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, 
     expandedCaseEndpoints: {},
     omitCollectionHeader: true,
   });
-  assert.equal(singleFlat.rows.some((r) => r.kind === 'collection'), false);
+  assert.equal(
+    singleFlat.rows.some((r) => r.kind === 'collection'),
+    false,
+  );
   assert.equal(singleFlat.rows[0]?.kind, 'folder');
   assert.equal(singleFlat.rows[0]?.depth, 0);
   assert.equal(singleFlat.rows[1]?.kind, 'endpoint');
@@ -6231,7 +6899,11 @@ test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, 
 
   await store.actions.deleteCollection(alphaId);
   assert.equal(store.getState().collections.length, 1);
-  assert.equal(store.getState().activeCollectionId, betaId, 'deleting active collection must select next remaining collection');
+  assert.equal(
+    store.getState().activeCollectionId,
+    betaId,
+    'deleting active collection must select next remaining collection',
+  );
   assert.equal(
     store.getState().tabs.some((t: { collectionId: string | null }) => t.collectionId === alphaId),
     false,
@@ -6245,11 +6917,8 @@ test('Project Switcher & Hub Hardening: 25 MiB cap, cache byte-budget eviction, 
 });
 
 test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections under strict 256KB KV and 1.5MB HTTP limits', async () => {
-  const {
-    buildCollectionChunkKey,
-    splitStringForJsonStorage,
-    utf8ByteLength,
-  } = await import('../examples/plugins/api-studio/src/shared/storage-chunks.js');
+  const { buildCollectionChunkKey, splitStringForJsonStorage, utf8ByteLength } =
+    await import('../examples/plugins/api-studio/src/shared/storage-chunks.js');
   const createApiStudioStore = await loadCreateApiStudioStore();
 
   // 1. UTF-8 & surrogate-pair safe splitting strictly respects JSON byte limit
@@ -6258,7 +6927,10 @@ test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections 
   assert.ok(split.length > 5);
   assert.equal(split.join(''), emojiRich, 'joined chunks must losslessly equal original string');
   for (const part of split) {
-    assert.ok(utf8ByteLength(JSON.stringify(part)) <= 1024, 'each chunk must stay within JSON byte limit');
+    assert.ok(
+      utf8ByteLength(JSON.stringify(part)) <= 1024,
+      'each chunk must stay within JSON byte limit',
+    );
   }
   const keyA = buildCollectionChunkKey('col:github/v3', 0);
   assert.match(keyA, /^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/);
@@ -6285,7 +6957,10 @@ test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections 
     source: { kind: 'openapi' as const, origin: 'api-hub-official:github-rest' },
     updatedAt: '2026-12-19T00:00:00.000Z',
   };
-  assert.ok(utf8ByteLength(JSON.stringify([bigCol])) > 700 * 1024, 'synthetic collection should exceed 700KB');
+  assert.ok(
+    utf8ByteLength(JSON.stringify([bigCol])) > 700 * 1024,
+    'synthetic collection should exceed 700KB',
+  );
 
   const toasts: Array<{ message: string; tone?: string }> = [];
   const makeSdk = () => ({
@@ -6351,7 +7026,8 @@ test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections 
             updated: 0,
             endpointCount: bigEndpoints.length,
             folderCount: 0,
-            finalUrl: 'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
+            finalUrl:
+              'https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json',
             sizeBytes: 15_000_000,
             cached: false,
             snapshot: {
@@ -6385,19 +7061,33 @@ test('Chunked Storage & Worker Sync: persists and rehydrates >500KB collections 
     false,
     'chunked persistence must not trigger storage save failed toast',
   );
-  const storedState = kv.get('project:proj-big-kv::api-studio:state:v1') as { collectionManifest?: Array<{ id: string; chunkCount: number }> };
-  assert.ok(Array.isArray(storedState?.collectionManifest) && storedState.collectionManifest.length === 1);
-  assert.ok(storedState.collectionManifest[0]!.chunkCount >= 4, 'large collection should be split into >= 4 chunks');
+  const storedState = kv.get('project:proj-big-kv::api-studio:state:v1') as {
+    collectionManifest?: Array<{ id: string; chunkCount: number }>;
+  };
+  assert.ok(
+    Array.isArray(storedState?.collectionManifest) && storedState.collectionManifest.length === 1,
+  );
+  assert.ok(
+    storedState.collectionManifest[0]!.chunkCount >= 4,
+    'large collection should be split into >= 4 chunks',
+  );
 
   // Rehydrate fresh store instance -> must reassemble chunks AND sync via state.syncChunk
   const store2 = createApiStudioStore(makeSdk() as never);
   await store2.actions.hydrateProject('proj-big-kv');
   assert.equal(store2.getState().collections.length, 1);
   assert.equal(store2.getState().collections[0]?.endpoints.length, 450);
-  assert.ok(syncChunkCalls >= 2, 'large collection hydration must use chunked worker state.syncChunk');
+  assert.ok(
+    syncChunkCalls >= 2,
+    'large collection hydration must use chunked worker state.syncChunk',
+  );
 
   // Deleting collection must clean up stale chunk keys in KV
   await store2.actions.deleteCollection(bigCol.id);
   const remainingChunkKeys = Array.from(kv.keys()).filter((k) => k.includes('::col.'));
-  assert.equal(remainingChunkKeys.length, 0, 'deleting collection must clean up its storage chunks');
+  assert.equal(
+    remainingChunkKeys.length,
+    0,
+    'deleting collection must clean up its storage chunks',
+  );
 });

@@ -321,3 +321,55 @@ test('resolveNextGitBoardRequest preserves selectionId on same repo and clears s
   assert.notEqual(switched.next.selectionId, second.next.selectionId);
   assert.equal(switched.next.fileRequest, undefined);
 });
+
+test('resolveNextGitBoardRequest tracks commitRequest seq on same repo and clears it across repos', () => {
+  const repoA = {
+    id: 'repo-a',
+    name: 'Repo A',
+    path: '/tmp/a',
+    available: true,
+    branch: 'main',
+    createdAt: '2026-12-20T00:00:00.000Z',
+  };
+  const repoB = {
+    id: 'repo-b',
+    name: 'Repo B',
+    path: '/tmp/b',
+    available: true,
+    branch: 'main',
+    createdAt: '2026-12-20T00:00:00.000Z',
+  };
+  let idSeq = 0;
+  const nextId = () => `id-${++idSeq}`;
+  const oid1 = '1'.repeat(40);
+  const oid2 = '2'.repeat(40);
+
+  const first = resolveNextGitBoardRequest(
+    undefined,
+    repoA,
+    'history',
+    undefined,
+    nextId,
+    undefined,
+    oid1,
+  );
+  assert.equal(first.reusedSelection, false);
+  assert.deepEqual(first.next.commitRequest, { oid: oid1, seq: 1 });
+
+  const second = resolveNextGitBoardRequest(
+    first.next,
+    repoA,
+    'history',
+    undefined,
+    nextId,
+    undefined,
+    oid2,
+  );
+  assert.equal(second.reusedSelection, true);
+  assert.equal(second.next.selectionId, first.next.selectionId);
+  assert.deepEqual(second.next.commitRequest, { oid: oid2, seq: 2 });
+
+  const switched = resolveNextGitBoardRequest(second.next, repoB, 'files', undefined, nextId);
+  assert.equal(switched.reusedSelection, false);
+  assert.equal(switched.next.commitRequest, undefined);
+});

@@ -8,7 +8,8 @@ import { lstat, mkdir, open, stat, unlink } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import type { SaveProjectFileResponse } from '#shared/lsp/index.js';
-import { readProjectText, resolveProjectPath } from '#server/infra/attachments/files.js';
+import { resolveProjectPath, resolveProjectReadTarget } from '#server/infra/attachments/files.js';
+import { openReadOnly } from '#server/infra/platform/fs-safe.js';
 import { renameWithRetry } from '#server/infra/platform/fs-safe.js';
 
 export const MAX_EDITABLE_FILE_BYTES = 2 * 1024 * 1024;
@@ -17,6 +18,7 @@ export interface ProjectFileWithMeta {
   readonly path: string;
   readonly text: string;
   readonly mtimeMs: number;
+  readonly readOnly?: boolean;
 }
 
 interface TargetFileSnapshot {
@@ -64,16 +66,56 @@ export async function readProjectFileWithMeta(
   projectRoot: string,
   relativePath: string,
 ): Promise<ProjectFileWithMeta> {
-  const absolutePath = await resolveProjectPath(projectRoot, relativePath);
-  const [text, info] = await Promise.all([
-    readProjectText(projectRoot, relativePath),
-    lstat(absolutePath),
-  ]);
-  return {
-    path: relative(projectRoot, absolutePath).replace(/\\/gu, '/'),
-    text,
-    mtimeMs: info.mtimeMs,
-  };
+  const { openPath, normalizedRelative, isReadOnlyDep } = await resolveProjectReadTarget(
+    projectRoot,
+    relativePath,
+    { allowReadOnlyDependencies: true },
+  );
+  const handle = await openReadOnly(openPath, { noFollow: true, nonBlock: false });
+  try {
+    const info = await handle.stat();
+    if (info.size > MAX_EDITABLE_FILE_BYTES) {
+      throw new AppError(
+        'FILE_TOO_LARGE',
+        `文件大小为 ${info.size} 字节，超过 ${Math.round(MAX_EDITABLE_FILE_BYTES / 1024)} KiB 文本限制。`,
+        413,
+      );
+    }
+    if (!info.isFile() || (!isReadOnlyDep && info.nlink !== 1)) {
+      throw new AppError('PATH_DENIED', '文件状态已改变。', 409);
+    }
+    const data = await handle.readFile();
+    if (data.length > MAX_EDITABLE_FILE_BYTES) {
+      throw new AppError(
+        'FILE_TOO_LARGE',
+        `文件大小为 ${data.length} 字节，超过 ${Math.round(MAX_EDITABLE_FILE_BYTES / 1024)} KiB 文本限制。`,
+        413,
+      );
+    }
+    if (data.includes(0)) {
+      throw new AppError(
+        'BINARY_FILE',
+        `二进制文件，大小 ${data.length} 字节。当前工具仅处理 UTF-8 文本。`,
+      );
+    }
+    let text: string;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
+    } catch {
+      throw new AppError(
+        'UNSUPPORTED_ENCODING',
+        `文件大小 ${data.length} 字节，编码并非有效 UTF-8。`,
+      );
+    }
+    return {
+      path: normalizedRelative,
+      text,
+      mtimeMs: info.mtimeMs,
+      ...(isReadOnlyDep ? { readOnly: true } : {}),
+    };
+  } finally {
+    await handle.close();
+  }
 }
 
 export async function saveProjectFile(options: {

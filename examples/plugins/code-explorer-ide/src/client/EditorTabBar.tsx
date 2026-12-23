@@ -1,43 +1,79 @@
 /**
- * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏。
- * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist 规范，支持同名文件父目录消歧、键盘左右切换、中键关闭、未保存脏圆点、文件级诊断指示与多标签批量清理菜单。
- * @updated 2026-12-20T18:39:00-08:00
+ * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏与右键菜单。
+ * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist/menu 规范，支持同名文件父目录消歧、键盘左右切换、中键关闭、未保存脏圆点、文件级诊断指示，以及 Portal 右键菜单（关闭其他/右侧/已保存、置顶、定位文件树、系统文件管理器显示、复制路径/名称）。
+ * @updated 2026-12-22T20:45:00-08:00
  */
-import type { KeyboardEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileCode2, MoreHorizontal, X } from 'lucide-react';
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Copy,
+  Crosshair,
+  FileCode2,
+  FileType,
+  FolderOpen,
+  Lock,
+  MoreHorizontal,
+  Pin,
+  X,
+} from 'lucide-react';
 import type { DiagnosticCount } from './diagnostics-tree-counts';
 import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-store';
-import { basename, fileAccentClass } from './types';
+import { usePluginI18n } from './i18n';
+import { basename, fileAccentClass, PLUGIN_ID } from './types';
 
 export interface EditorTabBarProps {
   readonly tabs: readonly EditorTabEntry[];
   readonly activePath: string | null;
   readonly diagnosticsByFile: ReadonlyMap<string, DiagnosticCount>;
+  readonly pinnedPaths?: readonly string[];
   readonly onSelectTab: (filePath: string) => void;
   readonly onRequestCloseTab: (filePath: string) => void;
   readonly onCloseOtherTabs?: (keepPath: string) => void;
+  readonly onCloseTabsToRight?: (anchorPath: string) => void;
   readonly onCloseCleanTabs?: () => void;
+  readonly onTogglePin?: (filePath: string) => void;
+  readonly onRevealInExplorer?: (filePath: string) => void;
+  readonly onRevealInFileManager?: (filePath: string) => void;
+  readonly onCopyRelativePath?: (filePath: string) => void;
+  readonly onCopyName?: (filePath: string) => void;
+}
+
+interface TabContextMenuState {
+  readonly x: number;
+  readonly y: number;
+  readonly path: string;
 }
 
 export function EditorTabBar({
   tabs,
   activePath,
   diagnosticsByFile,
+  pinnedPaths,
   onSelectTab,
   onRequestCloseTab,
   onCloseOtherTabs,
+  onCloseTabsToRight,
   onCloseCleanTabs,
+  onTogglePin,
+  onRevealInExplorer,
+  onRevealInFileManager,
+  onCopyRelativePath,
+  onCopyName,
 }: EditorTabBarProps) {
+  const { t } = usePluginI18n();
   const tabRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const menuWrapRef = useRef<HTMLDivElement | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-
-  const disambiguation = useMemo(
-    () => computeTabDisambiguation(tabs.map((t) => t.path)),
-    [tabs],
+  const [contextMenu, setContextMenu] = useState<TabContextMenuState | null>(null);
+  const [menuPos, setMenuPos] = useState<{ readonly left: number; readonly top: number } | null>(
+    null,
   );
+
+  const disambiguation = useMemo(() => computeTabDisambiguation(tabs.map((t) => t.path)), [tabs]);
+  const portalRoot = typeof document !== 'undefined' ? document.body : null;
 
   useEffect(() => {
     if (!activePath) return;
@@ -66,15 +102,91 @@ export function EditorTabBar({
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const targetPath = contextMenu.path;
+    const restoreFocus = () => {
+      tabRefs.current.get(targetPath)?.focus();
+    };
+    const getItems = () =>
+      Array.from(
+        contextMenuRef.current?.querySelectorAll<HTMLButtonElement>(
+          '[role="menuitem"]:not([disabled])',
+        ) ?? [],
+      );
+    const rafId = window.requestAnimationFrame(() => {
+      getItems()[0]?.focus();
+    });
+    const onMouseDown = (event: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(event.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setContextMenu(null);
+        restoreFocus();
+        return;
+      }
+      if (
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'Home' ||
+        event.key === 'End'
+      ) {
+        const items = getItems();
+        if (items.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (event.key === 'ArrowDown') {
+          nextIdx = activeIdx >= 0 ? (activeIdx + 1) % items.length : 0;
+        } else if (event.key === 'ArrowUp') {
+          nextIdx =
+            activeIdx >= 0 ? (activeIdx - 1 + items.length) % items.length : items.length - 1;
+        } else if (event.key === 'End') {
+          nextIdx = items.length - 1;
+        }
+        items[nextIdx]?.focus();
+      }
+    };
+    const onScroll = () => setContextMenu(null);
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [contextMenu]);
+
+  useLayoutEffect(() => {
+    if (!contextMenu) {
+      setMenuPos(null);
+      return;
+    }
+    const el = contextMenuRef.current;
+    const pad = 8;
+    const width = el?.offsetWidth || 220;
+    const height = el?.offsetHeight || 280;
+    const left = Math.max(pad, Math.min(contextMenu.x, window.innerWidth - width - pad));
+    const top = Math.max(pad, Math.min(contextMenu.y, window.innerHeight - height - pad));
+    setMenuPos({ left, top });
+  }, [contextMenu]);
+
   if (tabs.length === 0) return null;
 
   const hasOtherCleanTabs = Boolean(
-    activePath && tabs.some((t) => t.path !== activePath && !t.isDirty),
+    activePath && tabs.some((tab) => tab.path !== activePath && !tab.isDirty),
   );
-  const hasAnyCleanTabs = tabs.some((t) => !t.isDirty);
+  const hasAnyCleanTabs = tabs.some((tab) => !tab.isDirty);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const idx = tabs.findIndex((t) => t.path === activePath);
+    const idx = tabs.findIndex((tab) => tab.path === activePath);
     if (idx < 0) return;
     let nextIdx: number | null = null;
     if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
@@ -92,6 +204,13 @@ export function EditorTabBar({
     }
   };
 
+  const openTabContextMenu = (event: ReactMouseEvent, tabPath: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenuOpen(false);
+    setContextMenu({ x: event.clientX, y: event.clientY, path: tabPath });
+  };
+
   return (
     <div className="ce-editor-tabs-bar">
       <div
@@ -104,6 +223,7 @@ export function EditorTabBar({
           const active = tab.path === activePath;
           const name = basename(tab.path);
           const dirHint = disambiguation.get(tab.path);
+          const isExternalReadOnly = tab.path.startsWith('@external/');
           const diag = diagnosticsByFile.get(tab.path);
           const hasError = (diag?.errors ?? 0) > 0;
           const hasWarning = !hasError && (diag?.warnings ?? 0) > 0;
@@ -114,6 +234,7 @@ export function EditorTabBar({
               className="ce-editor-tab-wrap"
               data-active={active || undefined}
               data-dirty={tab.isDirty || undefined}
+              onContextMenu={(e) => openTabContextMenu(e, tab.path)}
               onMouseDown={(e) => {
                 if (e.button === 1) {
                   e.preventDefault();
@@ -139,9 +260,12 @@ export function EditorTabBar({
                   className={`ce-file-icon ${fileAccentClass(name)}`}
                   aria-hidden="true"
                 />
+                {isExternalReadOnly && (
+                  <Lock size={11} className="ce-tab-readonly-icon" aria-label="Read-only" />
+                )}
                 <span className="ce-editor-tab-label">{name}</span>
                 {dirHint && <span className="ce-editor-tab-dir">{dirHint}</span>}
-                {tab.isDirty && (
+                {!isExternalReadOnly && tab.isDirty && (
                   <span className="ce-tab-dirty-dot" title="Unsaved changes" aria-label="Unsaved" />
                 )}
                 {hasError && (
@@ -204,7 +328,7 @@ export function EditorTabBar({
                     menuBtnRef.current?.focus();
                   }}
                 >
-                  Close other saved tabs
+                  {t('tabs.closeOthers')}
                 </button>
               )}
               {onCloseCleanTabs && (
@@ -219,13 +343,177 @@ export function EditorTabBar({
                     menuBtnRef.current?.focus();
                   }}
                 >
-                  Close all saved tabs
+                  {t('tabs.closeSaved')}
                 </button>
               )}
             </div>
           )}
         </div>
       )}
+
+      {contextMenu &&
+        portalRoot &&
+        (() => {
+          const targetIdx = tabs.findIndex((item) => item.path === contextMenu.path);
+          const hasOthers = tabs.some((item) => item.path !== contextMenu.path && !item.isDirty);
+          const hasRightClean =
+            targetIdx >= 0 && tabs.slice(targetIdx + 1).some((item) => !item.isDirty);
+          const isExternal = contextMenu.path.startsWith('@external/');
+          const isPinned = Boolean(pinnedPaths?.includes(contextMenu.path));
+
+          return createPortal(
+            <div data-plugin-id={PLUGIN_ID} className="ce-portal-layer">
+              <div
+                ref={contextMenuRef}
+                role="menu"
+                aria-label={t('tabs.menuAria')}
+                className="ce-context-menu"
+                style={{
+                  left:
+                    menuPos?.left ?? Math.max(8, Math.min(contextMenu.x, window.innerWidth - 220)),
+                  top:
+                    menuPos?.top ?? Math.max(8, Math.min(contextMenu.y, window.innerHeight - 280)),
+                }}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="ce-context-item"
+                  onClick={() => {
+                    onRequestCloseTab(contextMenu.path);
+                    setContextMenu(null);
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                  <span>{t('tabs.close')}</span>
+                </button>
+                {onCloseOtherTabs && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-context-item"
+                    disabled={!hasOthers}
+                    onClick={() => {
+                      onCloseOtherTabs(contextMenu.path);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <span>{t('tabs.closeOthers')}</span>
+                  </button>
+                )}
+                {onCloseTabsToRight && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-context-item"
+                    disabled={!hasRightClean}
+                    onClick={() => {
+                      onCloseTabsToRight(contextMenu.path);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <span>{t('tabs.closeToRight')}</span>
+                  </button>
+                )}
+                {onCloseCleanTabs && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="ce-context-item"
+                    disabled={!hasAnyCleanTabs}
+                    onClick={() => {
+                      onCloseCleanTabs();
+                      setContextMenu(null);
+                    }}
+                  >
+                    <span>{t('tabs.closeSaved')}</span>
+                  </button>
+                )}
+                {!isExternal && (onTogglePin || onRevealInExplorer || onRevealInFileManager) && (
+                  <>
+                    <div className="ce-context-sep" role="separator" />
+                    {onTogglePin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onTogglePin(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <Pin size={13} aria-hidden="true" />
+                        <span>{isPinned ? t('tabs.unpin') : t('tabs.pin')}</span>
+                      </button>
+                    )}
+                    {onRevealInExplorer && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onRevealInExplorer(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <Crosshair size={13} aria-hidden="true" />
+                        <span>{t('tabs.revealInExplorer')}</span>
+                      </button>
+                    )}
+                    {onRevealInFileManager && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onRevealInFileManager(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <FolderOpen size={13} aria-hidden="true" />
+                        <span>{t('tabs.revealInFileManager')}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+                {(onCopyRelativePath || onCopyName) && (
+                  <>
+                    <div className="ce-context-sep" role="separator" />
+                    {onCopyRelativePath && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onCopyRelativePath(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <Copy size={13} aria-hidden="true" />
+                        <span>{t('tabs.copyRelativePath')}</span>
+                      </button>
+                    )}
+                    {onCopyName && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ce-context-item"
+                        onClick={() => {
+                          onCopyName(contextMenu.path);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <FileType size={13} aria-hidden="true" />
+                        <span>{t('tabs.copyName')}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>,
+            portalRoot,
+          );
+        })()}
     </div>
   );
 }

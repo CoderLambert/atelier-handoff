@@ -1,9 +1,9 @@
 /**
  * @file 将工作区插件偏好、已安装外部插件列表、活跃项目与流式运行状态同步至 TrustedHostPluginLoader。
  * @implementation 监听 allowTrustedHostPlugins 与已启用 Tier 2 插件变化，触发按需 ESM 激活、停用清理及空闲后软刷新净空。
- * @updated 2026-12-17T21:50:00+08:00
+ * @updated 2026-12-22T05:55:00-08:00
  */
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import type { InstalledExternalPlugin, PluginPreferences } from '@shared/plugins';
 import { trustedPluginLoader } from './trusted-loader';
 
@@ -46,6 +46,12 @@ export function useTrustedHostPluginSync({
   activeProjectId,
   isStreamingRun,
 }: UseTrustedHostPluginSyncOptions): void {
+  // Update activeProjectId in useLayoutEffect (before any child useEffect runs) so
+  // plugin slots/surfaces switching projects never hit the previous project's worker.
+  useLayoutEffect(() => {
+    trustedPluginLoader.setActiveProjectId(activeProjectId);
+  }, [activeProjectId]);
+
   useEffect(() => {
     const targets = computeTrustedPluginSyncTargets(
       preferences,

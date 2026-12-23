@@ -1,15 +1,19 @@
 /**
- * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与 Problems/References 双视图抽屉。
- * @implementation 通过 singleton surface + EditorTabBar 避免嵌套双标签栏，切换标签与 refreshSeq 均不丢失未保存改动，支持 Shift+F12 / 右键查找引用与非阻塞脏标签关闭确认。
- * @updated 2026-12-20T18:40:00-08:00
+ * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
+ * @implementation 通过 singleton surface + EditorTabBar + 紧凑面包屑工具栏消除层级重叠，移除重复内嵌 ProblemsDrawer，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
+ * @updated 2026-12-22T21:25:00-08:00
  */
-import type { ComponentType } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentType, ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { resolveExtensionLanguageId, resolveMonacoLanguageId } from '@atelier/plugin-sdk';
 import type {
   AtelierHostCodeEditorProps,
   AtelierHostCodeViewerProps,
+  AtelierHostFilePreviewProps,
   AtelierHostSDK,
   AtelierHostWorkerStreamSubscription,
+  DynamicLspLanguageRule,
+  LspDiagnostic,
   LspLocation,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -17,19 +21,43 @@ import {
   AlertCircle,
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  Code2,
   Copy,
   Crosshair,
   ExternalLink,
+  Eye,
   FileDiff,
+  MessageSquarePlus,
   Pin,
   RefreshCw,
+  Replace,
   Save,
+  Search,
+  Sparkles,
   WrapText,
 } from 'lucide-react';
+import { formatCodeReferenceForChat } from './ai-link-utils';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
+import { PLUGIN_I18N_DICTIONARIES, usePluginI18n, type PluginMessageKey } from './i18n';
 import { getEditorTab } from './editor-tabs-store';
 import { EditorTabBar } from './EditorTabBar';
-import { ProblemsDrawer } from './ProblemsDrawer';
+import { LanguagePickerPopover } from './LanguagePickerPopover';
+import {
+  buildRawProjectFileUrl,
+  BUILTIN_VIEWER_CODE,
+  BUILTIN_VIEWER_MARKDOWN,
+  BUILTIN_VIEWER_MEDIA,
+  classifyEditorFile,
+  extractFileExtension,
+  isOversizedMediaFile,
+  MAX_INLINE_MEDIA_PREVIEW_BYTES,
+  resolveActiveViewerId,
+  resolveAvailableViewers,
+  type EditorViewerOption,
+} from './media-preview-utils';
 import {
   basename,
   CODE_EDITOR_RESOURCE_KEY,
@@ -37,6 +65,8 @@ import {
   formatBytes,
   inferLanguage,
   PLUGIN_ID,
+  resolvePlatformInstallHint,
+  type BottomDrawerTab,
   type CodeExplorerActions,
   type FileStatResponse,
   type ReadFileResponse,
@@ -53,6 +83,11 @@ interface ConflictState {
   readonly currentMtimeMs?: number;
 }
 
+function isDependencyReadOnlyPath(filePath: string): boolean {
+  if (filePath.startsWith('@external/')) return true;
+  return /(?:^|\/)(?:node_modules|dist|\.cache)(?:\/|$)/u.test(filePath.replace(/\\/gu, '/'));
+}
+
 export function CodeViewerSurface({
   resourceKey,
   params,
@@ -64,6 +99,9 @@ export function CodeViewerSurface({
   const CodeEditor = sdk.ui.components.CodeEditor as
     ComponentType<AtelierHostCodeEditorProps> | undefined;
   const CodeViewer = sdk.ui.components.CodeViewer as ComponentType<AtelierHostCodeViewerProps>;
+  const FilePreview = sdk.ui.components.FilePreview as
+    | ComponentType<AtelierHostFilePreviewProps>
+    | undefined;
 
   const paramPath = String(
     params?.path || (resourceKey && resourceKey !== CODE_EDITOR_RESOURCE_KEY ? resourceKey : ''),
@@ -72,25 +110,204 @@ export function CodeViewerSurface({
   const paramHighlightColumn = Number(params?.highlightColumn) || 1;
 
   const editorTabs = actions.useEditorTabs(projectId);
-  const { diagnostics, truncated: diagnosticsTruncated } = actions.useProjectDiagnostics(projectId);
+  const { diagnostics, lspDiagnostics } = actions.useProjectDiagnostics(projectId);
   const [pinned, togglePin] = actions.usePinnedFiles(projectId);
 
   const [streaming, setStreaming] = useState(false);
   const [statPending, setStatPending] = useState(false);
+  const [readOnlyPaths, setReadOnlyPaths] = useState<ReadonlySet<string>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [pendingClosePath, setPendingClosePath] = useState<string | null>(null);
+  const { locale, t } = usePluginI18n();
   const [wrapLines, setWrapLines] = useState(false);
+  const [languageOverrides, setLanguageOverrides] = useState<Readonly<Record<string, string>>>({});
+  const [dynamicRules, setDynamicRules] = useState<readonly DynamicLspLanguageRule[]>([]);
+  const [fileAssociations, setFileAssociations] = useState<Readonly<Record<string, string>>>({});
+
+  useEffect(() => {
+    const extApi = sdk.workbench?.editorExtensions;
+    if (!extApi) {
+      setDynamicRules([]);
+      return;
+    }
+    let active = true;
+    const refresh = () => {
+      void extApi
+        .list({ projectId: projectId ?? null })
+        .then((res) => {
+          if (!active || !res.ok) return;
+          const nextRules: DynamicLspLanguageRule[] = [];
+          for (const item of res.data.items) {
+            if (!item.manifest.custom || !item.effectiveEnabled) continue;
+            const spec = item.manifest.launchSpec;
+            const langId = item.manifest.languages[0];
+            if (!langId || !spec) continue;
+            nextRules.push({
+              languageId: langId,
+              languageIdByExtension: spec.languageIdByExtension,
+              extensions: spec.extensions ?? [],
+              filenames: spec.filenames ?? [],
+            });
+          }
+          setDynamicRules(nextRules);
+          setFileAssociations(res.data.fileAssociations ?? {});
+        })
+        .catch(() => {
+          /* ignore transient extension snapshot errors */
+        });
+    };
+    refresh();
+    const unsub = extApi.onDidChange(() => refresh(), { projectId: projectId ?? null });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [projectId, sdk]);
+  const [selection, setSelection] = useState<{
+    readonly startLine: number;
+    readonly endLine: number;
+    readonly text: string;
+  } | null>(null);
+  const [editorActionRequest, setEditorActionRequest] = useState<
+    { readonly action: 'find' | 'replace' | 'format' | 'save'; readonly seq: number } | undefined
+  >(undefined);
+  const triggerEditorAction = useCallback((action: 'find' | 'replace' | 'format' | 'save') => {
+    setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
+  const handleFormatDocument = useCallback(() => {
+    triggerEditorAction('format');
+    const activePath = editorTabs.state.activePath;
+    const extApi = sdk.workbench?.editorExtensions;
+    if (!activePath || !extApi) return;
+    const extLang = resolveExtensionLanguageId(activePath);
+    if (!extLang) return;
+    const requestedPath = activePath;
+    void extApi
+      .list({ projectId: projectId ?? null })
+      .then((res) => {
+        if (!res.ok || editorTabs.state.activePath !== requestedPath) return;
+        const matching = res.data.items.filter(
+          (item) =>
+            item.manifest.kind === 'formatter' &&
+            item.effectiveEnabled &&
+            item.manifest.languages.includes(extLang),
+        );
+        if (matching.length === 0) return;
+        const hasInstalled = matching.some(
+          (item) => item.installState === 'installed' || item.installState === 'workspace-local',
+        );
+        if (hasInstalled) return;
+        const missing = matching.find((item) => item.installState === 'not-installed');
+        if (!missing) return;
+        const dict = PLUGIN_I18N_DICTIONARIES[locale];
+        const nameKey = missing.manifest.nameKey;
+        const displayName = Object.prototype.hasOwnProperty.call(dict, nameKey)
+          ? t(nameKey as PluginMessageKey)
+          : nameKey;
+        if (missing.manifest.installable) {
+          sdk.ui.toast({
+            message: t('editor.formatMissingInstallable', { name: displayName }),
+            tone: 'warning',
+            durationMs: 4200,
+          });
+          return;
+        }
+        const cmd = resolvePlatformInstallHint(missing.manifest.installHints);
+        if (cmd) {
+          sdk.ui.toast({
+            message: t('editor.formatMissingCli', { name: displayName, cmd }),
+            tone: 'warning',
+            durationMs: 4800,
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [editorTabs.state.activePath, locale, projectId, sdk, t, triggerEditorAction]);
   const [copiedPath, setCopiedPath] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  const [mediaOversized, setMediaOversized] = useState(false);
+  const [tabViewerOverrides, setTabViewerOverrides] = useState<Readonly<Record<string, string>>>(
+    {},
+  );
+  const [viewerRegistrySeq, setViewerRegistrySeq] = useState(0);
+  const [openWithOpen, setOpenWithOpen] = useState(false);
+  const openWithRef = useRef<HTMLDivElement | null>(null);
+  const openWithTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const unsub = sdk.ui.subscribeFileViewers?.(() => {
+      setViewerRegistrySeq((n) => n + 1);
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [sdk]);
+
+  useEffect(() => {
+    if (!openWithOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (openWithRef.current && !openWithRef.current.contains(event.target as Node)) {
+        setOpenWithOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenWithOpen(false);
+        openWithTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openWithOpen]);
   const [cursor, setCursor] = useState<{ readonly line: number; readonly column: number }>({
     line: paramHighlightLine > 0 ? paramHighlightLine : 1,
     column: paramHighlightColumn,
   });
-  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const handleQuoteToChat = useCallback(async () => {
+    const active = editorTabs.state.activePath;
+    if (!active) return;
+    const text = formatCodeReferenceForChat({
+      path: active,
+      startLine: selection ? selection.startLine : cursor.line,
+      endLine: selection ? selection.endLine : undefined,
+      snippet: selection?.text,
+      language: inferLanguage(active),
+    });
+    try {
+      const res = await sdk.workbench.chat.insertToComposer({
+        text,
+        mode: 'append',
+        focus: true,
+      });
+      if (res.ok) {
+        sdk.ui.toast({ message: t('editor.quoteInserted'), tone: 'success', durationMs: 2000 });
+      } else {
+        sdk.ui.toast({
+          message: res.message || t('editor.quoteFailed'),
+          tone: 'warning',
+          durationMs: 2600,
+        });
+      }
+    } catch {
+      sdk.ui.toast({
+        message: t('editor.quoteFailed'),
+        tone: 'warning',
+        durationMs: 2600,
+      });
+    }
+  }, [cursor.line, editorTabs.state.activePath, sdk, selection, t]);
+
   const referencesPanel = actions.useReferencesPanel(projectId);
-  const drawerTab = referencesPanel.activeTab;
   const setDrawerTab = referencesPanel.setActiveTab;
   const referencesState = referencesPanel.referencesState;
   const setReferencesState = referencesPanel.setReferencesState;
@@ -105,6 +322,14 @@ export function CodeViewerSurface({
   const prevProjectIdRef = useRef<string | null>(projectId);
   const lastSyncedParamRef = useRef<string>('');
 
+  const focusBottomPanel = useCallback(
+    (targetTab: BottomDrawerTab) => {
+      setDrawerTab(targetTab);
+      sdk.ui.focusSlot?.('ide-bottom-panel', 'problems');
+    },
+    [sdk, setDrawerTab],
+  );
+
   // Sync incoming openSurface params into the multi-tab store without wiping dirty drafts
   // or re-opening a previous project's path when projectId switches.
   useEffect(() => {
@@ -112,10 +337,25 @@ export function CodeViewerSurface({
     prevProjectIdRef.current = projectId;
     if (projectSwitched) {
       refQueryGenRef.current += 1;
+      lastSyncedParamRef.current = '';
+      setReadOnlyPaths(new Set());
       setPendingClosePath(null);
       setConflict(null);
+      setError('');
+      setMediaError('');
+      setMediaLoading(false);
+      setMediaOversized(false);
+      setTabViewerOverrides({});
+      setSelection(null);
+      setStreaming(false);
+      setStatPending(false);
       return;
     }
+    const paramProjectId =
+      typeof params?.projectId === 'string' && params.projectId.trim()
+        ? params.projectId.trim()
+        : null;
+    if (paramProjectId && projectId && paramProjectId !== projectId) return;
     if (!paramPath) return;
     const syncKey = `${paramPath}:${paramHighlightLine}:${paramHighlightColumn}:${refreshSeq}`;
     if (lastSyncedParamRef.current === syncKey) return;
@@ -136,6 +376,70 @@ export function CodeViewerSurface({
 
   const activeTab = getEditorTab(editorTabs.state, editorTabs.state.activePath);
   const filePath = activeTab?.path ?? '';
+  const fileMeta = useMemo(() => classifyEditorFile(filePath), [filePath]);
+  const fileExt = useMemo(() => extractFileExtension(filePath), [filePath]);
+  const customViewers = useMemo(() => {
+    void viewerRegistrySeq;
+    return filePath ? (sdk.ui.getFileViewers?.(filePath) ?? []) : [];
+  }, [filePath, sdk, viewerRegistrySeq]);
+  const availableViewers = useMemo(
+    () => resolveAvailableViewers(filePath, customViewers),
+    [filePath, customViewers],
+  );
+  const preferredViewerId = useMemo(() => {
+    void viewerRegistrySeq;
+    return fileExt ? (sdk.ui.getPreferredFileViewer?.(fileExt) ?? null) : null;
+  }, [fileExt, sdk, viewerRegistrySeq]);
+  const activeViewerId = useMemo(
+    () =>
+      resolveActiveViewerId({
+        availableViewers,
+        tabOverrideId: filePath ? tabViewerOverrides[filePath] : null,
+        preferredViewerId,
+      }),
+    [availableViewers, filePath, tabViewerOverrides, preferredViewerId],
+  );
+  const activeViewer: EditorViewerOption | undefined = useMemo(
+    () => availableViewers.find((viewer) => viewer.id === activeViewerId) ?? availableViewers[0],
+    [availableViewers, activeViewerId],
+  );
+  const isMediaPreviewActive = activeViewer?.kind === 'media';
+  const isMarkdownPreviewActive = activeViewer?.kind === 'markdown';
+  const isCustomViewerActive = activeViewer?.kind === 'custom';
+  const isCodeEditorActive = !activeViewer || activeViewer.kind === 'code';
+
+  const selectViewerForActiveTab = useCallback(
+    (viewerId: string) => {
+      if (!filePath) return;
+      setTabViewerOverrides((prev) => ({ ...prev, [filePath]: viewerId }));
+      setOpenWithOpen(false);
+    },
+    [filePath],
+  );
+
+  const getViewerDisplayLabel = useCallback(
+    (viewer: EditorViewerOption): string => {
+      if (viewer.kind === 'media') return t('editor.viewerMediaPreview');
+      if (viewer.kind === 'markdown') return t('editor.viewerMarkdownPreview');
+      if (viewer.kind === 'code') return t('editor.viewerCodeEditor');
+      return viewer.customLabel || viewer.id;
+    },
+    [t],
+  );
+
+  const rawMediaUrl = useMemo(() => {
+    if (!filePath || (!isMediaPreviewActive && !isCustomViewerActive)) return null;
+    const fromSdk = sdk.workbench?.files?.getRawUrl?.({
+      path: filePath,
+      projectId,
+      ...(reloadNonce > 0 ? { cacheBust: reloadNonce } : {}),
+    });
+    if (fromSdk !== undefined) return fromSdk;
+    return buildRawProjectFileUrl(projectId, filePath, reloadNonce);
+  }, [filePath, isMediaPreviewActive, isCustomViewerActive, projectId, reloadNonce, sdk]);
+  useEffect(() => {
+    setSelection(null);
+  }, [filePath]);
   const content = activeTab?.draftContent ?? '';
   const isDirty = activeTab?.isDirty ?? false;
   const mtimeMs = activeTab?.mtimeMs;
@@ -143,12 +447,16 @@ export function CodeViewerSurface({
   const isLoaded = activeTab?.loaded ?? false;
   const isPinned = Boolean(filePath && pinned.includes(filePath));
   const activeConflict = conflict && conflict.path === filePath ? conflict : null;
+  const externalChange = !activeConflict ? activeTab?.externalChange : undefined;
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  const isLoadedRef = useRef(isLoaded);
+  isLoadedRef.current = isLoaded;
 
   // Load file content from disk only when the active tab is not yet loaded or explicitly reloaded.
   useEffect(() => {
@@ -159,10 +467,92 @@ export function CodeViewerSurface({
       setStreaming(false);
       setStatPending(false);
       setError('');
+      setMediaLoading(false);
+      setMediaError('');
+      setMediaOversized(false);
       return;
     }
 
-    if (isLoaded && !isExplicitReload) {
+    const shouldSkipTextLoad =
+      isMediaPreviewActive ||
+      (isCustomViewerActive && fileMeta.isMedia && !fileMeta.supportsSourceToggle);
+    if (shouldSkipTextLoad) {
+      setStreaming(false);
+      setStatPending(false);
+      setError('');
+      setMediaError('');
+      setMediaOversized(false);
+
+      if (fileMeta.supportsSourceToggle && isDirty) {
+        setMediaLoading(false);
+        return;
+      }
+
+      if (!rawMediaUrl) {
+        setMediaLoading(false);
+        setMediaError(t('editor.mediaLoadFailed'));
+        return;
+      }
+
+      loadGenRef.current += 1;
+      const currentGen = loadGenRef.current;
+      const abortController = new AbortController();
+      setMediaLoading(true);
+
+      void fetch(rawMediaUrl, { method: 'HEAD', signal: abortController.signal })
+        .then((headRes) => {
+          if (abortController.signal.aborted || loadGenRef.current !== currentGen) return;
+          if (headRes.status === 413) {
+            setMediaOversized(true);
+            setMediaLoading(false);
+            return;
+          }
+          if (!headRes.ok) {
+            setMediaError(`HTTP ${headRes.status}${headRes.statusText ? ` ${headRes.statusText}` : ''}`);
+            setMediaLoading(false);
+            return;
+          }
+          const lenHeader = headRes.headers.get('content-length');
+          const parsedSize = lenHeader ? Number.parseInt(lenHeader, 10) : NaN;
+          const lastModified = headRes.headers.get('last-modified');
+          const parsedMtime = lastModified ? Date.parse(lastModified) : NaN;
+          if (Number.isFinite(parsedSize) && parsedSize >= 0) {
+            editorTabs.updateStat(filePath, {
+              fileSize: parsedSize,
+              mtimeMs: Number.isFinite(parsedMtime) ? parsedMtime : undefined,
+            });
+            if (isOversizedMediaFile(parsedSize)) {
+              setMediaOversized(true);
+              setMediaLoading(false);
+              return;
+            }
+          }
+          if (headRes.headers.get('x-atelier-read-only') === '1') {
+            setReadOnlyPaths((prev) => {
+              if (prev.has(filePath)) return prev;
+              const next = new Set(prev);
+              next.add(filePath);
+              return next;
+            });
+          }
+          setMediaLoading(false);
+        })
+        .catch((err) => {
+          if (abortController.signal.aborted || loadGenRef.current !== currentGen) return;
+          setMediaError(err instanceof Error ? err.message : String(err));
+          setMediaLoading(false);
+        });
+
+      return () => {
+        abortController.abort();
+      };
+    }
+
+    setMediaLoading(false);
+    setMediaError('');
+    setMediaOversized(false);
+
+    if (isLoadedRef.current && !isExplicitReload) {
       setStreaming(false);
       setStatPending(false);
       setError('');
@@ -183,22 +573,73 @@ export function CodeViewerSurface({
     setStreaming(true);
     setStatPending(true);
 
-    void sdk.worker
-      .call<FileStatResponse>('fs.stat', { path: filePath })
-      .then((st) => {
-        if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
-        editorTabs.updateStat(filePath, {
-          fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
-          mtimeMs:
-            typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined,
-        });
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (alive && loadGenRef.current === currentGen) setStatPending(false);
-      });
+    const directReadFn = sdk.workbench?.files?.readContent;
 
     const load = async () => {
+      // Fast path: direct HTTP GET /api/projects/:id/file via Host SDK (~2-5ms, never blocked by worker IPC queue).
+      if (typeof directReadFn === 'function') {
+        try {
+          const res = await directReadFn({ path: filePath, projectId });
+          if (!alive || loadGenRef.current !== currentGen) return;
+          if (res.ok && res.data) {
+            const text = String(res.data.text ?? '');
+            const byteSize = new TextEncoder().encode(text).byteLength;
+            editorTabs.markLoaded(filePath, text, { forceReload: true });
+            if (!savedInCurrentLoadRef.current) {
+              editorTabs.updateStat(filePath, {
+                fileSize: byteSize,
+                mtimeMs:
+                  typeof res.data.mtimeMs === 'number' && Number.isFinite(res.data.mtimeMs)
+                    ? res.data.mtimeMs
+                    : undefined,
+              });
+            }
+            if (res.data.readOnly) {
+              setReadOnlyPaths((prev) => {
+                if (prev.has(filePath)) return prev;
+                const next = new Set(prev);
+                next.add(filePath);
+                return next;
+              });
+            }
+            setStreaming(false);
+            setStatPending(false);
+            return;
+          }
+          if (!res.ok) {
+            if (res.reason === 'aborted') return;
+            setStreaming(false);
+            setStatPending(false);
+            setError(res.message || 'Failed to read file');
+            return;
+          }
+        } catch (err) {
+          if (!alive || loadGenRef.current !== currentGen) return;
+          setStreaming(false);
+          setStatPending(false);
+          setError(err instanceof Error ? err.message : String(err));
+          return;
+        }
+      }
+
+      // Fallback path for older hosts without sdk.workbench.files.readContent.
+      void sdk.worker
+        .call<FileStatResponse>('fs.stat', { path: filePath }, { projectId })
+        .then((st) => {
+          if (!alive || loadGenRef.current !== currentGen || savedInCurrentLoadRef.current) return;
+          editorTabs.updateStat(filePath, {
+            fileSize: st?.size !== undefined ? Number(st.size) || 0 : undefined,
+            mtimeMs:
+              typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs)
+                ? st.mtimeMs
+                : undefined,
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (alive && loadGenRef.current === currentGen) setStatPending(false);
+        });
+
       try {
         const sub = await sdk.worker.openStream<string>(
           'stream.readFileChunks',
@@ -207,13 +648,10 @@ export function CodeViewerSurface({
             onChunk: (chunk) => {
               if (!alive) return;
               chunks.push(String(chunk));
-              editorTabs.markLoaded(filePath, chunks.join(''), { forceReload: true });
             },
             onEnd: () => {
               if (!alive) return;
-              if (chunks.length === 0) {
-                editorTabs.markLoaded(filePath, '', { forceReload: true });
-              }
+              editorTabs.markLoaded(filePath, chunks.join(''), { forceReload: true });
               setStreaming(false);
             },
             onError: (err) => {
@@ -223,6 +661,7 @@ export function CodeViewerSurface({
               }
             },
           },
+          { projectId },
         );
         if (!alive) {
           sub?.cancel();
@@ -232,9 +671,11 @@ export function CodeViewerSurface({
       } catch {
         if (!alive) return;
         try {
-          const fallback = await sdk.worker.call<ReadFileResponse>('fs.readFile', {
-            path: filePath,
-          });
+          const fallback = await sdk.worker.call<ReadFileResponse>(
+            'fs.readFile',
+            { path: filePath },
+            { projectId },
+          );
           if (alive) {
             editorTabs.markLoaded(filePath, String(fallback?.content ?? ''), { forceReload: true });
             setStreaming(false);
@@ -253,13 +694,26 @@ export function CodeViewerSurface({
       subscription?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filePath, isLoaded, reloadNonce, projectId, sdk]);
+  }, [filePath, isMediaPreviewActive, isCustomViewerActive, fileMeta.isMedia, fileMeta.supportsSourceToggle, rawMediaUrl, reloadNonce, projectId, sdk]);
 
   const diagSummary = useMemo(() => aggregateDiagnosticsByTreePath(diagnostics), [diagnostics]);
 
   const fileDiagnostics = useMemo(
     () => (filePath ? diagnostics.filter((item) => item.path === filePath) : []),
     [diagnostics, filePath],
+  );
+
+  const fileLspDiagnostics = useMemo(
+    () => (filePath ? lspDiagnostics.filter((item) => item.path === filePath) : []),
+    [lspDiagnostics, filePath],
+  );
+
+  const handleEditorMarkersChange = useCallback(
+    (markers: readonly LspDiagnostic[]) => {
+      if (!filePath) return;
+      actions.reportEditorDiagnostics(projectId, filePath, markers);
+    },
+    [actions, filePath, projectId],
   );
 
   const lineCount = useMemo(
@@ -271,7 +725,14 @@ export function CodeViewerSurface({
     async (targetPath: string, textToSave: string, forceOverwrite = false): Promise<boolean> => {
       const saveFn = sdk.workbench?.files?.saveContent;
       const targetTab = getEditorTab(editorTabs.state, targetPath);
-      if (!saveFn || !targetPath || savingRef.current) return false;
+      if (
+        !saveFn ||
+        !targetPath ||
+        savingRef.current ||
+        isDependencyReadOnlyPath(targetPath) ||
+        readOnlyPaths.has(targetPath)
+      )
+        return false;
       if (targetPath === filePath && (streaming || statPending)) return false;
 
       const saveGen = loadGenRef.current;
@@ -333,7 +794,7 @@ export function CodeViewerSurface({
         setSaving(false);
       }
     },
-    [editorTabs, filePath, projectId, sdk, statPending, streaming],
+    [editorTabs, filePath, projectId, readOnlyPaths, sdk, statPending, streaming],
   );
 
   const handleSave = useCallback(
@@ -408,8 +869,7 @@ export function CodeViewerSurface({
       refQueryGenRef.current += 1;
       const queryGen = refQueryGenRef.current;
 
-      setDrawerTab('references');
-      setDrawerOpen(true);
+      focusBottomPanel('references');
       setReferencesState({
         path: request.path,
         line: request.line,
@@ -457,32 +917,44 @@ export function CodeViewerSurface({
         });
       }
     },
-    [projectId, sdk, setDrawerTab, setReferencesState],
+    [focusBottomPanel, projectId, sdk, setReferencesState],
   );
 
-  const canSave = Boolean(
-    typeof sdk.workbench?.files?.saveContent === 'function' && CodeEditor && filePath,
+  const isReadOnlyFile = Boolean(
+    filePath && (isDependencyReadOnlyPath(filePath) || readOnlyPaths.has(filePath)),
   );
-  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath);
-  const language = inferLanguage(filePath);
+  const canSave = Boolean(
+    !isReadOnlyFile &&
+    typeof sdk.workbench?.files?.saveContent === 'function' &&
+    CodeEditor &&
+    filePath,
+  );
+  const canFindRefs = Boolean(sdk.workbench?.diagnostics && projectId && filePath && !filePath.startsWith('@external/'));
+  const inferredLanguage = filePath ? resolveMonacoLanguageId(filePath, undefined, { dynamicRules, fileAssociations }) : inferLanguage(filePath);
+  const langOverrideKey = filePath ? `${projectId ?? ''}:${filePath}` : '';
+  const explicitLanguageOverride = langOverrideKey ? languageOverrides[langOverrideKey] : undefined;
+  const language = explicitLanguageOverride ?? inferredLanguage;
+  const dirtyInlineBytes = useMemo(() => {
+    if (!isMediaPreviewActive || !fileMeta.supportsSourceToggle || !isDirty) return undefined;
+    const encoded = new TextEncoder().encode(content);
+    return encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+  }, [content, fileMeta.supportsSourceToggle, isDirty, isMediaPreviewActive]);
   const pendingCloseTab = pendingClosePath
     ? getEditorTab(editorTabs.state, pendingClosePath)
     : undefined;
 
-  const tabContentByPath = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const tab of editorTabs.state.tabs) {
-      if (tab.loaded) {
-        map.set(tab.path, tab.draftContent);
-      }
+  const pathSegments = useMemo(() => {
+    if (filePath.startsWith('@external/')) {
+      const rest = filePath
+        .slice('@external/'.length)
+        .replace(/\\/gu, '/')
+        .split('/')
+        .filter(Boolean);
+      const compact = rest.length > 4 ? ['…', ...rest.slice(-4)] : rest;
+      return [t('editor.externalReadOnly'), ...compact];
     }
-    return map;
-  }, [editorTabs.state.tabs]);
-
-  const normalizedPath = filePath.replace(/\\/g, '/');
-  const lastSlash = normalizedPath.lastIndexOf('/');
-  const pathDir = lastSlash >= 0 ? normalizedPath.slice(0, lastSlash + 1) : '';
-  const pathFile = lastSlash >= 0 ? normalizedPath.slice(lastSlash + 1) : normalizedPath;
+    return filePath.replace(/\\/gu, '/').split('/').filter(Boolean);
+  }, [filePath, t]);
 
   return (
     <div className="ce-surface ce-surface--editor" data-plugin-id={PLUGIN_ID}>
@@ -506,90 +978,276 @@ export function CodeViewerSurface({
       />
 
       {!filePath ? (
-        <div className="ce-empty-editor">
-          Select a file from the Code Explorer sidebar to start viewing or editing.
-        </div>
+        <div className="ce-empty-editor">{t('editor.empty')}</div>
       ) : (
         <>
           <div className="ce-toolbar ce-toolbar--editor">
             <div className="ce-toolbar-path-group">
-              <span className="ce-path" title={filePath}>
-                {pathDir && <span className="ce-path-dir">{pathDir}</span>}
-                <span className="ce-path-file">{pathFile}</span>
-              </span>
-              {isDirty && (
-                <span className="ce-pill ce-pill--warning" title="Unsaved changes">
-                  Modified
-                </span>
-              )}
-              <span className="ce-toolbar-meta">{`${language} · ${formatBytes(fileSize)}`}</span>
-              {streaming && <span className="ce-pill ce-pill--info">Streaming...</span>}
+              <nav className="ce-breadcrumbs" aria-label="File path" title={filePath}>
+                {pathSegments.map((seg, idx) => {
+                  const isLast = idx === pathSegments.length - 1;
+                  return (
+                    <Fragment key={`${idx}:${seg}`}>
+                      {idx > 0 && (
+                        <ChevronRight size={11} className="ce-breadcrumb-sep" aria-hidden="true" />
+                      )}
+                      <span className={isLast ? 'ce-breadcrumb-current' : 'ce-breadcrumb-seg'}>
+                        {seg}
+                      </span>
+                    </Fragment>
+                  );
+                })}
+              </nav>
+              <span className="ce-toolbar-meta">{`${isMediaPreviewActive ? fileMeta.label : language} · ${formatBytes(fileSize)}`}</span>
+              {streaming && <span className="ce-pill ce-pill--info">{t('editor.streaming')}</span>}
             </div>
 
             <div className="ce-toolbar-actions">
-              {canSave && (
-                <button
-                  type="button"
-                  className={isDirty ? 'ce-btn ce-btn-primary' : 'ce-btn ce-btn-save-clean'}
-                  disabled={!isDirty || saving || streaming || statPending}
-                  onClick={() => void handleSave(content, false)}
-                  title={isDirty ? 'Save changes (Cmd/Ctrl+S)' : 'All changes saved'}
-                >
-                  <Save size={12} aria-hidden="true" />
-                  <span>{saving ? 'Saving...' : 'Save'}</span>
-                </button>
+              {(fileMeta.supportsSourceToggle || fileMeta.isMarkdown) && (
+                <>
+                  <div
+                    className="ce-segmented-toggle"
+                    role="group"
+                    aria-label={t('editor.svgViewModeAria')}
+                  >
+                    <button
+                      type="button"
+                      className="ce-segmented-btn"
+                      data-active={
+                        fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive
+                      }
+                      aria-pressed={
+                        fileMeta.isMarkdown ? isMarkdownPreviewActive : isMediaPreviewActive
+                      }
+                      onClick={() =>
+                        selectViewerForActiveTab(
+                          fileMeta.isMarkdown ? BUILTIN_VIEWER_MARKDOWN : BUILTIN_VIEWER_MEDIA,
+                        )
+                      }
+                    >
+                      <Eye size={11} aria-hidden="true" />
+                      <span>{t('editor.svgPreviewMode')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ce-segmented-btn"
+                      data-active={isCodeEditorActive}
+                      aria-pressed={isCodeEditorActive}
+                      onClick={() => selectViewerForActiveTab(BUILTIN_VIEWER_CODE)}
+                    >
+                      <Code2 size={11} aria-hidden="true" />
+                      <span>{t('editor.svgSourceMode')}</span>
+                    </button>
+                  </div>
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
               )}
-              {canFindRefs && (
-                <button
-                  type="button"
-                  className="ce-btn"
-                  data-active={drawerOpen && drawerTab === 'references'}
-                  onClick={() =>
-                    void handleFindReferences({
-                      path: filePath,
-                      line: cursor.line,
-                      column: cursor.column,
-                    })
-                  }
-                  title="Find semantic references at cursor (Shift+F12)"
-                >
-                  <Crosshair size={12} aria-hidden="true" />
-                  <span>Refs</span>
-                </button>
+
+              {availableViewers.length >= 2 && (
+                <>
+                  <div ref={openWithRef} className="ce-open-with-wrap">
+                    <button
+                      ref={openWithTriggerRef}
+                      type="button"
+                      className="ce-btn"
+                      aria-haspopup="menu"
+                      aria-expanded={openWithOpen}
+                      aria-label={t('editor.openWithAria')}
+                      title={t('editor.openWithAria')}
+                      onClick={() => setOpenWithOpen((prev) => !prev)}
+                    >
+                      <Layers size={12} aria-hidden="true" />
+                      <span>{t('editor.openWith')}</span>
+                      <ChevronDown size={11} aria-hidden="true" />
+                    </button>
+                    {openWithOpen && (
+                      <div className="ce-open-with-menu" role="menu">
+                        {availableViewers.map((viewer) => {
+                          const isCurrent = viewer.id === activeViewerId;
+                          const isDefault = preferredViewerId === viewer.id;
+                          return (
+                            <button
+                              key={viewer.id}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={isCurrent}
+                              className="ce-open-with-item"
+                              data-active={isCurrent ? 'true' : 'false'}
+                              onClick={() => selectViewerForActiveTab(viewer.id)}
+                            >
+                              <span className="ce-open-with-item-left">
+                                <span className="ce-open-with-check" aria-hidden="true">
+                                  {isCurrent ? <Check size={11} /> : null}
+                                </span>
+                                <span>{getViewerDisplayLabel(viewer)}</span>
+                              </span>
+                              {isDefault && (
+                                <span className="ce-open-with-badge">
+                                  {t('editor.viewerDefaultBadge')}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                        {fileExt && sdk.ui.setPreferredFileViewer && (
+                          <>
+                            <div className="ce-open-with-sep" role="separator" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="ce-open-with-item"
+                              onClick={() => {
+                                sdk.ui.setPreferredFileViewer?.(
+                                  fileExt,
+                                  preferredViewerId === activeViewerId ? null : activeViewerId,
+                                );
+                                setOpenWithOpen(false);
+                              }}
+                            >
+                              <span className="ce-open-with-item-left">
+                                <span>
+                                  {preferredViewerId === activeViewerId
+                                    ? t('editor.resetDefaultForExt', { ext: fileExt })
+                                    : t('editor.setDefaultForExt', { ext: fileExt })}
+                                </span>
+                              </span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
               )}
 
-              <span className="ce-toolbar-divider" aria-hidden="true" />
+              {isCodeEditorActive && (
+                <>
+                  {canSave && (
+                    <button
+                      type="button"
+                      className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
+                      disabled={!isDirty || saving || streaming || statPending}
+                      onClick={() => {
+                        if (CodeEditor) {
+                          triggerEditorAction('save');
+                        } else {
+                          void handleSave(content, false);
+                        }
+                      }}
+                      title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
+                    >
+                      <Save size={12} aria-hidden="true" />
+                      <span>{saving ? t('editor.saving') : t('editor.save')}</span>
+                    </button>
+                  )}
+                  {CodeEditor && Boolean(filePath) && (
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      disabled={streaming || statPending}
+                      onClick={handleFormatDocument}
+                      title={t('editor.formatTitle')}
+                    >
+                      <Sparkles size={12} aria-hidden="true" />
+                      <span>{t('editor.format')}</span>
+                    </button>
+                  )}
+                  {canFindRefs && (
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() =>
+                        void handleFindReferences({
+                          path: filePath,
+                          line: cursor.line,
+                          column: cursor.column,
+                        })
+                      }
+                      title={t('editor.refsTitle')}
+                    >
+                      <Crosshair size={12} aria-hidden="true" />
+                      <span>{t('editor.refs')}</span>
+                    </button>
+                  )}
 
-              <button
-                type="button"
-                className="ce-btn"
-                data-active={wrapLines}
-                onClick={() => setWrapLines((v) => !v)}
-                title="Toggle line wrap"
-                aria-pressed={wrapLines}
-              >
-                <WrapText size={12} aria-hidden="true" />
-                <span>Wrap</span>
-              </button>
-              <button
-                type="button"
-                className="ce-btn"
-                onClick={() => actions.openDiffSurface(filePath)}
-                title="Inspect Git diff for this file"
-              >
-                <FileDiff size={12} aria-hidden="true" />
-                <span>Diff</span>
-              </button>
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
 
-              <span className="ce-toolbar-divider" aria-hidden="true" />
+                  {CodeEditor && (
+                    <>
+                      <button
+                        type="button"
+                        className="ce-icon-btn"
+                        onClick={() => triggerEditorAction('find')}
+                        title={t('editor.findTitle')}
+                        aria-label={t('editor.findTitle')}
+                      >
+                        <Search size={12} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="ce-icon-btn"
+                        disabled={streaming || statPending}
+                        onClick={() => triggerEditorAction('replace')}
+                        title={t('editor.replaceTitle')}
+                        aria-label={t('editor.replaceTitle')}
+                      >
+                        <Replace size={12} aria-hidden="true" />
+                      </button>
+                      <span className="ce-toolbar-divider" aria-hidden="true" />
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    className="ce-btn"
+                    data-active={wrapLines}
+                    onClick={() => setWrapLines((v) => !v)}
+                    title={t('editor.wrapTitle')}
+                    aria-pressed={wrapLines}
+                  >
+                    <WrapText size={12} aria-hidden="true" />
+                    <span>{t('editor.wrap')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-btn"
+                    onClick={() => actions.openDiffSurface(filePath)}
+                    title={t('editor.diffTitle')}
+                  >
+                    <FileDiff size={12} aria-hidden="true" />
+                    <span>{t('editor.diff')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn-quote"
+                    onClick={() => void handleQuoteToChat()}
+                    title={t('editor.quoteToChatTitle')}
+                  >
+                    <MessageSquarePlus size={12} aria-hidden="true" />
+                    <span>
+                      {selection
+                        ? selection.endLine > selection.startLine
+                          ? t('editor.quoteRangeToChat', {
+                              start: selection.startLine,
+                              end: selection.endLine,
+                            })
+                          : `${t('editor.quoteToChat')} (L${selection.startLine})`
+                        : t('editor.quoteToChat')}
+                    </span>
+                  </button>
+
+                  <span className="ce-toolbar-divider" aria-hidden="true" />
+                </>
+              )}
 
               <button
                 type="button"
                 className="ce-icon-btn"
                 data-pinned={isPinned || undefined}
                 onClick={() => togglePin(filePath)}
-                title={isPinned ? 'Unpin file' : 'Pin file'}
-                aria-label={isPinned ? 'Unpin file' : 'Pin file'}
+                title={isPinned ? t('editor.unpin') : t('editor.pin')}
+                aria-label={isPinned ? t('editor.unpin') : t('editor.pin')}
                 aria-pressed={isPinned}
               >
                 <Pin size={12} aria-hidden="true" />
@@ -599,8 +1257,8 @@ export function CodeViewerSurface({
                 className="ce-icon-btn"
                 data-copied={copiedPath || undefined}
                 onClick={handleCopyPath}
-                title={copiedPath ? 'Path copied' : 'Copy relative file path'}
-                aria-label={copiedPath ? 'Path copied' : 'Copy relative file path'}
+                title={copiedPath ? t('editor.copiedPath') : t('editor.copyPath')}
+                aria-label={copiedPath ? t('editor.copiedPath') : t('editor.copyPath')}
               >
                 {copiedPath ? (
                   <Check size={12} aria-hidden="true" />
@@ -617,8 +1275,8 @@ export function CodeViewerSurface({
                     line: cursor.line,
                   })
                 }
-                title="Open in host file preview drawer"
-                aria-label="Open in host file preview drawer"
+                title={t('editor.openPreview')}
+                aria-label={t('editor.openPreview')}
               >
                 <ExternalLink size={12} aria-hidden="true" />
               </button>
@@ -626,8 +1284,8 @@ export function CodeViewerSurface({
                 type="button"
                 className="ce-icon-btn"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                title="Reload file from disk"
-                aria-label="Reload file from disk"
+                title={t('editor.reload')}
+                aria-label={t('editor.reload')}
               >
                 <RefreshCw size={12} aria-hidden="true" />
               </button>
@@ -650,7 +1308,7 @@ export function CodeViewerSurface({
             >
               <div className="ce-conflict-copy">
                 <AlertTriangle size={14} aria-hidden="true" />
-                <span>{`Save changes to ${basename(pendingCloseTab.path)} before closing?`}</span>
+                <span>{t('editor.unsavedPrompt', { name: basename(pendingCloseTab.path) })}</span>
               </div>
               <div className="ce-toolbar-group">
                 {canSave && (
@@ -660,7 +1318,7 @@ export function CodeViewerSurface({
                     disabled={saving}
                     onClick={() => void handleSaveAndClose()}
                   >
-                    Save & Close
+                    {t('editor.saveAndClose')}
                   </button>
                 )}
                 <button
@@ -669,7 +1327,7 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={handleDiscardAndClose}
                 >
-                  Discard & Close
+                  {t('editor.discardAndClose')}
                 </button>
                 <button
                   type="button"
@@ -677,7 +1335,63 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={() => setPendingClosePath(null)}
                 >
-                  Cancel
+                  {t('explorer.cancel')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {externalChange === 'modified' && (
+            <div className="ce-conflict-banner" role="alert">
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{t('editor.externalModifiedBanner')}</span>
+              </div>
+              <div className="ce-toolbar-group">
+                <button
+                  type="button"
+                  className="ce-btn ce-btn-primary"
+                  onClick={() => {
+                    editorTabs.clearExternalChange(filePath);
+                    setReloadNonce((n) => n + 1);
+                  }}
+                >
+                  {t('editor.reloadFromDisk')}
+                </button>
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() => editorTabs.clearExternalChange(filePath)}
+                >
+                  {t('editor.keepDraft')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {externalChange === 'deleted' && (
+            <div className="ce-conflict-banner" role="alert">
+              <div className="ce-conflict-copy">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>{t('editor.externalDeletedBanner')}</span>
+              </div>
+              <div className="ce-toolbar-group">
+                {canSave && (
+                  <button
+                    type="button"
+                    className="ce-btn ce-btn-primary"
+                    disabled={saving}
+                    onClick={() => void handleSave(content, true)}
+                  >
+                    {t('editor.saveToRestore')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ce-btn"
+                  onClick={() => editorTabs.closeTab(filePath)}
+                >
+                  {t('editor.closeTab')}
                 </button>
               </div>
             </div>
@@ -698,7 +1412,7 @@ export function CodeViewerSurface({
                     setReloadNonce((n) => n + 1);
                   }}
                 >
-                  Reload from Disk
+                  {t('editor.reloadFromDisk')}
                 </button>
                 <button
                   type="button"
@@ -706,16 +1420,157 @@ export function CodeViewerSurface({
                   disabled={saving}
                   onClick={() => void handleSave(content, true)}
                 >
-                  Overwrite Anyway
+                  {t('editor.overwriteAnyway')}
                 </button>
                 <button type="button" className="ce-btn" onClick={() => setConflict(null)}>
-                  Dismiss
+                  {t('editor.dismiss')}
                 </button>
               </div>
             </div>
           )}
 
-          {error ? (
+          {isMediaPreviewActive ? (
+            mediaOversized ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="alert">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <h3 className="ce-media-state-title">{basename(filePath)}</h3>
+                  <p className="ce-media-state-desc">
+                    {t('editor.mediaOversized', {
+                      size: formatBytes(fileSize),
+                      limit: formatBytes(MAX_INLINE_MEDIA_PREVIEW_BYTES),
+                    })}
+                  </p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() => void sdk.workbench.files.openPreview({ path: filePath })}
+                    >
+                      {t('editor.mediaOpenExternal')}
+                    </button>
+                    {fileMeta.supportsSourceToggle && (
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        onClick={() =>
+                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
+                        }
+                      >
+                        {t('editor.mediaOpenSource')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : mediaError ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="alert">
+                  <AlertCircle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <h3 className="ce-media-state-title">{t('editor.mediaLoadFailed')}</h3>
+                  <p className="ce-media-state-desc">{mediaError}</p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn ce-btn-primary"
+                      onClick={() => {
+                        setMediaError('');
+                        setReloadNonce((n) => n + 1);
+                      }}
+                    >
+                      {t('editor.mediaRetry')}
+                    </button>
+                    {fileMeta.supportsSourceToggle && (
+                      <button
+                        type="button"
+                        className="ce-btn"
+                        onClick={() =>
+                          selectViewerForActiveTab(BUILTIN_VIEWER_CODE)
+                        }
+                      >
+                        {t('editor.mediaOpenSource')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : !FilePreview ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <p className="ce-media-state-desc">{t('editor.mediaUnavailable')}</p>
+                  <div className="ce-media-state-actions">
+                    <button
+                      type="button"
+                      className="ce-btn"
+                      onClick={() => void sdk.workbench.files.openPreview({ path: filePath })}
+                    >
+                      {t('editor.mediaOpenExternal')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : mediaLoading ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <p className="ce-media-state-desc">{t('editor.mediaLoading')}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="ce-media-preview-shell">
+                <FilePreview
+                  key={`${projectId ?? 'none'}:${filePath}:${reloadNonce}:${isDirty ? 'dirty' : 'clean'}`}
+                  id={`${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  name={basename(filePath)}
+                  {...(dirtyInlineBytes
+                    ? { bytes: dirtyInlineBytes }
+                    : { url: rawMediaUrl ?? undefined })}
+                  size={fileSize}
+                  mimeType={fileMeta.mimeType}
+                  fileType={fileMeta.previewFileType}
+                  className="ce-media-preview-host"
+                  onError={(previewErr) => {
+                    setMediaError(previewErr.message || t('editor.mediaLoadFailed'));
+                  }}
+                />
+              </div>
+            )
+          ) : isMarkdownPreviewActive ? (
+            error ? (
+              <div className="ce-error-box">{error}</div>
+            ) : !FilePreview ? (
+              <div className="ce-media-state-wrap">
+                <div className="ce-media-state-card" role="status">
+                  <AlertTriangle size={22} className="ce-media-state-icon" aria-hidden="true" />
+                  <p className="ce-media-state-desc">{t('editor.mediaUnavailable')}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="ce-media-preview-shell">
+                <FilePreview
+                  key={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  id={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+                  name={basename(filePath)}
+                  text={content}
+                  fileType="markdown"
+                  className="ce-media-preview-host"
+                />
+              </div>
+            )
+          ) : isCustomViewerActive && activeViewer?.customViewer ? (
+            <div className="ce-custom-viewer-shell">
+              {activeViewer.customViewer.render({
+                filePath,
+                fileName: basename(filePath),
+                projectId: projectId ?? null,
+                rawUrl: rawMediaUrl,
+                mimeType: fileMeta.mimeType,
+                sizeBytes: fileSize,
+                content: fileMeta.isMedia ? undefined : content,
+                onReload: () => setReloadNonce((n) => n + 1),
+              }) as ReactNode}
+            </div>
+          ) : error ? (
             <div className="ce-error-box">{error}</div>
           ) : (
             <div className="ce-editor-shell">
@@ -723,16 +1578,17 @@ export function CodeViewerSurface({
                 <CodeEditor
                   value={content}
                   filePath={filePath}
-                  language={language}
+                  language={explicitLanguageOverride}
                   projectId={projectId}
-                  readOnly={streaming || statPending}
+                  readOnly={streaming || statPending || isReadOnlyFile}
                   wrapLines={wrapLines}
                   minimap={false}
                   height="100%"
                   revealLine={activeTab?.revealLine}
                   revealColumn={activeTab?.revealColumn}
                   revealSeq={activeTab?.revealSeq}
-                  diagnostics={fileDiagnostics}
+                  editorActionRequest={editorActionRequest}
+                  diagnostics={fileLspDiagnostics}
                   onChange={(nextValue) => {
                     editorTabs.updateDraft(filePath, nextValue);
                     if (activeConflict) setConflict(null);
@@ -740,7 +1596,9 @@ export function CodeViewerSurface({
                   onSave={(nextValue) => handleSave(nextValue, false)}
                   onOpenLocation={handleOpenLocation}
                   onCursorChange={setCursor}
+                  onSelectionChange={setSelection}
                   onFindReferences={(req) => void handleFindReferences(req)}
+                  onMarkersChange={handleEditorMarkersChange}
                 />
               ) : (
                 <CodeViewer
@@ -755,44 +1613,13 @@ export function CodeViewerSurface({
             </div>
           )}
 
-          {drawerOpen && (
-            <ProblemsDrawer
-              activeTab={drawerTab}
-              onChangeTab={setDrawerTab}
-              diagnostics={diagnostics}
-              diagnosticsTruncated={diagnosticsTruncated}
-              currentFilePath={filePath}
-              referencesState={referencesState}
-              tabContentByPath={tabContentByPath}
-              onSelectDiagnostic={(diag) =>
-                handleOpenLocation({
-                  path: diag.path,
-                  line: diag.line,
-                  column: diag.column,
-                  endLine: diag.endLine,
-                  endColumn: diag.endColumn,
-                })
-              }
-              onSelectReference={handleOpenLocation}
-              onClose={() => setDrawerOpen(false)}
-            />
-          )}
-
           <div className="ce-meta-row">
             <div className="ce-meta-group">
               <button
                 type="button"
                 className="ce-meta-trigger"
-                data-active={drawerOpen && drawerTab === 'problems'}
-                onClick={() => {
-                  if (drawerOpen && drawerTab === 'problems') {
-                    setDrawerOpen(false);
-                  } else {
-                    setDrawerTab('problems');
-                    setDrawerOpen(true);
-                  }
-                }}
-                title={`Toggle Problems panel (${fileDiagnostics.length} in current file)`}
+                onClick={() => focusBottomPanel('problems')}
+                title={t('editor.openProblemsPanel', { count: fileDiagnostics.length })}
               >
                 <AlertCircle
                   size={11}
@@ -819,28 +1646,81 @@ export function CodeViewerSurface({
                 <button
                   type="button"
                   className="ce-meta-trigger"
-                  data-active={drawerOpen && drawerTab === 'references'}
-                  onClick={() => {
-                    if (drawerOpen && drawerTab === 'references') {
-                      setDrawerOpen(false);
-                    } else {
-                      setDrawerTab('references');
-                      setDrawerOpen(true);
-                    }
-                  }}
-                  title="Toggle References panel"
+                  onClick={() => focusBottomPanel('references')}
+                  title={t('editor.openReferencesPanel')}
                 >
                   <Crosshair size={11} aria-hidden="true" />
-                  <span>{`${referencesState.locations.length} refs`}</span>
+                  <span>{t('editor.refsCount', { count: referencesState.locations.length })}</span>
                 </button>
               )}
-              <span>{`Ln ${cursor.line}, Col ${cursor.column}`}</span>
-              <span>{`${lineCount} lines`}</span>
+              {isMediaPreviewActive ? (
+                <>
+                  <span>
+                    {t('editor.mediaTypeMeta', { type: fileMeta.label, mime: fileMeta.mimeType })}
+                  </span>
+                  <span>{formatBytes(fileSize)}</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}
+                  </span>
+                  <span>{t('editor.lineCount', { count: lineCount })}</span>
+                </>
+              )}
             </div>
             <div className="ce-meta-group">
-              {mtimeMs ? <span>{`Updated ${new Date(mtimeMs).toLocaleTimeString()}`}</span> : null}
+              {filePath && (
+                <LanguagePickerPopover
+                  currentLanguage={language}
+                  isOverridden={Boolean(explicitLanguageOverride)}
+                  filePath={filePath}
+                  fileAssociations={fileAssociations}
+                  dynamicRules={dynamicRules}
+                  onSelect={(nextLang) => {
+                    if (!langOverrideKey) return;
+                    setLanguageOverrides((prev) => {
+                      const next = { ...prev };
+                      if (nextLang) {
+                        next[langOverrideKey] = nextLang;
+                      } else {
+                        delete next[langOverrideKey];
+                      }
+                      return next;
+                    });
+                  }}
+                  onSetFileAssociation={async (pattern, nextLang) => {
+                    const extApi = sdk.workbench?.editorExtensions;
+                    if (!extApi?.setFileAssociation) return;
+                    const res = await extApi.setFileAssociation({
+                      pattern,
+                      languageId: nextLang,
+                      scope: 'global',
+                      projectId: projectId ?? null,
+                    });
+                    if (res.ok) {
+                      setFileAssociations(res.data);
+                      if (langOverrideKey) {
+                        setLanguageOverrides((prev) => {
+                          const next = { ...prev };
+                          delete next[langOverrideKey];
+                          return next;
+                        });
+                      }
+                      sdk.ui.toast({
+                        message: nextLang
+                          ? t('editor.languageAssociationSaved', { pattern, lang: nextLang })
+                          : t('editor.languageAssociationCleared', { pattern }),
+                        tone: 'success',
+                        durationMs: 2600,
+                      });
+                    }
+                  }}
+                />
+              )}
+              {mtimeMs ? <span>{t('editor.updatedAt', { time: new Date(mtimeMs).toLocaleTimeString() })}</span> : null}
               <span className={isDirty ? 'ce-meta-sync--dirty' : 'ce-meta-sync'}>
-                {isDirty ? 'Unsaved · Cmd/Ctrl+S' : 'Synced'}
+                {isDirty ? t('editor.unsavedStatus') : t('editor.syncedStatus')}
               </span>
             </div>
           </div>

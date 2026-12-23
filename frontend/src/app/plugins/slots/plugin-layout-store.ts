@@ -59,7 +59,12 @@ function clampSideWidth(width: number): number {
 }
 
 export function resolveDockDropZone(
-  rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+  rect: {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+  },
   clientX: number,
   clientY: number,
 ): PluginDockPosition | null {

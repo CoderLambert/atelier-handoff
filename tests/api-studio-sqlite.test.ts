@@ -37,7 +37,8 @@ function makeSyntheticCollection(id: string, name: string, count: number): ApiCo
       createEmptyEndpoint({
         id: `${id}-ep-${i}`,
         folderId: isIssue ? `${id}-f-issues` : `${id}-f-repos`,
-        name: i === 42 ? 'Create a repository issue' : isIssue ? `List issues ${i}` : `Get repo ${i}`,
+        name:
+          i === 42 ? 'Create a repository issue' : isIssue ? `List issues ${i}` : `Get repo ${i}`,
         method: i === 42 ? 'POST' : 'GET',
         url:
           i === 42
@@ -93,14 +94,20 @@ test('SQLite + FTS5 store: 1,307-endpoint transaction, lightweight index, safe F
     assert.ok(indexBytes < 600 * 1024, `index payload should stay lightweight, got ${indexBytes}B`);
 
     // 3. Safe FTS5 query handling (REST path syntax, colons, braces, multi-word)
-    assert.equal(buildSafeFtsQuery('/repos/{owner}/{repo}/issues'), '"repos"* AND "owner"* AND "repo"* AND "issues"*');
+    assert.equal(
+      buildSafeFtsQuery('/repos/{owner}/{repo}/issues'),
+      '"repos"* AND "owner"* AND "repo"* AND "issues"*',
+    );
     assert.equal(buildSafeFtsQuery('///{}:::'), null);
 
     const hits = db.searchEndpointsFts({ query: 'create issue', method: 'POST' });
     assert.equal(hits.length, 1);
     assert.equal(hits[0]?.endpointId, 'col-github-ep-42');
 
-    const pathHits = db.searchEndpointsFts({ query: '/repos/{owner}/{repo}/issues', method: 'POST' });
+    const pathHits = db.searchEndpointsFts({
+      query: '/repos/{owner}/{repo}/issues',
+      method: 'POST',
+    });
     assert.ok(pathHits.some((h) => h.endpointId === 'col-github-ep-42'));
 
     // Punctuation-only query must not throw FTS5 syntax error
@@ -127,7 +134,10 @@ test('SQLite + FTS5 store: 1,307-endpoint transaction, lightweight index, safe F
     const summaries = db2.listCollectionSummaries();
     assert.equal(summaries.length, 1);
     assert.equal(summaries[0]?.endpointCount, 1307);
-    assert.equal(db2.getEndpoint('col-github-ep-42')?.endpoint.name, 'Open Brand New GitHub Ticket');
+    assert.equal(
+      db2.getEndpoint('col-github-ep-42')?.endpoint.name,
+      'Open Brand New GitHub Ticket',
+    );
 
     // 6. Delete endpoint & delete collection clean up FTS5
     assert.equal(db2.deleteEndpoint('col-github', 'col-github-ep-42'), true);
@@ -228,7 +238,9 @@ test('API Studio Worker cold-start: Agent MCP tools.listEndpoints & tools.getEnd
 
 test('Phase 3 Client Store SQLite-first projection: zero KV writes, lazy endpoint hydration, lazy project switch & KV migration', async () => {
   const storeModPath = '../examples/plugins/api-studio/src/client/store.js';
-  const { createApiStudioStore } = (await import(storeModPath)) as { createApiStudioStore: (sdk: unknown) => any };
+  const { createApiStudioStore } = (await import(storeModPath)) as {
+    createApiStudioStore: (sdk: unknown) => any;
+  };
   const dir = mkdtempSync(join(tmpdir(), 'api-studio-p3-'));
   const db = openApiStudioDb(join(dir, 'studio.db'));
   try {
@@ -268,9 +280,21 @@ test('Phase 3 Client Store SQLite-first projection: zero KV writes, lazy endpoin
               environments: [],
               activeEnvironmentId: null,
               cookieJar: [],
-              apifoxConfig: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+              apifoxConfig: {
+                baseUrl: 'https://api.apifox.com',
+                projectId: '',
+                locale: 'zh-CN',
+                hasToken: false,
+              },
               history: [],
-              mock: { running: false, port: null, url: null, routeCount: 0, requestCount: 0, recentLogs: [] },
+              mock: {
+                running: false,
+                port: null,
+                url: null,
+                routeCount: 0,
+                requestCount: 0,
+                recentLogs: [],
+              },
             };
           }
           if (method === 'collections.getIndex') {
@@ -314,19 +338,32 @@ test('Phase 3 Client Store SQLite-first projection: zero KV writes, lazy endpoin
     assert.equal(store.getState().collectionEndpointCounts?.['col-b'], 20);
 
     // 2. Opening an endpoint lazily fetches its full responseSchema via endpoints.get
-    const stubEp42 = store.getState().collections[0]!.endpoints.find((e: { id: string }) => e.id === 'col-a-ep-42')!;
+    const stubEp42 = store
+      .getState()
+      .collections[0]!.endpoints.find((e: { id: string }) => e.id === 'col-a-ep-42')!;
     assert.equal(stubEp42.responseSchema, undefined, 'index stub should not carry heavy schema');
     store.actions.openEndpointTab('col-a', stubEp42);
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(endpointsGetCalls, 1);
-    const activeTab = store.getState().tabs.find((t: { tabId: string }) => t.tabId === store.getState().activeTabId);
-    assert.ok(activeTab?.endpoint.responseSchema, 'lazy hydration must populate full responseSchema into open tab');
+    const activeTab = store
+      .getState()
+      .tabs.find((t: { tabId: string }) => t.tabId === store.getState().activeTabId);
+    assert.ok(
+      activeTab?.endpoint.responseSchema,
+      'lazy hydration must populate full responseSchema into open tab',
+    );
 
     // 3. Switching to col-b lazily fetches col-b index
     store.actions.selectCollection('col-b');
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(getIndexCalls, 1);
-    assert.equal(store.getState().collections.find((c: { id: string; endpoints: unknown[] }) => c.id === 'col-b')?.endpoints.length, 20);
+    assert.equal(
+      store
+        .getState()
+        .collections.find((c: { id: string; endpoints: unknown[] }) => c.id === 'col-b')?.endpoints
+        .length,
+      20,
+    );
 
     // 4. Deleting col-b uses collections.delete with ZERO KV writes and ZERO state.sync calls
     await store.actions.deleteCollection('col-b');
@@ -439,7 +476,11 @@ test('API Studio Worker SQLite regressions: import.parse persistence, compact sn
     assert.ok(impRes.collectionId);
     assert.equal(impRes.collections?.length, 1);
     assert.equal(impRes.collectionIndex?.endpoints.length, 1);
-    assert.equal(impRes.snapshot?.collections, undefined, 'SQLite mode must omit heavy collections array from snapshot');
+    assert.equal(
+      impRes.snapshot?.collections,
+      undefined,
+      'SQLite mode must omit heavy collections array from snapshot',
+    );
 
     // 2. Calling state.sync with empty collections must NOT wipe non-empty SQLite collections
     const syncRes = (await workerHost.call(
@@ -473,7 +514,13 @@ test('API Studio Worker SQLite regressions: import.parse persistence, compact sn
             name: 'Prod',
             variables: [
               { id: 'v1', key: 'API_KEY', value: 'leaked-secret', secret: true, enabled: true },
-              { id: 'v2', key: 'HOST', value: 'https://api.example.com', secret: false, enabled: true },
+              {
+                id: 'v2',
+                key: 'HOST',
+                value: 'https://api.example.com',
+                secret: false,
+                enabled: true,
+              },
             ],
             updatedAt: now,
           },
@@ -484,7 +531,11 @@ test('API Studio Worker SQLite regressions: import.parse persistence, compact sn
       environments: Array<{ variables: Array<{ key: string; value: string; secret: boolean }> }>;
     };
     const apiKeyVar = migRes.environments[0]?.variables.find((v) => v.key === 'API_KEY');
-    assert.equal(apiKeyVar?.value, '', 'secret variable value must be stripped server-side during KV migration');
+    assert.equal(
+      apiKeyVar?.value,
+      '',
+      'secret variable value must be stripped server-side during KV migration',
+    );
 
     await workerHost.terminateAndWait(manifest.id, 1_500);
   } finally {
@@ -495,7 +546,9 @@ test('API Studio Worker SQLite regressions: import.parse persistence, compact sn
 
 test('Phase 3 Client Store: all mutations route to incremental SQLite RPCs with zero state.sync and hydrate before send', async () => {
   const storeModPath = '../examples/plugins/api-studio/src/client/store.js';
-  const { createApiStudioStore } = (await import(storeModPath)) as { createApiStudioStore: (sdk: unknown) => any };
+  const { createApiStudioStore } = (await import(storeModPath)) as {
+    createApiStudioStore: (sdk: unknown) => any;
+  };
   const dir = mkdtempSync(join(tmpdir(), 'api-studio-p3-all-'));
   const db = openApiStudioDb(join(dir, 'studio.db'));
   try {
@@ -534,9 +587,21 @@ test('Phase 3 Client Store: all mutations route to incremental SQLite RPCs with 
               environments: [],
               activeEnvironmentId: null,
               cookieJar: [],
-              apifoxConfig: { baseUrl: 'https://api.apifox.com', projectId: '', locale: 'zh-CN', hasToken: false },
+              apifoxConfig: {
+                baseUrl: 'https://api.apifox.com',
+                projectId: '',
+                locale: 'zh-CN',
+                hasToken: false,
+              },
               history: [],
-              mock: { running: false, port: null, url: null, routeCount: 0, requestCount: 0, recentLogs: [] },
+              mock: {
+                running: false,
+                port: null,
+                url: null,
+                routeCount: 0,
+                requestCount: 0,
+                recentLogs: [],
+              },
             };
           }
           if (method === 'endpoints.get') return db.getEndpoint(String(params.endpointId));
@@ -553,7 +618,9 @@ test('Phase 3 Client Store: all mutations route to incremental SQLite RPCs with 
             return { ok: true };
           }
           if (method === 'collections.updateMeta') {
-            db.updateCollectionMeta(String(params.collectionId), { wsSessions: params.wsSessions as any });
+            db.updateCollectionMeta(String(params.collectionId), {
+              wsSessions: params.wsSessions as any,
+            });
             return { ok: true };
           }
           if (method === 'environments.save' || method === 'history.clear') return { ok: true };
@@ -561,14 +628,27 @@ test('Phase 3 Client Store: all mutations route to incremental SQLite RPCs with 
             lastSentEndpoint = params.endpoint as ApiEndpoint;
             return {
               response: {
-                status: 200, statusText: 'OK', ok: true, durationMs: 5, sizeBytes: 2,
-                truncated: false, headers: {}, body: '{}', contentType: 'application/json',
-                assertions: [], extractions: [], resolvedUrl: lastSentEndpoint.url,
+                status: 200,
+                statusText: 'OK',
+                ok: true,
+                durationMs: 5,
+                sizeBytes: 2,
+                truncated: false,
+                headers: {},
+                body: '{}',
+                contentType: 'application/json',
+                assertions: [],
+                extractions: [],
+                resolvedUrl: lastSentEndpoint.url,
                 timestamp: new Date().toISOString(),
               },
               historyEntry: {
-                id: 'h-1', method: lastSentEndpoint.method, url: lastSentEndpoint.url,
-                status: 200, durationMs: 5, timestamp: new Date().toISOString(),
+                id: 'h-1',
+                method: lastSentEndpoint.method,
+                url: lastSentEndpoint.url,
+                status: 200,
+                durationMs: 5,
+                timestamp: new Date().toISOString(),
               },
               extractedNonSecrets: [],
               extractedSecrets: [],
@@ -594,22 +674,37 @@ test('Phase 3 Client Store: all mutations route to incremental SQLite RPCs with 
     assert.equal(stub0.responseSchema, undefined);
     store.actions.openEndpointTab('col-main', stub0);
     await store.actions.sendActiveRequest();
-    assert.ok((lastSentEndpoint as ApiEndpoint | null)?.responseSchema, 'sendActiveRequest must await lazy hydration before sending');
+    assert.ok(
+      (lastSentEndpoint as ApiEndpoint | null)?.responseSchema,
+      'sendActiveRequest must await lazy hydration before sending',
+    );
 
     // All mutations route to incremental RPCs
     await store.actions.setActiveEnv('env-1');
-    await store.actions.saveEnvironments([{ id: 'env-1', name: 'Dev', variables: [], updatedAt: '' }], 'env-1');
+    await store.actions.saveEnvironments(
+      [{ id: 'env-1', name: 'Dev', variables: [], updatedAt: '' }],
+      'env-1',
+    );
     await store.actions.createNewFolder('col-main', 'Auth');
     await store.actions.createNewEndpointInCollection('col-main', null, { name: 'Health' });
     assert.equal(store.getState().collectionEndpointCounts?.['col-main'], 6);
     await store.actions.saveActiveAsCase('Happy Path');
-    const savedCaseTab = store.getState().tabs.find((t: any) => t.tabId === store.getState().activeTabId);
+    const savedCaseTab = store
+      .getState()
+      .tabs.find((t: any) => t.tabId === store.getState().activeTabId);
     assert.ok(savedCaseTab?.activeCaseId);
     await store.actions.saveActiveEndpoint();
-    await store.actions.deleteEndpointCase('col-main', savedCaseTab.endpoint.id, savedCaseTab.activeCaseId);
+    await store.actions.deleteEndpointCase(
+      'col-main',
+      savedCaseTab.endpoint.id,
+      savedCaseTab.activeCaseId,
+    );
     await store.actions.deleteEndpoint('col-main', savedCaseTab.endpoint.id);
     assert.equal(store.getState().collectionEndpointCounts?.['col-main'], 5);
-    const savedWs = await store.actions.saveWsSession('col-main', { name: 'Echo', url: 'wss://echo.example.com' });
+    const savedWs = await store.actions.saveWsSession('col-main', {
+      name: 'Echo',
+      url: 'wss://echo.example.com',
+    });
     await store.actions.deleteWsSession('col-main', savedWs.session.id);
     await store.actions.clearHistory();
 

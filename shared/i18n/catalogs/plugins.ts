@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
  * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-20T19:20:00-08:00
+ * @updated 2026-12-22T07:58:00-08:00
  */
 export const plugins = {
   settingsTitle: ['工作台插件', 'Workbench plugins'],
@@ -82,6 +82,23 @@ export const plugins = {
   'diagnostics.state.incompatible': ['版本不兼容', 'Incompatible'],
   'diagnostics.state.failed': ['激活失败', 'Failed'],
   'diagnostics.state.inactive': ['未激活', 'Inactive'],
+  'diagnostics.inactiveReason.unapprovedDigest': [
+    '受信宿主摘要未审批，请点击「检查更新」重新确认授权',
+    'Unapproved trusted-host digest — click “Check update” to re-approve',
+  ],
+  'diagnostics.inactiveReason.disabledInProject': [
+    '当前项目已覆写停用，请切换上方作用域至对应项目启用',
+    'Disabled by project override — switch scope above to enable',
+  ],
+  'diagnostics.inactiveReason.policyDisabled': [
+    '受信宿主总开关未开启',
+    'Trusted Host global switch is off',
+  ],
+  'diagnostics.inactiveReason.missingUiBundle': [
+    '缺少客户端入口（uiBundle）',
+    'Missing client entry bundle (uiBundle)',
+  ],
+  'diagnostics.inactiveReason.loading': ['正在加载…', 'Loading…'],
   'diagnostics.coldActivation': ['冷启 {{ms}}ms', 'Cold start {{ms}}ms'],
   'diagnostics.workerRunning': ['Worker 运行中', 'Worker running'],
   'diagnostics.workerRpc': ['RPC {{calls}} 次', 'RPC: {{calls}}'],
@@ -545,6 +562,15 @@ export const plugins = {
   'workbench.aiReady': ['AI 后台回复已就绪', 'AI reply is ready'],
   'workbench.toggleSidebar': ['切换侧边栏（Ctrl/Cmd+B）', 'Toggle sidebar (Ctrl/Cmd+B)'],
   'workbench.toggleBottomPanel': ['切换底部面板（Ctrl+`）', 'Toggle bottom panel (Ctrl+`)'],
+  'workbench.toggleAgentSidebar': [
+    '切换右侧 Agent 对话侧栏（⌘⌥B / Ctrl+Alt+B）',
+    'Toggle right Agent chat sidebar (Cmd/Ctrl+Alt+B)',
+  ],
+  'workbench.agentSidebarRegion': ['Agent 对话', 'Agent Chat'],
+  'workbench.resizeAgentSidebar': ['调整 Agent 侧栏宽度', 'Resize Agent sidebar'],
+  'workbench.expandAgentChat': ['在全屏对话中打开', 'Open in full chat'],
+  'workbench.closeAgentSidebar': ['收起 Agent 侧栏', 'Close Agent sidebar'],
+  'workbench.agentNewChat': ['新对话', 'New Chat'],
   'workbench.sidebarRegion': ['工作台左侧栏', 'Workbench sidebar'],
   'workbench.activityBar': ['工作台活动栏', 'Workbench activity bar'],
   'workbench.mainRegion': ['工作台主编辑区', 'Workbench main editor area'],
@@ -564,6 +590,8 @@ export const plugins = {
     'Main workspace ready. Select a file or panel from the sidebar to begin.',
   ],
   'workbench.emptyBottomPanel': ['暂无已启用的底部面板插件。', 'No bottom panel plugins enabled.'],
+  'workbench.switchProject': ['切换项目', 'Switch project'],
+  'workbench.switchProjectMenu': ['切换工作台项目', 'Switch workbench project'],
   'workbench.openTabsMenu': ['已打开标签（{{count}}）', 'Open tabs ({{count}})'],
   'workbench.scrollTabsLeft': ['向左滚动标签栏', 'Scroll tabs left'],
   'workbench.scrollTabsRight': ['向右滚动标签栏', 'Scroll tabs right'],

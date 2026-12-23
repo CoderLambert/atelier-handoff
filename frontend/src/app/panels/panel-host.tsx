@@ -1,9 +1,18 @@
 /**
  * @file 提供功能面板的加载与渲染错误边界。
  * @implementation 按实例隔离渲染失败和重试，异步业务错误由 feature 展示，隐藏不推断资源应被销毁。
- * @updated 2026-11-26T01:00:00+08:00
+ * @updated 2026-12-20T23:20:00-08:00
  */
-import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import { workbenchNavigationStore } from '../plugins/workbench/workbench-navigation-store';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { PanelDefinition, PanelViewProps } from '@/panel-sdk';
@@ -41,7 +50,19 @@ export function PanelHost<Props extends PanelViewProps>({
       </Button>
     </div>
   );
-  if (!view.visible) return null;
+  const navState = useSyncExternalStore(
+    workbenchNavigationStore.subscribe,
+    workbenchNavigationStore.getSnapshot,
+    workbenchNavigationStore.getSnapshot,
+  );
+  // While the fullscreen workbench is active, avoid mounting a duplicate hidden chat terminal
+  // that would steal the shared TerminalClientSession DOM viewport lease.
+  if (
+    !view.visible ||
+    (view.instance.panelId === 'atelier.terminal' && navState.mode === 'workbench')
+  ) {
+    return null;
+  }
   return (
     <PanelErrorBoundary key={`${view.instance.instanceId}:${attempt}`} fallback={fallback}>
       <Suspense

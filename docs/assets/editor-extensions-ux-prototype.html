@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier v3.1 多语言工具平台交互原型（LSP / Linter / Formatter / DAP）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root,
+    [data-theme="dark"] {
+      --ui-bg: #0f1117;
+      --ui-surface: #151821;
+      --ui-surface-2: #1c202b;
+      --ui-hover: rgba(255, 255, 255, 0.045);
+      --ui-border: #262c3a;
+      --ui-border-strong: #343d52;
+      --ui-fg: #e6ebf5;
+      --ui-muted: #8b95a7;
+      --ui-accent: #5b8cff;
+      --ui-accent-soft: rgba(91, 140, 255, 0.14);
+      --ui-ok: #34d399;
+      --ui-ok-soft: rgba(52, 211, 153, 0.13);
+      --ui-warn: #fbbf24;
+      --ui-warn-soft: rgba(251, 191, 36, 0.13);
+      --ui-err: #f87171;
+      --ui-err-soft: rgba(248, 113, 113, 0.13);
+      --ui-purple: #a78bfa;
+      --ui-purple-soft: rgba(167, 139, 250, 0.14);
+      --tok-kw: #c792ea;
+      --tok-fn: #82aaff;
+      --tok-str: #c3e88d;
+      --tok-type: #ffcb6b;
+      --tok-num: #f78c6c;
+      --tok-com: #697098;
+      --tok-hint: rgba(139, 149, 167, 0.65);
+    }
+    [data-theme="light"] {
+      --ui-bg: #f7f9fc;
+      --ui-surface: #ffffff;
+      --ui-surface-2: #eef2f8;
+      --ui-hover: rgba(15, 23, 42, 0.04);
+      --ui-border: #dbe3ef;
+      --ui-border-strong: #c2cfe2;
+      --ui-fg: #141923;
+      --ui-muted: #5b667a;
+      --ui-accent: #2563eb;
+      --ui-accent-soft: rgba(37, 99, 235, 0.1);
+      --ui-ok: #059669;
+      --ui-ok-soft: rgba(5, 150, 105, 0.11);
+      --ui-warn: #d97706;
+      --ui-warn-soft: rgba(217, 119, 6, 0.11);
+      --ui-err: #dc2626;
+      --ui-err-soft: rgba(220, 38, 38, 0.11);
+      --ui-purple: #7c3aed;
+      --ui-purple-soft: rgba(124, 58, 237, 0.1);
+      --tok-kw: #7c3aed;
+      --tok-fn: #1d4ed8;
+      --tok-str: #15803d;
+      --tok-type: #b45309;
+      --tok-num: #c2410c;
+      --tok-com: #64748b;
+      --tok-hint: rgba(91, 102, 122, 0.72);
+    }
+    [data-theme="warm"] {
+      --ui-bg: #161412;
+      --ui-surface: #1e1b18;
+      --ui-surface-2: #27231e;
+      --ui-hover: rgba(255, 245, 230, 0.05);
+      --ui-border: #363028;
+      --ui-border-strong: #4a4237;
+      --ui-fg: #efe8dd;
+      --ui-muted: #a39788;
+      --ui-accent: #e09145;
+      --ui-accent-soft: rgba(224, 145, 69, 0.16);
+      --ui-ok: #4ade80;
+      --ui-ok-soft: rgba(74, 222, 128, 0.13);
+      --ui-warn: #facc15;
+      --ui-warn-soft: rgba(250, 204, 21, 0.13);
+      --ui-err: #f87171;
+      --ui-err-soft: rgba(248, 113, 113, 0.13);
+      --ui-purple: #c084fc;
+      --ui-purple-soft: rgba(192, 132, 252, 0.14);
+      --tok-kw: #e599f7;
+      --tok-fn: #f5b971;
+      --tok-str: #a9e34b;
+      --tok-type: #ffd43b;
+      --tok-num: #ff8787;
+      --tok-com: #7d7367;
+      --tok-hint: rgba(163, 151, 136, 0.7);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--ui-bg);
+      color: var(--ui-fg);
+      transition: background 150ms ease, color 150ms ease;
+    }
+    .panel { background: var(--ui-surface); border-color: var(--ui-border); }
+    .panel-2 { background: var(--ui-surface-2); border-color: var(--ui-border); }
+    .muted { color: var(--ui-muted); }
+    .tok-kw { color: var(--tok-kw); }
+    .tok-fn { color: var(--tok-fn); }
+    .tok-str { color: var(--tok-str); }
+    .tok-type { color: var(--tok-type); }
+    .tok-num { color: var(--tok-num); }
+    .tok-com { color: var(--tok-com); font-style: italic; }
+    .inlay-hint {
+      font-size: 10.5px;
+      padding: 0 4px;
+      margin-left: 3px;
+      border-radius: 3px;
+      background: var(--ui-surface-2);
+      color: var(--tok-hint);
+      border: 1px solid var(--ui-border);
+    }
+    .code-font { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .code-line:hover { background: var(--ui-hover); }
+    .squiggle-warn {
+      text-decoration: wavy underline var(--ui-warn);
+      text-underline-offset: 3px;
+      cursor: pointer;
+    }
+    .link-sym {
+      cursor: pointer;
+      border-bottom: 1px dashed var(--ui-accent);
+      border-radius: 2px;
+      padding: 0 1px;
+      transition: background 120ms ease;
+    }
+    .link-sym:hover { background: var(--ui-accent-soft); }
+    .scenario-btn {
+      border-color: var(--ui-border);
+      color: var(--ui-muted);
+      background: transparent;
+    }
+    .scenario-btn:hover { color: var(--ui-fg); background: var(--ui-hover); }
+    .scenario-btn.active {
+      background: var(--ui-accent-soft);
+      border-color: var(--ui-accent);
+      color: var(--ui-accent);
+      font-weight: 600;
+    }
+    .pill-active {
+      background: var(--ui-accent-soft) !important;
+      color: var(--ui-accent) !important;
+      border-color: var(--ui-accent) !important;
+      font-weight: 600;
+    }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--ui-border-strong); border-radius: 3px; }
+    .popover-card {
+      background: var(--ui-surface);
+      border: 1px solid var(--ui-border-strong);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden">
+
+  <!-- Top Workbench Titlebar + Interactive Scenario Switcher -->
+  <header class="panel border-b px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="hidden sm:flex items-center gap-1.5 mr-1">
+        <span class="w-2.5 h-2.5 rounded-full" style="background: #ff5f57;"></span>
+        <span class="w-2.5 h-2.5 rounded-full" style="background: #febc2e;"></span>
+        <span class="w-2.5 h-2.5 rounded-full" style="background: #28c840;"></span>
+      </div>
+      <span class="inline-flex items-center justify-center w-5 h-5 rounded text-[11px] font-bold" style="background: var(--ui-accent-soft); color: var(--ui-accent);">A</span>
+      <span class="text-xs font-semibold tracking-tight truncate">atelier-handoff</span>
+      <span class="hidden xl:inline-block text-[10px] px-1.5 py-0.5 rounded code-font" style="background: var(--ui-surface-2); color: var(--ui-muted);">v3.1 工具底座</span>
+    </div>
+
+    <div class="flex items-center gap-1 flex-wrap">
+      <button type="button" data-scenario="install" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">1. 推荐与 L1 直装</button>
+      <button type="button" data-scenario="fallback-jdk" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">2. L4 缺运行时降级</button>
+      <button type="button" data-scenario="external-def" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">3. 外部标准库只读跳转</button>
+      <button type="button" data-scenario="shiki" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">4. Shiki 高亮与熔断</button>
+      <button type="button" data-scenario="broken" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">5. Broken 自动回退</button>
+      <button type="button" data-scenario="slots" class="scenario-btn text-[11px] px-2 py-1 rounded border transition">6. DAP / Linter / Formatter 预留位</button>
+    </div>
+
+    <div class="flex items-center gap-1 text-[11px]">
+      <button type="button" data-theme-btn="dark" class="theme-btn px-2 py-0.5 rounded border" style="border-color: var(--ui-border);">暗色</button>
+      <button type="button" data-theme-btn="warm" class="theme-btn px-2 py-0.5 rounded border" style="border-color: var(--ui-border);">暖暗</button>
+      <button type="button" data-theme-btn="light" class="theme-btn px-2 py-0.5 rounded border" style="border-color: var(--ui-border);">亮色</button>
+    </div>
+  </header>
+
+  <!-- Main IDE Workbench -->
+  <main class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- Left Activity Bar + Sidebar (Extensions / Debug DAP Slot) -->
+    <div class="flex border-b lg:border-b-0 lg:border-r w-full lg:w-[376px] shrink-0 min-h-[340px] lg:min-h-0" style="border-color: var(--ui-border);">
+      <!-- Activity Bar -->
+      <nav class="panel-2 border-r w-11 shrink-0 flex flex-col items-center py-2.5 gap-2.5" style="border-color: var(--ui-border);" aria-label="Activity Bar">
+        <button type="button" id="act-files" class="w-8 h-8 rounded flex items-center justify-center muted hover:opacity-100 opacity-65" title="资源管理器">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </button>
+        <button type="button" id="act-ext" class="relative w-8 h-8 rounded flex items-center justify-center transition" title="编辑器扩展 (LSP / Linter / Formatter / DAP)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span id="rec-badge" class="absolute -top-1 -right-1 text-[9px] font-bold px-1 rounded-full text-white" style="background: var(--ui-accent);">3</span>
+        </button>
+        <button type="button" id="act-debug" class="relative w-8 h-8 rounded flex items-center justify-center transition" title="运行与调试 · DAP 预留槽位 (M7)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/><path d="M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+          <span class="absolute -bottom-1 -right-1 text-[8px] font-semibold px-1 rounded" style="background: var(--ui-purple-soft); color: var(--ui-purple);">M7</span>
+        </button>
+      </nav>
+
+      <!-- Sidebar Container: Extensions OR Debug (DAP Reserved Slot) -->
+      <aside id="sidebar-extensions" class="panel flex-1 flex flex-col min-w-0 max-h-[420px] lg:max-h-none">
+        <div class="p-2.5 border-b space-y-2 shrink-0" style="border-color: var(--ui-border);">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider muted">Extensions · 统一工具扩展</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded" style="background: var(--ui-surface-2); color: var(--ui-muted);" title="服务端 curated-tools.lock.json 离线策展清单">离线锁 25 项</span>
+          </div>
+          <div class="relative">
+            <input id="ext-search" type="text" placeholder="搜索 LSP、Linter、Formatter、DAP..." class="w-full text-xs pl-7 pr-2.5 py-1.5 rounded-md border outline-none" style="background: var(--ui-bg); border-color: var(--ui-border); color: var(--ui-fg);" />
+            <svg class="absolute left-2 top-2 muted" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <div class="flex items-center gap-1 flex-wrap" id="filter-tabs">
+            <button type="button" data-filter="all" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">全部</button>
+            <button type="button" data-filter="recommended" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">推荐</button>
+            <button type="button" data-filter="lsp" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">LSP</button>
+            <button type="button" data-filter="linter" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">Linter</button>
+            <button type="button" data-filter="formatter" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">Formatter</button>
+            <button type="button" data-filter="dap" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">DAP</button>
+            <button type="button" data-filter="editor" class="filter-tab text-[10.5px] px-1.5 py-0.5 rounded border transition" style="border-color: var(--ui-border);">编辑器</button>
+          </div>
+        </div>
+
+        <div id="ext-list" class="flex-1 overflow-y-auto scrollbar-thin p-2 space-y-1.5"></div>
+      </aside>
+
+      <!-- Reserved DAP Debug Sidebar Slot -->
+      <aside id="sidebar-debug" class="hidden panel flex-1 flex flex-col min-w-0 max-h-[420px] lg:max-h-none">
+        <div class="p-2.5 border-b flex items-center justify-between shrink-0" style="border-color: var(--ui-border);">
+          <span class="text-[11px] font-semibold uppercase tracking-wider muted">Run &amp; Debug · DAP 槽位</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded font-medium" style="background: var(--ui-purple-soft); color: var(--ui-purple);">M7 预留</span>
+        </div>
+        <div class="flex-1 overflow-y-auto scrollbar-thin p-2.5 space-y-2.5 text-xs">
+          <div class="p-2.5 rounded-lg border space-y-2" style="background: var(--ui-bg); border-color: var(--ui-border);">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-xs">启动配置（.vscode/launch.json）</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded" style="background: var(--ui-surface-2); color: var(--ui-muted);">jsonc-parser</span>
+            </div>
+            <p class="m-0 text-[11px] muted leading-relaxed">复用同一套工具安装器拉取调试器，通过标准 <span class="code-font">launch.json</span> 驱动，无需为各语言手写调试面板。</p>
+            <div class="space-y-1 text-[11px]">
+              <div class="flex items-center justify-between px-2 py-1 rounded" style="background: var(--ui-surface-2);">
+                <span>▶ Go: Launch Package (delve)</span>
+                <span class="text-[10px] muted">预留</span>
+              </div>
+              <div class="flex items-center justify-between px-2 py-1 rounded" style="background: var(--ui-surface-2);">
+                <span>▶ Python: Current File (debugpy)</span>
+                <span class="text-[10px] muted">预留</span>
+              </div>
+              <div class="flex items-center justify-between px-2 py-1 rounded" style="background: var(--ui-surface-2);">
+                <span>▶ Node / TS (js-debug 多会话)</span>
+                <span class="text-[10px] muted">预留</span>
+              </div>
+            </div>
+            <button type="button" id="btn-dap-trust-preview" class="w-full py-1.5 rounded text-[11px] font-medium border" style="background: var(--ui-purple-soft); border-color: var(--ui-purple); color: var(--ui-purple);">预览工作区启动审批门禁（防 RCE）</button>
+          </div>
+
+          <div class="p-2.5 rounded-lg border space-y-1.5" style="background: var(--ui-bg); border-color: var(--ui-border);">
+            <div class="text-[11px] font-semibold">预留调试视图分区</div>
+            <div class="grid grid-cols-2 gap-1.5 text-[10.5px] muted">
+              <div class="p-1.5 rounded border" style="border-color: var(--ui-border);">● 变量树 (Variables)</div>
+              <div class="p-1.5 rounded border" style="border-color: var(--ui-border);">● 监视 (Watch)</div>
+              <div class="p-1.5 rounded border" style="border-color: var(--ui-border);">● 调用栈 (Call Stack)</div>
+              <div class="p-1.5 rounded border" style="border-color: var(--ui-border);">● 断点 (Breakpoints)</div>
+            </div>
+          </div>
+
+          <button type="button" id="btn-back-to-ext" class="w-full py-1.5 rounded border text-[11px]" style="border-color: var(--ui-border); background: var(--ui-surface-2);">返回 Extensions 扩展管理</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Right Main Editor + Optional Bottom Log/Problems Drawer -->
+    <section class="flex-1 flex flex-col min-w-0 min-h-[380px]">
+      <!-- Editor Tab Bar -->
+      <div class="panel-2 border-b flex items-center justify-between px-2 overflow-x-auto shrink-0" style="border-color: var(--ui-border);">
+        <div id="editor-tabs" class="flex items-center gap-1 pt-1"></div>
+        <div id="editor-quick-actions" class="flex items-center gap-1.5 py-1 shrink-0"></div>
+      </div>
+
+      <!-- Breadcrumb Bar -->
+      <div id="editor-breadcrumb" class="panel border-b px-3 py-1 text-[11px] muted flex items-center justify-between gap-2 shrink-0" style="border-color: var(--ui-border);"></div>
+
+      <!-- Contextual Banner -->
+      <div id="editor-banner" class="hidden px-3 py-1.5 text-xs border-b flex flex-wrap items-center justify-between gap-2 shrink-0" style="border-color: var(--ui-border);"></div>
+
+      <!-- Code Canvas -->
+      <div class="flex-1 overflow-auto scrollbar-thin p-3 relative" style="background: var(--ui-bg);">
+        <div id="code-view" class="code-font text-[12.5px] leading-6 select-text"></div>
+
+        <!-- Floating Interactive Hover / Quick-Fix Popover -->
+        <div id="editor-popover" class="hidden mt-3 max-w-xl rounded-lg p-3 popover-card text-xs space-y-2"></div>
+      </div>
+
+      <!-- Collapsible LSP Logs & Problems Drawer -->
+      <div id="bottom-drawer" class="hidden panel border-t flex flex-col h-36 shrink-0" style="border-color: var(--ui-border);">
+        <div class="panel-2 border-b px-3 py-1 flex items-center justify-between text-[11px]" style="border-color: var(--ui-border);">
+          <div class="flex items-center gap-2">
+            <button type="button" data-drawer-tab="logs" class="drawer-tab px-2 py-0.5 rounded">工具链运行与安全日志</button>
+            <button type="button" data-drawer-tab="problems" class="drawer-tab px-2 py-0.5 rounded">问题 (<span id="problems-count">1</span>)</button>
+          </div>
+          <button type="button" id="btn-close-drawer" class="muted hover:opacity-100 px-1">✕</button>
+        </div>
+        <div id="drawer-body" class="flex-1 overflow-y-auto scrollbar-thin px-3 py-1.5 code-font text-[11px] space-y-1"></div>
+      </div>
+
+      <!-- Guided Scenario Explanation Strip -->
+      <div id="ux-callout" class="panel border-t px-3 py-2 text-xs flex items-center justify-between gap-3 shrink-0" style="border-color: var(--ui-border);">
+        <div class="flex items-start gap-2 min-w-0">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0" style="background: var(--ui-accent-soft); color: var(--ui-accent);">当前交互要点</span>
+          <p id="ux-callout-text" class="m-0 leading-snug muted"></p>
+        </div>
+        <button type="button" id="btn-toggle-drawer-inline" class="shrink-0 text-[11px] px-2 py-1 rounded border" style="border-color: var(--ui-border); background: var(--ui-surface-2);">查看实时日志</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom Status Bar (Unified LSP / Linter / Formatter / DAP Slots) -->
+  <footer class="panel-2 border-t px-3 py-1 text-[11px] flex flex-wrap items-center justify-between gap-2 shrink-0" style="border-color: var(--ui-border);">
+    <div class="flex items-center gap-2 flex-wrap">
+      <button type="button" id="sb-problems-btn" class="flex items-center gap-1 px-1.5 py-0.5 rounded hover:opacity-100" style="background: var(--ui-surface);">
+        <span id="sb-problems-dot" class="w-1.5 h-1.5 rounded-full" style="background: var(--ui-warn);"></span>
+        <span id="sb-problems-label">1 警告</span>
+      </button>
+      <span id="sb-file" class="font-medium"></span>
+      <span id="sb-layer1" class="px-1.5 py-0.5 rounded" style="background: var(--ui-surface);"></span>
+      <span id="sb-layer2" class="px-1.5 py-0.5 rounded"></span>
+      <button type="button" id="sb-formatter-btn" class="px-1.5 py-0.5 rounded border" style="background: var(--ui-surface); border-color: var(--ui-border);" title="点击切换 Format on Save 或格式化当前文件">Fmt: Prettier ✓</button>
+      <button type="button" id="sb-dap-btn" class="px-1.5 py-0.5 rounded" style="background: var(--ui-purple-soft); color: var(--ui-purple);" title="点击查看 M7 DAP 预留槽位">DAP: 预留 (M7)</button>
+    </div>
+    <div class="flex items-center gap-3 muted">
+      <button type="button" id="sb-logs-btn" class="hover:underline">日志</button>
+      <span id="sb-security" title="所有下载均通过 SHA-256 锁定校验，严禁直接执行 node_modules/.bin">🔒 零 .bin · SHA-256</span>
+    </div>
+  </footer>
+
+  <!-- Toast Container -->
+  <div id="toast-box" class="fixed bottom-9 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const state = {
+      theme: 'dark',
+      sidebarView: 'extensions', // 'extensions' | 'debug'
+      filter: 'all',
+      search: '',
+      expandedExtId: 'lsp.ruff',
+      activeTabId: 'main.go',
+      externalTabOpen: false,
+      largeFileFuse: false,
+      cssFixed: false,
+      formatOnSave: true,
+      popoverMode: 'go-hover',
+      drawerOpen: false,
+      drawerTab: 'logs',
+      javaOs: 'mac',
+      confirmUninstallId: null,
+      activeScenario: 'install',
+      logs: [
+        { time: '02:25:01', tag: 'LOCK', tone: 'ok', msg: '已加载服务端离线锁文件 curated-tools.lock.json（统一涵盖 LSP / Linter / Formatter / DAP）' },
+        { time: '02:25:02', tag: 'SCAN', tone: 'info', msg: '检测到 pyproject.toml、build.zig、biome.json → 离线推荐 ruff / zls / biome' },
+        { time: '02:25:02', tag: 'SEC', tone: 'ok', msg: 'resolveWorkspaceNodePackage 已解析工作区 TypeScript v5.8.2（零 .bin 直接执行）' }
+      ],
+      extensions: [
+        {
+          id: 'lsp.typescript',
+          name: 'TypeScript / React LSP',
+          kind: 'lsp-server',
+          kindLabel: 'LSP',
+          langs: 'ts, tsx, js, jsx',
+          caps: ['补全', '跳转', 'Quick Fix', '重构'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: 'L3 工作区本地',
+          installState: 'workspace-local',
+          version: 'v5.8.2',
+          runtimeState: 'ready',
+          initTimeoutMs: 15000,
+          desc: '经 resolveWorkspaceNodePackage 安全解析工作区包，提供补全、Quick Fix 与跨文件重命名。'
+        },
+        {
+          id: 'lsp.ruff',
+          name: 'Ruff (Python Linter & Fix)',
+          kind: 'linter',
+          kindLabel: 'Linter',
+          langs: 'py',
+          caps: ['诊断', 'Quick Fix', '格式化'],
+          recommended: true,
+          recommendReason: '检测到 pyproject.toml',
+          enabled: true,
+          scope: 'global',
+          installTier: 'L1 原生二进制',
+          installState: 'not-installed',
+          version: 'v0.11.4',
+          runtimeState: 'unavailable',
+          initTimeoutMs: 15000,
+          progress: 0,
+          sha256: 'a94f...81e2',
+          desc: '预编译原生二进制（ruff server），流式磁盘解压 + SHA-256 校验，与 Pyright 并发分桶不互清。'
+        },
+        {
+          id: 'fmt.prettier',
+          name: 'Prettier (多语言格式化)',
+          kind: 'formatter',
+          kindLabel: 'Formatter',
+          langs: 'ts, tsx, js, css, json, html, md',
+          caps: ['保存格式化', '800ms 超时保护', 'Undo 栈完整'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: 'L1 托管直装',
+          installState: 'installed',
+          version: 'v3.10.1',
+          runtimeState: 'ready',
+          desc: '统一受控格式化管线，与 MonacoModeCoordinator 协同让权内置格式化器，保存前单次写盘零 409 冲突。'
+        },
+        {
+          id: 'lint.biome',
+          name: 'Biome (JS/TS Linter & Fmt)',
+          kind: 'linter',
+          kindLabel: 'Linter / Fmt',
+          langs: 'ts, tsx, js, json, css',
+          caps: ['极速检查', '一键修复', '格式化'],
+          recommended: true,
+          recommendReason: '检测到 biome.json',
+          enabled: true,
+          scope: 'project-on',
+          installTier: 'L1 原生二进制',
+          installState: 'not-installed',
+          version: 'v1.9.4',
+          runtimeState: 'unavailable',
+          progress: 0,
+          sha256: 'e72c...910a',
+          desc: '单二进制同时覆盖前端 Linter 与 Formatter，走 L1 流式直装并按项目 biome.json 自动接管。'
+        },
+        {
+          id: 'lsp.zig',
+          name: 'Zig Language Server (zls)',
+          kind: 'lsp-server',
+          kindLabel: 'LSP',
+          langs: 'zig',
+          caps: ['补全', '跳转', '类型提示'],
+          recommended: true,
+          recommendReason: '检测到 build.zig',
+          enabled: true,
+          scope: 'project-on',
+          installTier: 'L1 原生二进制',
+          installState: 'not-installed',
+          version: 'v0.14.0',
+          runtimeState: 'unavailable',
+          initTimeoutMs: 15000,
+          progress: 0,
+          sha256: 'c31b...4f09',
+          desc: '打开 .zig 即刻由 shiki/core 提供层 1 词法高亮，一键安装 zls 后自动叠加层 2 语义类型提示。'
+        },
+        {
+          id: 'lsp.go',
+          name: 'Go (gopls)',
+          kind: 'lsp-server',
+          kindLabel: 'LSP',
+          langs: 'go, go.mod',
+          caps: ['补全', '外部标准库跳转', 'go.work'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: '系统 PATH',
+          installState: 'installed',
+          version: 'v0.18.1',
+          runtimeState: 'ready',
+          initTimeoutMs: 20000,
+          desc: '通过 resolveRootOverride 优先识别 go.work，并支持标准库/$GOPATH/pkg/mod 只读定义跳转。'
+        },
+        {
+          id: 'lsp.css',
+          name: 'CSS / SCSS Language Server',
+          kind: 'lsp-server',
+          kindLabel: 'LSP',
+          langs: 'css, scss, less',
+          caps: ['补全', '诊断', 'Quick Fix'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: 'L1 托管直装',
+          installState: 'installed',
+          version: 'v4.10.0',
+          runtimeState: 'ready',
+          initTimeoutMs: 15000,
+          desc: '正常运行时接管样式诊断；进入 broken 冷却态时由 MonacoModeCoordinator 无损交回内置 Worker。'
+        },
+        {
+          id: 'lsp.java',
+          name: 'Java (Eclipse JDT.LS)',
+          kind: 'lsp-server',
+          kindLabel: 'LSP',
+          langs: 'java',
+          caps: ['索引隔离', '60s 冷启'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: 'L4 缺前置运行时',
+          installState: 'missing-runtime',
+          missingPrereq: 'JDK 17+',
+          version: 'v1.45.0',
+          runtimeState: 'unavailable',
+          initTimeoutMs: 60000,
+          desc: '通过 prepareSpawn 按项目根哈希隔离 -data 缓存目录，冷启动超时自动放宽至 60s。'
+        },
+        {
+          id: 'dap.codelldb',
+          name: 'CodeLLDB (Rust / C++ 调试)',
+          kind: 'dap-adapter',
+          kindLabel: 'DAP · 预留',
+          langs: 'rs, c, cpp, zig',
+          caps: ['断点', '调用栈', 'launch.json 审批'],
+          recommended: false,
+          enabled: false,
+          scope: 'global',
+          installTier: 'M7 预留 (L1)',
+          installState: 'reserved',
+          version: 'v1.11.4',
+          runtimeState: 'reserved',
+          desc: '远期 DAP 调试槽位：复用 L1 安装器与 @vscode/debugprotocol，支持 127.0.0.1:0 防抢占端口与整树进程清理。'
+        },
+        {
+          id: 'dap.debugpy',
+          name: 'debugpy (Python 调试)',
+          kind: 'dap-adapter',
+          kindLabel: 'DAP · 预留',
+          langs: 'py',
+          caps: ['断点', '变量树', 'runInTerminal'],
+          recommended: false,
+          enabled: false,
+          scope: 'global',
+          installTier: 'M7 预留 (L2 uv)',
+          installState: 'reserved',
+          version: 'v1.8.12',
+          runtimeState: 'reserved',
+          desc: '远期 DAP 调试槽位：经工作区 launch.json 审批门禁启动，stdin 交互通过 runInTerminal 桥接宿主终端。'
+        },
+        {
+          id: 'builtin.shiki',
+          name: 'Shiki 懒加载高亮引擎',
+          kind: 'editor',
+          kindLabel: '编辑器',
+          langs: 'zig, vue, svelte, prisma, nix, toml',
+          caps: ['零 WASM', '6 主题合成', '大文件熔断'],
+          recommended: false,
+          enabled: true,
+          scope: 'global',
+          installTier: '内置 (JS Regex)',
+          installState: 'installed',
+          version: 'v3.2',
+          runtimeState: 'ready',
+          desc: '基于 shiki/core + createJavaScriptRegexEngine()，走 setTokensProvider 不劫持 setTheme，超 5000 行自动熔断。'
+        }
+      ]
+    };
+
+    const installTimers = new Map();
+
+    const JAVA_COMMANDS = {
+      mac: 'brew install openjdk@21',
+      linux: 'sudo apt install openjdk-21-jdk',
+      win: 'winget install EclipseAdoptium.Temurin.21.JDK'
+    };
+
+    const SCENARIO_NOTES = {
+      install: '服务端基于离线 curated-tools.lock.json 统一推荐 LSP / Linter / Formatter；点「一键托管安装 (L1)」走流式磁盘解包 + DNS/SSRF 防护 + SHA-256 校验，完成后热启。',
+      'fallback-jdk': '缺失重型前置运行时（如 JDK 17+）走 L4 优雅降级：不阻塞编辑，展开卡片提供按 OS 区分的一键复制命令，装完点「重新检测」即热启。',
+      'external-def': '在 main.go 点击 fmt.Println 触发外部标准库定义跳转：经 AllowedExternalReadRoots 白名单 + realpath 放行，前端以「只读 Tab」打开并禁用保存与 didChange。',
+      shiki: '打开 build.zig 立即获得层 1（shiki/core JS 引擎）高亮；点击安装 zls 后实时叠加层 2 语义类型提示（Inlay Hints），且支持 >5000 行大文件熔断。',
+      broken: '模拟 CSS LSP 崩溃进入 60s broken 冷却态：MonacoModeCoordinator 自动把控制权交回 Monaco 内置 Worker，点击波浪线 colr 依然可用 Quick Fix 一键修复。',
+      slots: '同一套扩展侧栏与底部状态栏已为 Linter（Ruff/Biome）、Formatter（Prettier）与 DAP（左侧调试图标 + M7 预留槽位）留好统一入口，未来扩展无需重构工作台。'
+    };
+
+    function pushLog(tag, msg, tone = 'info') {
+      const now = new Date();
+      const t = [now.getHours(), now.getMinutes(), now.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+      state.logs.unshift({ time: t, tag, tone, msg });
+      if (state.logs.length > 30) state.logs.pop();
+    }
+
+    function showToast(message, tone = 'info') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      const bg = tone === 'ok' ? 'var(--ui-ok-soft)' : tone === 'warn' ? 'var(--ui-warn-soft)' : tone === 'err' ? 'var(--ui-err-soft)' : 'var(--ui-surface-2)';
+      const fg = tone === 'ok' ? 'var(--ui-ok)' : tone === 'warn' ? 'var(--ui-warn)' : tone === 'err' ? 'var(--ui-err)' : 'var(--ui-fg)';
+      el.className = 'text-xs px-3 py-2 rounded-md border shadow-lg pointer-events-auto transition';
+      el.style.background = bg;
+      el.style.borderColor = 'var(--ui-border-strong)';
+      el.style.color = fg;
+      el.textContent = message;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 220); }, 2800);
+    }
+
+    function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('已复制安装命令: ' + text, 'ok')).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('已复制安装命令: ' + text, 'ok'); } catch (_) { showToast('请手动复制: ' + text, 'warn'); }
+      ta.remove();
+    }
+
+    function getStatusMeta(ext) {
+      if (ext.installState === 'reserved') return { dot: 'var(--ui-purple)', label: 'M7 预留', bg: 'var(--ui-purple-soft)', fg: 'var(--ui-purple)' };
+      if (!ext.enabled) return { dot: 'var(--ui-muted)', label: '已停用', bg: 'var(--ui-surface-2)', fg: 'var(--ui-muted)' };
+      if (ext.installState === 'installing') return { dot: 'var(--ui-warn)', label: `安装中 ${ext.progress}%`, bg: 'var(--ui-warn-soft)', fg: 'var(--ui-warn)' };
+      if (ext.installState === 'missing-runtime') return { dot: 'var(--ui-warn)', label: `缺 ${ext.missingPrereq}`, bg: 'var(--ui-warn-soft)', fg: 'var(--ui-warn)' };
+      if (ext.installState === 'not-installed') return { dot: 'var(--ui-muted)', label: '未安装', bg: 'var(--ui-surface-2)', fg: 'var(--ui-muted)' };
+      if (ext.runtimeState === 'broken') return { dot: 'var(--ui-err)', label: 'Broken 冷却', bg: 'var(--ui-err-soft)', fg: 'var(--ui-err)' };
+      return { dot: 'var(--ui-ok)', label: '运行中', bg: 'var(--ui-ok-soft)', fg: 'var(--ui-ok)' };
+    }
+
+    function startInstall(extId) {
+      const ext = state.extensions.find(e => e.id === extId);
+      if (!ext || ext.installState === 'installing' || ext.installState === 'reserved') return;
+      if (installTimers.has(extId)) clearInterval(installTimers.get(extId));
+      ext.installState = 'installing';
+      ext.progress = 14;
+      pushLog('L1', `HTTPS + DNS 校验通过，开始流式下载 ${ext.id}@${ext.version}`, 'info');
+      renderAll();
+      showToast(`流式下载 ${ext.name} (${ext.version})...`, 'info');
+      const timer = setInterval(() => {
+        ext.progress = Math.min(100, ext.progress + 29);
+        if (ext.progress >= 100) {
+          clearInterval(timer);
+          installTimers.delete(extId);
+          ext.installState = 'installed';
+          ext.runtimeState = 'ready';
+          ext.recommended = false;
+          pushLog('SHA256', `${ext.id} 校验匹配 (${ext.sha256})，原子切换目录并热启动 Ready`, 'ok');
+          showToast(`${ext.name} 校验通过，已热启动！`, 'ok');
+        }
+        renderAll();
+      }, 300);
+      installTimers.set(extId, timer);
+    }
+
+    function uninstallExt(extId) {
+      const ext = state.extensions.find(e => e.id === extId);
+      if (!ext) return;
+      ext.installState = 'not-installed';
+      ext.runtimeState = 'unavailable';
+      ext.progress = 0;
+      state.confirmUninstallId = null;
+      pushLog('UNINSTALL', `已先停止 ${ext.id} 进程释放文件句柄，完成安全卸载`, 'warn');
+      showToast(`已停止进程并卸载 ${ext.name}`, 'warn');
+      renderAll();
+    }
+
+    function renderActivityBar() {
+      const extBtn = document.getElementById('act-ext');
+      const dbgBtn = document.getElementById('act-debug');
+      const isExt = state.sidebarView === 'extensions';
+      extBtn.style.background = isExt ? 'var(--ui-accent-soft)' : 'transparent';
+      extBtn.style.color = isExt ? 'var(--ui-accent)' : 'var(--ui-muted)';
+      dbgBtn.style.background = !isExt ? 'var(--ui-purple-soft)' : 'transparent';
+      dbgBtn.style.color = !isExt ? 'var(--ui-purple)' : 'var(--ui-muted)';
+      document.getElementById('sidebar-extensions').classList.toggle('hidden', !isExt);
+      document.getElementById('sidebar-debug').classList.toggle('hidden', isExt);
+    }
+
+    function renderExtensions() {
+      const list = document.getElementById('ext-list');
+      const recCount = state.extensions.filter(e => e.recommended && e.installState === 'not-installed').length;
+      const badge = document.getElementById('rec-badge');
+      badge.textContent = String(recCount);
+      badge.style.display = recCount > 0 ? 'inline-block' : 'none';
+
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        btn.classList.toggle('pill-active', btn.dataset.filter === state.filter);
+      });
+
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.extensions.filter(ext => {
+        if (state.filter === 'recommended' && !ext.recommended) return false;
+        if (state.filter === 'lsp' && ext.kind !== 'lsp-server') return false;
+        if (state.filter === 'linter' && ext.kind !== 'linter') return false;
+        if (state.filter === 'formatter' && ext.kind !== 'formatter') return false;
+        if (state.filter === 'dap' && ext.kind !== 'dap-adapter') return false;
+        if (state.filter === 'editor' && ext.kind !== 'editor') return false;
+        if (q && !(ext.name.toLowerCase().includes(q) || ext.langs.toLowerCase().includes(q) || ext.desc.toLowerCase().includes(q) || ext.kindLabel.toLowerCase().includes(q))) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="text-xs muted text-center py-8">未找到匹配的扩展</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(ext => {
+        const meta = getStatusMeta(ext);
+        const expanded = state.expandedExtId === ext.id;
+        const isReserved = ext.installState === 'reserved';
+        return `
+          <div class="rounded-lg border transition" style="background: var(--ui-bg); border-color: ${expanded ? (isReserved ? 'var(--ui-purple)' : 'var(--ui-accent)') : 'var(--ui-border)'}; opacity: ${isReserved ? '0.88' : '1'};">
+            <div class="p-2.5 cursor-pointer flex items-start justify-between gap-2" data-toggle-expand="${ext.id}">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background: ${meta.dot};"></span>
+                  <span class="text-xs font-semibold truncate">${ext.name}</span>
+                  <span class="text-[9.5px] px-1.5 rounded border" style="border-color: var(--ui-border); color: ${isReserved ? 'var(--ui-purple)' : 'var(--ui-muted)'};">${ext.kindLabel}</span>
+                  ${ext.recommended && ext.installState === 'not-installed' ? `<span class="text-[10px] px-1.5 rounded" style="background: var(--ui-accent-soft); color: var(--ui-accent);">推荐</span>` : ''}
+                </div>
+                <div class="mt-1 flex items-center gap-1 flex-wrap text-[10px]">
+                  <span class="px-1.5 py-0.5 rounded font-medium" style="background: ${meta.bg}; color: ${meta.fg};">${meta.label}</span>
+                  <span class="px-1.5 py-0.5 rounded" style="background: var(--ui-surface-2); color: var(--ui-muted);">${ext.installTier}</span>
+                  <span class="muted">${ext.version}</span>
+                </div>
+                ${ext.recommendReason && ext.installState === 'not-installed' ? `<div class="mt-1 text-[10px]" style="color: var(--ui-accent);">✦ ${ext.recommendReason}</div>` : ''}
+              </div>
+              ${isReserved
+                ? `<span class="text-[10px] px-1.5 py-0.5 rounded shrink-0" style="background: var(--ui-purple-soft); color: var(--ui-purple);">槽位</span>`
+                : `<button type="button" data-toggle-enable="${ext.id}" class="shrink-0 w-8 h-4.5 rounded-full p-0.5 transition flex items-center" style="background: ${ext.enabled ? 'var(--ui-accent)' : 'var(--ui-border-strong)'}; justify-content: ${ext.enabled ? 'flex-end' : 'flex-start'};" title="切换启用状态">
+                    <span class="w-3.5 h-3.5 rounded-full bg-white block"></span>
+                   </button>`
+              }
+            </div>
+
+            ${ext.installState === 'installing' ? `
+              <div class="px-2.5 pb-2">
+                <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--ui-surface-2);">
+                  <div class="h-full transition-all" style="width: ${ext.progress}%; background: var(--ui-accent);"></div>
+                </div>
+                <div class="text-[10px] muted mt-1">流式解包中 · 内存 &lt;16MB · 校验 SHA-256 (${ext.sha256})</div>
+              </div>
+            ` : ''}
+
+            ${expanded ? `
+              <div class="px-2.5 pb-2.5 pt-2 border-t space-y-2 text-[11px]" style="border-color: var(--ui-border);">
+                <p class="m-0 muted leading-relaxed">${ext.desc}</p>
+                <div class="flex items-center gap-1 flex-wrap">
+                  ${ext.caps.map(c => `<span class="text-[10px] px-1.5 py-0.5 rounded border" style="border-color: var(--ui-border); color: var(--ui-muted);">${c}</span>`).join('')}
+                </div>
+
+                ${!isReserved ? `
+                  <div class="flex items-center justify-between gap-2 pt-0.5">
+                    <span class="muted">作用域</span>
+                    <div class="inline-flex rounded border overflow-hidden text-[10px]" style="border-color: var(--ui-border);">
+                      ${['global', 'project-on', 'project-off'].map(sc => {
+                        const label = sc === 'global' ? '跟随全局' : sc === 'project-on' ? '仅项目启用' : '仅项目停用';
+                        const active = ext.scope === sc;
+                        return `<button type="button" data-set-scope="${ext.id}:${sc}" class="px-1.5 py-0.5" style="background: ${active ? 'var(--ui-accent-soft)' : 'transparent'}; color: ${active ? 'var(--ui-accent)' : 'var(--ui-muted)'};">${label}</button>`;
+                      }).join('')}
+                    </div>
+                  </div>
+                ` : `
+                  <button type="button" data-open-debug-slot="true" class="w-full py-1 rounded text-[11px] font-medium border" style="background: var(--ui-purple-soft); border-color: var(--ui-purple); color: var(--ui-purple);">打开左侧 Run &amp; Debug 预留槽位</button>
+                `}
+
+                ${ext.initTimeoutMs ? `
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="muted">冷启动超时 (ms)</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" data-timeout-step="${ext.id}:-5000" class="px-1.5 py-0.5 rounded border" style="border-color: var(--ui-border);">-</button>
+                      <span class="code-font px-1">${ext.initTimeoutMs}</span>
+                      <button type="button" data-timeout-step="${ext.id}:5000" class="px-1.5 py-0.5 rounded border" style="border-color: var(--ui-border);">+</button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                ${ext.installState === 'missing-runtime' ? `
+                  <div class="p-2 rounded border space-y-1.5" style="background: var(--ui-warn-soft); border-color: var(--ui-warn);">
+                    <div class="font-medium" style="color: var(--ui-warn);">缺少前置依赖：${ext.missingPrereq}（不阻塞编辑）</div>
+                    <div class="flex items-center gap-1">
+                      ${['mac', 'linux', 'win'].map(os => `<button type="button" data-java-os="${os}" class="px-1.5 py-0.5 rounded text-[10px] border" style="border-color: var(--ui-border); background: ${state.javaOs === os ? 'var(--ui-surface)' : 'transparent'};">${os === 'mac' ? 'macOS' : os === 'linux' ? 'Linux' : 'Windows'}</button>`).join('')}
+                    </div>
+                    <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded code-font text-[10px]" style="background: var(--ui-bg);">
+                      <span class="truncate">${JAVA_COMMANDS[state.javaOs]}</span>
+                      <button type="button" data-copy-cmd="${JAVA_COMMANDS[state.javaOs]}" class="shrink-0 px-1.5 py-0.5 rounded" style="background: var(--ui-accent-soft); color: var(--ui-accent);">复制</button>
+                    </div>
+                    <button type="button" data-recheck-java="true" class="w-full py-1 rounded text-[11px] font-medium" style="background: var(--ui-surface); color: var(--ui-fg); border: 1px solid var(--ui-border);">装完点击「重新检测」热启</button>
+                  </div>
+                ` : ''}
+
+                <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                  ${ext.installState === 'not-installed' ? `
+                    <button type="button" data-install="${ext.id}" class="flex-1 py-1 px-2 rounded text-white font-medium text-[11px]" style="background: var(--ui-accent);">一键托管安装 (L1)</button>
+                  ` : ''}
+                  ${ext.installState === 'installed' && (ext.kind === 'lsp-server' || ext.kind === 'linter' || ext.kind === 'formatter') ? `
+                    <button type="button" data-restart="${ext.id}" class="py-1 px-2 rounded border text-[11px]" style="border-color: var(--ui-border);">重启服务</button>
+                    ${ext.id === 'lsp.css' ? `<button type="button" data-sim-broken="lsp.css" class="py-1 px-2 rounded border text-[11px]" style="border-color: var(--ui-err); color: var(--ui-err);">${ext.runtimeState === 'broken' ? '恢复正常' : '模拟崩溃 (Broken)'}</button>` : ''}
+                    ${ext.installTier.startsWith('L1') ? (state.confirmUninstallId === ext.id ? `
+                      <button type="button" data-confirm-uninstall="${ext.id}" class="py-1 px-2 rounded text-[11px]" style="background: var(--ui-err-soft); color: var(--ui-err);">确认卸载</button>
+                      <button type="button" data-cancel-uninstall="true" class="py-1 px-2 rounded border text-[11px]" style="border-color: var(--ui-border);">取消</button>
+                    ` : `<button type="button" data-ask-uninstall="${ext.id}" class="py-1 px-2 rounded border text-[11px] muted" style="border-color: var(--ui-border);">卸载</button>`) : ''}
+                  ` : ''}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderEditor() {
+      const tabsEl = document.getElementById('editor-tabs');
+      const actionsEl = document.getElementById('editor-quick-actions');
+      const bcEl = document.getElementById('editor-breadcrumb');
+      const bannerEl = document.getElementById('editor-banner');
+      const codeEl = document.getElementById('code-view');
+      const popEl = document.getElementById('editor-popover');
+
+      const tabs = [
+        { id: 'main.go', label: 'main.go', badge: 'Go' },
+        { id: 'build.zig', label: 'build.zig', badge: 'Zig' },
+        { id: 'styles.css', label: 'styles.css', badge: 'CSS' }
+      ];
+      if (state.externalTabOpen) {
+        tabs.push({ id: 'ext:fmt/print.go', label: '🔒 fmt/print.go', badge: '只读标准库', closable: true });
+      }
+
+      tabsEl.innerHTML = tabs.map(t => {
+        const active = state.activeTabId === t.id;
+        return `
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-t text-xs cursor-pointer border-b-2 transition" data-open-tab="${t.id}" style="background: ${active ? 'var(--ui-bg)' : 'transparent'}; border-color: ${active ? 'var(--ui-accent)' : 'transparent'}; color: ${active ? 'var(--ui-fg)' : 'var(--ui-muted)'};">
+            <span>${t.label}</span>
+            <span class="text-[9px] px-1 rounded" style="background: var(--ui-surface-2); color: var(--ui-muted);">${t.badge}</span>
+            ${t.closable ? `<button type="button" data-close-ext="true" class="ml-1 hover:opacity-100 opacity-60">×</button>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      actionsEl.innerHTML = '';
+      bannerEl.className = 'hidden';
+      popEl.className = 'hidden';
+
+      const cssExt = state.extensions.find(e => e.id === 'lsp.css');
+      const zigExt = state.extensions.find(e => e.id === 'lsp.zig');
+
+      if (state.activeTabId === 'main.go') {
+        bcEl.innerHTML = `<span>atelier-handoff › cmd › server › <strong style="color: var(--ui-fg);">main.go</strong> › main()</span><span>gopls v0.18.1 · Ready</span>`;
+        actionsEl.innerHTML = `<button type="button" id="btn-jump-stdlib" class="text-[11px] px-2 py-0.5 rounded font-medium" style="background: var(--ui-accent-soft); color: var(--ui-accent);">⌘+Click 跳转 fmt.Println</button>`;
+        codeEl.innerHTML = renderCodeLines([
+          `<span class="tok-kw">package</span> main`,
+          ``,
+          `<span class="tok-kw">import</span> <span class="tok-str">"fmt"</span>`,
+          ``,
+          `<span class="tok-kw">func</span> <span class="tok-fn">main</span>() {`,
+          `    <span class="tok-com">// 点击下方高亮符号，预览 LSP Hover 卡片并跳转到外部只读标准库</span>`,
+          `    <span id="sym-fmt-println" class="link-sym tok-fn" title="点击跳转到 /usr/local/go/src/fmt/print.go (只读)">fmt.Println</span>(<span class="tok-str">"Atelier v3.1 LSP Ready"</span>)`,
+          `}`
+        ]);
+        if (state.popoverMode === 'go-hover') {
+          popEl.className = 'mt-3 max-w-xl rounded-lg p-3 popover-card text-xs space-y-2';
+          popEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="code-font font-semibold" style="color: var(--tok-fn);">func fmt.Println(a ...any) (n int, err error)</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded" style="background: var(--ui-ok-soft); color: var(--ui-ok);">gopls</span>
+            </div>
+            <p class="m-0 muted leading-relaxed">Println formats using the default formats for its operands and writes to standard output. 定义位于外部标准库根目录（只读白名单已放行）。</p>
+            <div class="flex items-center gap-2 pt-0.5">
+              <button type="button" id="pop-jump-stdlib" class="px-2.5 py-1 rounded text-white text-[11px] font-medium" style="background: var(--ui-accent);">跳转外部只读定义 (fmt/print.go:314)</button>
+              <button type="button" data-close-pop="true" class="px-2 py-1 rounded border text-[11px] muted" style="border-color: var(--ui-border);">关闭提示</button>
+            </div>
+          `;
+        }
+      } else if (state.activeTabId === 'ext:fmt/print.go') {
+        bcEl.innerHTML = `<span class="code-font">🔒 /usr/local/go/src/fmt/<strong style="color: var(--ui-fg);">print.go</strong></span><span style="color: var(--ui-accent);">只读外部依赖 · GET /lsp/external-source</span>`;
+        bannerEl.className = 'px-3 py-1.5 text-xs border-b flex flex-wrap items-center justify-between gap-2 shrink-0';
+        bannerEl.style.background = 'var(--ui-accent-soft)';
+        bannerEl.style.borderColor = 'var(--ui-border)';
+        bannerEl.innerHTML = `
+          <span>🔒 <strong>外部只读源码</strong>（已通过 AllowedExternalReadRoots + realpath 复核，上限 1 MB，禁用保存与 didChange）</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-try-edit-ro" class="px-2 py-0.5 rounded border text-[11px]" style="border-color: var(--ui-border); background: var(--ui-surface);">测试编辑拦截</button>
+            <button type="button" data-open-tab="main.go" class="px-2 py-0.5 rounded text-[11px]" style="background: var(--ui-accent); color: #fff;">返回 main.go</button>
+          </div>
+        `;
+        codeEl.innerHTML = renderCodeLines([
+          `<span class="tok-com">// Copyright 2009 The Go Authors. Read-only external standard library view.</span>`,
+          `<span class="tok-kw">package</span> fmt`,
+          ``,
+          `<span class="tok-com">// Println formats using the default formats for its operands and writes to standard output.</span>`,
+          `<span class="tok-kw">func</span> <span class="tok-fn">Println</span>(a ...<span class="tok-type">any</span>) (n <span class="tok-type">int</span>, err <span class="tok-type">error</span>) {`,
+          `    <span class="tok-kw">return</span> <span class="tok-fn">Fprintln</span>(os.Stdout, a...)`,
+          `}`
+        ], 310, 314);
+      } else if (state.activeTabId === 'build.zig') {
+        const zlsReady = zigExt.installState === 'installed' && zigExt.enabled;
+        bcEl.innerHTML = `<span>atelier-handoff › <strong style="color: var(--ui-fg);">build.zig</strong> › build()</span><span>${state.largeFileFuse ? '大文件已熔断' : '层 1: shiki/core JS'} · ${zlsReady ? '层 2: zls Ready' : '层 2: 待安装'}</span>`;
+        actionsEl.innerHTML = `<button type="button" id="btn-toggle-fuse" class="text-[11px] px-2 py-0.5 rounded border" style="border-color: var(--ui-border); background: ${state.largeFileFuse ? 'var(--ui-warn-soft)' : 'transparent'}; color: ${state.largeFileFuse ? 'var(--ui-warn)' : 'var(--ui-fg)'};">${state.largeFileFuse ? '取消大文件熔断' : '模拟 >5000 行熔断'}</button>`;
+        if (!zlsReady) {
+          bannerEl.className = 'px-3 py-1.5 text-xs border-b flex flex-wrap items-center justify-between gap-2 shrink-0';
+          bannerEl.style.background = 'var(--ui-surface-2)';
+          bannerEl.style.borderColor = 'var(--ui-border)';
+          bannerEl.innerHTML = `
+            <span>✨ <strong>层 1 词法高亮已就绪</strong>（shiki/core JS 引擎，零 WASM，随 6 套主题同步）。安装 <strong>zls</strong> 可叠加层 2 语义类型提示。</span>
+            <button type="button" data-install="lsp.zig" class="px-2 py-0.5 rounded text-white text-[11px]" style="background: var(--ui-accent);">一键安装 zls (L1)</button>
+          `;
+        }
+        const plain = state.largeFileFuse;
+        const hintTarget = zlsReady ? `<span class="inlay-hint">: std.Build.ResolvedTarget</span>` : '';
+        const hintExe = zlsReady ? `<span class="inlay-hint">: *std.Build.Step.Compile</span>` : '';
+        codeEl.innerHTML = renderCodeLines(plain ? [
+          `// [大文件熔断生效：行数 > 5000 / 体积 > 300KB，跳过 Shiki 主线程分词以保证 60fps 流畅滚动]`,
+          `const std = @import("std");`,
+          ``,
+          `pub fn build(b: *std.Build) void {`,
+          `    const target = b.standardTargetOptions(.{});`,
+          `    const exe = b.addExecutable(.{ .name = "atelier-zig", .root_source_file = b.path("src/main.zig"), .target = target });`,
+          `    b.installArtifact(exe);`,
+          `}`
+        ] : [
+          `<span class="tok-com">// 层 1: shiki/core (JS Regex) 立即高亮；安装 zls 后下方自动出现层 2 语义类型提示</span>`,
+          `<span class="tok-kw">const</span> std = <span class="tok-fn">@import</span>(<span class="tok-str">"std"</span>);`,
+          ``,
+          `<span class="tok-kw">pub fn</span> <span class="tok-fn">build</span>(b: *<span class="tok-type">std.Build</span>) <span class="tok-type">void</span> {`,
+          `    <span class="tok-kw">const</span> target${hintTarget} = b.<span class="tok-fn">standardTargetOptions</span>(.{});`,
+          `    <span class="tok-kw">const</span> exe${hintExe} = b.<span class="tok-fn">addExecutable</span>(.{ .name = <span class="tok-str">"atelier-zig"</span>, .root_source_file = b.<span class="tok-fn">path</span>(<span class="tok-str">"src/main.zig"</span>), .target = target });`,
+          `    b.<span class="tok-fn">installArtifact</span>(exe);`,
+          `}`
+        ]);
+      } else if (state.activeTabId === 'styles.css') {
+        const isBroken = cssExt.runtimeState === 'broken';
+        const providerName = isBroken ? 'Monaco 内置 CSS Worker' : 'CSS LSP v4.10.0';
+        bcEl.innerHTML = `<span>atelier-handoff › src › <strong style="color: var(--ui-fg);">styles.css</strong> › .workbench-panel</span><span>语义提供方：${providerName} · 格式化：Prettier</span>`;
+        actionsEl.innerHTML = `
+          ${state.cssFixed ? `<button type="button" id="btn-reset-css" class="text-[11px] px-2 py-0.5 rounded border muted" style="border-color: var(--ui-border);">还原告警</button>` : ''}
+          <button type="button" data-sim-broken="lsp.css" class="text-[11px] px-2 py-0.5 rounded border" style="border-color: ${isBroken ? 'var(--ui-ok)' : 'var(--ui-err)'}; color: ${isBroken ? 'var(--ui-ok)' : 'var(--ui-err)'};">${isBroken ? '重启恢复 CSS LSP' : '模拟 CSS LSP 崩溃'}</button>
+        `;
+        if (isBroken) {
+          bannerEl.className = 'px-3 py-1.5 text-xs border-b flex flex-wrap items-center justify-between gap-2 shrink-0';
+          bannerEl.style.background = 'var(--ui-warn-soft)';
+          bannerEl.style.borderColor = 'var(--ui-warn)';
+          bannerEl.innerHTML = `
+            <span style="color: var(--ui-warn);">⚠ <strong>CSS LSP 进入 Broken 冷却态（60s）</strong> — MonacoModeCoordinator 已自动切回 <strong>Monaco 内置 CSS Worker</strong>，补全与诊断零中断。</span>
+            <button type="button" data-sim-broken="lsp.css" class="px-2 py-0.5 rounded text-[11px]" style="background: var(--ui-surface); color: var(--ui-fg); border: 1px solid var(--ui-border);">立即重启恢复</button>
+          `;
+        }
+        const propLine = state.cssFixed
+          ? `    <span class="tok-fn">color</span>: <span class="tok-num">#5b8cff</span>; <span class="tok-com">/* ✓ 已通过 ${providerName} 一键修复 */</span>`
+          : `    <span id="sym-css-warn" class="squiggle-warn tok-fn" title="点击打开 Quick Fix">colr</span>: <span class="tok-num">#5b8cff</span>; <span class="tok-com">/* ← 点击波浪线触发 Quick Fix */</span>`;
+        codeEl.innerHTML = renderCodeLines([
+          `<span class="tok-type">.workbench-panel</span> {`,
+          `    <span class="tok-fn">display</span>: flex;`,
+          `    <span class="tok-fn">background</span>: <span class="tok-fn">var</span>(--ui-surface);`,
+          propLine,
+          `}`
+        ]);
+        if (!state.cssFixed && state.popoverMode === 'css-fix') {
+          popEl.className = 'mt-3 max-w-xl rounded-lg p-3 popover-card text-xs space-y-2';
+          popEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span style="color: var(--ui-warn);">⚠ Unknown property: <strong class="code-font">colr</strong></span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded" style="background: ${isBroken ? 'var(--ui-warn-soft)' : 'var(--ui-ok-soft)'}; color: ${isBroken ? 'var(--ui-warn)' : 'var(--ui-ok)'};">${providerName}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-apply-css-fix" class="px-2.5 py-1 rounded text-white text-[11px] font-medium" style="background: var(--ui-accent);">💡 Quick Fix: 替换为 color</button>
+              <button type="button" data-close-pop="true" class="px-2 py-1 rounded border text-[11px] muted" style="border-color: var(--ui-border);">忽略</button>
+            </div>
+          `;
+        }
+      }
+
+      renderDrawer();
+      renderStatusBar();
+    }
+
+    function renderCodeLines(lines, startLine = 1, highlightLine = null) {
+      return lines.map((html, idx) => {
+        const ln = startLine + idx;
+        const hl = highlightLine === ln ? 'background: var(--ui-accent-soft);' : '';
+        return `
+          <div class="code-line flex items-start px-1 rounded" style="${hl}">
+            <span class="w-10 shrink-0 text-right pr-3 select-none muted text-[11px]">${ln}</span>
+            <div class="flex-1 whitespace-pre">${html || '&nbsp;'}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDrawer() {
+      const drawer = document.getElementById('bottom-drawer');
+      const body = document.getElementById('drawer-body');
+      const probCount = state.cssFixed ? 0 : 1;
+      document.getElementById('problems-count').textContent = String(probCount);
+      document.getElementById('sb-problems-label').textContent = probCount === 0 ? '0 问题' : `${probCount} 警告`;
+      document.getElementById('sb-problems-dot').style.background = probCount === 0 ? 'var(--ui-ok)' : 'var(--ui-warn)';
+      document.getElementById('btn-toggle-drawer-inline').textContent = state.drawerOpen ? '收起实时日志' : '查看实时日志';
+
+      drawer.classList.toggle('hidden', !state.drawerOpen);
+      document.querySelectorAll('.drawer-tab').forEach(btn => {
+        const active = btn.dataset.drawerTab === state.drawerTab;
+        btn.style.background = active ? 'var(--ui-accent-soft)' : 'transparent';
+        btn.style.color = active ? 'var(--ui-accent)' : 'var(--ui-muted)';
+      });
+
+      if (!state.drawerOpen) return;
+
+      if (state.drawerTab === 'logs') {
+        body.innerHTML = state.logs.map(l => {
+          const fg = l.tone === 'ok' ? 'var(--ui-ok)' : l.tone === 'warn' ? 'var(--ui-warn)' : l.tone === 'err' ? 'var(--ui-err)' : 'var(--ui-accent)';
+          return `<div class="flex items-start gap-2"><span class="muted shrink-0">${l.time}</span><span class="shrink-0 font-semibold" style="color: ${fg};">[${l.tag}]</span><span>${l.msg}</span></div>`;
+        }).join('');
+      } else {
+        const cssExt = state.extensions.find(e => e.id === 'lsp.css');
+        const src = cssExt.runtimeState === 'broken' ? 'Monaco 内置 CSS Worker' : 'lsp.css';
+        body.innerHTML = probCount === 0
+          ? `<div class="muted py-2">✓ 当前工作区无诊断问题</div>`
+          : `<div class="flex items-center justify-between py-1 px-2 rounded cursor-pointer" data-open-tab="styles.css" style="background: var(--ui-warn-soft); color: var(--ui-warn);"><span>⚠ styles.css:4 — Unknown property: 'colr' (${src})</span><span class="underline">点击定位</span></div>`;
+      }
+    }
+
+    function renderStatusBar() {
+      const sbFile = document.getElementById('sb-file');
+      const sbL1 = document.getElementById('sb-layer1');
+      const sbL2 = document.getElementById('sb-layer2');
+      const sbFmt = document.getElementById('sb-formatter-btn');
+      const cssExt = state.extensions.find(e => e.id === 'lsp.css');
+      const zigExt = state.extensions.find(e => e.id === 'lsp.zig');
+
+      sbFile.textContent = state.activeTabId === 'ext:fmt/print.go' ? '🔒 fmt/print.go (只读)' : state.activeTabId;
+      sbFmt.textContent = state.formatOnSave ? 'Fmt: Prettier ✓' : 'Fmt: Prettier (手动)';
+
+      if (state.activeTabId === 'build.zig') {
+        sbL1.textContent = state.largeFileFuse ? '层 1: 大文件已熔断' : '层 1: shiki/core (JS)';
+        sbL2.textContent = zigExt.installState === 'installed' ? '层 2: zls Ready' : '层 2: zls 未安装';
+        sbL2.style.background = zigExt.installState === 'installed' ? 'var(--ui-ok-soft)' : 'var(--ui-surface)';
+        sbL2.style.color = zigExt.installState === 'installed' ? 'var(--ui-ok)' : 'var(--ui-muted)';
+      } else if (state.activeTabId === 'styles.css') {
+        sbL1.textContent = '层 1: Monaco Monarch';
+        if (cssExt.runtimeState === 'broken') {
+          sbL2.textContent = '层 2: CSS Broken → 内置 Worker';
+          sbL2.style.background = 'var(--ui-warn-soft)';
+          sbL2.style.color = 'var(--ui-warn)';
+        } else {
+          sbL2.textContent = '层 2: CSS LSP Ready';
+          sbL2.style.background = 'var(--ui-ok-soft)';
+          sbL2.style.color = 'var(--ui-ok)';
+        }
+      } else {
+        sbL1.textContent = '层 1: Monaco Monarch';
+        sbL2.textContent = state.activeTabId === 'ext:fmt/print.go' ? '层 2: gopls (外部只读)' : '层 2: gopls Ready';
+        sbL2.style.background = 'var(--ui-ok-soft)';
+        sbL2.style.color = 'var(--ui-ok)';
+      }
+    }
+
+    function renderScenarioBar() {
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.scenario === state.activeScenario);
+      });
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.classList.toggle('pill-active', btn.dataset.themeBtn === state.theme);
+      });
+      document.getElementById('ux-callout-text').textContent = SCENARIO_NOTES[state.activeScenario] || '';
+    }
+
+    function applyScenario(id) {
+      state.activeScenario = id;
+      state.sidebarView = 'extensions';
+      if (id === 'install') {
+        state.filter = 'recommended';
+        state.expandedExtId = 'lsp.ruff';
+        state.activeTabId = 'main.go';
+        state.popoverMode = 'go-hover';
+      } else if (id === 'fallback-jdk') {
+        state.filter = 'all';
+        state.expandedExtId = 'lsp.java';
+      } else if (id === 'external-def') {
+        state.filter = 'all';
+        state.expandedExtId = 'lsp.go';
+        state.externalTabOpen = true;
+        state.activeTabId = 'ext:fmt/print.go';
+        pushLog('EXT-READ', 'AllowedExternalReadRoots 放行 /usr/local/go/src/fmt/print.go (readOnly: true)', 'ok');
+      } else if (id === 'shiki') {
+        state.filter = 'all';
+        state.expandedExtId = 'lsp.zig';
+        state.activeTabId = 'build.zig';
+      } else if (id === 'broken') {
+        state.filter = 'lsp';
+        state.expandedExtId = 'lsp.css';
+        state.activeTabId = 'styles.css';
+        state.cssFixed = false;
+        state.popoverMode = 'css-fix';
+        const cssExt = state.extensions.find(e => e.id === 'lsp.css');
+        cssExt.runtimeState = 'broken';
+        pushLog('COORD', 'lsp.css 进入 broken (60s 冷却) → Monaco 内置 CSS Worker 自动接管', 'warn');
+        showToast('已模拟 CSS LSP 崩溃：内置 Worker 自动接管', 'warn');
+      } else if (id === 'slots') {
+        state.filter = 'dap';
+        state.expandedExtId = 'dap.codelldb';
+        pushLog('SLOTS', '已切换至统一多工具视图：左侧已预留 Run & Debug (DAP) 槽位，扩展页支持 Linter / Formatter / DAP 分类', 'info');
+      }
+      renderAll();
+    }
+
+    function renderAll() {
+      document.documentElement.setAttribute('data-theme', state.theme);
+      renderActivityBar();
+      renderScenarioBar();
+      renderExtensions();
+      renderEditor();
+    }
+
+    document.addEventListener('click', (e) => {
+      const target = e.target.closest('[data-scenario], [data-theme-btn], [data-filter], [data-toggle-expand], [data-toggle-enable], [data-set-scope], [data-timeout-step], [data-java-os], [data-copy-cmd], [data-recheck-java], [data-install], [data-restart], [data-sim-broken], [data-ask-uninstall], [data-confirm-uninstall], [data-cancel-uninstall], [data-open-tab], [data-close-ext], [data-close-pop], [data-drawer-tab], [data-open-debug-slot], #btn-jump-stdlib, #pop-jump-stdlib, #sym-fmt-println, #btn-try-edit-ro, #btn-toggle-fuse, #sym-css-warn, #btn-apply-css-fix, #btn-reset-css, #btn-toggle-drawer-inline, #btn-close-drawer, #sb-problems-btn, #sb-logs-btn, #sb-formatter-btn, #sb-dap-btn, #act-files, #act-ext, #act-debug, #btn-back-to-ext, #btn-dap-trust-preview');
+      if (!target) return;
+
+      if (target.dataset.scenario) { applyScenario(target.dataset.scenario); return; }
+      if (target.dataset.themeBtn) {
+        state.theme = target.dataset.themeBtn;
+        pushLog('THEME', `切换至 ${state.theme} 主题，buildMonacoThemeData(palette) 同步更新 Shiki Token 映射`, 'info');
+        renderAll();
+        showToast('已切换主题，Shiki 与 Monaco 语义色同步更新', 'info');
+        return;
+      }
+      if (target.dataset.filter) { state.filter = target.dataset.filter; renderExtensions(); return; }
+      if (target.dataset.toggleEnable) {
+        e.stopPropagation();
+        const ext = state.extensions.find(x => x.id === target.dataset.toggleEnable);
+        if (ext) {
+          ext.enabled = !ext.enabled;
+          pushLog('SCOPE', `${ext.id} 已${ext.enabled ? '启用' : '停用'}`, 'info');
+          showToast(`${ext.name} 已${ext.enabled ? '启用' : '停用'}`, 'info');
+          renderAll();
+        }
+        return;
+      }
+      if (target.dataset.toggleExpand) {
+        state.expandedExtId = state.expandedExtId === target.dataset.toggleExpand ? null : target.dataset.toggleExpand;
+        renderExtensions();
+        return;
+      }
+      if (target.dataset.setScope) {
+        const [id, sc] = target.dataset.setScope.split(':');
+        const ext = state.extensions.find(x => x.id === id);
+        if (ext) {
+          ext.scope = sc;
+          pushLog('SCOPE', `${ext.id} 作用域更新为 ${sc}`, 'ok');
+          showToast(`已更新 ${ext.name} 作用域配置`, 'ok');
+          renderExtensions();
+        }
+        return;
+      }
+      if (target.dataset.timeoutStep) {
+        const [id, delta] = target.dataset.timeoutStep.split(':');
+        const ext = state.extensions.find(x => x.id === id);
+        if (ext) {
+          ext.initTimeoutMs = Math.max(5000, Math.min(120000, ext.initTimeoutMs + Number(delta)));
+          pushLog('CONFIG', `向 ${ext.id} 发送 workspace/didChangeConfiguration (timeout=${ext.initTimeoutMs}ms)`, 'ok');
+          showToast(`已热推 ${ext.name} 超时配置: ${ext.initTimeoutMs}ms`, 'ok');
+          renderExtensions();
+          renderDrawer();
+        }
+        return;
+      }
+      if (target.dataset.javaOs) { state.javaOs = target.dataset.javaOs; renderExtensions(); return; }
+      if (target.dataset.copyCmd) { copyTextSafe(target.dataset.copyCmd); return; }
+      if (target.dataset.recheckJava) {
+        const java = state.extensions.find(x => x.id === 'lsp.java');
+        java.installState = 'installed';
+        java.installTier = '系统 PATH (JDK 21)';
+        java.runtimeState = 'ready';
+        pushLog('PROBE', '重新检测发现 JDK 21 → prepareSpawn 隔离 -data 目录，jdtls 热启 Ready', 'ok');
+        showToast('检测到 JDK 21，Eclipse JDT.LS 已热启动（60s 冷启保护）', 'ok');
+        renderAll();
+        return;
+      }
+      if (target.dataset.install) { startInstall(target.dataset.install); return; }
+      if (target.dataset.restart) {
+        const ext = state.extensions.find(x => x.id === target.dataset.restart);
+        if (ext) {
+          ext.runtimeState = 'ready';
+          pushLog('LSP', `手动重启 ${ext.id} 完成 (Ready)`, 'ok');
+          showToast(`已重启 ${ext.name}`, 'ok');
+          renderAll();
+        }
+        return;
+      }
+      if (target.dataset.simBroken) {
+        const ext = state.extensions.find(x => x.id === target.dataset.simBroken);
+        if (ext) {
+          ext.runtimeState = ext.runtimeState === 'broken' ? 'ready' : 'broken';
+          pushLog('COORD', ext.runtimeState === 'broken' ? 'lsp.css 进入 broken 冷却 → 内置 Worker 接管' : 'lsp.css 已恢复 Ready → 重新接管样式能力', ext.runtimeState === 'broken' ? 'warn' : 'ok');
+          showToast(ext.runtimeState === 'broken' ? 'CSS LSP 进入 Broken，内置 Worker 自动接管' : 'CSS LSP 已重启恢复并重新接管', ext.runtimeState === 'broken' ? 'warn' : 'ok');
+          renderAll();
+        }
+        return;
+      }
+      if (target.dataset.askUninstall) { state.confirmUninstallId = target.dataset.askUninstall; renderExtensions(); return; }
+      if (target.dataset.cancelUninstall) { state.confirmUninstallId = null; renderExtensions(); return; }
+      if (target.dataset.confirmUninstall) { uninstallExt(target.dataset.confirmUninstall); return; }
+      if (target.dataset.closeExt) {
+        e.stopPropagation();
+        state.externalTabOpen = false;
+        if (state.activeTabId === 'ext:fmt/print.go') state.activeTabId = 'main.go';
+        renderEditor();
+        return;
+      }
+      if (target.dataset.openTab) {
+        state.activeTabId = target.dataset.openTab;
+        if (target.dataset.openTab === 'styles.css' && !state.cssFixed) state.popoverMode = 'css-fix';
+        renderEditor();
+        return;
+      }
+      if (target.dataset.closePop) { state.popoverMode = null; renderEditor(); return; }
+      if (target.dataset.drawerTab) { state.drawerTab = target.dataset.drawerTab; renderDrawer(); return; }
+      if (target.dataset.openDebugSlot || target.id === 'act-debug' || target.id === 'sb-dap-btn') {
+        state.sidebarView = 'debug';
+        state.activeScenario = 'slots';
+        renderAll();
+        return;
+      }
+      if (target.id === 'act-ext' || target.id === 'btn-back-to-ext') {
+        state.sidebarView = 'extensions';
+        renderAll();
+        return;
+      }
+      if (target.id === 'btn-dap-trust-preview') {
+        pushLog('DAP-TRUST', 'M7 安全门禁预览：首次执行 .vscode/launch.json 或 SHA-256 变更时，必须弹窗明文审批 program/env/preLaunchTask', 'warn');
+        showToast('M7 安全门禁：执行 launch.json 前须经用户明文审批配置指纹', 'warn');
+        state.drawerOpen = true;
+        state.drawerTab = 'logs';
+        renderDrawer();
+        return;
+      }
+      if (target.id === 'sb-formatter-btn') {
+        state.formatOnSave = !state.formatOnSave;
+        pushLog('FMT', `Prettier Format on Save 已${state.formatOnSave ? '开启（800ms 超时保护）' : '切为手动格式化'}`, 'info');
+        showToast(`Prettier 保存格式化已${state.formatOnSave ? '开启' : '关闭'}`, 'info');
+        renderStatusBar();
+        renderDrawer();
+        return;
+      }
+      if (target.id === 'btn-jump-stdlib' || target.id === 'pop-jump-stdlib') {
+        state.externalTabOpen = true;
+        state.activeTabId = 'ext:fmt/print.go';
+        state.activeScenario = 'external-def';
+        pushLog('EXT-READ', 'AllowedExternalReadRoots 放行 /usr/local/go/src/fmt/print.go (readOnly: true)', 'ok');
+        showToast('已通过外部只读白名单路由打开标准库 fmt/print.go', 'ok');
+        renderAll();
+        return;
+      }
+      if (target.id === 'sym-fmt-println') { state.popoverMode = 'go-hover'; renderEditor(); return; }
+      if (target.id === 'btn-try-edit-ro') {
+        pushLog('SEC', '已拦截对外部只读 Tab (fmt/print.go) 的写入与 didChange 请求', 'warn');
+        showToast('外部标准库 Tab 已锁定只读（readOnly: true），禁止保存与 didChange', 'warn');
+        renderDrawer();
+        return;
+      }
+      if (target.id === 'btn-toggle-fuse') {
+        state.largeFileFuse = !state.largeFileFuse;
+        pushLog('SHIKI', state.largeFileFuse ? '触发 >5000 行大文件熔断，跳过 Shiki 主线程分词' : '恢复 shiki/core JS 引擎分词高亮', 'info');
+        showToast(state.largeFileFuse ? '已触发 >5000 行大文件熔断' : '已恢复 Shiki JS 引擎分词高亮', 'info');
+        renderEditor();
+        return;
+      }
+      if (target.id === 'sym-css-warn') { state.popoverMode = 'css-fix'; renderEditor(); return; }
+      if (target.id === 'btn-apply-css-fix') {
+        state.cssFixed = true;
+        state.popoverMode = null;
+        const cssExt = state.extensions.find(e => e.id === 'lsp.css');
+        const src = cssExt.runtimeState === 'broken' ? 'Monaco 内置 CSS Worker' : 'CSS LSP';
+        pushLog('FIX', `通过 ${src} 执行 Quick Fix：colr → color`, 'ok');
+        showToast(`已通过 ${src} 修复为 color`, 'ok');
+        renderEditor();
+        return;
+      }
+      if (target.id === 'btn-reset-css') { state.cssFixed = false; state.popoverMode = 'css-fix'; renderEditor(); return; }
+      if (target.id === 'btn-toggle-drawer-inline' || target.id === 'sb-logs-btn') {
+        state.drawerOpen = !state.drawerOpen;
+        state.drawerTab = 'logs';
+        renderDrawer();
+        return;
+      }
+      if (target.id === 'sb-problems-btn') { state.drawerOpen = true; state.drawerTab = 'problems'; renderDrawer(); return; }
+      if (target.id === 'btn-close-drawer') { state.drawerOpen = false; renderDrawer(); return; }
+      if (target.id === 'act-files') { showToast('当前演示聚焦统一工具扩展（LSP / Linter / Formatter / DAP）', 'info'); return; }
+    });
+
+    document.getElementById('ext-search').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderExtensions();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

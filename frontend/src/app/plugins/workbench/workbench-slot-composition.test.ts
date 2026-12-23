@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase 1 宿主工作台槽位混用底座的契约、状态生命周期、跨插件总线与静态守卫。
  * @implementation 覆盖 shared schema、CrossPluginBus 降级语义、atelier.terminal 内置适配器、WorkbenchNavigationStore 导航栈与热卸载回退、Surface hostGroup 分组，以及 CSS 类名/Token/表单控件静态守卫。
- * @updated 2026-12-20T19:35:00-08:00
+ * @updated 2026-12-20T23:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +43,13 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../..');
 
 describe('Phase 1 shared plugin slot & surface contracts', () => {
   it('exposes the 4 new workbench host slots, icons, and ide-main hostGroup', () => {
-    for (const slot of ['session-topbar', 'ide-sidebar', 'ide-main', 'ide-bottom-panel'] as const) {
+    for (const slot of [
+      'session-topbar',
+      'ide-header-actions',
+      'ide-sidebar',
+      'ide-main',
+      'ide-bottom-panel',
+    ] as const) {
       assert.ok(pluginSlotIds.includes(slot), `missing slot ${slot}`);
     }
     for (const icon of ['code-2', 'search', 'git-branch', 'panel-bottom'] as const) {
@@ -82,6 +88,14 @@ describe('Phase 1 shared plugin slot & surface contracts', () => {
       order: 10,
     });
     assert.equal(topbarSlot.success, true);
+
+    const headerActionsSlot = externalSlotSchema.safeParse({
+      id: 'quick-open',
+      slot: 'ide-header-actions',
+      title: 'Quick Open',
+      order: 10,
+    });
+    assert.equal(headerActionsSlot.success, true);
 
     const ideSurface = externalSurfaceSchema.safeParse({
       id: 'editor',
@@ -728,6 +742,151 @@ describe('Review regression guards (deferred stub, multi-segment disambiguation,
     assert.deepEqual(
       surfaces.getDockSnapshot().tabs.map((tab) => tab.key),
       [dockKey],
+    );
+  });
+});
+
+describe('Batch P0-1 generic host sdk.ui.focusSlot contract & business-agnostic redline', () => {
+  it('wires generic focusSlot in trusted-loader without introducing domain-specific concepts in frontend/src/app/plugins/', () => {
+    const loaderSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'frontend/src/app/plugins/host-sdk/trusted-loader.ts'),
+      'utf8',
+    );
+    assert.ok(
+      loaderSrc.includes('focusSlot: (slot:'),
+      'trusted-loader.ts must implement sdk.ui.focusSlot',
+    );
+    assert.ok(
+      loaderSrc.includes('setBottomPanelOpen(true)'),
+      'focusSlot must open ide-bottom-panel when focused',
+    );
+    assert.ok(
+      loaderSrc.includes('setSidebarOpen(true)'),
+      'focusSlot must expand ide-sidebar when focused',
+    );
+    // §5.1 host business-agnostic redline: no code-explorer or problems business names hardcoded in loader
+    assert.equal(loaderSrc.includes('code-explorer-ide'), false);
+    assert.equal(loaderSrc.includes("'problems'"), false);
+  });
+
+  it('activates ide-bottom-panel and ide-sidebar slots cleanly via WorkbenchNavigationStore', () => {
+    const store = new WorkbenchNavigationStore({ persist: false });
+    store.setBottomPanelOpen(false);
+    store.setSidebarOpen(false);
+
+    store.setActiveBottomPanelKey(buildSlotItemKey('community.sample', 'panel-a'));
+    store.setBottomPanelOpen(true);
+    assert.equal(store.getSnapshot().bottomPanelOpen, true);
+    assert.equal(store.getSnapshot().activeBottomPanelKey, 'community.sample:panel-a');
+
+    store.setActiveSidebarKey(buildSlotItemKey('community.sample', 'sidebar-a'));
+    store.setSidebarOpen(true);
+    assert.equal(store.getSnapshot().sidebarOpen, true);
+    assert.equal(store.getSnapshot().activeSidebarKey, 'community.sample:sidebar-a');
+  });
+});
+
+describe('resolveWorkbenchProjectSwitchTarget', () => {
+  it('picks the latest non-archived session for target project or falls back to draft', async () => {
+    const { resolveWorkbenchProjectSwitchTarget } = await import('./workbench-host-frame');
+    const sessions = [
+      {
+        id: 's-archived',
+        projectId: 'p2',
+        status: 'archived' as const,
+        updatedAt: '2026-12-22T05:00:00Z',
+      },
+      {
+        id: 's-old',
+        projectId: 'p2',
+        status: 'active' as const,
+        updatedAt: '2026-12-22T01:00:00Z',
+      },
+      {
+        id: 's-new',
+        projectId: 'p2',
+        status: 'active' as const,
+        updatedAt: '2026-12-22T04:00:00Z',
+      },
+      { id: 's-p1', projectId: 'p1', status: 'active' as const, updatedAt: '2026-12-22T06:00:00Z' },
+    ];
+    assert.deepEqual(resolveWorkbenchProjectSwitchTarget('p2', sessions), {
+      kind: 'session',
+      sessionId: 's-new',
+    });
+    assert.deepEqual(resolveWorkbenchProjectSwitchTarget('p3', sessions), {
+      kind: 'draft',
+      projectId: 'p3',
+    });
+  });
+});
+
+describe('Workbench right-side Agent chat sidebar state & shortcut', () => {
+  it('manages agentSidebarOpen and clamped agentSidebarWidthPx in WorkbenchNavigationStore', async () => {
+    const mod = await import('./workbench-navigation-store');
+    const store = new mod.WorkbenchNavigationStore({ persist: false });
+    assert.equal(store.getSnapshot().agentSidebarOpen, true);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.DEFAULT_WORKBENCH_AGENT_WIDTH);
+
+    store.toggleAgentSidebar();
+    assert.equal(store.getSnapshot().agentSidebarOpen, false);
+
+    store.setAgentSidebarOpen(true);
+    assert.equal(store.getSnapshot().agentSidebarOpen, true);
+
+    store.setAgentSidebarWidth(120);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.MIN_WORKBENCH_AGENT_WIDTH);
+
+    store.setAgentSidebarWidth(9999);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, mod.MAX_WORKBENCH_AGENT_WIDTH);
+
+    store.setAgentSidebarWidth(460);
+    assert.equal(store.getSnapshot().agentSidebarWidthPx, 460);
+  });
+
+  it('matches Cmd/Ctrl+Alt+B to toggle-agent-sidebar only in workbench mode', async () => {
+    const { matchWorkbenchShortcut } = await import('./use-workbench-keymap');
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+        },
+        'workbench',
+      ),
+      'toggle-agent-sidebar',
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: false,
+          metaKey: true,
+          shiftKey: false,
+        },
+        'workbench',
+      ),
+      'toggle-agent-sidebar',
+    );
+    assert.equal(
+      matchWorkbenchShortcut(
+        {
+          code: 'KeyB',
+          key: 'b',
+          altKey: true,
+          ctrlKey: true,
+          metaKey: false,
+          shiftKey: false,
+        },
+        'chat',
+      ),
+      null,
     );
   });
 });

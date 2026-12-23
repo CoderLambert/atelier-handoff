@@ -1,9 +1,11 @@
 /**
  * @file 通用项目级隔离状态分桶 Store（按 projectId / global 隔离并在插件卸载时确定性释放）。
  * @implementation 供 Code Explorer IDE 的问题/引用面板与工作区搜索面板复用，避免跨项目切换时状态串台或误清目标项目缓存。
- * @updated 2026-12-20T20:33:00-08:00
+ * @updated 2026-12-22T07:18:00-08:00
  */
-import { scopeKey } from './types';
+export function scopeKey(projectId: string | null): string {
+  return projectId ? `project:${projectId}` : 'global';
+}
 
 export type ProjectScopeListener<T> = (changedScope: string, next: T) => void;
 

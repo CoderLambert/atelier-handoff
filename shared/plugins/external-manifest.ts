@@ -1,7 +1,7 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
  * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-20T19:20:00-08:00
+ * @updated 2026-12-22T07:18:00-08:00
  */
 import { z } from 'zod';
 import {
@@ -18,6 +18,7 @@ import {
   TRUSTED_HOST_ONLY_PERMISSION_SET,
   type PluginManifest,
 } from './types.js';
+import { pluginEditorExtensionContributionSchema } from '../editor-extensions/contributions.js';
 import { pluginIdSchema } from './preferences.js';
 import {
   atelierEngineRangeSchema,
@@ -229,6 +230,7 @@ export const externalPluginManifestSchema = z
         commands: z.array(externalCommandSchema).max(32).optional(),
         slashCommands: z.array(externalSlashCommandSchema).max(16).optional(),
         agentHooks: z.array(externalAgentHookSchema).max(8).optional(),
+        editorExtensions: z.array(pluginEditorExtensionContributionSchema).max(16).optional(),
       })
       .default({}),
   })
@@ -427,6 +429,7 @@ export function toRuntimePluginManifest(installed: InstalledExternalPlugin): Plu
       commands: manifest.contributes.commands,
       slashCommands: manifest.contributes.slashCommands,
       agentHooks: manifest.contributes.agentHooks,
+      editorExtensions: manifest.contributes.editorExtensions,
     },
   };
 }

@@ -374,7 +374,12 @@ test('installer.uninstall: stops running worker before clearData=true and preser
 
     // Case 2: clearData: false while worker is running preserves plugin-data
     installProbePlugin('community.probe-keep');
-    const keepRes = (await workerHost.call('community.probe-keep', 'write', {}, { projectId: 'p1' })) as {
+    const keepRes = (await workerHost.call(
+      'community.probe-keep',
+      'write',
+      {},
+      { projectId: 'p1' },
+    )) as {
       dataDir: string;
     };
     await installer.uninstall('community.probe-keep', { clearData: false });

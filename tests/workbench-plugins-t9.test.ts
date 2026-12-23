@@ -652,8 +652,14 @@ test('T9: updateAllLocal batch-updates modified local plugins across restarts wh
     assert.deepEqual(byId.get('community.local-beta')?.addedPermissions, ['network']);
 
     // Verify DB state matches: alpha upgraded to 2.0.0, beta remained at 1.0.0.
-    assert.equal(store.plugins.getInstalledRecord('community.local-alpha')?.manifest.version, '2.0.0');
-    assert.equal(store.plugins.getInstalledRecord('community.local-beta')?.manifest.version, '1.0.0');
+    assert.equal(
+      store.plugins.getInstalledRecord('community.local-alpha')?.manifest.version,
+      '2.0.0',
+    );
+    assert.equal(
+      store.plugins.getInstalledRecord('community.local-beta')?.manifest.version,
+      '1.0.0',
+    );
   } finally {
     store.close();
     await rm(dir, { recursive: true, force: true });

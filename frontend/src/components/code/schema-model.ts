@@ -217,7 +217,8 @@ function extractConstraints(schema: RawSchema): string[] {
   if (typeof schema.maxItems === 'number') out.push(`maxItems: ${schema.maxItems}`);
   if (schema.uniqueItems === true) out.push('unique');
   if (typeof schema.pattern === 'string') {
-    const trimmed = schema.pattern.length > 36 ? `${schema.pattern.slice(0, 33)}...` : schema.pattern;
+    const trimmed =
+      schema.pattern.length > 36 ? `${schema.pattern.slice(0, 33)}...` : schema.pattern;
     out.push(`/${trimmed}/`);
   }
   return out;
@@ -267,9 +268,17 @@ function extractChildren(
       budget.remaining -= 1;
       const mapKeyPath = `${pathPrefix}.__map__`;
       children.push(
-        buildFieldNode('<key>', schema.additionalProperties, mapKeyPath, depth + 1, ancestors, budget, {
-          isMapKey: true,
-        }),
+        buildFieldNode(
+          '<key>',
+          schema.additionalProperties,
+          mapKeyPath,
+          depth + 1,
+          ancestors,
+          budget,
+          {
+            isMapKey: true,
+          },
+        ),
       );
     } else {
       truncatedCount += 1;
@@ -335,7 +344,11 @@ function buildFieldNode(
   depth: number,
   ancestors: WeakSet<object>,
   budget: NodeBudget,
-  flags: { readonly required?: boolean; readonly isMapKey?: boolean; readonly isBranch?: boolean } = {},
+  flags: {
+    readonly required?: boolean;
+    readonly isMapKey?: boolean;
+    readonly isBranch?: boolean;
+  } = {},
 ): SchemaFieldNode {
   if (!isRecord(rawProp)) {
     return {
@@ -353,7 +366,8 @@ function buildFieldNode(
   const resolved = isCyclic ? rawProp : mergeAllOf(rawProp, new WeakSet<object>([rawProp]));
   const { typeLabel, nullable } = resolveTypeInfo(resolved, new WeakSet<object>(), 0);
   const format = typeof resolved.format === 'string' ? resolved.format : undefined;
-  const description = typeof resolved.description === 'string' ? resolved.description.trim() : undefined;
+  const description =
+    typeof resolved.description === 'string' ? resolved.description.trim() : undefined;
   const enumValues = Array.isArray(resolved.enum)
     ? resolved.enum.slice(0, 12).map((item) => formatScalar(item))
     : undefined;
@@ -412,14 +426,24 @@ export function normalizeSchemaToTree(input: unknown): NormalizedSchemaDocument 
   if (!isRecord(parsed)) return null;
 
   const resolvedRoot = mergeAllOf(parsed, new WeakSet<object>([parsed]));
-  const { typeLabel: rootTypeLabel, nullable } = resolveTypeInfo(resolvedRoot, new WeakSet<object>(), 0);
+  const { typeLabel: rootTypeLabel, nullable } = resolveTypeInfo(
+    resolvedRoot,
+    new WeakSet<object>(),
+    0,
+  );
   const rootFormat = typeof resolvedRoot.format === 'string' ? resolvedRoot.format : undefined;
   const rootDescription =
     typeof resolvedRoot.description === 'string' ? resolvedRoot.description.trim() : undefined;
 
   const ancestors = new WeakSet<object>([parsed]);
   const budget: NodeBudget = { remaining: MAX_TOTAL_SCHEMA_NODES };
-  const { children: nodes, truncatedCount } = extractChildren(resolvedRoot, '$', 0, ancestors, budget);
+  const { children: nodes, truncatedCount } = extractChildren(
+    resolvedRoot,
+    '$',
+    0,
+    ancestors,
+    budget,
+  );
 
   return {
     rootTypeLabel: nullable ? `${rootTypeLabel} | null` : rootTypeLabel,

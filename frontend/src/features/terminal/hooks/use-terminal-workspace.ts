@@ -1,7 +1,7 @@
 /**
- * @file 编排终端面板的显式创建、选择与关闭。
- * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图，失败重试沿用同一终端身份。
- * @updated 2026-11-26T01:00:00+08:00
+ * @file 编排终端面板的显式创建、空态自动创建、选择与关闭。
+ * @implementation 绑定点击时的运行时和会话目录，列表加载后消费一次启动意图或按作用域自动创建默认终端；用户主动关闭最后一个终端后记录空态防复活，失败时止损重试并沿用同一终端身份。
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import { useEffect, useRef, useState } from 'react';
 import type { TerminalRecord } from '@shared/terminal';
@@ -16,9 +16,14 @@ import {
   reconcileTerminalClients,
 } from '../terminal-client';
 import {
+  buildTerminalAutoCreateScopeKey,
+  INITIAL_TERMINAL_AUTO_CREATE_STATE,
   observeTerminalSelectionRuntime,
   selectTerminal,
+  shouldAutoCreateTerminal,
+  terminalAutoCreateReducer,
   useTerminalSelection,
+  type TerminalAutoCreateState,
 } from '../terminal-ui-state';
 
 export interface TerminalLaunchIntent {
@@ -33,6 +38,8 @@ export interface TerminalScope {
   projectId: string;
   expectedWorkspaceId: string | null;
   canCreate: boolean;
+  visible?: boolean;
+  autoCreateWhenEmpty?: boolean;
 }
 export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaunchIntent) {
   const capabilities = useTerminalCapabilities();
@@ -49,6 +56,17 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
   const pending = useRef(false);
   const consumed = useRef<string | undefined>(undefined);
   const mounted = useRef(true);
+  const visible = scope.visible === true;
+  const autoCreateEnabled = scope.autoCreateWhenEmpty === true;
+  const autoScopeKey = buildTerminalAutoCreateScopeKey({
+    runtimeId,
+    projectId: scope.projectId,
+    sessionId: scope.sessionId,
+    expectedWorkspaceId: scope.expectedWorkspaceId,
+  });
+  const autoCreateState = useRef<TerminalAutoCreateState>(INITIAL_TERMINAL_AUTO_CREATE_STATE);
+  const prevVisible = useRef(visible);
+  const prevScopeKey = useRef<string | null>(autoScopeKey);
   const currentTarget = useRef({ runtimeId, ...scope });
   currentTarget.current = { runtimeId, ...scope };
   function isCurrentTarget(intent: TerminalLaunchIntent) {
@@ -84,8 +102,16 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       selectTerminal(runtimeId, scope.sessionId, selected?.terminalId);
   }, [list.data, runtimeId, activeRuntime, scope.sessionId, selected?.terminalId, selection]);
 
-  async function execute(intent: TerminalLaunchIntent) {
-    if (pending.current || !isCurrentTarget(intent) || !scope.canCreate) return;
+  async function execute(intent: TerminalLaunchIntent, trackAutoScopeKey?: string) {
+    if (pending.current || !isCurrentTarget(intent) || !scope.canCreate) {
+      if (trackAutoScopeKey) {
+        autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+          type: 'succeed',
+          scopeKey: trackAutoScopeKey,
+        });
+      }
+      return;
+    }
     pending.current = true;
     setFailedIntent(undefined);
     try {
@@ -100,9 +126,21 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
           rows: 24,
         },
       });
+      if (trackAutoScopeKey) {
+        autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+          type: 'succeed',
+          scopeKey: trackAutoScopeKey,
+        });
+      }
       selectTerminal(intent.runtimeId, intent.sessionId, terminal.terminalId);
       if (mounted.current && isCurrentTarget(intent)) setFocusRequest((current) => current + 1);
     } catch {
+      if (trackAutoScopeKey) {
+        autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+          type: 'fail',
+          scopeKey: trackAutoScopeKey,
+        });
+      }
       if (mounted.current && isCurrentTarget(intent)) setFailedIntent(intent);
     } finally {
       pending.current = false;
@@ -128,6 +166,79 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       setFocusRequest((current) => current + 1);
     } else void execute(launch);
   }, [launch, list.data, capabilities.data, runtimeId, activeRuntime]);
+
+  useEffect(() => {
+    if (prevVisible.current && !visible) {
+      autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+        type: 'visibility-hidden',
+      });
+    }
+    prevVisible.current = visible;
+
+    if (prevScopeKey.current !== autoScopeKey) {
+      autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+        type: 'scope-changed',
+        scopeKey: autoScopeKey,
+      });
+      prevScopeKey.current = autoScopeKey;
+    }
+
+    if (launch || !runtimeId || !autoScopeKey) return;
+    const capabilitiesAvailable =
+      !capabilities.isPending &&
+      !capabilities.isError &&
+      capabilities.data?.supported === true &&
+      capabilities.data.reason === 'available';
+    const shouldCreate = shouldAutoCreateTerminal(autoCreateState.current, {
+      enabled: autoCreateEnabled,
+      visible,
+      scopeKey: autoScopeKey,
+      runtimeReady: activeRuntime === runtimeId,
+      capabilitiesAvailable,
+      canCreate: scope.canCreate,
+      listLoading: list.isPending || list.isLoading,
+      listError: list.isError,
+      listLoaded: Boolean(list.data),
+      terminalCount: records.length,
+      createPending: create.isPending || pending.current,
+    });
+    if (!shouldCreate) return;
+    autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+      type: 'start',
+      scopeKey: autoScopeKey,
+    });
+    void execute(
+      {
+        sessionId: scope.sessionId,
+        projectId: scope.projectId,
+        expectedWorkspaceId: scope.expectedWorkspaceId,
+        runtimeId,
+        terminalId: crypto.randomUUID(),
+      },
+      autoScopeKey,
+    );
+  }, [
+    autoCreateEnabled,
+    visible,
+    autoScopeKey,
+    launch,
+    runtimeId,
+    activeRuntime,
+    capabilities.isPending,
+    capabilities.isError,
+    capabilities.data?.supported,
+    capabilities.data?.reason,
+    scope.canCreate,
+    scope.sessionId,
+    scope.projectId,
+    scope.expectedWorkspaceId,
+    list.isPending,
+    list.isLoading,
+    list.isError,
+    list.data,
+    records.length,
+    create.isPending,
+  ]);
 
   const createCustomTerminal = async (options: {
     readonly title?: string;
@@ -165,6 +276,12 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
       pending.current
     )
       return;
+    if (autoScopeKey) {
+      autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+        type: 'manual-create',
+        scopeKey: autoScopeKey,
+      });
+    }
     void execute({ ...scope, runtimeId, terminalId: crypto.randomUUID() });
   };
   const choose = (terminal: TerminalRecord, options?: { readonly focus?: boolean }) => {
@@ -172,9 +289,27 @@ export function useTerminalWorkspace(scope: TerminalScope, launch?: TerminalLaun
     if (options?.focus !== false) setFocusRequest((current) => current + 1);
   };
   const end = async (terminal: TerminalRecord) => {
-    const result = await close.mutateAsync(terminal);
-    if (result.state === 'closed') forgetTerminalClient(terminal);
-    return result;
+    const closingLast =
+      records.length <= 1 || records.every((item) => item.terminalId === terminal.terminalId);
+    if (closingLast && autoScopeKey) {
+      autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+        type: 'dismiss-empty',
+        scopeKey: autoScopeKey,
+      });
+    }
+    try {
+      const result = await close.mutateAsync(terminal);
+      if (result.state === 'closed') forgetTerminalClient(terminal);
+      return result;
+    } catch (error) {
+      if (closingLast && autoScopeKey) {
+        autoCreateState.current = terminalAutoCreateReducer(autoCreateState.current, {
+          type: 'manual-create',
+          scopeKey: autoScopeKey,
+        });
+      }
+      throw error;
+    }
   };
   return {
     capabilities,

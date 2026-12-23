@@ -1,20 +1,24 @@
 /**
- * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/语言映射纯逻辑。
- * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射与诊断 Marker 边界保护（零双重断言）。
- * @updated 2026-12-20T16:43:00-08:00
+ * @file 验证 Monaco 主题变量转换器与后端 LSP 诊断/符号/语言映射纯逻辑。
+ * @implementation 覆盖 CSS 颜色规范化、明暗主题判定、TS/JS 后端路由识别、文件扩展名语言映射、诊断 Marker 边界保护与 DocumentSymbol 树转换（零双重断言）。
+ * @updated 2026-12-21T02:05:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildMonacoContextMenuCssVars,
   buildMonacoThemeData,
   hexWithAlpha,
   isDarkHex,
   normalizeCssColorToHex,
 } from './monaco-theme-sync';
 import {
+  ATELIER_LSP_MARKER_OWNER,
   isBackendLspFile,
   mapFilePathToMonacoLanguage,
   mapLspDiagnosticsToMarkers,
+  mapLspDocumentSymbolsToMonaco,
+  mapMonacoMarkersToLspDiagnostics,
   type MarkerSeverityLike,
 } from './monaco-lsp-bridge';
 
@@ -45,6 +49,11 @@ test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark the
   assert.equal(darkTheme.base, 'vs-dark');
   assert.equal(darkTheme.colors['editor.background'], '#111318');
   assert.equal(darkTheme.colors['editorError.foreground'], '#f87171');
+  assert.equal(darkTheme.colors['menu.background'], '#181b22');
+  assert.equal(darkTheme.colors['menu.foreground'], '#e5e7eb');
+  assert.equal(darkTheme.colors['menu.border'], '#2c3240');
+  assert.ok(darkTheme.colors['menu.selectionBackground']);
+  assert.ok(darkTheme.colors['widget.shadow']);
 
   const lightTheme = buildMonacoThemeData({
     isDark: false,
@@ -60,6 +69,27 @@ test('monaco-theme-sync normalizes hex/rgb/rgba colors and builds light/dark the
   });
   assert.equal(lightTheme.base, 'vs');
   assert.equal(lightTheme.colors['editor.background'], '#ffffff');
+  assert.equal(lightTheme.colors['menu.background'], '#f8fafc');
+  assert.equal(lightTheme.colors['menu.border'], '#e2e8f0');
+
+  const menuVars = buildMonacoContextMenuCssVars({
+    isDark: false,
+    background: '#ffffff',
+    card: '#f8fafc',
+    foreground: '#111827',
+    muted: '#f1f5f9',
+    mutedForeground: '#64748b',
+    border: '#e2e8f0',
+    primary: '#2563eb',
+    destructive: '#dc2626',
+    warning: '#d97706',
+  });
+  assert.equal(menuVars['--vscode-menu-background'], '#f8fafc');
+  assert.equal(menuVars['--vscode-menu-foreground'], '#111827');
+  assert.equal(menuVars['--vscode-menu-border'], '#e2e8f0');
+  assert.equal(menuVars['--vscode-cornerRadius-large'], '8px');
+  assert.equal(menuVars['--vscode-strokeThickness'], '1px');
+  assert.ok(menuVars['--vscode-shadow-lg']);
 });
 
 test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Monaco markers', () => {
@@ -71,9 +101,12 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(isBackendLspFile('services/ml/types.pyi'), true);
   assert.equal(isBackendLspFile('cmd/server/main.go'), true);
   assert.equal(isBackendLspFile('crates/core/src/lib.rs'), true);
-  assert.equal(isBackendLspFile('package.json'), false);
-  assert.equal(isBackendLspFile('styles.css'), false);
-  assert.equal(isBackendLspFile('index.html'), false);
+  assert.equal(isBackendLspFile('package.json'), true);
+  assert.equal(isBackendLspFile('styles.css'), true);
+  assert.equal(isBackendLspFile('index.html'), true);
+  assert.equal(isBackendLspFile('README.md'), true);
+  assert.equal(isBackendLspFile('notes.txt'), false);
+  assert.equal(isBackendLspFile('src/app.rb'), false);
 
   assert.equal(mapFilePathToMonacoLanguage('src/app.tsx'), 'typescript');
   assert.equal(mapFilePathToMonacoLanguage('src/mod.cjs'), 'javascript');
@@ -122,4 +155,84 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(markers[0]?.code, '2322');
   assert.equal(markers[0]?.source, 'ts');
   assert.equal(markers[1]?.severity, 4);
+});
+
+test('mapMonacoMarkersToLspDiagnostics maps client worker markers and excludes backend LSP owner', () => {
+  const fakeMonaco: MarkerSeverityLike = {
+    MarkerSeverity: { Hint: 1, Info: 2, Warning: 4, Error: 8 },
+  };
+  const mapped = mapMonacoMarkersToLspDiagnostics(fakeMonaco, 'frontend/components.json', [
+    {
+      owner: 'json',
+      severity: 4,
+      code: '768',
+      message: "Unable to load schema from 'https://ui.shadcn.com/schema.json'.",
+      startLineNumber: 2,
+      startColumn: 15,
+      endLineNumber: 2,
+      endColumn: 48,
+    },
+    {
+      owner: ATELIER_LSP_MARKER_OWNER,
+      severity: 8,
+      message: 'Backend LSP error should be excluded to prevent feedback loop',
+      startLineNumber: 1,
+      startColumn: 1,
+      endLineNumber: 1,
+      endColumn: 2,
+    },
+  ]);
+
+  assert.equal(mapped.length, 1);
+  assert.equal(mapped[0]?.path, 'frontend/components.json');
+  assert.equal(mapped[0]?.severity, 'warning');
+  assert.equal(mapped[0]?.line, 2);
+  assert.equal(mapped[0]?.column, 15);
+  assert.equal(mapped[0]?.code, '768');
+  assert.equal(mapped[0]?.source, 'json');
+});
+
+test('mapLspDocumentSymbolsToMonaco converts 1-based LSP kinds and nests children by depth', () => {
+  const tree = mapLspDocumentSymbolsToMonaco([
+    {
+      name: 'ClientService',
+      detail: 'class',
+      kind: 5, // LSP Class -> Monaco Class (4)
+      line: 10,
+      column: 1,
+      endLine: 40,
+      endColumn: 2,
+      depth: 0,
+    },
+    {
+      name: 'fetchData',
+      detail: '() => Promise<void>',
+      kind: 6, // LSP Method -> Monaco Method (5)
+      line: 14,
+      column: 3,
+      endLine: 24,
+      endColumn: 4,
+      depth: 1,
+    },
+    {
+      name: 'helperFn',
+      kind: 12, // LSP Function -> Monaco Function (11)
+      line: 45,
+      column: 1,
+      endLine: 50,
+      endColumn: 2,
+      depth: 0,
+    },
+  ]);
+
+  assert.equal(tree.length, 2);
+  assert.equal(tree[0]?.name, 'ClientService');
+  assert.equal(tree[0]?.kind, 4);
+  assert.equal(tree[0]?.children?.length, 1);
+  assert.equal(tree[0]?.children?.[0]?.name, 'fetchData');
+  assert.equal(tree[0]?.children?.[0]?.kind, 5);
+  assert.equal(tree[0]?.children?.[0]?.selectionRange.startLineNumber, 14);
+  assert.equal(tree[1]?.name, 'helperFn');
+  assert.equal(tree[1]?.kind, 11);
+  assert.equal(tree[1]?.children?.length, 0);
 });

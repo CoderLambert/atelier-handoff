@@ -1,7 +1,7 @@
 /**
  * @file 提供项目绑定、目录选择和项目文件查询。
- * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验。
- * @updated 2026-12-20T08:06:00-08:00
+ * @implementation 保留取目录窗口的互斥和断连取消，并在读取前核对会话的项目归属；单文件读取附带 mtimeMs 供编辑器乐观锁校验，原始文件流端点支持只读 Range 媒体预览。
+ * @updated 2026-12-22T18:08:00-08:00
  */
 import { z } from 'zod';
 import { desktopBrowserAccessUpdateSchema } from '#shared/desktop/browser.js';
@@ -17,6 +17,7 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json, page } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { streamProjectRawFile } from './raw-file.js';
 
 export function createProjectRoutes({
   projects,
@@ -25,6 +26,7 @@ export function createProjectRoutes({
   browserAccess,
   pickDirectory,
   isShuttingDown,
+  maxRawBytes,
 }: {
   projects: ProjectService;
   store: Pick<Store, 'get' | 'sideChats' | 'gitWorktrees'>;
@@ -32,8 +34,32 @@ export function createProjectRoutes({
   browserAccess: Pick<DesktopBrowserAccess, 'read' | 'update'>;
   pickDirectory: typeof pickProjectDirectory;
   isShuttingDown(): boolean;
+  maxRawBytes?: number;
 }): { route: RouteHandler; cancelPicker(): void } {
   let directoryPicker: AbortController | undefined;
+
+  async function resolveProjectDirectory(projectId: string, url: URL) {
+    const project = store.get('projects', projectId);
+    const sessionId = url.searchParams.get('sessionId');
+    const session = sessionId ? store.get('sessions', z.uuid().parse(sessionId)) : undefined;
+    if (session && session.projectId !== project.id)
+      throw new AppError('CONTEXT_DENIED', '会话不属于此项目。', 403);
+    if (session) {
+      const sideChat = store.sideChats.get(session.id);
+      if (sideChat?.promoted === false) {
+        const workspace = store.gitWorktrees.forSession(session.id);
+        if (
+          sideChat.mode !== 'project' ||
+          workspace?.mode !== 'linked' ||
+          workspace.projectId !== project.id
+        )
+          throw new AppError('CONTEXT_DENIED', '侧聊没有可访问的独立项目工作区。', 403);
+      }
+    }
+    const directory = session ? await worktrees.resolveSession(session) : project.path;
+    return { directory, session };
+  }
+
   const route: RouteHandler = async ({ req, res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'projects') return false;
     if (parts.length === 2 && method === 'GET') return json(res, page(await projects.list(), url));
@@ -67,7 +93,27 @@ export function createProjectRoutes({
       });
     }
     const projectId = parts[2];
-    if (projectId === undefined || parts.length !== 4) return false;
+    if (projectId === undefined) return false;
+    if (
+      parts.length === 5 &&
+      parts[3] === 'files' &&
+      parts[4] === 'raw' &&
+      (method === 'GET' || method === 'HEAD')
+    ) {
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
+      const path = url.searchParams.get('path') || '';
+      const handled = await streamProjectRawFile({
+        req,
+        res,
+        directory,
+        relativePath: path,
+        method,
+        ...(maxRawBytes !== undefined ? { maxBytes: maxRawBytes } : {}),
+      });
+      if (session) store.get('sessions', session.id);
+      return handled;
+    }
+    if (parts.length !== 4) return false;
     if (parts[3] === 'desktop-browser') {
       if (method === 'GET') return json(res, browserAccess.read(projectId));
       if (method === 'PATCH')
@@ -77,25 +123,8 @@ export function createProjectRoutes({
         );
     }
     if (method === 'GET' && (parts[3] === 'files' || parts[3] === 'file')) {
-      const project = store.get('projects', projectId);
+      const { directory, session } = await resolveProjectDirectory(projectId, url);
       const path = url.searchParams.get('path') || '';
-      const sessionId = url.searchParams.get('sessionId');
-      const session = sessionId ? store.get('sessions', z.uuid().parse(sessionId)) : undefined;
-      if (session && session.projectId !== project.id)
-        throw new AppError('CONTEXT_DENIED', '会话不属于此项目。', 403);
-      if (session) {
-        const sideChat = store.sideChats.get(session.id);
-        if (sideChat?.promoted === false) {
-          const workspace = store.gitWorktrees.forSession(session.id);
-          if (
-            sideChat.mode !== 'project' ||
-            workspace?.mode !== 'linked' ||
-            workspace.projectId !== project.id
-          )
-            throw new AppError('CONTEXT_DENIED', '侧聊没有可访问的独立项目工作区。', 403);
-        }
-      }
-      const directory = session ? await worktrees.resolveSession(session) : project.path;
       const query = url.searchParams.get('query');
       const result =
         parts[3] === 'files'

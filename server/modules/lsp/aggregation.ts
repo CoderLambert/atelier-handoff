@@ -1,0 +1,275 @@
+/**
+ * @file 提供多 LSP 诊断按 serverId 分桶合并、双水位超时补全聚合与位置去重辅助逻辑。
+ * @implementation 隔离多路聚合状态与超时熔断细节，保持 LspManager 主文件精简可读且无竞态泄漏。
+ * @updated 2026-12-21T03:18:00-08:00
+ */
+import type {
+  LspCompletionList,
+  LspCompletionTriggerKind,
+  LspDiagnostic,
+  LspDiagnosticsEvent,
+  LspLocation,
+} from '#shared/lsp/index.js';
+import { mergeCompletionLists } from './completion.js';
+import type { LspBackendClient } from './types.js';
+
+export interface DiagnosticsBucketStore {
+  setBucket(
+    projectId: string,
+    relPath: string,
+    serverId: string,
+    items: readonly LspDiagnostic[],
+  ): LspDiagnosticsEvent;
+  clearServer(projectId: string, serverId: string): readonly LspDiagnosticsEvent[];
+  clearProject(projectId: string): void;
+  getMergedForFile(projectId: string, relPath: string): readonly LspDiagnostic[];
+  getMergedForProject(projectId: string): readonly LspDiagnostic[];
+  clearAll(): void;
+}
+
+function buildDiagnosticsEvent(
+  projectId: string,
+  relPath: string,
+  diagnostics: readonly LspDiagnostic[],
+): LspDiagnosticsEvent {
+  let errorCount = 0;
+  let warningCount = 0;
+  for (const item of diagnostics) {
+    if (item.severity === 'error') errorCount += 1;
+    else if (item.severity === 'warning') warningCount += 1;
+  }
+  return {
+    projectId,
+    path: relPath,
+    errorCount,
+    warningCount,
+    diagnostics: [...diagnostics],
+  };
+}
+
+function mergeFileBuckets(
+  fileMap: ReadonlyMap<string, readonly LspDiagnostic[]> | undefined,
+): LspDiagnostic[] {
+  if (!fileMap || fileMap.size === 0) return [];
+  const merged: LspDiagnostic[] = [];
+  for (const [serverId, list] of fileMap.entries()) {
+    for (const item of list) {
+      merged.push({
+        ...item,
+        serverId: item.serverId ?? serverId,
+        source: item.source ?? serverId,
+      });
+    }
+  }
+  return merged;
+}
+
+export function createDiagnosticsBucketStore(): DiagnosticsBucketStore {
+  // projectId -> relPath -> serverId -> LspDiagnostic[]
+  const buckets = new Map<string, Map<string, Map<string, readonly LspDiagnostic[]>>>();
+
+  const getOrCreateProjectMap = (projectId: string) => {
+    let projectMap = buckets.get(projectId);
+    if (!projectMap) {
+      projectMap = new Map();
+      buckets.set(projectId, projectMap);
+    }
+    return projectMap;
+  };
+
+  return {
+    setBucket(projectId, relPath, serverId, items) {
+      const projectMap = getOrCreateProjectMap(projectId);
+      let fileMap = projectMap.get(relPath);
+      if (!fileMap) {
+        fileMap = new Map();
+        projectMap.set(relPath, fileMap);
+      }
+      if (items.length === 0) {
+        fileMap.delete(serverId);
+      } else {
+        fileMap.set(
+          serverId,
+          items.map((item) => ({
+            ...item,
+            serverId: item.serverId ?? serverId,
+            source: item.source ?? serverId,
+          })),
+        );
+      }
+      const merged = mergeFileBuckets(fileMap);
+      if (fileMap.size === 0) {
+        projectMap.delete(relPath);
+      }
+      return buildDiagnosticsEvent(projectId, relPath, merged);
+    },
+
+    clearServer(projectId, serverId) {
+      const projectMap = buckets.get(projectId);
+      if (!projectMap) return [];
+      const events: LspDiagnosticsEvent[] = [];
+      for (const [relPath, fileMap] of [...projectMap.entries()]) {
+        if (!fileMap.has(serverId)) continue;
+        fileMap.delete(serverId);
+        const merged = mergeFileBuckets(fileMap);
+        if (fileMap.size === 0) {
+          projectMap.delete(relPath);
+        }
+        events.push(buildDiagnosticsEvent(projectId, relPath, merged));
+      }
+      if (projectMap.size === 0) {
+        buckets.delete(projectId);
+      }
+      return events;
+    },
+
+    clearProject(projectId) {
+      buckets.delete(projectId);
+    },
+
+    getMergedForFile(projectId, relPath) {
+      return mergeFileBuckets(buckets.get(projectId)?.get(relPath));
+    },
+
+    getMergedForProject(projectId) {
+      const projectMap = buckets.get(projectId);
+      if (!projectMap) return [];
+      const all: LspDiagnostic[] = [];
+      for (const fileMap of projectMap.values()) {
+        all.push(...mergeFileBuckets(fileMap));
+      }
+      return all;
+    },
+
+    clearAll() {
+      buckets.clear();
+    },
+  };
+}
+
+export function dedupeLocations(lists: readonly (readonly LspLocation[])[]): LspLocation[] {
+  const seen = new Set<string>();
+  const result: LspLocation[] = [];
+  for (const list of lists) {
+    for (const loc of list) {
+      const key = `${loc.path}:${loc.line}:${loc.column}:${loc.endLine}:${loc.endColumn}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(loc);
+    }
+  }
+  return result;
+}
+
+export async function runMultiCompletionWithDualTimeout(options: {
+  readonly clients: readonly LspBackendClient[];
+  readonly relativePath: string;
+  readonly line: number;
+  readonly column: number;
+  readonly triggerKind?: LspCompletionTriggerKind;
+  readonly triggerCharacter?: string;
+  readonly softTimeoutMs: number;
+  readonly hardTimeoutMs: number;
+  readonly signal?: AbortSignal;
+}): Promise<LspCompletionList> {
+  const {
+    clients,
+    relativePath,
+    line,
+    column,
+    triggerKind,
+    triggerCharacter,
+    softTimeoutMs,
+    hardTimeoutMs,
+    signal,
+  } = options;
+  const eligible = clients.filter((c) => typeof c.getCompletion === 'function');
+  if (eligible.length === 0) {
+    return { isIncomplete: false, items: [] };
+  }
+  if (eligible.length === 1) {
+    const single = eligible[0];
+    if (!single || !single.getCompletion) return { isIncomplete: false, items: [] };
+    try {
+      return await single.getCompletion(relativePath, line, column, {
+        ...(triggerKind !== undefined ? { triggerKind } : {}),
+        ...(triggerCharacter !== undefined ? { triggerCharacter } : {}),
+        signal,
+        timeoutMs: hardTimeoutMs,
+      });
+    } catch {
+      return { isIncomplete: true, items: [] };
+    }
+  }
+
+  const controllers = eligible.map(() => new AbortController());
+  const results: (LspCompletionList | undefined)[] = new Array(eligible.length);
+  let remaining = eligible.length;
+  let softTimer: ReturnType<typeof setTimeout> | undefined;
+  let hardTimer: ReturnType<typeof setTimeout> | undefined;
+  let timedOutAny = false;
+  let settled = false;
+
+  return new Promise<LspCompletionList>((resolvePromise) => {
+    const finish = (timedOut: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timedOut) timedOutAny = true;
+      if (softTimer) clearTimeout(softTimer);
+      if (hardTimer) clearTimeout(hardTimer);
+      signal?.removeEventListener('abort', onExternalAbort);
+      for (const ctrl of controllers) {
+        if (!ctrl.signal.aborted) ctrl.abort();
+      }
+      const completed = results.filter((r): r is LspCompletionList => r !== undefined);
+      resolvePromise(mergeCompletionLists(completed, timedOutAny));
+    };
+
+    const onExternalAbort = () => finish(true);
+    if (signal?.aborted) {
+      finish(true);
+      return;
+    }
+    signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+    hardTimer = setTimeout(() => finish(true), hardTimeoutMs);
+    hardTimer.unref?.();
+
+    eligible.forEach((client, index) => {
+      const ctrl = controllers[index];
+      const getCompletion = client.getCompletion;
+      if (!ctrl || !getCompletion) {
+        remaining -= 1;
+        if (remaining === 0) finish(false);
+        return;
+      }
+      void getCompletion
+        .call(client, relativePath, line, column, {
+          ...(triggerKind !== undefined ? { triggerKind } : {}),
+          ...(triggerCharacter !== undefined ? { triggerCharacter } : {}),
+          signal: ctrl.signal,
+          timeoutMs: hardTimeoutMs,
+        })
+        .then(
+          (list) => {
+            if (settled) return;
+            results[index] = list;
+            remaining -= 1;
+            if (remaining === 0) {
+              finish(false);
+              return;
+            }
+            if (list.items.length > 0 && !softTimer) {
+              softTimer = setTimeout(() => finish(true), softTimeoutMs);
+              softTimer.unref?.();
+            }
+          },
+          () => {
+            if (settled) return;
+            remaining -= 1;
+            if (remaining === 0) finish(false);
+          },
+        );
+    });
+  });
+}

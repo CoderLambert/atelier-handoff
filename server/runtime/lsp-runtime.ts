@@ -1,10 +1,30 @@
 /**
- * @file 装配宿主 LSP 运行时与瞬态 SSE 诊断事件桥接。
- * @implementation 将 Store 项目根目录解析与 lsp.diagnostics 瞬态 SSE 广播（不写入 SQLite session_events）绑定到 LspManager，保持 server/app.ts 精简。
- * @updated 2026-12-20T08:21:00-08:00
+ * @file 装配宿主 LSP 运行时、编辑器扩展协调服务与瞬态 SSE 广播桥接。
+ * @implementation 将 Store 项目根目录解析、EditorExtensionService 与 lsp.diagnostics / editor-extensions.updated 瞬态 SSE 广播绑定到 LspManager，保持 server/app.ts 精简零膨胀。
+ * @updated 2026-12-22T20:42:00-08:00
  */
-import { createLspManager, type LspManager } from '../modules/lsp/index.js';
+import {
+  customLspToManifest,
+  findBuiltinEditorExtensionByLspServerId,
+  type CustomLspServerConfig,
+} from '#shared/editor-extensions/index.js';
+import {
+  createEditorExtensionService,
+  type EditorExtensionService,
+} from '../modules/editor-extensions/index.js';
+import { tmpdir } from 'node:os';
+import {
+  createDefaultLspAdapters,
+  createGenericLspAdapter,
+  createLspManager,
+  createTailwindCssServerAdapter,
+  type LspManager,
+} from '../modules/lsp/index.js';
 import type { Store } from '../store.js';
+
+export interface LspRuntime extends LspManager {
+  readonly editorExtensions: EditorExtensionService;
+}
 
 export function resolveStoreProjectRoot(
   store: Pick<Store, 'get'>,
@@ -17,9 +37,75 @@ export function resolveStoreProjectRoot(
   }
 }
 
-export function createLspRuntime(store: Pick<Store, 'get' | 'events'>): LspManager {
-  return createLspManager({
-    resolveProjectRoot: (projectId) => resolveStoreProjectRoot(store, projectId),
+export function createLspRuntime(
+  store: Pick<Store, 'get' | 'events'> & { readonly directory?: string },
+  dataDir?: string,
+): LspRuntime {
+  const resolveProjectRoot = (projectId: string) => resolveStoreProjectRoot(store, projectId);
+  let lspManager: LspManager | null = null;
+
+  const resolvedDataDir = dataDir ?? store.directory ?? tmpdir();
+  const buildCustomAdapters = (servers: readonly CustomLspServerConfig[]) =>
+    servers.map((server) =>
+      createGenericLspAdapter(customLspToManifest(server), {
+        dataDir: resolvedDataDir,
+        getSettings: (projectId?: string) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, server.id),
+      }),
+    );
+  const editorExtensions = createEditorExtensionService({
+    dataDir: resolvedDataDir,
+    resolveProjectRoot,
+    getLspBridge: () => lspManager,
+    onCustomLspChanged: async (servers, changedIds) => {
+      if (!lspManager?.setCustomAdapters) return;
+      await lspManager.setCustomAdapters(buildCustomAdapters(servers), changedIds);
+    },
+    emitUpdated: (event) => {
+      try {
+        store.events.emit('ephemeral', {
+          type: 'editor-extensions.updated',
+          payload: event,
+        });
+      } catch {
+        // Ignore transient event broadcast errors during shutdown.
+      }
+    },
+  });
+
+  lspManager = createLspManager({
+    resolveProjectRoot,
+    dataDir: resolvedDataDir,
+    adapters: [
+      ...createDefaultLspAdapters(undefined, {
+        dataDir: resolvedDataDir,
+        getSettings: (extensionId, projectId) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, extensionId),
+      }),
+      createTailwindCssServerAdapter({
+        dataDir: resolvedDataDir,
+        getSettings: (projectId) =>
+          editorExtensions.getEffectiveSettings(projectId ?? null, 'lsp.tailwindcss'),
+      }),
+    ],
+    isServerEnabled: (projectId, serverId) =>
+      editorExtensions.isLspServerEnabled(projectId, serverId),
+    onServerStateChange: ({ projectId, serverId }) => {
+      try {
+        const manifest = findBuiltinEditorExtensionByLspServerId(serverId);
+        store.events.emit('ephemeral', {
+          type: 'editor-extensions.updated',
+          payload: {
+            projectId,
+            extensionId: manifest?.id ?? serverId,
+            reason: 'runtime-state',
+            updatedAt: new Date().toISOString(),
+          },
+        });
+      } catch {
+        // Ignore transient event broadcast errors during shutdown.
+      }
+    },
     emitDiagnostics: (event) => {
       try {
         store.events.emit('ephemeral', {
@@ -37,4 +123,11 @@ export function createLspRuntime(store: Pick<Store, 'get' | 'events'>): LspManag
       }
     },
   });
+
+  const initialCustom = editorExtensions.listCustomLspServers();
+  if (initialCustom.length > 0 && lspManager.setCustomAdapters) {
+    void lspManager.setCustomAdapters(buildCustomAdapters(initialCustom), []);
+  }
+
+  return Object.assign(lspManager, { editorExtensions });
 }

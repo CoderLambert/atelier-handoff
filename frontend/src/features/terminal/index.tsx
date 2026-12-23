@@ -1,7 +1,7 @@
 /**
  * @file 提供会话内的人工终端面板。
- * @implementation 显式创建多个 PTY，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
- * @updated 2026-12-13T23:34:00-08:00
+ * @implementation 显式创建多个 PTY 或在工作台空态自动创建默认终端，通过标签结束指定终端；共享布局按钮仅改变可见性和停靠方式。
+ * @updated 2026-12-22T18:05:00-08:00
  */
 import { useMemo } from 'react';
 import { Eraser, Plus, TerminalSquare, X } from 'lucide-react';
@@ -35,15 +35,18 @@ export interface TerminalPanelProps extends PanelViewProps<
   canCreate: boolean;
   archived: boolean;
   launch?: TerminalLaunchIntent;
+  autoCreateWhenEmpty?: boolean;
 }
 export default function TerminalPanel(props: TerminalPanelProps) {
   const { t } = useUiTranslation('terminal');
-  const { instance, expectedWorkspaceId, canCreate, archived, launch } = props;
+  const { instance, expectedWorkspaceId, canCreate, archived, launch, autoCreateWhenEmpty } = props;
   const scope = {
     sessionId: instance.target.sessionId,
     projectId: instance.target.projectId,
     expectedWorkspaceId,
     canCreate,
+    visible: props.visible,
+    autoCreateWhenEmpty,
   };
   const workspace = useTerminalWorkspace(scope, launch);
   const { selected, capabilities, list } = workspace;
@@ -85,7 +88,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
     sessionId: instance.target.sessionId,
     projectId: instance.target.projectId,
     runtimeId: capabilities.data?.runtimeId,
-    ready: Boolean(capabilities.data?.supported && list.data),
+    ready: Boolean(props.visible && capabilities.data?.supported && list.data),
     canCreate: Boolean(canCreate && capabilities.data?.supported),
     records: workspace.records,
     cache: workspace.cache,
@@ -183,10 +186,7 @@ export default function TerminalPanel(props: TerminalPanelProps) {
               />
             </>
           )}
-          <LazyPluginSlotHost
-            slotId="terminal-toolbar"
-            projectId={instance.target.projectId}
-          />
+          <LazyPluginSlotHost slotId="terminal-toolbar" projectId={instance.target.projectId} />
           <PanelLayoutButtons
             layout={props}
             expandLabel={t('expand')}
@@ -196,88 +196,85 @@ export default function TerminalPanel(props: TerminalPanelProps) {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <LazyPluginSlotHost
-          slotId="terminal-sidebar"
-          projectId={instance.target.projectId}
-        />
+        <LazyPluginSlotHost slotId="terminal-sidebar" projectId={instance.target.projectId} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-      {workspace.runtimeChanged && (
-        <p className="terminal-notice" role="status">
-          {t('runtimeChanged')}
-        </p>
-      )}
-      {error && (
-        <div className="terminal-feedback" role="alert">
-          <p>{terminalErrorMessage(error)}</p>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              if (workspace.retryCreate) workspace.retryCreate();
-              else {
-                void capabilities.refetch();
-                if (capabilities.data?.supported) void list.refetch();
-              }
-            }}
-          >
-            {t('retry')}
-          </Button>
-        </div>
-      )}
-      {unavailable ? (
-        <p className="terminal-feedback" role="status">
-          {unavailable}
-        </p>
-      ) : capabilities.isPending || (capabilities.data?.supported && list.isPending) ? (
-        <p className="terminal-feedback" role="status">
-          {t('loading')}
-        </p>
-      ) : selected ? (
-        <>
-          {selected.state === 'exited' && (
+          {workspace.runtimeChanged && (
             <p className="terminal-notice" role="status">
-              {selected.exitSignal !== null
-                ? t('signal', { signal: selected.exitSignal })
-                : t('exit', { code: selected.exitCode ?? 0 })}
+              {t('runtimeChanged')}
             </p>
           )}
-          {client ? (
-            <TerminalViewport
-              key={`${selected.runtimeId}:${selected.terminalId}`}
-              client={client}
-              focusRequest={workspace.focusRequest}
-            />
-          ) : (
+          {error && (
+            <div className="terminal-feedback" role="alert">
+              <p>{terminalErrorMessage(error)}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  if (workspace.retryCreate) workspace.retryCreate();
+                  else {
+                    void capabilities.refetch();
+                    if (capabilities.data?.supported) void list.refetch();
+                  }
+                }}
+              >
+                {t('retry')}
+              </Button>
+            </div>
+          )}
+          {unavailable ? (
             <p className="terminal-feedback" role="status">
-              {t(terminalStateKeys[selected.state])}
+              {unavailable}
+            </p>
+          ) : capabilities.isPending || (capabilities.data?.supported && list.isPending) ? (
+            <p className="terminal-feedback" role="status">
+              {t('loading')}
+            </p>
+          ) : selected ? (
+            <>
+              {selected.state === 'exited' && (
+                <p className="terminal-notice" role="status">
+                  {selected.exitSignal !== null
+                    ? t('signal', { signal: selected.exitSignal })
+                    : t('exit', { code: selected.exitCode ?? 0 })}
+                </p>
+              )}
+              {client && props.visible ? (
+                <TerminalViewport
+                  key={`${selected.runtimeId}:${selected.terminalId}`}
+                  client={client}
+                  focusRequest={workspace.focusRequest}
+                />
+              ) : client ? null : (
+                <p className="terminal-feedback" role="status">
+                  {t(terminalStateKeys[selected.state])}
+                </p>
+              )}
+            </>
+          ) : (
+            !error && (
+              <div className="terminal-empty">
+                <p>{t('empty')}</p>
+                <Button
+                  onClick={() => runTerminalAction('new')}
+                  disabled={busy || !canCreate || !capabilities.data?.supported || !list.data}
+                >
+                  <Plus data-icon="inline-start" aria-hidden="true" />
+                  {t(workspace.create.isPending ? 'creating' : 'new')}
+                </Button>
+              </div>
+            )
+          )}
+          {limit && (
+            <p className="terminal-notice">
+              {t('limit', { count: capabilities.data?.limits.perSession ?? 4 })}
             </p>
           )}
-        </>
-      ) : (
-        !error && (
-          <div className="terminal-empty">
-            <p>{t('empty')}</p>
-            <Button
-              onClick={() => runTerminalAction('new')}
-              disabled={busy || !canCreate || !capabilities.data?.supported || !list.data}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" />
-              {t(workspace.create.isPending ? 'creating' : 'new')}
-            </Button>
-          </div>
-        )
-      )}
-      {limit && (
-        <p className="terminal-notice">
-          {t('limit', { count: capabilities.data?.limits.perSession ?? 4 })}
-        </p>
-      )}
-      {!canCreate && !unavailable && (
-        <p className="terminal-notice">
-          {t(archived ? 'unavailable.archived' : 'unavailable.workspace')}
-        </p>
-      )}
+          {!canCreate && !unavailable && (
+            <p className="terminal-notice">
+              {t(archived ? 'unavailable.archived' : 'unavailable.workspace')}
+            </p>
+          )}
         </div>
       </div>
     </section>

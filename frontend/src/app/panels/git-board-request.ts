@@ -1,7 +1,7 @@
 /**
  * @file 计算 Git 功能面板打开、同仓库子视图无损切换与文件预览打开请求。
  * @implementation 当目标仓库未改变时复用既有 instanceId 与 selectionId 并递增 tabRequestSeq/fileRequest.seq，避免 GitBoard 卸载重挂载丢失文件标签与草稿。
- * @updated 2026-12-20T01:47:00-08:00
+ * @updated 2026-12-22T13:10:00-08:00
  */
 import type { GitPanelTab } from '@shared/actions';
 import type { Project } from '@shared/types';
@@ -18,6 +18,11 @@ export interface GitPanelFileRequest extends GitPanelFileTarget {
   readonly seq: number;
 }
 
+export interface GitPanelCommitRequest {
+  readonly oid: string;
+  readonly seq: number;
+}
+
 export interface GitPanelRequest {
   instance: PanelInstance<'atelier.git', WorkspacePanelTarget>;
   selectionId: string;
@@ -26,6 +31,7 @@ export interface GitPanelRequest {
   tab?: GitPanelTab;
   tabRequestSeq: number;
   fileRequest?: GitPanelFileRequest;
+  commitRequest?: GitPanelCommitRequest;
 }
 
 export function resolveNextGitBoardRequest(
@@ -35,6 +41,7 @@ export function resolveNextGitBoardRequest(
   linkedWorkspaceId: string | undefined,
   createId: () => string = () => crypto.randomUUID(),
   fileTarget?: GitPanelFileTarget,
+  commitOid?: string,
 ): { next: GitPanelRequest; reusedSelection: boolean } {
   const nextFileRequest: GitPanelFileRequest | undefined = fileTarget
     ? {
@@ -42,6 +49,13 @@ export function resolveNextGitBoardRequest(
         seq: (current?.fileRequest?.seq ?? 0) + 1,
       }
     : current?.fileRequest;
+
+  const nextCommitRequest: GitPanelCommitRequest | undefined = commitOid
+    ? {
+        oid: commitOid,
+        seq: (current?.commitRequest?.seq ?? 0) + 1,
+      }
+    : current?.commitRequest;
 
   const sameRepository =
     Boolean(current) &&
@@ -57,6 +71,7 @@ export function resolveNextGitBoardRequest(
         project: target ?? current.project,
         ...(tab ? { tab, tabRequestSeq: current.tabRequestSeq + 1 } : {}),
         ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
+        ...(commitOid ? { commitRequest: nextCommitRequest } : {}),
       },
     };
   }
@@ -75,6 +90,7 @@ export function resolveNextGitBoardRequest(
       tabRequestSeq: 1,
       tree: linkedWorkspaceId,
       ...(fileTarget ? { fileRequest: nextFileRequest } : {}),
+      ...(commitOid ? { commitRequest: { oid: commitOid, seq: 1 } } : {}),
     },
   };
 }

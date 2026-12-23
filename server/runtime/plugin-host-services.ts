@@ -1,12 +1,82 @@
 /**
  * @file 组合根装配 Tier 2 受信宿主插件的能力服务适配器（fs / git / credentials / workspace / terminal）。
  * @implementation 复用 resolveProjectPath + isSensitiveProjectParts 防误用护栏、DevelopmentWorktrees.writeCheckout 的 inUse/ownerPluginId/released 写租约、按插件分文件 AES-256-GCM 串行加密凭据库、secret-redaction 脱敏注册与编程式插件 PTY 管理器，保持 server/modules/plugins 零跨模块环依赖。
- * @updated 2026-12-17T23:16:00+08:00
+ * @updated 2026-12-22T20:50:00-08:00
  */
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
-import { constants, watch as fsWatch, type FSWatcher } from 'node:fs';
+import { constants } from 'node:fs';
+import { watch as chokidarWatch, type FSWatcher } from 'chokidar';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { runRipgrepListFiles, runRipgrepSearch } from './ripgrep-search.js';
+
+const execFileAsync = promisify(execFile);
+
+export interface FileManagerRevealCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+}
+
+export function buildFileManagerRevealCommand(
+  platform: NodeJS.Platform,
+  targetPath: string,
+  isDirectory: boolean,
+): FileManagerRevealCommand {
+  if (platform === 'darwin') {
+    return isDirectory
+      ? { command: 'open', args: [targetPath] }
+      : { command: 'open', args: ['-R', targetPath] };
+  }
+  if (platform === 'win32') {
+    return isDirectory
+      ? { command: 'explorer.exe', args: [targetPath] }
+      : { command: 'explorer.exe', args: [`/select,${targetPath}`] };
+  }
+  return {
+    command: 'xdg-open',
+    args: [isDirectory ? targetPath : dirname(targetPath)],
+  };
+}
+
+function launchFileManagerReveal(targetPath: string, isDirectory: boolean): Promise<void> {
+  const spec = buildFileManagerRevealCommand(process.platform, targetPath, isDirectory);
+  return new Promise<void>((resolveLaunch, rejectLaunch) => {
+    let child;
+    try {
+      child = spawn(spec.command, [...spec.args], {
+        detached: true,
+        stdio: 'ignore',
+        shell: false,
+      });
+    } catch (err) {
+      rejectLaunch(
+        new AppError(
+          'FILE_UNAVAILABLE',
+          err instanceof Error ? err.message : '无法打开系统文件管理器。',
+          500,
+        ),
+      );
+      return;
+    }
+    child.once('error', (err) => {
+      rejectLaunch(
+        new AppError(
+          'FILE_UNAVAILABLE',
+          err instanceof Error ? err.message : '无法打开系统文件管理器。',
+          500,
+        ),
+      );
+    });
+    child.once('spawn', () => {
+      child.unref();
+      resolveLaunch();
+    });
+  });
+}
+
 import {
   chmod,
+  copyFile,
   lstat,
   mkdir,
   open,
@@ -14,13 +84,18 @@ import {
   readFile,
   realpath,
   rm,
+  rmdir,
   unlink,
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import { pluginIdSchema } from '#shared/plugins/index.js';
 import type { Project } from '#shared/types.js';
-import { isSensitiveProjectParts, resolveProjectPath } from '#server/infra/attachments/files.js';
+import {
+  isSensitiveProjectParts,
+  resolveProjectPath,
+  resolveProjectReadTarget,
+} from '#server/infra/attachments/files.js';
 import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
 import { canonicalPathAsync, isPathInside } from '#server/infra/platform/path.js';
 import { registerSecretSource } from '#server/infra/tools/secret-redaction.js';
@@ -34,6 +109,10 @@ import {
   createHostServiceContainer,
   type HostServiceContainer,
   type PluginFsDirEntry,
+  type PluginFsListFilesOptions,
+  type PluginFsListFilesResult,
+  type PluginFsSearchOptions,
+  type PluginFsSearchResult,
   type PluginFsStatResult,
   type PluginFsWatchEvent,
   type PluginFsWatchHandle,
@@ -50,6 +129,8 @@ import { createPluginHostTerminalAdapter } from './plugin-terminal-manager.js';
 import { createPluginHostPluginDataAdapter } from './plugin-data-adapter.js';
 
 export const MAX_PLUGIN_FS_READ_BYTES = 2 * 1024 * 1024;
+export const MAX_PLUGIN_FS_RM_ENTRIES = 10_000;
+export const MAX_PLUGIN_FS_RM_DEPTH = 64;
 export const MAX_PLUGIN_WATCHERS_PER_PLUGIN = 16;
 export const PLUGIN_MASTER_KEY_ENV = 'ATELIER_PLUGIN_MASTER_KEY';
 const SECRET_KEY_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/u;
@@ -62,7 +143,7 @@ export interface PluginHostProjectLookup {
 export interface PluginHostFsAuditEntry {
   pluginId: string;
   projectId: string;
-  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink';
+  operation: 'writeFile' | 'mkdir' | 'rename' | 'unlink' | 'rm';
   path: string;
   bytesWritten?: number;
 }
@@ -99,7 +180,7 @@ function assertNonRootPath(root: string, targetPath: string): string {
 function assertNotTopLevelClaudeDir(relPath: string): void {
   const parts = relPath.split(sep).filter(Boolean);
   if (parts.length === 1 && parts[0]?.toLowerCase() === '.claude') {
-    throw new AppError('PATH_DENIED', '禁止重命名或替换 .claude 敏感配置目录。', 403);
+    throw new AppError('PATH_DENIED', '禁止重命名、替换或删除 .claude 敏感配置目录。', 403);
   }
 }
 
@@ -148,11 +229,77 @@ export function createPluginHostFsAdapter(options: {
     }
   }
 
+  async function assertTargetDoesNotContainDataDir(targetPath: string): Promise<void> {
+    const [canonicalDataDir, canonicalTarget] = await Promise.all([
+      canonicalPathAsync(dataDir),
+      canonicalPathAsync(targetPath),
+    ]);
+    if (
+      isPathInside(targetPath, resolvedDataDir) ||
+      isPathInside(targetPath, canonicalDataDir) ||
+      isPathInside(canonicalTarget, resolvedDataDir) ||
+      isPathInside(canonicalTarget, canonicalDataDir)
+    ) {
+      throw new AppError('PATH_DENIED', '目标目录包含应用内部数据目录，已拒绝删除。', 403);
+    }
+  }
+
+  async function assertSafeRecursiveDeleteTree(root: string, targetDir: string): Promise<void> {
+    const stack: Array<{ dir: string; depth: number }> = [{ dir: targetDir, depth: 0 }];
+    let visited = 0;
+    while (stack.length > 0) {
+      const current = stack.pop();
+      if (!current) continue;
+      if (current.depth > MAX_PLUGIN_FS_RM_DEPTH) {
+        throw new AppError('INVALID_INPUT', '待删除目录层级过深，超过安全递归上限。', 400);
+      }
+      const entries = await readdir(current.dir, { withFileTypes: true });
+      for (const entry of entries) {
+        visited += 1;
+        if (visited > MAX_PLUGIN_FS_RM_ENTRIES) {
+          throw new AppError(
+            'INVALID_INPUT',
+            '待删除目录包含过多条目，超过单次递归删除上限。',
+            400,
+          );
+        }
+        const childPath = join(current.dir, entry.name);
+        if (!isPathInside(root, childPath)) {
+          throw new AppError('PATH_DENIED', '待删除子树路径超出授权项目范围。', 403);
+        }
+        const info = await lstat(childPath);
+        if (info.isSymbolicLink()) {
+          throw new AppError('PATH_DENIED', '禁止递归删除包含符号链接的目录。', 403);
+        }
+        if (info.isFile() && info.nlink !== 1) {
+          throw new AppError('PATH_DENIED', '禁止删除包含多硬链接文件的目录。', 403);
+        }
+        if (!info.isFile() && !info.isDirectory()) {
+          throw new AppError('PATH_DENIED', '禁止删除包含特殊文件的目录。', 403);
+        }
+        const childRel = relative(root, childPath);
+        const childParts = childRel.split(sep).filter(Boolean);
+        if (isSensitiveProjectParts(childParts, { directory: info.isDirectory() })) {
+          throw new AppError(
+            'PATH_DENIED',
+            '目录内包含凭据、内部数据或受保护子目录，已拒绝删除。',
+            403,
+          );
+        }
+        if (info.isDirectory()) {
+          stack.push({ dir: childPath, depth: current.depth + 1 });
+        }
+      }
+    }
+  }
+
   return {
     async readFile(projectId: string, relativePath: string): Promise<string> {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const target = await resolveProjectPath(root, relativePath);
-      const handle = await openReadOnly(target);
+      const { openPath } = await resolveProjectReadTarget(root, relativePath, {
+        allowReadOnlyDependencies: true,
+      });
+      const handle = await openReadOnly(openPath, { noFollow: true });
       try {
         const info = await handle.stat();
         if (!info.isFile()) {
@@ -198,14 +345,147 @@ export function createPluginHostFsAdapter(options: {
 
     async stat(projectId: string, relativePath: string): Promise<PluginFsStatResult> {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const target = await resolveProjectPath(root, relativePath, { anyType: true });
-      const info = await lstat(target);
+      const { openPath } = await resolveProjectReadTarget(root, relativePath, {
+        anyType: true,
+        allowReadOnlyDependencies: true,
+      });
+      const info = await lstat(openPath);
       return {
         isFile: info.isFile(),
         isDirectory: info.isDirectory(),
         size: info.size,
         mtimeMs: info.mtimeMs,
       };
+    },
+
+    async reveal(projectId: string, relativePath = ''): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const trimmed = relativePath.trim();
+      let targetPath = root;
+      let isDirectory = true;
+      if (trimmed) {
+        const { openPath } = await resolveProjectReadTarget(root, trimmed, {
+          anyType: true,
+          allowReadOnlyDependencies: false,
+        });
+        const info = await lstat(openPath);
+        targetPath = openPath;
+        isDirectory = info.isDirectory();
+      }
+      await launchFileManagerReveal(targetPath, isDirectory);
+    },
+
+    async search(
+      projectId: string,
+      options: PluginFsSearchOptions,
+    ): Promise<PluginFsSearchResult | null> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      return runRipgrepSearch({
+        projectRoot: root,
+        query: options.query,
+        caseSensitive: options.caseSensitive,
+        regex: options.regex,
+        wholeWord: options.wholeWord,
+        include: options.include,
+        exclude: options.exclude,
+        maxMatches: options.maxMatches,
+        isPathAllowed: (relPath) =>
+          !isSensitiveProjectParts(relPath.split('/').filter(Boolean), { directory: false }),
+      });
+    },
+
+    async listAllFiles(
+      projectId: string,
+      options?: PluginFsListFilesOptions,
+    ): Promise<PluginFsListFilesResult> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const maxFiles = Math.max(1, Math.min(20_000, Math.floor(options?.maxFiles ?? 5_000)));
+      const isAllowed = (relPath: string) =>
+        !isSensitiveProjectParts(relPath.split('/').filter(Boolean), { directory: false });
+
+      // 1. Primary: ripgrep --files (native, respects .gitignore, ~15-40ms).
+      const rgResult = await runRipgrepListFiles({
+        projectRoot: root,
+        maxFiles,
+        isPathAllowed: isAllowed,
+      });
+      if (rgResult) return rgResult;
+
+      // 2. Fallback: git ls-files --cached --others --exclude-standard (respects .gitignore).
+      try {
+        const { stdout } = await execFileAsync(
+          'git',
+          ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
+          { cwd: root, maxBuffer: 8 * 1024 * 1024, timeout: 5_000, windowsHide: true },
+        );
+        const files: string[] = [];
+        let truncated = false;
+        for (const rawEntry of stdout.split('\0')) {
+          const entry = rawEntry.trim();
+          if (!entry) continue;
+          const relPosix = entry.split(sep).join('/');
+          if (!isAllowed(relPosix)) continue;
+          if (files.length >= maxFiles) {
+            truncated = true;
+            break;
+          }
+          files.push(relPosix);
+        }
+        return { files, truncated, engine: 'git' };
+      } catch {
+        // Not a git repo or git unavailable -> parallel host-side walk.
+      }
+
+      // 3. Last resort: bounded-concurrency host-side readdir (zero per-dir IPC overhead).
+      const files: string[] = [];
+      let truncated = false;
+      const queue: Array<{ absDir: string; relDir: string; depth: number }> = [
+        { absDir: root, relDir: '', depth: 0 },
+      ];
+      const MAX_DEPTH = 14;
+      const CONCURRENCY = 16;
+
+      while (queue.length > 0 && !truncated) {
+        const batch = queue.splice(0, CONCURRENCY);
+        const settled = await Promise.all(
+          batch.map(async (item) => {
+            try {
+              const entries = await readdir(item.absDir, { withFileTypes: true });
+              return { item, entries };
+            } catch {
+              return { item, entries: [] };
+            }
+          }),
+        );
+        for (const { item, entries } of settled) {
+          if (truncated) break;
+          for (const entry of entries) {
+            if (entry.isSymbolicLink()) continue;
+            const relPosix = item.relDir ? `${item.relDir}/${entry.name}` : entry.name;
+            const parts = relPosix.split('/').filter(Boolean);
+            if (isSensitiveProjectParts(parts, { directory: entry.isDirectory() })) continue;
+            if (entry.isDirectory()) {
+              if (item.depth < MAX_DEPTH) {
+                queue.push({
+                  absDir: join(item.absDir, entry.name),
+                  relDir: relPosix,
+                  depth: item.depth + 1,
+                });
+              }
+            } else if (entry.isFile()) {
+              if (files.length >= maxFiles) {
+                truncated = true;
+                break;
+              }
+              files.push(relPosix);
+            }
+          }
+        }
+      }
+      if (!truncated && queue.length > 0 && files.length >= maxFiles) {
+        truncated = true;
+      }
+      return { files, truncated, engine: 'walk' };
     },
 
     async watch(
@@ -232,18 +512,38 @@ export function createPluginHostFsAdapter(options: {
         );
       }
 
-      const watcher = fsWatch(target, { persistent: false }, (eventType, filename) => {
-        const name = typeof filename === 'string' ? filename : '';
-        const changedAbs = targetIsFile ? target : name ? resolve(target, name) : target;
+      // Reuse chokidar@4 to handle cross-platform atomic save-and-rename without losing inodes.
+      const watcher = chokidarWatch(target, {
+        persistent: false,
+        followSymlinks: false,
+        ignoreInitial: true,
+        depth: 0,
+        atomic: 120,
+        awaitWriteFinish: { stabilityThreshold: 60, pollInterval: 20 },
+        ignored: (candidatePath) => {
+          if (candidatePath === target) return false;
+          const relCandidate = relative(root, candidatePath);
+          const candidateParts = relCandidate.split(sep).filter(Boolean);
+          return (
+            candidateParts.includes('.git') ||
+            candidateParts.includes('node_modules') ||
+            isSensitiveProjectParts(candidateParts)
+          );
+        },
+      });
+
+      const emitIfAllowed = (changedPath: string, eventType: 'change' | 'rename') => {
+        const changedAbs = targetIsFile ? target : resolve(changedPath);
         const rel = relative(root, changedAbs);
         if (!isPathInside(root, changedAbs)) return;
         const parts = rel.split(sep).filter(Boolean);
-        if (isSensitiveProjectParts(parts)) return;
-        onEvent({
-          eventType: eventType === 'rename' ? 'rename' : 'change',
-          path: parts.join('/'),
-        });
-      });
+        if (parts.length === 0 || isSensitiveProjectParts(parts)) return;
+        onEvent({ eventType, path: parts.join('/') });
+      };
+
+      watcher.on('change', (changedPath) => emitIfAllowed(changedPath, 'change'));
+      watcher.on('add', (changedPath) => emitIfAllowed(changedPath, 'rename'));
+      watcher.on('unlink', (changedPath) => emitIfAllowed(changedPath, 'rename'));
 
       const entry = { projectId, watcher };
       bucket.add(entry);
@@ -252,7 +552,7 @@ export function createPluginHostFsAdapter(options: {
       const cleanup = () => {
         if (closed) return;
         closed = true;
-        watcher.close();
+        void watcher.close();
         bucket?.delete(entry);
         if (bucket && bucket.size === 0 && watchersByPlugin.get(pluginId) === bucket) {
           watchersByPlugin.delete(pluginId);
@@ -343,6 +643,147 @@ export function createPluginHostFsAdapter(options: {
       });
     },
 
+    async copy(
+      pluginId: string,
+      projectId: string,
+      fromPath: string,
+      toPath: string,
+    ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }> {
+      const MAX_COPY_ENTRIES = 500;
+      const MAX_COPY_DEPTH = 32;
+      const MAX_COPY_BYTES = 100 * 1024 * 1024;
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const source = await resolveProjectPath(root, fromPath, { anyType: true });
+      const target = await resolveProjectPath(root, toPath, { anyType: true, create: true });
+      const sourceRel = assertNonRootPath(root, source);
+      const targetRel = assertNonRootPath(root, target);
+      assertNotTopLevelClaudeDir(sourceRel);
+      assertNotTopLevelClaudeDir(targetRel);
+      if (source === target || isPathInside(source, target)) {
+        throw new AppError('INVALID_INPUT', '不能将目录复制到自身或其子目录中。', 400);
+      }
+      const targetParentRel = relative(root, dirname(target));
+      if (targetParentRel) {
+        await resolveProjectPath(root, targetParentRel, { directory: true });
+      }
+      await assertNotInDataDir(source);
+      await assertNotInDataDir(target);
+
+      const sourceInfo = await lstat(source);
+      if (sourceInfo.isSymbolicLink()) {
+        throw new AppError('PATH_DENIED', '不支持复制符号链接。', 403);
+      }
+      let targetExists = false;
+      try {
+        await lstat(target);
+        targetExists = true;
+      } catch (err) {
+        if (!isErrnoException(err) || err.code !== 'ENOENT') throw err;
+      }
+      if (targetExists) {
+        throw new AppError('ALREADY_EXISTS', '目标路径已存在。', 409);
+      }
+
+      if (sourceInfo.isFile()) {
+        if (sourceInfo.size > MAX_COPY_BYTES) {
+          throw new AppError(
+            'FILE_TOO_LARGE',
+            `待复制文件大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+            413,
+          );
+        }
+        await copyFile(source, target, constants.COPYFILE_EXCL);
+        onAudit?.({
+          pluginId,
+          projectId,
+          operation: 'copy',
+          path: `${sourceRel} -> ${targetRel}`,
+        });
+        return { kind: 'file', copiedCount: 1 };
+      }
+
+      if (!sourceInfo.isDirectory()) {
+        throw new AppError('INVALID_INPUT', '仅支持复制普通文件或目录。', 400);
+      }
+
+      // Pre-scan entire tree before mutating disk so limits & security violations fail atomically.
+      const dirsToCreate: string[] = [];
+      const filesToCopy: Array<{ readonly src: string; readonly dst: string }> = [];
+      const stack: Array<{
+        readonly srcDir: string;
+        readonly dstDir: string;
+        readonly depth: number;
+      }> = [{ srcDir: source, dstDir: target, depth: 0 }];
+      let scannedEntries = 0;
+      let scannedBytes = 0;
+
+      while (stack.length > 0) {
+        const current = stack.pop();
+        if (!current) continue;
+        if (current.depth > MAX_COPY_DEPTH) {
+          throw new AppError('PATH_DENIED', '目录层级过深，已拒绝复制。', 400);
+        }
+        const entries = await readdir(current.srcDir, { withFileTypes: true });
+        for (const entry of entries) {
+          scannedEntries += 1;
+          if (scannedEntries > MAX_COPY_ENTRIES) {
+            throw new AppError(
+              'INVALID_INPUT',
+              `目录内条目数超过单次复制上限（最多 ${MAX_COPY_ENTRIES} 项）。`,
+              413,
+            );
+          }
+          const srcChild = join(current.srcDir, entry.name);
+          const dstChild = join(current.dstDir, entry.name);
+          const srcChildRel = relative(root, srcChild);
+          const srcParts = srcChildRel ? srcChildRel.split(sep).filter(Boolean) : [];
+          if (entry.isSymbolicLink()) {
+            throw new AppError('PATH_DENIED', '目录内包含符号链接，已拒绝复制。', 403);
+          }
+          if (isSensitiveProjectParts(srcParts, { directory: entry.isDirectory() })) {
+            throw new AppError('PATH_DENIED', '目录内包含受保护或敏感路径，已拒绝复制。', 403);
+          }
+          await assertNotInDataDir(srcChild);
+          if (entry.isDirectory()) {
+            dirsToCreate.push(dstChild);
+            stack.push({ srcDir: srcChild, dstDir: dstChild, depth: current.depth + 1 });
+          } else if (entry.isFile()) {
+            const fileInfo = await lstat(srcChild);
+            scannedBytes += fileInfo.size;
+            if (scannedBytes > MAX_COPY_BYTES) {
+              throw new AppError(
+                'FILE_TOO_LARGE',
+                `目录内文件总大小超过单次复制上限（${MAX_COPY_BYTES} 字节）。`,
+                413,
+              );
+            }
+            filesToCopy.push({ src: srcChild, dst: dstChild });
+          }
+        }
+      }
+
+      await mkdir(target);
+      try {
+        for (const dirPath of dirsToCreate) {
+          await mkdir(dirPath);
+        }
+        for (const pair of filesToCopy) {
+          await copyFile(pair.src, pair.dst, constants.COPYFILE_EXCL);
+        }
+      } catch (err) {
+        await rm(target, { recursive: true, force: true }).catch(() => undefined);
+        throw err;
+      }
+
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'copy',
+        path: `${sourceRel} -> ${targetRel}`,
+      });
+      return { kind: 'directory', copiedCount: filesToCopy.length };
+    },
+
     async unlink(pluginId: string, projectId: string, relativePath: string): Promise<void> {
       const { root } = await resolveProjectRoot(projects, projectId);
       const target = await resolveProjectPath(root, relativePath);
@@ -353,6 +794,52 @@ export function createPluginHostFsAdapter(options: {
         projectId,
         operation: 'unlink',
         path: relative(root, target),
+      });
+    },
+
+    async rm(
+      pluginId: string,
+      projectId: string,
+      relativePath: string,
+      rmOptions?: { readonly recursive?: boolean },
+    ): Promise<void> {
+      const { root } = await resolveProjectRoot(projects, projectId);
+      const target = await resolveProjectPath(root, relativePath, { anyType: true });
+      const rel = assertNonRootPath(root, target);
+      assertNotTopLevelClaudeDir(rel);
+      await assertNotInDataDir(target);
+      await assertTargetDoesNotContainDataDir(target);
+      const info = await lstat(target);
+      if (info.isSymbolicLink()) {
+        throw new AppError('PATH_DENIED', '禁止删除符号链接。', 403);
+      }
+      if (info.isFile()) {
+        await unlink(target);
+      } else if (info.isDirectory()) {
+        if (rmOptions?.recursive) {
+          await assertSafeRecursiveDeleteTree(root, target);
+          await rm(target, { recursive: true, force: false });
+        } else {
+          try {
+            await rmdir(target);
+          } catch (error) {
+            if (
+              isErrnoException(error) &&
+              (error.code === 'ENOTEMPTY' || error.code === 'EEXIST')
+            ) {
+              throw new AppError('DIR_NOT_EMPTY', '目录非空，需启用递归删除后再执行。', 409);
+            }
+            throw error;
+          }
+        }
+      } else {
+        throw new AppError('PATH_DENIED', '不支持删除特殊文件。', 403);
+      }
+      onAudit?.({
+        pluginId,
+        projectId,
+        operation: 'rm',
+        path: rel,
       });
     },
 
@@ -388,12 +875,21 @@ export function createPluginHostGitAdapter(options: {
   return {
     async status(projectId: string) {
       const { root } = await resolveProjectRoot(projects, projectId);
-      const git = await LocalGit.open(root);
+      let git: LocalGit;
+      try {
+        git = await LocalGit.open(root);
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'GIT_NOT_REPOSITORY') {
+          return { isRepository: false, branch: '', files: [] };
+        }
+        throw error;
+      }
       const [status, branch] = await Promise.all([
         readGitStatus(git),
         git.text(['branch', '--show-current'], { allowExit: [1] }).then((v) => v.trim()),
       ]);
       return {
+        isRepository: true,
         branch,
         files: status.files.map((file) => ({
           path: file.path,

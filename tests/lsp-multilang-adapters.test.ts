@@ -48,20 +48,48 @@ test('shared/lsp/languages resolves TS/JS/Python/Go/Rust language IDs and reject
   assert.equal(resolveLspLanguageId('pkg/stubs.pyi'), 'python');
   assert.equal(resolveLspLanguageId('cmd/server/main.go'), 'go');
   assert.equal(resolveLspLanguageId('crates/core/src/lib.rs'), 'rust');
-  assert.equal(resolveLspLanguageId('README.md'), null);
+  assert.equal(resolveLspLanguageId('README.md'), 'markdown');
   assert.equal(resolveLspLanguageId('Makefile'), null);
 
   assert.equal(isBackendLspSupported('pkg/stubs.pyi'), true);
   assert.equal(isBackendLspSupported('cmd/main.go'), true);
   assert.equal(isBackendLspSupported('src/lib.rs'), true);
-  assert.equal(isBackendLspSupported('notes.md', 'markdown'), false);
+  assert.equal(isBackendLspSupported('notes.md', 'markdown'), true);
+  assert.equal(isBackendLspSupported('Makefile'), false);
   assert.equal(isBackendLspSupported(undefined, 'python'), true);
   assert.equal(isBackendLspSupported(undefined, 'go'), true);
   assert.equal(isBackendLspSupported(undefined, 'rust'), true);
-  assert.deepEqual(
-    [...MONACO_BACKEND_LSP_LANGUAGES],
-    ['typescript', 'javascript', 'python', 'go', 'rust'],
-  );
+  for (const lang of [
+    'typescript',
+    'javascript',
+    'html',
+    'css',
+    'scss',
+    'less',
+    'json',
+    'yaml',
+    'python',
+    'go',
+    'rust',
+    'c',
+    'cpp',
+    'java',
+    'vue',
+    'svelte',
+    'zig',
+    'toml',
+    'lua',
+    'prisma',
+    'shell',
+    'dockerfile',
+    'markdown',
+    'kotlin',
+  ]) {
+    assert.ok(
+      MONACO_BACKEND_LSP_LANGUAGES.includes(lang),
+      `Expected ${lang} in MONACO_BACKEND_LSP_LANGUAGES`,
+    );
+  }
 });
 
 test('Python adapter resolves NearestRoot and prefers .venv basedpyright over PATH pyright/pylsp', async () => {
@@ -89,7 +117,7 @@ test('Python adapter resolves NearestRoot and prefers .venv basedpyright over PA
     assert.ok(spec1);
     assert.equal(spec1.serverId, 'python');
     assert.equal(spec1.command, join(pathBin, 'pyright-langserver'));
-    assert.deepEqual([...spec1.args], ['--stdio']);
+    assert.deepEqual([...(spec1.args ?? [])], ['--stdio']);
 
     // Adding .venv/bin/basedpyright-langserver takes highest priority
     const venvBin = join(svcDir, '.venv', 'bin', 'basedpyright-langserver');
@@ -97,7 +125,7 @@ test('Python adapter resolves NearestRoot and prefers .venv basedpyright over PA
     const spec2 = await adapter.resolveSpawn(svcDir, root);
     assert.ok(spec2);
     assert.equal(spec2.command, venvBin);
-    assert.deepEqual([...spec2.args], ['--stdio']);
+    assert.deepEqual([...(spec2.args ?? [])], ['--stdio']);
 
     // Windows platform probes .exe in .venv/Scripts
     const winVenvExe = join(svcDir, '.venv', 'Scripts', 'basedpyright-langserver.exe');
@@ -141,7 +169,7 @@ test('Go adapter prefers ancestor go.work over inner go.mod and probes multi-ent
     assert.ok(spec);
     assert.equal(spec.serverId, 'go');
     assert.equal(spec.command, goplsPath);
-    assert.deepEqual([...spec.args], []);
+    assert.deepEqual([...(spec.args ?? [])], []);
 
     // Fallback to ~/go/bin/gopls.exe on Windows when GOPATH & PATH are empty
     const homeGoplsExe = join(fakeHome, 'go', 'bin', 'gopls.exe');
@@ -180,13 +208,35 @@ test('Rust adapter resolves Cargo.toml root and probes ~/.cargo/bin/rust-analyze
     assert.ok(spec);
     assert.equal(spec.serverId, 'rust');
     assert.equal(spec.command, cargoBin);
-    assert.deepEqual([...spec.args], []);
+    assert.deepEqual([...(spec.args ?? [])], []);
 
-    // Default adapters register all 4 languages
+    // Default adapters register all community LSP servers
     const defaults = createDefaultLspAdapters({ env: { PATH: '' }, homeDir: fakeHome });
     assert.deepEqual(
       defaults.map((a) => a.id),
-      ['typescript', 'python', 'go', 'rust'],
+      [
+        'typescript',
+        'python',
+        'ruff',
+        'go',
+        'rust',
+        'html',
+        'css',
+        'json',
+        'yaml',
+        'clangd',
+        'java',
+        'vue',
+        'svelte',
+        'zig',
+        'toml',
+        'lua',
+        'prisma',
+        'bash',
+        'dockerfile',
+        'markdown',
+        'kotlin',
+      ],
     );
   });
 });

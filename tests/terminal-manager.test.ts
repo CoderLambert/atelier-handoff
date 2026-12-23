@@ -714,10 +714,9 @@ test('create rejects symlink escape in cwdRelative and enforces idempotency conf
       ownerPluginId: 'atelier.example.task-runner',
     };
     await f.manager.create(f.session.id, req);
-    await assert.rejects(
-      f.manager.create(f.session.id, { ...req, title: 'Task: other' }),
-      { code: 'TERMINAL_ID_CONFLICT' },
-    );
+    await assert.rejects(f.manager.create(f.session.id, { ...req, title: 'Task: other' }), {
+      code: 'TERMINAL_ID_CONFLICT',
+    });
     await assert.rejects(
       f.manager.create(f.session.id, { ...req, ownerPluginId: 'other.plugin' }),
       { code: 'TERMINAL_ID_CONFLICT' },

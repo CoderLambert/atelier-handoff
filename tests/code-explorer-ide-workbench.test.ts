@@ -312,3 +312,32 @@ test('ProjectScopedStore isolates state across projects and clears deterministic
   );
   assert.equal(codeViewerSrc.includes('setReferencesState(null)'), false);
 });
+
+test('code-explorer-ide bilingual polish: ProblemsDrawer, FileTreeSidebar, and BranchStatusBar use i18n keys', () => {
+  const clientDir = resolve(process.cwd(), 'examples/plugins/code-explorer-ide/src/client');
+  const i18nSrc = readFileSync(join(clientDir, 'i18n.ts'), 'utf8');
+  const problemsSrc = readFileSync(join(clientDir, 'ProblemsDrawer.tsx'), 'utf8');
+  const treeSrc = readFileSync(join(clientDir, 'FileTreeSidebar.tsx'), 'utf8');
+
+  for (const key of [
+    'status.noGitRepo',
+    'problems.tabProblems',
+    'problems.filterAll',
+    'problems.filterErrors',
+    'problems.filterWarnings',
+    'problems.noProblemsInFilter',
+    'problems.closePanel',
+  ]) {
+    assert.ok(i18nSrc.includes(`'${key}'`), `i18n.ts should define ${key}`);
+  }
+  assert.equal(
+    problemsSrc.includes('No problems detected in this filter.'),
+    false,
+    'ProblemsDrawer should not hardcode English empty state',
+  );
+  assert.equal(
+    treeSrc.includes('\n              Pinned\n'),
+    false,
+    'FileTreeSidebar should not hardcode English Pinned tab label',
+  );
+});

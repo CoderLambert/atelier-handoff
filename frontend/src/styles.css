@@ -687,7 +687,6 @@
     background-color: var(--ui-scrollbar-thumb-active);
   }
 
-
   /* Plugin Host Semantic Token Contract
    * Keeps shadcn/Tailwind-style semantic tokens inside mounted plugin containers
    * aligned with Atelier's active theme (and prevents legacy root --muted alias

@@ -1,7 +1,7 @@
 /**
  * @file 处理 Tier 2 ExtensionHost 子进程反向发起的 host-call IPC 调用、订阅句柄与 PTY 背压暂停/恢复。
  * @implementation 宿主侧强制锁定当前 Worker 实例的 (pluginId, projectId)，不采信子进程传入的作用域；对 PTY onData 施加 Credit 窗口流控（超窗口 pause、收到 ack 回落后 resume），并在子进程退出时 100% 回收其创建的监听器与 PTY。
- * @updated 2026-12-17T23:20:00+08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -52,6 +52,15 @@ function optionalNumberField(obj: Record<string, unknown>, field: string): numbe
   return val;
 }
 
+function optionalBooleanField(obj: Record<string, unknown>, field: string): boolean | undefined {
+  const val = obj[field];
+  if (val === undefined || val === null) return undefined;
+  if (typeof val !== 'boolean') {
+    throw new AppError('INVALID_INPUT', `参数 "${field}" 必须为布尔值。`, 400);
+  }
+  return val;
+}
+
 export function createWorkerHostCallSession(options: {
   pluginId: string;
   projectId: string | null;
@@ -91,6 +100,31 @@ export function createWorkerHostCallSession(options: {
       if (method === 'readFile') return scoped.fs.readFile(requireStringField(params, 'path'));
       if (method === 'readdir') return scoped.fs.readdir(optionalStringField(params, 'path'));
       if (method === 'stat') return scoped.fs.stat(requireStringField(params, 'path'));
+      if (method === 'search') {
+        if (!scoped.fs.search) return null;
+        return scoped.fs.search({
+          query: requireStringField(params, 'query'),
+          caseSensitive: optionalBooleanField(params, 'caseSensitive'),
+          regex: optionalBooleanField(params, 'regex'),
+          wholeWord: optionalBooleanField(params, 'wholeWord'),
+          include: optionalStringField(params, 'include'),
+          exclude: optionalStringField(params, 'exclude'),
+          maxMatches: optionalNumberField(params, 'maxMatches'),
+        });
+      }
+      if (method === 'listAllFiles') {
+        if (!scoped.fs.listAllFiles) return null;
+        return scoped.fs.listAllFiles({
+          maxFiles: optionalNumberField(params, 'maxFiles'),
+        });
+      }
+      if (method === 'reveal') {
+        if (!scoped.fs.reveal) {
+          throw new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持在文件管理器中显示。', 501);
+        }
+        await scoped.fs.reveal(optionalStringField(params, 'path'));
+        return { ok: true };
+      }
       if (method === 'writeFile') {
         return scoped.fs.writeFile(
           requireStringField(params, 'path'),
@@ -108,8 +142,25 @@ export function createWorkerHostCallSession(options: {
         );
         return { ok: true };
       }
+      if (method === 'copy') {
+        if (!scoped.fs.copy) {
+          throw new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持原生文件复制。', 501);
+        }
+        return scoped.fs.copy(
+          requireStringField(params, 'fromPath'),
+          requireStringField(params, 'toPath'),
+        );
+      }
       if (method === 'unlink') {
         await scoped.fs.unlink(requireStringField(params, 'path'));
+        return { ok: true };
+      }
+      if (method === 'rm') {
+        const recursive = optionalBooleanField(params, 'recursive');
+        await scoped.fs.rm(
+          requireStringField(params, 'path'),
+          recursive === undefined ? undefined : { recursive },
+        );
         return { ok: true };
       }
       if (method === 'watch') {
@@ -158,7 +209,8 @@ export function createWorkerHostCallSession(options: {
 
     if (service === 'pluginData') {
       if (method === 'getInfo') return scoped.pluginData.getInfo();
-      if (method === 'readFile') return scoped.pluginData.readFile(requireStringField(params, 'path'));
+      if (method === 'readFile')
+        return scoped.pluginData.readFile(requireStringField(params, 'path'));
       if (method === 'writeFileAtomic') {
         return scoped.pluginData.writeFileAtomic(
           requireStringField(params, 'path'),

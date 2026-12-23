@@ -1,7 +1,7 @@
 /**
  * @file 协调双引擎（Controlled SDK / native-v1）的 Tier 2 插件 Agent 运行时钩子。
  * @implementation 显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
- * @updated 2026-12-18T00:46:00+08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { PluginAgentHookName } from '#shared/plugins/index.js';
@@ -21,6 +21,7 @@ export interface PluginAgentHookRunContext {
   readonly runId: string;
   readonly sessionId: string;
   readonly projectId?: string | null;
+  readonly workspacePath?: string | null;
   readonly purpose?: Run['purpose'];
   readonly workspaceFree?: boolean;
   readonly sideChatMode?: NonNullable<Run['sideChat']>['mode'];
@@ -43,6 +44,7 @@ export interface PluginAgentHooksDispatcher {
     input: {
       readonly toolName: string;
       readonly toolInput: Record<string, unknown>;
+      readonly toolCallId?: string;
       readonly agentId?: string;
     },
     signal?: AbortSignal,
@@ -53,6 +55,7 @@ export interface PluginAgentHooksDispatcher {
       readonly toolName: string;
       readonly ok: boolean | 'stopped' | 'unknown';
       readonly outputPreview: string;
+      readonly toolCallId?: string;
       readonly agentId?: string;
     },
   ): void;
@@ -327,7 +330,9 @@ export function createPluginAgentHooksDispatcher(
               runId: ctx.runId,
               sessionId: ctx.sessionId,
               projectId,
+              ...(ctx.workspacePath ? { workspacePath: ctx.workspacePath } : {}),
               mode: ctx.mode,
+              ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
               toolName: input.toolName,
               toolInput: input.toolInput,
             },
@@ -419,7 +424,9 @@ export function createPluginAgentHooksDispatcher(
               runId: ctx.runId,
               sessionId: ctx.sessionId,
               projectId,
+              ...(ctx.workspacePath ? { workspacePath: ctx.workspacePath } : {}),
               mode: ctx.mode,
+              ...(input.toolCallId ? { toolCallId: input.toolCallId } : {}),
               toolName: input.toolName,
               ok: input.ok,
               outputPreview: preview,
@@ -497,10 +504,13 @@ export function createPluginRunHooks(
     pluginLifecycle?: PluginLifecycleService;
     pluginWorkerHost?: Pick<ExternalPluginWorkerHost, 'call'>;
   },
-  run: Pick<Run, 'id' | 'purpose' | 'sideChat' | 'mode'>,
+  run: Pick<Run, 'id' | 'purpose' | 'sideChat' | 'mode'> & {
+    readonly workspacePath?: string | null;
+  },
   sessionId: string,
   projectId: string | null | undefined,
   workspaceFree: boolean,
+  workspacePath?: string | null,
 ): PluginRunHooksBinding | undefined {
   if (!host.pluginLifecycle || !host.pluginWorkerHost) return undefined;
   const dispatcher = createPluginAgentHooksDispatcher({
@@ -511,6 +521,7 @@ export function createPluginRunHooks(
     runId: run.id,
     sessionId,
     projectId: projectId ?? null,
+    workspacePath: workspacePath ?? run.workspacePath ?? null,
     purpose: run.purpose,
     workspaceFree,
     sideChatMode: run.sideChat?.mode,

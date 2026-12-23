@@ -192,7 +192,7 @@ test('P8 UI smoke render: LoadTestModal renders cleanly with host UI kit', () =>
   const html = renderToStaticMarkup(
     React.createElement(LoadTestModal, {
       endpoint: ep,
-      actions: { runLoadTest: async () => ({} as any) } as any,
+      actions: { runLoadTest: async () => ({}) as any } as any,
       ui: stubUi,
       t,
       onClose: () => {},
@@ -252,7 +252,7 @@ test('P8 Review Regressions: Rust OPTIONS & method injection guard, TS SDK bound
         method: 'GET',
         url: 'https://api.example.com/health?api_key=leaked_load_secret',
       }),
-      actions: { runLoadTest: async () => ({} as any) } as any,
+      actions: { runLoadTest: async () => ({}) as any } as any,
       ui: stubUi,
       t,
       onClose: () => {},
@@ -289,9 +289,19 @@ test('P8 Round 2 Regressions: TS SDK ApiDataModel[] & {id} unescaping, Rust cont
     updatedAt: new Date().toISOString(),
   };
   const sdk = exportCollectionAsTsSdk(col);
-  assert.ok(sdk.includes('export type OrderRecord ='), 'Should emit real model name from ApiDataModel[]');
-  assert.equal(sdk.includes('export type Model0'), false, 'Must not treat ApiDataModel[] array index as type name');
-  assert.ok(sdk.includes('"/v1/orders/{orderId}/items/{itemId}"'), 'Must restore %7B/%7D to {param} in absolute URLs');
+  assert.ok(
+    sdk.includes('export type OrderRecord ='),
+    'Should emit real model name from ApiDataModel[]',
+  );
+  assert.equal(
+    sdk.includes('export type Model0'),
+    false,
+    'Must not treat ApiDataModel[] array index as type name',
+  );
+  assert.ok(
+    sdk.includes('"/v1/orders/{orderId}/items/{itemId}"'),
+    'Must restore %7B/%7D to {param} in absolute URLs',
+  );
   assert.equal(sdk.includes('%7BorderId%7D'), false);
 
   // 2. Rust control character escaping (\b, \f, \u000b -> \u{0008}, \u{000c}, \u{000b})

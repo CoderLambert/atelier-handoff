@@ -1,7 +1,7 @@
 /**
  * @file 提供 Windows x64 本地打包、PE64 二进制校验、ICO 图标封装与快捷方式脚本纯逻辑。
  * @implementation 统一处理 Windows 运行时依赖筛选、PE32+ x64 头校验、PowerShell 单引号与 UTF-16LE 编码脚本及安装路径解析。
- * @updated 2026-12-04T23:32:00+08:00
+ * @updated 2026-12-22T03:18:00-08:00
  */
 import { lstat, readdir } from 'node:fs/promises';
 import { extname, isAbsolute, join, win32 } from 'node:path';
@@ -42,6 +42,8 @@ export const WINDOWS_RUNTIME_ROOTS: readonly string[] = [
   'markdown-it',
   'pdfjs-dist',
   'playwright-core',
+  'vscode-jsonrpc',
+  'vscode-languageserver-protocol',
   'xlsx',
   'yaml',
   'yauzl',

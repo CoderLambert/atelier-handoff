@@ -1,13 +1,15 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-17T23:16:00+08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
 import type {
   HostServiceContainer,
+  PluginFsListFilesOptions,
+  PluginFsSearchOptions,
   PluginFsWatchEvent,
   PluginHostServiceBindings,
   PluginHostPluginDataPort,
@@ -140,6 +142,27 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.stat(projectId, relativePath);
         },
+        search: (options: PluginFsSearchOptions) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.search
+            ? bindings.fs.search(projectId, options)
+            : Promise.resolve(null);
+        },
+        listAllFiles: (options?: PluginFsListFilesOptions) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          return bindings.fs.listAllFiles
+            ? bindings.fs.listAllFiles(projectId, options)
+            : Promise.resolve(null);
+        },
+        reveal: (relativePath?: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          if (!bindings.fs.reveal) {
+            return Promise.reject(
+              new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持在文件管理器中显示。', 501),
+            );
+          }
+          return bindings.fs.reveal(projectId, relativePath);
+        },
         watch: (relativePath: string, onEvent: (event: PluginFsWatchEvent) => void) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.watch(pluginId, projectId, relativePath, onEvent);
@@ -156,9 +179,23 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');
           return bindings.fs.rename(pluginId, projectId, fromPath, toPath);
         },
+        copy: (fromPath: string, toPath: string) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:read');
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          if (!bindings.fs.copy) {
+            return Promise.reject(
+              new AppError('FILE_UNAVAILABLE', '当前宿主环境不支持原生文件复制。', 501),
+            );
+          }
+          return bindings.fs.copy(pluginId, projectId, fromPath, toPath);
+        },
         unlink: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');
           return bindings.fs.unlink(pluginId, projectId, relativePath);
+        },
+        rm: (relativePath: string, options?: { readonly recursive?: boolean }) => {
+          assertAuthorized(pluginId, projectId, 'workspace-fs:write');
+          return bindings.fs.rm(pluginId, projectId, relativePath, options);
         },
       }),
       git: Object.freeze({
@@ -248,7 +285,12 @@ export function createHostServiceContainer(
         },
         writeFileAtomic: (relativePath: string, content: string) => {
           assertAuthorized(pluginId, projectId, 'storage');
-          return requirePluginDataBinding().writeFileAtomic(pluginId, projectId, relativePath, content);
+          return requirePluginDataBinding().writeFileAtomic(
+            pluginId,
+            projectId,
+            relativePath,
+            content,
+          );
         },
         deleteFile: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'storage');

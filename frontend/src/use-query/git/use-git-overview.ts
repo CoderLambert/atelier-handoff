@@ -1,7 +1,7 @@
 /**
  * @file 查询项目 Git 看板的分支与工作树。
- * @implementation 按项目隔离取消信号和读取结果。
- * @updated 2026-11-24T03:36:56+08:00
+ * @implementation 按项目隔离取消信号和读取结果，并在非 Git 项目上停止轮询。
+ * @updated 2026-12-22T12:15:00-08:00
  */
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
@@ -31,8 +31,11 @@ export function useProjectGitBranch(projectId: string, enabled: boolean) {
     enabled,
     select,
     // The Git panel may be closed when a checkout changes outside Atelier.
-    refetchInterval: ({ state: { error } }) =>
-      error instanceof ApiError && error.code === 'GIT_NOT_REPOSITORY' ? false : 15_000,
+    refetchInterval: ({ state: { data: raw, error } }) =>
+      raw?.isRepository === false ||
+      (error instanceof ApiError && error.code === 'GIT_NOT_REPOSITORY')
+        ? false
+        : 15_000,
   });
   return enabled && !isError ? data : undefined;
 }

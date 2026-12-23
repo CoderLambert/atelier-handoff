@@ -1,30 +1,72 @@
 /**
  * @file 定义 Tier 2 受信宿主扩展（Trusted Host Extension）版本化前端 SDK 与模块激活契约。
  * @implementation 约束插件 ESM 入口的 activate(sdk) 签名、冻结版 AtelierHostSDK 能力边界、Slot/Surface/Toast/共享 UI 原语契约以及宿主单实例 React 桥接全局键名，保持 shared 层零 React 依赖。
- * @updated 2026-12-20T19:20:00-08:00
+ * @updated 2026-12-22T21:15:00-08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '../actions/types.js';
 import type {
+  CustomLspPreset,
+  CustomLspServerConfig,
+  CustomLspTestResult,
+  EditorExtensionInstallState,
+  EditorExtensionKind,
+  EditorExtensionManifest,
+  EditorExtensionRuntimeItem,
+  EditorExtensionRuntimeState,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  EditorExtensionsUpdatedEvent,
+} from '../editor-extensions/index.js';
+
+export type {
+  CustomLspPreset,
+  CustomLspServerConfig,
+  CustomLspTestResult,
+  EditorExtensionInstallState,
+  EditorExtensionKind,
+  EditorExtensionManifest,
+  EditorExtensionRuntimeItem,
+  EditorExtensionRuntimeState,
+  EditorExtensionScope,
+  EditorExtensionsSnapshot,
+  EditorExtensionsUpdatedEvent,
+};
+export { CUSTOM_LSP_PRESETS } from '../editor-extensions/custom-lsp-presets.js';
+import type {
+  DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
+  LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspLogEntry,
+  LspLogsResponse,
   LspSeverity,
   LspStatusSummary,
+  ReadProjectFileResponse,
   SaveProjectFileResponse,
 } from '../lsp/index.js';
 
 export type {
+  DynamicLspLanguageRule,
   LspDiagnostic,
   LspDiagnosticsEvent,
   LspDiagnosticsListResponse,
+  LspDocumentSymbol,
   LspHoverResult,
   LspLocation,
+  LspLogEntry,
+  LspLogsResponse,
   LspSeverity,
   LspStatusSummary,
   SaveProjectFileResponse,
 };
+export {
+  listAvailableLanguageIds,
+  resolveExtensionLanguageId,
+  resolveMonacoLanguageId,
+} from '../lsp/languages.js';
 import type { PluginStorageItem } from './external-manifest.js';
 import type {
   BuiltinPluginId,
@@ -200,11 +242,26 @@ export interface AtelierHostCodeEditorProps {
   readonly onSave?: (content: string) => void | Promise<void>;
   readonly onOpenLocation?: (location: LspLocation) => void;
   readonly onCursorChange?: (position: { readonly line: number; readonly column: number }) => void;
+  /** Emits active non-empty selection range & snippet, or null when selection collapses. */
+  readonly onSelectionChange?: (
+    selection: {
+      readonly startLine: number;
+      readonly endLine: number;
+      readonly text: string;
+    } | null,
+  ) => void;
   readonly onFindReferences?: (request: {
     readonly path: string;
     readonly line: number;
     readonly column: number;
   }) => void;
+  /** Emits client-side Monaco markers (e.g. JSON/CSS/HTML worker diagnostics) excluding backend LSP markers. */
+  readonly onMarkersChange?: (markers: readonly LspDiagnostic[]) => void;
+  /** Optional imperative editor action trigger (increment seq to re-trigger). */
+  readonly editorActionRequest?: {
+    readonly action: 'find' | 'replace' | 'format' | 'save';
+    readonly seq: number;
+  };
 }
 
 export interface AtelierHostSchemaViewerProps {
@@ -257,11 +314,65 @@ export interface AtelierHostSwitchProps {
   readonly onCheckedChange?: (checked: boolean) => void;
 }
 
+export interface AtelierHostFilePreviewProps {
+  readonly id?: string;
+  readonly name: string;
+  readonly url?: string;
+  readonly text?: string;
+  readonly bytes?: ArrayBuffer;
+  readonly size?: number;
+  readonly mimeType?: string;
+  readonly fileType?:
+    | 'image'
+    | 'svg'
+    | 'video'
+    | 'audio'
+    | 'pdf'
+    | 'docx'
+    | 'xlsx'
+    | 'xls'
+    | 'markdown'
+    | 'csv'
+    | 'code'
+    | 'text';
+  readonly className?: string;
+  readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
+}
+
+export interface AtelierFileViewerRenderProps {
+  readonly filePath: string;
+  readonly fileName: string;
+  readonly projectId: string | null;
+  readonly rawUrl: string | null;
+  readonly mimeType?: string;
+  readonly sizeBytes?: number;
+  readonly content?: string;
+  readonly onReload?: () => void;
+}
+
+export interface AtelierFileViewerRegistration {
+  readonly id: string;
+  readonly label: string;
+  readonly extensions?: readonly string[];
+  readonly priority?: number;
+  readonly match?: (filePath: string) => boolean;
+  readonly render: (props: AtelierFileViewerRenderProps) => unknown;
+}
+
+export interface AtelierRegisteredFileViewer {
+  readonly id: string;
+  readonly pluginId: string;
+  readonly label: string;
+  readonly priority: number;
+  readonly render: (props: AtelierFileViewerRenderProps) => unknown;
+}
+
 export interface AtelierHostUiPrimitives {
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
   readonly CodeEditor: (props: AtelierHostCodeEditorProps) => unknown;
   readonly SchemaViewer: (props: AtelierHostSchemaViewerProps) => unknown;
+  readonly FilePreview: (props: AtelierHostFilePreviewProps) => unknown;
   readonly Button: (props: AtelierHostButtonProps) => unknown;
   readonly Badge: (props: AtelierHostBadgeProps) => unknown;
   readonly Input: (props: AtelierHostInputProps) => unknown;
@@ -316,6 +427,12 @@ export interface AtelierHostUiApi {
   registerSurface(registration: PluginSurfaceRegistration): () => void;
   openSurface(request: OpenPluginSurfaceRequest): string;
   closeSurface(surfaceId: string, resourceKey?: string): void;
+  focusSlot?(slot: 'ide-sidebar' | 'ide-bottom-panel', contributionId?: string): boolean;
+  registerFileViewer?(registration: AtelierFileViewerRegistration): () => void;
+  getFileViewers?(filePath: string): readonly AtelierRegisteredFileViewer[];
+  subscribeFileViewers?(listener: () => void): () => void;
+  getPreferredFileViewer?(extension: string): string | null;
+  setPreferredFileViewer?(extension: string, viewerId: string | null): void;
   toast(options: PluginToastOptions): () => void;
   readonly components: Readonly<AtelierHostUiPrimitives>;
 }
@@ -386,6 +503,11 @@ export interface OpenFilePreviewRequest {
   readonly column?: number;
 }
 
+export interface ReadWorkspaceFileRequest {
+  readonly path: string;
+  readonly projectId?: string | null;
+}
+
 export interface SaveWorkspaceFileRequest {
   readonly path: string;
   readonly content: string;
@@ -395,9 +517,17 @@ export interface SaveWorkspaceFileRequest {
 
 export interface AtelierHostWorkbenchFilesApi {
   openPreview(request: OpenFilePreviewRequest): Promise<WorkbenchActionResult>;
+  readContent?(
+    request: ReadWorkspaceFileRequest,
+  ): Promise<WorkbenchActionResult<ReadProjectFileResponse>>;
   saveContent(
     request: SaveWorkspaceFileRequest,
   ): Promise<WorkbenchActionResult<SaveProjectFileResponse>>;
+  getRawUrl?(request: {
+    readonly path: string;
+    readonly projectId?: string | null;
+    readonly cacheBust?: string | number;
+  }): string | null;
 }
 
 export interface AtelierHostWorkbenchDiagnosticsApi {
@@ -430,6 +560,10 @@ export interface AtelierHostWorkbenchDiagnosticsApi {
     readonly column: number;
     readonly projectId?: string | null;
   }): Promise<WorkbenchActionResult<LspHoverResult | null>>;
+  getDocumentSymbols?(request: {
+    readonly path: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<readonly LspDocumentSymbol[]>>;
   syncDocument(request: {
     readonly path: string;
     readonly content: string;
@@ -472,6 +606,66 @@ export interface AtelierHostWorkbenchBrowserApi {
   openUrl(request: OpenBrowserUrlRequest): Promise<WorkbenchActionResult>;
 }
 
+export interface AtelierHostWorkbenchEditorExtensionsApi {
+  list(options?: {
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionsSnapshot>>;
+  setEnabled(request: {
+    readonly extensionId: string;
+    readonly enabled: boolean | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  updateSettings(request: {
+    readonly extensionId: string;
+    readonly patch: Readonly<Record<string, unknown>>;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  install(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  uninstall(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  restart(request: {
+    readonly extensionId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<EditorExtensionRuntimeItem>>;
+  listCustomLsps?(): Promise<
+    WorkbenchActionResult<{
+      readonly servers: readonly CustomLspServerConfig[];
+      readonly presets: readonly CustomLspPreset[];
+    }>
+  >;
+  upsertCustomLsp?(
+    server: CustomLspServerConfig,
+  ): Promise<WorkbenchActionResult<CustomLspServerConfig>>;
+  deleteCustomLsp?(request: {
+    readonly id: string;
+  }): Promise<WorkbenchActionResult<{ readonly id: string; readonly removed: boolean }>>;
+  testCustomLsp?(request: {
+    readonly server: CustomLspServerConfig;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<CustomLspTestResult>>;
+  getLspLogs?(request: {
+    readonly serverId: string;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<readonly LspLogEntry[]>>;
+  setFileAssociation?(request: {
+    readonly pattern: string;
+    readonly languageId: string | null;
+    readonly scope: EditorExtensionScope;
+    readonly projectId?: string | null;
+  }): Promise<WorkbenchActionResult<Readonly<Record<string, string>>>>;
+  onDidChange(
+    listener: (event: EditorExtensionsUpdatedEvent) => void,
+    options?: { readonly projectId?: string | null },
+  ): () => void;
+}
+
 export interface AtelierHostWorkbenchApi {
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
@@ -481,6 +675,7 @@ export interface AtelierHostWorkbenchApi {
   readonly git: Readonly<AtelierHostWorkbenchGitApi>;
   readonly browser: Readonly<AtelierHostWorkbenchBrowserApi>;
   readonly diagnostics: Readonly<AtelierHostWorkbenchDiagnosticsApi>;
+  readonly editorExtensions?: Readonly<AtelierHostWorkbenchEditorExtensionsApi>;
 }
 
 export interface AtelierHostSDK {

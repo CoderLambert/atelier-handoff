@@ -1,7 +1,7 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-17T23:16:00+08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 
 export interface PluginFsStatResult {
@@ -26,6 +26,44 @@ export interface PluginFsWatchHandle {
   close(): void;
 }
 
+export interface PluginFsSearchOptions {
+  readonly query: string;
+  readonly caseSensitive?: boolean;
+  readonly regex?: boolean;
+  readonly wholeWord?: boolean;
+  readonly include?: string;
+  readonly exclude?: string;
+  readonly maxMatches?: number;
+}
+
+export interface PluginFsSearchMatch {
+  readonly path: string;
+  readonly line: number;
+  readonly column: number;
+  readonly matchText: string;
+  readonly matchLength: number;
+  readonly preview: string;
+}
+
+export interface PluginFsSearchResult {
+  readonly query: string;
+  readonly matches: readonly PluginFsSearchMatch[];
+  readonly scannedFiles: number;
+  readonly truncated: boolean;
+  readonly truncatedReason: string | null;
+  readonly engine: 'ripgrep';
+}
+
+export interface PluginFsListFilesOptions {
+  readonly maxFiles?: number;
+}
+
+export interface PluginFsListFilesResult {
+  readonly files: readonly string[];
+  readonly truncated: boolean;
+  readonly engine: 'ripgrep' | 'git' | 'walk';
+}
+
 export interface PluginResourceScope {
   readonly projectId?: string;
   readonly shouldAffectProject?: (projectId: string) => boolean;
@@ -35,6 +73,12 @@ export interface PluginHostFsPort {
   readFile(projectId: string, relativePath: string): Promise<string>;
   readdir(projectId: string, relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(projectId: string, relativePath: string): Promise<PluginFsStatResult>;
+  search?(projectId: string, options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
+  listAllFiles?(
+    projectId: string,
+    options?: PluginFsListFilesOptions,
+  ): Promise<PluginFsListFilesResult>;
+  reveal?(projectId: string, relativePath?: string): Promise<void>;
   watch(
     pluginId: string,
     projectId: string,
@@ -49,12 +93,25 @@ export interface PluginHostFsPort {
   ): Promise<{ bytesWritten: number }>;
   mkdir(pluginId: string, projectId: string, relativePath: string): Promise<void>;
   rename(pluginId: string, projectId: string, fromPath: string, toPath: string): Promise<void>;
+  copy?(
+    pluginId: string,
+    projectId: string,
+    fromPath: string,
+    toPath: string,
+  ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }>;
   unlink(pluginId: string, projectId: string, relativePath: string): Promise<void>;
+  rm(
+    pluginId: string,
+    projectId: string,
+    relativePath: string,
+    options?: { readonly recursive?: boolean },
+  ): Promise<void>;
   closeWatchersForPlugin(pluginId: string, scope?: PluginResourceScope): void;
   closeAllWatchers(): void;
 }
 
 export interface PluginGitStatusResult {
+  readonly isRepository?: boolean;
   readonly branch: string;
   readonly files: readonly {
     readonly path: string;
@@ -203,6 +260,9 @@ export interface ScopedPluginFsFacade {
   readFile(relativePath: string): Promise<string>;
   readdir(relativePath?: string): Promise<PluginFsDirEntry[]>;
   stat(relativePath: string): Promise<PluginFsStatResult>;
+  search?(options: PluginFsSearchOptions): Promise<PluginFsSearchResult | null>;
+  listAllFiles?(options?: PluginFsListFilesOptions): Promise<PluginFsListFilesResult | null>;
+  reveal?(relativePath?: string): Promise<void>;
   watch(
     relativePath: string,
     onEvent: (event: PluginFsWatchEvent) => void,
@@ -210,7 +270,12 @@ export interface ScopedPluginFsFacade {
   writeFile(relativePath: string, content: string): Promise<{ bytesWritten: number }>;
   mkdir(relativePath: string): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<void>;
+  copy?(
+    fromPath: string,
+    toPath: string,
+  ): Promise<{ readonly kind: 'file' | 'directory'; readonly copiedCount: number }>;
   unlink(relativePath: string): Promise<void>;
+  rm(relativePath: string, options?: { readonly recursive?: boolean }): Promise<void>;
 }
 
 export interface ScopedPluginGitFacade {

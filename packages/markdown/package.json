@@ -29,9 +29,9 @@
   "dependencies": {
     "@streamdown/cjk": "1.0.5",
     "@streamdown/code": "2.0.1",
-    "@streamdown/math": "1.0.4",
+    "@streamdown/math": "1.1.0",
     "@streamdown/mermaid": "1.0.4",
-    "katex": "0.16.47",
+    "katex": "0.19.1",
     "streamdown": "2.8.0"
   }
 }

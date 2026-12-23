@@ -1,7 +1,7 @@
 /**
  * @file 在 Workspace 宿主层注册 sdk.workbench 的实时能力提供者（模块状态、面板展开、草稿写入与内置终端命令执行）。
  * @implementation 独立封装于 app/workspace 层，复用 drafts.ts 的 updateDraft 与 workbenchTerminalRunBus，显式检查 gitBusy/archived/creatingFork 与 skipAutoLaunch，既避免 workspace.tsx 超出行数上限又杜绝 plugins↔chat 循环依赖。
- * @updated 2026-12-20T01:47:00-08:00
+ * @updated 2026-12-22T13:12:00-08:00
  */
 import { useEffect, useRef } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -12,7 +12,9 @@ import { defaultNewSessionDraft, newSessionDraftId, readDraft, updateDraft } fro
 import { actions, store } from '../store';
 import type { GitPanelFileTarget } from '../panels/git-board-request';
 import type { ResolvedWorkbenchPlugin } from '../plugins';
+import { builtinTerminalSlotContext } from '../plugins/builtin-terminal-adapter';
 import { workbenchTerminalRunBus } from '../plugins/host-sdk/terminal-run-bus';
+import { workbenchNavigationStore } from '../plugins/workbench/workbench-navigation-store';
 import {
   sanitizeWorkbenchTerminalCommand,
   workbenchPluginBridge,
@@ -38,6 +40,7 @@ export interface UseWorkbenchPluginBridgeOptions {
       readonly skipAutoLaunch?: boolean;
       readonly tab?: GitPanelTab;
       readonly fileTarget?: GitPanelFileTarget;
+      readonly commitOid?: string;
     },
   ) => { readonly projectId?: string } | void;
   readonly openBrowserUrl?: (url: string, target: 'internal' | 'external') => Promise<void>;
@@ -153,6 +156,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
           nextText.length > composerTextLimit ? nextText.slice(0, composerTextLimit) : nextText;
         updateDraft(draftId, { ...currentDraft, text: boundedText }, serverDraft, true);
         if (request.focus !== false) {
+          if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+            workbenchNavigationStore.setAgentSidebarOpen(true);
+          }
           store.dispatch(actions.requestComposerFocus({ sessionId: draftId }));
         }
         return { ok: true, data: undefined };
@@ -174,8 +180,12 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (status.availability === 'unavailable') {
           return { ok: false, reason: 'module-unavailable' };
         }
-        const currentSessionId = optionsRef.current.sessionId;
-        const currentProjectId = optionsRef.current.activeProjectId;
+        const inWorkbench = workbenchNavigationStore.getSnapshot().mode === 'workbench';
+        const terminalSlotCtx = builtinTerminalSlotContext.getSnapshot();
+        const currentSessionId =
+          optionsRef.current.sessionId ?? (inWorkbench ? terminalSlotCtx.sessionId : null);
+        const currentProjectId =
+          optionsRef.current.activeProjectId ?? (inWorkbench ? terminalSlotCtx.projectId : null);
         if (!currentSessionId) {
           return { ok: false, reason: 'no-active-session' };
         }
@@ -185,11 +195,16 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (optionsRef.current.gitBusy) {
           return { ok: false, reason: 'busy', message: 'Workspace panel is currently busy.' };
         }
-        // Skip auto-launching a default unnamed shell so the plugin-owned tab is the sole launch.
-        optionsRef.current.openPanel('atelier.terminal', {
-          focus: request.focus !== false,
-          skipAutoLaunch: true,
-        });
+        if (inWorkbench) {
+          // Focus the workbench bottom terminal slot instead of opening the hidden chat dock panel.
+          workbenchNavigationStore.setActiveBottomPanelKey('atelier.terminal:terminal');
+        } else {
+          // Skip auto-launching a default unnamed shell so the plugin-owned tab is the sole launch.
+          optionsRef.current.openPanel('atelier.terminal', {
+            focus: request.focus !== false,
+            skipAutoLaunch: true,
+          });
+        }
         return workbenchTerminalRunBus.enqueue({
           requestId:
             typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -251,6 +266,9 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
         }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
+        }
         return { ok: true, data: undefined };
       },
 
@@ -276,10 +294,15 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
                   ...(request.ref ? { ref: request.ref } : {}),
                 },
               }
-            : {}),
+            : request.ref
+              ? { commitOid: request.ref }
+              : {}),
         });
         if (!opened?.projectId) {
           return { ok: false, reason: 'no-active-project' };
+        }
+        if (workbenchNavigationStore.getSnapshot().mode === 'workbench') {
+          workbenchNavigationStore.returnToChat();
         }
         return { ok: true, data: undefined };
       },
@@ -318,6 +341,20 @@ export function useWorkbenchPluginBridge(options: UseWorkbenchPluginBridgeOption
       },
     };
 
-    return workbenchPluginBridge.register(provider);
+    const disposeProvider = workbenchPluginBridge.register(provider);
+    if (typeof window === 'undefined') {
+      return disposeProvider;
+    }
+    const handleOpenCommitDiff = (event: Event) => {
+      const detail = (event as CustomEvent<{ readonly oid?: unknown }>).detail;
+      const oid = typeof detail?.oid === 'string' ? detail.oid.trim() : '';
+      if (!oid) return;
+      void workbenchPluginBridge.openGitDiff({ ref: oid });
+    };
+    window.addEventListener('atelier:open-git-commit-diff', handleOpenCommitDiff);
+    return () => {
+      window.removeEventListener('atelier:open-git-commit-diff', handleOpenCommitDiff);
+      disposeProvider();
+    };
   }, []);
 }

@@ -419,7 +419,9 @@ export function PluginSlotHost({
         <div className="border-border/60 flex items-center justify-between gap-1 border-b px-1.5 py-1">
           {!collapsed ? (
             <span className="text-muted-foreground truncate pl-1 text-[11px] font-medium">
-              {items.length === 1 ? (items[0]?.title ?? t('terminal.sidebarTitle')) : t('terminal.sidebarTitle')}
+              {items.length === 1
+                ? (items[0]?.title ?? t('terminal.sidebarTitle'))
+                : t('terminal.sidebarTitle')}
             </span>
           ) : null}
           <Button

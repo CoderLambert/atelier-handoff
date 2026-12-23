@@ -1,0 +1,12 @@
+{
+  "m1": {
+    "target": "test/m1",
+    "base": "origin/feat/editor-extensions-m1",
+    "sources": ["origin/feat/editor-extensions-m1", "origin/feat/ide-*"]
+  },
+  "m2": {
+    "target": "test/m2",
+    "base": "origin/main",
+    "sources": ["origin/feat/m2/*", "origin/fix/m2/*"]
+  }
+}

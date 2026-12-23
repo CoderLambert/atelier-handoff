@@ -1,11 +1,12 @@
 /**
  * @file 将 Atelier 宿主 6 套内置明暗主题的语义 CSS 变量实时同步为 Monaco 编辑器主题。
- * @implementation 读取 documentElement 计算后的 --ui-* 令牌并安全规范化为 Monaco 要求的 #RRGGBB[AA] 十六进制色值，监听 class / data-theme / style 变更自动刷新。
- * @updated 2026-12-20T15:45:00-08:00
+ * @implementation 读取 documentElement 计算后的 --ui-* 令牌并安全规范化为 Monaco 要求的 #RRGGBB[AA] 十六进制色值，监听 class / data-theme / style 变更自动刷新，并将右键菜单所需的 --vscode-* 自定义属性同步到 :root 以穿透 Shadow DOM。
+ * @updated 2026-12-21T01:48:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
 export const ATELIER_MONACO_THEME_NAME = 'atelier-active';
+export const MONACO_MENU_VARS_STYLE_ID = 'atelier-monaco-menu-vars';
 
 export interface AtelierThemePalette {
   readonly isDark: boolean;
@@ -192,7 +193,13 @@ export function buildMonacoThemeData(
   return {
     base: palette.isDark ? 'vs-dark' : 'vs',
     inherit: true,
-    rules: [],
+    rules: [
+      { token: 'comment', foreground: palette.mutedForeground.slice(1, 7), fontStyle: 'italic' },
+      { token: 'type.identifier', foreground: palette.isDark ? '4ec9b0' : '267f99' },
+      { token: 'attribute.name', foreground: palette.isDark ? '9cdcfe' : 'e50000' },
+      { token: 'tag', foreground: palette.isDark ? '569cd6' : '800000' },
+      { token: 'regexp', foreground: palette.isDark ? 'd16969' : '811f3f' },
+    ],
     colors: {
       'editor.background': palette.background,
       'editor.foreground': palette.foreground,
@@ -213,6 +220,20 @@ export function buildMonacoThemeData(
       'editorSuggestWidget.background': palette.card,
       'editorSuggestWidget.border': palette.border,
       'editorSuggestWidget.selectedBackground': hexWithAlpha(palette.primary, 0.22),
+      'menu.background': palette.card,
+      'menu.foreground': palette.foreground,
+      'menu.border': palette.border,
+      'menu.selectionBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.24 : 0.14),
+      'menu.selectionForeground': palette.foreground,
+      'menu.separatorBackground': palette.border,
+      'list.hoverBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.2 : 0.12),
+      'list.hoverForeground': palette.foreground,
+      'list.activeSelectionBackground': hexWithAlpha(palette.primary, palette.isDark ? 0.26 : 0.16),
+      'list.activeSelectionForeground': palette.foreground,
+      'dropdown.background': palette.card,
+      'dropdown.foreground': palette.foreground,
+      'dropdown.border': palette.border,
+      'widget.shadow': palette.isDark ? '#00000080' : '#0f172a26',
       'editorGutter.background': palette.background,
       'editorError.foreground': palette.destructive,
       'editorWarning.foreground': palette.warning,
@@ -224,8 +245,67 @@ export function buildMonacoThemeData(
   };
 }
 
+/**
+ * Builds `:root` CSS custom properties required by Monaco's Shadow-DOM context menu.
+ * With `fixedOverflowWidgets: true`, Monaco mounts `.shadow-root-host` directly under
+ * `document.body` outside `.monaco-editor`, so document-scoped `.monaco-component`
+ * variables cannot pierce the ShadowRoot unless inherited from `:root`.
+ */
+export function buildMonacoContextMenuCssVars(
+  palette: AtelierThemePalette,
+): Record<string, string> {
+  const selectionBg = hexWithAlpha(palette.primary, palette.isDark ? 0.24 : 0.14);
+  const shadowColor = palette.isDark ? '#00000080' : '#0f172a26';
+  const shadowLg = palette.isDark ? '0 8px 24px #0000008c' : '0 8px 24px #0f172a24';
+
+  return {
+    '--vscode-menu-background': palette.card,
+    '--vscode-menu-foreground': palette.foreground,
+    '--vscode-menu-border': palette.border,
+    '--vscode-menu-selectionBackground': selectionBg,
+    '--vscode-menu-selectionForeground': palette.foreground,
+    '--vscode-menu-selectionBorder': 'transparent',
+    '--vscode-menu-separatorBackground': palette.border,
+    '--vscode-editorWidget-border': palette.border,
+    '--vscode-widget-shadow': shadowColor,
+    '--vscode-shadow-lg': shadowLg,
+    '--vscode-disabledForeground': hexWithAlpha(palette.mutedForeground, 0.6),
+    '--vscode-descriptionForeground': palette.mutedForeground,
+    '--vscode-cornerRadius-large': '8px',
+    '--vscode-cornerRadius-medium': '4px',
+    '--vscode-strokeThickness': '1px',
+    '--vscode-fontSize-label2': '12px',
+    '--vscode-fontWeight-regular': '400',
+  };
+}
+
+export function applyMonacoContextMenuCssVars(
+  palette: AtelierThemePalette,
+  doc?: Document | null,
+): void {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc?.head) return;
+
+  const vars = buildMonacoContextMenuCssVars(palette);
+  const declarations = Object.entries(vars)
+    .map(([key, value]) => `  ${key}: ${value};`)
+    .join('\n');
+  const cssText = `:root {\n${declarations}\n}`;
+
+  let styleEl = targetDoc.getElementById(MONACO_MENU_VARS_STYLE_ID) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = targetDoc.createElement('style');
+    styleEl.id = MONACO_MENU_VARS_STYLE_ID;
+    targetDoc.head.appendChild(styleEl);
+  }
+  if (styleEl.textContent !== cssText) {
+    styleEl.textContent = cssText;
+  }
+}
+
 export function syncAtelierMonacoTheme(monaco: typeof Monaco): void {
   const palette = readAtelierThemePalette();
+  applyMonacoContextMenuCssVars(palette);
   monaco.editor.defineTheme(ATELIER_MONACO_THEME_NAME, buildMonacoThemeData(palette));
   monaco.editor.setTheme(ATELIER_MONACO_THEME_NAME);
 }

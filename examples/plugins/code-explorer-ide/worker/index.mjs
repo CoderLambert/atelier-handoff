@@ -9,10 +9,92 @@
  * - Dual-engine Agent Hooks (beforePromptAssemble, beforeToolCall, afterToolCall, onRunCompleted)
  */
 
+import {
+  buildSearchRegex,
+  createPathFilter,
+  findAllLineMatches,
+  replaceInContent,
+} from './search-utils.mjs';
+import { extractTouchedPathsFromToolInput, mergeAiTouchedFiles } from './ai-activity-utils.mjs';
+
 const pendingHostCalls = new Map();
 const activeStreams = new Map();
 let hostCallSeq = 0;
 let recentToolCalls = 0;
+const pendingAiToolPaths = new Map();
+let aiTouchedFiles = [];
+const MAX_WATCHED_DIRS = 12;
+const watchedFileSet = new Set();
+const activeDirWatchers = new Map();
+const pendingWatchChanges = new Map();
+let watchFlushTimer = null;
+
+function normalizeWatchedRelPath(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+}
+
+function parentDirOf(relPath) {
+  const idx = relPath.lastIndexOf('/');
+  return idx >= 0 ? relPath.slice(0, idx) : '';
+}
+
+function scheduleFlushWatchChanges() {
+  if (watchFlushTimer) return;
+  watchFlushTimer = setTimeout(() => {
+    watchFlushTimer = null;
+    if (pendingWatchChanges.size === 0) return;
+    const changes = Array.from(pendingWatchChanges.entries()).map(([path, eventType]) => ({
+      path,
+      eventType,
+    }));
+    pendingWatchChanges.clear();
+    emitWorkerEvent('workspace.filesChanged', { changes });
+  }, 120);
+}
+
+async function reconcileWatchedFiles(rawPaths) {
+  watchedFileSet.clear();
+  const neededDirs = new Set();
+  if (Array.isArray(rawPaths)) {
+    for (const raw of rawPaths) {
+      const norm = normalizeWatchedRelPath(raw);
+      if (!norm) continue;
+      watchedFileSet.add(norm);
+      if (neededDirs.size < MAX_WATCHED_DIRS) {
+        neededDirs.add(parentDirOf(norm));
+      }
+    }
+  }
+
+  for (const [dir, subId] of Array.from(activeDirWatchers.entries())) {
+    if (!neededDirs.has(dir)) {
+      activeDirWatchers.delete(dir);
+      try {
+        await hostCall('fs', 'unwatch', { subscriptionId: subId });
+      } catch {
+        // Ignore already-closed watcher handles.
+      }
+    }
+  }
+
+  for (const dir of neededDirs) {
+    if (activeDirWatchers.has(dir)) continue;
+    try {
+      const res = await hostCall('fs', 'watch', { path: dir });
+      if (res && typeof res.subscriptionId === 'string') {
+        activeDirWatchers.set(dir, res.subscriptionId);
+      }
+    } catch {
+      // Directory may not exist yet or watcher quota reached; ignore gracefully.
+    }
+  }
+
+  return {
+    watchedFiles: watchedFileSet.size,
+    watchedDirs: activeDirWatchers.size,
+  };
+}
 
 const IGNORED_DIRS = new Set([
   '.git',
@@ -79,6 +161,43 @@ function hasBinaryExt(name) {
   return dot >= 0 && BINARY_EXTS.has(lower.slice(dot));
 }
 
+function normalizeRelativePath(raw, fieldName = 'path') {
+  if (typeof raw !== 'string') {
+    throw new Error(`Parameter "${fieldName}" must be a non-empty string.`);
+  }
+  const normalized = raw.trim().replace(/\\/gu, '/').replace(/^\.\//u, '');
+  if (!normalized) {
+    throw new Error(`Parameter "${fieldName}" cannot be empty.`);
+  }
+  if (
+    normalized.startsWith('/') ||
+    normalized.startsWith('~') ||
+    /^[a-zA-Z]:/u.test(normalized) ||
+    /[\u0000-\u001f\u007f]/u.test(normalized)
+  ) {
+    throw new Error(`Invalid relative path for "${fieldName}": ${raw}`);
+  }
+  const segments = normalized.split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..') {
+      throw new Error(`Invalid relative path for "${fieldName}": ${raw}`);
+    }
+  }
+  return segments.join('/');
+}
+
+async function statIfExists(targetPath) {
+  try {
+    return await hostCall('fs', 'stat', { path: targetPath });
+  } catch (err) {
+    const code = err && typeof err === 'object' ? err.code : undefined;
+    if (code === 'FILE_UNAVAILABLE' || code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+}
+
 function sortDirEntries(entries) {
   if (!Array.isArray(entries)) return [];
   return [...entries].sort((a, b) => {
@@ -89,32 +208,123 @@ function sortDirEntries(entries) {
   });
 }
 
+async function listAllFiles(options) {
+  const maxFiles = Math.max(1, Math.min(10000, Number(options?.maxFiles) || 5000));
+  // Fast path: single host-side ripgrep/git/parallel-walk IPC call (~15-40ms instead of 300+ serial IPCs).
+  try {
+    const fast = await hostCall('fs', 'listAllFiles', { maxFiles });
+    if (fast && Array.isArray(fast.files)) {
+      return {
+        files: fast.files,
+        truncated: Boolean(fast.truncated),
+        totalCount: fast.files.length,
+      };
+    }
+  } catch {
+    // Older host without fs.listAllFiles -> fall back to parallelized BFS below.
+  }
+
+  const queue = [''];
+  const files = [];
+  let truncated = false;
+  const CONCURRENCY = 8;
+
+  while (queue.length > 0 && files.length < maxFiles) {
+    const batch = queue.splice(0, CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (currentDir) => {
+        try {
+          const entries = await hostCall('fs', 'readdir', { path: currentDir });
+          return { currentDir, entries, err: null };
+        } catch (err) {
+          return { currentDir, entries: null, err };
+        }
+      }),
+    );
+    for (const { currentDir, entries, err } of results) {
+      if (err) {
+        if (currentDir === '') throw err;
+        continue;
+      }
+      const sorted = sortDirEntries(entries);
+      for (const entry of sorted) {
+        if (files.length >= maxFiles) {
+          truncated = true;
+          break;
+        }
+        const name = String(entry?.name || '');
+        if (!name) continue;
+        const entryPath = currentDir ? `${currentDir}/${name}` : name;
+        const isDir = Boolean(entry?.isDirectory || entry?.kind === 'directory');
+        if (isDir) {
+          if (!IGNORED_DIRS.has(name)) queue.push(entryPath);
+          continue;
+        }
+        files.push(entryPath);
+      }
+      if (truncated) break;
+    }
+  }
+  if (!truncated && queue.length > 0 && files.length >= maxFiles) {
+    truncated = true;
+  }
+
+  return {
+    files,
+    truncated,
+    totalCount: files.length,
+  };
+}
+
 async function searchWorkspace(options) {
   const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
   if (!rawQuery) {
-    return { query: '', matches: [], scannedFiles: 0, truncated: false };
+    return { query: '', matches: [], scannedFiles: 0, truncated: false, truncatedReason: null };
   }
 
   const caseSensitive = Boolean(options?.caseSensitive);
   const useRegex = Boolean(options?.regex);
-  const maxMatches = Math.max(1, Math.min(150, Number(options?.maxMatches) || 80));
+  const wholeWord = Boolean(options?.wholeWord);
+  const includeRaw = typeof options?.include === 'string' ? options.include : '';
+  const excludeRaw = typeof options?.exclude === 'string' ? options.exclude : '';
+  const maxMatches = Math.max(1, Math.min(200, Number(options?.maxMatches) || 100));
   const maxFiles = Math.max(10, Math.min(800, Number(options?.maxFiles) || 400));
   const maxFileBytes = 256 * 1024;
 
-  let matcher;
-  if (useRegex) {
-    try {
-      matcher = new RegExp(rawQuery, caseSensitive ? 'gu' : 'giu');
-    } catch (err) {
-      throw new Error(`Invalid regex pattern: ${String(err?.message || err)}`);
+  // Validate regex upfront so invalid user regexes fail deterministically even before spawning rg.
+  const matcher = buildSearchRegex({
+    query: rawQuery,
+    caseSensitive,
+    regex: useRegex,
+    wholeWord,
+  });
+
+  // Prefer host-side ripgrep (`rg --json`) which respects `.gitignore` and native speed;
+  // seamlessly fall back to JS directory walker when `rg` is unavailable.
+  try {
+    const rgResult = await hostCall('fs', 'search', {
+      query: rawQuery,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      include: includeRaw || undefined,
+      exclude: excludeRaw || undefined,
+      maxMatches,
+    });
+    if (rgResult && typeof rgResult === 'object' && rgResult.engine === 'ripgrep') {
+      return rgResult;
     }
+  } catch {
+    // Host does not expose fs.search or rg unavailable -> fall back to JS walker below.
   }
 
-  const needle = caseSensitive ? rawQuery : rawQuery.toLowerCase();
+  const pathFilter = createPathFilter(includeRaw, excludeRaw);
+
   const queue = [''];
   const matches = [];
   let scannedFiles = 0;
   let truncated = false;
+  let truncatedReason = null;
 
   while (queue.length > 0 && scannedFiles < maxFiles && matches.length < maxMatches) {
     const currentDir = queue.shift();
@@ -126,8 +336,14 @@ async function searchWorkspace(options) {
     }
     const sorted = sortDirEntries(entries);
     for (const entry of sorted) {
-      if (scannedFiles >= maxFiles || matches.length >= maxMatches) {
+      if (scannedFiles >= maxFiles) {
         truncated = true;
+        truncatedReason = truncatedReason || 'maxFiles';
+        break;
+      }
+      if (matches.length >= maxMatches) {
+        truncated = true;
+        truncatedReason = truncatedReason || 'maxMatches';
         break;
       }
       const name = String(entry?.name || '');
@@ -139,6 +355,7 @@ async function searchWorkspace(options) {
         continue;
       }
       if (hasBinaryExt(name)) continue;
+      if (!pathFilter.matchesPath(entryPath)) continue;
 
       let stat;
       try {
@@ -158,27 +375,21 @@ async function searchWorkspace(options) {
       if (content.includes('\u0000')) continue;
 
       const lines = content.replace(/\r\n/gu, '\n').split('\n');
-      for (let i = 0; i < lines.length; i += 1) {
+      for (let i = 0; i < lines.length && matches.length < maxMatches; i += 1) {
         const lineText = lines[i];
-        let column = -1;
-        if (matcher) {
-          matcher.lastIndex = 0;
-          const m = matcher.exec(lineText);
-          if (m) column = m.index + 1;
-        } else {
-          const hay = caseSensitive ? lineText : lineText.toLowerCase();
-          const idx = hay.indexOf(needle);
-          if (idx >= 0) column = idx + 1;
-        }
-        if (column > 0) {
+        const hits = findAllLineMatches(lineText, matcher);
+        for (const hit of hits) {
           matches.push({
             path: entryPath,
             line: i + 1,
-            column,
+            column: hit.column,
+            matchText: hit.matchText,
+            matchLength: hit.matchLength,
             preview: lineText.trim().slice(0, 180),
           });
           if (matches.length >= maxMatches) {
             truncated = true;
+            truncatedReason = 'maxMatches';
             break;
           }
         }
@@ -186,7 +397,146 @@ async function searchWorkspace(options) {
     }
   }
 
-  return { query: rawQuery, matches, scannedFiles, truncated };
+  if (!truncated && queue.length > 0 && scannedFiles >= maxFiles) {
+    truncated = true;
+    truncatedReason = 'maxFiles';
+  }
+
+  return { query: rawQuery, matches, scannedFiles, truncated, truncatedReason };
+}
+
+async function replaceWorkspace(options) {
+  const rawQuery = typeof options?.query === 'string' ? options.query.trim() : '';
+  if (!rawQuery) {
+    throw new Error('Search query cannot be empty.');
+  }
+  const replacement = typeof options?.replacement === 'string' ? options.replacement : '';
+  const caseSensitive = Boolean(options?.caseSensitive);
+  const useRegex = Boolean(options?.regex);
+  const wholeWord = Boolean(options?.wholeWord);
+  const maxFileBytes = 256 * 1024;
+  const singleMatch =
+    options?.singleMatch && typeof options.singleMatch === 'object' ? options.singleMatch : null;
+  if (singleMatch && (!Array.isArray(options?.paths) || options.paths.length !== 1)) {
+    throw new Error('singleMatch replacement requires exactly one target path in "paths".');
+  }
+
+  // Validate regex early before touching any file.
+  buildSearchRegex({ query: rawQuery, caseSensitive, regex: useRegex, wholeWord });
+
+  const skipSet = new Set(
+    Array.isArray(options?.skipPaths)
+      ? options.skipPaths
+          .filter((p) => typeof p === 'string' && p.trim())
+          .map((p) => normalizeRelativePath(p, 'skipPaths'))
+      : [],
+  );
+
+  let targetPaths = [];
+  let truncated = false;
+  let truncatedReason = null;
+  if (Array.isArray(options?.paths) && options.paths.length > 0) {
+    const seen = new Set();
+    for (const rawPath of options.paths) {
+      const normalized = normalizeRelativePath(rawPath, 'paths');
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        targetPaths.push(normalized);
+      }
+    }
+  } else {
+    const scan = await searchWorkspace({
+      query: rawQuery,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      include: options?.include,
+      exclude: options?.exclude,
+      maxMatches: 200,
+      maxFiles: Number(options?.maxFiles) || 400,
+    });
+    targetPaths = [...new Set(scan.matches.map((m) => m.path))];
+    truncated = Boolean(scan.truncated);
+    truncatedReason = scan.truncatedReason ?? null;
+  }
+
+  const replacedFiles = [];
+  const skippedFiles = [];
+  let totalReplacements = 0;
+
+  for (const relPath of targetPaths) {
+    if (skipSet.has(relPath)) {
+      skippedFiles.push({ path: relPath, reason: 'dirty-tab' });
+      continue;
+    }
+    const baseName = relPath.split('/').pop() || relPath;
+    if (hasBinaryExt(baseName)) {
+      skippedFiles.push({ path: relPath, reason: 'binary' });
+      continue;
+    }
+
+    let stat;
+    try {
+      stat = await hostCall('fs', 'stat', { path: relPath });
+    } catch {
+      skippedFiles.push({ path: relPath, reason: 'unreadable' });
+      continue;
+    }
+    if (!stat?.isFile) {
+      skippedFiles.push({ path: relPath, reason: 'not-file' });
+      continue;
+    }
+    if (Number(stat.size || 0) > maxFileBytes) {
+      skippedFiles.push({ path: relPath, reason: 'too-large' });
+      continue;
+    }
+
+    let original;
+    try {
+      original = String(await hostCall('fs', 'readFile', { path: relPath }));
+    } catch {
+      skippedFiles.push({ path: relPath, reason: 'unreadable' });
+      continue;
+    }
+    if (original.includes('\u0000')) {
+      skippedFiles.push({ path: relPath, reason: 'binary' });
+      continue;
+    }
+
+    const res = replaceInContent(original, {
+      query: rawQuery,
+      replacement,
+      caseSensitive,
+      regex: useRegex,
+      wholeWord,
+      singleMatch,
+    });
+    if (!res.changed || res.replacements === 0) {
+      continue;
+    }
+
+    await hostCall('fs', 'writeFile', { path: relPath, content: res.content });
+    const afterStat = await statIfExists(relPath);
+    replacedFiles.push({
+      path: relPath,
+      replacements: res.replacements,
+      content: res.content,
+      mtimeMs: typeof afterStat?.mtimeMs === 'number' ? afterStat.mtimeMs : undefined,
+      fileSize:
+        typeof afterStat?.size === 'number'
+          ? afterStat.size
+          : Buffer.byteLength(res.content, 'utf8'),
+    });
+    totalReplacements += res.replacements;
+  }
+
+  return {
+    replacedFiles,
+    totalReplacements,
+    skippedFiles,
+    truncated,
+    truncatedReason,
+  };
 }
 
 async function handleRpc(method, params) {
@@ -194,6 +544,10 @@ async function handleRpc(method, params) {
   switch (method) {
     case 'ping':
       return { ok: true, pluginId: 'community.code-explorer-ide', recentToolCalls };
+
+    case 'fs.listAllFiles': {
+      return await listAllFiles(input);
+    }
 
     case 'fs.listDir':
     case 'tools.listFiles': {
@@ -213,6 +567,92 @@ async function handleRpc(method, params) {
       const filePath = typeof input.path === 'string' ? input.path : '';
       const stat = await hostCall('fs', 'stat', { path: filePath });
       return { path: filePath, ...(stat && typeof stat === 'object' ? stat : {}) };
+    }
+
+    case 'fs.createFile': {
+      const filePath = normalizeRelativePath(input.path, 'path');
+      const existing = await statIfExists(filePath);
+      if (existing) {
+        throw new Error(`File or directory already exists: ${filePath}`);
+      }
+      const content = typeof input.content === 'string' ? input.content : '';
+      const written = await hostCall('fs', 'writeFile', { path: filePath, content });
+      return {
+        path: filePath,
+        created: true,
+        bytesWritten: Number(written?.bytesWritten ?? Buffer.byteLength(content, 'utf8')),
+      };
+    }
+
+    case 'fs.createDir': {
+      const dirPath = normalizeRelativePath(input.path, 'path');
+      const existing = await statIfExists(dirPath);
+      if (existing) {
+        throw new Error(`File or directory already exists: ${dirPath}`);
+      }
+      await hostCall('fs', 'mkdir', { path: dirPath });
+      return { path: dirPath, created: true };
+    }
+
+    case 'fs.rename': {
+      const fromPath = normalizeRelativePath(input.fromPath, 'fromPath');
+      const toPath = normalizeRelativePath(input.toPath, 'toPath');
+      if (fromPath === toPath) {
+        return { fromPath, toPath, unchanged: true };
+      }
+      const isCaseOnlyRename = fromPath.toLowerCase() === toPath.toLowerCase();
+      if (isCaseOnlyRename) {
+        const slashIdx = toPath.lastIndexOf('/');
+        const parentDir = slashIdx >= 0 ? toPath.slice(0, slashIdx) : '';
+        const targetName = slashIdx >= 0 ? toPath.slice(slashIdx + 1) : toPath;
+        const siblings = await hostCall('fs', 'readdir', { path: parentDir });
+        if (Array.isArray(siblings) && siblings.some((entry) => entry?.name === targetName)) {
+          throw new Error(`Destination already exists: ${toPath}`);
+        }
+      } else {
+        const existing = await statIfExists(toPath);
+        if (existing) {
+          throw new Error(`Destination already exists: ${toPath}`);
+        }
+      }
+      await hostCall('fs', 'rename', { fromPath, toPath });
+      return { fromPath, toPath, unchanged: false };
+    }
+
+    case 'fs.copy': {
+      const fromPath = normalizeRelativePath(input.fromPath, 'fromPath');
+      const toPath = normalizeRelativePath(input.toPath, 'toPath');
+      if (fromPath === toPath || toPath.startsWith(`${fromPath}/`)) {
+        throw new Error('Cannot copy an item into itself.');
+      }
+      const res = await hostCall('fs', 'copy', { fromPath, toPath });
+      return {
+        fromPath,
+        toPath,
+        kind: res?.kind === 'directory' ? 'directory' : 'file',
+        copiedCount: typeof res?.copiedCount === 'number' ? res.copiedCount : 1,
+      };
+    }
+
+    case 'fs.reveal': {
+      const rawPath = typeof input.path === 'string' ? input.path.trim() : '';
+      const targetPath = rawPath ? normalizeRelativePath(rawPath, 'path') : '';
+      await hostCall('fs', 'reveal', { path: targetPath });
+      return { path: targetPath, revealed: true };
+    }
+
+    case 'fs.delete': {
+      const targetPath = normalizeRelativePath(input.path, 'path');
+      const info = await hostCall('fs', 'stat', { path: targetPath });
+      if (info?.isDirectory) {
+        await hostCall('fs', 'rm', {
+          path: targetPath,
+          recursive: Boolean(input.recursive),
+        });
+        return { path: targetPath, deleted: true, kind: 'directory' };
+      }
+      await hostCall('fs', 'unlink', { path: targetPath });
+      return { path: targetPath, deleted: true, kind: 'file' };
     }
 
     case 'git.status': {
@@ -239,10 +679,18 @@ async function handleRpc(method, params) {
       return await searchWorkspace(input);
     }
 
+    case 'search.replace': {
+      return await replaceWorkspace(input);
+    }
+
     case 'commands.searchCode': {
-      const query = typeof input.args === 'string' ? input.args.trim() : String(input.query || '').trim();
+      const query =
+        typeof input.args === 'string' ? input.args.trim() : String(input.query || '').trim();
       if (!query) {
-        return { message: 'Usage: /search <keyword>', detail: 'Provide a search term to scan workspace files.' };
+        return {
+          message: 'Usage: /search <keyword>',
+          detail: 'Provide a search term to scan workspace files.',
+        };
       }
       const res = await searchWorkspace({ query, maxMatches: 30 });
       const detail = res.matches.length
@@ -261,7 +709,10 @@ async function handleRpc(method, params) {
         message: `Recent ${list.length} commit(s)`,
         detail: list.length
           ? list
-              .map((c) => `${String(c.oid || '').slice(0, 7)}  ${c.summary || ''}  (${c.author || 'unknown'})`)
+              .map(
+                (c) =>
+                  `${String(c.oid || '').slice(0, 7)}  ${c.summary || ''}  (${c.author || 'unknown'})`,
+              )
               .join('\n')
           : 'No commits found.',
       };
@@ -313,20 +764,86 @@ async function handleRpc(method, params) {
       }
     }
 
+    case 'activity.getAiTouchedFiles': {
+      return { files: aiTouchedFiles };
+    }
+
+    case 'fs.setWatchedFiles': {
+      return await reconcileWatchedFiles(input.paths);
+    }
+
+    case 'activity.clearAiTouchedFiles': {
+      aiTouchedFiles = [];
+      pendingAiToolPaths.clear();
+      emitWorkerEvent('workspace.aiTouched', { files: aiTouchedFiles, latestPaths: [] });
+      return { cleared: true };
+    }
+
     case 'hooks.beforeToolCall': {
+      const toolName = typeof input.toolName === 'string' ? input.toolName : '';
+      const runId = typeof input.runId === 'string' ? input.runId : '';
+      const toolCallId = typeof input.toolCallId === 'string' ? input.toolCallId.trim() : '';
+      const workspacePath = typeof input.workspacePath === 'string' ? input.workspacePath : '';
+      const touched = extractTouchedPathsFromToolInput(toolName, input.toolInput, workspacePath);
+      if (touched.length > 0) {
+        const key = toolCallId ? `call:${runId}:${toolCallId}` : `fifo:${runId}:${toolName}`;
+        const prev = pendingAiToolPaths.get(key) || [];
+        prev.push(touched);
+        if (prev.length > 32) {
+          prev.splice(0, prev.length - 32);
+        }
+        pendingAiToolPaths.set(key, prev);
+        if (pendingAiToolPaths.size > 128) {
+          const oldestKey = pendingAiToolPaths.keys().next().value;
+          if (oldestKey !== undefined) pendingAiToolPaths.delete(oldestKey);
+        }
+      }
       return { action: 'allow' };
     }
 
     case 'hooks.afterToolCall': {
       recentToolCalls += 1;
+      const toolName = typeof input.toolName === 'string' ? input.toolName : '';
+      const runId = typeof input.runId === 'string' ? input.runId : '';
+      const toolCallId = typeof input.toolCallId === 'string' ? input.toolCallId.trim() : '';
+      const callKey = toolCallId ? `call:${runId}:${toolCallId}` : '';
+      const key =
+        callKey && pendingAiToolPaths.has(callKey) ? callKey : `fifo:${runId}:${toolName}`;
+      const queue = pendingAiToolPaths.get(key);
+      const batch = queue && queue.length > 0 ? queue.shift() : [];
+      if (queue && queue.length === 0) {
+        pendingAiToolPaths.delete(key);
+      }
+      if (input.ok === true && Array.isArray(batch) && batch.length > 0) {
+        aiTouchedFiles = mergeAiTouchedFiles(aiTouchedFiles, batch, {
+          toolName,
+          runId: runId || null,
+          at: Date.now(),
+        });
+        emitWorkerEvent('workspace.aiTouched', {
+          files: aiTouchedFiles,
+          latestPaths: batch,
+        });
+      }
       emitWorkerEvent('workspace.activity', {
         recentToolCalls,
-        toolName: typeof input.toolName === 'string' ? input.toolName : null,
+        toolName: toolName || null,
       });
       return { recorded: true, recentToolCalls };
     }
 
     case 'hooks.onRunCompleted': {
+      const completedRunId = typeof input.runId === 'string' ? input.runId : '';
+      if (completedRunId) {
+        for (const pendingKey of Array.from(pendingAiToolPaths.keys())) {
+          if (
+            pendingKey.startsWith(`call:${completedRunId}:`) ||
+            pendingKey.startsWith(`fifo:${completedRunId}:`)
+          ) {
+            pendingAiToolPaths.delete(pendingKey);
+          }
+        }
+      }
       emitWorkerEvent('run.completed', {
         runId: input.runId ?? null,
         status: input.status ?? 'completed',
@@ -394,12 +911,26 @@ async function handleStreamOpen(streamId, method, params) {
 
 process.on('message', async (msg) => {
   if (!msg || typeof msg !== 'object') return;
+  if (msg.kind === 'host-event' && msg.service === 'fs.watch') {
+    const data = msg.data && typeof msg.data === 'object' ? msg.data : null;
+    const changedPath = normalizeWatchedRelPath(data?.path);
+    if (changedPath && watchedFileSet.has(changedPath)) {
+      const eventType = data?.eventType === 'rename' ? 'rename' : 'change';
+      pendingWatchChanges.set(changedPath, eventType);
+      scheduleFlushWatchChanges();
+    }
+    return;
+  }
   if (msg.kind === 'host-result') {
     const entry = pendingHostCalls.get(msg.id);
     if (!entry) return;
     pendingHostCalls.delete(msg.id);
     if (msg.ok) entry.resolve(msg.result);
-    else entry.reject(new Error(msg.error?.message || 'Host service error'));
+    else {
+      const err = new Error(msg.error?.message || 'Host service error');
+      if (msg.error?.code) err.code = msg.error.code;
+      entry.reject(err);
+    }
     return;
   }
   if (msg.kind === 'stream.open') {

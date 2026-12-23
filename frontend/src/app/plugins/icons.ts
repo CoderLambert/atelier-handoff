@@ -1,9 +1,10 @@
 /**
  * @file 映射插件清单中的纯字符串图标名到 Lucide 图标组件。
  * @implementation 保持 shared/plugins 零 UI 依赖，在前端宿主层集中维护稳定图标表。
- * @updated 2026-12-20T19:20:00-08:00
+ * @updated 2026-12-21T03:30:00-08:00
  */
 import {
+  Blocks,
   Bot,
   Box,
   CheckSquare,
@@ -49,6 +50,7 @@ const PLUGIN_ICON_MAP: Readonly<Record<PluginIconName, LucideIcon>> = {
   search: Search,
   'git-branch': GitBranch,
   'panel-bottom': PanelBottom,
+  blocks: Blocks,
 };
 
 export function resolvePluginIcon(icon: PluginIconName): LucideIcon {

@@ -1,7 +1,7 @@
 /**
  * @file 在插件设置卡片中渲染单个外部插件的只读运行态诊断条。
  * @implementation 订阅 TrustedHostPluginLoader 渲染侧冷启/激活状态，并合并 engines.atelier 兼容性校验与后端 Worker RPC/P95/崩溃/熔断倒计时统计，以紧凑只读徽章呈现。
- * @updated 2026-12-20T05:04:00-08:00
+ * @updated 2026-12-21T05:06:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import { Activity, AlertTriangle, Clock } from 'lucide-react';
@@ -135,8 +135,34 @@ export function PluginDiagnosticsStrip({
       })
     : null;
 
+  const unapprovedDigest =
+    installed.trustLevel === 'trusted-host' &&
+    (!installed.trustedApprovedDigest ||
+      installed.trustedApprovedDigest !== installed.packageDigest);
+
+  const inactiveReason =
+    effectiveState === 'inactive'
+      ? unapprovedDigest
+        ? 'unapproved-digest'
+        : (clientDiag?.inactiveReason ?? null)
+      : null;
+
+  const inactiveHint =
+    inactiveReason === 'unapproved-digest'
+      ? t('diagnostics.inactiveReason.unapprovedDigest')
+      : inactiveReason === 'disabled-in-project'
+        ? t('diagnostics.inactiveReason.disabledInProject')
+        : inactiveReason === 'policy-disabled'
+          ? t('diagnostics.inactiveReason.policyDisabled')
+          : inactiveReason === 'missing-ui-bundle'
+            ? t('diagnostics.inactiveReason.missingUiBundle')
+            : inactiveReason === 'loading'
+              ? t('diagnostics.inactiveReason.loading')
+              : null;
+
   const errorParts = [
     engineHint ?? clientDiag?.incompatibleReason ?? clientDiag?.lastError ?? null,
+    unapprovedDigest ? t('diagnostics.inactiveReason.unapprovedDigest') : null,
     workerDiagnostics?.lastError ?? null,
   ].filter((part, idx, arr): part is string => Boolean(part) && arr.indexOf(part) === idx);
   const errorDetail = errorParts.length > 0 ? errorParts.join(' · ') : null;
@@ -151,6 +177,11 @@ export function PluginDiagnosticsStrip({
         <Badge variant={stateVariant} className="h-5 px-1.5 text-[10px]">
           {t(`diagnostics.state.${effectiveState}`)}
         </Badge>
+      ) : null}
+      {inactiveHint && !unapprovedDigest ? (
+        <span className="text-muted-foreground" title={inactiveHint}>
+          {inactiveHint}
+        </span>
       ) : null}
       {clientDiag && clientDiag.coldActivationMs !== null ? (
         <span className="font-mono">

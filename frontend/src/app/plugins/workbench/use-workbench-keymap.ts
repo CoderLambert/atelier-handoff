@@ -1,12 +1,13 @@
 /**
  * @file 提供会话页与全屏工作台之间的全局对称快捷键（Alt+\）及工作台面板快捷键（Cmd/Ctrl+B、Ctrl+`）。
  * @implementation 抽离纯事件匹配函数 matchWorkbenchShortcut 便于无 DOM 单测，内置 IME 合成态与长按重复拦截，确保在对话输入框与代码编辑器中均可稳定对称快切。
- * @updated 2026-12-20T19:26:00-08:00
+ * @updated 2026-12-22T16:05:00-08:00
  */
 import { useEffect } from 'react';
 import type { WorkbenchViewMode } from './workbench-navigation-store';
 
-export type WorkbenchShortcutAction = 'toggle-workbench' | 'toggle-sidebar' | 'toggle-bottom-panel';
+export type WorkbenchShortcutAction =
+  'toggle-workbench' | 'toggle-sidebar' | 'toggle-bottom-panel' | 'toggle-agent-sidebar';
 
 export interface WorkbenchKeyEventLike {
   readonly code: string;
@@ -43,6 +44,16 @@ export function matchWorkbenchShortcut(
     return null;
   }
 
+  // Cmd/Ctrl+Alt+B toggles right-side Agent chat sidebar (VS Code Secondary Side Bar parity)
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    event.altKey &&
+    !event.shiftKey &&
+    event.code === 'KeyB'
+  ) {
+    return 'toggle-agent-sidebar';
+  }
+
   // Cmd/Ctrl+B toggles workbench sidebar
   if (
     (event.metaKey || event.ctrlKey) &&
@@ -72,6 +83,7 @@ export interface UseWorkbenchKeymapOptions {
   readonly onToggleWorkbench: () => void;
   readonly onToggleSidebar: () => void;
   readonly onToggleBottomPanel: () => void;
+  readonly onToggleAgentSidebar?: () => void;
 }
 
 export function useWorkbenchKeymap({
@@ -79,6 +91,7 @@ export function useWorkbenchKeymap({
   onToggleWorkbench,
   onToggleSidebar,
   onToggleBottomPanel,
+  onToggleAgentSidebar,
 }: UseWorkbenchKeymapOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -92,11 +105,13 @@ export function useWorkbenchKeymap({
         onToggleSidebar();
       } else if (action === 'toggle-bottom-panel') {
         onToggleBottomPanel();
+      } else if (action === 'toggle-agent-sidebar') {
+        onToggleAgentSidebar?.();
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [mode, onToggleWorkbench, onToggleSidebar, onToggleBottomPanel]);
+  }, [mode, onToggleWorkbench, onToggleSidebar, onToggleBottomPanel, onToggleAgentSidebar]);
 }

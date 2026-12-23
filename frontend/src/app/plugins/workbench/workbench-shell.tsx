@@ -1,10 +1,11 @@
 /**
  * @file 渲染宿主托管的全屏独立四区工作台（WorkbenchShell）。
  * @implementation 统一编排顶部「← 返回对话」上下文胶囊、左侧活动栏 + ide-sidebar、右侧共享 ide-main 无滚动条多标签区、底部 ide-bottom-panel（支持 keepAlive 保活与最大化）与底部统一状态栏；各插件视图均独立包裹 PluginErrorBoundary。
- * @updated 2026-12-20T19:28:00-08:00
+ * @updated 2026-12-22T16:08:00-08:00
  */
 import {
   type ComponentType,
+  type ReactNode,
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
@@ -17,6 +18,7 @@ import {
 } from 'react';
 import {
   ArrowLeft,
+  Bot,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +27,7 @@ import {
   Minimize2,
   PanelBottom,
   PanelLeft,
+  PanelRight,
   X,
 } from 'lucide-react';
 import type { PluginSlotRenderProps, PluginSurfaceRenderProps } from '@shared/plugins';
@@ -34,6 +37,8 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@components/ui/dropdown-menu';
@@ -60,7 +65,15 @@ export interface WorkbenchShellProps {
   readonly visible: boolean;
   readonly projectId: string | null;
   readonly projectName?: string;
+  readonly projects?: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly path: string;
+  }[];
+  readonly onSelectProject?: (projectId: string) => void;
   readonly onReturnToChat: () => void;
+  readonly hasAgentSidebar?: boolean;
+  readonly agentSidebar?: ReactNode;
 }
 
 function resolveSlotLabel(item: RegisteredPluginSlotItem): string {
@@ -98,7 +111,11 @@ export function WorkbenchShell({
   visible,
   projectId,
   projectName,
+  projects,
+  onSelectProject,
   onReturnToChat,
+  hasAgentSidebar = false,
+  agentSidebar,
 }: WorkbenchShellProps) {
   const { t } = useUiTranslation('plugins');
   const idPrefix = useId();
@@ -124,6 +141,11 @@ export function WorkbenchShell({
     () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
     () => trustedPluginRegistry.getSlotItems('ide-bottom-panel'),
   );
+  const headerActionItems = useSyncExternalStore(
+    trustedPluginRegistry.subscribeSlots,
+    () => trustedPluginRegistry.getSlotItems('ide-header-actions'),
+    () => trustedPluginRegistry.getSlotItems('ide-header-actions'),
+  );
   const mainSurfaceSnapshot = useSyncExternalStore(
     pluginSurfaceRegistry.subscribe,
     () => pluginSurfaceRegistry.getHostGroupSnapshot('ide-main'),
@@ -141,6 +163,7 @@ export function WorkbenchShell({
     void trustedPluginLoader.activateByEvent('onSlot:ide-sidebar');
     void trustedPluginLoader.activateByEvent('onSlot:ide-main');
     void trustedPluginLoader.activateByEvent('onSlot:ide-bottom-panel');
+    void trustedPluginLoader.activateByEvent('onSlot:ide-header-actions');
   }, [visible]);
 
   const activeSidebarKey = resolveActiveSlotKey(sidebarItems, navState.activeSidebarKey);
@@ -152,6 +175,8 @@ export function WorkbenchShell({
   );
   const disambiguatedMainTabs = disambiguateSurfaceTabs(mainSurfaceSnapshot.tabs);
   const hasSurfaceTabs = disambiguatedMainTabs.length > 0;
+  const mainTabCount = hasSurfaceTabs ? disambiguatedMainTabs.length : mainSlotItems.length;
+  const showMainTabBar = mainTabCount > 1;
 
   const tabStripRef = useRef<HTMLDivElement | null>(null);
   const activeResizeCleanupRef = useRef<(() => void) | null>(null);
@@ -204,6 +229,31 @@ export function WorkbenchShell({
       window.addEventListener('pointercancel', cleanup);
     },
     [navState.sidebarWidthPx],
+  );
+
+  const handleAgentSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      activeResizeCleanupRef.current?.();
+      const startX = event.clientX;
+      const startWidth = navState.agentSidebarWidthPx;
+      const onMove = (moveEvent: PointerEvent) => {
+        workbenchNavigationStore.setAgentSidebarWidth(startWidth + (startX - moveEvent.clientX));
+      };
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', cleanup);
+        window.removeEventListener('pointercancel', cleanup);
+        if (activeResizeCleanupRef.current === cleanup) {
+          activeResizeCleanupRef.current = null;
+        }
+      };
+      activeResizeCleanupRef.current = cleanup;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', cleanup);
+      window.addEventListener('pointercancel', cleanup);
+    },
+    [navState.agentSidebarWidthPx],
   );
 
   const handleBottomResize = useCallback(
@@ -360,7 +410,8 @@ export function WorkbenchShell({
         key={tab.key}
         role="tabpanel"
         id={`${idPrefix}-main-panel-${tab.key}`}
-        aria-labelledby={`${idPrefix}-main-tab-${tab.key}`}
+        aria-labelledby={showMainTabBar ? `${idPrefix}-main-tab-${tab.key}` : undefined}
+        aria-label={!showMainTabBar ? tab.title : undefined}
         hidden={!isActive}
         data-plugin-id={tab.pluginId}
         data-plugin-surface={tab.surfaceId}
@@ -477,13 +528,77 @@ export function WorkbenchShell({
             <PanelLeft className="size-3.5" aria-hidden="true" />
           </Button>
           {projectName ? (
-            <span className="wb-project-pill" title={projectName}>
-              <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{projectName}</span>
-            </span>
+            projects && projects.length > 1 && onSelectProject ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="wb-project-pill wb-project-pill--interactive"
+                    title={`${projectName} — ${t('workbench.switchProject')}`}
+                    aria-label={t('workbench.switchProjectMenu')}
+                  >
+                    <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{projectName}</span>
+                    <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-64">
+                  <DropdownMenuRadioGroup
+                    value={projectId ?? ''}
+                    onValueChange={(nextProjectId) => {
+                      if (nextProjectId && nextProjectId !== projectId) {
+                        onSelectProject(nextProjectId);
+                      }
+                    }}
+                  >
+                    {projects.map((item) => (
+                      <DropdownMenuRadioItem
+                        key={item.id}
+                        value={item.id}
+                        className="flex flex-col items-start gap-0.5 py-1.5"
+                      >
+                        <span className="max-w-full truncate font-medium">{item.name}</span>
+                        <span className="max-w-full truncate text-[11px] text-muted-foreground">
+                          {item.path}
+                        </span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <span className="wb-project-pill" title={projectName}>
+                <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{projectName}</span>
+              </span>
+            )
           ) : null}
         </div>
         <div className="wb-header-right">
+          {headerActionItems.length > 0 ? (
+            <div className="wb-header-slot-items" data-plugin-slot="ide-header-actions">
+              {headerActionItems.map((item) => {
+                const key = buildSlotItemKey(item.pluginId, item.id);
+                const Contribution = item.render as ComponentType<PluginSlotRenderProps>;
+                const mountKey = item.projectScoped ? `${key}:${projectId ?? 'global'}` : key;
+                return (
+                  <PluginErrorBoundary
+                    key={mountKey}
+                    pluginId={item.pluginId}
+                    compact={true}
+                    onDisablePlugin={handleDisablePlugin}
+                  >
+                    <Contribution
+                      pluginId={item.pluginId}
+                      slotId="ide-header-actions"
+                      contributionId={item.id}
+                      projectId={projectId}
+                    />
+                  </PluginErrorBoundary>
+                );
+              })}
+            </div>
+          ) : null}
           <Button
             type="button"
             size="icon-xs"
@@ -495,6 +610,27 @@ export function WorkbenchShell({
           >
             <PanelBottom className="size-3.5" aria-hidden="true" />
           </Button>
+          {hasAgentSidebar ? (
+            <Button
+              type="button"
+              size="icon-xs"
+              variant={navState.agentSidebarOpen ? 'secondary' : 'ghost'}
+              className="wb-header-agent-btn"
+              aria-label={t('workbench.toggleAgentSidebar')}
+              aria-pressed={navState.agentSidebarOpen}
+              title={t('workbench.toggleAgentSidebar')}
+              onClick={() => workbenchNavigationStore.toggleAgentSidebar()}
+            >
+              <PanelRight className="size-3.5" aria-hidden="true" />
+              {!navState.agentSidebarOpen && navState.backgroundAiState !== 'idle' ? (
+                <span
+                  className="wb-header-agent-dot wb-ai-dot"
+                  data-ai-state={navState.backgroundAiState}
+                  aria-hidden="true"
+                />
+              ) : null}
+            </Button>
+          ) : null}
         </div>
       </header>
 
@@ -592,7 +728,7 @@ export function WorkbenchShell({
             data-plugin-slot="ide-main"
             aria-label={t('workbench.mainRegion')}
           >
-            {hasSurfaceTabs || mainSlotItems.length > 0 ? (
+            {showMainTabBar ? (
               <div className="wb-main-tabbar">
                 {tabOverflow.left || tabOverflow.right ? (
                   <Button
@@ -880,6 +1016,69 @@ export function WorkbenchShell({
             </>
           ) : null}
         </div>
+
+        {/* Zone 5: Resizable Right-Side Agent Chat Sidebar (Claude Code VS Code parity) */}
+        {hasAgentSidebar && navState.agentSidebarOpen ? (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('workbench.resizeAgentSidebar')}
+              className="wb-resize-v"
+              onPointerDown={handleAgentSidebarResize}
+            />
+            <aside
+              className="wb-agent-sidebar"
+              data-workbench-agent-sidebar="true"
+              aria-label={t('workbench.agentSidebarRegion')}
+              style={{ width: `${navState.agentSidebarWidthPx}px` }}
+            >
+              <div className="wb-agent-sidebar-header">
+                <div className="wb-agent-sidebar-title-wrap">
+                  <Bot className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="wb-agent-sidebar-badge">
+                    {t('workbench.agentSidebarRegion')}
+                  </span>
+                  <span className="wb-agent-sidebar-session" title={sessionTitle}>
+                    {sessionTitle || t('workbench.agentNewChat')}
+                  </span>
+                  {navState.backgroundAiState === 'streaming' ? (
+                    <span
+                      className="wb-ai-dot"
+                      data-ai-state="streaming"
+                      role="status"
+                      aria-label={aiStatusLabel}
+                      title={aiStatusLabel}
+                    />
+                  ) : null}
+                </div>
+                <div className="wb-agent-sidebar-actions">
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t('workbench.expandAgentChat')}
+                    title={t('workbench.expandAgentChat')}
+                    onClick={onReturnToChat}
+                  >
+                    <Maximize2 className="size-3.5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t('workbench.closeAgentSidebar')}
+                    title={t('workbench.closeAgentSidebar')}
+                    onClick={() => workbenchNavigationStore.setAgentSidebarOpen(false)}
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+              <div className="wb-agent-sidebar-body">{agentSidebar}</div>
+            </aside>
+          </>
+        ) : null}
       </div>
 
       {/* Zone 4: Unified Bottom Status Bar */}
@@ -902,6 +1101,18 @@ export function WorkbenchShell({
             >
               <PanelBottom className="size-3 shrink-0" aria-hidden="true" />
               <span>{t('workbench.bottomPanelRegion')}</span>
+            </Button>
+          ) : null}
+          {hasAgentSidebar ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="h-5 px-1.5"
+              onClick={() => workbenchNavigationStore.toggleAgentSidebar()}
+            >
+              <Bot className="size-3 shrink-0" aria-hidden="true" />
+              <span>{t('workbench.agentSidebarRegion')}</span>
             </Button>
           ) : null}
         </div>

@@ -1,7 +1,7 @@
 /**
  * @file 负责按需加载、激活、停用 Tier 2 受信宿主扩展 ESM 模块，并在总开关关闭、卸载、显式停用或升级后触发受控渲染层软刷新净空。
  * @implementation 构造带 disposed 短路保护的冻结版 AtelierHostSDK；对 deactivate() 施加有界超时与单飞卸载等待防挂死或重入竞态；通过 syncEpoch 拦截跨 await 过期调度，并对激活抛错保留诊断 error 通知。
- * @updated 2026-12-20T19:24:00-08:00
+ * @updated 2026-12-21T07:26:00-08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -13,6 +13,7 @@ import {
   type AtelierTrustedPluginModule,
   type InstalledExternalPlugin,
   type PluginClientDiagnostics,
+  type PluginClientInactiveReason,
   type PluginClientLifecycleState,
 } from '@shared/plugins';
 import { callExternalPluginWorker } from '@/use-query/plugins/use-call-plugin-worker';
@@ -21,16 +22,26 @@ import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage'
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { HOST_UI_COMPONENTS } from './ui-primitives';
+import { hostFileViewerRegistry, type FileViewerRegistry } from './file-viewer-registry';
 import {
   crossPluginBus,
   PluginCommandUnavailableError,
   type CrossPluginBus,
 } from './cross-plugin-bus';
 import { createWorkbenchDiagnosticsBridge } from './diagnostics-bridge';
+import { createWorkbenchEditorExtensionsBridge } from './editor-extensions-bridge';
+import {
+  removePluginContributedExtensions,
+  setPluginContributedExtensions,
+} from '@/app/editor-extensions/contributed-store';
 import { workbenchPluginBridge } from './workbench-bridge';
 import { hostToastStore, type HostToastStore } from '@components/ui/toast-store';
 import { PluginDisposableStore } from '../lifecycle';
 import { pluginSurfaceRegistry, type PluginSurfaceRegistry } from '../surfaces/surface-store';
+import {
+  buildSlotItemKey,
+  workbenchNavigationStore,
+} from '../workbench/workbench-navigation-store';
 import {
   bindDisposable,
   buildTrustedAssetUrl,
@@ -101,6 +112,7 @@ interface ClientPluginMetrics {
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
   private readonly surfaceRegistry: PluginSurfaceRegistry;
+  private readonly fileViewerRegistry: FileViewerRegistry;
   private readonly toastStore: HostToastStore;
   private readonly wsClient: PluginStreamingWsClient;
   private readonly crossBus: CrossPluginBus;
@@ -115,11 +127,13 @@ export class TrustedHostPluginLoader {
   private readonly unloading = new Map<string, Promise<void>>();
   private readonly loadedRealmDigests = new Map<string, string>();
   private readonly failedDigests = new Map<string, string>();
+  private readonly inactiveReasonById = new Map<string, PluginClientInactiveReason>();
   private readonly incompatibleById = new Map<
     string,
     { readonly requiredRange: string; readonly hostVersion: string; readonly reason: string }
   >();
   private readonly demandedPluginIds = new Set<string>();
+  private readonly triggeredEvents = new Set<string>();
   private readonly deferredCommandDisposers = new Map<
     string,
     { readonly digest: string; readonly dispose: () => void }
@@ -140,6 +154,7 @@ export class TrustedHostPluginLoader {
   constructor(options?: {
     registry?: TrustedPluginContributionRegistry;
     surfaceRegistry?: PluginSurfaceRegistry;
+    fileViewerRegistry?: FileViewerRegistry;
     toastStore?: HostToastStore;
     wsClient?: PluginStreamingWsClient;
     crossBus?: CrossPluginBus;
@@ -151,6 +166,7 @@ export class TrustedHostPluginLoader {
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
+    this.fileViewerRegistry = options?.fileViewerRegistry ?? hostFileViewerRegistry;
     this.toastStore = options?.toastStore ?? hostToastStore;
     this.wsClient = options?.wsClient ?? pluginStreamingWsClient;
     this.crossBus = options?.crossBus ?? crossPluginBus;
@@ -220,6 +236,14 @@ export class TrustedHostPluginLoader {
     } else {
       state = 'inactive';
     }
+    const inactiveReason: PluginClientInactiveReason | null =
+      state === 'inactive'
+        ? this.inflight.has(pluginId)
+          ? 'loading'
+          : !this.syncedOnce
+            ? 'not-synced'
+            : (this.inactiveReasonById.get(pluginId) ?? null)
+        : null;
     return {
       pluginId,
       state,
@@ -227,6 +251,7 @@ export class TrustedHostPluginLoader {
       activationCount: metrics?.activationCount ?? 0,
       lastError: metrics?.lastError ?? null,
       incompatibleReason: incompatible?.reason ?? null,
+      inactiveReason,
     };
   }
 
@@ -282,6 +307,9 @@ export class TrustedHostPluginLoader {
   }
 
   async activateByEvent(event: string, pluginId?: string): Promise<boolean> {
+    if (!pluginId) {
+      this.triggeredEvents.add(event);
+    }
     if (!this.latestAllowTrustedHostPlugins || this.pendingReload || this.reloadTriggered) {
       return false;
     }
@@ -304,6 +332,10 @@ export class TrustedHostPluginLoader {
     return results.some(Boolean);
   }
 
+  setActiveProjectId(projectId: string | null): void {
+    this.registry.setActiveProjectId(projectId);
+  }
+
   async sync(input: TrustedPluginSyncInput): Promise<void> {
     const epoch = ++this.syncEpoch;
     const projectChanged =
@@ -314,8 +346,28 @@ export class TrustedHostPluginLoader {
     const targetById = new Map<string, TrustedPluginSyncTarget>();
     const desiredById = new Map<string, InstalledExternalPlugin>();
     this.incompatibleById.clear();
+    this.inactiveReasonById.clear();
     for (const target of input.targets) {
       targetById.set(target.plugin.id, target);
+      if (!input.allowTrustedHostPlugins) {
+        this.inactiveReasonById.set(target.plugin.id, 'policy-disabled');
+        continue;
+      }
+      if (!target.plugin.manifest.uiBundle) {
+        this.inactiveReasonById.set(target.plugin.id, 'missing-ui-bundle');
+        continue;
+      }
+      if (!isApprovedTrustedHost(target.plugin)) {
+        this.inactiveReasonById.set(target.plugin.id, 'unapproved-digest');
+        continue;
+      }
+      if (!target.enabled) {
+        this.inactiveReasonById.set(
+          target.plugin.id,
+          target.enabledInAnyScope ? 'disabled-in-project' : 'disabled',
+        );
+        continue;
+      }
       if (input.allowTrustedHostPlugins && target.enabled && isApprovedTrustedHost(target.plugin)) {
         const engineCompat = checkAtelierEngineCompatibility(
           this.hostVersion,
@@ -430,9 +482,13 @@ export class TrustedHostPluginLoader {
     for (const plugin of this.latestDesiredById.values()) {
       if (this.active.has(plugin.id) || this.inflight.has(plugin.id)) continue;
       if (this.failedDigests.get(plugin.id) === plugin.packageDigest) continue;
+      const matchesTriggeredEvent = [...this.triggeredEvents].some((ev) =>
+        matchesPluginActivationEvent(plugin.manifest.activationEvents, ev),
+      );
       const shouldLoadNow =
         shouldActivatePluginEagerly(plugin.manifest.activationEvents) ||
-        this.demandedPluginIds.has(plugin.id);
+        this.demandedPluginIds.has(plugin.id) ||
+        matchesTriggeredEvent;
       if (!shouldLoadNow) continue;
       loads.push(this.scheduleLoad(plugin));
     }
@@ -449,7 +505,9 @@ export class TrustedHostPluginLoader {
     this.latestDesiredById = new Map();
     this.failedDigests.clear();
     this.incompatibleById.clear();
+    this.inactiveReasonById.clear();
     this.demandedPluginIds.clear();
+    this.triggeredEvents.clear();
     this.clientMetrics.clear();
     this.clearAllDeferredCommandStubs();
     await Promise.all([...this.active.keys()].map((pluginId) => this.unloadPlugin(pluginId)));
@@ -541,7 +599,10 @@ export class TrustedHostPluginLoader {
         !this.inflight.has(plugin.id) &&
         this.failedDigests.get(plugin.id) !== latestDesired.packageDigest &&
         (shouldActivatePluginEagerly(latestDesired.manifest.activationEvents) ||
-          this.demandedPluginIds.has(plugin.id))
+          this.demandedPluginIds.has(plugin.id) ||
+          [...this.triggeredEvents].some((ev) =>
+            matchesPluginActivationEvent(latestDesired.manifest.activationEvents, ev),
+          ))
       ) {
         const loadedDigest = this.loadedRealmDigests.get(plugin.id);
         if (loadedDigest && loadedDigest !== latestDesired.packageDigest) {
@@ -702,6 +763,52 @@ export class TrustedHostPluginLoader {
         if (disposables.isDisposed) return;
         this.surfaceRegistry.closeSurface(plugin.id, surfaceId, resourceKey);
       },
+      focusSlot: (slot: 'ide-sidebar' | 'ide-bottom-panel', contributionId?: string) => {
+        if (disposables.isDisposed) return false;
+        const trimmedId = typeof contributionId === 'string' ? contributionId.trim() : '';
+        const targetKey = trimmedId ? buildSlotItemKey(plugin.id, trimmedId) : null;
+        if (trimmedId) {
+          const registered = this.registry
+            .getSlotItems(slot)
+            .some((item) => item.pluginId === plugin.id && item.id === trimmedId);
+          if (!registered) return false;
+        }
+        if (slot === 'ide-bottom-panel') {
+          if (targetKey) {
+            workbenchNavigationStore.setActiveBottomPanelKey(targetKey);
+          }
+          workbenchNavigationStore.setBottomPanelOpen(true);
+          return true;
+        }
+        if (slot === 'ide-sidebar') {
+          if (targetKey) {
+            workbenchNavigationStore.setActiveSidebarKey(targetKey);
+          }
+          workbenchNavigationStore.setSidebarOpen(true);
+          return true;
+        }
+        return false;
+      },
+      registerFileViewer: (
+        registration: Parameters<NonNullable<AtelierHostSDK['ui']['registerFileViewer']>>[0],
+      ) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(
+          disposables,
+          this.fileViewerRegistry.register(plugin.id, registration),
+        );
+      },
+      getFileViewers: (filePath: string) => this.fileViewerRegistry.getForFile(filePath),
+      subscribeFileViewers: (listener: () => void) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.fileViewerRegistry.subscribe(listener));
+      },
+      getPreferredFileViewer: (extension: string) =>
+        this.fileViewerRegistry.getPreferredViewer(extension),
+      setPreferredFileViewer: (extension: string, viewerId: string | null) => {
+        if (disposables.isDisposed) return;
+        this.fileViewerRegistry.setPreferredViewer(extension, viewerId);
+      },
       toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) => {
         if (disposables.isDisposed) return NOOP_DISPOSE;
         return this.toastStore.show({ ...options, sourcePluginId: plugin.id });
@@ -714,6 +821,12 @@ export class TrustedHostPluginLoader {
     disposables.add(() => pluginAbortController.abort());
 
     const diagnosticsBridge = createWorkbenchDiagnosticsBridge({
+      isDisposed: () => disposables.isDisposed,
+      getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
+      signal: pluginAbortController.signal,
+      registerCleanup: (dispose) => disposables.add(dispose),
+    });
+    const editorExtensionsBridge = createWorkbenchEditorExtensionsBridge({
       isDisposed: () => disposables.isDisposed,
       getActiveProjectId: () => workbenchPluginBridge.getActiveContext().projectId,
       signal: pluginAbortController.signal,
@@ -773,7 +886,24 @@ export class TrustedHostPluginLoader {
           if (disposables.isDisposed) return { ok: false, reason: 'aborted' };
           return workbenchPluginBridge.openFilePreview(request);
         },
+        readContent: (request) => diagnosticsBridge.readFileContent(request),
         saveContent: (request) => diagnosticsBridge.saveFileContent(request),
+        getRawUrl: (request) => {
+          if (disposables.isDisposed) return null;
+          const targetProjectId =
+            request.projectId === undefined
+              ? workbenchPluginBridge.getActiveContext().projectId
+              : request.projectId;
+          const trimmedPath = request.path.trim();
+          if (!targetProjectId || !trimmedPath || trimmedPath.startsWith('@external/')) {
+            return null;
+          }
+          const params = new URLSearchParams({ path: trimmedPath });
+          if (request.cacheBust !== undefined && request.cacheBust !== '') {
+            params.set('v', String(request.cacheBust));
+          }
+          return `/api/projects/${encodeURIComponent(targetProjectId)}/files/raw?${params.toString()}`;
+        },
       }),
       git: Object.freeze<AtelierHostSDK['workbench']['git']>({
         isAvailable: () => {
@@ -810,6 +940,7 @@ export class TrustedHostPluginLoader {
         },
       }),
       diagnostics: diagnosticsBridge.diagnostics,
+      editorExtensions: editorExtensionsBridge,
     });
 
     const commandsApi: AtelierHostSDK['commands'] = Object.freeze<AtelierHostSDK['commands']>({
@@ -891,6 +1022,8 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.fileViewerRegistry.unregisterPlugin(plugin.id);
+        removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         if (this.pendingReload) {
           this.requestReloadOrDefer(this.latestIsStreamingRun);
@@ -911,6 +1044,8 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.fileViewerRegistry.unregisterPlugin(plugin.id);
+        removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
         if (this.pendingReload) {
@@ -932,6 +1067,11 @@ export class TrustedHostPluginLoader {
       });
 
       this.clearDeferredCommandStubs(plugin.id);
+      setPluginContributedExtensions(
+        plugin.id,
+        plugin.manifest.trustLevel ?? 'sandboxed',
+        plugin.manifest.contributes.editorExtensions,
+      );
       this.active.set(plugin.id, {
         pluginId: plugin.id,
         digest: plugin.packageDigest,
@@ -953,6 +1093,8 @@ export class TrustedHostPluginLoader {
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
+      this.fileViewerRegistry.unregisterPlugin(plugin.id);
+      removePluginContributedExtensions(plugin.id);
       this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
       this.notifyStateChange();
@@ -966,6 +1108,7 @@ export class TrustedHostPluginLoader {
     const existingUnload = this.unloading.get(pluginId);
     if (existingUnload) return existingUnload;
 
+    removePluginContributedExtensions(pluginId);
     const entry = this.active.get(pluginId);
     if (!entry) return Promise.resolve();
     this.active.delete(pluginId);
@@ -973,6 +1116,8 @@ export class TrustedHostPluginLoader {
     this.notifyStateChange();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
+    this.fileViewerRegistry.unregisterPlugin(pluginId);
+    removePluginContributedExtensions(pluginId);
     this.wsClient.closePlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);
 

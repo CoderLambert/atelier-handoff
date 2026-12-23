@@ -7,11 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  MAX_SCHEMA_CHILDREN,
-  MAX_UNION_VARIANTS,
-  normalizeSchemaToTree,
-} from './schema-model';
+import { MAX_SCHEMA_CHILDREN, MAX_UNION_VARIANTS, normalizeSchemaToTree } from './schema-model';
 import { SchemaViewer } from './schema-viewer';
 
 test('normalizeSchemaToTree extracts properties, required flags, format, enum, and nested objects', () => {
@@ -132,7 +128,10 @@ test('normalizeSchemaToTree guards cyclic array.items, cyclic allOf, shared DAG 
   assert.ok(cyclicArrDoc.rawJson.includes('[Circular]'));
 
   // Cyclic allOf
-  const cyclicAllOf: Record<string, unknown> = { type: 'object', properties: { id: { type: 'string' } } };
+  const cyclicAllOf: Record<string, unknown> = {
+    type: 'object',
+    properties: { id: { type: 'string' } },
+  };
   cyclicAllOf.allOf = [cyclicAllOf];
   const cyclicAllOfDoc = normalizeSchemaToTree(cyclicAllOf);
   assert.ok(cyclicAllOfDoc);

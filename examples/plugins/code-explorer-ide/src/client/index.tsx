@@ -1,45 +1,67 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并管理项目级共享 Store。
  * @implementation 移除寄生的 sidebar-section 与重复的 GitInspectorSurface，将文件树与全局搜索接入 ide-sidebar、源码编辑器接入 hostGroup='ide-main'、问题与引用接入 ide-bottom-panel，并通过 sdk.commands.execute 跨插件委托 open-diff。
- * @updated 2026-12-20T20:29:00-08:00
+ * @updated 2026-12-22T20:10:00-08:00
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AtelierHostSDK,
+  LspDiagnostic,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
 import stylesText from './styles.css';
 import { BranchStatusBar } from './BranchStatusBar';
 import { CodeViewerSurface } from './CodeViewerSurface';
+import { formatPluginMessage, resolvePluginLocale } from './i18n';
+import { isWorkbenchVisibleInDom, matchIdeShortcut } from './keyboard-navigation';
 import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { mergeFileDiagnostics } from './diagnostics-tree-counts';
 import {
+  clearTabExternalChange,
   closeCleanTabs,
   closeEditorTab,
   closeOtherTabs,
+  closeTabsToRight,
+  closeTabsByPrefix,
+  editorTabsPersistenceKey,
   EMPTY_EDITOR_TABS_STATE,
+  findDirtyTabsByPrefix,
+  getEditorTab,
+  hydrateEditorTabs,
+  markTabExternalChange,
   markTabLoaded,
   markTabSaved,
   openOrActivateTab,
+  parsePersistedEditorTabs,
+  renameTabPath,
+  serializeEditorTabs,
   updateTabDraft,
   updateTabStat,
   type EditorTabsState,
 } from './editor-tabs-store';
+import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
+import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { FileTreeSidebar } from './FileTreeSidebar';
 import { ProblemsPanelSlot } from './ProblemsPanelSlot';
 import { ProjectScopedStore } from './project-scoped-store';
+import { QuickOpenPalette } from './QuickOpenPalette';
 import { WorkspaceSearchSurface } from './WorkspaceSearchSurface';
 import {
   CODE_EDITOR_RESOURCE_KEY,
+  OPEN_TABS_STORAGE_KEY,
   PINNED_STORAGE_KEY,
   PLUGIN_ID,
   scopeKey,
   STYLE_ATTR,
+  type AiTouchedFileEntry,
+  type AiTouchedFilesResponse,
   type BottomDrawerTab,
   type CodeExplorerActions,
   type EditorTabsActions,
+  type FileStatResponse,
   type ProjectDiagnosticsSnapshot,
+  type ReadFileResponse,
   type ReferencesPanelActions,
   type ReferencesQueryState,
   type WorkspaceSearchActions,
@@ -64,11 +86,61 @@ function injectStyles(): () => void {
 
 let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
+const quickOpenListeners = new Set<() => void>();
+const focusSearchListeners = new Set<(options?: { readonly showReplace?: boolean }) => void>();
+const focusOutlineListeners = new Set<() => void>();
+const revealInExplorerListeners = new Set<(filePath: string) => void>();
 
 const EMPTY_DIAGNOSTICS: ProjectDiagnosticsSnapshot = {
   diagnostics: [],
+  lspDiagnostics: [],
   truncated: false,
 };
+
+function buildMergedProjectDiagnostics(
+  lspDiagnostics: readonly LspDiagnostic[],
+  editorDiagnosticsByPath: ReadonlyMap<string, readonly LspDiagnostic[]>,
+): readonly LspDiagnostic[] {
+  if (editorDiagnosticsByPath.size === 0) return lspDiagnostics;
+  const merged: LspDiagnostic[] = [...lspDiagnostics];
+  const seen = new Set<string>(
+    lspDiagnostics.map((d) => `${d.path}:${d.line}:${d.column}:${d.severity}:${d.message}`),
+  );
+  for (const items of editorDiagnosticsByPath.values()) {
+    for (const item of items) {
+      const key = `${item.path}:${item.line}:${item.column}:${item.severity}:${item.message}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+  }
+  return merged;
+}
+
+function diagnosticsListEqual(a: readonly LspDiagnostic[], b: readonly LspDiagnostic[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      !x ||
+      !y ||
+      x.path !== y.path ||
+      x.line !== y.line ||
+      x.column !== y.column ||
+      x.endLine !== y.endLine ||
+      x.endColumn !== y.endColumn ||
+      x.severity !== y.severity ||
+      x.message !== y.message ||
+      x.source !== y.source ||
+      x.code !== y.code
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 interface ProjectReferencesPanelState {
   readonly activeTab: BottomDrawerTab;
@@ -82,8 +154,15 @@ const EMPTY_REFERENCES_PANEL: ProjectReferencesPanelState = {
 
 const EMPTY_WORKSPACE_SEARCH: WorkspaceSearchState = {
   query: '',
+  replaceQuery: '',
   caseSensitive: false,
+  wholeWord: false,
   useRegex: false,
+  includePattern: '',
+  excludePattern: '',
+  showReplace: false,
+  showFilters: false,
+  executedParams: null,
   result: null,
   error: '',
 };
@@ -132,17 +211,38 @@ export function activate(sdk: AtelierHostSDK): void {
     }
   }
 
+  async function updatePinnedList(
+    projectId: string | null,
+    updater: (prev: readonly string[]) => readonly string[],
+  ): Promise<void> {
+    const scope = scopeKey(projectId);
+    const current = pinnedByProject.get(scope) ?? [];
+    const next = updater(current);
+    if (next === current) return;
+    pinnedByProject.set(scope, next);
+    for (const fn of pinnedListeners) fn(scope, next);
+    try {
+      await sdk.storage.put(PINNED_STORAGE_KEY, next, scope);
+    } catch {
+      /* Ignore transient storage failures. */
+    }
+  }
+
   function usePinnedFiles(
     projectId: string | null,
   ): readonly [readonly string[], (filePath: string) => void] {
     const scope = scopeKey(projectId);
-    const [pinned, setPinned] = useState<readonly string[]>(() => pinnedByProject.get(scope) ?? []);
+    const [entry, setEntry] = useState(() => ({
+      scope,
+      value: pinnedByProject.get(scope) ?? ([] as readonly string[]),
+    }));
+    const pinned = entry.scope === scope ? entry.value : (pinnedByProject.get(scope) ?? []);
 
     useEffect(() => {
       let alive = true;
-      setPinned(pinnedByProject.get(scope) ?? []);
+      setEntry({ scope, value: pinnedByProject.get(scope) ?? [] });
       const onChange = (changedScope: string, nextList: readonly string[]) => {
-        if (alive && changedScope === scope) setPinned(nextList);
+        if (alive && changedScope === scope) setEntry({ scope, value: nextList });
       };
       pinnedListeners.add(onChange);
       void loadPinned(projectId);
@@ -164,6 +264,9 @@ export function activate(sdk: AtelierHostSDK): void {
 
   /* ── Shared Project-Scoped Diagnostics Store (single subscription per project) ── */
   interface ProjectDiagChannel {
+    lspDiagnostics: readonly LspDiagnostic[];
+    editorDiagnosticsByPath: Map<string, readonly LspDiagnostic[]>;
+    truncated: boolean;
     snapshot: ProjectDiagnosticsSnapshot;
     listeners: Set<(snap: ProjectDiagnosticsSnapshot) => void>;
     unsubscribe: (() => void) | null;
@@ -172,11 +275,26 @@ export function activate(sdk: AtelierHostSDK): void {
 
   const diagChannels = new Map<string, ProjectDiagChannel>();
 
+  function publishDiagChannel(channel: ProjectDiagChannel): void {
+    channel.snapshot = {
+      diagnostics: buildMergedProjectDiagnostics(
+        channel.lspDiagnostics,
+        channel.editorDiagnosticsByPath,
+      ),
+      lspDiagnostics: channel.lspDiagnostics,
+      truncated: channel.truncated,
+    };
+    for (const listener of channel.listeners) listener(channel.snapshot);
+  }
+
   function getOrCreateDiagChannel(projectId: string): ProjectDiagChannel {
     const existing = diagChannels.get(projectId);
     if (existing) return existing;
 
     const channel: ProjectDiagChannel = {
+      lspDiagnostics: [],
+      editorDiagnosticsByPath: new Map(),
+      truncated: false,
       snapshot: EMPTY_DIAGNOSTICS,
       listeners: new Set(),
       unsubscribe: null,
@@ -193,17 +311,15 @@ export function activate(sdk: AtelierHostSDK): void {
           if (channel.disposed || !res.ok) return;
           const preserved =
             pushedPaths.size > 0
-              ? channel.snapshot.diagnostics.filter((item) => pushedPaths.has(item.path))
+              ? channel.lspDiagnostics.filter((item) => pushedPaths.has(item.path))
               : [];
           const freshFromList =
             pushedPaths.size > 0
               ? res.data.diagnostics.filter((item) => !pushedPaths.has(item.path))
               : res.data.diagnostics;
-          channel.snapshot = {
-            diagnostics: [...freshFromList, ...preserved],
-            truncated: Boolean(res.data.truncated),
-          };
-          for (const listener of channel.listeners) listener(channel.snapshot);
+          channel.lspDiagnostics = [...freshFromList, ...preserved];
+          channel.truncated = Boolean(res.data.truncated);
+          publishDiagChannel(channel);
         })
         .catch(() => undefined);
 
@@ -211,21 +327,35 @@ export function activate(sdk: AtelierHostSDK): void {
         (event) => {
           if (channel.disposed) return;
           pushedPaths.add(event.path);
-          channel.snapshot = {
-            diagnostics: mergeFileDiagnostics(
-              channel.snapshot.diagnostics,
-              event.path,
-              event.diagnostics,
-            ),
-            truncated: channel.snapshot.truncated,
-          };
-          for (const listener of channel.listeners) listener(channel.snapshot);
+          channel.lspDiagnostics = mergeFileDiagnostics(
+            channel.lspDiagnostics,
+            event.path,
+            event.diagnostics,
+          );
+          publishDiagChannel(channel);
         },
         { projectId },
       );
     }
 
     return channel;
+  }
+
+  function reportEditorDiagnostics(
+    projectId: string | null,
+    filePath: string,
+    diagnostics: readonly LspDiagnostic[],
+  ): void {
+    if (!projectId || !filePath) return;
+    const channel = getOrCreateDiagChannel(projectId);
+    const prev = channel.editorDiagnosticsByPath.get(filePath) ?? [];
+    if (diagnosticsListEqual(prev, diagnostics)) return;
+    if (diagnostics.length === 0) {
+      channel.editorDiagnosticsByPath.delete(filePath);
+    } else {
+      channel.editorDiagnosticsByPath.set(filePath, diagnostics);
+    }
+    publishDiagChannel(channel);
   }
 
   function releaseDiagChannelIfIdle(projectId: string): void {
@@ -246,34 +376,93 @@ export function activate(sdk: AtelierHostSDK): void {
   });
 
   function useProjectDiagnostics(projectId: string | null): ProjectDiagnosticsSnapshot {
-    const [snapshot, setSnapshot] = useState<ProjectDiagnosticsSnapshot>(() =>
-      projectId ? (diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS) : EMPTY_DIAGNOSTICS,
-    );
+    const scope = scopeKey(projectId);
+    const readCurrent = (): ProjectDiagnosticsSnapshot =>
+      projectId ? (diagChannels.get(projectId)?.snapshot ?? EMPTY_DIAGNOSTICS) : EMPTY_DIAGNOSTICS;
+    const [entry, setEntry] = useState(() => ({ scope, value: readCurrent() }));
+    const snapshot = entry.scope === scope ? entry.value : readCurrent();
 
     useEffect(() => {
       if (!projectId) {
-        setSnapshot(EMPTY_DIAGNOSTICS);
+        setEntry({ scope, value: EMPTY_DIAGNOSTICS });
         return;
       }
       const channel = getOrCreateDiagChannel(projectId);
-      setSnapshot(channel.snapshot);
-      const listener = (next: ProjectDiagnosticsSnapshot) => setSnapshot(next);
+      setEntry({ scope, value: channel.snapshot });
+      const listener = (next: ProjectDiagnosticsSnapshot) => setEntry({ scope, value: next });
       channel.listeners.add(listener);
       return () => {
         channel.listeners.delete(listener);
         releaseDiagChannelIfIdle(projectId);
       };
-    }, [projectId]);
+    }, [projectId, scope]);
 
     return snapshot;
   }
 
-  /* ── Shared Project-Scoped Multi-Tab Editor Store ── */
+  /* ── Shared Project-Scoped Multi-Tab Editor Store (persisted in sdk.storage per project) ── */
   const tabsByProject = new Map<string, EditorTabsState>();
   const tabsListeners = new Set<(changedScope: string, next: EditorTabsState) => void>();
+  const tabsHydratedScopes = new Set<string>();
+  const tabsAutoOpenedScopes = new Set<string>();
+  const tabsLoadPromises = new Map<string, Promise<void>>();
+  let tabsStoreDisposed = false;
 
   function getTabsState(projectId: string | null): EditorTabsState {
     return tabsByProject.get(scopeKey(projectId)) ?? EMPTY_EDITOR_TABS_STATE;
+  }
+
+  function persistTabsState(scope: string, state: EditorTabsState): void {
+    if (tabsStoreDisposed) return;
+    const payload = serializeEditorTabs(state);
+    void Promise.resolve(sdk.storage?.put?.(OPEN_TABS_STORAGE_KEY, payload, scope)).catch(
+      () => undefined,
+    );
+  }
+
+  function loadPersistedTabs(projectId: string | null): Promise<void> {
+    const scope = scopeKey(projectId);
+    if (tabsHydratedScopes.has(scope)) return Promise.resolve();
+    const existingPromise = tabsLoadPromises.get(scope);
+    if (existingPromise) return existingPromise;
+
+    const task = (async () => {
+      try {
+        const item = await sdk.storage?.get?.(OPEN_TABS_STORAGE_KEY, scope);
+        if (tabsStoreDisposed) return;
+        const persisted = parsePersistedEditorTabs(item?.value);
+        tabsHydratedScopes.add(scope);
+        const current = tabsByProject.get(scope) ?? EMPTY_EDITOR_TABS_STATE;
+        if (persisted && persisted.paths.length > 0) {
+          const hadLocalTabs = current.tabs.length > 0;
+          const merged = hydrateEditorTabs(current, persisted);
+          if (merged !== current) {
+            tabsByProject.set(scope, merged);
+            for (const listener of tabsListeners) listener(scope, merged);
+          }
+          if (hadLocalTabs) {
+            persistTabsState(scope, merged);
+          } else if (merged.activePath && !tabsAutoOpenedScopes.has(scope)) {
+            tabsAutoOpenedScopes.add(scope);
+            sdk.ui.openSurface({
+              surfaceId: 'code-viewer',
+              resourceKey: CODE_EDITOR_RESOURCE_KEY,
+              title: 'Code Editor',
+              params: { path: merged.activePath, ...(projectId ? { projectId } : {}) },
+            });
+          }
+        } else if (current.tabs.length > 0) {
+          persistTabsState(scope, current);
+        }
+      } catch {
+        tabsHydratedScopes.add(scope);
+      } finally {
+        tabsLoadPromises.delete(scope);
+      }
+    })();
+
+    tabsLoadPromises.set(scope, task);
+    return task;
   }
 
   function updateTabsState(
@@ -286,19 +475,32 @@ export function activate(sdk: AtelierHostSDK): void {
     if (next === prev) return;
     tabsByProject.set(scope, next);
     for (const listener of tabsListeners) listener(scope, next);
+
+    if (editorTabsPersistenceKey(prev) !== editorTabsPersistenceKey(next)) {
+      scheduleWatchPathsSync(projectId, next);
+      if (tabsHydratedScopes.has(scope)) {
+        persistTabsState(scope, next);
+      } else {
+        void loadPersistedTabs(projectId);
+      }
+    }
   }
 
   function useEditorTabs(projectId: string | null): EditorTabsActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<EditorTabsState>(() => getTabsState(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: getTabsState(projectId) }));
+    const state = entry.scope === scope ? entry.value : getTabsState(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(getTabsState(projectId));
+      setEntry({ scope, value: getTabsState(projectId) });
       const listener = (changedScope: string, next: EditorTabsState) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       };
       tabsListeners.add(listener);
+      void loadPersistedTabs(projectId);
+      ensureAiTouchedChannel(projectId);
+      scheduleWatchPathsSync(projectId, getTabsState(projectId));
       return () => {
         alive = false;
         tabsListeners.delete(listener);
@@ -314,6 +516,8 @@ export function activate(sdk: AtelierHostSDK): void {
           ),
         setActiveTab: (filePath) =>
           updateTabsState(projectId, (prev) => openOrActivateTab(prev, filePath)),
+        clearExternalChange: (filePath) =>
+          updateTabsState(projectId, (prev) => clearTabExternalChange(prev, filePath)),
         markLoaded: (filePath, content, options) =>
           updateTabsState(projectId, (prev) => markTabLoaded(prev, filePath, content, options)),
         updateStat: (filePath, options) =>
@@ -326,7 +530,15 @@ export function activate(sdk: AtelierHostSDK): void {
           updateTabsState(projectId, (prev) => closeEditorTab(prev, filePath)),
         closeOtherTabs: (keepPath) =>
           updateTabsState(projectId, (prev) => closeOtherTabs(prev, keepPath)),
+        closeTabsToRight: (anchorPath) =>
+          updateTabsState(projectId, (prev) => closeTabsToRight(prev, anchorPath)),
         closeCleanTabs: () => updateTabsState(projectId, (prev) => closeCleanTabs(prev)),
+        renamePath: (fromPath, toPath) =>
+          updateTabsState(projectId, (prev) => renameTabPath(prev, fromPath, toPath)),
+        closeByPrefix: (targetPath) =>
+          updateTabsState(projectId, (prev) => closeTabsByPrefix(prev, targetPath)),
+        findDirtyByPrefix: (targetPath) =>
+          findDirtyTabsByPrefix(getTabsState(projectId), targetPath),
       }),
       [projectId, state],
     );
@@ -335,16 +547,247 @@ export function activate(sdk: AtelierHostSDK): void {
   /* ── Shared Project-Scoped Problems/References & Workspace Search Stores ── */
   const refsStore = new ProjectScopedStore<ProjectReferencesPanelState>(EMPTY_REFERENCES_PANEL);
   const searchStore = new ProjectScopedStore<WorkspaceSearchState>(EMPTY_WORKSPACE_SEARCH);
+  const aiTouchedStore = new ProjectScopedStore<readonly AiTouchedFileEntry[]>([]);
+  const aiTouchedFetchedScopes = new Set<string>();
+  const aiTouchedSubscribedScopes = new Set<string>();
+  const aiTouchedRevisions = new Map<string, number>();
+  const MAX_AUTO_SYNC_FILE_BYTES = 2 * 1024 * 1024;
+  const aiTouchedUnsubscribers = new Map<string, () => void>();
+  const externalSyncGens = new Map<string, number>();
+  const watchSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const scheduleWatchPathsSync = (projectId: string | null, state: EditorTabsState): void => {
+    if (tabsStoreDisposed) return;
+    const key = scopeKey(projectId);
+    const prevTimer = watchSyncTimers.get(key);
+    if (prevTimer) clearTimeout(prevTimer);
+    const paths = state.tabs.map((t) => t.path);
+    const timer = setTimeout(() => {
+      watchSyncTimers.delete(key);
+      if (tabsStoreDisposed) return;
+      void sdk.worker.call('fs.setWatchedFiles', { paths }, { projectId }).catch(() => undefined);
+    }, 120);
+    watchSyncTimers.set(key, timer);
+  };
+
+  const syncOpenTabsFromDisk = (projectId: string | null, rawPaths: readonly string[]): void => {
+    if (tabsStoreDisposed || !Array.isArray(rawPaths) || rawPaths.length === 0) return;
+    const key = scopeKey(projectId);
+    const uniquePaths = new Set<string>();
+    for (const raw of rawPaths) {
+      if (typeof raw !== 'string') continue;
+      const normalized = raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+      if (normalized) uniquePaths.add(normalized);
+    }
+    if (uniquePaths.size === 0) return;
+
+    const currentTabs = getTabsState(projectId);
+    for (const filePath of uniquePaths) {
+      const tab = getEditorTab(currentTabs, filePath);
+      if (!tab) continue;
+
+      const genKey = `${key}::${filePath}`;
+      const nextGen = (externalSyncGens.get(genKey) ?? 0) + 1;
+      externalSyncGens.set(genKey, nextGen);
+
+      // Stat first: detect external deletion, skip self-save echoes, and guard huge files before reading.
+      void sdk.worker.call<FileStatResponse>('fs.stat', { path: filePath }, { projectId }).then(
+        async (st) => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const liveTab = getEditorTab(getTabsState(projectId), filePath);
+          if (!liveTab) return;
+
+          const mtimeMs =
+            typeof st?.mtimeMs === 'number' && Number.isFinite(st.mtimeMs) ? st.mtimeMs : undefined;
+          const fileSize = st?.size !== undefined ? Number(st.size) || 0 : 0;
+
+          if (
+            liveTab.loaded &&
+            mtimeMs !== undefined &&
+            liveTab.mtimeMs !== undefined &&
+            Math.abs(mtimeMs - liveTab.mtimeMs) < 1
+          ) {
+            return;
+          }
+
+          if (liveTab.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
+            updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'modified'));
+            return;
+          }
+
+          const readRes = await sdk.worker.call<ReadFileResponse>(
+            'fs.readFile',
+            { path: filePath },
+            { projectId },
+          );
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          const freshContent = String(readRes?.content ?? '');
+          updateTabsState(projectId, (prev) => {
+            const latest = getEditorTab(prev, filePath);
+            if (!latest) return prev;
+            if (latest.isDirty) {
+              return markTabExternalChange(prev, filePath, 'modified');
+            }
+            if (
+              latest.loaded &&
+              latest.savedContent === freshContent &&
+              mtimeMs === latest.mtimeMs
+            ) {
+              return prev;
+            }
+            return markTabLoaded(prev, filePath, freshContent, {
+              mtimeMs,
+              fileSize,
+              forceReload: false,
+            });
+          });
+        },
+        () => {
+          if (tabsStoreDisposed || (externalSyncGens.get(genKey) ?? 0) !== nextGen) return;
+          updateTabsState(projectId, (prev) => markTabExternalChange(prev, filePath, 'deleted'));
+        },
+      );
+    }
+  };
+
+  const bumpAiTouchedRev = (key: string): number => {
+    const next = (aiTouchedRevisions.get(key) ?? 0) + 1;
+    aiTouchedRevisions.set(key, next);
+    return next;
+  };
+
+  const ensureAiTouchedChannel = (projectId: string | null): void => {
+    const key = scopeKey(projectId);
+
+    if (!aiTouchedFetchedScopes.has(key)) {
+      aiTouchedFetchedScopes.add(key);
+      const fetchRev = aiTouchedRevisions.get(key) ?? 0;
+
+      void sdk.worker
+        .call<AiTouchedFilesResponse>('activity.getAiTouchedFiles', {}, { projectId })
+        .then((res) => {
+          if (!aiTouchedFetchedScopes.has(key)) return;
+          if ((aiTouchedRevisions.get(key) ?? 0) !== fetchRev) return;
+          const files = res?.files;
+          if (Array.isArray(files)) {
+            aiTouchedStore.update(projectId, () => files);
+          }
+        })
+        .catch(() => {
+          // Allow future mounts to retry after transient worker startup errors.
+          aiTouchedFetchedScopes.delete(key);
+        });
+    }
+
+    if (!aiTouchedSubscribedScopes.has(key)) {
+      aiTouchedSubscribedScopes.add(key);
+      void sdk.worker
+        .onEvent(
+          (evt) => {
+            if (evt.event === 'workspace.aiTouched') {
+              const payload = evt.payload as {
+                readonly files?: readonly AiTouchedFileEntry[];
+                readonly latestPaths?: readonly string[];
+              } | null;
+              const files = payload?.files;
+              if (Array.isArray(files)) {
+                bumpAiTouchedRev(key);
+                aiTouchedStore.update(projectId, () => files);
+              }
+              const latestPaths = payload?.latestPaths;
+              if (Array.isArray(latestPaths) && latestPaths.length > 0) {
+                syncOpenTabsFromDisk(projectId, latestPaths);
+              }
+              return;
+            }
+            if (evt.event === 'workspace.filesChanged') {
+              const payload = evt.payload as {
+                readonly changes?: readonly { readonly path?: string }[];
+              } | null;
+              const changedPaths = (payload?.changes ?? [])
+                .map((item) => item?.path)
+                .filter((p): p is string => typeof p === 'string' && p.length > 0);
+              if (changedPaths.length > 0) {
+                syncOpenTabsFromDisk(projectId, changedPaths);
+              }
+            }
+          },
+          { projectId },
+        )
+        .then((unsub) => {
+          if (!aiTouchedSubscribedScopes.has(key)) {
+            unsub();
+            return;
+          }
+          const prev = aiTouchedUnsubscribers.get(key);
+          prev?.();
+          aiTouchedUnsubscribers.set(key, unsub);
+        })
+        .catch(() => {
+          aiTouchedSubscribedScopes.delete(key);
+        });
+    }
+  };
+
+  cleanupDisposables.push(() => {
+    aiTouchedFetchedScopes.clear();
+    aiTouchedSubscribedScopes.clear();
+    aiTouchedRevisions.clear();
+    externalSyncGens.clear();
+    for (const timer of watchSyncTimers.values()) clearTimeout(timer);
+    watchSyncTimers.clear();
+    aiTouchedStore.clear();
+    for (const unsub of aiTouchedUnsubscribers.values()) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    aiTouchedUnsubscribers.clear();
+  });
+
+  const useAiTouchedFiles = (projectId: string | null): readonly AiTouchedFileEntry[] => {
+    const key = scopeKey(projectId);
+    const [entry, setEntry] = useState(() => ({
+      scope: key,
+      value: aiTouchedStore.get(projectId),
+    }));
+    const files = entry.scope === key ? entry.value : aiTouchedStore.get(projectId);
+
+    useEffect(() => {
+      ensureAiTouchedChannel(projectId);
+      setEntry({ scope: key, value: aiTouchedStore.get(projectId) });
+      return aiTouchedStore.subscribe((changedScope, next) => {
+        if (changedScope === key) setEntry({ scope: key, value: next });
+      });
+    }, [key, projectId]);
+
+    return files;
+  };
+
+  const clearAiTouchedFiles = async (projectId: string | null): Promise<void> => {
+    const key = scopeKey(projectId);
+    bumpAiTouchedRev(key);
+    aiTouchedStore.update(projectId, () => []);
+    try {
+      await sdk.worker.call('activity.clearAiTouchedFiles', {}, { projectId });
+    } catch {
+      // Force re-fetch on next mount/refresh so UI reconciles with worker state.
+      aiTouchedFetchedScopes.delete(key);
+    }
+  };
 
   function useReferencesPanel(projectId: string | null): ReferencesPanelActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<ProjectReferencesPanelState>(() => refsStore.get(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: refsStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : refsStore.get(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(refsStore.get(projectId));
+      setEntry({ scope, value: refsStore.get(projectId) });
       return refsStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
 
@@ -380,13 +823,14 @@ export function activate(sdk: AtelierHostSDK): void {
 
   function useWorkspaceSearch(projectId: string | null): WorkspaceSearchActions {
     const scope = scopeKey(projectId);
-    const [state, setState] = useState<WorkspaceSearchState>(() => searchStore.get(projectId));
+    const [entry, setEntry] = useState(() => ({ scope, value: searchStore.get(projectId) }));
+    const state = entry.scope === scope ? entry.value : searchStore.get(projectId);
 
     useEffect(() => {
       let alive = true;
-      setState(searchStore.get(projectId));
+      setEntry({ scope, value: searchStore.get(projectId) });
       return searchStore.subscribe((changedScope, next) => {
-        if (alive && changedScope === scope) setState(next);
+        if (alive && changedScope === scope) setEntry({ scope, value: next });
       });
     }, [projectId, scope]);
 
@@ -397,10 +841,28 @@ export function activate(sdk: AtelierHostSDK): void {
       [projectId],
     );
 
+    const setReplaceQuery = useCallback(
+      (replaceQuery: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.replaceQuery === replaceQuery ? prev : { ...prev, replaceQuery },
+        );
+      },
+      [projectId],
+    );
+
     const setCaseSensitive = useCallback(
       (caseSensitive: boolean) => {
         searchStore.update(projectId, (prev) =>
           prev.caseSensitive === caseSensitive ? prev : { ...prev, caseSensitive },
+        );
+      },
+      [projectId],
+    );
+
+    const setWholeWord = useCallback(
+      (wholeWord: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.wholeWord === wholeWord ? prev : { ...prev, wholeWord },
         );
       },
       [projectId],
@@ -415,9 +877,52 @@ export function activate(sdk: AtelierHostSDK): void {
       [projectId],
     );
 
+    const setIncludePattern = useCallback(
+      (includePattern: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.includePattern === includePattern ? prev : { ...prev, includePattern },
+        );
+      },
+      [projectId],
+    );
+
+    const setExcludePattern = useCallback(
+      (excludePattern: string) => {
+        searchStore.update(projectId, (prev) =>
+          prev.excludePattern === excludePattern ? prev : { ...prev, excludePattern },
+        );
+      },
+      [projectId],
+    );
+
+    const setShowReplace = useCallback(
+      (showReplace: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.showReplace === showReplace ? prev : { ...prev, showReplace },
+        );
+      },
+      [projectId],
+    );
+
+    const setShowFilters = useCallback(
+      (showFilters: boolean) => {
+        searchStore.update(projectId, (prev) =>
+          prev.showFilters === showFilters ? prev : { ...prev, showFilters },
+        );
+      },
+      [projectId],
+    );
+
     const setResult = useCallback(
-      (result: WorkspaceSearchState['result']) => {
-        searchStore.update(projectId, (prev) => ({ ...prev, result }));
+      (
+        result: WorkspaceSearchState['result'],
+        executedParams?: WorkspaceSearchState['executedParams'],
+      ) => {
+        searchStore.update(projectId, (prev) => ({
+          ...prev,
+          result,
+          ...(executedParams !== undefined ? { executedParams } : {}),
+        }));
       },
       [projectId],
     );
@@ -433,20 +938,43 @@ export function activate(sdk: AtelierHostSDK): void {
       () => ({
         state,
         setQuery,
+        setReplaceQuery,
         setCaseSensitive,
+        setWholeWord,
         setUseRegex,
+        setIncludePattern,
+        setExcludePattern,
+        setShowReplace,
+        setShowFilters,
         setResult,
         setError,
       }),
-      [state, setQuery, setCaseSensitive, setUseRegex, setResult, setError],
+      [
+        state,
+        setQuery,
+        setReplaceQuery,
+        setCaseSensitive,
+        setWholeWord,
+        setUseRegex,
+        setIncludePattern,
+        setExcludePattern,
+        setShowReplace,
+        setShowFilters,
+        setResult,
+        setError,
+      ],
     );
   }
 
   cleanupDisposables.push(() => {
     pinnedByProject.clear();
     pinnedListeners.clear();
+    tabsStoreDisposed = true;
     tabsByProject.clear();
     tabsListeners.clear();
+    tabsHydratedScopes.clear();
+    tabsAutoOpenedScopes.clear();
+    tabsLoadPromises.clear();
     refsStore.clear();
     searchStore.clear();
   });
@@ -469,6 +997,7 @@ export function activate(sdk: AtelierHostSDK): void {
         title: 'Code Editor',
         params: {
           path: filePath,
+          ...(projectId ? { projectId } : {}),
           ...(highlightLine ? { highlightLine } : {}),
           ...(highlightColumn ? { highlightColumn } : {}),
         },
@@ -485,10 +1014,54 @@ export function activate(sdk: AtelierHostSDK): void {
       });
     },
     usePinnedFiles,
+    renamePinnedPath(projectId, fromPath, toPath) {
+      void updatePinnedList(projectId, (prev) => remapPinnedPaths(prev, fromPath, toPath));
+    },
+    removePinnedByPrefix(projectId, targetPath) {
+      void updatePinnedList(projectId, (prev) => removePinnedByPrefix(prev, targetPath));
+    },
     useProjectDiagnostics,
+    reportEditorDiagnostics,
     useEditorTabs,
     useReferencesPanel,
     useWorkspaceSearch,
+    subscribeQuickOpen(listener) {
+      quickOpenListeners.add(listener);
+      return () => {
+        quickOpenListeners.delete(listener);
+      };
+    },
+    subscribeFocusSearch(listener) {
+      focusSearchListeners.add(listener);
+      return () => {
+        focusSearchListeners.delete(listener);
+      };
+    },
+    subscribeFocusOutline(listener) {
+      focusOutlineListeners.add(listener);
+      return () => {
+        focusOutlineListeners.delete(listener);
+      };
+    },
+    revealPathInExplorer(filePath: string) {
+      if (!filePath) return;
+      sdk.ui.focusSlot?.('ide-sidebar', 'explorer');
+      for (const listener of revealInExplorerListeners) {
+        try {
+          listener(filePath);
+        } catch {
+          // isolate individual subscriber errors
+        }
+      }
+    },
+    subscribeRevealInExplorer(listener) {
+      revealInExplorerListeners.add(listener);
+      return () => {
+        revealInExplorerListeners.delete(listener);
+      };
+    },
+    useAiTouchedFiles,
+    clearAiTouchedFiles,
   };
 
   const renderFileTree = (props: PluginSlotRenderProps) => (
@@ -504,12 +1077,20 @@ export function activate(sdk: AtelierHostSDK): void {
     />
   );
 
+  const renderExtensionsSidebar = (props: PluginSlotRenderProps) => (
+    <ExtensionsSidebar {...props} sdk={sdk} />
+  );
+
   const renderProblemsPanel = (props: PluginSlotRenderProps) => (
     <ProblemsPanelSlot {...props} actions={actions} />
   );
 
   const renderBranchStatus = (props: PluginSlotRenderProps) => (
     <BranchStatusBar {...props} sdk={sdk} actions={actions} />
+  );
+
+  const renderQuickOpen = (props: PluginSlotRenderProps) => (
+    <QuickOpenPalette {...props} sdk={sdk} actions={actions} />
   );
 
   const renderCodeViewer = (props: PluginSurfaceRenderProps) => (
@@ -525,12 +1106,79 @@ export function activate(sdk: AtelierHostSDK): void {
     />
   );
 
+  const initialLocale = resolvePluginLocale();
+  const slotLabel = (key: Parameters<typeof formatPluginMessage>[1]) =>
+    formatPluginMessage(initialLocale, key);
+
+  const emitFocusListeners = (listeners: ReadonlySet<() => void>) => {
+    const notify = () => {
+      for (const listener of listeners) {
+        try {
+          listener();
+        } catch {
+          // isolate individual listener errors
+        }
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(notify);
+    } else {
+      notify();
+    }
+  };
+
+  const triggerFocusSearch = (showReplace = false) => {
+    const focused = sdk.ui.focusSlot?.('ide-sidebar', 'workspace-search');
+    if (!focused) {
+      actions.openSearchSurface();
+    }
+    const notify = () => {
+      for (const listener of focusSearchListeners) {
+        try {
+          listener({ showReplace });
+        } catch {
+          // isolate individual listener errors
+        }
+      }
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(notify);
+    } else {
+      notify();
+    }
+  };
+
+  const triggerFocusOutline = () => {
+    sdk.ui.focusSlot?.('ide-sidebar', 'file-tree');
+    emitFocusListeners(focusOutlineListeners);
+  };
+
+  if (typeof window !== 'undefined') {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      const action = matchIdeShortcut(event);
+      if (!action || !isWorkbenchVisibleInDom()) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (action === 'focus-search') {
+        triggerFocusSearch(false);
+      } else if (action === 'focus-replace') {
+        triggerFocusSearch(true);
+      } else if (action === 'focus-outline') {
+        triggerFocusOutline();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    cleanupDisposables.push(() => {
+      window.removeEventListener('keydown', onGlobalKeyDown, true);
+    });
+  }
+
   cleanupDisposables.push(
     sdk.ui.registerSlot({
       id: 'file-tree',
       slot: 'ide-sidebar',
-      title: 'Explorer',
-      label: 'Explorer',
+      title: slotLabel('slot.explorer'),
+      label: slotLabel('slot.explorer'),
       icon: 'file-text',
       order: 10,
       keepAlive: true,
@@ -540,8 +1188,8 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'workspace-search',
       slot: 'ide-sidebar',
-      title: 'Search',
-      label: 'Search',
+      title: slotLabel('slot.search'),
+      label: slotLabel('slot.search'),
       icon: 'search',
       order: 20,
       keepAlive: true,
@@ -549,10 +1197,21 @@ export function activate(sdk: AtelierHostSDK): void {
       render: renderSidebarSearch,
     }),
     sdk.ui.registerSlot({
+      id: 'editor-extensions',
+      slot: 'ide-sidebar',
+      title: slotLabel('slot.extensions'),
+      label: slotLabel('slot.extensions'),
+      icon: 'blocks',
+      order: 30,
+      keepAlive: true,
+      projectScoped: true,
+      render: renderExtensionsSidebar,
+    }),
+    sdk.ui.registerSlot({
       id: 'problems',
       slot: 'ide-bottom-panel',
-      title: 'Problems & References',
-      label: 'Problems',
+      title: slotLabel('slot.problemsFull'),
+      label: slotLabel('slot.problems'),
       icon: 'panel-bottom',
       order: 10,
       keepAlive: true,
@@ -562,13 +1221,20 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerSlot({
       id: 'branch-status',
       slot: 'status-bar',
-      title: 'Repository Status',
+      title: slotLabel('slot.branchStatus'),
       order: 30,
       render: renderBranchStatus,
     }),
+    sdk.ui.registerSlot({
+      id: 'quick-open',
+      slot: 'ide-header-actions',
+      title: slotLabel('slot.quickOpen'),
+      order: 10,
+      render: renderQuickOpen,
+    }),
     sdk.ui.registerSurface({
       id: 'code-viewer',
-      title: 'Code Editor',
+      title: slotLabel('surface.codeViewer'),
       icon: 'file-text',
       singleton: true,
       hostGroup: 'ide-main',
@@ -576,7 +1242,7 @@ export function activate(sdk: AtelierHostSDK): void {
     }),
     sdk.ui.registerSurface({
       id: 'workspace-search',
-      title: 'Code Search',
+      title: slotLabel('surface.workspaceSearch'),
       icon: 'search',
       singleton: true,
       hostGroup: 'ide-main',
@@ -590,12 +1256,38 @@ export function activate(sdk: AtelierHostSDK): void {
     sdk.ui.registerCommand({
       id: 'open-search',
       title: 'Code Explorer: Search in Workspace',
-      run: () => actions.openSearchSurface(),
+      run: () => triggerFocusSearch(false),
+    }),
+    sdk.ui.registerCommand({
+      id: 'open-replace',
+      title: 'Code Explorer: Replace in Workspace',
+      run: () => triggerFocusSearch(true),
+    }),
+    sdk.ui.registerCommand({
+      id: 'focus-outline',
+      title: 'Code Explorer: Go to Symbol in Outline',
+      run: () => triggerFocusOutline(),
+    }),
+    sdk.ui.registerCommand({
+      id: 'quick-open',
+      title: 'Code Explorer: Quick Open File',
+      run: () => {
+        for (const listener of quickOpenListeners) {
+          try {
+            listener();
+          } catch {
+            // isolate individual listener errors
+          }
+        }
+      },
     }),
   );
 }
 
 export function deactivate(): void {
+  quickOpenListeners.clear();
+  focusSearchListeners.clear();
+  focusOutlineListeners.clear();
   for (const dispose of cleanupDisposables) {
     try {
       dispose();

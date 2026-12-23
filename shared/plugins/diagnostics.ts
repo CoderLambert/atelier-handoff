@@ -1,7 +1,7 @@
 /**
  * @file 定义外部插件运行态只读观测指标契约（后端 Worker RPC/P95/崩溃统计与前端加载器激活耗时）及百分位计算工具。
  * @implementation 使用 Zod 校验跨端只读诊断载荷并提供无状态 P95 延迟计算，供 Worker 宿主、HTTP 诊断路由、受信加载器与插件设置页共享。
- * @updated 2026-12-20T02:05:00-08:00
+ * @updated 2026-12-21T05:06:00-08:00
  */
 import { z } from 'zod';
 
@@ -31,6 +31,15 @@ export type PluginDiagnosticsResponse = z.infer<typeof pluginDiagnosticsResponse
 export type PluginClientLifecycleState =
   'active' | 'deferred' | 'incompatible' | 'failed' | 'inactive';
 
+export type PluginClientInactiveReason =
+  | 'policy-disabled'
+  | 'unapproved-digest'
+  | 'missing-ui-bundle'
+  | 'disabled-in-project'
+  | 'disabled'
+  | 'not-synced'
+  | 'loading';
+
 export interface PluginClientDiagnostics {
   readonly pluginId: string;
   readonly state: PluginClientLifecycleState;
@@ -38,6 +47,7 @@ export interface PluginClientDiagnostics {
   readonly activationCount: number;
   readonly lastError: string | null;
   readonly incompatibleReason: string | null;
+  readonly inactiveReason?: PluginClientInactiveReason | null;
 }
 
 /**

@@ -1,12 +1,13 @@
 /**
  * @file 渲染 Code Explorer IDE 的底部双视图抽屉（Problems 问题面板 + References 引用面板）。
  * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持 Problems/References 视图切换、All/Errors/Warnings 严重度筛选、无截断定位来源展示、已打开文件源码行内联预览与 tabular-nums 行列号。
- * @updated 2026-12-20T18:39:00-08:00
+ * @updated 2026-12-22T07:55:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
 import type { LspDiagnostic, LspLocation } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle, Crosshair, Info, X } from 'lucide-react';
+import { usePluginI18n } from './i18n';
 import { basename, type BottomDrawerTab, type ReferencesQueryState } from './types';
 
 export type { BottomDrawerTab, ReferencesQueryState };
@@ -65,6 +66,7 @@ export function ProblemsDrawer({
   onClose,
   embedded = false,
 }: ProblemsDrawerProps) {
+  const { t } = usePluginI18n();
   const [filter, setFilter] = useState<ProblemFilter>('all');
   const drawerTabRefs = useRef<Record<BottomDrawerTab, HTMLButtonElement | null>>({
     problems: null,
@@ -161,9 +163,9 @@ export function ProblemsDrawer({
   const problemTotalLabel = diagnosticsTruncated ? `${counts.total}+` : String(counts.total);
 
   const filterLabels: Record<ProblemFilter, string> = {
-    all: `All (${problemTotalLabel})`,
-    error: `Errors (${counts.errors})`,
-    warning: `Warnings (${counts.warnings})`,
+    all: t('problems.filterAll', { count: problemTotalLabel }),
+    error: t('problems.filterErrors', { count: counts.errors }),
+    warning: t('problems.filterWarnings', { count: counts.warnings }),
   };
 
   return (
@@ -171,7 +173,7 @@ export function ProblemsDrawer({
       className={
         embedded ? 'ce-problems-drawer ce-problems-drawer--embedded' : 'ce-problems-drawer'
       }
-      aria-label="Diagnostics and References"
+      aria-label={t('problems.ariaLabel')}
       onKeyDown={(event) => {
         if (!embedded && onClose && event.key === 'Escape') {
           event.stopPropagation();
@@ -184,7 +186,7 @@ export function ProblemsDrawer({
           <div
             className="ce-tabs"
             role="tablist"
-            aria-label="Bottom panel view"
+            aria-label={t('problems.viewTabsAria')}
             onKeyDown={handleDrawerTabKeyDown}
           >
             <button
@@ -201,7 +203,7 @@ export function ProblemsDrawer({
               data-active={activeTab === 'problems'}
               onClick={() => onChangeTab('problems')}
             >
-              {`Problems (${problemTotalLabel})`}
+              {t('problems.tabProblems', { count: problemTotalLabel })}
             </button>
             <button
               ref={(el) => {
@@ -217,7 +219,7 @@ export function ProblemsDrawer({
               data-active={activeTab === 'references'}
               onClick={() => onChangeTab('references')}
             >
-              {`References (${refCount})`}
+              {t('problems.tabReferences', { count: refCount })}
             </button>
           </div>
 
@@ -225,7 +227,7 @@ export function ProblemsDrawer({
             <div
               className="ce-tabs"
               role="tablist"
-              aria-label="Filter problems by severity"
+              aria-label={t('problems.filterAria')}
               onKeyDown={handleFilterKeyDown}
             >
               {FILTER_ORDER.map((tab) => {
@@ -268,8 +270,8 @@ export function ProblemsDrawer({
             type="button"
             className="ce-icon-btn"
             onClick={onClose}
-            title="Close panel (Esc)"
-            aria-label="Close panel"
+            title={t('problems.closePanelTitle')}
+            aria-label={t('problems.closePanel')}
           >
             <X size={12} aria-hidden="true" />
           </button>
@@ -286,7 +288,7 @@ export function ProblemsDrawer({
       >
         {activeTab === 'problems' ? (
           groupedDiagnostics.length === 0 ? (
-            <div className="ce-problems-empty">No problems detected in this filter.</div>
+            <div className="ce-problems-empty">{t('problems.noProblemsInFilter')}</div>
           ) : (
             groupedDiagnostics.map(([path, items]) => {
               const { dir, name } = splitDirAndName(path);
@@ -334,16 +336,13 @@ export function ProblemsDrawer({
             })
           )
         ) : !referencesState ? (
-          <div className="ce-problems-empty">
-            Place the cursor on a symbol and press Shift+F12 (or click Refs) to list all semantic
-            references.
-          </div>
+          <div className="ce-problems-empty">{t('problems.referencesHint')}</div>
         ) : referencesState.loading ? (
-          <div className="ce-problems-empty">Searching semantic references...</div>
+          <div className="ce-problems-empty">{t('problems.searchingReferences')}</div>
         ) : referencesState.error ? (
           <div className="ce-problems-empty">{referencesState.error}</div>
         ) : groupedReferences.length === 0 ? (
-          <div className="ce-problems-empty">No references found for this symbol.</div>
+          <div className="ce-problems-empty">{t('problems.noReferences')}</div>
         ) : (
           groupedReferences.map(([path, locs]) => {
             const { dir, name } = splitDirAndName(path);

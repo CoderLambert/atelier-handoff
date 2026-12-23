@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行、SDK 会话续接、工具生命周期与取消。
  * @implementation 协调 SDK 流、澄清、受控工具（含在线工作台探测）与子任务，将 Telegram 回复归属与运行终态一并保存。
- * @updated 2026-12-20T08:36:00-08:00
+ * @updated 2026-12-21T01:02:00-08:00
  */
 import {
   createPluginLifecycleService,
@@ -520,7 +520,8 @@ export class AgentRunner implements Runner {
       taskGraph: planning.taskGraphEnabled,
       mcpInputs,
     });
-    const pluginHooks = createPluginRunHooks(this, run, session.id, projectId, workspaceFree);
+    const cwd = workingDirectory;
+    const pluginHooks = createPluginRunHooks(this, run, session.id, projectId, workspaceFree, cwd);
     try {
       if (resume.startupError) throw resume.startupError;
       signal.throwIfAborted();

@@ -802,3 +802,18 @@ body {
     padding-inline: 0.55em;
   }
 }
+
+/* Guarantee opaque, theme-aligned surface for Monaco context menus even outside .monaco-editor. */
+.context-view.monaco-menu-container,
+.monaco-editor .context-view.monaco-menu-container {
+  background-color: var(--vscode-menu-background, var(--ui-card));
+  color: var(--vscode-menu-foreground, var(--ui-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--ui-border));
+  border-radius: 8px;
+  box-shadow: 0 8px 24px var(--ui-shadow);
+}
+.context-view.monaco-menu-container .monaco-menu,
+.context-view.monaco-menu-container .monaco-scrollable-element {
+  background-color: var(--vscode-menu-background, var(--ui-card));
+  border-radius: 7px;
+}

@@ -1,18 +1,27 @@
 /**
- * @file 提供宿主 LSP 诊断/语义导航与受控工作区文件保存的 HTTP REST 路由。
+ * @file 提供宿主 LSP 诊断/语义导航/补全/签名提示/相对路径目录列举与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-20T08:06:00-08:00
+ * @updated 2026-12-22T20:52:00-08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
   lspCloseDocumentRequestSchema,
+  lspCodeActionRequestSchema,
+  lspExecuteCommandRequestSchema,
+  lspCompletionRequestSchema,
+  lspCompletionResolveRequestSchema,
+  lspDocumentColorsRequestSchema,
+  lspDocumentSymbolsRequestSchema,
+  lspPathEntriesRequestSchema,
   lspPositionRequestSchema,
   lspReferencesRequestSchema,
   lspSeveritySchema,
+  lspSignatureHelpRequestSchema,
   lspSyncDocumentRequestSchema,
   saveProjectFileRequestSchema,
 } from '#shared/lsp/index.js';
+import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import {
   MAX_EDITABLE_FILE_BYTES,
   saveProjectFile,
@@ -22,43 +31,58 @@ import { body } from '../body.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { handleLspEditRoutes } from './edit-routes.js';
+import { listRelativePathEntries } from './path-entries.js';
 
 const MAX_CONTENT_BODY_BYTES = MAX_EDITABLE_FILE_BYTES + 256 * 1024;
-
 const diagnosticsSeverityQuerySchema = z.union([z.literal('all'), lspSeveritySchema]);
 
 export interface LspRoutesDependencies {
   readonly lsp: LspManager;
   readonly resolveProjectRoot: (projectId: string) => string | null;
   readonly isShuttingDown: () => boolean;
+  readonly editorExtensions?: Pick<EditorExtensionService, 'isExtensionEnabled' | 'dataDir'>;
 }
 
 export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
-  const { lsp, resolveProjectRoot, isShuttingDown } = deps;
+  const { lsp, resolveProjectRoot, isShuttingDown, editorExtensions } = deps;
+  const requireProjectRoot = (projectId: string, shutdownMsg = '服务正在关闭。'): string => {
+    if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', shutdownMsg, 503);
+    const projectRoot = resolveProjectRoot(projectId);
+    if (!projectRoot) throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+    return projectRoot;
+  };
 
   return async ({ req, res, url, parts, method }) => {
     if (parts[0] !== 'api' || parts[1] !== 'projects') return false;
     const projectId = parts[2];
     if (!projectId) return false;
 
-    // Controlled workspace file save: PUT /api/projects/:projectId/files/content
+    if (parts.length === 4 && parts[3] === 'file' && method === 'GET') {
+      const pathParam = url.searchParams.get('path');
+      if (pathParam?.startsWith('@external/')) {
+        requireProjectRoot(projectId, '服务正在关闭，暂不允许读取外部依赖文件。');
+        // Silently ignore sessionId: always validate against projectId's external read-only whitelist.
+        const externalDoc = await lsp.readExternalFile(projectId, pathParam);
+        return json(res, externalDoc);
+      }
+      return false;
+    }
+
     if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'content' && method === 'PUT') {
-      if (isShuttingDown()) {
-        throw new AppError('SHUTTING_DOWN', '服务正在关闭，暂不允许保存文件。', 503);
-      }
-      const projectRoot = resolveProjectRoot(projectId);
-      if (!projectRoot) {
-        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
-      }
+      const projectRoot = requireProjectRoot(projectId, '服务正在关闭，暂不允许保存文件。');
       const input = saveProjectFileRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
+      if (input.path.startsWith('@external/')) {
+        throw new AppError('PATH_DENIED', '外部只读依赖文件禁止保存。', 403);
+      }
       const saved = await saveProjectFile({
         projectRoot,
         relativePath: input.path,
         content: input.content,
         expectedMtimeMs: input.expectedMtimeMs,
       });
-      // Notify LSP of the saved content without failing the completed disk write.
-      await lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
+      // Non-blocking: disk save must never stall on cold LSP startup (e.g. rust-analyzer / jdtls).
+      void lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
       return json(res, saved);
     }
 
@@ -92,6 +116,13 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
           signal,
         });
         return json(res, result);
+      });
+    }
+
+    if (action === 'logs' && method === 'GET') {
+      requireProjectRoot(projectId);
+      return json(res, {
+        logs: lsp.getLogs?.(projectId, url.searchParams.get('serverId')?.trim() || undefined) ?? [],
       });
     }
 
@@ -132,6 +163,72 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       });
     }
 
+    if (action === 'symbols' && method === 'POST') {
+      const input = lspDocumentSymbolsRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const symbols = await lsp.getDocumentSymbols(projectId, input.path, signal);
+        return json(res, { symbols });
+      });
+    }
+
+    if (action === 'colors' && method === 'POST') {
+      const input = lspDocumentColorsRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const colors = await lsp.getDocumentColors(projectId, input.path, signal);
+        return json(res, { colors });
+      });
+    }
+
+    if (action === 'completion' && method === 'POST') {
+      const input = lspCompletionRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const result = await lsp.getCompletion(projectId, input.path, input.line, input.column, {
+          triggerKind: input.triggerKind,
+          triggerCharacter: input.triggerCharacter,
+          serverId: input.serverId,
+          excludeServerIds: input.excludeServerIds,
+          signal,
+        });
+        return json(res, result);
+      });
+    }
+
+    if (action === 'completion-resolve' && method === 'POST') {
+      const input = lspCompletionResolveRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const item = await lsp.resolveCompletionItem(projectId, input.path, input.item, signal);
+        return json(res, { item });
+      });
+    }
+
+    if (action === 'signature-help' && method === 'POST') {
+      const input = lspSignatureHelpRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const signatureHelp = await lsp.getSignatureHelp(
+          projectId,
+          input.path,
+          input.line,
+          input.column,
+          {
+            triggerCharacter: input.triggerCharacter,
+            isRetrigger: input.isRetrigger,
+            signal,
+          },
+        );
+        return json(res, { signatureHelp });
+      });
+    }
+
+    if (action === 'path-entries' && method === 'POST') {
+      const projectRoot = resolveProjectRoot(projectId);
+      if (!projectRoot) {
+        throw new AppError('NOT_FOUND', `项目「${projectId}」不存在或已移除。`, 404);
+      }
+      const input = lspPathEntriesRequestSchema.parse(await body(req));
+      const entries = await listRelativePathEntries(projectRoot, input.fromPath, input.dirPrefix);
+      return json(res, { entries });
+    }
+
     if (action === 'sync' && method === 'POST') {
       if (isShuttingDown()) {
         throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
@@ -139,6 +236,50 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       const input = lspSyncDocumentRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
       await lsp.syncDocument(projectId, input.path, input.content, input.version);
       return json(res, { ok: true });
+    }
+
+    if (action === 'code-actions' && method === 'POST') {
+      const input = lspCodeActionRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const actions = await lsp.getCodeActions(projectId, input.path, input.range, {
+          only: input.only,
+          signal,
+        });
+        return json(res, { actions });
+      });
+    }
+
+    if (action === 'execute-command' && method === 'POST') {
+      const input = lspExecuteCommandRequestSchema.parse(await body(req));
+      return withClientDisconnect(res, async (signal) => {
+        const result = await lsp.executeCommand(
+          projectId,
+          input.path,
+          input.command,
+          input.arguments,
+          {
+            serverId: input.serverId,
+            signal,
+          },
+        );
+        return json(res, result);
+      });
+    }
+
+    if (
+      action &&
+      (await handleLspEditRoutes({
+        req,
+        res,
+        action,
+        method,
+        projectId,
+        lsp,
+        editorExtensions,
+        requireProjectRoot,
+      }))
+    ) {
+      return true;
     }
 
     if (action === 'close' && method === 'POST') {

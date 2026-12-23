@@ -1,7 +1,7 @@
 /**
  * @file 维护 Code Explorer IDE 单实例编辑器的多标签页、同名消歧与未保存草稿纯状态机。
  * @implementation 支持按项目隔离打开/切换/关闭标签、批量关闭干净标签（保留脏草稿）、同名文件最短父路径消歧、refreshSeq 防冲刷与最大标签上限淘汰策略。
- * @updated 2026-12-20T18:38:00-08:00
+ * @updated 2026-12-22T20:45:00-08:00
  */
 
 export const MAX_OPEN_EDITOR_TABS = 24;
@@ -14,6 +14,7 @@ export interface EditorTabEntry {
   readonly fileSize: number;
   readonly loaded: boolean;
   readonly isDirty: boolean;
+  readonly externalChange?: 'modified' | 'deleted';
   readonly revealLine?: number;
   readonly revealColumn?: number;
   readonly revealSeq: number;
@@ -122,6 +123,7 @@ export function markTabLoaded(
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
     isDirty: nextDirty,
+    externalChange: undefined,
   };
   return { ...state, tabs: nextTabs };
 }
@@ -181,7 +183,32 @@ export function markTabSaved(
     fileSize: options?.fileSize ?? existing.fileSize,
     loaded: true,
     isDirty: false,
+    externalChange: undefined,
   };
+  return { ...state, tabs: nextTabs };
+}
+
+export function markTabExternalChange(
+  state: EditorTabsState,
+  filePath: string,
+  kind: 'modified' | 'deleted',
+): EditorTabsState {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === kind) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: kind };
+  return { ...state, tabs: nextTabs };
+}
+
+export function clearTabExternalChange(state: EditorTabsState, filePath: string): EditorTabsState {
+  const idx = state.tabs.findIndex((t) => t.path === filePath);
+  if (idx < 0) return state;
+  const existing = state.tabs[idx];
+  if (!existing || existing.externalChange === undefined) return state;
+  const nextTabs = state.tabs.slice();
+  nextTabs[idx] = { ...existing, externalChange: undefined };
   return { ...state, tabs: nextTabs };
 }
 
@@ -204,9 +231,22 @@ export function closeOtherTabs(state: EditorTabsState, keepPath: string): Editor
   const nextTabs = state.tabs.filter((t) => t.path === keepPath || t.isDirty);
   if (nextTabs.length === state.tabs.length) return state;
   const keepStillOpen = nextTabs.some((t) => t.path === keepPath);
-  const nextActive = keepStillOpen
-    ? keepPath
-    : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  const nextActive = keepStillOpen ? keepPath : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  return { tabs: nextTabs, activePath: nextActive };
+}
+
+/**
+ * 关闭指定标签页右侧的所有已保存（非脏）标签页；未保存的脏草稿标签始终保留。
+ */
+export function closeTabsToRight(state: EditorTabsState, anchorPath: string): EditorTabsState {
+  const anchorIdx = state.tabs.findIndex((t) => t.path === anchorPath);
+  if (anchorIdx < 0 || anchorIdx >= state.tabs.length - 1) return state;
+  const nextTabs = state.tabs.filter((t, idx) => idx <= anchorIdx || t.isDirty);
+  if (nextTabs.length === state.tabs.length) return state;
+  const activeStillOpen = Boolean(
+    state.activePath && nextTabs.some((t) => t.path === state.activePath),
+  );
+  const nextActive = activeStillOpen ? state.activePath : anchorPath;
   return { tabs: nextTabs, activePath: nextActive };
 }
 
@@ -222,6 +262,73 @@ export function closeCleanTabs(state: EditorTabsState): EditorTabsState {
   const nextActive = activeStillOpen
     ? state.activePath
     : (nextTabs[nextTabs.length - 1]?.path ?? null);
+  return { tabs: nextTabs, activePath: nextActive };
+}
+
+function normalizeTabPath(raw: string): string {
+  return raw.replace(/\\/gu, '/').replace(/^\/+|\/+$/gu, '');
+}
+
+export function matchesPathOrPrefix(candidatePath: string, targetPath: string): boolean {
+  const candidate = normalizeTabPath(candidatePath);
+  const target = normalizeTabPath(targetPath);
+  if (!candidate || !target) return false;
+  return candidate === target || candidate.startsWith(`${target}/`);
+}
+
+export function findDirtyTabsByPrefix(
+  state: EditorTabsState,
+  targetPath: string,
+): readonly EditorTabEntry[] {
+  return state.tabs.filter((tab) => tab.isDirty && matchesPathOrPrefix(tab.path, targetPath));
+}
+
+export function renameTabPath(
+  state: EditorTabsState,
+  fromPath: string,
+  toPath: string,
+): EditorTabsState {
+  const normFrom = normalizeTabPath(fromPath);
+  const normTo = normalizeTabPath(toPath);
+  if (!normFrom || !normTo || normFrom === normTo) return state;
+
+  const prefix = `${normFrom}/`;
+  const remap = (p: string): string => {
+    const norm = normalizeTabPath(p);
+    if (norm === normFrom) return normTo;
+    if (norm.startsWith(prefix)) return `${normTo}/${norm.slice(prefix.length)}`;
+    return p;
+  };
+
+  let changed = false;
+  const remapped: EditorTabEntry[] = [];
+  const seen = new Set<string>();
+  for (const tab of state.tabs) {
+    const nextPath = remap(tab.path);
+    if (nextPath !== tab.path) changed = true;
+    if (seen.has(nextPath)) continue;
+    seen.add(nextPath);
+    remapped.push(nextPath === tab.path ? tab : { ...tab, path: nextPath });
+  }
+
+  const nextActive = state.activePath ? remap(state.activePath) : null;
+  if (nextActive !== state.activePath) changed = true;
+  return changed ? { tabs: remapped, activePath: nextActive } : state;
+}
+
+export function closeTabsByPrefix(state: EditorTabsState, targetPath: string): EditorTabsState {
+  const normTarget = normalizeTabPath(targetPath);
+  if (!normTarget) return state;
+
+  const firstClosedIdx = state.tabs.findIndex((t) => matchesPathOrPrefix(t.path, normTarget));
+  if (firstClosedIdx < 0) return state;
+
+  const nextTabs = state.tabs.filter((t) => !matchesPathOrPrefix(t.path, normTarget));
+  let nextActive = state.activePath;
+  if (nextActive && matchesPathOrPrefix(nextActive, normTarget)) {
+    const replacement = nextTabs[firstClosedIdx] ?? nextTabs[firstClosedIdx - 1] ?? null;
+    nextActive = replacement ? replacement.path : null;
+  }
   return { tabs: nextTabs, activePath: nextActive };
 }
 
@@ -267,4 +374,112 @@ export function computeTabDisambiguation(paths: readonly string[]): ReadonlyMap<
     }
   }
   return result;
+}
+
+export interface PersistedEditorTabs {
+  readonly paths: readonly string[];
+  readonly activePath: string | null;
+}
+
+export function isTransientExternalTabPath(filePath: string): boolean {
+  return filePath.startsWith('@external/');
+}
+
+export function serializeEditorTabs(state: EditorTabsState): PersistedEditorTabs {
+  const paths = state.tabs
+    .map((tab) => tab.path)
+    .filter((tabPath) => !isTransientExternalTabPath(tabPath))
+    .slice(0, MAX_OPEN_EDITOR_TABS);
+  const activePath =
+    state.activePath && paths.includes(state.activePath)
+      ? state.activePath
+      : (paths[paths.length - 1] ?? null);
+  return { paths, activePath };
+}
+
+export function editorTabsPersistenceKey(state: EditorTabsState): string {
+  const persisted = serializeEditorTabs(state);
+  return JSON.stringify(persisted);
+}
+
+export function parsePersistedEditorTabs(raw: unknown): PersistedEditorTabs | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { readonly paths?: unknown; readonly activePath?: unknown };
+  if (!Array.isArray(candidate.paths)) return null;
+
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  for (const item of candidate.paths) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || isTransientExternalTabPath(trimmed) || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    paths.push(trimmed);
+    if (paths.length >= MAX_OPEN_EDITOR_TABS) break;
+  }
+
+  const rawActive = typeof candidate.activePath === 'string' ? candidate.activePath.trim() : '';
+  const activePath =
+    rawActive && paths.includes(rawActive) ? rawActive : (paths[paths.length - 1] ?? null);
+
+  return { paths, activePath };
+}
+
+/**
+ * 将持久化的标签列表合并回内存状态：
+ * - 若当前尚无打开标签，则完整恢复持久化顺序与 activePath（loaded=false，待激活时按需加载磁盘内容）；
+ * - 若异步恢复完成前用户已手动打开新标签，则保留现有标签与焦点，将未打开的持久化标签前置合并，避免覆盖用户操作。
+ */
+export function hydrateEditorTabs(
+  current: EditorTabsState,
+  persisted: PersistedEditorTabs,
+): EditorTabsState {
+  if (persisted.paths.length === 0) return current;
+
+  const existingByPath = new Map<string, EditorTabEntry>();
+  for (const tab of current.tabs) {
+    existingByPath.set(tab.path, tab);
+  }
+
+  const restoredPrefix: EditorTabEntry[] = [];
+  const added = new Set<string>();
+  for (const p of persisted.paths) {
+    if (added.has(p) || existingByPath.has(p)) continue;
+    added.add(p);
+    restoredPrefix.push({
+      path: p,
+      savedContent: '',
+      draftContent: '',
+      fileSize: 0,
+      loaded: false,
+      isDirty: false,
+      revealSeq: 0,
+    });
+  }
+
+  if (restoredPrefix.length === 0) {
+    if (current.activePath) return current;
+    const fallbackActive =
+      persisted.activePath && existingByPath.has(persisted.activePath)
+        ? persisted.activePath
+        : (current.tabs[current.tabs.length - 1]?.path ?? null);
+    return fallbackActive === current.activePath
+      ? current
+      : { tabs: current.tabs, activePath: fallbackActive };
+  }
+
+  const combined = [...restoredPrefix, ...current.tabs];
+  const capped =
+    combined.length <= MAX_OPEN_EDITOR_TABS
+      ? combined
+      : combined.slice(combined.length - MAX_OPEN_EDITOR_TABS);
+
+  const activePath =
+    current.activePath && capped.some((t) => t.path === current.activePath)
+      ? current.activePath
+      : persisted.activePath && capped.some((t) => t.path === persisted.activePath)
+        ? persisted.activePath
+        : (capped[capped.length - 1]?.path ?? null);
+
+  return { tabs: capped, activePath };
 }
