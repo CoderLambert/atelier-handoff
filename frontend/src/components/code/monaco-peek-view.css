@@ -1,0 +1,79 @@
+/**
+ * @file 统一美化 Monaco 内联 Peek 视图（引用 / 定义 / 实现 / 类型定义）的视觉层次与主题质感。
+ * @implementation 覆盖标题栏间距、计数徽章圆角、预览与结果树分割线及轻阴影，适配全部 6 套明暗宿主主题。
+ * @updated 2026-12-23T08:28:00-08:00
+ */
+
+.monaco-editor .zone-widget .peekview-widget {
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow:
+    0 10px 26px -10px color-mix(in srgb, var(--ui-foreground, #111827) 18%, transparent),
+    0 2px 6px -2px color-mix(in srgb, var(--ui-foreground, #111827) 8%, transparent);
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head {
+  height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--ui-border, rgba(148, 163, 184, 0.25));
+  font-family: var(--font-sans, inherit);
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head .peekview-title {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .filename {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .dirname {
+  opacity: 0.72;
+  font-size: 11.5px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head .peekview-title .meta {
+  opacity: 0.78;
+  font-size: 11.5px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .head .peekview-actions .action-label {
+  border-radius: 4px;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  transition: background-color 120ms ease;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .body .tree {
+  border-left: 1px solid var(--ui-border, rgba(148, 163, 184, 0.25));
+  font-family: var(--font-sans, inherit);
+}
+
+.monaco-editor .zone-widget .peekview-widget > .body .tree .monaco-list-row {
+  border-radius: 4px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .body .tree .reference-file {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .body .tree .reference {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+}
+
+.monaco-editor .zone-widget .peekview-widget > .body .tree .monaco-count-badge {
+  border-radius: 9999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 6px;
+  min-width: 18px;
+  height: 17px;
+  line-height: 17px;
+  text-align: center;
+}

@@ -32,6 +32,7 @@ import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
 import { runFormatOnSave } from './monaco-mode-coordinator';
 import { computeMinimalLineEdits } from './monaco-minimal-edit';
 import './monaco-vim-mode.css';
+import './monaco-peek-view.css';
 import { mountMonacoVimMode } from './monaco-vim-mode';
 import {
   defaultResolvedVimExtensionOptions,
