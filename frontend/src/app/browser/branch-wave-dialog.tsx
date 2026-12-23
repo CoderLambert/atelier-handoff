@@ -59,7 +59,7 @@ function splitPaths(raw: string): string[] {
 
 export function BranchWaveDialog({
   projectId,
-  state,
+  state: _state,
   bridge,
   onStatusChange,
 }: {
@@ -86,6 +86,7 @@ export function BranchWaveDialog({
   ]);
   const [launchMode, setLaunchMode] = useState<'prefill' | 'auto-send'>('prefill');
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const [preflightWaveId, setPreflightWaveId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const wavesQuery = useBranchWaves(projectId, open);
@@ -164,6 +165,9 @@ export function BranchWaveDialog({
       setSelectedWaveId(detail.wave.id);
       setCreating(false);
       setWaveTitle('');
+      preflight.reset();
+      setPreflightWaveId(null);
+      setCopiedCmd(false);
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error));
     }
@@ -178,9 +182,6 @@ export function BranchWaveDialog({
       onStatusChange?.(t('cloudSessions.launchingStatus'));
       await new Promise((resolve) => setTimeout(resolve, 250));
 
-      if (state?.control) {
-        await bridge.command(projectId, 'release');
-      }
       const res = await launchCloud.mutateAsync({
         waveId: activeWaveId,
         payload: {
@@ -197,6 +198,7 @@ export function BranchWaveDialog({
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setLocalError(message);
+      setOpen(true);
       onStatusChange?.(t('cloudSessions.launchFailed', { message }));
     }
   }
@@ -222,9 +224,14 @@ export function BranchWaveDialog({
 
   const detail = detailQuery.data;
   const conflicts = detail?.conflicts ?? [];
-  const preflightResult = preflight.data;
+  const preflightResult = preflightWaveId === detail?.wave.id ? preflight.data : undefined;
   const eligibleCloudTasks = (detail?.tasks ?? []).filter(
-    (task) => task.executor === 'cloud-web' && task.status !== 'closed' && task.status !== 'merged',
+    (task) =>
+      task.executor === 'cloud-web' &&
+      (task.status === 'draft' ||
+        task.status === 'failed' ||
+        task.status === 'fallback_clipboard' ||
+        task.status === 'needs_human_auth'),
   );
 
   return (
@@ -263,6 +270,9 @@ export function BranchWaveDialog({
                       setCreating(false);
                       setSelectedWaveId(wave.id);
                       setLocalError(null);
+                      preflight.reset();
+                      setPreflightWaveId(null);
+                      setCopiedCmd(false);
                     }}
                   >
                     {wave.title}
@@ -458,7 +468,10 @@ export function BranchWaveDialog({
                     disabled={preflight.isPending}
                     onClick={() => {
                       setLocalError(null);
-                      void preflight.mutateAsync(detail.wave.id).catch((err) => {
+                      setCopiedCmd(false);
+                      const targetWaveId = detail.wave.id;
+                      setPreflightWaveId(targetWaveId);
+                      void preflight.mutateAsync(targetWaveId).catch((err) => {
                         setLocalError(err instanceof Error ? err.message : String(err));
                       });
                     }}
@@ -476,6 +489,9 @@ export function BranchWaveDialog({
                     disabled={deleteWave.isPending}
                     onClick={() => {
                       setLocalError(null);
+                      preflight.reset();
+                      setPreflightWaveId(null);
+                      setCopiedCmd(false);
                       void deleteWave.mutateAsync(detail.wave.id).catch((err) => {
                         setLocalError(err instanceof Error ? err.message : String(err));
                       });

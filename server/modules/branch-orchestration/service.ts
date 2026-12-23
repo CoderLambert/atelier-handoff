@@ -29,12 +29,15 @@ import {
 } from '#server/modules/cloud-sessions/index.js';
 import { detectWaveConflicts } from './conflict-radar.js';
 import { runCloudGitPreflight } from './git-preflight.js';
+import { isValidGitRefName } from './git-ref.js';
 
-const safeGitRefToken = /^[^\s\0]+$/;
-
-function isValidRefToken(value: string): boolean {
-  return value.length > 0 && !value.startsWith('-') && safeGitRefToken.test(value);
-}
+const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
+  'draft',
+  'conflict_blocked',
+  'failed',
+  'fallback_clipboard',
+  'needs_human_auth',
+]);
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -178,8 +181,13 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
   }
 
   async function createWave(input: CreateWaveRequest): Promise<BranchWaveDetail> {
-    if (!isValidRefToken(input.parentBranch)) {
+    if (!isValidGitRefName(input.parentBranch)) {
       throw new AppError('GIT_INVALID_BRANCH', `无效的父分支名称：${input.parentBranch}`, 400);
+    }
+    for (const task of input.tasks) {
+      if (!isValidGitRefName(task.branchName)) {
+        throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${task.branchName}`, 400);
+      }
     }
     const repoPath = requireProjectRoot(input.projectId);
     const baseCommit = await resolveBaseCommit(repoPath, input.parentBranch);
@@ -228,17 +236,10 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
       conflictedIds.add(conflict.taskBId);
     }
 
-    deps.repo.createWave(wave);
-    try {
-      for (const task of initialTasks) {
-        deps.repo.upsertTask(
-          conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' } : task,
-        );
-      }
-    } catch (error) {
-      deps.repo.deleteWave(input.projectId, waveId);
-      throw error;
-    }
+    const preparedTasks = initialTasks.map((task) =>
+      conflictedIds.has(task.id) ? { ...task, status: 'conflict_blocked' as const } : task,
+    );
+    deps.repo.createWaveWithTasks(wave, preparedTasks);
 
     return buildWaveDetail(wave);
   }
@@ -274,6 +275,9 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     waveId: string,
     input: CreateBranchTaskInput,
   ): BranchWaveDetail {
+    if (!isValidGitRefName(input.branchName)) {
+      throw new AppError('GIT_INVALID_BRANCH', `无效的任务分支名称：${input.branchName}`, 400);
+    }
     const wave = requireWave(projectId, waveId);
     const timestamp = now();
     const existing = input.id ? deps.repo.getTask(wave.id, input.id) : undefined;
@@ -346,13 +350,12 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
 
     const allTasks = deps.repo.listTasksByWave(wave.id);
     const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
-    const targets = allTasks.filter(
-      (task) =>
-        task.executor === 'cloud-web' &&
-        task.status !== 'closed' &&
-        task.status !== 'merged' &&
-        (requestedIds === null || requestedIds.has(task.id)),
-    );
+    const targets = allTasks.filter((task) => {
+      if (task.executor !== 'cloud-web') return false;
+      if (task.status === 'closed' || task.status === 'merged') return false;
+      if (requestedIds !== null) return requestedIds.has(task.id);
+      return LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status);
+    });
 
     if (targets.length === 0) {
       throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);

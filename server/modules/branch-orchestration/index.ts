@@ -6,3 +6,4 @@
 export * from './conflict-radar.js';
 export * from './git-preflight.js';
 export * from './service.js';
+export * from './git-ref.js';

@@ -78,8 +78,12 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export function branchOrchestrationRepository(db: BetterSQLite3Database) {
-  function createWave(wave: OrchestrationWave): OrchestrationWave {
-    db.insert(branchOrchestrationWaves)
+  function insertWaveRow(
+    executor: Pick<BetterSQLite3Database, 'insert'>,
+    wave: OrchestrationWave,
+  ): OrchestrationWave {
+    executor
+      .insert(branchOrchestrationWaves)
       .values({
         id: wave.id,
         projectId: wave.projectId,
@@ -94,6 +98,27 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
       })
       .run();
     return wave;
+  }
+
+  function createWave(wave: OrchestrationWave): OrchestrationWave {
+    return insertWaveRow(db, wave);
+  }
+
+  function createWaveWithTasks(
+    wave: OrchestrationWave,
+    tasks: readonly BranchTaskCard[],
+  ): { wave: OrchestrationWave; tasks: BranchTaskCard[] } {
+    return db.transaction(
+      (tx) => {
+        insertWaveRow(tx, wave);
+        const saved: BranchTaskCard[] = [];
+        for (const task of tasks) {
+          saved.push(upsertTaskWithExecutor(tx, task));
+        }
+        return { wave, tasks: saved };
+      },
+      { behavior: 'immediate' },
+    );
   }
 
   function getWave(projectId: string, waveId: string): OrchestrationWave | undefined {
@@ -160,8 +185,11 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     return result.changes > 0;
   }
 
-  function upsertTask(task: BranchTaskCard): BranchTaskCard {
-    const existing = db
+  function upsertTaskWithExecutor(
+    executor: Pick<BetterSQLite3Database, 'select' | 'insert'>,
+    task: BranchTaskCard,
+  ): BranchTaskCard {
+    const existing = executor
       .select({ id: branchOrchestrationTasks.id, waveId: branchOrchestrationTasks.waveId })
       .from(branchOrchestrationTasks)
       .where(eq(branchOrchestrationTasks.id, task.id))
@@ -198,7 +226,8 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     };
 
     try {
-      db.insert(branchOrchestrationTasks)
+      executor
+        .insert(branchOrchestrationTasks)
         .values(values)
         .onConflictDoUpdate({
           target: branchOrchestrationTasks.id,
@@ -234,6 +263,10 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     }
 
     return task;
+  }
+
+  function upsertTask(task: BranchTaskCard): BranchTaskCard {
+    return upsertTaskWithExecutor(db, task);
   }
 
   function listTasksByWave(waveId: string): BranchTaskCard[] {
@@ -301,6 +334,7 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
 
   return {
     createWave,
+    createWaveWithTasks,
     getWave,
     listWavesByProject,
     updateWaveStatus,

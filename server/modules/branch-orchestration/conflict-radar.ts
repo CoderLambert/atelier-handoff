@@ -21,17 +21,42 @@ function splitSegments(pattern: string): string[] {
   return normalized.split('/');
 }
 
-function segmentRegex(segment: string): RegExp {
-  const escaped = segment.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
-  return new RegExp(`^${escaped}$`);
+function matchWildcardSegment(pattern: string, text: string): boolean {
+  let pi = 0;
+  let ti = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+
+  while (ti < text.length) {
+    if (pi < pattern.length && pattern[pi] === text[ti] && pattern[pi] !== '*') {
+      pi += 1;
+      ti += 1;
+    } else if (pi < pattern.length && pattern[pi] === '*') {
+      starIdx = pi;
+      matchIdx = ti;
+      pi += 1;
+    } else if (starIdx !== -1) {
+      pi = starIdx + 1;
+      matchIdx += 1;
+      ti = matchIdx;
+    } else {
+      return false;
+    }
+  }
+
+  while (pi < pattern.length && pattern[pi] === '*') {
+    pi += 1;
+  }
+
+  return pi === pattern.length;
 }
 
 function segmentsMayOverlap(a: string, b: string): boolean {
   if (a === b) return true;
   if (a === '*' || b === '*') return true;
   if (!a.includes('*') && !b.includes('*')) return false;
-  if (a.includes('*') && !b.includes('*')) return segmentRegex(a).test(b);
-  if (!a.includes('*') && b.includes('*')) return segmentRegex(b).test(a);
+  if (a.includes('*') && !b.includes('*')) return matchWildcardSegment(a, b);
+  if (!a.includes('*') && b.includes('*')) return matchWildcardSegment(b, a);
   // Both segments contain wildcards: conservatively check fixed prefix/suffix compatibility.
   const aPrefix = a.slice(0, a.indexOf('*'));
   const bPrefix = b.slice(0, b.indexOf('*'));
