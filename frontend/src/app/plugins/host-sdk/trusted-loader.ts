@@ -22,6 +22,7 @@ import { fetchPluginStorageItems } from '@/use-query/plugins/use-plugin-storage'
 import { fetchPluginStorageItem } from '@/use-query/plugins/use-plugin-storage-item';
 import { putPluginStorageItem } from '@/use-query/plugins/use-put-plugin-storage';
 import { HOST_UI_COMPONENTS } from './ui-primitives';
+import { hostFileViewerRegistry, type FileViewerRegistry } from './file-viewer-registry';
 import {
   crossPluginBus,
   PluginCommandUnavailableError,
@@ -111,6 +112,7 @@ interface ClientPluginMetrics {
 export class TrustedHostPluginLoader {
   private readonly registry: TrustedPluginContributionRegistry;
   private readonly surfaceRegistry: PluginSurfaceRegistry;
+  private readonly fileViewerRegistry: FileViewerRegistry;
   private readonly toastStore: HostToastStore;
   private readonly wsClient: PluginStreamingWsClient;
   private readonly crossBus: CrossPluginBus;
@@ -152,6 +154,7 @@ export class TrustedHostPluginLoader {
   constructor(options?: {
     registry?: TrustedPluginContributionRegistry;
     surfaceRegistry?: PluginSurfaceRegistry;
+    fileViewerRegistry?: FileViewerRegistry;
     toastStore?: HostToastStore;
     wsClient?: PluginStreamingWsClient;
     crossBus?: CrossPluginBus;
@@ -163,6 +166,7 @@ export class TrustedHostPluginLoader {
   }) {
     this.registry = options?.registry ?? trustedPluginRegistry;
     this.surfaceRegistry = options?.surfaceRegistry ?? pluginSurfaceRegistry;
+    this.fileViewerRegistry = options?.fileViewerRegistry ?? hostFileViewerRegistry;
     this.toastStore = options?.toastStore ?? hostToastStore;
     this.wsClient = options?.wsClient ?? pluginStreamingWsClient;
     this.crossBus = options?.crossBus ?? crossPluginBus;
@@ -785,6 +789,26 @@ export class TrustedHostPluginLoader {
         }
         return false;
       },
+      registerFileViewer: (
+        registration: Parameters<NonNullable<AtelierHostSDK['ui']['registerFileViewer']>>[0],
+      ) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(
+          disposables,
+          this.fileViewerRegistry.register(plugin.id, registration),
+        );
+      },
+      getFileViewers: (filePath: string) => this.fileViewerRegistry.getForFile(filePath),
+      subscribeFileViewers: (listener: () => void) => {
+        if (disposables.isDisposed) return NOOP_DISPOSE;
+        return bindDisposable(disposables, this.fileViewerRegistry.subscribe(listener));
+      },
+      getPreferredFileViewer: (extension: string) =>
+        this.fileViewerRegistry.getPreferredViewer(extension),
+      setPreferredFileViewer: (extension: string, viewerId: string | null) => {
+        if (disposables.isDisposed) return;
+        this.fileViewerRegistry.setPreferredViewer(extension, viewerId);
+      },
       toast: (options: Parameters<AtelierHostSDK['ui']['toast']>[0]) => {
         if (disposables.isDisposed) return NOOP_DISPOSE;
         return this.toastStore.show({ ...options, sourcePluginId: plugin.id });
@@ -998,6 +1022,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.fileViewerRegistry.unregisterPlugin(plugin.id);
         removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         if (this.pendingReload) {
@@ -1019,6 +1044,7 @@ export class TrustedHostPluginLoader {
         disposables.dispose();
         this.registry.unregisterPlugin(plugin.id);
         this.surfaceRegistry.unregisterPlugin(plugin.id);
+        this.fileViewerRegistry.unregisterPlugin(plugin.id);
         removePluginContributedExtensions(plugin.id);
         this.wsClient.closePlugin(plugin.id);
         await runBoundedDeactivate(mod, this.deactivateTimeoutMs);
@@ -1067,6 +1093,7 @@ export class TrustedHostPluginLoader {
       disposables.dispose();
       this.registry.unregisterPlugin(plugin.id);
       this.surfaceRegistry.unregisterPlugin(plugin.id);
+      this.fileViewerRegistry.unregisterPlugin(plugin.id);
       removePluginContributedExtensions(plugin.id);
       this.wsClient.closePlugin(plugin.id);
       this.toastStore.dismissByPlugin(plugin.id, { keepErrors: true });
@@ -1089,6 +1116,7 @@ export class TrustedHostPluginLoader {
     this.notifyStateChange();
     this.registry.unregisterPlugin(pluginId);
     this.surfaceRegistry.unregisterPlugin(pluginId);
+    this.fileViewerRegistry.unregisterPlugin(pluginId);
     removePluginContributedExtensions(pluginId);
     this.wsClient.closePlugin(pluginId);
     this.toastStore.dismissByPlugin(pluginId);

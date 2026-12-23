@@ -1,7 +1,7 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器（支持单文件多 LSP 聚合路由与分桶诊断）。
  * @implementation 按 (projectId, serverId, nearestRoot) 单例复用、支持 findAdaptersForPath 多适配器路由、按 (relPath, serverId) 分桶合并诊断、补全双水位超时熔断及扩展启停/重启实时联动。
- * @updated 2026-12-22T06:05:00-08:00
+ * @updated 2026-12-22T20:52:00-08:00
  */
 import { extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +64,12 @@ interface BrokenRecord {
 }
 
 export function createLspManager(options: LspManagerOptions): LspManager {
-  const adapters = options.adapters ?? createDefaultLspAdapters();
+  const builtinAdapters = options.adapters ?? createDefaultLspAdapters();
+  const customAdaptersMap = new Map<string, LspServerAdapter>();
+  const getAllAdapters = (): readonly LspServerAdapter[] =>
+    customAdaptersMap.size === 0
+      ? builtinAdapters
+      : [...builtinAdapters, ...customAdaptersMap.values()];
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
   const brokenCooldownMs = options.brokenCooldownMs ?? DEFAULT_BROKEN_COOLDOWN_MS;
   const completionSoftTimeoutMs =
@@ -168,7 +173,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
     const lowerBase = extractFileBasename(filePath).toLowerCase();
     const excluded =
       excludeServerIds && excludeServerIds.length > 0 ? new Set(excludeServerIds) : null;
-    const matched = adapters.filter((adapter) => {
+    const matched = getAllAdapters().filter((adapter) => {
       if (serverIdFilter && adapter.id !== serverIdFilter) return false;
       if (excluded && excluded.has(adapter.id)) return false;
       if (!isServerEnabled(projectId, adapter.id)) return false;
@@ -257,35 +262,42 @@ export function createLspManager(options: LspManagerOptions): LspManager {
         emittedStarting = true;
         notifyServerStateChange(projectId, adapter.id, 'starting');
 
-        externalReadRoots.registerRoots(
-          projectId,
-          collectAllowedExternalReadRoots({
-            serverId: spec.serverId,
-            root: spec.root,
-            projectRoot,
-          }),
-        );
+        const allowExternal = spec.allowExternalLocations !== false;
+        if (allowExternal) {
+          externalReadRoots.registerRoots(
+            projectId,
+            collectAllowedExternalReadRoots({
+              serverId: spec.serverId,
+              root: spec.root,
+              projectRoot,
+            }),
+          );
+        }
 
         const client = await stdioFactory({
           spec,
           projectId,
           projectRoot,
-          resolveExternalLocation: async (uri) => {
-            if (!uri.startsWith('file://')) return null;
-            let absPath: string;
-            try {
-              absPath = resolve(fileURLToPath(uri));
-            } catch {
-              return null;
-            }
-            const allowed = await externalReadRoots.isAllowedExternalFile(projectId, absPath);
-            if (!allowed) return null;
-            const virtualPath = encodeExternalVirtualPath(allowed);
-            return {
-              path: virtualPath,
-              displayPath: formatExternalDisplayPath(virtualPath),
-            };
-          },
+          ...(allowExternal
+            ? {
+                resolveExternalLocation: async (uri) => {
+                  if (!uri.startsWith('file://')) return null;
+                  let absPath: string;
+                  try {
+                    absPath = resolve(fileURLToPath(uri));
+                  } catch {
+                    return null;
+                  }
+                  const allowed = await externalReadRoots.isAllowedExternalFile(projectId, absPath);
+                  if (!allowed) return null;
+                  const virtualPath = encodeExternalVirtualPath(allowed);
+                  return {
+                    path: virtualPath,
+                    displayPath: formatExternalDisplayPath(virtualPath),
+                  };
+                },
+              }
+            : {}),
           onDiagnostics: (event) => {
             if (isStaleSpawn()) return;
             const merged = diagnosticBuckets.setBucket(
@@ -851,7 +863,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       const ext = extname(normalizedRelative).toLowerCase();
       const lowerBase = extractFileBasename(normalizedRelative).toLowerCase();
       const matchingServerIds = new Set(
-        adapters
+        getAllAdapters()
           .filter((adapter) => {
             if (ext && adapter.extensions.includes(ext)) return true;
             if (lowerBase && adapter.filenames?.some((name) => name.toLowerCase() === lowerBase)) {
@@ -871,6 +883,70 @@ export function createLspManager(options: LspManagerOptions): LspManager {
       await Promise.allSettled(
         activeForProject.map((rec) => rec.client.closeDocument(normalizedRelative)),
       );
+    },
+
+    async setCustomAdapters(
+      nextAdapters: readonly LspServerAdapter[],
+      changedOrRemovedIds?: readonly string[],
+    ): Promise<void> {
+      const previousIds = new Set(customAdaptersMap.keys());
+      const nextIds = new Set(nextAdapters.map((item) => item.id));
+      const toDispose = new Set<string>(changedOrRemovedIds ?? []);
+      for (const prevId of previousIds) {
+        if (!nextIds.has(prevId)) toDispose.add(prevId);
+      }
+      if (!changedOrRemovedIds) {
+        for (const nextId of nextIds) toDispose.add(nextId);
+      }
+      customAdaptersMap.clear();
+      for (const adapter of nextAdapters) {
+        customAdaptersMap.set(adapter.id, adapter);
+      }
+      for (const serverId of toDispose) {
+        const affectedProjects = new Set<string>();
+        for (const rec of clients.values()) {
+          if (rec.client.serverId === serverId) affectedProjects.add(rec.projectId);
+        }
+        for (const entry of spawning.values()) {
+          if (entry.serverId === serverId) affectedProjects.add(entry.projectId);
+        }
+        for (const b of broken.values()) {
+          if (b.serverId === serverId) affectedProjects.add(b.projectId);
+        }
+        for (const pid of affectedProjects) {
+          await disposeMatchingClients(pid, serverId);
+        }
+      }
+    },
+
+    async formatDocument(projectId, relativePath, options, signal) {
+      const projectRoot = requireProjectRoot(projectId);
+      const { absolutePath, normalizedRelative } = await resolveSafeFile(projectRoot, relativePath);
+      const activeClients = await getOrSpawnClientsForPath(projectId, projectRoot, absolutePath);
+      for (const client of activeClients) {
+        if (!client.formatDocument) continue;
+        try {
+          const edits = await client.formatDocument(normalizedRelative, options, signal);
+          if (edits !== null) return edits;
+        } catch {
+          // Try next matching adapter if formatting fails.
+        }
+      }
+      return null;
+    },
+
+    getLogs(projectId, serverId) {
+      const entries = [];
+      for (const rec of clients.values()) {
+        if (rec.projectId !== projectId) continue;
+        if (serverId && rec.client.serverId !== serverId) continue;
+        const clientLogs = rec.client.getLogs?.() ?? [];
+        for (const item of clientLogs) {
+          entries.push(item);
+        }
+      }
+      entries.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      return entries.slice(-100);
     },
 
     async restartServer(projectId, serverId) {
@@ -938,7 +1014,7 @@ export function createLspManager(options: LspManagerOptions): LspManager {
 
     async syncServerSettings(projectId, serverId) {
       settingsRevisions.set(serverId, (settingsRevisions.get(serverId) ?? 0) + 1);
-      const adapter = adapters.find((item) => item.id === serverId);
+      const adapter = getAllAdapters().find((item) => item.id === serverId);
       if (!adapter?.resolveSettings) return;
       const matching = [...clients.values()].filter(
         (rec) =>

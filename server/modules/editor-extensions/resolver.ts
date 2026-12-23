@@ -1,16 +1,18 @@
 /**
  * @file 编辑器扩展包安全解析器（workspace node_modules → managed package → system PATH）。
  * @implementation 严格通过 package.json 的 bin 字段定位 JS 入口并经 realpath + isPathInside 校验，严禁直接 spawn 工作区 node_modules/.bin/* 脚本；托管包读取 install-receipt.json 并支持悬空软链健康自检。
- * @updated 2026-12-22T05:06:00-08:00
+ * @updated 2026-12-22T20:38:00-08:00
  */
 import { access, lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import type {
   EditorExtensionPackageSpec,
   EditorExtensionResolvedSource,
 } from '#shared/editor-extensions/index.js';
 import { isPathInside } from '#server/infra/platform/path.js';
+import { resolveSystemPathToolchainDirs } from '#server/infra/platform/toolchain-paths.js';
 
 export interface InstallReceipt {
   readonly version: 1;
@@ -262,13 +264,31 @@ export async function resolveSystemPathExecutable(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): Promise<ResolvedExtensionExecutable | null> {
-  const sep = platform === 'win32' ? ';' : ':';
-  const raw = env.PATH ?? env.Path ?? '';
-  const dirs = raw.split(sep).filter(Boolean);
+  const trimmed = binName.trim();
+  if (!trimmed) return null;
+
+  // Support explicit absolute or ~/ paths directly (e.g., custom LSP commands)
+  const expanded =
+    trimmed.startsWith('~/') || trimmed.startsWith('~\\')
+      ? join(homedir(), trimmed.slice(2))
+      : trimmed;
+  if (isAbsolute(expanded) || /^[A-Za-z]:[\\/]/u.test(expanded)) {
+    if (await isExecutableFile(expanded, platform)) {
+      return {
+        source: 'system-path',
+        command: expanded,
+        args: [],
+        entryPath: expanded,
+      };
+    }
+    return null;
+  }
+
+  const dirs = resolveSystemPathToolchainDirs({ env, platform });
   const names =
     platform === 'win32'
-      ? [`${binName}.exe`, `${binName}.cmd`, `${binName}.bat`, binName]
-      : [binName];
+      ? [`${trimmed}.exe`, `${trimmed}.cmd`, `${trimmed}.bat`, trimmed]
+      : [trimmed];
   const seen = new Set<string>();
 
   for (const dir of dirs) {
@@ -277,7 +297,7 @@ export async function resolveSystemPathExecutable(
     for (const name of names) {
       const candidate = join(dir, name);
       if (await isExecutableFile(candidate, platform)) {
-        const versionInfo = await readPackageJsonInfo(dirname(candidate), binName);
+        const versionInfo = await readPackageJsonInfo(dirname(candidate), trimmed);
         return {
           source: 'system-path',
           ...(versionInfo?.version ? { version: versionInfo.version } : {}),

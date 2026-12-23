@@ -1,11 +1,12 @@
 /**
  * @file 跨平台 LSP 工具链可执行目录探测聚合器（兼容桌面 GUI 最小化 PATH）。
- * @implementation 按语言工具链策略（python/go/rust/jvm/c-cpp/node/system）有序拼接虚拟环境、用户工具目录与系统默认路径并去重。
- * @updated 2026-12-22T03:58:00-08:00
+ * @implementation 按语言工具链策略（python/go/rust/jvm/c-cpp/node/system）有序拼接虚拟环境、用户工具链目录（mise/asdf/volta/nix/cargo/go/opam/ghcup/rbenv/pub-cache）与系统默认路径并去重。
+ * @updated 2026-12-22T20:38:00-08:00
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { LspProbeStrategy } from '#shared/editor-extensions/index.js';
+import { appendDesktopToolchainDirs } from '#server/infra/platform/toolchain-paths.js';
 import { getPathDirs, getPythonProbeDirs, type LspProbeEnv } from './probe-helpers.js';
 
 function pushUnique(target: string[], seen: Set<string>, dir: string | undefined): void {
@@ -22,22 +23,11 @@ function appendDesktopGuiDirs(
   platform: NodeJS.Platform,
   includeSystemDefaultDirs: boolean,
 ): void {
-  if (home) {
-    pushUnique(target, seen, join(home, '.local', 'bin'));
-    if (platform !== 'win32') {
-      pushUnique(target, seen, join(home, '.local', 'share', 'mise', 'shims'));
-    }
-    pushUnique(target, seen, join(home, '.volta', 'bin'));
-  }
-
-  if (!includeSystemDefaultDirs) return;
-
-  if (platform === 'darwin') {
-    pushUnique(target, seen, '/opt/homebrew/bin');
-    pushUnique(target, seen, '/usr/local/bin');
-  } else if (platform === 'linux') {
-    pushUnique(target, seen, '/usr/local/bin');
-  }
+  appendDesktopToolchainDirs(target, seen, {
+    homeDir: home,
+    platform,
+    includeSystemDefaultDirs,
+  });
 }
 
 export function resolveToolchainProbeDirs(options: {

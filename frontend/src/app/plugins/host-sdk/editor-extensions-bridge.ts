@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.editorExtensions 桥接实现。
  * @implementation 统一执行插件 disposed 短路、默认项目上下文解析、ApiError 到 WorkbenchActionResult 映射与 SSE 变更订阅清理，并在变更成功后同步刷新前端扩展 Store。
- * @updated 2026-12-22T16:55:00-08:00
+ * @updated 2026-12-22T21:15:00-08:00
  */
 import type {
   AtelierHostWorkbenchEditorExtensionsApi,
@@ -10,13 +10,19 @@ import type {
 } from '@shared/plugins';
 import { ApiError } from '@/api/client';
 import {
+  deleteCustomLspServer,
   installEditorExtension,
+  listCustomLspServers,
   listEditorExtensions,
   restartEditorExtension,
   setEditorExtensionEnabled,
+  setEditorFileAssociation,
+  testCustomLspServer,
   uninstallEditorExtension,
   updateEditorExtensionSettings,
+  upsertCustomLspServer,
 } from '@/api/editor-extensions';
+import { getLspLogs } from '@/api/lsp';
 import { subscribeEditorExtensionsUpdated } from '@/app/editor-extensions/events-bus';
 import {
   publishEditorExtensionsSnapshot,
@@ -62,7 +68,7 @@ export function createWorkbenchEditorExtensionsBridge(
     explicitProjectId === undefined ? deps.getActiveProjectId() : explicitProjectId;
 
   const refreshTargetAndActiveProject = (projectId: string | null): void => {
-    refreshTargetAndActiveProject(projectId);
+    void refreshEditorExtensionsSnapshot(projectId);
     const activeProjectId = deps.getActiveProjectId();
     if (projectId === null && activeProjectId) {
       void refreshEditorExtensionsSnapshot(activeProjectId);
@@ -163,6 +169,58 @@ export function createWorkbenchEditorExtensionsBridge(
       return runGuarded(async () => {
         const updated = await restartEditorExtension(
           { extensionId: request.extensionId, projectId },
+          deps.signal,
+        );
+        refreshTargetAndActiveProject(projectId);
+        return updated;
+      });
+    },
+
+    listCustomLsps() {
+      return runGuarded(() => listCustomLspServers(deps.signal));
+    },
+
+    upsertCustomLsp(server) {
+      return runGuarded(async () => {
+        const saved = await upsertCustomLspServer(server, deps.signal);
+        refreshTargetAndActiveProject(null);
+        return saved;
+      });
+    },
+
+    deleteCustomLsp(request) {
+      return runGuarded(async () => {
+        const removed = await deleteCustomLspServer(request.id, deps.signal);
+        refreshTargetAndActiveProject(null);
+        return removed;
+      });
+    },
+
+    testCustomLsp(request) {
+      const projectId = resolveProjectId(request.projectId);
+      return runGuarded(() =>
+        testCustomLspServer({ server: request.server, projectId }, deps.signal),
+      );
+    },
+
+    getLspLogs(request) {
+      const projectId = resolveProjectId(request.projectId);
+      return runGuarded(async () => {
+        if (!projectId) return [];
+        return getLspLogs(projectId, request.serverId, deps.signal);
+      });
+    },
+
+    setFileAssociation(request) {
+      const projectId = resolveProjectId(request.projectId);
+      return runGuarded(async () => {
+        const updated = await setEditorFileAssociation(
+          {
+            pattern: request.pattern,
+            languageId: request.languageId,
+            scope: request.scope,
+            projectId,
+          },
           deps.signal,
         );
         refreshTargetAndActiveProject(projectId);

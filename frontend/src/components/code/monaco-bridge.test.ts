@@ -101,9 +101,12 @@ test('monaco-lsp-bridge routes TS/JS to backend LSP and maps diagnostics to Mona
   assert.equal(isBackendLspFile('services/ml/types.pyi'), true);
   assert.equal(isBackendLspFile('cmd/server/main.go'), true);
   assert.equal(isBackendLspFile('crates/core/src/lib.rs'), true);
-  assert.equal(isBackendLspFile('package.json'), false);
-  assert.equal(isBackendLspFile('styles.css'), false);
-  assert.equal(isBackendLspFile('index.html'), false);
+  assert.equal(isBackendLspFile('package.json'), true);
+  assert.equal(isBackendLspFile('styles.css'), true);
+  assert.equal(isBackendLspFile('index.html'), true);
+  assert.equal(isBackendLspFile('README.md'), true);
+  assert.equal(isBackendLspFile('notes.txt'), false);
+  assert.equal(isBackendLspFile('src/app.rb'), false);
 
   assert.equal(mapFilePathToMonacoLanguage('src/app.tsx'), 'typescript');
   assert.equal(mapFilePathToMonacoLanguage('src/mod.cjs'), 'javascript');

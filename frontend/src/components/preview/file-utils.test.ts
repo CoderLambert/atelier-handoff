@@ -1,7 +1,7 @@
 /**
- * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与插件注册表解析。
- * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF 及显式 fileType 覆盖与向后兼容默认回退。
- * @updated 2026-12-22T18:15:00-08:00
+ * @file 验证宿主 FilePreview 的 URL 媒体类型分流、MIME 映射与高优先级自定义预览适配器解析。
+ * @implementation 覆盖图片、SVG、视频、音频（含 .ogg）、PDF 及显式 fileType 覆盖，并验证 atelier.pro-image / atelier.pro-pdf / atelier.streaming-media 优先接管。
+ * @updated 2026-12-22T19:00:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -60,18 +60,83 @@ test('toFileInfo honors explicit fileType override for SVG image-canvas mode and
   assert.equal(legacyUrl.type, 'application/pdf');
 });
 
-test('previewRegistry resolves built-in plugins for image, svg, video, audio, and pdf', () => {
+test('previewRegistry prioritizes Atelier pro adapters for image, svg, pdf, and streaming media', () => {
   const registry = previewRegistry();
-  const sampleFiles = [
-    toFileInfo({ name: 'a.png', url: '/raw/a.png', size: 10 }),
-    toFileInfo({ name: 'b.svg', url: '/raw/b.svg', size: 10 }),
-    toFileInfo({ name: 'c.mp4', url: '/raw/c.mp4', size: 10 }),
-    toFileInfo({ name: 'd.mp3', url: '/raw/d.mp3', size: 10 }),
-    toFileInfo({ name: 'e.pdf', url: '/raw/e.pdf', size: 10 }),
+  const expectations: ReadonlyArray<{
+    readonly file: ReturnType<typeof toFileInfo>;
+    readonly expectedPluginId: string;
+  }> = [
+    {
+      file: toFileInfo({ name: 'a.png', url: '/raw/a.png', size: 10 }),
+      expectedPluginId: 'atelier.pro-image',
+    },
+    {
+      file: toFileInfo({ name: 'b.svg', url: '/raw/b.svg', size: 10 }),
+      expectedPluginId: 'atelier.pro-image',
+    },
+    {
+      file: toFileInfo({ name: 'c.mp4', url: '/raw/c.mp4', size: 10 }),
+      expectedPluginId: 'atelier.streaming-media',
+    },
+    {
+      file: toFileInfo({ name: 'd.mp3', url: '/raw/d.mp3', size: 10 }),
+      expectedPluginId: 'atelier.streaming-media',
+    },
+    {
+      file: toFileInfo({ name: 'e.pdf', url: '/raw/e.pdf', size: 10 }),
+      expectedPluginId: 'atelier.pro-pdf',
+    },
   ];
 
-  for (const file of sampleFiles) {
+  for (const { file, expectedPluginId } of expectations) {
     const plugin = registry.resolve(file);
     assert.ok(plugin, `expected a registered preview plugin for ${file.name} (${file.fileType})`);
+    assert.equal(plugin.id, expectedPluginId, `expected ${expectedPluginId} for ${file.name}`);
   }
+});
+
+test('toFileInfo and previewRegistry route docx, xlsx, xls, xlsm, ods, csv, and tsv cleanly', () => {
+  const registry = previewRegistry();
+  const docx = toFileInfo({
+    name: 'proposal.docx',
+    size: 12000,
+    url: '/api/raw?path=proposal.docx',
+  });
+  assert.equal(docx.fileType, 'docx');
+  assert.equal(registry.resolve(docx)?.id, 'atelier.pro-docx');
+
+  const xlsx = toFileInfo({ name: 'budget.xlsx', size: 24000, url: '/api/raw?path=budget.xlsx' });
+  assert.equal(xlsx.fileType, 'xlsx');
+  assert.equal(registry.resolve(xlsx)?.id, 'atelier.spreadsheet');
+
+  const xls = toFileInfo({ name: 'legacy.xls', size: 8000, url: '/api/raw?path=legacy.xls' });
+  assert.equal(xls.fileType, 'xls');
+  assert.equal(registry.resolve(xls)?.id, 'atelier.spreadsheet');
+
+  const xlsm = toFileInfo({ name: 'macros.xlsm', size: 8000, url: '/api/raw?path=macros.xlsm' });
+  assert.equal(xlsm.fileType, 'xlsx');
+
+  const ods = toFileInfo({ name: 'calc.ods', size: 8000, url: '/api/raw?path=calc.ods' });
+  assert.equal(ods.fileType, 'xlsx');
+
+  const tsv = toFileInfo({ name: 'metrics.tsv', size: 1024, url: '/api/raw?path=metrics.tsv' });
+  assert.equal(tsv.fileType, 'xlsx');
+  assert.equal(tsv.type, 'text/tab-separated-values');
+  assert.equal(registry.resolve(tsv)?.id, 'atelier.spreadsheet');
+
+  const dirtyQuotedCsv = toFileInfo({
+    name: 'quoted.csv',
+    text: 'name,note\nAlice,"hello, world"',
+    fileType: 'csv',
+  });
+  assert.equal(dirtyQuotedCsv.fileType, 'csv');
+
+  const dirtyTsv = toFileInfo({
+    name: 'metrics.tsv',
+    bytes: new TextEncoder().encode('a\tb\n1\t2').buffer,
+    mimeType: 'text/tab-separated-values',
+    fileType: 'xlsx',
+  });
+  assert.equal(dirtyTsv.fileType, 'xlsx');
+  assert.equal(registry.resolve(dirtyTsv)?.id, 'atelier.spreadsheet');
 });

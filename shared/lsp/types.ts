@@ -357,3 +357,16 @@ export const lspDocumentColorsRequestSchema = z.object({
   path: z.string().trim().min(1).max(1000),
 });
 export type LspDocumentColorsRequest = z.infer<typeof lspDocumentColorsRequestSchema>;
+
+export const lspLogEntrySchema = z.object({
+  timestamp: z.string(),
+  source: z.enum(['stderr', 'logMessage', 'showMessage']),
+  level: z.enum(['error', 'warning', 'info', 'log']).optional(),
+  message: z.string(),
+});
+export type LspLogEntry = z.infer<typeof lspLogEntrySchema>;
+
+export const lspLogsResponseSchema = z.object({
+  logs: z.array(lspLogEntrySchema),
+});
+export type LspLogsResponse = z.infer<typeof lspLogsResponseSchema>;
