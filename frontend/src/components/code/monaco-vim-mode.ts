@@ -64,12 +64,12 @@ export interface AtelierVimModeHandle {
 const registeredVimApis = new WeakSet<object>();
 const callbacksByEditor = new WeakMap<MonacoVimEditorLike, () => AtelierVimCallbacks>();
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+function isObjectOrFunction(value: unknown): value is Record<string, unknown> {
+  return (typeof value === 'object' || typeof value === 'function') && value !== null;
 }
 
 function isMonacoVimApiLike(value: unknown): value is MonacoVimApiLike {
-  if (!isRecord(value)) return false;
+  if (!isObjectOrFunction(value)) return false;
   return (
     typeof value.unmap === 'function' &&
     typeof value.defineEx === 'function' &&
@@ -78,11 +78,11 @@ function isMonacoVimApiLike(value: unknown): value is MonacoVimApiLike {
   );
 }
 
-function extractMonacoVimModule(raw: unknown): MonacoVimModuleLike | null {
-  if (!isRecord(raw) || typeof raw.initVimMode !== 'function') return null;
+export function extractMonacoVimModule(raw: unknown): MonacoVimModuleLike | null {
+  if (!isObjectOrFunction(raw) || typeof raw.initVimMode !== 'function') return null;
   const initVimMode = raw.initVimMode as MonacoVimModuleLike['initVimMode'];
   let vimApi: MonacoVimApiLike | undefined;
-  if (isRecord(raw.VimMode) && isMonacoVimApiLike(raw.VimMode.Vim)) {
+  if (isObjectOrFunction(raw.VimMode) && isMonacoVimApiLike(raw.VimMode.Vim)) {
     vimApi = raw.VimMode.Vim;
   }
   return {

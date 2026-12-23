@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  extractMonacoVimModule,
   mountMonacoVimMode,
   registerAtelierNvimBindings,
   type AtelierVimCallbacks,
@@ -321,4 +322,21 @@ test(':wq does not close tab when onSave returns false or rejects', async () => 
   await Promise.resolve();
   assert.deepEqual(closedOnReject, []);
   rejectHandle.dispose();
+});
+
+test('extractMonacoVimModule preserves VimMode.Vim when VimMode is a class constructor function', () => {
+  const harness = createFakeVimHarness();
+  class FakeVimModeCtor {
+    static Vim = harness.vimApi;
+  }
+  const extracted = extractMonacoVimModule({
+    VimMode: FakeVimModeCtor,
+    initVimMode: harness.vimModule.initVimMode,
+  });
+  assert.ok(extracted, 'Expected module to be extracted');
+  assert.equal(
+    extracted.VimMode?.Vim,
+    harness.vimApi,
+    'Expected static Vim API on VimMode constructor function to be extracted',
+  );
 });
